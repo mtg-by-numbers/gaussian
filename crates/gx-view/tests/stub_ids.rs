@@ -199,6 +199,7 @@ fn existing_stubs_keep_their_ids_and_names() {
         (rstub::CANT_ENTER, "Stub Cant Enter"),
         (rstub::MAY_SKIP_COPY, "Stub May Skip Copy"),
         (rstub::SELF_CANT_LOSE, "Stub Self Cant Lose"),
+        (rstub::DROPS_ALL_LEAVES, "Stub Drops All Leaves"),
     ];
     let legacy_trig: &[(u16, &str)] = &[
         (tstub::DEATH_WATCH, "Stub Death Watch"),
@@ -215,6 +216,7 @@ fn existing_stubs_keep_their_ids_and_names() {
     assert_eq!(rstub::CANT_ENTER, 0xFF16);
     assert_eq!(rstub::MAY_SKIP_COPY, 0xF700);
     assert_eq!(rstub::SELF_CANT_LOSE, 0xF100);
+    assert_eq!(rstub::DROPS_ALL_LEAVES, 0xF101);
     assert_eq!(tstub::DEATH_WATCH, 0xFE00);
     assert_eq!(tstub::VANILLA, 0xFE07);
 

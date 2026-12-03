@@ -25,8 +25,9 @@
 //!    `DeathtouchSeen` per candidate of 704.5h's mark goes before the moves.
 //! 4. **Leave**: on the frame's next entry, the seats whose left flag the
 //!    batch set (never the staged list: a replacement may drop a
-//!    `SeatLeaves`) get the rest of their departure (800.4a) and, when one
-//!    seat remains, `GameOver`, as a second batch (`leave::tail_batch`).
+//!    `SeatLeaves`) get the rest of their departure (800.4a), or, when one
+//!    seat remains, `GameOver` alone (#468), as a second batch
+//!    (`leave::tail_batch`).
 //!    The stage moves to `TAIL` only once the tail's first batch is in, so a stall stages it again (#429).
 //! 5. **Done**: the frame pops. After a pass that performed anything the
 //!    `Priority` frame runs CR 117.5's loop again, which gathers again, until
@@ -160,7 +161,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let n_prot = if summary & protector::MASK != 0 {
         protector::filter_attacked(cx.g, &mut body, sb);
-        let hi = usize::from(*cx.g.regions().slot_high);
+        let hi = usize::from(cx.g.regions().header.slot_high);
         let n = protector::fill_tail(&mut body, sb, hi, len);
         any |= n > 0;
         n
@@ -371,7 +372,7 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(dst) = set.get_mut(..src.len()) {
             dst.copy_from_slice(src);
         }
-        (sb, usize::from(*r.slot_high), set)
+        (sb, usize::from(r.header.slot_high), set)
     };
     cx.pull(ViewId::Chars)?;
     let was = set;
@@ -412,23 +413,29 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The legend choice's legal list: `CHOOSE | OBJECT_BASE + slot` per member
-/// of the open group, by slot (canonical order).
+/// of the open group, by slot (canonical order). A view-pool capacity stall
+/// is returned, so `step` and `apply` count it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if kind != DecisionKind::Choose {
-        return;
+        return Ok(());
     }
     match choice(cx, f) {
-        obj::COMMANDER_RETURN => return super::commander::enumerate(cx, f, sink),
-        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => return protector::enumerate(cx, f, sink),
+        obj::COMMANDER_RETURN => {
+            super::commander::enumerate(cx, f, sink);
+            return Ok(());
+        }
+        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => {
+            return protector::enumerate(cx, f, sink);
+        }
         _ => {}
     }
-    let Ok(Some((_, k))) = open_legend(cx, f) else {
-        return;
+    let Some((_, k)) = open_legend(cx, f)? else {
+        return Ok(());
     };
     let facts = cx.g.facts();
     let v = cx.d.view();
@@ -436,9 +443,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if sba_cand::legend_key(&facts, &v, si) == Some(k)
             && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
         {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Answers the legend choice: the kept slot must be a member of the open

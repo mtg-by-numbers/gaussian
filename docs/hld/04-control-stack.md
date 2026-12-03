@@ -280,7 +280,7 @@ eight seats.
 | `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
 | `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | yes: the announcements, targets and mana window, as `Choose` ([topic](#posed-decisions)) | [05](05-cast-resolve.md) |
 | `Activate` | as `Cast` | 64 | 64 | no (a payment refused rolls back to its mark) | [05](05-cast-resolve.md) |
-| `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0 (planned, [02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k | 56, or 64 + 160k | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
+| `Resolve` | object, routine, 8 registers, the op's batch count `iter` and saved word `aux`; pc is the op index; a set tail of k set registers when the routine declares k > 0, and, when the object has object-capable targets, `lki_n` 64-byte target LKI entries after the sets ([04-frame-resolve-lki](layouts/04-frame-resolve-lki.toml), CR 608.2h) (planned, [02](02-ir-program-filters.md#set-registers)) | 56, or 64 + 80k + 64m | 56, or 64 + 160k + 64m | no (pushes `Choose`, or `Cast` from the planned `CAST` op) | 04, stages in [05](05-cast-resolve.md) |
 | `Choose` | choice kind, bounds, filter, destination frame and register (8 + i: set register i, planned), then a pick set of one bit per slot | 24 + pad8(S/8) = 104 | 184 | yes | 04 |
 | `TriggerOrder` | the header only: the placing seat, its rows and their order are read from the store's pending area each time, never kept in the frame (D1: a fork or rollback poses the same list); listing finds the seat from one pass of controller bits and `nth` stops at its entry | 8 | 8 | yes | [08](08-triggers.md); no layout TOML, size from this row |
 | `Sba` | batch id, step, count; one slot bitset of pending actions per object SBA check (24, scales), 6 seat masks ([D21](00-decisions.md)) | 1,944 | 3,864 | no (pushes `Choose`) | [09](09-sba.md) |
@@ -310,6 +310,10 @@ The 04-owned payloads:
 The set tail (planned) follows the 48 bytes above. k is the routine's set
 register count, 0 to 6, so k = 0 keeps today's frame. `collect` and `batch`
 name the one register the running op gathers into ([02](02-ir-program-filters.md#set-registers)).
+When the object has object-capable targets (a spec with `zones != 0`), the
+tail also carries `lki_n` 64-byte target LKI entries after the sets, one per
+object-capable target (m = `lki_n`, 0 to 8): a `TargetLki` fold writes a
+32-word staged `lki.toml` image there, `refs` forced to 0 ([04-frame-resolve-lki](layouts/04-frame-resolve-lki.toml), CR 608.2h).
 
 ![Choose frame, 24 bytes](img/04-frame-choose.svg)
 
@@ -457,6 +461,17 @@ the holder's `cast_cand` entries. A seat that leaves shrinks the frame's live
 mask and lowers `passes` once for each departed seat among those that passed
 before the holder. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 734.2).
+
+**The quiet mark.** An `Sba` pass that performed nothing sets the `Priority`
+frame's `QUIET` flag bit as it pops ([09](09-sba.md); CR 704.3). On the next
+entry the SBA hook sees the mark, skips the check and leaves the mark set. If the
+trigger hook is idle too, the handler clears the mark in the one flags write that
+sets `loop_done`, so a quiet pass costs that write alone. If the trigger hook
+pushes a `TriggerOrder` frame, the loop clears the mark right after the push, so
+the entry after that frame pops checks state-based actions again (CR 117.5,
+603.3). The SBA hook writes the flags byte to clear `loop_done` only when the
+byte holds it. `departures` reads the counter, the live mask and the flags from
+one borrow of the frame bytes, and the handler goes on from those values.
 
 #### Turn and Step frames (CR 500 to 514)
 

@@ -41,11 +41,40 @@ fn static_filter(s: Scope) -> Filter {
     }
 }
 
+fn layer_filter(scope: LayerScope) -> Filter {
+    match scope {
+        LayerScope::Static(s) => static_filter(s),
+        LayerScope::YourPermanents => Filter {
+            ctl: Rel::You,
+            ..Filter::default()
+        },
+        LayerScope::OfType(types_any) => Filter {
+            types_any,
+            ..Filter::default()
+        },
+        LayerScope::Effect(e) => Filter {
+            ctl: if e == EffectScope::EachYours {
+                Rel::You
+            } else {
+                Rel::Any
+            },
+            ..Filter::default()
+        },
+    }
+}
+
 /// The part a layer word is, as the mutation reads it; `None` when it is
 /// dropped.
 fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
     let w = wrong(m);
     let (lay, op, arg, p, t) = match l.op {
+        LayerOp::SetPt(_, _)
+            if !l.cda
+                && !matches!(l.scope, LayerScope::Effect(_))
+                && w == Some(M::StaticSizeIgnored) =>
+        {
+            return None;
+        }
         LayerOp::SetPt(p, t) => {
             let effect = matches!(l.scope, LayerScope::Effect(_));
             let lay = match (l.cda, w) {
@@ -86,7 +115,11 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L5, op, u64::from(c), 0, 0)
         }
-        LayerOp::AddTypes(_) if w == Some(M::TypeAddDropped) => return None,
+        LayerOp::AddTypes(_)
+            if w == Some(M::TypeAddDropped) || m == Mutation::SubtypeEffectsDropped =>
+        {
+            return None;
+        }
         LayerOp::AddTypes(ty) => {
             let op = if w == Some(M::TypeAddReplaces) {
                 Op::SetTypes
@@ -95,6 +128,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L4, op, u64::from(ty), 0, 0)
         }
+        LayerOp::SetTypes(_) if m == Mutation::SubtypeEffectsDropped => return None,
         LayerOp::SetTypes(ty) => {
             let op = if w == Some(M::TypeSetAdds) {
                 Op::AddTypes
@@ -106,21 +140,6 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         LayerOp::LoseAll if w == Some(M::LoseAllDropped) => return None,
         LayerOp::LoseAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
     };
-    let filter = match l.scope {
-        LayerScope::Static(s) => static_filter(s),
-        LayerScope::YourPermanents => Filter {
-            ctl: Rel::You,
-            ..Filter::default()
-        },
-        LayerScope::Effect(e) => Filter {
-            ctl: if e == EffectScope::EachYours {
-                Rel::You
-            } else {
-                Rel::Any
-            },
-            ..Filter::default()
-        },
-    };
     Some(Part {
         layer: lay,
         op,
@@ -130,7 +149,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         from_regs: false,
         cda: (l.cda && w != Some(M::CdaNotFirst))
             || (m == Mutation::SetStaticFirst && l.op == LayerOp::LoseAll),
-        filter,
+        filter: layer_filter(l.scope),
     })
 }
 
@@ -185,7 +204,7 @@ pub(super) fn link(
                         effect_at = effect_at.saturating_add(1);
                     }
                 }
-                LayerScope::Static(_) | LayerScope::YourPermanents => {
+                LayerScope::Static(_) | LayerScope::YourPermanents | LayerScope::OfType(_) => {
                     let Some(x) = made else { continue };
                     let Some(row) = p.rows.get_mut(i) else {
                         continue;
@@ -196,10 +215,17 @@ pub(super) fn link(
                         .filter(|_| k < 8)
                         .and_then(|r| STATIC_ROUTINES.checked_add(r))
                         .ok_or_else(|| (i, "at most 8 static abilities".to_string()))?;
+                    // CR 604.3: a characteristic-defining ability functions in
+                    // every zone; `CdaBattlefieldOnly` keeps it on the battlefield.
+                    let zones = match (l.cda, wrong(mutation)) {
+                        (true, Some(M::CdaBattlefieldOnly)) => zone_bit::BATTLEFIELD,
+                        (true, _) => zone_bit::ALL,
+                        (false, _) => 0,
+                    };
                     row.statics.push(Static {
                         routine: r,
                         parts: 1,
-                        zones: if l.cda { zone_bit::ALL } else { 0 },
+                        zones,
                     });
                     p.parts.insert(r, x);
                 }

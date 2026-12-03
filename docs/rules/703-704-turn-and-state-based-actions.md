@@ -20,7 +20,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 703 | Group title | none | `definition` | none |
 | 703.1 | Turn-based actions happen automatically and do not use the stack | `gx-core::control::step` entry and exit ops | `frame` | follows; gx follows (1 scn) |
-| 703.1a | Abilities that watch for a step are triggers | `gx-view::trig_index` step-begin buckets | `index` | follows; gx unbuilt |
+| 703.1a | Abilities that watch for a step are triggers | `gx-view::trig_index` step-begin buckets | `index` | follows; gx follows (1 scn) |
 | 703.2 | No player controls turn-based actions | `gx-core::control::step` | `frame` | follows; gx unbuilt |
 | 703.3 | Turn-based actions first, then triggers, then priority | `gx-core::control::step` entry order | `frame` | follows; gx unbuilt |
 | 703.4 | The list of turn-based actions | `gx-core::control::step` | `frame` | follows; gx unbuilt |
@@ -56,14 +56,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5h | Deathtouch damage: destroyed; the mark is read once (`DeathtouchSeen` clears it, damage stays) | `gx-view::sba_cand` SBA checks on `DEATHTOUCHED`; `gx-core::control::sba` | `check` | follows; gx follows (2 scn) |
 | 704.5i | Planeswalker with 0 loyalty | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (2 scn) |
 | 704.5j | Legend rule: keep one, the rest to the graveyard | `gx-view::sba_cand` legend groups; `control::choose` | `check` | follows; gx follows (1 scn) |
-| 704.5k | World rule: newest world stays | `gx-view::sba_cand` (index 7 reserved in `crates/gx-view/src/sba_cand/obj.rs`; no check function in `sba_cand` or action in `crates/gx-core/src/control/sba/rows.rs`) | `check` | not-impl: world-rule SBA check and action absent (index 7 only reserved in `gx-view::sba_cand::obj`); gx unbuilt |
+| 704.5k | World rule: newest world stays | `gx-view::sba_cand` SBA check on `CHARS_TYPES`, `TIMESTAMP` (index 7 of the object checks is reserved for it in `sba_cand::obj`, with no check function; the deathtouch seen set is index 23), and its action in `gx-core::control::sba` (`sba::rows` has no world-rule row) | `check` | follows; gx unproven |
 | 704.5m | Aura on an illegal object, or unattached | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | follows; gx follows (2 scn) |
 | 704.5n | Equipment or Fortification on an illegal permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_ABILITIES` | `check` | partial: protection ignored; gx follows (2 scn) |
 | 704.5p | A battle or creature attached to something | `gx-view::sba_cand` SBA check on `ATTACH`, `CHARS_TYPES` | `check` | follows; gx follows (1 scn) |
 | 704.5q | +1/+1 and -1/-1 counters annihilate | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (1 scn) |
 | 704.5r | More counters than an ability allows | `gx-view::sba_cand` SBA check on `COUNTERS`, `CHARS_ABILITIES` | `check` | not-impl: counter-cap excess removal SBA absent; gx unbuilt |
-| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` (not built; no check function in `crates/gx-view/src/sba_cand*` or action in `crates/gx-core/src/control/sba/rows.rs`) | `check` | not-impl: Saga final-chapter sacrifice SBA check and action absent; gx unbuilt |
-| 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` (not built; no dungeon record or check function in `crates/gx-view/src/sba_cand.rs` or action in `crates/gx-core/src/control/sba*`) | `check` | not-impl: dungeon record and venture SBA check and action absent; gx unbuilt |
+| 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` SBA check on `COUNTERS` (not built: no check function in `sba_cand`, no action in `gx-core::control::sba`); pending-trigger read | `check` | follows; gx unbuilt |
+| 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat SBA check on the dungeon record (not built: no dungeon record and no check function in `sba_cand`, no action in `gx-core::control::sba`) | `check` | follows; gx unbuilt |
 | 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` SBA check; `control::choose` | `check` | not-impl: space sculptor sector-assignment SBA absent; gx unbuilt |
 | 704.5v | Siege with 0 defense, not a pending or stack trigger source | `gx-view::sba_cand::battle::defense_bit` (`crates/gx-view/src/sba_cand/battle.rs`, `obj::SIEGE_DEFENSE`); `gx-core::control::sba::siege::filter_triggered` (`crates/gx-core/src/control/sba/siege.rs`); `gx-core::control::sba::rows::action_of` (`crates/gx-core/src/control/sba/rows.rs`) | `check` | follows; gx follows (2 scn) |
 | 704.5w | Non-Siege battle with 0 defense | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows; gx follows (2 scn) |
@@ -76,7 +76,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.6c | Commander: 21 combat damage from one commander | `gx-view::sba_cand` seat SBA check on `CMDR_DAMAGE` | `check` | follows; gx follows (1 scn) |
 | 704.6d | Commander in graveyard or exile may go to the command zone | `gx-view::sba_cand` SBA check on `ZONE`; owner choice | `check` | follows; gx follows (1 scn) |
 | 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
-| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unproven |
+| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unbuilt |
 | 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list | `frame` | partial: can't-lose losses only; gx unbuilt |
 | 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass | `frame` | follows; gx unbuilt |
 

@@ -27,6 +27,7 @@
 use gx_prog::op::{Arg, Opcode};
 use gx_state::event::emit::{act_kind, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -139,10 +140,12 @@ impl Exec<'_> {
         seat: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
+        // CR 111.1, 114.1: in an open batch, slots staged by earlier creations
+        // are still marked free in the store, so start past `create_floor`.
+        let floor = if self.open { self.create_floor } else { 0 };
         let (slot, cmd) = {
             let r = g.regions();
-            let slot = (0..r.slots.len())
-                .find(|&i| zone::bit(r.free, i))
+            let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
             (slot, zone::command(r.n))
         };
@@ -153,7 +156,11 @@ impl Exec<'_> {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(seat) << 24);
-        self.stage(ev, pc)
+        self.stage(ev, pc)?;
+        if self.open {
+            self.create_floor = slot + 1;
+        }
+        Ok(())
     }
 
     /// `MANIFEST` `#0` / `#1` (CR 701.40a, 701.58a): the top card of `seat`'s
@@ -219,6 +226,8 @@ impl Exec<'_> {
 
     /// Puts `slot` onto the battlefield face down with `profile` in one batch
     /// and writes its new `ObjRef` to `a` (CR 701.40a, 701.58a, 708.3).
+    /// Cards are manifested or cloaked one at a time (CR 701.40e, 701.58e),
+    /// so inside an open batch it is refused, as manifest dread is.
     fn manifest_slot<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -231,6 +240,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
         let (obj, bf) = {
             let r = g.regions();
             let Some(s) = r.slots.get(usize::from(slot)) else {
@@ -268,10 +280,8 @@ impl Exec<'_> {
         if !matches!(a, Arg::Reg(_)) {
             return Ok(());
         }
-        let now = if self.open {
-            Some(zone::next_incarnation(obj.incarnation))
-        } else {
-            self.flush::<J, L, G>(g, d, log, pc)?;
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        let now = {
             let r = g.regions();
             r.slots
                 .get(usize::from(obj.slot))

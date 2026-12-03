@@ -52,8 +52,8 @@ gorge/scripts/perf-compare-build.sh --out ~/pc/bin --gaussian ~/pc/gaussian --th
 gorge/scripts/perf-compare-common-decks.py --out ~/pc/decks --dpod bin/dpod \
   --gaussian bin/gaussian-xengine --third-party bin/third-party-xengine
 #    For four-seat parity on the substituted precon lists, check ~/pc/subs instead (zero stand-ins):
-gorge/scripts/perf-compare-decks.sh --out ~/pc/subs-check --seats 4 --decks ~/pc/subs \
-  --min-decks 4 --dpod bin/dpod --gaussian bin/gaussian-xengine
+# gorge/scripts/perf-compare-decks.sh --out ~/pc/subs-check --seats 4 --decks ~/pc/subs \
+#   --min-decks 4 --dpod bin/dpod --gaussian bin/gaussian-xengine
 
 # 4. Wait for load1 per physical core < 0.1 (the run refuses otherwise), then run parity + perf.
 timeout 900 bash -c 'until gorge/scripts/perf-compare.sh check >/dev/null 2>&1; do sleep 20; done'
@@ -65,7 +65,7 @@ gorge/scripts/perf-compare.sh run --parity --out ~/pc/out --decks ~/pc/decks/che
 gorge/scripts/perf-compare.sh report --out ~/pc/out > ~/pc/out/report.md
 
 # 5. Here: copy the results and refusal files out (never into this repository), then stop and delete the box.
-ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/parity-heuristic.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv subs-check/report.json subs-check/work/refusals bin/manifest.json' \
+ssh BOX 'cd ~/pc && set --; for p in out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/parity-heuristic.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv subs-check/report.json subs-check/work/refusals out/deck-check/work/refusals bin/manifest.json; do [ -e "$p" ] && set -- "$@" "$p"; done; tar czf - "$@"' \
   > ~/pc-results-$(date +%F).tgz
 ```
 

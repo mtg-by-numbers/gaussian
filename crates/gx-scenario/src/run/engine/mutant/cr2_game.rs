@@ -146,13 +146,8 @@ impl Hooks for M {
                 .collect()
         };
         for (slot, owner) in moves {
-            let mut r = g.g.regions();
-            let _ = r.parts().move_slot(
-                slot,
-                zone::command(n),
-                zone::library(owner),
-                zone::Pos::Bottom,
-            );
+            let to = zone::library(owner);
+            g.move_slot_dirty(slot as usize, zone::command(n), to, zone::Pos::Bottom)?;
         }
         Ok(())
     }
@@ -224,7 +219,7 @@ impl Hooks for M {
                     if a == 2 {
                         let next = (a + 1) % n;
                         g.g.regions().turn_plan.active = next;
-                        g.g.regions().seat_fields[2] = next;
+                        g.g.regions().header.seat_fields[2] = next;
                     }
                 }
                 _ => {}
@@ -252,7 +247,7 @@ impl Hooks for M {
             core::mem::offset_of!(SeatHeader, flags),
             core::mem::offset_of!(SeatHeader, winners),
         );
-        let f = &mut g.g.regions().seat_fields;
+        let f = &mut g.g.regions().header.seat_fields;
         if let (Some(over), true) = (f.get(flags).copied(), seat < 8)
             && over & gx_state::event::verify::GAME_OVER == 0
         {
@@ -270,25 +265,26 @@ const MAIN1: u8 = 3;
 /// library (`down`), or its top library card into its hand's place when
 /// the hand already holds eight (the draw undone).
 fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refusal> {
-    let mut r = g.g.regions();
     let (hand, lib) = (zone::hand(s), zone::library(s));
-    let seg = zone::segment(r.order, r.zones, r.index, hand);
-    if !down && seg.len() != 8 {
-        return Ok(());
-    }
-    let Some(&slot) = seg.last() else {
-        return Ok(());
+    let slot = {
+        let r = g.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, hand);
+        if down || seg.len() == 8 {
+            seg.last().copied()
+        } else {
+            None
+        }
     };
-    r.parts()
-        .move_slot(slot, hand, lib, zone::Pos::Bottom)
-        .map(|_| ())
-        .map_err(|e| crate::run::engine::refused(format!("{e:?}")))
+    match slot {
+        Some(slot) => g.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom),
+        None => Ok(()),
+    }
 }
 
 /// The header's left seat mask (13-seat-header.toml).
 fn left_mask<G: Layout>(g: &mut Game<G>) -> u8 {
     g.g.regions()
-        .seat_fields
+        .header.seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
             left

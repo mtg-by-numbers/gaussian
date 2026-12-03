@@ -88,6 +88,14 @@ impl<B: MarkOps> Regions<'_, B> {
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
             K::PendingLki => used_row(self.pending.len(), self.pending_free, ev),
+            // The `Resolve` frame owns `b` (a self-exiling spell may have left
+            // the stack), and `a` is a payload word offset (checked by
+            // `fold_target_lki` against `payload.len()`, never an index into
+            // `self.lki`), so a row resolves when the tail names `b` and `c`
+            // is in range (CR 608.2h, 400.7).
+            K::TargetLki => self
+                .target_lki_tail()
+                .is_some_and(|t| t.obj == ev.b && (ev.c() as usize) < t.n),
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps
@@ -138,6 +146,9 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::GameSetup
             | K::SbaChecked
             | K::EmptyBatch
+            | K::MarkOpen
+            | K::MarkClose
+            | K::SaveLine
             | K::StickerPut
             | K::StickerRemove
             | K::OwnerChange

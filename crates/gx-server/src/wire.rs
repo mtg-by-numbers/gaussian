@@ -33,6 +33,23 @@ pub fn uint(v: &Value, k: &str) -> Option<u64> {
     v.get(k).and_then(Value::uint)
 }
 
+/// The mana symbol of one `"pip"` index, in [`gx_prog::spell::Pips`] order
+/// (`W, U, B, R, G, C`, `{S}`, generic): a convoke/improvise option's pip
+/// (CR 702.51a, 702.126a), so a client's label says what the tap pays.
+pub fn pip_text(pip: i64) -> String {
+    let lane = |s: &str| format!("{{{s}}}");
+    match usize::try_from(pip).ok() {
+        Some(0) => lane("W"),
+        Some(1) => lane("U"),
+        Some(2) => lane("B"),
+        Some(3) => lane("R"),
+        Some(4) => lane("G"),
+        Some(5) => lane("C"),
+        Some(gx_prog::spell::GENERIC) => "{1}".to_string(),
+        _ => format!("pip {pip}"),
+    }
+}
+
 /// A seed as a record or `replay` line holds it: unsigned, or (older
 /// writers cast the 64 bits to `i64`) a negative integer of the same bits.
 fn seed(v: &Value, k: &str) -> Option<u64> {

@@ -223,7 +223,7 @@ impl W {
     }
 
     fn left(&mut self) -> u8 {
-        self.g.regions().seat_fields[4]
+        self.g.regions().header.seat_fields[4]
     }
 }
 
@@ -285,8 +285,11 @@ fn leave_runs_800_4a_steps_in_rule_order() {
     assert_eq!(ceases, 13, "twelve deck cards and one creature");
     let ce = kinds.iter().position(|&(k, _, _)| k == K::CeEnd as u8);
     assert_eq!(ce, Some(ceases + 1), "CeEnd after the first batch's ceases");
-    let (first, second) = (kinds[0].2, kinds[ceases + 2].2);
-    assert!(kinds[..=ceases + 1].iter().all(|&(_, _, b)| b == first));
+    // `SeatLeaves` is a batch of its own (#423); the departure's first
+    // batch (the ceases and the `CeEnd`) follows it.
+    let (first, second) = (kinds[1].2, kinds[ceases + 2].2);
+    assert!(first > kinds[0].2, "the departure follows SeatLeaves");
+    assert!(kinds[1..=ceases + 1].iter().all(|&(_, _, b)| b == first));
     assert!(second > first, "800.4a's then: a second batch");
     assert_eq!(kinds.len(), ceases + 3, "{kinds:?}");
     let exile = kinds
@@ -331,8 +334,8 @@ fn leave_last_seat_standing_wins() {
 }
 
 /// CR 704.5a with 800.4a and 104.4a: all four seats at 0 life lose in one
-/// `Sba` pass; their objects leave in the departure batch that follows the
-/// `SeatLeaves` batch, and the game is a draw (`GameOver` with no winner).
+/// `Sba` pass; the batch that follows the `SeatLeaves` batch is `GameOver`
+/// alone, a draw (no winner), and their objects are kept (#468).
 #[test]
 fn leave_all_seats_at_once_is_a_draw() {
     let mut w = W::new(14);
@@ -350,7 +353,12 @@ fn leave_all_seats_at_once_is_a_draw() {
     assert!(matches!(o, Outcome::Over), "{o:?}");
     let over: Vec<u32> = w.rows(from, K::GameOver).map(|e| e.b).collect();
     assert_eq!(over, [0], "104.4a");
-    assert_eq!(w.zone(bear), zone::NONE);
+    assert_eq!(w.zone(bear), zone::battlefield(n4::N), "#468: kept");
+    let ceased = w
+        .rows(from, K::ZoneMove)
+        .filter(|e| e.cause == Cause::Cease as u8)
+        .count();
+    assert_eq!(ceased, 0, "#468: GameOver alone");
     let leaves: Vec<Event> = w.rows(from, K::SeatLeaves).copied().collect();
     assert_eq!(leaves.len(), 4, "one SeatLeaves row per losing seat");
     for (s, ev) in leaves.iter().enumerate() {

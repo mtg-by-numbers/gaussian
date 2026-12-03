@@ -95,3 +95,73 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         _ => return Err("engine:cost part".into()),
     })
 }
+
+/// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].
+pub(super) fn has_modal_pick(effects: &[gx_ir::effect::Effect]) -> bool {
+    crate::walk::all(effects)
+        .iter()
+        .any(|e| matches!(e, gx_ir::effect::Effect::ModalPick(_)))
+}
+
+/// Populates a spell row's `modes`, `mode_targets` and `mode_pick` from `b`,
+/// refusing `ModalPick` outside a top-level spell effect (`engine:modes pick`)
+/// or a surcharge with `{X}` or flex pips (`engine:modes surcharge`).
+pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Result<(), Refusal> {
+    use gx_ir::effect::Effect;
+    match b.effects.as_slice() {
+        [Effect::Modal(m)] => {
+            if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {
+                return Err("engine:modes pick".into());
+            }
+            row.modes = u8::try_from(m.modes.len()).map_err(|_| "engine:modes")?;
+            row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
+            row.mode_targets.push(row.targets.len() as u8);
+        }
+        [Effect::ModalPick(p)] => {
+            if p.modal.modes.iter().any(|(_, v)| has_modal_pick(v)) {
+                return Err("engine:modes pick".into());
+            }
+            if p.surcharge.x > 0 || !p.surcharge.flex.is_empty() {
+                return Err("engine:modes surcharge".into());
+            }
+            let n = u8::try_from(p.modal.modes.len()).map_err(|_| "engine:modes")?;
+            if p.min < 1 || p.min > p.max || p.max > n {
+                return Err("engine:modes pick".into());
+            }
+            row.modes = n;
+            row.mode_targets = p.modal.modes.iter().map(|(first, _)| *first).collect();
+            row.mode_targets.push(row.targets.len() as u8);
+            row.mode_pick = spell::ModePick {
+                min: p.min,
+                max: p.max,
+                surcharge: super::pips(&p.surcharge),
+            };
+        }
+        _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Extracts `(modes, mode_targets)` for a triggered ability body (CR 603.3c),
+/// refusing `ModalPick` outside a spell body (`engine:modes pick`).
+pub(super) fn trigger_modes(
+    body: &gx_ir::effect::Body,
+    targets: usize,
+) -> Result<(u8, Vec<u8>), Refusal> {
+    use gx_ir::effect::Effect;
+    if has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
+    }
+    let modal = match body.effects.as_slice() {
+        [Effect::Modal(m)] | [Effect::Intervening(_), Effect::Modal(m)] => Some(m),
+        _ => None,
+    };
+    let Some(m) = modal else {
+        return Ok((0, Vec::new()));
+    };
+    let n = u8::try_from(m.modes.len()).map_err(|_| "engine:modes")?;
+    let mut mt: Vec<u8> = m.modes.iter().map(|(first, _)| *first).collect();
+    mt.push(targets as u8);
+    Ok((n, mt))
+}

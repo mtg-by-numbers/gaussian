@@ -223,6 +223,8 @@ fn section_facet(name: &str) -> Option<u8> {
         "slots" | "free" | "order" | "zones" => return None,
         "header" => bit::GAME,
         "seats" => bit::SEAT_STATUS,
+        // The facts word and seat facts: a designation owns them (`DESIGNATION`).
+        "facts" | "seat_facts" => bit::DESIGNATION,
         "cmd_damage" => bit::CMDR_DAMAGE,
         "lki" | "lki_free" | "lki_spill_pool" | "lki_spill" => bit::LKI,
         "control" | "frames" => bit::CONTROL,

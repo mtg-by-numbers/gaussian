@@ -64,7 +64,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-        match autopay::next_except(cx, seat, &t, bar) {
+        let admit = super::admit::admit(cx, f);
+        match autopay::next_except(cx, seat, &t, bar, admit) {
             autopay::Auto::Pay => {
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }
@@ -74,9 +75,9 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             autopay::Auto::Ask => {}
         }
     }
-    // 601.2g: with a mana ability to activate the payer decides (activate
-    // one, or pay); with none the pool pays as it is.
-    if activate::any_mana_bar(cx, seat, bar) {
+    // 601.2g: with a mana ability to activate or a permanent to tap-pay
+    // (CR 702.51a, 702.126a) the payer decides; with none the pool pays as it is.
+    if activate::any_mana_bar(cx, seat, bar) || super::cast::convoke::any(cx, f, seat)? {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -99,7 +100,10 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f);
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    activate::list_paying_for(cx, seat, bar, &t, sink);
+    let admit = super::admit::admit(cx, f);
+    let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
+    activate::list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink);
+    super::cast::convoke::list(cx, f, seat, sink)?;
     if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, f, seat, &bar) {
@@ -118,10 +122,14 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     bar: &activate::Bar,
 ) -> bool {
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let mut t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::potential_into_bar(cx, seat, bar, &mut s);
     let admit = super::admit::admit(cx, f);
+    let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s).unwrap_or(0);
+    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+        *g = g.saturating_sub(gen_only);
+    }
     !mana::pays(&s, &t, admit)
 }
 
@@ -159,6 +167,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             activate::begin(cx, seat, slot, i)
         }
+        class::CHOOSE => super::cast::convoke::answer(cx, f, seat, action),
         // `DONE` only as `window` lists it: once the pool pays (F23), or
         // as [`ABANDON`] once nothing can (payment fails, the frame rolls
         // back; F24).

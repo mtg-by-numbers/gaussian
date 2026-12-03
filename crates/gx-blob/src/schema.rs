@@ -25,7 +25,7 @@
 use crate::codec::{CodecError, Reader, Writer};
 use gx_state::journal::Mark;
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Seat, SeatFacts, Slot};
 use gx_state::store::d04_control_stack::{Control, TurnPlan};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, LkiSpill, LkiSpillPool};
@@ -210,11 +210,16 @@ record! {
     }
     Header = Header::ZERO => {
         seat_fields, rng, next_ts, batch_next, spells_prev_active, spells_prev_max,
-        day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, reserve
+        day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, ce_clock,
+        ce_watch, damaged
     }
     Seat = Seat::ZERO => {
         mana_pool, commander, life, poison, rad, energy, speed, designations, flags,
         team, range, hand_mod, life_mod, lands_played, adventures
+    }
+    SeatFacts = SeatFacts::ZERO => {
+        turns_taken, ring_bearer, ring_level, room, dungeon, dungeons_done, reserve0,
+        experience, tickets, reserve
     }
     Slot = Slot::ZERO => {
         incarnation, card, face, zone, bits_owner, known, status, damage, timestamp,
@@ -327,7 +332,7 @@ macro_rules! store_sections {
         #[doc = concat!("The sections of [`gx_state::store::", stringify!($m), "::Store`].")]
         pub mod $m {
             use super::{Section, section, schema_of, blob_bytes};
-            use crate::codec::{CodecError, Get, Put, Reader, Writer, ObjectOrder, Ordered};
+            use crate::codec::{CodecError, Get, Put, Reader, Writer, ObjectOrder, Ordered, OrderedBy};
 
             /// The store these sections carry.
             pub type Store = gx_state::store::$m::Store;
@@ -365,8 +370,9 @@ macro_rules! store_sections {
 
             /// Writes every section; the slots through `order`.
             pub fn put<O: ObjectOrder>(store: &Store, order: &O, w: &mut Writer<'_>) -> Result<(), CodecError> {
+                let slots_at = store.slots.as_ptr().cast::<()>();
                 let Store { $($f,)+ $($pad: _,)* $mark: _ } = store;
-                let fields: [&dyn Put; COUNT] = [$( store_sections!(@put $($k)? $f, order) ),+];
+                let fields: [&dyn Put; COUNT] = [$( store_sections!(@put $($k)? $f, order, slots_at) ),+];
                 crate::codec::put_all(&SECTIONS, &fields, w)
             }
 
@@ -378,6 +384,12 @@ macro_rules! store_sections {
                 crate::codec::get_all(&SECTIONS, &mut fields, r)?;
                 $( $pad.fill(0); )*
                 crate::codec::empty_marks($mark);
+                // The live-duration counts are a function of the records:
+                // recomputed, never trusted (06 "Durations", D-P3).
+                let (clock, watch) = gx_state::event::verify::ce_live(&store.ce, &store.ce_free);
+                store.header.ce_clock = clock;
+                store.header.ce_watch = watch;
+                store.header.damaged = gx_state::event::verify::damaged_of(&store.slots, SEATS as usize);
                 Ok(())
             }
 
@@ -388,8 +400,9 @@ macro_rules! store_sections {
             }
         }
     };
-    (@put ordered $f:ident, $o:ident) => { &Ordered($f, $o) };
-    (@put $f:ident, $o:ident) => { $f };
+    (@put ordered $f:ident, $o:ident, $p:ident) => { &Ordered($f, $o) };
+    (@put follows_slots $f:ident, $o:ident, $p:ident) => { &OrderedBy($f, $o, $p) };
+    (@put $f:ident, $o:ident, $p:ident) => { $f };
 }
 
 macro_rules! store_layouts {
@@ -399,7 +412,7 @@ macro_rules! store_layouts {
             pads: [pad_slots, pad_order, pad_control, pad_end];
             mark: mark_buffer;
             regions: [
-                header, seats, cmd_damage, #[ordered] slots, free, order, zones,
+                header, seats, seat_facts, cmd_damage, #[ordered] slots, #[follows_slots] facts, free, order, zones,
                 lki, lki_free, lki_spill_pool, lki_spill, control, turn_plan, frames,
                 pending, pending_free, delayed, delayed_free, trig_records, trig_free,
                 shields, shields_free, ce, ce_free, locked, locked_free, combat,

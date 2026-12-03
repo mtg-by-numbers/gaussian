@@ -136,6 +136,23 @@ ops of those that pass, then one more probe per application.
 
 ![Replace frame at four seats, 64 + 16k + pad8(24m + 2p) bytes, drawn with one staged event, one run and four payload words](img/07-replace-frame.svg)
 
+#### Sources
+
+A slot's definitions are the program's for a real card: `Program::repl_defs(card,
+face)` (`gx-view::repl_index::defs`), read only when the program answers
+`has_repl_defs` true, so a program that serves none pays one flag test per slot
+visited and a real card lists no entry. A reserved stub card id
+(`repl_index::stub::FIRST` up) keeps its hand-built definitions in the stub
+table instead, for the scenarios and the test card set. The slot's card and face
+are what the entry is built from; the other tests (zone, phasing, face-down,
+the `chars` layer-6 flag) are the same for both, so a program-served source is a
+source the quiet test and the three refresh forms treat exactly as a stub one
+(`build::lists`, `build::has_entries`, `build::may_hear`).
+
+While phase 1 runs, the staged batch lives in `Scratch` (`repl_ev` and
+`repl_applied`, borrowed through `WorkParts` for one `Rows` scope and returned
+on exit; nothing in `Scratch` survives a decision, [D2](00-decisions.md)).
+
 The frame is variable-size: 64 bytes plus 16 per staged event at four seats, 104
 plus 16 per event at eight, then the applied-set runs and the payload, padded to
 a multiple of 8 ([04](04-control-stack.md)'s frame table). Rows before `cursor`
@@ -149,11 +166,18 @@ B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
 run per "instead" is the common case, so a batch with none costs nothing; more
 than 32 runs is a counted capacity stall.
 
-The batch's staged payload (03: the shuffle orders its `Shuffle` rows index)
-follows the runs as `p` u16 words, each `Shuffle` row's `c` rebased to its order
-there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); more
-than 256 words is a counted stall. On resume the payload is copied to the front
-of `Scratch`'s payload staging.
+The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
+8-word records of its `ShieldAdd` rows, the header word and slot ids of its
+`LibraryOrder` rows, and the records and locked sets of its `CeAdd` rows)
+follows the runs as `p` u16 words, each `Shuffle`/`LibraryOrder` row's `c` and
+each `ShieldAdd`/`CeAdd` row's `a` rebased to its words there, so nothing of
+the batch waits in `Scratch` ([D2](00-decisions.md)); a `ShieldAdd`,
+`LibraryOrder` or `CeAdd` whose words are not staged is a malformed batch. A
+row whose words are staged gets its own copy, so rows that name one staged
+slice hold one copy each, and the frame is sized on that count rather than on
+the staged slice: a batch that aliases is never cut short by the smaller
+staging tier. More than 256 words is a counted stall. On resume the payload is
+copied to the front of `Scratch`'s payload staging.
 
 #### Entry numbering ([D17](00-decisions.md))
 
@@ -226,7 +250,10 @@ zone-move replacement names `ZoneMove` and the zone-move classes it can hit
 ("would die" is `Die`, "would be put into a graveyard from anywhere" is `Die`
 and `ToGraveyard`), and its qualifier row adds the cause mask
 (`Destroy` for "would be destroyed"). Until `gx-prog` carries qualifier rows,
-they live in a `gx-view` table, `repl_index::qual`. A draw replacement names `Draw`, damage
+they live in a `gx-view` table, `repl_index::qual`, and so does the one kind-row
+that is not a cause: `qual::COMBAT`, a `DamageDealt` row whose `flags` bit 0 is
+set (CR 510.2), for "prevent all combat damage" (a zone move never passes it).
+A draw replacement names `Draw`, damage
 names `DamageDealt`, life names `GainLife` or `LoseLife`, counters name
 `AddCounters`, and a skip names `TurnBegin` or `StepBegin`. A key no card
 replaces has an empty bucket and a clear bit in `kinds` or `zq`.
@@ -297,10 +324,13 @@ An object in a hidden zone has no controller, so its owner decides. The frame
 does not split one event: every staged row is its own sub-event with its own
 decider (CR 616.1 names the affected object's controller, so the literal rule
 is per object), and phase 1 walks the rows in batch order. Before it starts,
-a batch that an entry hears and whose rows are not yet in APNAP order is
+a batch that an entry hears — a `repl_index` entry, or a staged entry choice
+still waiting for its answer (CR 614.12a), which no `repl_index` entry has to
+hear — and whose rows are not yet in APNAP order is
 sorted by decider, the active player's rows first and then each seat in turn
 order (CR 101.4); the sort is stable and keeps a move together with the
-`Attach` and `AddCounters` rows that name the object it makes. So the
+`Attach`, `AddCounters` and entry-choice mark rows that name the object it
+makes. So the
 questions of one batch come in APNAP order, whatever order the proposing
 effect staged its rows. A batch nothing hears is emitted as proposed. A joint
 choice over several entering objects (CR 614.12b) is not a decider question:
@@ -323,18 +353,42 @@ the status, and no `Tap` event means the permanent never "becomes tapped"
 (701.26a). Each counter kind adds an `AddCounters` row naming the object the
 move makes (the slot's next incarnation, 400.7), after the move and any
 `Attach` of it; its amount is fixed or the X its spell was cast with (107.3m).
+An entry grant (counters that another permanent gives: "each creature you control enters with
+an additional counter", fixed or one per counted permanent) adds the same rows:
+`Program::entry_grants` lists a card's `Grant` records, and `act::entering::grant`
+reads them from every phased-in, face-up permanent the entering object's controller
+already has, tests each against the printed face the object enters as (a face-down
+entry has no subtypes), and counts a scaling grant before the batch is written,
+so neither the entering object nor anything entering with it is counted
+(CR 614.12). A game whose program has no grant (`has_entry_grants()` false) pays one
+flag test per entering move. A program that has grant cards pays the pass only
+while a permanent *on the battlefield* carries grants: the gate walks the
+battlefield once per batch, off the slots and their copiable values, with no
+`chars` pull (`act::entering::gate`), and a layer-1a copy effect
+— which gives a permanent another card's face inside `chars` alone (CR 613.2a,
+707.2) — opens the gate, so a copy of a granter still grants. A grant card in a
+library, or a granter that has left, costs nothing. When the pass runs, the
+batch's granters are read once — one `chars` pull, one walk of the battlefield,
+each granter's `Grant` list kept — and a scaling grant's count is kept per
+(granter, grant) and reused for every entering object of that controller, since
+the entering objects are not on the battlefield before the batch is written
+(CR 614.12); a thirty-third granter is a counted capacity stall, never a
+dropped grant.
 
 ```mermaid
 flowchart LR
   P["proposed batch"] --> H{"has_entries()?"}
   H -->|no| C["no-listener test"]
   H -->|yes| M{"a move of a card<br/>with an entry?"}
-  M -->|no| C
+  M -->|no| G{"a granter on<br/>the battlefield?"}
   M -->|yes| S["stage the batch"]
+  G -->|no| C
+  G -->|yes| S
   S --> R["entry rewrite:<br/>tapped bit, counter rows"]:::key
   R --> O["own_first, then phase 1"]
   E[("Program::entry")] -.-> M
   E -.-> R
+  Y[("Program::entry_grants")] -.-> G
 ```
 
 A row that names the object a move makes (an Aura's `Attach`, an entry's
@@ -344,11 +398,56 @@ for both, so a bystander's concession keeps it and a departure that takes
 the move takes it, and in phase 1 for an `Attach` and an object `AddCounters`, so a
 redirected entry (exile instead of the battlefield) drops its counter rows
 (CR 614.12, 122.6). What stays for the full projection: an entry from
-another permanent or a `ce` (`ReplacementActive::Battlefield`), one with a
+a `ce` (`ReplacementActive::Battlefield`), a grant that is not a counter, one with a
 condition, a payment or a choice, and an entry whose result a later
 replacement reads (each refused by name in the lowering). The full
 projection replaces the staged copy with candidates in the index, and the
 rewrite becomes the first entries those candidates apply.
+
+**Entry choices** (CR 614.1c, 614.12, 607.2, 205.3m, 105.1): "as this
+enters, choose a creature type" and "... a colour" are the entry's own
+replacement effects that need a decision. `Entry::flags` carries
+`CHOOSE_TYPE` and `CHOOSE_COLOUR`; staging inserts one staged mark row per
+flag after the move (and after any `Attach` or `TurnFaceDown` of it, before
+the counter rows), a `LinkSet` naming the object the move makes and holding
+the pending value `MARK_PENDING`, and reports the batch as one that owes a
+choice. `act` then holds the whole batch in a `Replace` frame at its entry
+stage (`step` `ENTRY`) instead of running phase 1: nothing of the batch is
+written, so the permanent is not yet on the battlefield (CR 614.12). The
+frame's handler asks each staged mark in turn — one `Choose` frame per
+answer, of kind `TYPE` (one action per creature-type subtype id of the
+program, ascending) or `COLOUR` (W U B R G) — of the entering permanent's
+controller-to-be (the stack or battlefield controller, else the owner) and
+writes the answer into that row; a chooser who left the game (CR 800.4a), or
+a program with no creature type, drops the row and the permanent enters with
+no choice made. With no mark left the frame runs phase 1 on the batch it
+held, so the answer and the move are one batch: a trigger that looks at the
+entering permanent already finds the mark (607.2). The mark is a
+links-pool row (`gx_core::chosen`: `CHOSEN_TYPE_LINK` holding a subtype id,
+`CHOSEN_COLOUR_LINK` holding a colour index), so it goes with the object: a
+new object is a new permanent with no choice (CR 400.7), and the turn sweep
+(`control::activate::costs::clear_turn_marks`, which frees the unearthed and
+echo marks the same way) frees the row once the object it names no longer
+resolves, while a live permanent keeps its mark. One batch making several
+such entries asks its choices in APNAP order (CR 101.4), each move grouped
+with its own mark row.
+
+```mermaid
+flowchart LR
+  P["proposed batch"] --> M{"a move of a card<br/>with an entry?"}
+  M -->|no| C["no-listener test"]
+  M -->|yes| S["stage the batch,<br/>mark rows per flag"]:::key
+  S -->{"a mark that awaits<br/>an answer?"}
+  S -->|yes| F["Replace frame, step ENTRY:<br/>Choose TYPE / COLOUR"]:::key
+  F --> A["answer into the mark row"]
+  A --> F
+  S -->|no| O["own_first, then phase 1"]
+  F -->|no mark left| O
+  O --> W["emit: move, mark, counters"]
+```
+
+Cost: an entry without the flags pays one flag test in the entry rewrite,
+and a batch with no staged mark never sees the entry stage.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
@@ -380,6 +479,17 @@ greedy apply for every non-split candidate), a contested finite shield with
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
 
+**Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set
+indexes as routine `REGENERATE` on `ZoneMove` of cause `Destroy`, and its
+recipient is the shielded object. `replace::regen` rewrites the destruction row
+in place into `Tap`, `ClearDamage` (all damage), `RemoveFromCombat` when the
+object is an attacker or a blocker in the combat table, and `ShieldUse` (`b` 1,
+`a` the shield's source), so the regenerated permanent stays and the shield
+is spent. A move that is not a destroy (toughness 0, sacrifice, state-based
+legend rule) never meets it. No card text creates one yet, there is no
+can't-be-regenerated rule (701.19c) and no static regeneration (701.19b); a
+test in `gx-core` builds the row by hand (`tests/regeneration_shield.rs`).
+
 **Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
 fold for a used-up shield, `ShieldEnd` (kind 80) for the rest. Both free the
 whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
@@ -389,7 +499,7 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
 | used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
 | its duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per used row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn; nothing makes a static shield yet (it would take a "static" flag bit and be skipped) |
 | its recipient no longer resolves (CR 400.7) | the same cleanup batch; inert until then |
-| its recipient leaves or a leaver owns its recipient; a leaver owning only its source ends nothing (CR 800.4a) | the departure's tail (`control::leave`), one `ShieldEnd` each |
+| its recipient leaves or a leaver owns its recipient; a leaver owning only its source ends nothing (CR 800.4a) | the departure's first batch (`control::leave`), one `ShieldEnd` each, staged before any of the leavers' objects cease, so a recipient still resolves to its owner when a large departure splits (#427) |
 
 Cost: the walk reads the free mask's words first and stops when every row is
 free, so a game with no shield pays a few word compares per cleanup and per

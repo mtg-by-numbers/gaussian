@@ -27,12 +27,13 @@ use gx_view::chars;
 use gx_view::derive::View as DView;
 use gx_view::seat_view;
 
-use crate::posed::Posed;
-
 use crate::json::Out;
 use crate::session::{N, St};
 
+mod ask;
 mod operand;
+
+pub use ask::write_ask;
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -90,7 +91,7 @@ pub fn hidden_from(g: &mut St, seat: u8) -> Vec<u16> {
 
 /// Writes object reference `v` (an ObjRef, or a seat below 16) as member
 /// `k`: `{"o":slot,"card":id}` or `{"seat":s}`.
-fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
+pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
     o.obj_at(k);
     if v < SEAT_LIMIT {
         o.int("seat", i64::from(v));
@@ -178,7 +179,11 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
     o.obj_at("view");
     let (fields, cursor, turn_no) = {
         let r = EmitStore::regions(f.g);
-        (*r.seat_fields, r.turn_plan.cursor, r.turn_plan.turn_no)
+        (
+            r.header.seat_fields,
+            r.turn_plan.cursor,
+            r.turn_plan.turn_no,
+        )
     };
     o.int("seat", i64::from(f.seat));
     o.int("active", i64::from(fields[2]));
@@ -295,67 +300,6 @@ fn board_facts(o: &mut Out, f: &mut For<'_>, slot: usize, ch: Option<&DView<'_>>
         if kw != 0 {
             o.int("kw", kw as i64);
         }
-    }
-}
-
-/// Writes what a decision asks beyond its kind (17, "Adapter to the
-/// reference web client"): `"topic"`, and for a cast frame's ask
-/// (`gx_core::control::cast::asked`) `"ask"`: `"x"`, `"mode"` or `"share"`,
-/// or for the mana window (CR 601.2g) `"pay"`: the spell, the locked total
-/// (601.2f) and what the pool leaves owed (`gx_core::mana::owed`), each
-/// in pip order (W, U, B, R, G, C, snow, generic). Cost: one frame read per
-/// decision line, and one matching over 12 pool cells for a mana window.
-pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
-    use gx_core::control::cast::{self, Asked};
-    let name = match p.topic {
-        Topic::Plain => "plain",
-        Topic::Mana => "mana",
-        Topic::Target => "target",
-        Topic::Announce => "announce",
-        Topic::Hand => "hand",
-        Topic::Permanent => "permanent",
-        Topic::YesNo => "yes_no",
-        Topic::Replacement => "replacement",
-        Topic::StateBased => "state_based",
-        Topic::Library => "library",
-    };
-    o.str("topic", name);
-    // CR 903.9a, 903.9b: a commander's move offer, named so a client can
-    // ask it as yes or no (`Posed::commander`).
-    if let Some(slot) = p.commander {
-        o.str("offer", "commander");
-        obj_ref(o, f, "obj", obj_of(u32::from(slot)));
-    }
-    if !matches!(p.topic, Topic::Mana | Topic::Announce) {
-        return;
-    }
-    match cast::asked(f.g, prog, p.decision.frame) {
-        Some(Asked::Mana(spell, seat, total)) => {
-            let pool = gx_core::mana::pool(f.g, seat);
-            let owed = gx_core::mana::owed(&pool, &total, 0);
-            o.obj_at("pay");
-            obj_ref(o, f, "obj", obj_of(spell.to_u32()));
-            o.ints("cost", total.iter().map(|&n| i64::from(n)));
-            o.ints("owed", owed.iter().map(|&n| i64::from(n)));
-            o.end_obj();
-        }
-        Some(Asked::Kick(pips, multi)) => {
-            o.str("ask", "kick");
-            o.ints("cost", pips.iter().map(|&n| i64::from(n)));
-            if multi {
-                o.bool("multi", true);
-            }
-        }
-        Some(Asked::X) => {
-            o.str("ask", "x");
-        }
-        Some(Asked::Mode) => {
-            o.str("ask", "mode");
-        }
-        Some(Asked::Share) => {
-            o.str("ask", "share");
-        }
-        _ => {}
     }
 }
 
@@ -553,7 +497,7 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
 
 /// An operand that is always an object: its slot, marked as an object
 /// reference whatever its incarnation.
-const fn obj_of(a: u32) -> u32 {
+pub(super) const fn obj_of(a: u32) -> u32 {
     a & 0xffff | 0x1_0000
 }
 

@@ -17,7 +17,7 @@ use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::chars::kw;
 
@@ -122,9 +122,26 @@ impl Program for Book {
     }
 }
 
-struct NoLog;
-impl FullLog for NoLog {
-    fn append(&mut self, _: &Event) {}
+/// The log this file's tests read: how many `ZoneMove` rows named the watched
+/// slot, so "not moved" is checked against the batch's rows, not only its end
+/// state.
+#[derive(Default)]
+struct Log {
+    /// `ZoneMove` rows naming [`Self::watch`].
+    named: u32,
+    /// The slot watched; 0 watches nothing.
+    watch: u16,
+}
+
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        if self.watch != 0
+            && ev.event_kind() == Some(K::ZoneMove)
+            && (ev.a & 0xffff) as u16 == self.watch
+        {
+            self.named += 1;
+        }
+    }
     fn mark(&self) -> FullMark {
         FullMark::ZERO
     }
@@ -143,6 +160,7 @@ struct World {
     d: Box<Dv>,
     x: Box<Scratch>,
     book: Book,
+    log: Log,
 }
 
 impl World {
@@ -152,6 +170,7 @@ impl World {
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
             book,
+            log: Log::default(),
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
         let decks: [&[u16]; 4] = [&DECK; 4];
@@ -169,25 +188,24 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, Log, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut log = NoLog;
         let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+            Ctx::<J, Log, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
+        apply::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i)
             .unwrap()
     }
 
@@ -386,5 +404,94 @@ RET";
     );
     assert_eq!(w.life(caster), life - 1, "only the permanent was destroyed");
     assert_eq!(w.life(other), other_life, "hand card's bit is clear in s0");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `MOVE_SET s0, #3, #1` (cause destroy) skips a phased-out member: a
+/// phased-out permanent is treated as though it does not exist and cannot be
+/// destroyed by any cause (CR 702.26b, 701.8a); its bit stays clear in `s0`
+/// and no `ZoneMove` row names it.
+#[test]
+fn move_set_skips_a_phased_out_member() {
+    let text = "\
+LOAD r0, k12
+SET_ADD s0, r0, #0
+LOAD r0, k13
+SET_ADD s0, r0, #0
+LOAD r0, k14
+SET_ADD s0, r0, #0
+MOVE_SET s0, #3, #1
+COUNT_SET r1, s0, #0
+LOSE_LIFE ctx.controller, r1
+RET";
+    let mut w = World::new(Book::new(text));
+    let armed = gx_alloc::check::arm();
+    let a = put_in_zone(&mut w, 300, BEAR, 1, zone::battlefield(4));
+    let b = put_in_zone(&mut w, 301, BEAR, 2, zone::battlefield(4));
+    let post = put_in_zone(&mut w, 302, BEAR, 3, zone::battlefield(4));
+    w.g.slots[usize::from(post.slot)].status |= status::PHASED_OUT;
+    w.log.watch = post.slot;
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    w.book.consts[12] = a.to_u32();
+    w.book.consts[13] = b.to_u32();
+    w.book.consts[14] = post.to_u32();
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(w.zone_of(a), zone::graveyard(1), "ordinary bear destroyed");
+    assert_eq!(w.zone_of(b), zone::graveyard(2), "ordinary bear destroyed");
+    assert_eq!(
+        w.zone_of(post),
+        zone::battlefield(4),
+        "702.26b: a phased-out permanent is not destroyed"
+    );
+    assert_eq!(w.log.named, 0, "702.26b: no ZoneMove row names it");
+    assert_eq!(w.life(caster), life - 2, "400.7j: two destroyed this way");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `MOVE_SET s0, #5, #3` (cause exile) skips a phased-out member too: the
+/// cause does not matter, a phased-out permanent cannot be affected at all
+/// (CR 702.26b).
+#[test]
+fn move_set_exile_skips_a_phased_out_member() {
+    let text = "\
+LOAD r0, k12
+SET_ADD s0, r0, #0
+LOAD r0, k13
+SET_ADD s0, r0, #0
+LOAD r0, k14
+SET_ADD s0, r0, #0
+MOVE_SET s0, #5, #3
+COUNT_SET r1, s0, #0
+LOSE_LIFE ctx.controller, r1
+RET";
+    let mut w = World::new(Book::new(text));
+    let armed = gx_alloc::check::arm();
+    let a = put_in_zone(&mut w, 300, BEAR, 1, zone::battlefield(4));
+    let b = put_in_zone(&mut w, 301, BEAR, 2, zone::battlefield(4));
+    let post = put_in_zone(&mut w, 302, BEAR, 3, zone::battlefield(4));
+    w.g.slots[usize::from(post.slot)].status |= status::PHASED_OUT;
+    w.log.watch = post.slot;
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    w.book.consts[12] = a.to_u32();
+    w.book.consts[13] = b.to_u32();
+    w.book.consts[14] = post.to_u32();
+    let p = decision(w.apply(&d, 1));
+    assert_eq!((p.kind, w.stack_len()), (DecisionKind::Priority, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(w.zone_of(a), zone::exile(4));
+    assert_eq!(w.zone_of(b), zone::exile(4));
+    assert_eq!(
+        w.zone_of(post),
+        zone::battlefield(4),
+        "702.26b: a phased-out permanent is not exiled"
+    );
+    assert_eq!(w.log.named, 0, "702.26b: no ZoneMove row names it");
+    assert_eq!(w.life(caster), life - 2, "only the two live bears exiled");
     assert_eq!(armed.disarm(), 0);
 }

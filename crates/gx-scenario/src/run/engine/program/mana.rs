@@ -4,7 +4,7 @@
 //! flag (`Program::has_restricted_mana`, CR 106.6).
 
 use super::super::mutant::Mutation;
-use super::ability::{AbilityRow, mana_ability, mana_word};
+use super::ability::{AbilityRow, mana_ability, mana_word, mana_word_with};
 use super::{ScenarioProgram, routine};
 use crate::dsl::ManaWords;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -45,13 +45,67 @@ fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> 
     Ok(out)
 }
 
-/// `mana-choice`'s abilities, after `equip`'s.
+/// The first restriction class of a spell subtype (CR 106.6): class `64 + k`
+/// is the subtype at index `k` of `Program::mana_subtypes`.
+pub(super) const SUBTYPE_CLASS: u8 = 64;
+
+/// The scenario's `spend-only-subtype` names, in `def` order, each once
+/// (`Program::mana_subtypes` numbers them `64 + k`).
+pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for d in defs {
+        if let Some(n) = &d.mana.subtype
+            && !out.iter().any(|x| x == n)
+        {
+            out.push(n.clone());
+        }
+    }
+    if out.len() > 64 {
+        return Err("a scenario has at most 64 spend-only-subtype names".to_string());
+    }
+    Ok(out)
+}
+
+/// This def's place in `def_subtypes`, when it names one.
+pub(super) fn def_subtype(d: &crate::dsl::Def, subs: &[String]) -> Option<u8> {
+    let n = d.mana.subtype.as_ref()?;
+    let k = subs.iter().position(|x| x == n)?;
+    u8::try_from(k).ok()
+}
+
+/// A `spend-only-subtype "S"` def's ability (CR 106.6, 205.3): `{T}`: add
+/// `{W}`, one unit of the class of subtype `k` in the program's subtype list.
+fn subtype_row(k: u8, mutation: Mutation) -> Result<AbilityRow, String> {
+    let text = "ADD_MANA ctx.controller, k0; RET";
+    let ops = routine(Some(text))?;
+    // Under `SubtypeManaPaysAnything` the unit carries no restriction, so it
+    // pays any spell (CR 106.6 broken).
+    let class = match mutation {
+        Mutation::SubtypeManaPaysAnything | Mutation::RestrictionIgnored => 0,
+        _ => SUBTYPE_CLASS.saturating_add(k),
+    };
+    Ok(AbilityRow {
+        tap: true,
+        mana: mana_ability(&ops, false, mutation),
+        consts: vec![mana_word_with("{W}", class)?],
+        regs: 1,
+        ops,
+        ..AbilityRow::default()
+    })
+}
+
+/// `mana-choice`'s abilities, after `equip`'s; `subtype` is this def's place in
+/// the program's restricted-mana subtypes (`Program::mana_subtypes`).
 pub(super) fn abilities(
     w: &ManaWords,
     m: Mutation,
+    subtype: Option<u8>,
     out: &mut Vec<AbilityRow>,
 ) -> Result<(), String> {
     out.extend(choice_rows(w.choice, m)?);
+    if let Some(k) = subtype {
+        out.push(subtype_row(k, m)?);
+    }
     Ok(())
 }
 
@@ -59,7 +113,13 @@ pub(super) fn abilities(
 pub(super) fn flex(p: &ScenarioProgram, m: Mutation) -> bool {
     m != Mutation::FlexCountsFirstOnly
         && p.rows.iter().any(|r| {
-            let free = |a: &&AbilityRow| a.mana && a.cost == [0; 8] && a.legs.is_empty();
+            let free = |a: &&AbilityRow| {
+                a.mana
+                    && a.cost == [0; 8]
+                    && a.legs
+                        .iter()
+                        .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+            };
             r.abilities.iter().filter(free).count() >= 2
         })
 }
@@ -90,4 +150,51 @@ pub(super) fn restricted(p: &ScenarioProgram, _m: Mutation) -> bool {
                 .iter()
                 .any(|a| ops_restricted(&a.ops, &a.consts))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::engine::program::Row;
+    use gx_prog::filter::Filter;
+    use gx_prog::spell::{Leg, leg};
+
+    #[test]
+    fn flex_counts_requires_control_mana_abilities() {
+        let req_leg = Leg {
+            kind: leg::REQUIRES_CONTROL,
+            n: 1,
+            filter: Filter::ANY,
+        };
+        let plain = AbilityRow {
+            tap: true,
+            mana: true,
+            ..AbilityRow::default()
+        };
+        let mk_cond = || AbilityRow {
+            tap: true,
+            mana: true,
+            legs: vec![req_leg],
+            ..AbilityRow::default()
+        };
+        let mut prog = ScenarioProgram::default();
+        prog.rows.push(Row {
+            abilities: vec![plain, mk_cond()],
+            ..Row::default()
+        });
+        assert!(
+            flex(&prog, Mutation::None),
+            "program with plain + REQUIRES_CONTROL mana abilities must report has_flex_mana"
+        );
+
+        let mut prog2 = ScenarioProgram::default();
+        prog2.rows.push(Row {
+            abilities: vec![mk_cond(), mk_cond()],
+            ..Row::default()
+        });
+        assert!(
+            flex(&prog2, Mutation::None),
+            "program with two REQUIRES_CONTROL mana abilities must report has_flex_mana"
+        );
+    }
 }

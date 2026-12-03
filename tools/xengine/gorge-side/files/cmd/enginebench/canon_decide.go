@@ -298,6 +298,8 @@ func (c *canonGame) byCreature(d *decision.Decision) []creatureOpts {
 // attackers asks one creature at a time: attack a defender, or not.
 func (c *canonGame) attackers(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
+	c.declCached = false
+	defer func() { c.declCached = false }()
 	var picks []int
 	var declared []xcanon.Pick
 	var used map[string]int
@@ -343,6 +345,8 @@ func (c *canonGame) attackers(d *decision.Decision) {
 // blockers asks one creature at a time: block an attacker, or not.
 func (c *canonGame) blockers(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
+	c.declCached = false
+	defer func() { c.declCached = false }()
 	var picks []int
 	var declared []xcanon.Pick
 	var used map[string]int
@@ -415,15 +419,15 @@ func (c *canonGame) priority(d *decision.Decision) {
 	var cands []cand
 	for i := range d.PaymentActions {
 		pa := &d.PaymentActions[i]
-		if len(pa.Plans) == 0 {
-			continue
-		}
 		x := uint16(pa.Cast.Face)
 		if pa.BaseOptionIndex != nil && x == 0 {
 			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
 				x = uint16(d.Options[b].AltCostIndex)
 			}
 		}
+		// Record the coverage of every PaymentAction first: an action with no
+		// plan pays nothing, so the option it covers is not offered directly
+		// either (XP-1314 #23).
 		if pa.BaseOptionIndex != nil {
 			if coveredOpt == nil {
 				coveredOpt = map[int]bool{}
@@ -434,6 +438,9 @@ func (c *canonGame) priority(d *decision.Decision) {
 			coveredCast = map[castKey]bool{}
 		}
 		coveredCast[castKey{obj: pa.Cast.Object, x: x}] = true
+		if len(pa.Plans) == 0 {
+			continue
+		}
 		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
 	}
 	for i := range d.Options {

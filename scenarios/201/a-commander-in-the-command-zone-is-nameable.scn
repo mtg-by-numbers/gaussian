@@ -1,0 +1,40 @@
+# A commander starting in the command zone is present in the game and its name
+# is offered when an effect instructs a player to choose a card name (CR 201.4
+# bounded in-game name set).
+scenario a-commander-in-the-command-zone-is-nameable
+cites 201.4
+source cr-rule 201.4
+seats 2
+format commander
+tag decision names commander
+def "Name Rite" sorcery cost {0} choose-name
+def "Lead Captain" legendary creature 3/3
+
+[setup]
+commander p1 "Lead Captain" as @cmdr
+card p1 hand "Name Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+name-choices 2
+offered choose "Name Rite"
+offered choose "Lead Captain"
+not-offered choose done
+
+[actions]
+p1 choose "Lead Captain"
+
+[expect]
+life p1 42
+zone @cmdr command
+zone @rite graveyard
+decision p1 priority main1

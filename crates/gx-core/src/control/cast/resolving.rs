@@ -7,7 +7,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::{close_mark, rollback};
+use gx_state::event::emit::close_mark_logged;
+use gx_state::event::rollback;
 use gx_state::journal::MarkHandle;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -111,7 +112,7 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     // CR 205.4e: a legendary instant or sorcery needs a controlled legendary
     // creature or planeswalker even when cast during a resolution or for free.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(());
     }
     // The flags go into the frame with its push: no write after the mark
@@ -144,14 +145,14 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.
-    // A copy keeps its mode (CR 707.10), so only that mode's targets are
-    // new ones (CR 700.2c), from the mode's first.
+    // A copy keeps its modes (CR 707.10), so only those modes' targets are
+    // new ones (CR 700.2c), from the first of them.
     let mut start = 0;
     if let Some(spell) = &spell {
         if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
             return Ok(());
         }
-        start = super::modes::range(cx.g, prog, spell, copy).start;
+        start = super::modes::range(cx.g, prog, spell, copy).start();
     }
     // The frame names the copy's face, which the copy already shows.
     let face =
@@ -196,7 +197,8 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
     let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
     crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     Ok(Flow::Continue)

@@ -32,9 +32,32 @@ pub struct Cr2StatusWords {
     /// statics gated on their controller controlling at least `n` permanents
     /// of a card type (CR 611.3a).
     pub controls_statics: Vec<(usize, u16, u8)>,
+    /// `while-controls-commander`: indices into `d.statics.list` of statics
+    /// gated on their controller controlling a commander it owns (CR 611.3a,
+    /// 903.3).
+    pub commander_statics: Vec<usize>,
+    /// `while-life-at-least N`: `(static index, n)` of statics gated on their
+    /// controller having at least `n` life (CR 611.3a, 119.1).
+    pub life_statics: Vec<(usize, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
+    /// `enters-choose-type`: as it enters, its controller chooses a creature
+    /// type (CR 614.1c, 614.12, 205.3m, 607.2).
+    pub enters_choose_type: bool,
+    /// `enters-choose-colour`: as it enters, its controller chooses a colour
+    /// (CR 614.1c, 614.12, 105.1, 607.2).
+    pub enters_choose_colour: bool,
+}
+
+fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_type = true;
+    Ok(())
+}
+
+fn enters_choose_colour(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_colour = true;
+    Ok(())
 }
 
 fn suspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -100,6 +123,26 @@ fn while_controls_at_least(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> 
     Ok(())
 }
 
+fn while_controls_commander(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-controls-commander must follow a static word");
+    };
+    d.cr2_status.commander_statics.push(idx);
+    Ok(())
+}
+
+fn while_life_at_least(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-life-at-least must follow a static word");
+    };
+    let n = c.uint("a life total")?;
+    let Ok(n) = u8::try_from(n) else {
+        return crate::dsl::err(c.line, format!("while-life-at-least {n}: at most 255"));
+    };
+    d.cr2_status.life_statics.push((idx, n));
+    Ok(())
+}
+
 fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.ascend = true;
     Ok(())
@@ -107,6 +150,16 @@ fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 /// The `status` lane's card-table words.
 pub const WORDS: &[Word] = &[
+    Word {
+        name: "enters-choose-type",
+        parse: enters_choose_type,
+        help: "enters-choose-type: as it enters, its controller chooses a creature type (CR 614.1c, 614.12, 205.3m)",
+    },
+    Word {
+        name: "enters-choose-colour",
+        parse: enters_choose_colour,
+        help: "enters-choose-colour: as it enters, its controller chooses a colour (CR 614.1c, 614.12, 105.1)",
+    },
     Word {
         name: "suspect",
         parse: suspect,
@@ -148,6 +201,16 @@ pub const WORDS: &[Word] = &[
         help: "while-controls-at-least N TYPE: gates the preceding static ability on its controller controlling N or more permanents of card type TYPE (CR 611.3a)",
     },
     Word {
+        name: "while-controls-commander",
+        parse: while_controls_commander,
+        help: "while-controls-commander: gates the preceding static ability on its controller controlling a commander it owns (CR 611.3a, 903.3)",
+    },
+    Word {
+        name: "while-life-at-least",
+        parse: while_life_at_least,
+        help: "while-life-at-least N: gates the preceding static ability on its controller having N or more life (CR 611.3a, 119.1)",
+    },
+    Word {
         name: "ascend",
         parse: ascend,
         help: "ascend: permanent static ability granting the city's blessing at ten permanents (CR 702.131b)",
@@ -156,7 +219,7 @@ pub const WORDS: &[Word] = &[
 
 /// Trigger event words (`triggered WORD ...`) the `status` lane adds; the
 /// engine maps each in `run::engine::program::cr2_status::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &["ring-tempts"];
+pub const TRIGGERS: &[&str] = &["ring-tempts", "taps"];
 
 /// The `status` lane's check after the whole `def` line.
 pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {

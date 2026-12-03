@@ -1,0 +1,83 @@
+# If an Adventure spell is copied, the copy is also an Adventure with the
+# spell's alternative characteristics and not the card's normal characteristics
+# (CR 716.3c): on the stack the copy counts as a sorcery rather than a
+# creature, and resolving it runs the Adventure's effect without entering the
+# battlefield.
+scenario a-copy-of-an-adventure-spell-is-an-adventure
+cites 716.3c
+source cr-rule 716.3c
+seats 2
+format duel
+tag faces copy stack
+def "Wandering Squire" creature 2/2 cost {G}{G} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Sorcery Census" instant cost {0} filter "sorcery in-stack" does "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET"
+def "Creature Census" instant cost {0} filter "creature in-stack" does "COUNT r0, #0; LOSE_LIFE ctx.controller, r0; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+card p1 hand "Echo Rite" as @echo
+card p1 hand "Sorcery Census" as @scensus
+card p1 hand "Creature Census" as @ccensus
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 cast @echo target @sq
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 stack 2
+zone @sq stack
+zone @echo graveyard
+
+[actions]
+p1 cast @scensus
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 2
+
+[actions]
+p1 cast @ccensus
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+count p1 battlefield 0
+count p1 stack 1
+zone @sq stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+zone @sq exile
+count p1 battlefield 0
+count p1 stack 0
+decision p1 priority main1

@@ -450,6 +450,49 @@ class ReportMutants(unittest.TestCase):
             ],
         )
 
+    def test_inner_deadline_enforces_real_timeout_on_hanging_stub(self):
+        # `report.sh` wraps cargo-mutants in `timeout --signal=TERM --kill-after=20`. A stub that
+        # exits 124 by itself (the test above) proves the reporting path, not the wrapper: only a
+        # stub that really hangs shows the wrapper terminates it. 3 s is well above the 1 s
+        # `SECONDS` tick, so the deadline is not a race.
+        outcomes = self.write_file(
+            "partial.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/verify.rs", 20, 14, "replace < with == in frames"),
+                    ],
+                    "total_mutants": 1,
+                    "caught": 0,
+                    "missed": 1,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        t0 = time.time()
+        p = self.run_report(
+            "mutants-sweep",
+            STUB_GIT_CT="1796198400",
+            MUTANTS_SWEEP_SHARDS="48",
+            MUTANTS_DEADLINE="3",
+            STUB_LIST_COUNT="10",
+            STUB_OUTCOMES_SRC=outcomes,
+            STUB_HANG="1",
+        )
+        elapsed = time.time() - t0
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: deadline reached after 1/10 mutants in shard 5/48", p.stdout)
+        self.assertEqual(self.copies(self.scratch), [])
+        self.assertEqual(
+            self.read_tsv(),
+            [
+                ["file", "line", "operator", "shard"],
+                ["crates/gx-core/src/verify.rs", "20", "replace < with == in frames", "5/48"],
+            ],
+        )
+        self.assertLess(elapsed, 15, "the inner deadline did not terminate the hanging stub")
+
     def test_survivors_classified_against_stub_lcov(self):
         lcov = self.write_file(
             "stub.lcov",

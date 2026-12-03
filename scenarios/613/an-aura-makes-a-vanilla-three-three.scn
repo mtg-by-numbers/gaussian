@@ -1,0 +1,54 @@
+# An Aura whose static parts span layers 4, 5, 6 and 7b turns an enchanted
+# 5/5 white Angel with flying into a 3/3 green Elk creature with no abilities:
+# each part applies in its layer (CR 613.1d, 613.1e, 613.1f, 613.4b), the
+# Aura's own enchant creature restriction still holds (CR 613.6), and a layer-7c
+# pump modifies the 3/3 base size to 4/4.
+scenario an-aura-makes-a-vanilla-three-three
+cites 613.1d 613.1e 613.1f 613.4b
+source cr-rule 613.4b
+seats 4
+format duel
+tag layer attach
+def "Stand-in High Flyer" creature 5/5 colour W subtype Angel keywords flying
+def "Stand-in Shrink Aura" enchantment aura cost {0} target creature lose-abilities attached set-type creature attached static set-subtype Elk attached colour-set G attached set-pt 3/3 attached
+def "Stand-in Banner" enchantment static pump +1/+1 creatures
+
+[setup]
+card p2 battlefield "Stand-in High Flyer" as @target
+card p1 hand "Stand-in Shrink Aura" as @aura
+card p1 hand "Stand-in Banner" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# Enchanted creature is a 3/3 green Elk with no flying; the Aura stays attached.
+[expect]
+attached @aura @target
+zone @aura battlefield
+has-type @target creature
+subtype @target Elk
+not-subtype @target Angel
+colour @target G
+not-keyword @target flying
+power @target 3
+toughness @target 3
+
+# Layer 7b base size (3/3) is modified by a later layer-7c pump (+1/+1) to 4/4.
+[actions]
+p1 op MOVE @banner battlefield
+
+[expect]
+attached @aura @target
+not-keyword @target flying
+power @target 4
+toughness @target 4

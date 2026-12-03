@@ -1,0 +1,35 @@
+# A count condition ("as long as you control two or more artifacts") reads
+# the permanents' card types after layer 4, not only their printed types
+# (CR 611.3a, 613.1d): a land whose own layer-4 static makes it an artifact
+# counts toward the threshold, and moving it to the graveyard drops the
+# bonus.
+scenario a-count-condition-reads-types-the-layers-made
+cites 611.3a 613.1d
+source cr-rule 611.3a
+seats 4
+format duel
+tag layers
+def "Forge Warden" creature 2/2 static pump +2/+2 self while-controls-at-least 2 artifact
+def "Brass Idol" artifact
+def "Gilded Stone" land add-type artifact self
+
+[setup]
+card p1 battlefield "Forge Warden" as @warden
+card p1 battlefield "Brass Idol" as @idol
+card p1 battlefield "Gilded Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @stone artifact
+power @warden 4
+
+[actions]
+p1 op MOVE @stone graveyard
+
+[expect]
+power @warden 2

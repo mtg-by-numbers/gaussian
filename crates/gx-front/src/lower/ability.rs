@@ -351,12 +351,20 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage") => {
-            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
+            let source = obj_ref(field(a, "source"))?;
+            if is_false(a.get("preventable")) {
                 return Err(shape("damage source"));
             }
-            Effect::Damage {
-                to: recipient(field(a, "recipients"))?,
-                amount: n("amount")?,
+            let to = recipient(field(a, "recipients"))?;
+            let amount = n("amount")?;
+            match source {
+                ObjRef::Source => Effect::Damage { to, amount },
+                // CR 120.2, 120.3: the object itself deals the damage.
+                source @ ObjRef::Target(_) => Effect::DamageFrom { source, to, amount },
+                // Neither is an object a damage instruction can name.
+                ObjRef::AttachedToSource | ObjRef::SourceCard => {
+                    return Err(shape("damage source"));
+                }
             }
         }
         Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),
@@ -397,19 +405,23 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// A `Program` of effect instructions.
-pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
-    let ins = b
-        .and_then(|b| b.get("instructions"))
-        .and_then(Value::arr)
-        .unwrap_or(&[]);
-    if ins.is_empty() {
-        return Err(shape("empty body"));
-    }
-    let mut out = Vec::new();
-    for i in ins {
-        if kind(i) == Some("Effect") {
-            let a = args(i);
+/// Lowers a slice of `Instruction` values (shared by [`body`] and
+/// `flow::effects`), matching whole look-take, reveal-until and post-search
+/// reveal chains (`super::library::look`) before single-instruction arms.
+pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    let mut out = Vec::with_capacity(ins.len());
+    let mut searched = Vec::new();
+    let mut i = 0;
+    while i < ins.len() {
+        if let Some((used, res)) = super::library::look::lower_at(ins, i, &searched) {
+            out.push(res?);
+            i += used;
+            continue;
+        }
+        let inst = &ins[i];
+        super::library::look::note_search(inst, &mut searched);
+        if kind(inst) == Some("Effect") {
+            let a = args(inst);
             let op = field(a, "operation");
             if kind(op) == Some("BindValue") {
                 out.push(super::arith::bind_value(a)?);
@@ -419,16 +431,29 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            let e = match super::flow::instruction(i) {
+            let e = match super::flow::instruction(inst) {
                 Some(r) => r?,
-                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
+                None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
             };
             out.push(e);
         }
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// A `Program` of effect instructions.
+pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
+    let ins = b
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    if ins.is_empty() {
+        return Err(shape("empty body"));
     }
     Ok(Body {
         targets,
-        effects: out,
+        effects: instructions(ins)?,
     })
 }
 
@@ -460,8 +485,27 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
+    // A trigger on the source's own move holds the zone it moved to while the
+    // announcement and the body lower, so "not the card this became" there
+    // names the source's card (CR 400.7e, 603.6).
+    let _moved_to = super::filter::self_moved_to(match &event {
+        TriggerEvent::ZoneChange {
+            to,
+            objects: Filter::SameObject(ObjRef::Source),
+            ..
+        } => Some(*to),
+        _ => None,
+    });
+    // The announcement's targets are not the body's: a target filter that reads
+    // the damage amount ("that much") is refused like any other number outside a
+    // damage trigger's body (CR 603.2), so it lowers before the flag is set.
+    let ann = announcement(x.get("announcement"));
     let mut b = super::dmgtrig::body(&event, || {
-        body(x.get("body"), announcement(x.get("announcement"))?)
+        if !null(field(x, "announcement").get("modes")) {
+            super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
+        } else {
+            body(x.get("body"), ann?)
+        }
     })?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
@@ -637,9 +681,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
-        Some("Scoped") => {
-            super::cycling::ability(x).unwrap_or_else(|| Err("Ability::Scoped".into()))
-        }
+        Some("Scoped") => super::yard_cast::ability(x)
+            .or_else(|| super::cycling::ability(x))
+            .unwrap_or_else(|| Err("Ability::Scoped".into())),
         Some(k @ ("Casting" | "CostBranch")) => {
             super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }

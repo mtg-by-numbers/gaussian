@@ -197,7 +197,7 @@ impl W {
     }
 
     fn live(&mut self, seat: u8) -> bool {
-        self.g.regions().seat_fields[4] & 1 << seat == 0
+        self.g.regions().header.seat_fields[4] & 1 << seat == 0
     }
 
     fn shield(&mut self, k: usize, recipient: u32, source: u32) {

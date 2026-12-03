@@ -6,7 +6,7 @@ impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ randomness
 
     pub(super) fn generator(&self) -> Result<Xoshiro256, EmitError> {
-        Xoshiro256::from_bytes(self.rng).ok_or(EmitError::Unseeded)
+        Xoshiro256::from_bytes(&self.header.rng).ok_or(EmitError::Unseeded)
     }
 
     pub(super) fn fold_chance(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
@@ -26,7 +26,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 return Err(EmitError::Divergence(k));
             }
             self.save_header(header_at::RNG, 32, ev.batch)?;
-            *self.rng = r.state.to_bytes();
+            self.header.rng = r.state.to_bytes();
         }
         Ok((ObjRef::NONE, Touched::default()))
     }
@@ -126,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
             sl.status &= !status::REVEALED;
         }
         if let Some(st) = next {
-            *self.rng = st.to_bytes();
+            self.header.rng = st.to_bytes();
         }
         Ok((
             ObjRef::NONE,

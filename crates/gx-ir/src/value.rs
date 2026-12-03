@@ -20,6 +20,9 @@ pub enum Value {
     Expr(Box<crate::arith::Expr>),
     /// A number bound by an earlier `Effect::BindValue` in the same routine (CR 608.2h).
     Bound(u8),
+    /// The number of times the source spell, or the permanent it became, was
+    /// kicked (CR 702.33d); 0 when it was not kicked or has no kick record.
+    Kicks,
 }
 
 /// A comparison (CR 107.1).

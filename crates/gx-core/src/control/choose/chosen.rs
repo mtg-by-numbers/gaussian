@@ -1,0 +1,176 @@
+//! `gx-core::control::choose::chosen`: the entry-choice `Choose` kinds
+//! ([`kind::TYPE`], [`kind::COLOUR`]): a creature type or a colour chosen as
+//! a permanent enters (CR 614.1c, 614.12, 205.3m, 105.1, 607.2, 800.4a).
+//!
+//! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md),
+//! [07-replacement.md](../../../../../docs/hld/07-replacement.md).
+//!
+//! The `Replace` frame's entry stage poses one of these above itself
+//! (`replace::entry_run`), naming itself as the destination. The legal list
+//! is one `CHOOSE | id` per creature-type subtype id of the program,
+//! ascending ([`super::kind::TYPE`]), or `CHOOSE | 0..4` for W U B R G
+//! ([`super::kind::COLOUR`]), with no `DONE` (`min = max = 1`); a program
+//! with no creature type offers nothing and the frame drops the mark instead
+//! of posing ([`any_candidate`]).
+//!
+//! [`answer`] keeps the chosen id in the frame's pick set. [`run`] delivers
+//! it: the answer is written into the staged mark row of the destination
+//! `Replace` frame that is waiting for it (CR 614.1c, 614.12), or, when the
+//! chooser left the game before answering (CR 800.4a), that row is dropped,
+//! so the permanent enters with no choice made.
+//!
+//! Cost: cold; runs only for a permanent whose entry asks for a choice.
+
+use gx_prog::subtype_kinds::ty;
+use gx_state::event::{EmitStore, Event};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::derive::{Program, View};
+
+use super::{DEST, MAX, PICKED, SEAT, SET, byte, has, kind};
+use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, colour};
+use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+/// A choice of a name is an answer, not an object: `DONE` is never legal.
+pub(super) const ANSWERS: bool = true;
+
+/// Whether slot `i` is a candidate for `seat`: never (an entry choice names
+/// no object).
+pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usize) -> bool {
+    let _ = (g, v, seat, i);
+    false
+}
+
+/// The row an object pick becomes: none (an entry choice is delivered into
+/// the destination frame's mark row by [`run`]).
+pub(super) fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
+    let _ = (seat, o);
+    Err(StepError::Unbuilt(dest))
+}
+
+/// A yes or no answer: none (an entry choice is delivered by [`run`]).
+pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    seat: u8,
+    reg: u8,
+    pick: super::Pick,
+) -> Result<(), StepError> {
+    let _ = (seat, reg, pick);
+    let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    Err(StepError::Unbuilt(d.kind))
+}
+
+/// One past the highest creature-type subtype id of `prog` (CR 205.3m): the
+/// end of the walk [`list`] makes. Ids are numbered from 1.
+fn type_end(prog: &dyn Program) -> u16 {
+    prog.subtype_id_end().min(crate::chosen::MARK_NONE)
+}
+
+/// Whether subtype id `id` is a creature type of `prog` (CR 205.3m, 205.3p:
+/// kindred types are creature types).
+fn is_type(prog: &dyn Program, id: u16) -> bool {
+    id != 0 && prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+}
+
+/// Whether `prog` offers anything in the entry choice of `link`: a
+/// creature-type subtype (CR 205.3m), or any colour (CR 105.1).
+pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
+    if link == CHOSEN_COLOUR_LINK {
+        return colour::COUNT != 0;
+    }
+    (1..type_end(prog)).any(|id| is_type(prog, id))
+}
+
+/// Whether `idx` is a legal answer in the entry choice of `link`.
+fn legal(prog: &dyn Program, link: u16, idx: u32) -> bool {
+    let Ok(idx) = u16::try_from(idx) else {
+        return false;
+    };
+    if link == CHOSEN_COLOUR_LINK {
+        return u8::try_from(idx).is_ok_and(|i| i < colour::COUNT);
+    }
+    u32::from(idx) < u32::from(type_end(prog)) && is_type(prog, idx)
+}
+
+/// The legal list of an entry choice: `CHOOSE | id` per creature-type
+/// subtype id, ascending (CR 205.3m), or `CHOOSE | 0..4` for W U B R G
+/// (CR 105.1), with no `DONE`.
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) {
+    let at = f.at as usize;
+    let prog = cx.env.derive.prog;
+    if byte(cx.g, at + super::CKIND) & 0x0f == kind::COLOUR {
+        for i in 0..u32::from(colour::COUNT) {
+            if !sink.push(code(class::CHOOSE, i)) {
+                return;
+            }
+        }
+        return;
+    }
+    for id in 1..type_end(prog) {
+        if is_type(prog, id) && !sink.push(code(class::CHOOSE, u32::from(id))) {
+            return;
+        }
+    }
+}
+
+/// Answers frame `f` with `action`: `CHOOSE | id` for a legal subtype id or
+/// colour index records `id` in the pick set and counts the pick; anything
+/// else (including `DONE`) is out of range.
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    let at = usize::from(f.at);
+    let link = mark_link(byte(cx.g, at + super::CKIND) & 0x0f);
+    if class_of(action) != class::CHOOSE || !legal(cx.env.derive.prog, link, arg_of(action)) {
+        return Err(StepError::OutOfRange);
+    }
+    cx.set(at + SET, 4, u64::from(arg_of(action)))?;
+    cx.set(at + PICKED, 1, 1)
+}
+
+/// The mark link the entry choice of kind `k` writes.
+const fn mark_link(k: u8) -> u16 {
+    if k == kind::COLOUR {
+        CHOSEN_COLOUR_LINK
+    } else {
+        CHOSEN_TYPE_LINK
+    }
+}
+
+/// The entry-choice `Choose` frame's handler: the chooser's decision, then
+/// the answer handed to the `Replace` frame below (CR 614.1c, 614.12).
+pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let seat = byte(cx.g, at + SEAT);
+    let live = cx.live_mask();
+    let left = !has(live, seat);
+    if !left && byte(cx.g, at + PICKED) < byte(cx.g, at + MAX) {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    // A chooser who left before answering makes no choice (CR 800.4a).
+    let value = (!left)
+        .then(|| u16::try_from(cx.read(at + SET, 4)).ok())
+        .flatten();
+    cx.pop()?;
+    if let Some(g) = cx.frame(dest) {
+        super::super::replace::entry_answer(cx, g, value)?;
+    }
+    Ok(Flow::Continue)
+}

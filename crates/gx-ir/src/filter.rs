@@ -109,6 +109,10 @@ pub enum ObjRef {
     /// using the source's last-known attachment when the source has left its
     /// zone (CR 113.7a, 603.10c, 608.2h).
     AttachedToSource,
+    /// The source's card in whatever zone it is now, as the same card even
+    /// after a zone change made it a new object (CR 400.7: "it" in an ability
+    /// that refers to the card the source became).
+    SourceCard,
 }
 
 /// One player the ability names.
@@ -125,6 +129,9 @@ pub enum PlayerRef {
     /// The player an enclosing "for each player" instruction is at
     /// (CR 608.2c), by the order it names them.
     Bound(u8),
+    /// The player the triggering event names, "that player" of a triggered
+    /// ability (CR 603.2, 603.7c); read only by a trigger body.
+    EventSubject,
 }
 
 /// A set of players (CR 102.1, 102.3).
@@ -207,6 +214,8 @@ pub enum Filter {
     Keyword(Keyword),
     /// A spell: an object on the stack that is not an ability, a card or a copy (CR 112.1, 707.10).
     Spell,
+    /// The object is a commander (CR 903.3); a token or copy never is.
+    Commander,
 }
 
 /// A set of objects (CR 109).

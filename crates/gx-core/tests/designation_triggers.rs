@@ -306,6 +306,8 @@ fn combat_damage_steal_triggers_resolve_through_the_stack() {
 
 /// CR 726.4, 727.4: in a two-seat game on the four-seat layout, when both
 /// seats leave at once no unused seat (2 or 3) receives the designation.
+/// The departure ends the game, so it is `GameOver` alone (#468) and the
+/// leavers' own designations are not handed over either.
 #[test]
 fn two_seat_simultaneous_departure_hands_nothing_to_unused_seats() {
     let mut w = W::new(2);
@@ -317,7 +319,7 @@ fn two_seat_simultaneous_departure_hands_nothing_to_unused_seats() {
         let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::leave(&mut cx, 0b11).unwrap();
     }
-    for s in 0..4 {
+    for s in 2..4 {
         assert!(!w.holds(s, designation::MONARCH), "seat {s} monarch");
         assert!(!w.holds(s, designation::INITIATIVE), "seat {s} initiative");
     }

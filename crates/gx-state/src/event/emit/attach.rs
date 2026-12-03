@@ -223,8 +223,8 @@ impl<B: MarkOps> Regions<'_, B> {
             self.unchain_put(u);
         }
         let head = self.slots.get(h).map_or(0, |s| s.attach_head);
-        let ts = *self.next_ts;
-        *self.next_ts = ts.wrapping_add(1);
+        let ts = self.header.next_ts;
+        self.header.next_ts = ts.wrapping_add(1);
         if let Some(s) = self.slots.get_mut(x) {
             s.attached = ev.b;
             s.attach_next = head;

@@ -205,6 +205,18 @@ pub fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     reserved: Option<u16>,
     out: &mut [Cand; MAX_CANDS],
 ) -> Option<usize> {
+    collect_admit(cx, seat, reserved, 0, out)
+}
+
+/// Like [`collect`], keeping only mechanical abilities whose mana words are
+/// admitted by `admit` (CR 106.6).
+pub fn collect_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    reserved: Option<u16>,
+    admit: u128,
+    out: &mut [Cand; MAX_CANDS],
+) -> Option<usize> {
     let mine = act_::controlled(cx, seat, true);
     let _ = cx.pull(ViewId::Chars);
     let mut n = 0usize;
@@ -212,7 +224,7 @@ pub fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if reserved == Some(slot) {
             continue;
         }
-        let m = mech(cx, seat, slot);
+        let m = mech(cx, seat, slot, admit);
         let Some(first) = m.first else {
             continue;
         };
@@ -293,20 +305,31 @@ pub fn best(
     cands: &[Cand],
     out: &mut [bool],
 ) -> Option<usize> {
+    best_admit(pool, pips, cands, 0, out)
+}
+
+/// Like [`best`], admitting mana units permitted by `admit` (CR 106.6).
+pub fn best_admit(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    admit: u128,
+    out: &mut [bool],
+) -> Option<usize> {
     if cands.len() > MAX_CANDS || out.len() < cands.len() {
         return None;
     }
     for b in out.iter_mut() {
         *b = false;
     }
-    if mana::pays(&Supply::of(*pool), pips, 0) {
+    if mana::pays(&Supply::of(*pool), pips, admit) {
         return Some(0);
     }
     if cands.is_empty() {
         return None;
     }
-    let mut search = Search::new(pool, pips, cands);
-    let (mut mask, count) = search.run(Acc::of_pool(pool))?;
+    let mut search = Search::new(pool, pips, cands, admit);
+    let (mut mask, count) = search.run(Acc::of_pool(pool, admit))?;
     while mask != 0 {
         let i = mask.trailing_zeros() as usize;
         mask &= mask - 1;
@@ -331,6 +354,18 @@ pub fn assign(
     pips: &Pips,
     cands: &[Cand],
     chosen: &[bool],
+    types_out: &mut [u8],
+) -> bool {
+    assign_admit(pool, pips, cands, chosen, 0, types_out)
+}
+
+/// Like [`assign`], admitting mana units permitted by `admit` (CR 106.6).
+pub fn assign_admit(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    chosen: &[bool],
+    admit: u128,
     types_out: &mut [u8],
 ) -> bool {
     let n = cands.len();
@@ -358,15 +393,20 @@ pub fn assign(
         let Some(c) = cands.get(usize::from(orig)) else {
             continue;
         };
+        // Only a candidate that adds a flexible unit takes a place in `flex`,
+        // so `flex[f]` stays the supply's unit `f`: a mask with no type bit
+        // adds none (CR 106.5) and keeps `NO_TYPE`.
+        let added = add_cand(&mut supply, c);
         if let Yield::Flex { mask, .. } = c.yield_
+            && mask & TYPE_BITS != 0
+            && added
             && let Some(slot) = flex.get_mut(flex_n)
         {
-            *slot = (orig, mask);
+            *slot = (orig, mask & TYPE_BITS);
             flex_n += 1;
         }
-        let _ = add_cand(&mut supply, c);
     }
-    let Some((_, ty)) = mana::plan_flex(&supply, pips, 0) else {
+    let Some((_, ty)) = mana::plan_flex(&supply, pips, admit) else {
         return false;
     };
     for (f, &(orig, mask)) in flex.iter().take(flex_n).enumerate() {

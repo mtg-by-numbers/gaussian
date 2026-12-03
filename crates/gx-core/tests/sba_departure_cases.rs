@@ -264,7 +264,7 @@ impl W {
     }
 
     fn live(&mut self, seat: u8) -> bool {
-        self.g.regions().seat_fields[4] & 1 << seat == 0
+        self.g.regions().header.seat_fields[4] & 1 << seat == 0
     }
 
     fn zone(&self, o: ObjRef) -> u8 {
@@ -421,8 +421,9 @@ fn several_losers_in_one_pass() {
 }
 
 /// CR 704.5a, 800.4a, 104.3a: while an SBA batch carrying two losers waits on
-/// a replacement choice, one loser concedes. The concession departs that seat
-/// in its own batch and withdraws the choice; the resumed SBA batch carries
+/// a replacement choice, one loser concedes. The concession's `SeatLeaves`
+/// is a batch of its own, its departure the next one (#423), and it
+/// withdraws the choice; the resumed SBA batch carries
 /// only the remaining loser beside the redirected destroy, followed by one
 /// departure tail for that remaining loser alone.
 #[test]
@@ -450,7 +451,9 @@ fn concession_while_sba_batch_waits_on_replace_choice() {
         .filter(|e| e.cause == Cause::Cease as u8)
         .collect();
     assert_eq!(cease_concede.len(), 12, "800.4a: seat 3's 12 cards");
-    assert!(cease_concede.iter().all(|e| e.batch == b_concede));
+    let b_depart = cease_concede[0].batch;
+    assert!(b_depart > b_concede, "the departure follows SeatLeaves");
+    assert!(cease_concede.iter().all(|e| e.batch == b_depart));
     assert!(
         w.rows(from, K::ChoiceMade).iter().any(|e| e.a == WITHDRAWN),
         "open Replace choice withdrawn on concession"
@@ -495,7 +498,7 @@ fn concession_while_sba_batch_waits_on_replace_choice() {
     assert_eq!(cease_all.len(), 24, "12 for seat 3 + 12 for seat 2");
     let cease_tail: Vec<Event> = cease_all
         .into_iter()
-        .filter(|e| e.batch != b_concede)
+        .filter(|e| e.batch != b_depart)
         .collect();
     assert_eq!(
         cease_tail.len(),
@@ -503,7 +506,7 @@ fn concession_while_sba_batch_waits_on_replace_choice() {
         "800.4a: tail ran once for seat 2 only"
     );
     let b_tail = cease_tail[0].batch;
-    assert!(b_tail > b_concede && b_tail != b_sba);
+    assert!(b_tail > b_depart && b_tail != b_sba);
     assert!(cease_tail.iter().all(|e| e.batch == b_tail));
     assert_eq!(w.rows(from, K::GameOver).len(), 0);
     assert!(w.live(0) && w.live(1) && !w.live(2) && !w.live(3));

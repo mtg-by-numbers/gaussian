@@ -93,11 +93,26 @@ pub mod static_cond {
     /// Applies only while the static's source is untapped (CR 611.3a, 110.5).
     pub const SOURCE_UNTAPPED: u8 = 4;
     /// Applies only while the source's controller controls at least `n`
-    /// phased-in permanents whose printed card types meet a type mask
-    /// (`Program::static_cond_arg`, CR 611.3a).
+    /// phased-in permanents whose card types (after layer 4) meet a type mask
+    /// (`Program::static_cond_arg`, CR 611.3a, 613.1d).
     pub const CONTROLS_AT_LEAST: u8 = 5;
+    /// Applies only while the source's controller controls a commander it
+    /// owns on the battlefield, phased in (CR 611.3a, 903.3): a slot with a
+    /// commander marker, never a token or a copy.
+    pub const CONTROLS_COMMANDER: u8 = 6;
+    /// Applies only while the source's controller has at least `n` life
+    /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 119.1).
+    pub const LIFE_AT_LEAST: u8 = 7;
+    /// The static's attack and block restrictions are lifted while its
+    /// controller controls another creature with power `n` or greater
+    /// (`Program::static_cond_arg` `(0, n)`, CR 508.1c, 509.1b): checked by
+    /// combat at declaration against the finished characteristics
+    /// (CR 613.4c), never a layer entry, so `ce` never builds the static and
+    /// its `Rule` parts never set `chars` rule bits.
+    pub const UNLESS_OTHER_POWER: u8 = 8;
     /// The first dynamic code: codes at or above it read board state
-    /// (`Program::has_dynamic_static_conds`).
+    /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
+    /// it but is not dynamic: its result never changes during a layer build.
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
 
     /// Whether a static with condition `code` applies given `monarch` and

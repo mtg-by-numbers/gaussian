@@ -15,6 +15,7 @@ pub mod prog;
 pub mod real;
 pub mod real_cmdr;
 pub mod scale_prog;
+pub mod statics_prog;
 pub mod suite;
 pub mod transition;
 pub mod whole_game;

@@ -1,0 +1,54 @@
+//! `gx-front::lower::dedup`: ability pushing and redundant-keyword
+//! deduplication (CR 702.9b, 702.21a, 113.2c).
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Refusal, ability, anyof, mech, shape};
+use crate::json::Value;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::keyword::Keyword;
+
+/// Whether a second equal instance of keyword `k` is redundant and dropped
+/// (CR 702.9b and the like). Not for ward, flanking or exalted, whose every
+/// instance triggers (CR 702.21a, 702.25b, 702.83b, 113.2c), nor toxic, whose
+/// instances add up (CR 702.164b).
+pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
+    !matches!(
+        k,
+        Keyword::Ward(_)
+            | Keyword::WardLife(_)
+            | Keyword::Toxic(_)
+            | Keyword::Exalted
+            | Keyword::Flanking
+    )
+}
+
+/// Lowers one printed ability `a` and appends it to `card.abilities`,
+/// rejecting spell abilities on permanents, duplicate spell abilities, and
+/// dropping redundant equal keyword instances.
+pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
+    // A family that splits one printed ability into several (CR 603.2).
+    if let Some(abs) = anyof::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
+    let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
+    match &ab {
+        Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
+        Ability::Spell(_)
+            if card
+                .abilities
+                .iter()
+                .any(|a| matches!(a, Ability::Spell(_))) =>
+        {
+            return Err(shape("two spell abilities"));
+        }
+        Ability::Keyword(k) if keyword_redundant(k) && card.abilities.contains(&ab) => {
+            return Ok(());
+        }
+        _ => {}
+    }
+    card.abilities.push(ab);
+    Ok(())
+}

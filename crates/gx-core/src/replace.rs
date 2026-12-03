@@ -17,26 +17,34 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, unpack_dest};
 use gx_view::chars;
-use gx_view::derive::{Buffer, DeriveError, PullCx, Source, View};
-use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
+use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
+use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod apnap;
 mod entering;
 mod numbering;
 mod phase1;
 mod protection;
+mod qual;
 mod regen;
 mod shield;
+pub(crate) mod unearth;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
+use qual::qual_ok;
 pub use shield::add_event;
-pub(crate) use shield::{shield_contested, shield_split_max};
+pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested};
 use shield::{shield_serves, use_shield};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
 pub const MAX_ROWS: usize = 184;
+
+const _: () = assert!(MAX_ROWS == gx_state::scratch::REPL_ROWS);
+const _: () = assert!(
+    core::mem::size_of::<Bits>() == gx_state::scratch::REPL_SET_WORDS * core::mem::size_of::<u64>()
+);
 
 /// A decider's answer that declines optional entry `i` instead of applying
 /// it (`DECLINE | i`, CR 614.1 "you may ... instead"): the entry joins the
@@ -96,26 +104,38 @@ impl From<DeriveError> for ReplError {
     }
 }
 
-/// The staged batch: rows and their applied sets.
-pub struct Rows {
+/// The staged batch: rows and their applied sets, borrowed from `Scratch`.
+pub struct Rows<'a> {
     /// The rows; `0..n` are staged.
-    pub ev: [Event; MAX_ROWS],
+    pub ev: &'a mut [Event],
     /// Each row's applied set (CR 614.5).
-    pub applied: [Bits; MAX_ROWS],
+    pub applied: &'a mut [Bits],
     /// Rows staged.
     pub n: usize,
     /// The batch's [`result`] bits.
     pub result: u8,
 }
 
-impl Rows {
-    /// An empty batch.
-    pub const EMPTY: Self = Self {
-        ev: [Event::ZERO; MAX_ROWS],
-        applied: [EMPTY; MAX_ROWS],
-        n: 0,
-        result: 0,
-    };
+impl<'a> Rows<'a> {
+    /// An empty batch over `Scratch`'s `buf` (resets `n` and `result` only:
+    /// every reader is bounded by `n` and [`push`] writes both `ev[i]` and
+    /// `applied[i]`).
+    pub fn over(buf: ReplBuf<'a>) -> Self {
+        Self {
+            ev: buf.ev,
+            applied: buf.applied,
+            n: 0,
+            result: 0,
+        }
+    }
+
+    /// Returns the borrowed `Scratch` buffer.
+    pub fn into_buf(self) -> ReplBuf<'a> {
+        ReplBuf {
+            ev: self.ev,
+            applied: self.applied,
+        }
+    }
 
     /// Stages `ev` with an empty applied set.
     pub fn push(&mut self, ev: Event) -> Result<(), ReplError> {
@@ -174,6 +194,17 @@ impl Rows {
         *self.applied.get_mut(at).ok_or(ReplError::Staging)? = set;
         Ok(())
     }
+}
+
+/// Takes `Scratch`'s replacement buffer for one [`Rows`] scope. A nested use
+/// (buffer already held) trips a debug assert and returns [`ReplError::Staging`]
+/// (a counted capacity stall).
+pub(crate) fn take_rows<'a>(work: &mut WorkParts<'a>) -> Result<Rows<'a>, ReplError> {
+    if let Some(buf) = work.take_repl() {
+        return Ok(Rows::over(buf));
+    }
+    debug_assert!(false, "nested Rows");
+    Err(ReplError::Staging)
 }
 
 /// What an event affects (07 "Decider"): a player, an object, or nothing.
@@ -342,25 +373,6 @@ fn source_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     relation_ok(e.source_filter, src == e.source, seat, you)
 }
 
-/// Whether `ev` passes entry `e`'s qualifier row: cause, from-zone and
-/// to-zone masks for a `ZoneMove`, the cause alone otherwise (07
-/// "Algorithms": `qual_test`).
-fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
-    if e.qualifier == qual::ANY {
-        return true;
-    }
-    if ev.event_kind() != Some(K::ZoneMove) {
-        let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
-        return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);
-    }
-    let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
-        g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
-    });
-    let n = g.regions().n;
-    let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
-    qual::test(e.qualifier, ev.cause, fk, tk)
-}
-
 /// The zone-move class of a `ZoneMove` row (03 "Bucket keys").
 /// The zone-move class of `ev` (03 "Bucket keys"), from the moving slot's zone now.
 pub(crate) fn zone_class_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> ZoneClass {
@@ -484,13 +496,13 @@ fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: u16) -> Opt
 pub fn rewrite<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     id: u16,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let arg = routine::arg(id);
-    let set = |rows: &mut Rows, e: Event| {
+    let set = |rows: &mut Rows<'_>, e: Event| {
         if let Some(r) = rows.ev.get_mut(at) {
             *r = e;
         }
@@ -568,7 +580,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     i: usize,
     amount: u8,
@@ -608,7 +620,7 @@ pub enum Phase1 {
 pub fn own_first<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     own: &[OwnRepl],
 ) -> Result<(), ReplError> {
     let mut at = 0;
@@ -635,45 +647,6 @@ pub fn own_first<G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// The decider's answer `c` for row `at` among candidates `cand`: apply
-/// the entry (with split amount for a contested finite shield), or decline an
-/// optional entry or contested shield (it joins the applied set).
-fn answer_row<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
-    rows: &mut Rows,
-    at: usize,
-    cand: &Bits,
-    c: Chosen,
-) -> Result<(), ReplError> {
-    let (sub, _) = narrow(idx, cand);
-    let i = usize::from(c.entry & !DECLINE);
-    if !repl_index::has(&sub, i) {
-        return Err(ReplError::NotCandidate(c.entry));
-    }
-    if c.entry & DECLINE != 0 {
-        if c.amount != 0
-            || (idx.entry(i).flags() & flags::OPTIONAL == 0
-                && !shield_contested(g, idx, ch, rows, at, i))
-        {
-            return Err(ReplError::NotCandidate(c.entry));
-        }
-        if let Some(a) = rows.applied.get_mut(at) {
-            repl_index::insert(a, i);
-        }
-        return Ok(());
-    }
-    let ok = match shield_split_max(g, idx, ch, rows, at, i) {
-        Some(m) => c.amount != 0 && c.amount <= m,
-        None => c.amount == 0,
-    };
-    if !ok {
-        return Err(ReplError::NotCandidate(c.entry));
-    }
-    apply_entry(g, idx, ch, rows, at, i, c.amount)
-}
-
 /// The cursor past final row `cursor`. A final `DamageDealt` row first
 /// stages its results right after it, with empty applied sets, so they are
 /// probed next; one that deals nothing is dropped (07 "Damage", CR 120.3,
@@ -682,7 +655,7 @@ fn advance<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     cursor: usize,
 ) -> Result<usize, ReplError>
 where
@@ -691,12 +664,9 @@ where
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
     // An `Attach`, object `AddCounters`, or entering `TurnFaceDown` row
     // names the object a move makes; one whose move was dropped or went
-    // elsewhere is dropped (CR 614.12, 122.6, 701.40f).
-    let names_made = match ev.event_kind() {
-        Some(K::Attach | K::TurnFaceDown) => true,
-        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
-        _ => false,
-    };
+    // elsewhere is dropped (CR 614.12, 122.6, 701.40f, and the chosen-type
+    // and chosen-colour marks of `act::entering::chosen`, CR 614.1c).
+    let names_made = crate::act::entering::names_moved(&ev);
     if names_made && !entering::attach_holds(g, rows, cursor, &ev) {
         rows.remove(cursor);
         return Ok(cursor);

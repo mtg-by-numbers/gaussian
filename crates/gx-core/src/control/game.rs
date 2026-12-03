@@ -205,7 +205,7 @@ fn no_slot() -> StepError {
 fn free_slot<G: EmitStore>(g: &mut G) -> Option<u16> {
     let r = g.regions();
     // The lowest free slot is at most the high-water mark (01).
-    let hi = usize::from(*r.slot_high) + 1;
+    let hi = usize::from(r.header.slot_high) + 1;
     (0..r.slots.len().min(hi))
         .find(|&i| zone::bit(r.free, i))
         .map(|i| i as u16)
@@ -278,7 +278,7 @@ fn seating<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if C::FLAG == SourceFlag::Rng {
         // The generator is read from a copy and the fold checks the same
         // value (03 "Randomness").
-        let state = Xoshiro256::from_bytes(cx.g.regions().rng)
+        let state = Xoshiro256::from_bytes(&cx.g.regions().header.rng)
             .ok_or(StepError::Emit(gx_state::event::EmitError::Unseeded))?;
         Rng::new(state)
             .chance(Purpose::Seating, n as u32)
@@ -353,6 +353,7 @@ fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let format =
         cx.g.regions()
+            .header
             .seat_fields
             .get(HEADER_FORMAT)
             .copied()
@@ -586,6 +587,7 @@ fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = cx.seats() as u8;
     let format =
         cx.g.regions()
+            .header
             .seat_fields
             .get(HEADER_FORMAT)
             .copied()
@@ -708,7 +710,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 // ---------------------------------------------------------------- leaving
 
-pub use super::leave::{game_over_row, leave, stage_leave};
+pub use super::leave::{
+    Abandon, abandon_casts, blocked, game_over_row, leave, settle, stage_leave, stage_whole,
+};
 
 /// `act`'s error as a step error (as the `Sba` pass maps it).
 pub(super) fn act_error(e: crate::act::ActError) -> StepError {

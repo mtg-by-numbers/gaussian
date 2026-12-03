@@ -14,6 +14,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{Row, compile};
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
+use gx_prog::casting::Casting;
 use gx_view::derive::Program;
 
 /// Maximum compiled pool cards sampled per class (Oracle-id order) so one
@@ -23,6 +24,20 @@ const SAMPLE_CAP: usize = 1_000;
 /// Pinned wiring gaps in [`RealBook`] (sorted). This list may only shrink;
 /// fixing a gap is `crates/gx-bench/src` work.
 const KNOWN_GAPS: &[&str] = &["face_down_cast", "flex_pips"];
+
+/// A casting record with its table-relative subtype id reduced to "names a
+/// subtype" (0 or 1). Two compilations number a program's subtypes from their
+/// own table (02 "Subtypes in faces and filters"), so a graveyard cast
+/// permission's id (CR 601.3, 113.6) differs between the pool-wide table and
+/// the book's while the record means the same; `Row.subtypes` and the filter
+/// words are table-relative the same way and are not compared here either.
+/// `gx-compile`'s own test pins the id a card gets.
+fn table_free(c: &Casting) -> Casting {
+    Casting {
+        yard_subtype: c.yard_subtype.min(1),
+        ..*c
+    }
+}
 
 struct Class {
     name: &'static str,
@@ -67,7 +82,13 @@ const CLASSES: &[Class] = &[
         name: "casting",
         has: |row| !row.casting.records.is_empty(),
         served: |book, id, row| {
-            book.has_casting() && book.casting(id, 0) == row.casting.records.as_slice()
+            book.has_casting()
+                && book
+                    .casting(id, 0)
+                    .iter()
+                    .copied()
+                    .map(|c| table_free(&c))
+                    .eq(row.casting.records.iter().copied().map(|c| table_free(&c)))
         },
     },
     Class {

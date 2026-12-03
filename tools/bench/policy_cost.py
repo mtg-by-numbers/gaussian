@@ -17,11 +17,14 @@ over the `fixed`, `random` and `heuristic` baselines on seeds 1..=3:
       - Runs only when `load1 / nproc < 0.1` right before the timed run.
       - If `--skip-cycles` is passed, cycles are not run and record `"skipped"`
         without waiting.
-      - If `perf` or `taskset` is absent, or a PMU counter reports
-        `<not supported>`, cycles record `"unavailable"` without waiting.
+      - If `perf` or `taskset` is absent, or a probe (`perf stat` on `true`,
+        before any load check) finds a PMU counter that does not parse,
+        cycles record `"unavailable"` without waiting.
       - If load is too high (the only case that waits), waits up to
         `--quiet-wait` seconds (default 300, shared across the run), then
-        records `"busy"`.
+        records `"busy"`; every later pair records `"busy"` without waiting.
+      - If a measured pair still reports `<not supported>`, it and every
+        later pair record `"unavailable"`, with no wait and no more runs.
       - Differences two repeat counts (`lo`, `hi`) for `--mode policy` and
         `--mode replay` so card-loading startup cancels cleanly.
 
@@ -65,6 +68,7 @@ PERF_PIN_CORE = 2
 DEFAULT_PERF_REPEATS = (2, 12)
 CALLGRIND_TIMEOUT_S = 540.0
 PERF_TIMEOUT_S = 120.0
+PMU_PROBE_TIMEOUT_S = 10.0
 NON_OK_STATUSES = ("skipped", "unavailable", "busy")
 
 ANNOTATE_RE = re.compile(
@@ -190,6 +194,25 @@ def perf_preflight_status(skip_cycles, has_perf, has_taskset):
     if not (has_perf and has_taskset):
         return "unavailable"
     return None
+
+
+def pmu_probe(run_fn=subprocess.run):
+    """True when `perf stat` on `true` reads both `cycles:u` and `instructions:u`.
+
+    Runs `taskset -c 2 perf stat -x, -e cycles:u,instructions:u -- true`
+    (never under `nice`, a short timeout); any `OSError`, timeout or counter
+    that does not parse to a number gives `False`.
+    """
+    cmd = [
+        "taskset", "-c", str(PERF_PIN_CORE),
+        "perf", "stat", "-x,", "-e", "cycles:u,instructions:u", "--", "true",
+    ]
+    try:
+        p = run_fn(cmd, capture_output=True, text=True, timeout=PMU_PROBE_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    ev = parse_perf_stat(p.stderr or "")
+    return ev.get("cycles:u") is not None and ev.get("instructions:u") is not None
 
 
 def perf_counters_available(perf_policy, perf_replay):
@@ -562,14 +585,24 @@ def collect_perf(
     sleep_fn=time.sleep,
     clock_fn=time.monotonic,
     log_fn=None,
+    probe_fn=None,
 ):
     """Collect optional perf stat results and load readings for each `(policy, seed)`.
 
-    Only high load waits; `--skip-cycles` records `"skipped"` and missing
-    `perf`/`taskset` or `<not supported>` counters record `"unavailable"`.
+    Only high load waits. `--skip-cycles` records `"skipped"`; missing
+    `perf`/`taskset` or a failed PMU probe (`probe_fn`, default `pmu_probe`,
+    run before any load check) records `"unavailable"` for every pair with no
+    wait. Once one pair is `"busy"` or reports `<not supported>` counters,
+    every later pair records the same status with a load reading but no wait
+    and no `measure_fn` call.
     """
     load_fn = load_fn or (lambda: os.getloadavg()[0])
+    probe_fn = probe_fn or pmu_probe
     preflight = perf_preflight_status(skip_cycles, has_perf, has_taskset)
+    if preflight is None and not probe_fn():
+        preflight = "unavailable"
+        if log_fn:
+            log_fn("policy_cost: cycles unavailable (PMU probe found no cycles:u/instructions:u)")
     perf_results = {}
     load_readings = []
     if preflight is not None:
@@ -580,10 +613,12 @@ def collect_perf(
 
     remaining_wait = max(0.0, quiet_wait)
     perf_aborted_busy = False
+    perf_aborted_unavailable = False
     for policy in policies:
         for seed in seeds:
             key = (policy, seed)
-            if perf_aborted_busy:
+            if perf_aborted_busy or perf_aborted_unavailable:
+                aborted_status = "busy" if perf_aborted_busy else "unavailable"
                 load1 = round(float(load_fn()), 2)
                 load_readings.append({
                     "policy": policy,
@@ -592,9 +627,9 @@ def collect_perf(
                     "nproc": nproc,
                     "load_per_core": round(load1 / nproc, 4),
                     "waited_s": 0.0,
-                    "status": "busy",
+                    "status": aborted_status,
                 })
-                perf_results[key] = (None, None, "busy")
+                perf_results[key] = (None, None, aborted_status)
                 continue
             quiet, load1, waited, remaining_wait = wait_for_quiet(
                 remaining_wait,
@@ -627,6 +662,10 @@ def collect_perf(
             row_status = "ok" if perf_counters_available(p_pol, p_rep) else "unavailable"
             entry["status"] = row_status
             perf_results[key] = (p_pol, p_rep, row_status)
+            if row_status == "unavailable":
+                perf_aborted_unavailable = True
+                if log_fn:
+                    log_fn("policy_cost: cycles unavailable (<not supported> counters); not measuring the rest")
     return perf_results, load_readings
 
 

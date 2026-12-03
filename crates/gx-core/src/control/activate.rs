@@ -40,7 +40,8 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::Ability;
-use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, open_mark, rollback};
+use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+use gx_state::event::{EmitStore, Event, EventKind as K, rollback};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -61,7 +62,7 @@ mod afford;
 mod bar;
 mod class;
 mod consts;
-mod cost_only;
+pub(crate) mod cost_only;
 pub(super) mod costs;
 mod hand;
 mod identity;
@@ -74,12 +75,14 @@ mod walk;
 use afford::Afford;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
+pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
-pub(crate) use potential::{one_unit, yield_of};
+pub(crate) use potential::{SlotMana, one_unit, slot_mana, unmerge_unit, yield_of};
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
+pub(crate) use sacrifice::list_paying_for_tap_pay;
 pub use sacrifice::{first_sacrificing, list_paying_for};
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask};
@@ -295,7 +298,8 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object
-/// for a cost part (stage 6).
+/// for a cost part (stage 6). A view-pool capacity stall is returned, so
+/// `step` counts it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -306,12 +310,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return super::pay::window(cx, f, sink);
     }
     if f.pc != stage::COSTS && f.pc != stage::MANA {
-        targets::enumerate(cx, f, kind, sink);
+        targets::enumerate(cx, f, kind, sink)?;
     } else if f.pc == stage::COSTS
         && kind == super::DecisionKind::Choose
         && let Some(ab) = frame_ability(cx, f)
     {
-        costs::enumerate(cx, f, &ab, sink);
+        costs::enumerate(cx, f, &ab, sink)?;
     }
     Ok(())
 }
@@ -405,7 +409,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
         return Ok(());
     }
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
         (flag::NO_STACK | flag::MARKED, stage::TOTAL)
@@ -490,11 +494,18 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
         stage::TOTAL => total(cx, f, seat, &ab),
         stage::MANA => super::pay::open(cx, f, seat),
-        stage::COSTS => match costs::run(cx, f, src, &ab)? {
-            costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
-            costs::Paid::On(flow) => Ok(flow),
-            costs::Paid::Fail => abandon(cx, f, no_stack),
-        },
+        stage::COSTS => {
+            // Every cost leg reads `chars` (`costs::each`): pull once here so
+            // a capacity stall is a counted stall before a leg runs, never a
+            // leg that sees no candidate and abandons the activation with
+            // `env.stalls == 0` (D5).
+            cx.pull(ViewId::Chars)?;
+            match costs::run(cx, f, src, &ab)? {
+                costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
+                costs::Paid::On(flow) => Ok(flow),
+                costs::Paid::Fail => abandon(cx, f, no_stack),
+            }
+        }
         stage::PAY => {
             if !pay(cx, f, seat, src, &ab)? {
                 return abandon(cx, f, no_stack);
@@ -536,7 +547,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<ObjRef, StepError> {
     let slot = {
         let r = cx.g.regions();
-        (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
+        gx_state::free_scan::first_set_from(r.free, 0, r.slots.len())
     };
     let slot = slot.ok_or(StepError::NoSlot)?;
     let b = cx.batch()?;
@@ -662,7 +673,8 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 605.3b), so a marked mana ability's mark closes.
     if marked(cx, f) {
         let h = MarkHandle(cx.read(at + MARK, 4) as u32);
-        close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+        close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+            .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     }
     cx.pop()?;
     // D17, CR 117.4: an action resets the pass count; CR 117.5: the state
@@ -683,7 +695,8 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     targets::on_commit(cx, f, seat)?;
     cx.pop()?;
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {

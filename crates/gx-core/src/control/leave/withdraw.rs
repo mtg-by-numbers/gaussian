@@ -1,7 +1,8 @@
 //! `gx-core::control::leave::withdraw`: what a departure does to the
 //! decisions and frames that were open when it came (CR 104.3a, 800.4a):
-//! an open cast or activation is rolled back first, every pending decision
-//! is withdrawn after, and a left seat's mana ability on top is popped.
+//! a leaver's own open cast or activation is rolled back first (another
+//! seat's open one defers the departure, #433), every pending decision is
+//! withdrawn after, and a left seat's mana ability on top is popped.
 //!
 //! Design: [13-multiplayer.md](../../../../../docs/hld/13-multiplayer.md)
 //! "Algorithms" (the withdrawal paragraph and its table); module map row
@@ -66,12 +67,13 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// with its controller; the declarations find nothing of a left seat's to
 /// declare; `Mulligan` passes to the next live seat. One header read when
 /// no decision is pending. A cast's or activation's decisions never reach
-/// here: the frame was rolled back first ([`abandon_casts`]). A `Replace`
+/// here: the frame was the leaver's and rolled back first, or another
+/// seat's and the departure waited ([`abandon_casts`]). A `Replace`
 /// frame that is not the top one (a departure batch that waits on a choice
 /// of its own) is left for its turn, never popped from under another.
 pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    keys: Option<&mut super::super::replace::Keys>,
+    keys: Option<&super::super::replace::Keys>,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
         return Ok(());
@@ -92,51 +94,43 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
 }
 
-/// CR 104.3a, 800.4a, 601.2, 602.2, 734.1: a cast or a stack ability's
-/// activation that any seat is still making is rolled back to its mark
-/// before the departure (the card back where it was, every payment undone;
-/// the caster keeps priority), so the departure is never inside a mark a
-/// later rollback would undo: not the leaver's own, nor another seat's
-/// whose payment or target check the departure makes fail. A leaver's card
-/// then ceases from its zone. The outermost such frame's mark is taken.
-/// Nothing is read while no mark is open; otherwise one walk of the control
-/// stack, on a departure only.
-pub(super) fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What [`abandon_casts`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Abandon {
+    /// No mark of another seat was open: the leavers' own outermost open
+    /// cast, activation or payment (if any) was rolled back.
+    Done,
+    /// Another seat's cast, activation or attack or block payment is open:
+    /// nothing was rolled back, and the departure waits until it closes.
+    Blocked,
+}
+
+/// CR 104.3a, 800.4a, 601.2, 602.2, 608.2b, 734.1 (#433): only the leavers'
+/// own open frames are rolled back before a departure. A marked frame (a
+/// `Cast`, a marked `Activate`, an open attack or block payment) is a
+/// leaver's when its seat (the caster, or the declaring seat) is in `mask`,
+/// or when the decision posed right now is answered by a leaver: the
+/// departure cannot wait on a decision only the leaver can answer. When
+/// every marked frame is a leaver's, the outermost one's mark is rolled
+/// back (the card back where it was, every payment undone) and the
+/// departure follows, never inside a mark a later rollback would undo.
+/// When any is another seat's (a bystander's), nothing is rolled back and
+/// [`Abandon::Blocked`] says the departure waits: the departure written
+/// inside that mark would be undone by the cast's own later rollback (a
+/// cancelled or illegal cast, 601.2, 734.1), so the concession is made
+/// once the mark closes, and the cast's targets are checked on resolution
+/// as usual (608.2b). Casts do not nest across seats, so a leaver's frame
+/// under a bystander's is never found; if it were, it blocks too. Nothing
+/// is read while no mark is open; otherwise one walk of the control stack,
+/// on a departure only.
+pub fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    use gx_state::journal::MarkOps;
-    use gx_state::store::d05_cast_resolve::CastFrame;
-    if !cx.g.regions().mb.is_open() {
-        return Ok(());
-    }
-    let (flags_at, mark_at) = (offset_of!(CastFrame, flags), offset_of!(CastFrame, mark));
-    let mut at = cx.top();
-    let mut mark = None;
-    for _ in 0..=u8::MAX {
-        let Some(f) = at else {
-            break;
-        };
-        let base = f.at as usize;
-        let found = match f.kind {
-            FrameKind::Cast => Some(cx.read(base + mark_at, 4) as u32),
-            FrameKind::Activate
-                if super::super::activate::flag::marked(cx.read(base + flags_at, 1) as u8) =>
-            {
-                Some(cx.read(base + mark_at, 4) as u32)
-            }
-            FrameKind::DeclareAttackers => super::super::combat::attack::open_mark_handle(cx, base),
-            FrameKind::DeclareBlockers => super::super::combat::block::open_mark_handle(cx, base),
-            _ => None,
-        };
-        if let Some(h) = found {
-            mark = Some(h);
-        }
-        if f.below == gx_state::event::emit::frame::NONE_BELOW {
-            break;
-        }
-        at = cx.frame(f.below);
-    }
-    if let Some(h) = mark {
+    mask: u8,
+) -> Result<Abandon, StepError> {
+    let Some(h) = walk(cx, mask)? else {
+        return Ok(Abandon::Blocked);
+    };
+    if let Some(h) = h {
         gx_state::event::rollback::<J, L, G>(
             cx.g,
             cx.d,
@@ -146,5 +140,71 @@ pub(super) fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             &[],
         )?;
     }
-    Ok(())
+    Ok(Abandon::Done)
+}
+
+/// Whether a departure of seats `mask` waits now ([`abandon_casts`] would
+/// return [`Abandon::Blocked`]): read-only, so a host can tell a deferred
+/// concession from one with nothing to do.
+pub fn blocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<bool, StepError> {
+    walk(cx, mask).map(|h| h.is_none())
+}
+
+/// The control-stack walk of [`abandon_casts`]: `None` when a bystander's
+/// marked frame is open, else the outermost leaver mark, if any.
+fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<Option<Option<u32>>, StepError> {
+    use gx_state::journal::MarkOps;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    if !cx.g.regions().mb.is_open() {
+        return Ok(Some(None));
+    }
+    // A decision only a leaver answers makes every open frame the leaver's.
+    let decides = cx.decision()?.is_some_and(|d| seat_in(mask, d.answerer));
+    let (flags_at, mark_at, seat_at) = (
+        offset_of!(CastFrame, flags),
+        offset_of!(CastFrame, mark),
+        offset_of!(CastFrame, seat),
+    );
+    let mut at = cx.top();
+    let mut mark = None;
+    for _ in 0..=u8::MAX {
+        let Some(f) = at else {
+            break;
+        };
+        let base = f.at as usize;
+        let found = match f.kind {
+            FrameKind::Cast => Some((
+                cx.read(base + mark_at, 4) as u32,
+                cx.read(base + seat_at, 1) as u8,
+            )),
+            FrameKind::Activate
+                if super::super::activate::flag::marked(cx.read(base + flags_at, 1) as u8) =>
+            {
+                Some((
+                    cx.read(base + mark_at, 4) as u32,
+                    cx.read(base + seat_at, 1) as u8,
+                ))
+            }
+            FrameKind::DeclareAttackers => super::super::combat::attack::open_mark_handle(cx, base),
+            FrameKind::DeclareBlockers => super::super::combat::block::open_mark_handle(cx, base),
+            _ => None,
+        };
+        if let Some((h, seat)) = found {
+            if !decides && !seat_in(mask, seat) {
+                return Ok(None);
+            }
+            mark = Some(h);
+        }
+        if f.below == gx_state::event::emit::frame::NONE_BELOW {
+            break;
+        }
+        at = cx.frame(f.below);
+    }
+    Ok(Some(mark))
 }

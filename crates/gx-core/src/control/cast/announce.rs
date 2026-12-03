@@ -25,7 +25,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut modal = false;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
         if kick::list(cx, f, seat, &spell, o, sink) {
@@ -33,6 +33,11 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => {
+                // 700.2, 700.2d: a spell that chooses several modes.
+                if let Some(pick) = modes::several::of(prog, &spell) {
+                    modes::several::list(cx, f, (&spell, o.slot, seat), pick, sink);
+                    return;
+                }
                 modal = true;
                 (0, u32::from(spell.modes).min(MAX_MODES) - 1)
             }
@@ -71,12 +76,16 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let seat = cx.read(at + SEAT, 1) as u8;
     let v = arg_of(action);
     if class_of(action) != class::CHOOSE {
-        return Err(StepError::OutOfRange);
+        // 601.2b: `DONE` ends the choice of several modes.
+        return match modes::several::of(prog, &spell) {
+            Some(pick) => modes::several::done(cx, f, &spell, pick, action),
+            None => Err(StepError::OutOfRange),
+        };
     }
     let words = choice_words(&spell);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);
         }
@@ -88,13 +97,20 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         } else {
             v | other << 16
         };
-        cx.set(at + CURSOR, 1, (i + 1) as u64)?;
+        let next = modes::range(cx.g, prog, &spell, o)
+            .next_from(i + 1)
+            .unwrap_or(spell.targets.len().min(8));
+        cx.set(at + CURSOR, 1, next as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {
         match kick::answer(cx, f, seat, &spell, o, v)? {
             kick::Answer::Declined => return Ok(()),
             kick::Answer::Paid(bits) => (stack_word::FLAGS, 0, 1, u32::from(bits)),
             kick::Answer::NotKick => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {
+                    let word = modes::several::choose(cx, f, (&spell, o.slot, seat), pick, v)?;
+                    (stack_word::CHOICES, 0, words, word)
+                }
                 Some(Announce::Mode)
                     if v < u32::from(spell.modes).min(MAX_MODES)
                         && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
@@ -168,20 +184,30 @@ pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
     }
 }
 
-/// The bounds of target `i`'s share (CR 601.2d): at least 1, and at most
-/// what is left after one for each target still to come, so the total
-/// comes out exact (05 "no dead end"); the last target takes the rest.
+/// The bounds of target `i`'s share (CR 601.2d, 700.2c): at least 1, and at
+/// most what is left after one for each chosen target still to come, so the
+/// total comes out exact (05 "no dead end"); the last chosen target takes the
+/// rest.
 pub(super) fn share_bounds<G: EmitStore>(
     g: &mut G,
+    prog: &dyn gx_view::derive::Program,
     o: ObjRef,
     spell: &Spell<'_>,
     i: usize,
 ) -> (u16, u16) {
     let n = spell.targets.len().min(8);
-    let given: u16 = (0..i).map(|k| share_of(g, o, k)).sum();
+    let rg = modes::range(g, prog, spell, o);
+    let given: u16 = (0..i)
+        .filter(|&k| rg.has(k))
+        .map(|k| share_of(g, o, k))
+        .sum();
     let left = spell.divide.saturating_sub(given);
-    let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
-    if i + 1 == n { (left, left) } else { (1, max) }
+    let rem = (i + 1..n).filter(|&k| rg.has(k)).count() as u16;
+    if rem == 0 {
+        (left, left)
+    } else {
+        (1, left.saturating_sub(rem))
+    }
 }
 
 /// The commander tax the cast in frame `f` of stack object `o` pays (CR
@@ -218,7 +244,9 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    let cells = super::super::activate::potential(cx, seat);
+    let mut cells = super::super::activate::potential(cx, seat);
+    let admit = super::super::admit::admit(cx, f);
+    let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
@@ -228,14 +256,19 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
-    let units = cells.units();
+    // 702.120a: the modes are announced before X, so their surcharge is known.
+    let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
+    let units = cells.units().saturating_add(u32::from(gen_only));
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
-        let t = crate::cost::total(&b, &[spell.additional, kick_sum], &inc, &red);
-        mana::pays(&cells, &t, 0)
+        let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more], &inc, &red);
+        if let Some(g) = t.get_mut(GENERIC) {
+            *g = g.saturating_sub(gen_only);
+        }
+        mana::pays(&cells, &t, admit)
     };
     // Reductions let X pass the mana the seat can make: the generic one and
     // each coloured one (118.7c) can remove a unit each. The bound is the

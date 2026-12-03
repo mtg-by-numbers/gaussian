@@ -8,9 +8,11 @@
 //! order arises. Each `ZoneMove` onto the battlefield (not a `Create`)
 //! whose card has a `Program::entry` is rewritten: `TAPPED` sets
 //! `enter_face::TAPPED` in its `b` (the fold sets the status, no `Tap`
-//! event), and each counter pair adds an `AddCounters` row naming the
-//! object the move makes, placed after the move and any `Attach` of that
-//! object (the pattern of `control::resolve`'s `entering_attach`).
+//! event), and each counter kind adds one `AddCounters` row naming the
+//! object the move makes (its own and granted counters of one kind merged:
+//! one event, CR 122.6, 616.1), placed after the move and any `Attach` or
+//! `TurnFaceDown` of that object (the pattern of `control::resolve`'s
+//! `entering_attach`).
 //!
 //! "Enters tapped unless ..." ([`flags::TAPPED_IF`]) tests the entry's
 //! conditions with the trigger path's evaluator (`trigger::cond::holds`), for
@@ -23,16 +25,44 @@
 //! *other* permanents and tokens their controller puts onto the battlefield
 //! (`Program::entry_grants`, child module [`grant`]; CR 614.1c, 614.12, 122.6).
 //! Each grant is tested on the entering face as it would exist — printed
-//! characteristics are used, which is exact unless another effect changes the
-//! entering object's subtypes as it enters — and scaling grants count phased-in
+//! characteristics are used, a face-up changeling counts as every creature
+//! type (CR 702.73a), and the seat tested is the one the move makes the
+//! controller (the resolving spell's controller, else the owner; CR 110.2a,
+//! 608.3) — which is exact unless another effect changes the
+//! entering object's subtypes as it enters; an object entering face down (a
+//! face-down spell, a move turned face down, a token copying a face-down
+//! profile) is a 2/2 creature with no subtypes (CR 708.2a, 707.2), with no own
+//! entry but still meeting grants — and scaling grants count phased-in
 //! permanents already on the battlefield before the batch is written, so
 //! neither the entering object nor anything entering with it is counted. When
 //! `has_entry_grants()` is false nothing new runs (one flag test per entering
 //! move).
 //!
+//! Grants, cost: the grant pass runs only when a permanent *on the battlefield*
+//! carries them ([`gate`]): one walk of the battlefield per [`any`] call, read
+//! off the slots and their copiable values, with no `chars` pull, and only for
+//! a batch that holds a move onto the battlefield. A program with a grant card
+//! in a library, or a granter that has left, pays nothing. When the pass does
+//! run, [`grant::Granters::read`] pulls `chars` and walks the battlefield once
+//! for the whole batch, and each scaling grant is counted once per (granter,
+//! grant) rather than once per entering object.
+//!
 //! Rows that name the object a move makes ([`made`], [`resolves`]) are the
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
+//!
+//! "As this enters, choose a creature type or a colour" ([`flags::CHOOSE_TYPE`],
+//! [`flags::CHOOSE_COLOUR`]; CR 614.1c, 614.12, 607.2, 205.3m, 105.1) is a
+//! choice of the entering permanent's controller-to-be, posed before the
+//! batch is written: staging inserts one staged mark row after the move
+//! ([`chosen`]), and [`stage`] reports it, so `act` holds the batch in a
+//! `Replace` frame's entry stage until every one is answered
+//! (`control::replace`). A `Cause::Create` token copy stages its copied face's
+//! own entry choices, tapped status (`enter_face::CREATE_TAPPED`), and counters
+//! too (CR 707.2, 614.1c, 614.1d, 614.12; face-down profiles have none, CR
+//! 708.2a), while leaving `ev.b`'s packed `(card, face, owner)` untouched.
+//! Active battlefield `Op::RemoveAll` statics suppress an entering permanent's
+//! own entry modifiers (`remove_all`, CR 614.12).
 //!
 //! Staging also drops impossible moves (setting `replace::result::SKIPPED`):
 //! a move of a token that has already left the battlefield (CR 111.8), and a
@@ -48,31 +78,39 @@
 //! battlefield, CR 400.4a); [`stage`] skips its per-row drop check when [`any`]
 //! saw none, and [`apply`] runs only when [`any`] found an entry.
 
-use gx_prog::enter::{Entry, flags};
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
-use gx_view::ce::part::level_src;
-use gx_view::chars;
-use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
+use gx_view::derive::{Buffer, Program, PullCx, Source};
 
 use crate::replace::{ReplError, Rows};
 
+pub(crate) mod chosen;
+mod gate;
 mod grant;
+mod own;
+mod remove_all;
 
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Scan(u8);
 
 impl Scan {
-    /// Some non-stranded move enters the battlefield with an own entry (CR 614.12).
+    /// Some non-stranded move enters the battlefield with an own entry or
+    /// grant (CR 614.12).
     const ENTRIES: u8 = 1;
     /// Some row is an impossible move dropped at staging: a token that has
     /// already left the battlefield (CR 111.8), or an instant or sorcery card
     /// entering the battlefield face up (CR 400.4a, 304.4, 307.4).
     const STRANDED: u8 = 2;
+    /// Some row moves a live unearthed permanent off the battlefield to a
+    /// non-exile zone and must enter phase 1 for redirect (CR 702.84a).
+    const UNEARTH: u8 = 4;
+    /// Some non-stranded move enters the battlefield while the grant gate
+    /// (`gate::battlefield_grants`) is open (CR 614.1c, 614.12).
+    const GRANTS: u8 = 8;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -83,6 +121,11 @@ impl Scan {
     #[inline]
     const fn has_entries(self) -> bool {
         self.0 & Self::ENTRIES != 0
+    }
+
+    #[inline]
+    const fn has_grants(self) -> bool {
+        self.0 & Self::GRANTS != 0
     }
 
     #[inline]
@@ -102,17 +145,26 @@ fn made_ref(ev: &Event) -> u32 {
     .to_u32()
 }
 
-/// Whether `rows` holds a `TurnFaceDown` naming the object `ZoneMove` `ev`
-/// makes (CR 701.40a, 701.58a, 708.2, 614.12): a card put onto the
-/// battlefield face down skips its hidden front face's own entry modifiers.
+/// The face-down profile of a `TurnFaceDown` in `rows` naming the object
+/// `ZoneMove` `ev` makes (CR 701.40a, 701.58a, 708.2, 614.12), if any: a card
+/// put onto the battlefield face down skips its hidden front face's own entry
+/// modifiers and enters as that profile.
 #[inline]
-fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
+fn face_down_profile(rows: &[Event], ev: &Event) -> Option<u8> {
     if rows.len() <= 1 {
-        return false;
+        return None;
     }
     let me = made_ref(ev);
     rows.iter()
-        .any(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+        .find(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+        .map(|r| r.cause)
+}
+
+/// Whether `rows` holds a `TurnFaceDown` naming the object `ZoneMove` `ev`
+/// makes ([`face_down_profile`]).
+#[inline]
+fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
+    face_down_profile(rows, ev).is_some()
 }
 
 /// The face `ZoneMove` `ev` enters with: the move's, else the slot's
@@ -124,32 +176,6 @@ fn enter_face_of(ev: &Event, s: &Slot) -> u8 {
     } else {
         s.face
     }
-}
-
-/// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
-/// active at Class level 1 (CR 717.2a).
-#[inline]
-fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry> {
-    // CR 708.2, 708.4, 614.12: an already face-down object on the stack enters
-    // face down without its hidden front face's own entry modifiers; a
-    // face-down object off the stack enters face up unless turned face down.
-    if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
-        return None;
-    }
-    let face = enter_face_of(ev, s);
-    let e = prog.entry(s.card, face);
-    if !e.any() {
-        return None;
-    }
-    // CR 717.2a: an entering object is at no Class level above 1.
-    let active = chars::record_active(
-        prog,
-        chars::level_of(prog, 0),
-        (s.card, face),
-        level_src::ENTRY,
-        0,
-    );
-    active.then_some(e)
 }
 
 /// The object `ZoneMove` `ev` makes at its destination (CR 400.7), using
@@ -168,44 +194,6 @@ fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
         incarnation: zone::next_incarnation(inc),
     }
     .to_u32()
-}
-
-/// The slot and optional own entry of the object `ev` moves onto the
-/// battlefield (CR 614.1c, 614.12): non-`Create` moves check `entry_for` when
-/// `has_entries` is set; both `Create` and non-`Create` moves pass when
-/// `has_grants` is set.
-fn entering_move<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    ev: &Event,
-    has_entries: bool,
-    has_grants: bool,
-) -> Option<(usize, Option<Entry>)> {
-    if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
-        return None;
-    }
-    let r = g.regions();
-    if zone::unpack_dest(ev.c()).0 != zone::battlefield(r.n) {
-        return None;
-    }
-    if ev.cause == Cause::Create as u8 {
-        if !has_grants {
-            return None;
-        }
-        let si = usize::from(ObjRef::from_u32(ev.a).slot);
-        return (si < r.slots.len()).then_some((si, None));
-    }
-    let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
-    let s = r.slots.get(si)?;
-    let own = if has_entries {
-        entry_for(prog, ev, s, r.n)
-    } else {
-        None
-    };
-    if own.is_none() && !has_grants {
-        return None;
-    }
-    Some((si, own))
 }
 
 /// Whether a non-`Create` `ZoneMove` `ev` of slot `s` would move a token that
@@ -269,6 +257,7 @@ fn dropped_move<G: EmitStore + ?Sized>(
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
@@ -287,8 +276,9 @@ fn dropped_move<G: EmitStore + ?Sized>(
 }
 
 /// Checks one non-`Create`, non-`Cease` `ZoneMove` row for a dropped move
-/// (CR 111.8, 400.4a) or an own entry onto the battlefield (CR 614.12),
-/// resolving its slot once.
+/// (CR 111.8, 400.4a) or an entry onto the battlefield (CR 614.12), resolving
+/// its slot once; `grant` is [`gate::battlefield_grants`]'s answer, read once
+/// per [`any`] call.
 #[inline(never)]
 fn scan_move<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -296,6 +286,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
     seen: u8,
+    grant: bool,
 ) -> u8 {
     let r = g.regions();
     let Some(s) =
@@ -307,13 +298,23 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_stranded_slot(ev, s, bf) {
         return Scan::STRANDED;
     }
-    if zone::unpack_dest(ev.c()).0 != bf {
+    let dest = zone::unpack_dest(ev.c()).0;
+    if dest != bf {
+        if seen & Scan::UNEARTH == 0
+            && s.zone == bf
+            && dest != zone::exile(r.n)
+            && crate::replace::unearth::has_live_links(r.links_free, r.links.len())
+            && crate::replace::unearth::is_unearthed(r.links, r.links_free, ev.a)
+        {
+            return Scan::UNEARTH;
+        }
         return 0;
     }
     if is_spell_entry(prog, events, ev, s, r.n) {
         return Scan::STRANDED;
     }
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
@@ -324,9 +325,14 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_departed_entry(ev, s, r.n, left) {
         return Scan::STRANDED;
     }
+    // A move turned face down has no own entry (CR 708.2a) but still meets
+    // entry grants as a face-down 2/2 creature (CR 614.1c, 614.12).
+    if grant {
+        return Scan::ENTRIES | Scan::GRANTS;
+    }
     if seen & Scan::ENTRIES == 0
-        && ((prog.has_entries() && entry_for(prog, ev, s, r.n).is_some())
-            || prog.has_entry_grants())
+        && prog.has_entries()
+        && own::entry_for(prog, ev, s, r.n).is_some()
         && !turned_face_down(events, ev)
     {
         return Scan::ENTRIES;
@@ -334,31 +340,35 @@ fn scan_move<G: EmitStore + ?Sized>(
     0
 }
 
-/// Checks one `Cause::Create` `ZoneMove` row for an entering-grant pass
-/// (CR 614.1c, 614.12).
-#[inline(never)]
-fn scan_create<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> bool {
-    prog.has_entry_grants() && zone::unpack_dest(ev.c()).0 == zone::battlefield(g.regions().n)
-}
-
 /// Scans `events` in a single pass for own entries, entering grants (CR 614.12)
 /// and dropped moves (stranded tokens, CR 111.8; face-up instant/sorcery moves
-/// onto the battlefield, CR 400.4a).
-#[inline]
+/// onto the battlefield, CR 400.4a). The battlefield's zone id and the grant
+/// gate are each read at most once per call, the gate only under a move onto
+/// the battlefield.
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
     let mut flags = 0u8;
+    let (mut bf, mut grant) = (None, None);
     for ev in events {
         if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
             continue;
         }
+        let to_bf = zone::unpack_dest(ev.c()).0
+            == *bf.get_or_insert_with(|| zone::battlefield(g.regions().n));
+        let granted = to_bf
+            && prog.has_entry_grants()
+            && *grant.get_or_insert_with(|| gate::battlefield_grants(&mut *g, prog));
         if ev.cause == Cause::Create as u8 {
-            if flags & Scan::ENTRIES == 0 && scan_create(g, prog, ev) {
+            // CR 707.2, 614.1c, 614.12: a token meets grants and its copied
+            // face's own entry (choices, tapped, and counters).
+            if granted {
+                flags |= Scan::ENTRIES | Scan::GRANTS;
+            } else if to_bf && own::create_entry(prog, ev).is_some() {
                 flags |= Scan::ENTRIES;
             }
-            continue;
+        } else {
+            flags |= scan_move(g, prog, events, ev, flags, granted);
         }
-        flags |= scan_move(g, prog, events, ev, flags);
-        if flags == (Scan::ENTRIES | Scan::STRANDED) {
+        if flags == (Scan::ENTRIES | Scan::GRANTS | Scan::STRANDED | Scan::UNEARTH) {
             break;
         }
     }
@@ -366,7 +376,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
 }
 
 /// Inserts `ev` at row `at` with an empty applied set.
-fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
+fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
     rows.push(ev)?;
     let end = rows.n;
     if let Some(t) = rows.ev.get_mut(at..end) {
@@ -382,15 +392,17 @@ fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
 /// impossible move (stranded token, CR 111.8; face-up instant or sorcery card
 /// entering the battlefield, CR 400.4a) when `scan` saw one, then rewrites
 /// every move whose card has an entry ([`apply`]) when `scan` saw one; `scan`
-/// is [`any`]'s answer.
+/// is [`any`]'s answer. Returns whether an entering move poses an "as this
+/// enters" choice (CR 614.1c, 614.12), which the caller must answer before
+/// the batch runs.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     (events, batch): (&[Event], u16),
     scan: Scan,
-) -> Result<(), ReplError>
+) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
@@ -402,45 +414,18 @@ where
         rows.push(Event { batch, ..*ev })?;
     }
     if scan.has_entries() {
-        apply(g, d, pcx, rows)?;
+        return apply(g, d, pcx, rows, scan.has_grants());
     }
-    Ok(())
-}
-
-/// Whether the entry `e` of the object in slot `si` (named `from` before
-/// it moves) enters tapped (CR 614.1d, 614.1c, 614.12): always, or when its
-/// condition holds for the controller it will have, `chars` pulled first.
-fn tapped<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    (e, si, from): (&Entry, usize, u32),
-) -> Result<bool, ReplError>
-where
-    G::Derived: Buffer,
-{
-    if e.flags & flags::TAPPED != 0 {
-        return Ok(true);
-    }
-    if e.flags & flags::TAPPED_IF == 0 {
-        return Ok(false);
-    }
-    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let ctl = g.regions().slots.get(si).map_or(0, |s| s.controller());
-    let mut all = true;
-    for c in &e.conds {
-        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from);
-    }
-    Ok(all)
+    Ok(false)
 }
 
 /// Inserts one `AddCounters` row for object `me` at `at`.
 fn insert_counter(
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     batch: u16,
     me: u32,
-    (id, n): (u8, u8),
+    (id, n): (u8, u16),
 ) -> Result<(), ReplError> {
     let c = u32::from(id) | u32::from(n) << 8;
     insert(
@@ -452,65 +437,73 @@ fn insert_counter(
 
 /// Rewrites every staged move of `rows` whose card has an own entry or that
 /// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
-/// 614.12, 122.6), before `replace::own_first` and any probe.
+/// 614.12, 122.6), before `replace::own_first` and any probe. Returns whether
+/// some entering move poses an "as this enters" choice (CR 614.12, 607.2).
+#[inline(never)]
 fn apply<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
-) -> Result<(), ReplError>
+    rows: &mut Rows<'_>,
+    has_grants: bool,
+) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
     let has_entries = pcx.prog.has_entries();
-    let has_grants = pcx.prog.has_entry_grants();
+    let mut granters = if has_grants {
+        Some(grant::Granters::read(g, d, pcx)?)
+    } else {
+        None
+    };
+    let mut choosing = false;
     let mut i = 0;
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let Some((si, own)) = entering_move(g, pcx.prog, &ev, has_entries, has_grants) else {
+        let Some((si, own_entry)) = own::entering_move(g, pcx.prog, &ev, has_entries, has_grants)
+        else {
             i += 1;
             continue;
         };
-        if ev.cause != Cause::Create as u8 && turned_face_down(rows.rows(), &ev) {
+        let down = (ev.cause != Cause::Create as u8)
+            .then(|| face_down_profile(rows.rows(), &ev))
+            .flatten();
+        let own_entry = match own_entry.filter(|_| down.is_none()) {
+            Some(e) if !remove_all::check(g, d, pcx, si, &ev)? => Some(e),
+            _ => None,
+        };
+        if own_entry.is_none() && !has_grants {
             i += 1;
             continue;
         }
         let me = made_ref_of(g, &ev, si);
         let mut at = i + 1;
-        while rows
-            .ev
-            .get(at)
-            .is_some_and(|r| at < rows.n && r.event_kind() == Some(K::Attach) && r.a == me)
-        {
+        while rows.ev.get(at).is_some_and(|r| {
+            at < rows.n && matches!(r.event_kind(), Some(K::Attach | K::TurnFaceDown)) && r.a == me
+        }) {
             at += 1;
         }
-        if let Some(e) = own {
-            if tapped(g, d, pcx, (&e, si, ev.a))?
-                && let Some(r) = rows.ev.get_mut(i)
-            {
-                r.b |= enter_face::TAPPED;
-            }
-            // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
-            let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
-            let x = u8::try_from(x).unwrap_or(u8::MAX);
-            for k in 0..2 {
-                if let Some((id, n)) = e.counter(k, x) {
-                    insert_counter(rows, at, ev.batch, me, (id, n))?;
-                    at += 1;
-                }
-            }
+        let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+        if let Some(e) = own_entry {
+            let chose;
+            (at, chose) = own::apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e))?;
+            choosing |= chose;
         }
-        if has_grants {
-            for (id, n) in grant::counters(g, d, pcx, si, &ev)? {
-                if n != 0 {
-                    insert_counter(rows, at, ev.batch, me, (id, n))?;
-                    at += 1;
-                }
+        if let Some(gs) = granters.as_mut()
+            && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down)
+        {
+            acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
+        }
+        for (id, n) in acc {
+            if n == 0 {
+                break;
             }
+            insert_counter(rows, at, ev.batch, me, (id, n))?;
+            at += 1;
         }
         i = at;
     }
-    Ok(())
+    Ok(choosing)
 }
 
 /// Whether object `v` is the one the nearest `ZoneMove` of its slot before
@@ -528,6 +521,18 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
     mv.is_some() && g.regions().makes(mv, v)
 }
 
+/// Whether `ev` names the object a move before it makes: an `Attach`, an
+/// entering `TurnFaceDown`, or an object row of the move (`AddCounters`,
+/// `Designate`, and the chosen-type/colour marks of [`chosen`]).
+pub(crate) fn names_moved(ev: &Event) -> bool {
+    match ev.event_kind() {
+        Some(K::Attach | K::TurnFaceDown) => true,
+        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
+        Some(K::LinkSet) => chosen::is_mark(ev),
+        _ => false,
+    }
+}
+
 /// Whether row `at` of `rows` has every operand live now
 /// (`Regions::operands_resolve`), an `Attach` or object `AddCounters` row
 /// reading the object the nearest move of its slot makes ([`made`]).
@@ -542,6 +547,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
+        Some(K::LinkSet) if chosen::is_mark(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -559,5 +565,6 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
                 && ev.seat() == SEAT_NONE
                 && made(g, rows, at, ev.a))
+            || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
     })
 }

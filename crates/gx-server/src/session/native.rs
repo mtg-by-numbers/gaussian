@@ -41,7 +41,15 @@ impl<P: Program> Session<P> {
             turn: EmitStore::regions(&mut *self.g).turn_plan.turn_no,
         };
         let chars = pulled.then(|| self.d.view());
-        let i = gx_policy::answer(policy, &mut *self.g, chars, &d, &codes, &cx);
+        let i = gx_policy::answer_with_names(
+            policy,
+            &mut *self.g,
+            chars,
+            &d,
+            &codes,
+            &cx,
+            self.prog.choosable_names(),
+        );
         let id = codes.get(usize::from(i)).or(codes.first())?;
         Some(Answer {
             tag: d.tag,

@@ -22,11 +22,13 @@
 //!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
 //!   refuses `engine:morph variant`; a flex pip refuses
 //!   `engine:flex pip in ability cost`.
-//! - Ward (702.21a): the bit plus the ward mana cost in [`Mech::ward`],
-//!   which the engine's ward trigger reads (`Program::ward_cost`). A second
-//!   ward on the face refuses `engine:ward twice` (702.21b: each triggers,
-//!   the face holds one cost); a flex pip refuses `engine:flex pip in
-//!   ability cost`, an `{X}` `engine:ward cost`.
+//! - Ward (702.21a): the bit plus the ward cost in [`Mech::ward`] (mana) or
+//!   [`Mech::ward_life`] (pay N life), which the engine's ward trigger reads
+//!   (`Program::ward_cost`, `Program::ward_life`). A second ward on the face
+//!   refuses `engine:ward twice` (702.21b: each triggers, the face holds one
+//!   cost); a flex pip refuses `engine:flex pip in ability cost`, an `{X}`
+//!   `engine:ward cost`, and a life amount over 15 `engine:ward life` (the
+//!   ward code's low byte holds N).
 //!
 //! Every other keyword is a bit ([`crate::layout::keyword_bit`]).
 //!
@@ -76,6 +78,9 @@ pub struct Mech {
     pub morph: Option<(Pips, bool)>,
     /// Printed ward mana cost (CR 702.21a), served by `Program::ward_cost`.
     pub ward: Option<Pips>,
+    /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none, served by
+    /// `Program::ward_life`; the ward code carries N in its low byte.
+    pub ward_life: u8,
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -86,6 +91,7 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
         Keyword::Ward(_) => kw::WARD,
+        Keyword::WardLife(_) => kw::WARD,
         _ => 0,
     }
 }
@@ -138,9 +144,50 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
     })
 }
 
+/// CR 702.83b, 702.25b: each instance of exalted or flanking triggers
+/// separately, and one signature bit cannot count two.
+fn check_instances(k: Keyword, bits: u64) -> Result<(), Refusal> {
+    if matches!(k, Keyword::Exalted | Keyword::Flanking) && bits & keyword_bit(k) != 0 {
+        return Err("engine:keyword instances".into());
+    }
+    Ok(())
+}
+
+/// CR 702.21a, 702.21b: records a face's printed ward mana cost.
+fn ward(m: gx_ir::cost::ManaCost, row: &mut Row) -> Result<(), Refusal> {
+    if !m.flex.is_empty() {
+        return Err("engine:flex pip in ability cost".into());
+    }
+    if m.x > 0 {
+        return Err("engine:ward cost".into());
+    }
+    // CR 702.21b: each ward triggers; the face holds one cost.
+    if row.mech.ward.is_some() || row.mech.ward_life != 0 {
+        return Err("engine:ward twice".into());
+    }
+    row.mech.ward = Some(pips(&m));
+    Ok(())
+}
+
+/// CR 702.21a, 119.4: records a face's printed "ward - pay N life".
+fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
+    // The ward code holds N in its low byte: 1..=15 (0 is the "no life ward"
+    // sentinel; 15 is the compact form's generic room).
+    if !(1..=15).contains(&n) {
+        return Err("engine:ward life".into());
+    }
+    // CR 702.21b: each ward triggers; the face holds one cost.
+    if row.mech.ward.is_some() || row.mech.ward_life != 0 {
+        return Err("engine:ward twice".into());
+    }
+    row.mech.ward_life = n;
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into.
 pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    check_instances(k, row.keywords)?;
     row.keywords |= keyword_bit(k);
     let ability = match k {
         Keyword::Protection(m) => {
@@ -194,20 +241,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
             row.mech.morph = Some((pips(&m), matches!(k, Keyword::Disguise(_))));
             return Ok(());
         }
-        Keyword::Ward(m) => {
-            if !m.flex.is_empty() {
-                return Err("engine:flex pip in ability cost".into());
-            }
-            if m.x > 0 {
-                return Err("engine:ward cost".into());
-            }
-            // CR 702.21b: each ward triggers; the face holds one cost.
-            if row.mech.ward.is_some() {
-                return Err("engine:ward twice".into());
-            }
-            row.mech.ward = Some(pips(&m));
-            return Ok(());
-        }
+        Keyword::Ward(m) => return ward(m, row),
+        Keyword::WardLife(n) => return ward_life(n, row),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

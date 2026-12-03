@@ -173,7 +173,7 @@ impl<G: Layout> Game<G> {
         let left = self
             .g
             .regions()
-            .seat_fields
+            .header.seat_fields
             .get(core::mem::offset_of!(
                 gx_state::store::d13_multiplayer::SeatHeader,
                 left

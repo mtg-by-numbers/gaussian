@@ -1,0 +1,34 @@
+# Seat 2's control Aura enchants seat 1's creature; a newer control Aura of
+# seat 3 enchants that Aura. The older Aura's effect depends on the newer one
+# (CR 613.8a): applying the newer one changes who controls the older Aura,
+# and so who the older Aura's "you" is. The newer one applies first whatever
+# the timestamps, so seat 3 controls both the Aura and the creature.
+scenario a-later-control-effect-moves-an-earlier-control-aura
+cites 613.8a 613.1b
+source cr-rule 613.8a
+seats 3
+format duel
+tag control attach layers
+def "Field Hound" creature 2/2
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+def "Grasp Tether" enchantment aura cost {U} target permanent control-enchanted
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Mind Tether" attached @hound as @tether1
+card p3 battlefield "Grasp Tether" attached @tether1 as @tether2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One pass: the engine settles control (layer 2, then the store).
+[actions]
+p1 pass
+
+[expect]
+attached @tether1 @hound
+attached @tether2 @tether1
+controller @tether1 p3
+controller @hound p3

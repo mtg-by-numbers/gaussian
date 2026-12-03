@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl |
 | 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup |
 | 201.3c | The interchangeable names indicator | none: printed-card detail, no game effect | `definition` | n/a |
-| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` over the name table | `decision` | follows: universe = registry cards, no tokens |
+| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` (`choose::kind::NAME`, `CHOOSE_VALUE`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows |
 | 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows |
 | 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |
@@ -120,7 +120,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows |
 | 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
 | 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
-| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK` | `check` | partial: a resolution cast poses its `may` choice before the legend test |
+| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast` `castable_card`, `cast::resolving::begin_resolving_face`, `stage::CHECK`; `gx-core::exec::sets` `cast` | `check` | follows |
 | 205.4f | World permanents and the world rule | `gx-core::control::sba` (704.5k) | `check` | follows |
 | 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
 | 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |
@@ -145,7 +145,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
 | 208.2a | A CDA sets the star | `gx-view::chars` layer 7a | `view` | follows |
 | 208.2b | A replacement sets P/T as it enters | `gx-core::replace` entering replacement | `index` | follows |
-| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects) |
+| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects; a power-sum cost reduction counts 0 for a noncreature: `scenarios/601/reduce-by-power-counts-no-noncreature.scn`) |
 | 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown |
 | 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
 | 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |

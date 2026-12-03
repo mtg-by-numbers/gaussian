@@ -1,0 +1,50 @@
+# The bounded name-choice set offers only names of cards present in the game
+# (all zones, all seats, plus commanders), excluding absent cards, sideboard
+# cards and tokens, while split cards offer each half name on its own (CR 709.4a).
+scenario a-name-absent-from-the-game-is-not-offered
+cites 709.4a
+source cr-rule 709.4a
+seats 2
+format duel
+tag faces decision names
+def "Name Rite" sorcery cost {0} choose-name
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R}
+def "Frost Half" instant cost {U}
+def "Absent Stag" creature 3/3
+def "Sideboard Relic" artifact
+def "Sprout" creature 1/1
+
+[setup]
+card p1 hand "Name Rite" as @rite
+card p1 hand "Ember and Frost" as @ef
+card p1 battlefield "Sprout" token as @tok
+sideboard p1 "Sideboard Relic"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+name-choices 3
+offered choose "Name Rite"
+offered choose "Ember Half"
+offered choose "Frost Half"
+not-offered choose "Ember and Frost"
+not-offered choose "Absent Stag"
+not-offered choose "Sideboard Relic"
+not-offered choose "Sprout"
+
+[actions]
+p1 choose "Ember Half"
+
+[expect]
+life p1 23
+zone @rite graveyard
+decision p1 priority main1

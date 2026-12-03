@@ -54,14 +54,16 @@ impl<G: Layout> Game<G> {
             return Ok(());
         }
         for s in 0..self.seats as usize {
-            let mut r = self.g.regions();
-            let Some(&slot) = zone::segment(r.order, r.zones, r.index, zone::hand(s)).first()
-            else {
+            let slot = {
+                let r = self.g.regions();
+                zone::segment(r.order, r.zones, r.index, zone::hand(s))
+                    .first()
+                    .copied()
+            };
+            let Some(slot) = slot else {
                 continue;
             };
-            r.parts()
-                .move_slot(slot, zone::hand(s), zone::library(s), zone::Pos::Top)
-                .map_err(|e| super::super::refused(format!("{e:?}")))?;
+            self.move_slot_dirty(slot as usize, zone::hand(s), zone::library(s), zone::Pos::Top)?;
         }
         Ok(())
     }

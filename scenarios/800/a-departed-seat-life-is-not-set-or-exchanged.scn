@@ -1,0 +1,75 @@
+# Four seats, Commander: the second seat concedes, then the first seat sets
+# the departed seat's life total and exchanges life totals with it. A player
+# who has left the game cannot gain or lose life, so neither a "set" (one gain
+# or loss of the difference, CR 119.5) nor an exchange changes the departed
+# seat's last known life total, and no GainLife or LoseLife event is emitted
+# (CR 800.4i). The live seat's total stays as it was too: an exchange with a
+# departed seat does not happen.
+scenario a-departed-seat-life-is-not-set-or-exchanged
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag multiplayer leave life
+
+def "Even Scales" sorcery cost {0} does "LOAD r0, #1; SET_LIFE r0, #10; RET"
+def "Swap Oath" sorcery cost {0} does "LOAD r0, #1; EXCHANGE_LIFE ctx.controller, r0; RET"
+
+[setup]
+life p1 30
+card p1 hand "Even Scales" as @scales
+card p1 hand "Swap Oath" as @swap
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+life p2 40
+decision p1 priority main1
+
+[actions]
+p1 op SET_LIFE p2 10
+
+[expect]
+life p2 40
+events LoseLife 0
+
+[actions]
+p1 op EXCHANGE_LIFE p1 p2
+
+[expect]
+life p1 30
+life p2 40
+events GainLife 0
+events LoseLife 0
+
+[actions]
+p1 cast @scales
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+events LoseLife 0
+decision p1 priority main1
+
+[actions]
+p1 cast @swap
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 30
+life p2 40
+events GainLife 0
+events LoseLife 0
+decision p1 priority main1

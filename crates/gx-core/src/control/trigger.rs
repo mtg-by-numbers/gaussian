@@ -126,6 +126,7 @@ fn placing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let active =
         cx.g.regions()
+            .header
             .seat_fields
             .get(core::mem::offset_of!(SeatHeader, active))
             .copied()
@@ -237,12 +238,12 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
     // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
     // One savepoint (or mark) per trigger put, never per event.
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::stall)?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::stall)?;
     if let Err(e) = put_rows(cx, f, row, obj, &p, program) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
-    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
 }
 
 /// [`put`]'s rows, in order: `PushAbility`, `TriggerPut`, then the target
@@ -360,25 +361,28 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The decision's legal list: `ORDER | row` for each of the placing seat's
-/// pending rows, ascending (canonical order, 04 "Legal lists").
+/// pending rows, ascending (canonical order, 04 "Legal lists"). At a target
+/// stage it is the target's candidates. A view-pool capacity stall is
+/// returned, so `step` and `apply` count it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if f.pc >= targets::BASE {
         if kind == DecisionKind::Choose {
-            targets::enumerate(cx, f, sink);
+            targets::enumerate(cx, f, sink)?;
         }
-        return;
+        return Ok(());
     }
     if kind != DecisionKind::TriggerOrder {
-        return;
+        return Ok(());
     }
     if let Some(seat) = placing_seat(cx) {
         rows_of(cx, seat, sink);
     }
+    Ok(())
 }
 
 /// The seat [`placing`] names, from one pass that only ORs each used row's
@@ -396,6 +400,7 @@ fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let active = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(SeatHeader, active))
         .copied()

@@ -56,6 +56,14 @@ group! {
     /// they can be cast without controlling a legendary creature or
     /// planeswalker (CR 205.4e).
     LegendarySpellsUnrestricted,
+    /// Resolution `CAST` with `MAY` poses its yes/no choice before checking
+    /// whether the controller holds a legendary creature or planeswalker
+    /// (CR 205.4e, 608.2g).
+    LegendCheckSkippedBeforeMay,
+    /// "Not the source's card" compares the whole object reference, so the
+    /// card the source became in its new zone (a new incarnation, CR 400.7e,
+    /// 603.6c) is not it and can be named as another card.
+    SourceCardComparesIncarnation,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -80,14 +88,26 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::LkiHostForgotten,
-    &["603.10c", "608.2h"],
-    &[
-        "an-equipment-that-leaves-reads-its-host-by-look-back",
-        "attached-to-routine-get-read",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::LkiHostForgotten,
+        &["603.10c", "608.2h"],
+        &[
+            "an-equipment-that-leaves-reads-its-host-by-look-back",
+            "attached-to-routine-get-read",
+        ],
+    ),
+    (
+        M::LegendCheckSkippedBeforeMay,
+        &["205.4e", "608.2g"],
+        &["a-may-cast-of-a-legendary-spell-asks-nothing-without-a-legend"],
+    ),
+    (
+        M::SourceCardComparesIncarnation,
+        &["400.7"],
+        &["a-dies-trigger-cannot-target-its-own-card"],
+    ),
+];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[
@@ -95,6 +115,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LkiHostForgotten, "gx-core::exec"),
     (M::UnattachedIsLeave, "gx-core::trigger"),
     (M::LegendarySpellsUnrestricted, "gx-core::control::cast"),
+    (M::LegendCheckSkippedBeforeMay, "gx-core::exec"),
 ];
 
 /// Counters a moved object had, by handle: `(handle, kind, count)`.
@@ -107,6 +128,42 @@ impl super::hooks::Hooks for M {
         if self == M::LegendarySpellsUnrestricted && face.types & (INSTANT | SORCERY) != 0 {
             face.supertypes &= !LEGENDARY;
         }
+    }
+
+    /// [`M::LegendCheckSkippedBeforeMay`]: rewrites a `CAST` op whose flags
+    /// include `MAY` (bit 1) so `CHOOSE_MAY` runs before `CAST` checks
+    /// CR 205.4e (CR 205.4e, 608.2g).
+    fn text(self, t: &str) -> Option<String> {
+        if self != M::LegendCheckSkippedBeforeMay {
+            return None;
+        }
+        let ops: Vec<&str> = t
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut out = Vec::with_capacity(ops.len() + 2);
+        let mut changed = false;
+        for op in ops {
+            if let Some(rest) = op.strip_prefix("CAST ") {
+                let mut parts = rest.split(',').map(str::trim);
+                if let (Some(set), Some(flags_s), Some(cap), None) =
+                    (parts.next(), parts.next(), parts.next(), parts.next())
+                    && let Some(raw) = flags_s.strip_prefix('#')
+                    && let Ok(flags) = raw.parse::<u16>()
+                    && flags & 2 != 0
+                {
+                    let skip = out.len() + 3;
+                    out.push("CHOOSE_MAY r7, ctx.controller".to_string());
+                    out.push(format!("JUMP_IF_NOT r7, #{skip}"));
+                    out.push(format!("CAST {set}, #{}, {cap}", flags & !2));
+                    changed = true;
+                    continue;
+                }
+            }
+            out.push(op.to_string());
+        }
+        changed.then(|| out.join("; "))
     }
 
     /// [`M::PlayIsMove`]: the land goes to the battlefield by a move.

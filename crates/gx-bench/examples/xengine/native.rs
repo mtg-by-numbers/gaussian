@@ -9,8 +9,8 @@ use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_encode::{FullView, Pending};
 use gx_policy::{
-    Baseline, ClairvoyantPolicy, Ctx as PolCtx, Info, Policy as NativePolicy, ViewMode, answer,
-    answer_clairvoyant, baseline,
+    Baseline, ClairvoyantPolicy, Ctx as PolCtx, Info, Policy as NativePolicy, ViewMode,
+    answer_clairvoyant_with_names, answer_with_names, baseline,
 };
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
@@ -244,11 +244,12 @@ fn choose_native<P: Program>(
     } else {
         None
     };
+    let names = book.choosable_names();
     match view {
-        ViewMode::Masked => answer(pol, g, chars, dec, codes, cx),
+        ViewMode::Masked => answer_with_names(pol, g, chars, dec, codes, cx, names),
         ViewMode::Clairvoyant => {
             let mut cp = ClairvoyantBaseline(*pol);
-            let i = answer_clairvoyant(&mut cp, g, chars, dec, codes, cx);
+            let i = answer_clairvoyant_with_names(&mut cp, g, chars, dec, codes, cx, names);
             *pol = cp.0;
             i
         }
@@ -350,7 +351,7 @@ pub fn play_native_game<P: Program>(
     for (l, s) in out.life.iter_mut().zip(r.seats.iter()) {
         *l = s.life;
     }
-    let winners = r.seat_fields[5];
+    let winners = r.header.seat_fields[5];
     if !out.stalled && matches!(o, Outcome::Over) && winners.count_ones() == 1 {
         out.winner = winners.trailing_zeros() as i8;
     }

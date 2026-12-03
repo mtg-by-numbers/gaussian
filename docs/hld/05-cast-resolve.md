@@ -148,7 +148,7 @@ the mana part (601.2h).
 | Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
-| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
+| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); Hall runs over four attribute bins, about 3,000 operations, and over one bin, 900, when the seat has no attributed units | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
 | Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
 | Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
@@ -341,9 +341,9 @@ standing in for the `mana_potential` view above, and one exact matching,
 flowchart LR
   S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
   K -->|one| F["fixed units<br/>into the cells"]
-  K -->|"several, one unit each"| X["one flexible unit<br/>type mask"]
-  K -->|"other, or past 40"| A["first ability only<br/>mana_approx + 1"]
-  F & X --> M["exact matching:<br/>cells + units vs pips"]
+  K -->|"several, one unit each"| X["bucketed flexible unit<br/>(key, type mask) + count"]
+  K -->|"other, or past 40 buckets"| A["first ability only<br/>mana_approx + 1"]
+  F & X --> M["exact matching:<br/>cells + buckets vs pips"]
 ```
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
@@ -375,19 +375,25 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   choice of types prints no mana symbol, so it adds nothing to colour
   identity (CR 903.4); named mana and equip and fortify costs do. A face
   holds at most 8 abilities; more is refused `engine:ability count`.
-- **Flexible units.** A source whose two or more cost-free ready mana
+- **Flexible units (bucketed).** A source whose two or more cost-free ready mana
   abilities each add one unit of the same class and attributes is one
   unit with a type mask; one with a single such ability adds fixed units
-  as before. At most 40 flexible units per seat (`mana::FLEX`, a stack
-  array, no allocation); a 41st source, or one whose alternatives add
-  more or unequal amounts, counts its first ability only and adds one to
-  the environment's `mana_approx` (reported, never a stall: that mana is
-  truly there, so no listed cast is unpayable, but a payable one may go
-  unlisted).
-- **One matching.** Supply is the pool's cells plus the flexible units; a
-  unit pays one pip of any group its mask admits, or one generic pip,
-  matched by augmenting paths as before (Hall's condition holds iff each
-  pip finds one). `plan_flex` also returns each unit's assigned type.
+  as before. Identical `(key, mask)` units merge into one counted bucket
+  (up to 255 units per bucket), and `mana::FLEX` (40, a stack array, no
+  allocation) bounds distinct `(key, mask)` buckets per seat. A 41st
+  distinct bucket, a 256th unit in one bucket, or a source whose
+  alternatives add several or unequal amounts counts its first ability
+  only and adds one to the environment's `mana_approx` (reported, never
+  a stall: that mana is truly there, so no listed cast is unpayable, but
+  a payable one may go unlisted; in practice only multi-unit alternatives
+  remain approximated).
+- **One matching.** Supply is the pool's cells plus the flexible buckets
+  (each bucket node has capacity equal to its unit count); a unit pays
+  one pip of any group its mask admits, or one generic pip, matched by
+  augmenting paths as before (Hall's condition holds iff each pip finds
+  one). `plan_flex` also returns each bucket's assigned type (automatic
+  payment keeps unmerged count-1 buckets via `Flex::push` so each index
+  maps one-to-one to a source).
 - **Zero when absent.** `Program::has_flex_mana`, computed when the
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
@@ -403,13 +409,16 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   been tapped for the chosen type, and a unit group cannot be one flexible
   unit: the units are tied to one type.
 - **Restricted mana.** A unit added with a restriction on how it is spent
-  carries a restriction class in its key (CR 106.6, 106.6a). The class is
-  structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
+  carries a restriction class in its key (CR 106.6, 106.6a). Classes 1 to 63
+  are structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
   mana may cast in bits 3 to 5 and the abilities it may activate in bits 0 to
   2, each one of eight card-type groups (none, any, creature, artifact,
-  planeswalker, instant or sorcery, non-creature, land). A payment's
-  `admit` mask (`control/admit.rs`) holds the classes whose group admits the
-  spell's printed card types or the ability source's current ones; the
+  planeswalker, instant or sorcery, non-creature, land). Class `64 + k` is the
+  spell subtype at index `k` of `Program::mana_subtypes` (at most 64, a lone
+  "spend this mana only to cast an Angel spell"), never an ability. A
+  payment's `admit` mask (`control/admit.rs`, a `u128`) holds the classes
+  whose group admits the spell's printed card types or the ability source's
+  current ones, and the subtype classes of the spell's printed face; the
   matching already refuses a unit whose class bit is clear, so the listing
   (`admit::listing`) and the frame (`admit::admit`) agree. With
   `Program::has_restricted_mana` false the mask is 0 after one flag. Mana
@@ -553,6 +562,12 @@ and `announce::x_max` both read it. A spell's own "costs {N} less" is a
 casting record too (`origin::self_reduction`): it joins the battlefield's
 reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
 (`costmods::at_total`), and a required additional cost of mana is the program's `Spell.additional`.
+A counted reduction (Affinity for a card type, CR 702.41a, or "costs {1} less for each
+point of total power among creatures you control", CR 601.2f, 118.7a) is a casting record
+with `flag::PER_TYPE` or `flag::PER_POWER`: `cast::affinity` walks the phased-in permanents
+the caster controls that meet its type mask, adds one per match (or the layer-7 power, which
+may be negative), clamps each record to 0 to 255 and multiplies by its pips. A face with no
+counted record pays one flag test.
 Optional additional costs (kicker and multikicker, CR 702.33a to 702.33f,
 118.8b) are `Program::casting` records with `flag::KICK` (at most two, in card
 order) or `flag::MULTI`. Stage 1 (`cast::kick`, ahead of modes and X, 601.2b)
@@ -586,6 +601,18 @@ when the program has no casting record (one program read per listing); a
 per-seat bit "the graveyard holds a card with a record", kept by the
 `ZoneMove` fold, would also skip it when the graveyard holds none.
 
+A second graveyard permission holds on a board fact (CR 601.3, 604.1): a
+card whose casting record carries a subtype (`Casting::yard_subtype`, set by
+the scenario card table) is offered from its owner's graveyard at its own
+mana cost while its controller controls a phased-in permanent with that
+subtype (`cast::origin::yard::holds`, layer 4 read through `chars`), as mode 9
+in the operand and in `cast_as`. It names no cost to replace, so
+`origin::base` locks the printed cost and a face with none is unpayable
+(118.6); `leave_to` names no zone for it, so the spell resolves onto the
+battlefield (608.3) and a countered one goes to its owner's graveyard. A
+listing whose graveyard holds such a card pulls `chars` once and walks the
+battlefield once per card with a yard record.
+
 ```mermaid
 flowchart LR
   L["cast::list"] --> H["hand: printed casts"]
@@ -595,24 +622,31 @@ flowchart LR
   G -->|yes| W["walk the graveyard"]:::key
   W --> T["timing, targets,<br/>permission cost payable"]
   T --> C["CAST code, mode 8"]
-  C --> F["Cast frame: PushSpell<br/>sets cast_as = 8"]
+  T --> Y["yard::holds: the<br/>named subtype permanent"]
+  Y --> D["CAST code, mode 9"]
+  C --> F["PushSpell sets cast_as"]
+  D --> F
   F --> R["resolve::finish"]
-  R --> E["origin::leave_to: exile"]
+  R --> E["exile: flashback only"]
 ```
 
 
 #### Modes and their targets
 
-A "choose one" spell lists its modes' targets as one list, mode by mode, and
+A modal spell lists its modes' targets as one list, mode by mode, and
 `Program::mode_targets(routine)` gives the first index of each mode, then one
-past the last (CR 700.2a). Only the chosen mode's targets are chosen (700.2c,
+past the last (CR 700.2a). Only the chosen modes' targets are chosen (700.2c,
 601.2c) and only they decide whether the spell resolves (608.2b), so every site
-that walks a spell's targets walks one range of that list.
+that walks a spell's targets walks the union of the chosen modes' ranges of that
+list (`cast::modes::pick`: a mask over the at most eight targets, built from the
+mode word's set bits in mode order). `Program::mode_pick(routine)` says how many
+modes are chosen: `ModePick::ONE` ("choose one") by default, else `min` to
+`max` and a `surcharge` per mode past the first (CR 700.2, 702.120a).
 
 ```mermaid
 flowchart LR
-  M["stage 1: mode m"]:::key --> R["range: offsets[m] to offsets[m+1]"]
-  R --> C["stage 2: cursor starts at offsets[m]"]
+  M["stage 1: modes, one bit each"]:::key --> R["range: union of offsets[m] to offsets[m+1]"]
+  R --> C["stage 2: cursor walks the chosen targets"]
   C --> K["stage 4: only the range is rechecked"]
   R --> V["resolve: the range is loaded and counted (608.2b)"]
   R --> P["copy: same mode, new targets in the range (707.10c)"]
@@ -622,10 +656,17 @@ flowchart LR
 - **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
   each target of its range (`first_candidate`), so a listed cast reaches stage 8.
   A spell is castable when every target of its list has a candidate (the test a
-  spell that is not modal runs) or, failing that, some mode's range does; a mode
-  with no target of its own is always listed.
-- **Cursor.** Choosing the mode writes the frame's cursor to the mode's first
-  target; the target stage ends at the range's end. Target `i` keeps its index
+  spell that is not modal runs) or, failing that, `ModePick::min` of its modes'
+  ranges do; a mode with no target of its own is always listed.
+- **Several modes.** When `mode_pick` is not `ONE`, the mode stage asks once per
+  mode (`cast::modes::several`): every mode not yet chosen whose targets can be
+  chosen (700.2d: a mode at most once), and `DONE` once `min` are chosen; it ends
+  at `max`. Each choice writes the stack object's mode word with the bits so far.
+  A spell is castable when `min` of its modes can be completed. The one extra
+  cost for every modal spell is the `mode_pick` compare per mode decision.
+- **Cursor.** Choosing the last mode writes the frame's cursor to the first
+  target of the chosen modes; the target stage skips the targets of the modes
+  not chosen and ends past the last chosen one. Target `i` keeps its index
   `i` in the stack object's targets run and in register `ri`, so a routine
   reads its mode's targets from the registers whichever mode ran.
 - **Resolution.** The recheck loads and tests the range only. "Has targets, none
@@ -634,9 +675,13 @@ flowchart LR
 - **Copies.** The copy has the original's choice run, hence its mode; its new
   targets (707.10c) start at the range's first and a copy whose range cannot be
   completed keeps the copied ones.
-- **Routine.** `MODE rM` once, then for each mode `m`: `EQ rT, rM, #(1 << m)`,
-  `JUMP_IF_NOT rT, #next`, the mode's effects, `JUMP #end`. The mode word has
-  bit `m` set.
+- **Routine.** `MODE rM` once, then for each mode `m`: past the first,
+  `DIV rM, rM, #2`; then `DIV rT, rM, #2`, `MUL rT, rT, #2`, `NE rT, rM, rT`
+  (bit `m` of the word: the op set has no bitwise `AND`), `JUMP_IF_NOT rT,
+  #next`, the mode's effects. Every chosen mode runs, in printed order (700.2a);
+  a "choose one" word has one bit, so it runs one mode as before.
+- **Total.** `ModePick::surcharge` times the chosen modes past the first joins
+  the additional costs at stage 5 (601.2f, 702.120a), and the X bound counts it.
 - **Cost.** A spell that is not modal reads `Spell::modes` once. A modal one
   reads its offsets and its mode word.
 
@@ -653,6 +698,22 @@ and library-to-public parts. A cost an instruction makes while it resolves
 from its total (stage 5) to the mana window (stage 9, `control::pay`, the
 cast's stage 6 code), then pays at stage 7; a pool that pays skips it.
 `DONE ABANDON` rolls the activation back to its mark (734.1).
+
+**Convoke and improvise actions (702.51a, 702.51b, 702.126a).** A `Cast`
+frame whose spell face carries a `flag::TAP_PAY` casting record
+(`gx-core::control::cast::convoke`) also opens the payment window whenever an
+untapped, phased-in permanent its controller controls meets the record's
+`per_types` and can pay a nonzero pip of the locked plan (matching colour for
+W–G, or any matching permanent for generic; summoning sickness does not stop
+tapping). The window lists these as `CHOOSE` codes (`pip | (slot << 3)`,
+ascending by slot then pip) between `MANA` abilities and `DONE`/`ABANDON`.
+Answering one taps the permanent through `act` (so tap replacements and
+triggers see it) and lowers that plan pip by one inside the cast's undo mark,
+so an abandoned payment rolls the taps back. Cast listing affordability and
+`pay::stuck` count tap-pay permanents alongside mana potential without
+double-counting ready free mana sources, and generic-only tap-pay permanents
+(colourless creatures for convoke, artifacts for improvise) reduce generic
+demand without ever paying `{C}`.
 
 ```mermaid
 flowchart LR
@@ -719,18 +780,6 @@ answering the window with those abilities in slot order, less the
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of constant `ADD_MANA` ops only.
-- **Flexible sources first.** When the program has flexible sources, the
-  pool, every other mechanical source's first ability (fixed) and every
-  flexible mechanical source (a unit) go into one `plan_flex`. If the seat
-  controls no flexible source, the rule below runs unchanged over all
-  mechanical sources. When `plan_flex` pays and assigns a unit, the
-  lowest-slot such source is activated with the ability adding its assigned
-  type; its mana is in the pool at the next opening, so the matching still
-  pays and no source is tapped for a type the plan did not assign. When it
-  cannot pay, the rule below runs over all sources if an untried
-  multi-ability source exists, and otherwise the window is posed. Once no
-  unit is assigned on a matching that pays, the rule below runs over the
-  other sources.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -742,9 +791,24 @@ answering the window with those abilities in slot order, less the
   source. Each source is chosen at most once, and the rule reads only the
   store and `chars`, so one state gives one plan. When the search's candidate
   cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
-  source makes `plan::best` return `None`, the engine falls back to the greedy
-  loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R, G, C
-  order before generic and `{S}`).
+  source makes `plan::best` return `None`, the engine falls back to the
+  flexible step below (when the program has flexible sources) and then to the
+  greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
+  G, C order before generic and `{S}`). The search covers flexible sources, so
+  it runs first whether or not the program has any (D-XPAR1).
+- **Flexible fallback.** When `plan::best` returns `None` and the program
+  has flexible sources, the pool, every other mechanical source's first
+  ability (fixed) and every flexible mechanical source (a unit) go into one
+  `plan_flex`. If the seat
+  controls no flexible source, the greedy loop runs unchanged over all
+  mechanical sources. When `plan_flex` pays and assigns a unit, the
+  lowest-slot such source is activated with the ability adding its assigned
+  type; its mana is in the pool at the next opening, so the matching still
+  pays and no source is tapped for a type the plan did not assign. When it
+  cannot pay, the greedy loop runs over all sources if an untried
+  multi-ability source exists, and otherwise the window is posed. Once no
+  unit is assigned on a matching that pays, the greedy loop runs over the
+  other sources.
 - **Still asked.** The window is posed as without the option when the rule
   runs out of sources: a cost only a mana ability with a mana cost, a side
   effect or a register amount can pay; restricted mana the cost does not

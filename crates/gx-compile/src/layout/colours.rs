@@ -26,6 +26,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             .iter()
             .fold(0, |id, e| match e {
                 gx_ir::effect::Effect::Pay(p) => id | parts_colours(&p.cost.parts),
+                gx_ir::effect::Effect::ModalPick(p) => id | cost_colours(&p.surcharge),
                 _ => id,
             })
     };
@@ -44,13 +45,17 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             Casting::Flashback(FlashCost::Mana(m))
             | Casting::ReduceSelf(m)
             | Casting::AdditionalMana(m)
-            | Casting::Kicker(m) => m
+            | Casting::Kicker(m)
+            | Casting::Multikicker(m) => m
                 .iter()
                 .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
                 .fold(0, |b, m| b | 1 << (m as u8)),
             Casting::Flashback(FlashCost::Printed)
             | Casting::Affinity(_)
-            | Casting::ReduceByPower(_) => 0,
+            | Casting::ReduceByPower(_)
+            | Casting::FromGraveyardWhileControl(_)
+            | Casting::Convoke
+            | Casting::Improvise => 0,
         },
         Ability::Prototype { cost, .. } => cost_colours(cost),
         _ => 0,

@@ -12,12 +12,13 @@
 //! Sources: every slot whose definition carries replacement entries (a
 //! visible battlefield card, or a commander outside the command zone, which
 //! carries the 903.9b rules entry), and every used shield row of the store
-//! (CR 615.7). A source's abilities are read through [`stub`], a table of
-//! hand-built definitions keyed by the reserved card ids from [`stub::FIRST`]
-//! up. It is still the only source of slot entries: [`stub::defs`] returns
-//! none for any other card id, so a real card lists no entry here. Only the
-//! `chars` layer-6 flag (abilities lost) and the slot's zone, phasing and
-//! face-down status are read besides.
+//! (CR 615.7). A source's abilities are read through [`defs`]: a reserved
+//! stub card id's from [`stub`], a hand-built table of definitions keyed by
+//! the ids from [`stub::FIRST`] up, and any other card's from the program
+//! ([`crate::ce::part::Program::repl_defs`], read only when the program
+//! serves any), so a real card lists its own entries and a program with no
+//! such card lists none. Only the `chars` layer-6 flag (abilities lost) and
+//! the slot's zone, phasing, face-down status and face are read besides.
 //!
 //! A refresh is quiet (nothing written) when no shield row moved and no slot
 //! the dirty summary or the owed set names is, or was, a source. Otherwise it
@@ -53,21 +54,27 @@ mod bits;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
+mod defs;
+pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
+pub use defs::defs;
+pub use unearth::{unearth_def, unearth_here};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
 
 /// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
 /// `FACE_DOWN` stands in for the abilities `chars` will supply (CR 708.2a).
-/// `DESIGNATION` carries the commander marker the 903.9b entries read.
+/// `DESIGNATION` carries the commander marker the 903.9b entries read, and
+/// `LINK` carries the unearth mark the 702.84a entries read.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
     | facet::CHARS_BASE
     | facet::PHASING
     | facet::FACE_DOWN
-    | facet::DESIGNATION;
+    | facet::DESIGNATION
+    | facet::LINK;
 
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
@@ -171,7 +178,8 @@ pub mod filter {
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`
 /// byte is 0 for "any" or `k` for row `k - 1`, a cause mask and from-zone
-/// and to-zone masks (one bit per [`zone::ZoneKind`]).
+/// and to-zone masks (one bit per [`zone::ZoneKind`]), or a kind's own row
+/// ([`COMBAT`]).
 pub mod qual {
     use gx_state::event::emit::leave_cause;
     use gx_state::zone::{Cause, ZoneKind};
@@ -200,6 +208,11 @@ pub mod qual {
     /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not stop
     /// a concession (CR 104.3a, 104.3b).
     pub const LOST: u8 = 4;
+    /// Combat damage only (CR 510.2, 120.4): a `DamageDealt` row whose
+    /// `flags` bit 0 is set. It tests the row's own flag rather than a cause
+    /// or a zone pair, so [`row`] has no cause row for it ([`test`] never
+    /// passes a zone move) and `gx-core::replace` reads the flag.
+    pub const COMBAT: u8 = 5;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone.
@@ -210,7 +223,8 @@ pub mod qual {
         1 << leave_cause::LOSE as u32,
     ];
 
-    /// Row `q`, or `None` for [`ANY`] and an id with no row.
+    /// Row `q`, or `None` for [`ANY`] and an id with no row (a kind's own
+    /// row, [`COMBAT`], is no cause row: the probe reads its flag).
     pub fn row(q: u8) -> Option<Row> {
         let causes = *CAUSES.get(usize::from(q.checked_sub(1)?))?;
         let (from, to) = (ALL, ALL);
@@ -405,9 +419,16 @@ where
 }
 
 /// Whether `repl_index` in `d` obeys 07's pinned order (D17): live `0..n`,
-/// slot entries ascending by slot in definition order (903.9b last), then shields.
-pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> bool {
+/// slot entries ascending by slot in definition order (903.9b and unearth
+/// last), then shields.
+pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &D,
+    prog: &dyn Program,
+) -> bool {
     let Ok(idx) = read(d) else { return false };
+    let v = d.view();
+    let copies = crate::chars::copies(v.ce_orders);
     let (f, live) = (g.facts(), idx.live());
     let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
     if !(0..n).all(|j| has(&live, j)) {
@@ -420,7 +441,11 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) 
             .slots
             .get(usize::from(r.slot))
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
-            .and_then(|s| slot_step(&idx, n, i, src, s.card));
+            .and_then(|s| {
+                let own = crate::chars::ability_face(prog, copies, s, v.chars, usize::from(r.slot))
+                    .map_or(&[][..], |(c, fa)| defs(prog, c, fa));
+                slot_step(own, &idx, n, i, src)
+            });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
     }
@@ -430,15 +455,15 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) 
     })
 }
 
-fn slot_step(idx: &ReplIndex<'_>, n: usize, i: usize, src: u32, card: u16) -> Option<usize> {
-    let defs = stub::defs(card);
-    let eq = |k, d| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
+fn slot_step(defs: &[ReplDef], idx: &ReplIndex<'_>, n: usize, i: usize, src: u32) -> Option<usize> {
+    let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
     let mut step = 0;
     if defs.first().is_some_and(|d0| eq(0, d0)) {
         let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
         step = all.then_some(defs.len())?;
     }
     step += usize::from(eq(step, &commander_def()));
+    step += usize::from(eq(step, &unearth_def()));
     (step > 0).then_some(step)
 }
 

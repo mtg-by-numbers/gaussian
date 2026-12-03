@@ -1,0 +1,111 @@
+//! `gx-core::act::entering::chosen`: the "as this enters, choose a creature
+//! type or a colour" rows of an entering batch (CR 614.1c, 614.12, 607.2,
+//! 205.3m, 105.1).
+//!
+//! A face whose [`Entry`] carries `CHOOSE_TYPE` or `CHOOSE_COLOUR` makes its
+//! controller choose as the permanent enters, so the choice exists from the
+//! moment it is on the battlefield (614.12) and the abilities that read "the
+//! chosen type" find it (607.2). Staging inserts one `LinkSet` row per flag
+//! right after the move and its `Attach`/`TurnFaceDown` rows, naming the
+//! object the move makes (the counter rows go after it): the row holds
+//! [`MARK_PENDING`] until the controller answers, and the batch waits in a
+//! `Replace` frame's entry stage until then (`crate::control::replace`), so
+//! no row is ever written before the answer.
+//!
+//! A staged mark row is one of the rows that name the object a move makes
+//! ([`super::made`], [`super::resolves`]), so it leaves with a move that a
+//! replacement dropped or redirected (CR 614.5, 616.1f). The choice of the
+//! permanent's controller-to-be is the seat it will have (`chooser`), read
+//! before the move: a spell resolving keeps its controller (CR 110.2a,
+//! 609.3), anything else enters under its owner's control.
+
+use gx_prog::enter::{Entry, flags};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
+use gx_state::zone;
+
+use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, MARK_PENDING};
+
+/// The link ids the entry `e` asks for, one row each, in flag order
+/// (CR 614.1c, 614.12).
+pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
+    [
+        (flags::CHOOSE_TYPE, CHOSEN_TYPE_LINK),
+        (flags::CHOOSE_COLOUR, CHOSEN_COLOUR_LINK),
+    ]
+    .into_iter()
+    .filter_map(move |(bit, link)| (e.flags & bit != 0).then_some(link))
+}
+
+/// The `LinkSet` row of a staged mark: object `me` (the one the move makes)
+/// and link `link`, holding [`MARK_PENDING`] until the controller answers.
+pub(crate) fn mark_row(batch: u16, me: u32, link: u16) -> Event {
+    Event::new(K::LinkSet, batch)
+        .with_a(me)
+        .with_b(u32::from(link) | u32::from(MARK_PENDING) << 16)
+}
+
+/// The mark link `ev` carries, if it is one of ours (a `LinkSet` row with a
+/// chosen-type or chosen-colour link).
+pub(crate) fn link_of(ev: &Event) -> Option<u16> {
+    if ev.event_kind() != Some(K::LinkSet) {
+        return None;
+    }
+    matches!(ev.b as u16, CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK).then_some(ev.b as u16)
+}
+
+/// Whether `ev` is a mark row still waiting for its controller's answer.
+pub(crate) fn pending(ev: &Event) -> bool {
+    link_of(ev).is_some() && (ev.b >> 16) as u16 == MARK_PENDING
+}
+
+/// Whether `ev` is a mark row of ours, answered or not (CR 614.1c).
+pub(crate) fn is_mark(ev: &Event) -> bool {
+    link_of(ev).is_some()
+}
+
+/// The seat that chooses for the object a mark row names: the controller the
+/// object will have entered under (CR 110.2a, 609.3), read from its slot
+/// before the move folds (a spell resolving keeps its controller; anything
+/// else enters under its owner's control). The row names the object the move
+/// makes, whose incarnation does not exist yet, so only the slot is read; a
+/// freed slot (`zone::NONE`) returns `None`.
+pub(crate) fn chooser<G: EmitStore + ?Sized>(g: &mut G, me: u32) -> Option<u8> {
+    let r = g.regions();
+    let s = r.slots.get(usize::from(ObjRef::from_u32(me).slot))?;
+    if s.zone == zone::NONE {
+        return None;
+    }
+    let seat = if s.zone == zone::stack(r.n) || s.zone == zone::battlefield(r.n) {
+        s.controller()
+    } else {
+        s.owner()
+    };
+    (usize::from(seat) < r.n).then_some(seat)
+}
+
+/// The seat that chooses for staged mark `row` in `rows` naming `me`: looks
+/// backwards from `row` for the nearest `ZoneMove` of `me`'s slot so a
+/// `Cause::Create` token copy (whose uncommitted slot is still free) returns
+/// its controller `(mv.b >> 24) as u8` (CR 707.2, 614.1c, 614.12); any other
+/// move falls back to [`chooser`].
+pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    row: usize,
+    me: u32,
+) -> Option<u8> {
+    let slot = ObjRef::from_u32(me).slot;
+    if let Some(mv) = rows
+        .get(..row)
+        .unwrap_or(&[])
+        .iter()
+        .rev()
+        .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
+        && mv.cause == zone::Cause::Create as u8
+    {
+        let seat = (mv.b >> 24) as u8;
+        return (usize::from(seat) < g.regions().n).then_some(seat);
+    }
+    chooser(g, me)
+}

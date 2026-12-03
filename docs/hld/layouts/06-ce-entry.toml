@@ -19,5 +19,5 @@ fields = [
   { name = "text_map", short = "text", bytes = 1, type = "u8", kind = "chars" },
   { name = "cluster", bytes = 1, type = "u8", kind = "effects", note = "dependency cluster id, or none" },
   { name = "effect", bytes = 2, type = "u16 effect id", kind = "link", note = "the effect this part belongs to: its CeRecord, or the static (source, ability); CR 613.6 started is kept per effect id" },
-  { name = "reserve", bytes = 2, kind = "reserve" },
+  { name = "reserve", bytes = 2, kind = "reserve", note = "low byte: walk-time static condition code (CITYS_BLESSING, CONTROLS_AT_LEAST, or 0); high byte: static index for CONTROLS_AT_LEAST (0 otherwise)" },
 ]

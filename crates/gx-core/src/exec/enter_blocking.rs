@@ -150,7 +150,13 @@ fn chars_ctl_types<D: Buffer>(d: &D, si: usize) -> Option<(u8, u16)> {
 /// a live, phased-in attacked battle (CR 506.3e, 310.9c).
 fn attacked_seat<G: EmitStore, D: Buffer>(g: &mut G, d: &D, target: u32, bf: u8) -> Option<u8> {
     let n = seats(g);
-    let left = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
+    let left = g
+        .regions()
+        .header
+        .seat_fields
+        .get(LEFT_AT)
+        .copied()
+        .unwrap_or(0);
     let live_seat = |s: usize| (s < n && left & (1u8 << (s & 7)) == 0).then_some(s as u8);
     if target < SEAT_LIMIT {
         return live_seat(target as usize);

@@ -7,7 +7,8 @@
 
 gx_alloc::install!();
 
-use gx_core::control::{FrameKind, Topic, activate, cast, combat, land};
+use gx_core::control::kind::topic_of;
+use gx_core::control::{FrameKind, Topic, activate, cast, choose, combat, land};
 use gx_core::legal::operand::{Action, CHOOSE_BASE, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::legal::{class, code};
 use gx_view::sba_cand::obj;
@@ -96,6 +97,32 @@ fn every_class_decodes_as_encoded() {
     assert_eq!(target(OBJECT_BASE - 1), Ref::Seat(15));
     assert_eq!(target(OBJECT_BASE + 400), Ref::Object(400));
     assert_eq!(combat::TARGET_OBJ, OBJECT_BASE);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `CHOOSE_OBJ` (`Choose` kind `OBJECT`, `control/choose/object.rs`) picks
+/// battlefield permanents, so it is the permanent topic (CR 701.21, 101.4):
+/// the topic `object_base` decodes its `CHOOSE | OBJECT_BASE + slot` operands
+/// by, with or without the APNAP bit (CR 101.4).
+#[test]
+fn choose_object_maps_to_permanent_topic_and_object_base() {
+    let armed = gx_alloc::check::arm();
+    for ckind in [choose::kind::OBJECT, choose::kind::OBJECT | choose::APNAP] {
+        assert_eq!(
+            topic_of(FrameKind::Choose, 0, ckind),
+            Topic::Permanent,
+            "ckind {ckind:#x}"
+        );
+    }
+    assert_eq!(
+        object_base(
+            topic_of(FrameKind::Choose, 0, choose::kind::OBJECT),
+            FrameKind::Choose,
+            0,
+            0
+        ),
+        Some(OBJECT_BASE)
+    );
     assert_eq!(armed.disarm(), 0);
 }
 

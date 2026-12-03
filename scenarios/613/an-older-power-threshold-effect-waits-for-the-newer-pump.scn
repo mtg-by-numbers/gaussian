@@ -1,0 +1,43 @@
+# An older layer-7c static whose scope filters on power (each creature with
+# power 3 or greater gets +0/+1) waits for a newer layer-7c static pump (each
+# creature gets +2/+0) under CR 613.8a: applying the pump moves a 1/1 creature
+# into the threshold static's scope, so the creature ends up 3/2 whatever the
+# timestamps.
+scenario an-older-power-threshold-effect-waits-for-the-newer-pump
+cites 613.8a 613.1g
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer
+def "Plain Bear" creature 1/1
+def "Brute Banner" enchantment static pump +0/+1 creatures where power>=3
+def "War Chant" enchantment static pump +2/+0 creatures
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Brute Banner" as @banner
+card p1 hand "War Chant" as @chant
+card p1 hand "Brute Banner" as @banner2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# War Chant enters after Brute Banner (newer timestamp): Brute Banner still
+# waits for it under CR 613.8a, so @bear becomes 3/2 (not 3/1).
+[actions]
+p1 op MOVE @chant battlefield
+
+[expect]
+power @bear 3
+toughness @bear 2
+
+# Reverse timestamp order: Brute Banner leaves and a fresh copy enters after
+# War Chant (CR 613.7d). Dependency and timestamp order agree: @bear is 3/2.
+[actions]
+p1 op MOVE @banner graveyard
+p1 op MOVE @banner2 battlefield
+
+[expect]
+power @bear 3
+toughness @bear 2

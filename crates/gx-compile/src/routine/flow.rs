@@ -163,6 +163,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
                 union_draw_or_mill(is_draw, &arms, c, t)?;
             } else {
+                super::seats::check_union(then, t.targets)?;
                 // CR 121.2: draws and mills are not grouped into one simultaneous batch.
                 let wrap = !then
                     .iter()
@@ -219,9 +220,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
         }
         // CR 603.2: a trigger event's condition is the row's alone.
-        Effect::Intervening(C::OnEvent(_)) if t.pc() == 0 => {}
-        // CR 603.4: false on resolution, the ability does nothing.
-        Effect::Intervening(k) if t.pc() == 0 => {
+        Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
+        // CR 603.4: false on resolution, the ability does nothing. The target
+        // copies precede it but are not effects (CR 608.2h).
+        Effect::Intervening(k) if t.pc() == t.prologue => {
             let d = test(k, c, t)?;
             let next = t.pc() + 2;
             t.lines.push(format!("JUMP_IF {d}, #{next}"));
@@ -317,6 +319,18 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("NE r{d}, r{d}, #0"));
             format!("r{d}")
         }
+        // CR 702.33b, 702.33f: kicked with the `n`th kicker cost.
+        C::KickedWith(n) => {
+            let p = match n {
+                0 => prop::KICK_0,
+                1 => prop::KICK_1,
+                _ => return Err("compile:kicked with n".into()),
+            };
+            let d = t.reg()?;
+            t.lines.push(format!("GET r{d}, ctx.self, #{p}"));
+            t.lines.push(format!("NE r{d}, r{d}, #0"));
+            format!("r{d}")
+        }
     })
 }
 
@@ -329,8 +343,10 @@ enum Fold {
     Source(Filter),
     /// The object the source is attached to now passes the filter.
     Attached(Filter),
-    /// The source's spell was kicked at least once (CR 702.33d).
-    Kicked,
+    /// The source's spell was kicked at least once (CR 702.33d), or, when
+    /// the mask is not 0, with a kicker cost whose kick bit is in it (CR
+    /// 702.33f).
+    Kicked(i16),
 }
 
 /// `cmp` with its operands swapped (`a < b` is `b > a`).
@@ -367,6 +383,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::OnEvent(_) => "OnEvent",
         C::Paid(_) => "Paid",
         C::Kicked => "Kicked",
+        C::KickedWith(_) => "KickedWith",
     };
     Err(format!("engine:intervening if {name}"))
 }
@@ -382,17 +399,21 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
         C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
-        C::Kicked => Fold::Kicked,
+        C::Kicked => Fold::Kicked(0),
+        // CR 702.33f: the trigger tests the one kicker's kick bit.
+        C::KickedWith(n @ 0..=1) => {
+            Fold::Kicked(gx_prog::casting::kick::bit(usize::from(*n)) as i16)
+        }
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
-            Fold::Kicked => return refuse(k),
+            Fold::Kicked(_) => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
                 return match fold(one) {
-                    Ok(Fold::Kicked) | Err(_) => refuse(k),
+                    Ok(Fold::Kicked(_)) | Err(_) => refuse(k),
                     ok => ok,
                 };
             }
@@ -479,12 +500,13 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
             cmp: 0,
             value: 0,
         },
-        Fold::Kicked => {
+        Fold::Kicked(mask) => {
             if on.is_some_and(On::looks_back) {
                 return Err("engine:intervening if Kicked on leave".into());
             }
             Cond {
                 kind: cond::KICKED,
+                value: mask,
                 ..Cond::NONE
             }
         }

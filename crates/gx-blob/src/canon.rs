@@ -40,22 +40,19 @@ use crate::codec::{CodecError, ObjectOrder, Writer};
 use crate::schema::mix;
 use gx_state::event::emit::{ce_scope, dur, stack_word};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Slot};
-use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeRecord;
-use gx_state::store::d07_replacement::Shield;
-use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
-use gx_state::store::d10_combat::Combatant;
-use gx_state::store::d11_copy_faces::Pile;
-use gx_state::store::d15_everything_in::Sticker;
-use gx_state::zone::{self, END, ZoneHeader};
+use gx_state::zone::{self, END};
 
 mod choice_edges;
 mod key;
+mod parts;
 mod rewrite;
 use choice_edges::snap_host_at;
-use key::{key0, positions};
-use rewrite::{PartsMut, rewrite_pools, rewrite_rest, rewrite_slots};
+use key::{key0, mark_seat_facts, positions};
+use parts::{Parts, PartsMut};
+pub use parts::{n4, n8};
+use rewrite::{rewrite_pools, rewrite_rest, rewrite_slots};
 
 /// Why a store has no canonical form here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -226,31 +223,6 @@ impl<'a, St: crate::codec::StoreCodec> Canonical<'a, St> {
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, CodecError> {
         self.store.encode_with(self, out)
     }
-}
-
-/// The store regions `canon` reads, borrowed from one store.
-struct Parts<'a> {
-    n: usize,
-    index: &'a [u8; 256],
-    header: &'a Header,
-    slots: &'a [Slot],
-    free: &'a [u32],
-    order: &'a [u16],
-    zones: &'a [ZoneHeader],
-    lki: (&'a [Lki], &'a [u32]),
-    pending: (&'a [Pending], &'a [u32]),
-    delayed: (&'a [Delayed], &'a [u32]),
-    trig: (&'a [TrigMark], &'a [u32]),
-    shields: (&'a [Shield], &'a [u32]),
-    ce: (&'a [CeRecord], &'a [u32]),
-    locked: &'a [u32],
-    combatants: &'a [Combatant],
-    targets: &'a [ObjRef],
-    choices: &'a [u32],
-    counters: (&'a [CounterCell], &'a [u32]),
-    links: (&'a [LinkedAbilityRecord], &'a [u32]),
-    piles: (&'a [Pile], &'a [u32]),
-    stickers: (&'a [Sticker], &'a [u32]),
 }
 
 /// Is row `i` of a pool in use (its free bit clear).
@@ -602,11 +574,13 @@ fn order(p: &Parts<'_>, w: &mut W<'_>) -> Result<usize, CanonError> {
     positions(p, w);
     w.key.fill(0);
     for (i, s) in p.slots.iter().enumerate().take(hi) {
-        let k = key0(p, s, w.pos.get(i).copied().unwrap_or(END));
+        let facts = p.facts.get(i).copied().unwrap_or(0);
+        let k = key0(p, s, facts, w.pos.get(i).copied().unwrap_or(END));
         if let Some(x) = w.key.get_mut(i) {
             *x = k;
         }
     }
+    mark_seat_facts(p, w);
     w.n_edges = 0;
     slot_edges(p, w, hi)?;
     pool_edges(p, w)?;
@@ -626,113 +600,3 @@ fn run(p: &Parts<'_>, w: &mut W<'_>, o: &mut PartsMut<'_>) -> Result<usize, Cano
     rewrite_rest(p, w, o);
     Ok(rounds)
 }
-
-macro_rules! canon_layout {
-    ($($m:ident),+) => {$(
-        #[doc = concat!("Canonical order of [`gx_state::store::", stringify!($m), "::Store`].")]
-        pub mod $m {
-            use super::{CanonError, Canonical, Parts, PartsMut, W, run};
-            use gx_state::store::$m::{self as st, Store, S, N};
-
-            /// Ranked items: slots, effects, counter cells, stickers.
-            pub const ITEMS: usize = S + S / 4 + S / 8 + 8 * N;
-            /// Reference edges.
-            pub const EDGES: usize = 4 * S;
-            /// The work buffers for this store size.
-            pub type Work = super::Work<S, EDGES, ITEMS>;
-
-            fn parts(g: &Store) -> Parts<'_> {
-                Parts {
-                    n: N,
-                    index: &st::ZONE_HEADER_IDX,
-                    header: &g.header,
-                    slots: &g.slots,
-                    free: &g.free,
-                    order: &g.order,
-                    zones: &g.zones,
-                    lki: (&g.lki, &g.lki_free),
-                    pending: (&g.pending, &g.pending_free),
-                    delayed: (&g.delayed, &g.delayed_free),
-                    trig: (&g.trig_records, &g.trig_free),
-                    shields: (&g.shields, &g.shields_free),
-                    ce: (&g.ce, &g.ce_free),
-                    locked: g.locked.as_flattened(),
-                    combatants: &g.combatants,
-                    targets: &g.targets,
-                    choices: &g.choices,
-                    counters: (&g.counter_spill, &g.counter_free),
-                    links: (&g.links, &g.links_free),
-                    piles: (&g.piles, &g.piles_free),
-                    stickers: (&g.stickers, &g.stickers_free),
-                }
-            }
-
-            fn parts_mut(g: &mut Store) -> PartsMut<'_> {
-                PartsMut {
-                    header: &mut g.header,
-                    slots: &mut g.slots,
-                    free: &mut g.free,
-                    order: &mut g.order,
-                    lki: &mut g.lki,
-                    pending: &mut g.pending,
-                    delayed: &mut g.delayed,
-                    trig: &mut g.trig_records,
-                    shields: &mut g.shields,
-                    ce: &mut g.ce,
-                    locked: g.locked.as_flattened_mut(),
-                    combatants: &mut g.combatants,
-                    targets: &mut g.targets,
-                    choices: &mut g.choices,
-                    counters: &mut g.counter_spill,
-                    links: &mut g.links,
-                    piles: &mut g.piles,
-                    stickers: &mut g.stickers,
-                }
-            }
-
-            /// Copies `src` into `out` with every reference rewritten to CIx
-            /// and every timestamp to its rank; returns the order to encode
-            /// `out` with. `src` is never written.
-            pub fn canon<'a>(
-                src: &Store,
-                work: &'a mut Work,
-                out: &'a mut Store,
-            ) -> Result<Canonical<'a, Store>, CanonError> {
-                if src.control.depth != 0 {
-                    return Err(CanonError::Frames);
-                }
-                if src.mark_buffer.is_open() {
-                    return Err(CanonError::Mark);
-                }
-                *out = *src;
-                let mut w = W {
-                    key: &mut work.key,
-                    acc: &mut work.acc,
-                    pos: &mut work.pos,
-                    rank: &mut work.rank,
-                    perm: &mut work.perm,
-                    inv: &mut work.inv,
-                    sk: &mut work.sk,
-                    edges: &mut work.edges,
-                    items: &mut work.items,
-                    n_edges: 0,
-                    n_items: 0,
-                };
-                let rounds = run(&parts(src), &mut w, &mut parts_mut(out))?;
-                let (n_edges, n_items) = (w.n_edges, w.n_items);
-                work.rounds = rounds;
-                work.n_edges = n_edges;
-                work.n_items = n_items;
-                let work: &'a Work = work;
-                let out: &'a Store = out;
-                Ok(Canonical {
-                    perm: &work.perm,
-                    slots: out.slots.as_ptr().cast(),
-                    store: out,
-                })
-            }
-        }
-    )+};
-}
-
-canon_layout!(n4, n8);

@@ -82,13 +82,19 @@ const PAY_LAYOUT: PayLayout = PayLayout {
 };
 
 /// Returns the open undo mark handle of the `DeclareAttackers` frame at
-/// `base`, if any (CR 508.1a, 800.4a).
+/// `base` and the frame's attacking seat, if a mark is open (CR 508.1a,
+/// 800.4a; a concession rolls back only a leaver's, #433).
 pub fn open_mark_handle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     base: usize,
-) -> Option<u32> {
+) -> Option<(u32, u8)> {
     let fl = cx.read(base + FLAGS, 1) as u8;
-    (fl & flag::MARKED != 0).then(|| cx.read(base + MARK, 4) as u32)
+    (fl & flag::MARKED != 0).then(|| {
+        (
+            cx.read(base + MARK, 4) as u32,
+            cx.read(base + SEAT, 1) as u8,
+        )
+    })
 }
 
 /// Pushes the frame for attacking seat `seat` (CR 508.1).
@@ -254,18 +260,69 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     from: usize,
     scan: &Scan,
 ) -> Option<usize> {
-    if !cx.env.derive.prog.has_rules() || cx.live_mask() & !(1 << scan.seat) == 0 {
+    if !possible(cx, scan.seat) {
         return None;
     }
-    super::members(field, from).find(|&slot| {
-        super::unit(cx, slot).is_some_and(|u| {
-            candidate(cx, &u, scan.seat)
-                && super::require::must_attack(cx, &u)
-                && (!scan.active.has_attack_costs()
-                    || super::require::pref(cx, &u, scan.seat, &scan.walkers, &scan.active)
-                        .has_free())
-        })
-    })
+    super::members(field, from)
+        .find(|&slot| super::unit(cx, slot).is_some_and(|u| owed_at(cx, &u, scan)))
+}
+
+/// Whether a CR 508.1d requirement can stand in the way at all: the program
+/// has a rule, and the attacking seat has a live opponent to attack.
+fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    cx.env.derive.prog.has_rules() && cx.live_mask() & !(1 << seat) != 0
+}
+
+/// CR 508.1d: `u` must attack now, and (once attack costs exist) has at least
+/// one tax-free legal target.
+fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    scan: &Scan,
+) -> bool {
+    candidate(cx, u, scan.seat)
+        && super::require::must_attack(cx, u)
+        && (!scan.active.has_attack_costs()
+            || super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active).has_free())
+}
+
+/// Every `ATTACK` code from the cursor, ignoring CR 508.1d's ordering cut, and
+/// which candidates must attack: for drivers that pose every attacker at once.
+/// The engine's own list (`enumerate`) stays cut. Caller pulled `chars`;
+/// `owed` gains bit `slot` for every candidate [`owed_at`] holds for. Returns
+/// `false` once the sink stopped.
+pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+    owed: &mut SlotSet,
+) -> bool {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let from = cx.read(f.at as usize + CURSOR, 2) as usize;
+    let field = super::field(cx);
+    let scan = Scan::build(cx, seat, &field);
+    let req = possible(cx, seat);
+    for slot in super::members(&field, from) {
+        let Some(u) = super::unit(cx, slot) else {
+            continue;
+        };
+        if !candidate(cx, &u, seat) {
+            continue;
+        }
+        if req
+            && owed_at(cx, &u, &scan)
+            && let Some(w) = owed.get_mut(slot / 32)
+        {
+            *w |= 1 << (slot % 32);
+        }
+        if !targets(cx, &scan, &u, sink) {
+            return false;
+        }
+    }
+    true
 }
 
 /// The planeswalkers and battles on `field` that `seat` may attack: a live

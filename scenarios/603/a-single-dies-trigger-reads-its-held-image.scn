@@ -1,0 +1,48 @@
+# "Whenever a creature you control dies, you gain life equal to its power"
+# reads the departed creature through the event group of a single-event
+# trigger, so it reports the power it had before it left the battlefield
+# (CR 603.2, 603.10).
+scenario a-single-dies-trigger-reads-its-held-image
+cites 603.2 603.10
+source cr-rule 603.10a
+seats 4
+format duel
+tag trigger zone
+def "Ash Ledger" enchantment triggered dies from "creature you-control" "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; GET r2, r0, #1; ADD r1, r1, r2; NEXT #1; GAIN_LIFE ctx.controller, r1; RET" filter "event-group"
+def "Fen Stag" creature 3/3
+
+[setup]
+card p1 battlefield "Ash Ledger"
+card p1 battlefield "Fen Stag" as @mine
+card p2 battlefield "Fen Stag" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @mine +1/+1 2
+p1 op DESTROY @theirs
+
+[expect]
+life p1 20
+count p2 graveyard 1
+
+[actions]
+p1 op DESTROY @mine
+
+[expect]
+events TriggerPend 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 1
+life p1 25

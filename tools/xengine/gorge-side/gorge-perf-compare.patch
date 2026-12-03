@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..321150c1fb
+index 0000000000..52c12eec66
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,585 @@
+@@ -0,0 +1,681 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -18,10 +18,14 @@ index 0000000000..321150c1fb
 +//     auto-pay payment plan (decision.PaymentAction with plans) when one is
 +//     available (choosing the plan matching the canonical payment rule, else
 +//     the minimal offered plan, counted in PaymentNotes), or directly from a
-+//     "cast" option not covered by a payment plan (such as a {0}-cost spell).
++//     "cast" option no PaymentAction covers (such as a {0}-cost spell). A
++//     PaymentAction with no plan covers its option without offering it: the
++//     spell is unpayable and is not offered twice.
 +//   - A decision with one option is elided and counted.
 +//   - Attackers and blockers are asked one creature at a time in ascending
-+//     ref; gorge's whole declaration is built from the picks.
++//     ref; gorge's whole declaration is built from the picks, and its bot view
++//     is built once per declaration (the state does not move until every pick
++//     is submitted).
 +//   - Cast choices come in gorge's own order (modes, X, targets, which is the
 +//     CR 601.2 order); a multi-pick ask is one canonical decision per pick,
 +//     with a done option once the minimum is met.
@@ -115,22 +119,24 @@ index 0000000000..321150c1fb
 +	verbose   bool
 +	st        *canonStats
 +
-+	k         uint32
-+	canon     uint32
-+	native    uint32
-+	elided    uint32
-+	lastSyncK int
-+	stopped   bool
-+	ctxAct    uint8
-+	ctxSrc    state.ObjID
-+	chance0   uint64
-+	noted     bool
-+	line      []byte
-+	pbuf      []byte
-+	vbuf      []byte
-+	optsBuf   []uint64
-+	view      xcanon.BotView
-+	bfObjs    []bfObj
++	k           uint32
++	canon       uint32
++	native      uint32
++	elided      uint32
++	declCached  bool // the bot view of the open declaration is cached
++	stopped     bool
++	ctxAct      uint8
++	ctxSrc      state.ObjID
++	ctxStackTop state.ObjID
++	chance0     uint64
++	noted       bool
++	line        []byte
++	pbuf        []byte
++	vbuf        []byte
++	optsBuf     []uint64
++	view        xcanon.BotView
++	proj        canonProjector
++	bfObjs      []bfObj
 +}
 +
 +// emit writes the record in c.line to the sink.
@@ -177,9 +183,20 @@ index 0000000000..321150c1fb
 +	return 0
 +}
 +
-+// emitSync writes an S record (and, verbose, its P record) at the current k.
++// emitSync writes an S record (and, verbose, its P record) at the current k,
++// projecting the current state.
 +func (c *canonGame) emitSync() {
-+	p := c.deal.project(c.e.G)
++	p := c.proj.project(c.deal, c.e.G)
++	c.emitSyncProjection(&p)
++}
++
++// emitSyncView writes the S record of the projection the bot view already
++// built, saving a second projection of the same state.
++func (c *canonGame) emitSyncView() { c.emitSyncProjection(&c.view.Projection) }
++
++// emitSyncProjection writes the S record (and, verbose, its P record) of p at
++// the current k.
++func (c *canonGame) emitSyncProjection(p *xcanon.Projection) {
 +	c.pbuf = p.AppendBytes(c.pbuf[:0])
 +	c.line = xcanon.AppendSync(c.line[:0], xcanon.SyncRec{Game: c.game, K: c.k, ProjectionHash: xcanon.FNV1a64(c.pbuf)})
 +	c.emit()
@@ -187,7 +204,6 @@ index 0000000000..321150c1fb
 +		c.line = xcanon.AppendProjectionBytes(c.line[:0], c.game, c.k, c.pbuf)
 +		c.emit()
 +	}
-+	c.lastSyncK = int(c.k)
 +}
 +
 +// ctx is the policy context at the current state.
@@ -217,6 +233,33 @@ index 0000000000..321150c1fb
 +	return cx
 +}
 +
++// triggerTopAfterCtx reports whether the triggered ability at topID could
++// have been placed after any recorded cast/activation context rather than
++// already sitting on the stack when the player chose that cast/activation.
++func (c *canonGame) triggerTopAfterCtx(topID state.ObjID) bool {
++	if c.ctxAct == 0 || c.ctxSrc == 0 {
++		return true
++	}
++	if c.ctxStackTop != 0 && topID == c.ctxStackTop {
++		return false
++	}
++	stack := c.e.G.Stack
++	switch c.ctxAct {
++	case xcanon.ActCast:
++		o := c.e.G.Obj(c.ctxSrc)
++		return o != nil && o.Zone == state.ZStack && o.ID != topID
++	case xcanon.ActActivate:
++		for i := len(stack) - 2; i >= 0; i-- {
++			if o := c.e.G.Obj(stack[i]); o != nil && o.Source == c.ctxSrc && state.StackKindOf(c.e.G, o) == state.StackKindActivated {
++				return true
++			}
++		}
++		return false
++	default:
++		return false
++	}
++}
++
 +// triggerPlacementSource reports whether d is a target or mode choice made
 +// while a triggered ability is being put on the stack, and returns that
 +// trigger's source permanent (or 0 if source-less).
@@ -237,12 +280,30 @@ index 0000000000..321150c1fb
 +	if d.Kind == decision.KModes && d.ResumeKind == "modes" && len(c.e.G.Stack) > 0 {
 +		top := c.e.G.Obj(c.e.G.Stack[len(c.e.G.Stack)-1])
 +		if top != nil && state.StackKindOf(c.e.G, top) == state.StackKindTriggered {
-+			if d.Source == 0 || d.Source == top.Source {
++			if (d.Source == 0 || d.Source == top.Source) && c.triggerTopAfterCtx(top.ID) {
 +				return top.Source, true
 +			}
 +		}
 +	}
 +	return 0, false
++}
++
++// isCastChoose reports whether a KChoose decision d belongs to the active
++// cast or activation (c.ctxAct / c.ctxSrc) rather than an interrupting
++// replacement, state-based, or non-cast choice.
++func (c *canonGame) isCastChoose(d *decision.Decision) bool {
++	if d.ResumeKind != "" || len(d.Options) == 0 {
++		return false
++	}
++	if d.Source != 0 && d.Source != c.ctxSrc {
++		return false
++	}
++	switch d.Options[0].Kind {
++	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no":
++		return true
++	default:
++		return false
++	}
 +}
 +
 +// purpose is the canonical purpose of decision d (grain rule 10):
@@ -251,23 +312,31 @@ index 0000000000..321150c1fb
 +// and mode choices while a triggered ability is put on the stack; 0 otherwise.
 +func (c *canonGame) purpose(d *decision.Decision) uint64 {
 +	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
-+		c.ctxAct, c.ctxSrc = 0, 0
++		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 +		return 0
 +	}
 +	if src, ok := c.triggerPlacementSource(d); ok {
-+		c.ctxAct, c.ctxSrc = 0, 0
++		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 +		if src == 0 {
 +			return 0
 +		}
 +		return xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, 0, c.ownerFlags(src))
 +	}
-+	if d.Kind == decision.KCommanderZone || d.Kind == decision.KTriggerOptional {
-+		c.ctxAct, c.ctxSrc = 0, 0
++	switch d.Kind {
++	case decision.KCommanderZone, decision.KTriggerOptional:
 +		return 0
-+	}
-+	if d.Kind == decision.KChoose && len(d.Options) > 0 && d.Options[0].Kind == "keep" {
-+		c.ctxAct, c.ctxSrc = 0, 0
-+		return 0
++	case decision.KModes:
++		if d.ResumeKind == "mana_unless" {
++			return 0
++		}
++	case decision.KChoose:
++		if len(d.Options) > 0 && d.Options[0].Kind == "keep" {
++			c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
++			return 0
++		}
++		if !c.isCastChoose(d) {
++			return 0
++		}
 +	}
 +	if c.ctxAct == 0 || c.ctxSrc == 0 {
 +		return 0
@@ -310,12 +379,14 @@ index 0000000000..321150c1fb
 +	var chosen uint16
 +	var viewHash uint64
 +	if c.heuristic {
-+		v := c.botView(d.Player, c.optsBuf, declared)
++		v := c.declaredView(d.Player, kind, declared)
 +		if v == nil || c.stopped {
 +			return cand{}, false
 +		}
-+		c.vbuf = v.AppendBytes(c.vbuf[:0])
-+		viewHash = xcanon.FNV1a64(c.vbuf)
++		if c.sink.w != nil { // B and U never enter the perf-mode digest
++			c.vbuf = v.AppendBytes(c.vbuf[:0])
++			viewHash = xcanon.FNV1a64(c.vbuf)
++		}
 +		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
 +	} else {
 +		cx := c.ctx(d.Player)
@@ -325,10 +396,14 @@ index 0000000000..321150c1fb
 +		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 +		return cand{}, false
 +	}
-+	if kind == xcanon.KindPriority && (c.k > 0 || c.lastSyncK != 0) {
-+		c.emitSync()
++	if kind == xcanon.KindPriority {
++		if c.heuristic && c.view.Projection.Priority == uint8(c.e.G.Priority) {
++			c.emitSyncView()
++		} else {
++			c.emitSync()
++		}
 +	}
-+	if c.heuristic {
++	if c.heuristic && c.sink.w != nil {
 +		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
 +		c.emit()
 +	}
@@ -351,10 +426,33 @@ index 0000000000..321150c1fb
 +	return cands[chosen], true
 +}
 +
++// declaredView builds the bot view of a declaration pick, reusing the view
++// cached before the declaration's first pick (grain rule 7) and updating only
++// its picks.
++func (c *canonGame) declaredView(seat state.PlayerID, kind uint8, declared []xcanon.Pick) *xcanon.BotView {
++	isDecl := kind == xcanon.KindAttack || kind == xcanon.KindBlock
++	if !isDecl || !c.declCached {
++		v := c.botView(seat, c.optsBuf, declared)
++		if v != nil && isDecl {
++			c.declCached = true
++		}
++		return v
++	}
++	c.view.Declared = append(c.view.Declared[:0], declared...)
++	return &c.view
++}
++
 +// submit answers gorge's pending decision.
 +func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 +	if c.stopped {
 +		return false
++	}
++	if d.Kind == decision.KPriority {
++		if c.ctxAct != 0 && c.e != nil && c.e.G != nil && len(c.e.G.Stack) > 0 {
++			c.ctxStackTop = c.e.G.Stack[len(c.e.G.Stack)-1]
++		} else {
++			c.ctxStackTop = 0
++		}
 +	}
 +	if err := c.e.Submit(in); err != nil {
 +		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
@@ -425,7 +523,6 @@ index 0000000000..321150c1fb
 +				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
 +			}
 +		}()
-+		c.lastSyncK = -1
 +		c.e.Advance()
 +		if err := c.deal.checkDealt(c.e.G); err != nil {
 +			c.stop(xcanon.ClassError, "start: "+err.Error())
@@ -558,7 +655,6 @@ index 0000000000..321150c1fb
 +			deal: deals[g], game: sg.Game, seed: sg.Seed,
 +			facts: o.facts, heuristic: heuristic,
 +			sink: sink, verbose: o.verbose, st: &st,
-+			lastSyncK: -1,
 +		}
 +		if !heuristic {
 +			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
@@ -591,10 +687,10 @@ index 0000000000..321150c1fb
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..11a96aae41
+index 0000000000..0d8e55eb33
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,762 @@
+@@ -0,0 +1,769 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -895,6 +991,8 @@ index 0000000000..11a96aae41
 +// attackers asks one creature at a time: attack a defender, or not.
 +func (c *canonGame) attackers(d *decision.Decision) {
 +	c.ctxAct, c.ctxSrc = 0, 0
++	c.declCached = false
++	defer func() { c.declCached = false }()
 +	var picks []int
 +	var declared []xcanon.Pick
 +	var used map[string]int
@@ -940,6 +1038,8 @@ index 0000000000..11a96aae41
 +// blockers asks one creature at a time: block an attacker, or not.
 +func (c *canonGame) blockers(d *decision.Decision) {
 +	c.ctxAct, c.ctxSrc = 0, 0
++	c.declCached = false
++	defer func() { c.declCached = false }()
 +	var picks []int
 +	var declared []xcanon.Pick
 +	var used map[string]int
@@ -1012,15 +1112,15 @@ index 0000000000..11a96aae41
 +	var cands []cand
 +	for i := range d.PaymentActions {
 +		pa := &d.PaymentActions[i]
-+		if len(pa.Plans) == 0 {
-+			continue
-+		}
 +		x := uint16(pa.Cast.Face)
 +		if pa.BaseOptionIndex != nil && x == 0 {
 +			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
 +				x = uint16(d.Options[b].AltCostIndex)
 +			}
 +		}
++		// Record the coverage of every PaymentAction first: an action with no
++		// plan pays nothing, so the option it covers is not offered directly
++		// either (XP-1314 #23).
 +		if pa.BaseOptionIndex != nil {
 +			if coveredOpt == nil {
 +				coveredOpt = map[int]bool{}
@@ -1031,6 +1131,9 @@ index 0000000000..11a96aae41
 +			coveredCast = map[castKey]bool{}
 +		}
 +		coveredCast[castKey{obj: pa.Cast.Object, x: x}] = true
++		if len(pa.Plans) == 0 {
++			continue
++		}
 +		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
 +	}
 +	for i := range d.Options {
@@ -1359,10 +1462,10 @@ index 0000000000..11a96aae41
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
 new file mode 100644
-index 0000000000..9b21dcd0b3
+index 0000000000..0264f6f027
 --- /dev/null
 +++ b/cmd/enginebench/canon_state.go
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,436 @@
 +// Canonical-start loading, object refs and the sync-point projection of the
 +// canonical policies' adapter (canon.go). The vocabulary is internal/xcanon,
 +// the same contract every engine of the cross-engine comparison speaks.
@@ -1653,7 +1756,12 @@ index 0000000000..9b21dcd0b3
 +// zoneRefs is every card of one zone over all seats, as sorted refs. Tokens
 +// and copies waiting for state-based actions are no cards.
 +func (d *canonDeal) zoneRefs(g *state.Game, z state.Zone) []uint16 {
-+	var out []uint16
++	return d.zoneRefsInto(nil, g, z)
++}
++
++// zoneRefsInto is zoneRefs appending into out.
++func (d *canonDeal) zoneRefsInto(out []uint16, g *state.Game, z state.Zone) []uint16 {
++	out = out[:0]
 +	for p := range g.Players {
 +		for _, id := range g.Zone(z, state.PlayerID(p)) {
 +			if o := g.Obj(id); o == nil || o.IsToken || o.IsCopy {
@@ -1668,22 +1776,55 @@ index 0000000000..9b21dcd0b3
 +	return out
 +}
 +
-+// project builds the sync-point projection of the game.
++// canonProjector keeps one projection's backing arrays for a whole game, so
++// only the game's first projection allocates.
++type canonProjector struct {
++	seats []xcanon.SeatProjection
++	dmg   [][]uint16
++	grav  []uint16
++	exile []uint16
++	cmd   []uint16
++	bf    []xcanon.BattlefieldEntry
++	stack []uint16
++}
++
++// growU16 returns a slice of n zeroed entries over buf's capacity.
++func growU16(buf []uint16, n int) []uint16 {
++	if cap(buf) < n {
++		return make([]uint16, n)
++	}
++	buf = buf[:n]
++	for i := range buf {
++		buf[i] = 0
++	}
++	return buf
++}
++
++// project builds the sync-point projection of the game into the projector's
++// reusable buffers.
 +//
 +// commander_tax is the number of times the seat's commanders were cast from
 +// the command zone (the tax is two mana per cast); commander_damage[q] is the
 +// combat damage the seat has taken from seat q's commanders.
-+func (d *canonDeal) project(g *state.Game) xcanon.Projection {
++func (pr *canonProjector) project(d *canonDeal, g *state.Game) xcanon.Projection {
 +	n := len(g.Players)
++	if cap(pr.seats) < n {
++		pr.seats = make([]xcanon.SeatProjection, n)
++	}
++	pr.seats = pr.seats[:n]
++	if cap(pr.dmg) < n {
++		pr.dmg = make([][]uint16, n)
++	}
++	pr.dmg = pr.dmg[:n]
 +	p := xcanon.Projection{
 +		Turn:     clampU16(g.Turn),
 +		Step:     canonStep(g.Step),
 +		Active:   uint8(g.Active),
 +		Priority: uint8(g.Priority),
-+		Seats:    make([]xcanon.SeatProjection, n),
++		Seats:    pr.seats,
 +	}
-+	base := make([]int, n+1)
-+	for q := range g.Players {
++	var base [xcanon.MaxSeats + 1]int
++	for q := 0; q < n && q < xcanon.MaxSeats; q++ {
 +		base[q+1] = base[q] + len(g.Players[q].Commanders)
 +	}
 +	for s := range g.Players {
@@ -1692,7 +1833,7 @@ index 0000000000..9b21dcd0b3
 +		for _, c := range pl.CmdCasts {
 +			tax += c
 +		}
-+		dmg := make([]uint16, n)
++		dmg := growU16(pr.dmg[s], n)
 +		for q := range g.Players {
 +			var sum int32
 +			for j := 0; j < len(g.Players[q].Commanders); j++ {
@@ -1702,6 +1843,7 @@ index 0000000000..9b21dcd0b3
 +			}
 +			dmg[q] = clampU16(sum)
 +		}
++		pr.dmg[s] = dmg
 +		pid := state.PlayerID(s)
 +		p.Seats[s] = xcanon.SeatProjection{
 +			Life:            pl.Life,
@@ -1713,9 +1855,13 @@ index 0000000000..9b21dcd0b3
 +			CommanderDamage: dmg,
 +		}
 +	}
-+	p.Graveyard = d.zoneRefs(g, state.ZGraveyard)
-+	p.Exile = d.zoneRefs(g, state.ZExile)
-+	p.Command = d.zoneRefs(g, state.ZCommand)
++	p.Graveyard = d.zoneRefsInto(pr.grav, g, state.ZGraveyard)
++	pr.grav = p.Graveyard
++	p.Exile = d.zoneRefsInto(pr.exile, g, state.ZExile)
++	pr.exile = p.Exile
++	p.Command = d.zoneRefsInto(pr.cmd, g, state.ZCommand)
++	pr.cmd = p.Command
++	pr.bf = pr.bf[:0]
 +	for s := range g.Players {
 +		for _, id := range g.Zone(state.ZBattlefield, state.PlayerID(s)) {
 +			o := g.Obj(id)
@@ -1733,7 +1879,7 @@ index 0000000000..9b21dcd0b3
 +			case o.HasAttachedPlayer:
 +				att = xcanon.SeatRef(uint8(o.AttachedPlayer))
 +			}
-+			p.Battlefield = append(p.Battlefield, xcanon.BattlefieldEntry{
++			pr.bf = append(pr.bf, xcanon.BattlefieldEntry{
 +				ObjRef:     r,
 +				Controller: uint8(o.Controller),
 +				Tapped:     boolU8(o.Tapped),
@@ -1745,20 +1891,23 @@ index 0000000000..9b21dcd0b3
 +			})
 +		}
 +	}
-+	sort.Slice(p.Battlefield, func(i, j int) bool { return p.Battlefield[i].ObjRef < p.Battlefield[j].ObjRef })
++	sort.Slice(pr.bf, func(i, j int) bool { return pr.bf[i].ObjRef < pr.bf[j].ObjRef })
++	p.Battlefield = pr.bf
++	pr.stack = pr.stack[:0]
 +	for i := len(g.Stack) - 1; i >= 0; i-- {
 +		if r, ok := d.ref(g.Stack[i]); ok {
-+			p.Stack = append(p.Stack, r)
++			pr.stack = append(pr.stack, r)
 +		}
 +	}
++	p.Stack = pr.stack
 +	return p
 +}
 diff --git a/cmd/enginebench/canon_test.go b/cmd/enginebench/canon_test.go
 new file mode 100644
-index 0000000000..c326685856
+index 0000000000..1c1dd800ee
 --- /dev/null
 +++ b/cmd/enginebench/canon_test.go
-@@ -0,0 +1,1029 @@
+@@ -0,0 +1,1416 @@
 +// Tests for the canonical-policy row of cmd/enginebench: canonical start
 +// lines load, and a short game from a two-line start plays to its end twice
 +// with byte-equal traces.
@@ -1976,7 +2125,7 @@ index 0000000000..c326685856
 +			t.Fatalf("%s: %s", policy, l)
 +		}
 +	}
-+	if !strings.HasPrefix(lines[1], "S\t0\t0\t") || e != games || d < 20 || s < 2 {
++	if !strings.HasPrefix(lines[1], "S\t0\t0\t") || e != games || d < 20 || s < 2*games {
 +		t.Fatalf("%s: trace has %d D, %d S and %d E records (want %d games):\n%s", policy, d, s, e, games, trace)
 +	}
 +	t.Logf("%s: %d D, %d S, %d E records", policy, d, s, e)
@@ -2010,9 +2159,11 @@ index 0000000000..c326685856
 +	return c, &buf
 +}
 +
-+// TestCanonSingleOpeningSync checks that a game trace emits exactly one S g 0
-+// record (and one P g 0 in verbose mode), never a duplicate opening sync.
-+func TestCanonSingleOpeningSync(t *testing.T) {
++// TestCanonSyncAtFirstPriority checks the S-record contract the other drivers
++// and parity.py follow: one opening S after the starting player is chosen, one
++// S before every Priority D (k = 0 included), so two S at one k are expected
++// and the first priority decision is preceded by both of them.
++func TestCanonSyncAtFirstPriority(t *testing.T) {
 +	w, pod := canonTestPod(t)
 +	dir := t.TempDir()
 +	startPath := filepath.Join(dir, "start.jsonl")
@@ -2021,7 +2172,7 @@ index 0000000000..c326685856
 +	if err != nil {
 +		t.Fatal(err)
 +	}
-+	tracePath := filepath.Join(dir, "single-s0.trace")
++	tracePath := filepath.Join(dir, "sync-at-first-priority.trace")
 +	var r result
 +	if err := runCanon(&r, w, canonRunOpts{
 +		pair: "fdc-common", policy: "canon-fixed", start: sf.canon,
@@ -2033,17 +2184,106 @@ index 0000000000..c326685856
 +	if err != nil {
 +		t.Fatal(err)
 +	}
++	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
 +	var s0, p0 int
-+	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
++	firstD := -1
++	sinceD := false // an S was written since the last D
++	for i, line := range lines[1:] {
 +		if strings.HasPrefix(line, "S\t0\t0\t") {
 +			s0++
++		}
++		if strings.HasPrefix(line, "S\t") {
++			sinceD = true
 +		}
 +		if strings.HasPrefix(line, "P\t0\t0\t") {
 +			p0++
 +		}
++		if strings.HasPrefix(line, "D\t") {
++			f := strings.Split(line, "\t")
++			if len(f) != 10 {
++				t.Fatalf("malformed D record %q", line)
++			}
++			if firstD < 0 {
++				firstD = i + 1
++			}
++			if f[4] == strconv.Itoa(int(xcanon.KindPriority)) && !sinceD {
++				t.Fatalf("priority D at k=%s with no S since the previous D (an S must precede every Priority D):\n%s", f[2], string(raw))
++			}
++			sinceD = false
++		}
 +	}
-+	if s0 != 1 || p0 != 1 {
-+		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 1 and 1", s0, p0)
++	if s0 != 2 || p0 != 2 {
++		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 2 and 2 (the opening sync and the pre-priority one)", s0, p0)
++	}
++	if firstD < 0 || !strings.HasPrefix(lines[firstD], "D\t0\t0\t0\t") {
++		t.Fatalf("first posed decision is not a priority D at k=0: %q", lines[firstD])
++	}
++	if !strings.HasPrefix(lines[1], "S\t0\t0\t") {
++		t.Fatalf("first record after the header is not the opening S: %q", lines[1])
++	}
++}
++
++// TestCanonHeuristicPriorityAllocs pins the allocation count of one
++// canon-heuristic priority decision in perf mode (no trace sink). A B record
++// never enters the perf-mode digest, so the bot-view bytes, their hash and the
++// second projection of the same state are all skipped: origin/main's drivers
++// allocate 19 times here, this one 16 (the remaining allocations are the sorts
++// of the projection and of the bot view). k = 5 keeps the S record in the
++// measurement, as it is on every priority decision but the first (XP-1314 #32).
++func TestCanonHeuristicPriorityAllocs(t *testing.T) {
++	c, _ := newTestCanonGame(2)
++	c.heuristic = true
++	c.sink = &canonSink{} // perf mode: no trace is written
++	c.verbose = false
++	d := &decision.Decision{
++		Seq:     1,
++		Player:  0,
++		Kind:    decision.KPriority,
++		Min:     1,
++		Max:     1,
++		Options: []decision.Option{{Index: 0, Kind: "pass"}, {Index: 1, Kind: "play_land", Obj: 1}},
++	}
++	// One decision's worth of state, reset so every iteration measures the same
++	// work (the fake engine answers nothing, so a stop would end the run).
++	run := func() {
++		c.stopped = false
++		c.k, c.canon, c.elided, c.native = 5, 0, 0, 0
++		c.priority(d)
++	}
++	got := testing.AllocsPerRun(100, run)
++	t.Logf("allocs per canon-heuristic priority decision (sink off): %.0f (origin/main: 19)", got)
++	if got >= canonHeuristicPriorityAllocBudget {
++		t.Fatalf("canon-heuristic priority decision allocates %.0f times, budget below %d: perf mode must not build the bot-view bytes or project the state twice", got, canonHeuristicPriorityAllocBudget)
++	}
++}
++
++// canonHeuristicPriorityAllocBudget bounds one canon-heuristic priority
++// decision in perf mode: below origin/main's 19 (two projections and the
++// bot-view bytes) and above this driver's 16.
++const canonHeuristicPriorityAllocBudget = 18
++
++// TestCanonPerfModeBuildsNoViewBytes checks the exact half of the perf-mode
++// contract an allocation count only implies: with no trace sink the driver
++// never builds the bot-view bytes, so the reused view buffer stays empty.
++func TestCanonPerfModeBuildsNoViewBytes(t *testing.T) {
++	c, _ := newTestCanonGame(2)
++	c.heuristic = true
++	c.sink = &canonSink{} // perf mode: no trace is written
++	c.verbose = false
++	d := &decision.Decision{
++		Seq:     1,
++		Player:  0,
++		Kind:    decision.KPriority,
++		Min:     1,
++		Max:     1,
++		Options: []decision.Option{{Index: 0, Kind: "pass"}, {Index: 1, Kind: "play_land", Obj: 1}},
++	}
++	c.priority(d)
++	if len(c.vbuf) != 0 {
++		t.Fatalf("perf mode built %d bot-view bytes, want none (B never enters the digest)", len(c.vbuf))
++	}
++	if c.canon != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1", c.canon)
 +	}
 +}
 +
@@ -2108,6 +2348,63 @@ index 0000000000..c326685856
 +	_ = c2.sink.w.Flush()
 +	if c2.canon != 1 {
 +		t.Fatalf("covered cast: posed %d canonical decisions, want 1; trace:\n%s", c2.canon, buf2.String())
++	}
++}
++
++// TestCanonPrioritySkipsUnpayableCast checks that a "cast" option covered by
++// a PaymentAction that offers no plan is not offered a second time as a direct
++// ActCast: the payment action would refuse the answer, so the unpayable spell
++// must not appear among the canonical options at all (XP-1314 #23).
++func TestCanonPrioritySkipsUnpayableCast(t *testing.T) {
++	c, buf := newTestCanonGame(4)
++	baseIdx := 2
++	d := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KPriority,
++		Min:    1,
++		Max:    1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "pass"},
++			{Index: 1, Kind: "play_land", Obj: 1},
++			{Index: 2, Kind: "cast", Obj: 2, AltCostIndex: 0},
++		},
++		PaymentActions: []decision.PaymentAction{
++			{
++				ID:              "pa-1",
++				Cast:            decision.PlannedCast{Object: 2, Origin: "hand"},
++				BaseOptionIndex: &baseIdx,
++				Plans:           nil, // no way to pay: the spell is unpayable
++			},
++		},
++	}
++	c.priority(d)
++	_ = c.sink.w.Flush()
++	trace := buf.String()
++	if c.canon != 1 || c.elided != 0 {
++		t.Fatalf("unpayable cast: posed %d decisions (elided=%d), want 1 posed and none elided; trace:\n%s", c.canon, c.elided, trace)
++	}
++	var opts []uint64
++	for _, line := range strings.Split(trace, "\n") {
++		f := strings.Split(line, "\t")
++		if f[0] != "O" || len(f) < 4 {
++			continue
++		}
++		for _, p := range strings.Split(f[3], ",") {
++			v, err := strconv.ParseUint(p, 16, 64)
++			if err != nil {
++				t.Fatalf("O option %q: %v", p, err)
++			}
++			opts = append(opts, v)
++		}
++	}
++	if len(opts) != 2 {
++		t.Fatalf("unpayable cast: %d canonical options, want 2 (pass and play_land); trace:\n%s", len(opts), trace)
++	}
++	for _, o := range opts {
++		if xcanon.Unpack(o).Act == xcanon.ActCast {
++			t.Fatalf("unpayable cast: canonical options offer ActCast %016x; trace:\n%s", o, trace)
++		}
 +	}
 +}
 +
@@ -2580,14 +2877,13 @@ index 0000000000..c326685856
 +		pol[s].Reset(sg.Seed, uint8(s))
 +	}
 +	c := &canonGame{
-+		deal:      deal,
-+		game:      sg.Game,
-+		seed:      sg.Seed,
-+		pol:       pol,
-+		sink:      &canonSink{w: bufio.NewWriter(&buf)},
-+		verbose:   true,
-+		st:        &canonStats{},
-+		lastSyncK: -1,
++		deal:    deal,
++		game:    sg.Game,
++		seed:    sg.Seed,
++		pol:     pol,
++		sink:    &canonSink{w: bufio.NewWriter(&buf)},
++		verbose: true,
++		st:      &canonStats{},
 +	}
 +	c.play(nil)
 +	_ = c.sink.w.Flush()
@@ -2666,8 +2962,11 @@ index 0000000000..c326685856
 +		choiceSrc = "Name:Standin Choice\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm | TriggerDescription$ When this enters, choose one.\nSVar:TrigCharm:DB$ Charm | Choices$ DBGain,DBDraw\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
 +		prodSrc   = "Name:Standin Prod\nManaCost:0\nTypes:Artifact\nA:AB$ Pump | Cost$ T | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
 +		chiefSrc  = "Name:Standin Chief\nManaCost:0\nTypes:Legendary Creature\nPT:1/1\nA:AB$ GainLife | Cost$ Sac<1/CARDNAME> | LifeAmount$ 1\n"
++		prismSrc  = "Name:Standin Prism\nManaCost:0\nTypes:Artifact\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGain | TriggerDescription$ When this enters, you gain 1 life.\nSVar:TrigGain:DB$ GainLife | LifeAmount$ 1\nA:AB$ Charm | Cost$ T | Choices$ DBPump,DBDraw\nSVar:DBPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature | SpellDescription$ Target creature gets +1/+1 until end of turn.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
++		flashSrc  = "Name:Standin Flash\nManaCost:0\nTypes:Instant\nA:SP$ Charm | Choices$ DBPump,DBGain\nSVar:DBPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature | SpellDescription$ Target creature gets +1/+1 until end of turn.\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\n"
++		bellSrc   = "Name:Standin Bell\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigCharm | TriggerDescription$ Whenever you cast a spell, choose one.\nSVar:TrigCharm:DB$ Charm | Choices$ DBGain,DBDraw\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
 +	)
-+	reg := parseStandinRegistry(t, pebbleSrc, siftSrc, watchSrc, beaconSrc, cubSrc, pingSrc, choiceSrc, prodSrc, chiefSrc)
++	reg := parseStandinRegistry(t, pebbleSrc, siftSrc, watchSrc, beaconSrc, cubSrc, pingSrc, choiceSrc, prodSrc, chiefSrc, prismSrc, flashSrc, bellSrc)
 +	fill := func(head ...string) []string {
 +		out := append([]string{}, head...)
 +		for len(out) < 16 {
@@ -2787,10 +3086,247 @@ index 0000000000..c326685856
 +		}
 +		t.Fatalf("expected SBA commander YES/NO CHOOSE decision in trace:\n%s", trace)
 +	})
++
++	t.Run("modal_activation_responding_to_same_source_trigger", func(t *testing.T) {
++		// End-to-end: Standin Prism at pos 2 (ref 0x0012) enters with an ETB trigger
++		// on the stack, then activates its modal ability in response while its own
++		// trigger is on the stack (with two Standin Cubs for targets).
++		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Prism"), fill())
++		decs := parseCanonDecisionsWithOpts(t, trace)
++		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 2), 0, 0, xcanon.OwnerFlag(0)))
++		sawMode, sawTarget := false, false
++		for _, d := range decs {
++			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
++				if d.purpose != want {
++					t.Fatalf("modal activation mode purpose = %s, want %s", d.purpose, want)
++				}
++				sawMode = true
++			}
++			if sawMode && d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
++				if d.purpose != want {
++					t.Fatalf("modal activation follow-up target purpose = %s, want %s", d.purpose, want)
++				}
++				sawTarget = true
++				break
++			}
++		}
++		if !sawMode || !sawTarget {
++			t.Fatalf("expected modal activation mode+target CHOOSE decisions in trace (mode=%v target=%v):\n%s", sawMode, sawTarget, trace)
++		}
++
++		// Direct unit test: a triggered ability of permanent P sits on Stack[top],
++		// and player is activating a modal ability of P with ResumeKind == "modes"
++		// before the activated ability is pushed. triggerPlacementSource must not
++		// misclassify it as ActOrder or wipe ctxAct/ctxSrc.
++		c, _ := newTestCanonGame(2)
++		perm := c.e.G.AddObject(nil, 0)
++		perm.Zone = state.ZBattlefield
++		trig := c.e.G.AddObject(nil, 0)
++		trig.Zone = state.ZStack
++		trig.Source = perm.ID
++		trig.StackKindKnown = true
++		trig.StackKind = state.StackKindTriggered
++		c.e.G.Stack = append(c.e.G.Stack, trig.ID)
++		c.ctxAct, c.ctxSrc = xcanon.ActActivate, perm.ID
++
++		wantAct := xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
++		modeD := &decision.Decision{Player: 0, Kind: decision.KModes, ResumeKind: "modes", Source: perm.ID}
++		if got := c.purpose(modeD); got != wantAct {
++			t.Fatalf("modal activation responding to same-source trigger: purpose = %016x, want %016x", got, wantAct)
++		}
++		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: 0}
++		if got := c.purpose(tgtD); got != wantAct {
++			t.Fatalf("follow-up target after modal activation: purpose = %016x, want %016x", got, wantAct)
++		}
++	})
++
++	t.Run("modal_instant_responding_to_trigger", func(t *testing.T) {
++		// End-to-end: Standin Watcher at pos 2 triggers on ETB, then Standin Flash
++		// (pos 3, ref 0x0013) is cast in response while the trigger sits on the stack.
++		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Watcher", "Standin Flash"), fill())
++		decs := parseCanonDecisionsWithOpts(t, trace)
++		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 3), 0, 0, xcanon.OwnerFlag(0)))
++		sawMode := false
++		for _, d := range decs {
++			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
++				if d.purpose != want {
++					t.Fatalf("modal instant mode purpose = %s, want %s", d.purpose, want)
++				}
++				sawMode = true
++				break
++			}
++		}
++		if !sawMode {
++			t.Fatalf("expected modal instant mode CHOOSE decision in trace:\n%s", trace)
++		}
++
++		// Direct unit test: a triggered ability sits on Stack[top] while a modal
++		// instant cast is in progress (still in hand, Source == 0, ResumeKind == "modes").
++		c, _ := newTestCanonGame(2)
++		perm := c.e.G.AddObject(nil, 0)
++		perm.Zone = state.ZBattlefield
++		inst := c.e.G.AddObject(nil, 0)
++		inst.Zone = state.ZHand
++		trig := c.e.G.AddObject(nil, 0)
++		trig.Zone = state.ZStack
++		trig.Source = perm.ID
++		trig.StackKindKnown = true
++		trig.StackKind = state.StackKindTriggered
++		c.e.G.Stack = append(c.e.G.Stack, trig.ID)
++		c.ctxAct, c.ctxSrc = xcanon.ActCast, inst.ID
++
++		wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 1), 0, 0, xcanon.OwnerFlag(0))
++		modeD := &decision.Decision{Player: 0, Kind: decision.KModes, ResumeKind: "modes", Source: 0}
++		if got := c.purpose(modeD); got != wantCast {
++			t.Fatalf("modal instant responding to trigger: purpose = %016x, want %016x", got, wantCast)
++		}
++		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: inst.ID}
++		if got := c.purpose(tgtD); got != wantCast {
++			t.Fatalf("follow-up target after modal instant: purpose = %016x, want %016x", got, wantCast)
++		}
++	})
++
++	t.Run("modal_cast_trigger_after_cast", func(t *testing.T) {
++		// Standin Bell at pos 0 (ref 0x0010) triggers modally when casting Standin Cub.
++		// Even though ctxAct is still ActCast from priority, the spell is already on
++		// the stack beneath the trigger so trigger placement emits ActOrder.
++		trace := runStandinCanonTrace(t, reg, fill("Standin Bell", "Standin Cub"), fill())
++		decs := parseCanonDecisionsWithOpts(t, trace)
++		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActOrder, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0)))
++		for _, d := range decs {
++			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
++				if d.purpose != want {
++					t.Fatalf("modal SpellCast trigger purpose = %s, want %s", d.purpose, want)
++				}
++				return
++			}
++		}
++		t.Fatalf("expected modal SpellCast trigger CHOOSE decision in trace:\n%s", trace)
++	})
++
++	t.Run("mid_cost_commander_zone_keeps_activation_purpose", func(t *testing.T) {
++		// Interrupting KCommanderZone (CR 903.9b) or KTriggerOptional during a
++		// multi-part activation or cast must carry purpose 0 without clearing
++		// ctxAct/ctxSrc for the next cost or target choice of that action.
++		c, _ := newTestCanonGame(2)
++		chief := c.e.G.AddObject(nil, 0)
++		chief.Zone = state.ZBattlefield
++		handCard := c.e.G.AddObject(nil, 0)
++		handCard.Zone = state.ZHand
++		c.ctxAct, c.ctxSrc = xcanon.ActActivate, chief.ID
++
++		cmdD := &decision.Decision{
++			Player: 0,
++			Kind:   decision.KCommanderZone,
++			Source: chief.ID,
++			Options: []decision.Option{
++				{Index: 0, Kind: "command_zone", Obj: chief.ID},
++				{Index: 1, Kind: "leave", Obj: chief.ID},
++			},
++		}
++		if got := c.purpose(cmdD); got != 0 {
++			t.Fatalf("mid-cost KCommanderZone purpose = %016x, want 0", got)
++		}
++
++		wantAct := xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
++		costD := &decision.Decision{
++			Player:  0,
++			Kind:    decision.KChoose,
++			Source:  chief.ID,
++			Options: []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
++		}
++		if got := c.purpose(costD); got != wantAct {
++			t.Fatalf("cost choice after KCommanderZone: purpose = %016x, want %016x", got, wantAct)
++		}
++
++		optD := &decision.Decision{
++			Player: 0,
++			Kind:   decision.KTriggerOptional,
++			Source: chief.ID,
++			Options: []decision.Option{
++				{Index: 0, Kind: "yes"},
++				{Index: 1, Kind: "no"},
++			},
++		}
++		if got := c.purpose(optD); got != 0 {
++			t.Fatalf("interrupting KTriggerOptional purpose = %016x, want 0", got)
++		}
++		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: 0}
++		if got := c.purpose(tgtD); got != wantAct {
++			t.Fatalf("target choice after KTriggerOptional: purpose = %016x, want %016x", got, wantAct)
++		}
++	})
++
++	t.Run("replacement_choose_during_cost_is_purpose_zero", func(t *testing.T) {
++		// An interrupting replacement KChoose during cast/activation must emit
++		// purpose 0 without clearing ctxAct/ctxSrc for subsequent cast choices.
++		c, _ := newTestCanonGame(3)
++		spell := c.e.G.AddObject(nil, 0)
++		spell.Zone = state.ZStack
++		replPerm := c.e.G.AddObject(nil, 0)
++		replPerm.Zone = state.ZBattlefield
++		handCard := c.e.G.AddObject(nil, 0)
++		handCard.Zone = state.ZHand
++		c.ctxAct, c.ctxSrc = xcanon.ActCast, spell.ID
++
++		replYesNo := &decision.Decision{
++			Player:     0,
++			Kind:       decision.KChoose,
++			ResumeKind: "replacement",
++			Source:     replPerm.ID,
++			Options:    []decision.Option{{Index: 0, Kind: "yes"}, {Index: 1, Kind: "no"}},
++		}
++		if got := c.purpose(replYesNo); got != 0 {
++			t.Fatalf("replacement yes/no KChoose purpose = %016x, want 0", got)
++		}
++
++		replDiscard := &decision.Decision{
++			Player:     0,
++			Kind:       decision.KChoose,
++			ResumeKind: "replacement",
++			Source:     spell.ID,
++			Options:    []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
++		}
++		if got := c.purpose(replDiscard); got != 0 {
++			t.Fatalf("replacement discard KChoose purpose = %016x, want 0", got)
++		}
++
++		foreignSource := &decision.Decision{
++			Player:  0,
++			Kind:    decision.KChoose,
++			Source:  replPerm.ID,
++			Options: []decision.Option{{Index: 0, Kind: "yes"}, {Index: 1, Kind: "no"}},
++		}
++		if got := c.purpose(foreignSource); got != 0 {
++			t.Fatalf("foreign-source KChoose purpose = %016x, want 0", got)
++		}
++
++		etbColor := &decision.Decision{
++			Player:     0,
++			Kind:       decision.KChoose,
++			ResumeKind: "etb",
++			Source:     replPerm.ID,
++			Options:    []decision.Option{{Index: 0, Kind: "color"}},
++		}
++		if got := c.purpose(etbColor); got != 0 {
++			t.Fatalf("ETB color replacement KChoose purpose = %016x, want 0", got)
++		}
++
++		wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
++		castCost := &decision.Decision{
++			Player:  0,
++			Kind:    decision.KChoose,
++			Source:  spell.ID,
++			Options: []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
++		}
++		if got := c.purpose(castCost); got != wantCast {
++			t.Fatalf("cast discard cost after replacement: purpose = %016x, want %016x", got, wantCast)
++		}
++	})
 +}
 diff --git a/cmd/enginebench/canon_view.go b/cmd/enginebench/canon_view.go
 new file mode 100644
-index 0000000000..c4c0c46118
+index 0000000000..5a9114281b
 --- /dev/null
 +++ b/cmd/enginebench/canon_view.go
 @@ -0,0 +1,256 @@
@@ -2988,7 +3524,7 @@ index 0000000000..c4c0c46118
 +// game with ClassUnencodable ("facts ...") and returns nil.
 +func (c *canonGame) botView(seat state.PlayerID, opts []uint64, declared []xcanon.Pick) *xcanon.BotView {
 +	g := c.e.G
-+	p := c.deal.project(g)
++	p := c.proj.project(c.deal, g)
 +	p.Priority = uint8(seat)
 +	c.view.Projection = p
 +	c.view.Seat = uint8(seat)
@@ -5343,10 +5879,10 @@ index aa908e5ee9..25c0f48b01 100644
  	for i := 0; i < b.N; i++ {
 diff --git a/dirac/cmd/dpod/canon.go b/dirac/cmd/dpod/canon.go
 new file mode 100644
-index 0000000000..5cfec66634
+index 0000000000..10f159dab8
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon.go
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,609 @@
 +// Canonical-policy adapter for dirac/cmd/dpod: plays a shared canonical start
 +// file under canon-fixed, canon-random or canon-heuristic and writes the
 +// canonical trace format (internal/xcanon), matching cmd/enginebench/canon.go.
@@ -5557,6 +6093,19 @@ index 0000000000..5cfec66634
 +
 +func (c *canonGame) emitSync() {
 +	p := c.refs.project(&c.s, &c.kp)
++	c.emitSyncProjection(&p)
++}
++
++// emitSyncView writes the S record of the projection the bot view already
++// built, saving a second projection of the same state (grain rule 8: the S
++// bytes are the same either way when the projection's priority seat is the
++// state's).
++func (c *canonGame) emitSyncView() { c.emitSyncProjection(&c.view.Projection) }
++
++// emitSyncProjection writes the S record (and, verbose, its P record) of p at
++// the current k. An S record is a digest line, so the bytes are built even in
++// perf mode.
++func (c *canonGame) emitSyncProjection(p *xcanon.Projection) {
 +	c.pbuf = p.AppendBytes(c.pbuf[:0])
 +	c.line = xcanon.AppendSync(c.line[:0], xcanon.SyncRec{
 +		Game: c.game, K: c.k, ProjectionHash: xcanon.FNV1a64(c.pbuf),
@@ -5684,8 +6233,10 @@ index 0000000000..5cfec66634
 +				c.declFactsErr = ""
 +			}
 +		}
-+		c.vbuf = v.AppendBytes(c.vbuf[:0])
-+		viewHash = xcanon.FNV1a64(c.vbuf)
++		if c.sink.w != nil { // B and U never enter the perf-mode digest
++			c.vbuf = v.AppendBytes(c.vbuf[:0])
++			viewHash = xcanon.FNV1a64(c.vbuf)
++		}
 +		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
 +	} else {
 +		cx := c.ctx(seat)
@@ -5696,9 +6247,13 @@ index 0000000000..5cfec66634
 +		return cand{}, false
 +	}
 +	if kind == xcanon.KindPriority {
-+		c.emitSync()
++		if c.heuristic && c.view.Projection.Priority == c.kp.Prio {
++			c.emitSyncView()
++		} else {
++			c.emitSync()
++		}
 +	}
-+	if c.heuristic {
++	if c.heuristic && c.sink.w != nil {
 +		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
 +		c.emit()
 +	}
@@ -5939,10 +6494,10 @@ index 0000000000..5cfec66634
 +}
 diff --git a/dirac/cmd/dpod/canon_decide.go b/dirac/cmd/dpod/canon_decide.go
 new file mode 100644
-index 0000000000..1692b9bc99
+index 0000000000..8f720d02e1
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_decide.go
-@@ -0,0 +1,542 @@
+@@ -0,0 +1,546 @@
 +// Canonical decision translation for dirac's adapter (canon.go): maps each
 +// dirac.Decision into canonical options under the grain rules and applies the
 +// chosen kernel action.
@@ -6424,18 +6979,22 @@ index 0000000000..1692b9bc99
 +}
 +
 +// blockers decomposes dirac's multi-step blocker declaration into one
-+// canonical decision per creature in ascending ref order.
++// canonical decision per creature in ascending ref order. A declaration holds
++// one defending seat's picks: the kernel asks each defending player in turn, so
++// the loop stops at the seat it opened on and the caller's dispatch re-enters
++// here for the next defender with a fresh declared list (grain rule 7).
 +func (c *canonGame) blockers() {
 +	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 +	var decided [dirac.MaxObj]bool
 +	var declared []xcanon.Pick
++	seat := c.d.Player
 +	c.declCached = false
 +	c.declFactsErr = ""
 +	defer func() {
 +		c.declCached = false
 +		c.declFactsErr = ""
 +	}()
-+	for !c.stopped && c.d.Kind == dirac.DkBlockers {
++	for !c.stopped && c.d.Kind == dirac.DkBlockers && c.d.Player == seat {
 +		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkBlock, decided[:])
 +		if c.stopped {
 +			return
@@ -6487,10 +7046,10 @@ index 0000000000..1692b9bc99
 +}
 diff --git a/dirac/cmd/dpod/canon_state.go b/dirac/cmd/dpod/canon_state.go
 new file mode 100644
-index 0000000000..758cfe9e01
+index 0000000000..9f75f50f80
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_state.go
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,638 @@
 +// Canonical-start loading, deck/table resolution, object refs, and sync-point
 +// projection for dirac's canonical-policy adapter (canon.go). The vocabulary
 +// is internal/xcanon, shared with cmd/enginebench and the other engines of the
@@ -6832,6 +7391,15 @@ index 0000000000..758cfe9e01
 +	stackRefs   [dirac.MaxStack]uint16
 +	stackN      int
 +	overflow    bool
++
++	// projection backing store, reused across the game (project)
++	projSeats []xcanon.SeatProjection
++	projDmg   [][]uint16
++	projGrav  []uint16
++	projExile []uint16
++	projCmd   []uint16
++	projBF    []xcanon.BattlefieldEntry
++	projStack []uint16
 +}
 +
 +func (rt *refTracker) init(deal *canonDeal) {
@@ -6994,7 +7562,8 @@ index 0000000000..758cfe9e01
 +	return 0
 +}
 +
-+// project builds the sync-point xcanon.Projection of s/kp.
++// project builds the sync-point xcanon.Projection of s/kp into the tracker's
++// reusable buffers, so only a game's first projection allocates.
 +func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Projection {
 +	n := rt.deal.nSeats
 +	// In multiplayer (CR 800.4a), when the penultimate seat loses, dirac ends
@@ -7005,19 +7574,28 @@ index 0000000000..758cfe9e01
 +	if departLost && s.FeatLost(prio) && kp.Winner >= 0 {
 +		prio = uint8(kp.Winner)
 +	}
++	if cap(rt.projSeats) < n {
++		rt.projSeats = make([]xcanon.SeatProjection, n)
++	}
++	rt.projSeats = rt.projSeats[:n]
++	if cap(rt.projDmg) < n {
++		rt.projDmg = make([][]uint16, n)
++	}
++	rt.projDmg = rt.projDmg[:n]
 +	p := xcanon.Projection{
 +		Turn:     kp.Turn,
 +		Step:     canonStep(kp.Step),
 +		Active:   kp.Active,
 +		Priority: prio,
-+		Seats:    make([]xcanon.SeatProjection, n),
++		Seats:    rt.projSeats,
 +	}
 +	for seat := 0; seat < n; seat++ {
 +		lost := s.FeatLost(uint8(seat))
-+		dmg := make([]uint16, n)
++		dmg := growU16(rt.projDmg[seat], n)
 +		for q := 0; q < n; q++ {
 +			dmg[q] = uint16(kp.CmdDmg[seat][q])
 +		}
++		rt.projDmg[seat] = dmg
 +		handN, libN := uint16(kp.HandN[seat]), uint16(kp.LibN[seat])
 +		if departLost && lost {
 +			handN, libN = 0, 0
@@ -7032,6 +7610,8 @@ index 0000000000..758cfe9e01
 +			CommanderDamage: dmg,
 +		}
 +	}
++	rt.projGrav, rt.projExile, rt.projCmd = rt.projGrav[:0], rt.projExile[:0], rt.projCmd[:0]
++	rt.projBF = rt.projBF[:0]
 +	nobj := int(kp.NObj)
 +	if nobj > dirac.MaxObj {
 +		nobj = dirac.MaxObj
@@ -7046,19 +7626,19 @@ index 0000000000..758cfe9e01
 +		case o.Zone == kop.ZoneGraveyard:
 +			if isCard {
 +				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-+					p.Graveyard = append(p.Graveyard, r)
++					rt.projGrav = append(rt.projGrav, r)
 +				}
 +			}
 +		case o.Zone == kop.ZoneExile:
 +			if isCard {
 +				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-+					p.Exile = append(p.Exile, r)
++					rt.projExile = append(rt.projExile, r)
 +				}
 +			}
 +		case o.Zone == kop.ZoneCommand:
 +			if isCard {
 +				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-+					p.Command = append(p.Command, r)
++					rt.projCmd = append(rt.projCmd, r)
 +				}
 +			}
 +		case o.Zone == kop.ZoneBattlefield || o.Zone.Phased():
@@ -7070,7 +7650,7 @@ index 0000000000..758cfe9e01
 +			if o.Attached != dirac.NoObj {
 +				att, _ = rt.objRefOf(o.Attached)
 +			}
-+			p.Battlefield = append(p.Battlefield, xcanon.BattlefieldEntry{
++			rt.projBF = append(rt.projBF, xcanon.BattlefieldEntry{
 +				ObjRef:     r,
 +				Controller: o.Ctrl,
 +				Tapped:     boolU8(o.Flags&dirac.ProjTapped != 0),
@@ -7082,23 +7662,38 @@ index 0000000000..758cfe9e01
 +			})
 +		}
 +	}
-+	sort.Slice(p.Graveyard, func(i, j int) bool { return p.Graveyard[i] < p.Graveyard[j] })
-+	sort.Slice(p.Exile, func(i, j int) bool { return p.Exile[i] < p.Exile[j] })
-+	sort.Slice(p.Command, func(i, j int) bool { return p.Command[i] < p.Command[j] })
-+	sort.Slice(p.Battlefield, func(i, j int) bool { return p.Battlefield[i].ObjRef < p.Battlefield[j].ObjRef })
++	sort.Slice(rt.projGrav, func(i, j int) bool { return rt.projGrav[i] < rt.projGrav[j] })
++	sort.Slice(rt.projExile, func(i, j int) bool { return rt.projExile[i] < rt.projExile[j] })
++	sort.Slice(rt.projCmd, func(i, j int) bool { return rt.projCmd[i] < rt.projCmd[j] })
++	sort.Slice(rt.projBF, func(i, j int) bool { return rt.projBF[i].ObjRef < rt.projBF[j].ObjRef })
++	p.Graveyard, p.Exile, p.Command, p.Battlefield = rt.projGrav, rt.projExile, rt.projCmd, rt.projBF
++	rt.projStack = rt.projStack[:0]
 +	for i := rt.stackN - 1; i >= 0; i-- {
 +		if r, ok := rt.stackRefAt(i); ok {
-+			p.Stack = append(p.Stack, r)
++			rt.projStack = append(rt.projStack, r)
 +		}
 +	}
++	p.Stack = rt.projStack
 +	return p
++}
++
++// growU16 returns a slice of n zeroed entries over buf's capacity.
++func growU16(buf []uint16, n int) []uint16 {
++	if cap(buf) < n {
++		return make([]uint16, n)
++	}
++	buf = buf[:n]
++	for i := range buf {
++		buf[i] = 0
++	}
++	return buf
 +}
 diff --git a/dirac/cmd/dpod/canon_test.go b/dirac/cmd/dpod/canon_test.go
 new file mode 100644
-index 0000000000..181f540bd8
+index 0000000000..2867bdcc63
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_test.go
-@@ -0,0 +1,1213 @@
+@@ -0,0 +1,1271 @@
 +// Tests for dirac/cmd/dpod's canonical-policy adapter: canonical start
 +// loading, byte-equal deterministic traces, and line-by-line agreement with
 +// cmd/enginebench on the same two-line start fixture.
@@ -8312,6 +8907,64 @@ index 0000000000..181f540bd8
 +		t.Fatalf("expected SBA commander YES/NO CHOOSE decision in trace:\n%s", trace)
 +	})
 +}
++
++// canonHeuristicAllocSeeds is the one 4-seat game the perf-mode allocation
++// guard measures: a dirac-supported pod playing to completion under
++// canon-heuristic (no X records).
++var canonHeuristicAllocSeeds = []uint64{11, 13}
++
++// TestCanonHeuristicPerfModeAllocs pins the allocation count of a
++// canon-heuristic game in perf mode (no trace sink). A B record never enters
++// the perf-mode digest, so the bot-view bytes, their hash and the second
++// projection of a priority decision are all skipped (XP-1314 #32).
++func TestCanonHeuristicPerfModeAllocs(t *testing.T) {
++	_, reg, deckDir, names, lens, cmds := canonTestDecks(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(names, lens, cmds, canonHeuristicAllocSeeds))
++	factsPath := filepath.Join(dir, "facts.tsv")
++	writeCanonTestFacts(t, factsPath, reg, deckDir, names)
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	facts, err := loadCanonFacts(factsPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var d1, d2 int64
++	run := func(games int) {
++		var sum summary
++		if err := runCanon(&sum, reg, deckDir, canonRunOpts{
++			policy: policyCanonHeuristic, start: sf.canon, facts: facts, games: games,
++		}); err != nil {
++			t.Fatal(err)
++		}
++		if games == 1 {
++			d1 = sum.Decisions
++		} else {
++			d2 = sum.Decisions
++		}
++	}
++	// Two start lines: the first call measures the run's setup and one game,
++	// the second two games, so the difference is one game's loop alone.
++	oneGame := testing.AllocsPerRun(5, func() { run(1) })
++	twoGames := testing.AllocsPerRun(5, func() { run(2) })
++	got := twoGames - oneGame
++	decisions := d2 - d1
++	if decisions == 0 {
++		t.Fatal("the measured game posed no canonical decisions")
++	}
++	per := got / float64(decisions)
++	t.Logf("canon-heuristic perf mode: %.0f allocs per game loop, %.2f per canonical decision (%d decisions)", got, per, decisions)
++	if per > canonHeuristicAllocPerDecision {
++		t.Fatalf("canon-heuristic perf mode allocates %.2f times per canonical decision, budget %.2f: perf mode must not build the bot-view bytes or project a priority decision twice", per, canonHeuristicAllocPerDecision)
++	}
++}
++
++// canonHeuristicAllocPerDecision is the per-decision allocation budget of a
++// canon-heuristic game in perf mode.
++const canonHeuristicAllocPerDecision = 35.0
 diff --git a/dirac/cmd/dpod/canon_view.go b/dirac/cmd/dpod/canon_view.go
 new file mode 100644
 index 0000000000..95ee4a9495
@@ -8618,10 +9271,10 @@ index 0000000000..95ee4a9495
 +}
 diff --git a/dirac/cmd/dpod/fixed.go b/dirac/cmd/dpod/fixed.go
 new file mode 100644
-index 0000000000..4830e2bc44
+index 0000000000..24b09333d0
 --- /dev/null
 +++ b/dirac/cmd/dpod/fixed.go
-@@ -0,0 +1,603 @@
+@@ -0,0 +1,612 @@
 +// Fixed policy, scripted start loader, and per-game digest writer for
 +// cross-engine Commander pod benchmarking in dirac/cmd/dpod.
 +//
@@ -8707,9 +9360,18 @@ index 0000000000..4830e2bc44
 +	if len(trimmed) == 0 {
 +		return nil, fmt.Errorf("%s: empty start file", path)
 +	}
++	var firstData []byte
++	for _, line := range bytes.Split(trimmed, []byte("\n")) {
++		line = bytes.TrimSpace(line)
++		if len(line) == 0 || line[0] == '#' {
++			continue
++		}
++		firstData = line
++		break
++	}
 +	var entries []startEntryJSON
 +	var canon *canonStartFile
-+	if first, _, _ := bytes.Cut(trimmed, []byte("\n")); xcanon.IsStartLine(first) {
++	if xcanon.IsStartLine(firstData) {
 +		if canon, err = parseCanonStartFile(path, raw); err != nil {
 +			return nil, err
 +		}
@@ -9227,10 +9889,10 @@ index 0000000000..4830e2bc44
 +}
 diff --git a/dirac/cmd/dpod/fixed_test.go b/dirac/cmd/dpod/fixed_test.go
 new file mode 100644
-index 0000000000..42c018c693
+index 0000000000..a828193ed7
 --- /dev/null
 +++ b/dirac/cmd/dpod/fixed_test.go
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,325 @@
 +// Tests for the fixed cross-engine policy, scripted start loader, dynamic
 +// pod loading, and per-game digest format in dirac/cmd/dpod.
 +//
@@ -9329,6 +9991,30 @@ index 0000000000..42c018c693
 +	r := dirac.NewRand(sAdj, sAdj^0x9e3779b97f4a7c15)
 +	if got := r.IntN(4); got != 2 {
 +		t.Fatalf("seedForStarter(29, 4, 2) = %d drew seat %d, want 2", sAdj, got)
++	}
++}
++
++// TestCanonStartFileLeadingComment checks that a canonical start file whose
++// first line is a '#' comment (gaussian writes "# generated canonical start
++// file") loads: blank and '#' lines are skipped before the start-line test,
++// exactly as gorge's cmd/enginebench/loadStartFile does (cmd/enginebench's
++// TestCanonStartFileLoadsWithLeadingComment pins the gorge side).
++func TestCanonStartFileLeadingComment(t *testing.T) {
++	dir := t.TempDir()
++	path := filepath.Join(dir, "commented-start.jsonl")
++	lines := "# generated canonical start file\n\n" +
++		`{"schema":1,"game":0,"seed":7,"first":0,"life":40,"seats":[` +
++		`{"deck":"a.json","commanders":[0],"hand":[1,2],"library":[3]},` +
++		`{"deck":"b.json","commanders":[0],"hand":[2,1],"library":[3]}]}` + "\n"
++	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	sf, err := loadStartFile(path)
++	if err != nil {
++		t.Fatalf("loadStartFile with a leading comment: %v", err)
++	}
++	if sf.canon == nil || len(sf.canon.games) != 1 || len(sf.entries) != 1 {
++		t.Fatalf("commented canonical start file: canon=%v entries=%d", sf.canon, len(sf.entries))
 +	}
 +}
 +
@@ -10386,10 +11072,10 @@ index 79f16e098d..50872d3f6a 100644
  }
 diff --git a/docs/site/performance/perf-compare.md b/docs/site/performance/perf-compare.md
 new file mode 100644
-index 0000000000..3d1c3c8d41
+index 0000000000..1d3a056dc1
 --- /dev/null
 +++ b/docs/site/performance/perf-compare.md
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,212 @@
 +# Cross-engine two-seat benchmark harness
 +
 +> **Warning:** Numbers collected on a loaded machine are not valid benchmark results.
@@ -10522,7 +11208,7 @@ index 0000000000..3d1c3c8d41
 +
 +```sh
 +scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
-+    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
++    [--cards .cards] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
 +```
 +
 +- **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
@@ -10536,6 +11222,11 @@ index 0000000000..3d1c3c8d41
 +- Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
 +  the survivors' labels.
 +- Drops any deck where any engine refuses any card (zero stand-ins).
++- `--no-dpod` skips the whole dirac block (no `dpod` build, no `dirac.tsv`), so the check covers
++  only the engines the run seats; the runner passes it when dirac is not an active engine.
++- A failed four-seat `dpod -write` is one dirac refusal row (`deck` `pod`, card `-`) instead of an
++  abort: gaussian and gorge are still checked, `report.json` is written with
++  `pod_check_failed`, and the check exits 3.
 +- Fails unless **at least two decks survive**.
 +- Copies surviving decks unmodified into `OUT_DIR/decks/deck-1.{dck,json,txt}`..`deck-K.*`
 +  and writes `OUT_DIR/report.json`; the first two survivors also go to `OUT_DIR/pair/` (the
@@ -13586,14 +14277,16 @@ index 0000000000..395f8d8194
 +    main()
 diff --git a/scripts/perf-compare-decks-test.sh b/scripts/perf-compare-decks-test.sh
 new file mode 100644
-index 0000000000..5637fa0ef7
+index 0000000000..aa2e5e5a0b
 --- /dev/null
 +++ b/scripts/perf-compare-decks-test.sh
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,280 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks-test.sh: unit tests for scripts/perf-compare-decks.sh
 +# zero-stand-in rules (no basic-land swaps, no 60% threshold, drop any deck
-+# with a refused card, fail unless >= 2 decks survive, print per-engine counts).
++# with a refused card, fail unless >= 2 decks survive, print per-engine counts),
++# plus --no-dpod (dirac's block skipped) and a failed four-seat pod write (one
++# dirac refusal row, report.json written, exit 3).
 +#
 +# IMPORTANT: Numbers collected on a loaded machine are not valid benchmark
 +# results. Writes fixtures strictly under --out (never under /tmp).
@@ -13785,13 +14478,95 @@ index 0000000000..5637fa0ef7
 +assert rep["decks"][1]["per_engine"]["synth"]["refused_total"] == 0, "deck 2 synth count != 0"
 +PY
 +
-+printf 'perf-compare-decks-test: PASS (5/5 checks)\n'
++# 6. --no-dpod skips dirac's block entirely: no Go toolchain is needed, no dirac.tsv is
++# written, and report.json covers only the engine the run actually seats.
++nogo_bin="$out_abs/no-go-bin"
++mkdir -p "$nogo_bin"
++cat > "$nogo_bin/go" <<'SH'
++#!/usr/bin/env bash
++printf 'go must not run with --no-dpod\n' >&2
++exit 1
++SH
++chmod +x "$nogo_bin/go"
++if ! env PATH="$nogo_bin:$PATH" "$SCRIPT" --out "$out_abs/no-dpod" --seats 2 --pair A --no-dpod \
++	>"$out_abs/t6.out" 2>"$out_abs/t6.err"; then
++	die "t6 --no-dpod failed: $(cat "$out_abs/t6.err")"
++fi
++grep -q 'surviving_decks: 2/2' "$out_abs/t6.out" || die "t6 missing surviving_decks: 2/2"
++[[ ! -f "$out_abs/no-dpod/work/refusals/dirac.tsv" ]] || die "t6 wrote a dirac.tsv with --no-dpod"
++python3 -I - "$out_abs/no-dpod/report.json" <<'PY'
++import json, sys
++rep = json.load(open(sys.argv[1]))
++assert rep["passed"] is True, "t6 deck check did not pass"
++assert rep["engines"] == ["gorge"], f"t6 engines: {rep['engines']}"
++assert all("dirac" not in d["per_engine"] for d in rep["decks"]), "t6 counted dirac"
++PY
++
++# 7. A failed four-seat dirac pod write is one refusal row, not an abort: gaussian and gorge
++# are still checked, report.json is written with the dirac refusal, and the check exits 3.
++pool4="$out_abs/pool4-in"
++mkdir -p "$pool4"
++python3 -I - "$pool4" <<'PY'
++import json, os, sys
++
++dst = sys.argv[1]
++for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub"), 1):
++    cmd = f"Standin Leader {idx}"
++    cards = [{"count": 1, "name": cmd}] + [
++        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
++    ]
++    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
++        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
++    ]
++    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
++        fh.writelines(txt_lines)
++    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
++    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
++        json.dump(doc, fh, indent=2)
++        fh.write("\n")
++PY
++mock_dpod="$out_abs/mock-dpod"
++cat > "$mock_dpod" <<'SH'
++#!/usr/bin/env python3
++import os, sys
++args = sys.argv[1:]
++opts = {}
++for i in range(0, len(args) - 1, 2):
++    opts[args[i].lstrip("-")] = args[i + 1]
++if "census-out" in opts:
++    os.makedirs(opts["census-out"], exist_ok=True)
++    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
++        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
++    sys.exit(0)
++print("mock dpod: 4-seat pod write refused", file=sys.stderr)
++sys.exit(1)
++SH
++chmod +x "$mock_dpod"
++t7_rc=0
++"$SCRIPT" --out "$out_abs/pod-refusal" --seats 4 --decks "$pool4" --dpod "$mock_dpod" \
++	>"$out_abs/t7.out" 2>"$out_abs/t7.err" || t7_rc=$?
++[[ "$t7_rc" -eq 3 ]] || die "t7 expected exit 3, got $t7_rc: $(cat "$out_abs/t7.err")"
++[[ -f "$out_abs/pod-refusal/report.json" ]] || die "t7 wrote no report.json: $(cat "$out_abs/t7.err")"
++python3 -I - "$out_abs/pod-refusal/report.json" "$out_abs/pod-refusal/work/refusals/dirac.tsv" <<'PY'
++import json, sys
++rep = json.load(open(sys.argv[1]))
++assert rep["pod_check_failed"] is True, "t7 report missing pod_check_failed"
++assert rep["passed"] is False, "t7 report must not pass"
++assert "dirac" in rep["engines"], f"t7 engines: {rep['engines']}"
++rows = [ln for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
++assert len(rows) == 1, rows
++deck, card, eng, why = rows[0].split("\t")
++assert (deck, card, eng) == ("pod", "-", "dirac"), rows[0]
++assert "pod write refused" in why, why
++PY
++
++printf 'perf-compare-decks-test: PASS (7/7 checks)\n'
 diff --git a/scripts/perf-compare-decks.sh b/scripts/perf-compare-decks.sh
 new file mode 100644
-index 0000000000..192345365c
+index 0000000000..8d510b522c
 --- /dev/null
 +++ b/scripts/perf-compare-decks.sh
-@@ -0,0 +1,730 @@
+@@ -0,0 +1,767 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks.sh: verify and stage unmodified common deck lists across
 +# engines with ZERO stand-ins (no basic-land swaps, no retention threshold).
@@ -13808,12 +14583,15 @@ index 0000000000..192345365c
 +#
 +# Usage:
 +#   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
++#       [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
 +#       [--refusals ENGINE=FILE]... [--min-decks 2]
 +#
 +# --decks DIR stages up to 16 lists (labelled deck 1..16, in name order).
 +# The first two survivors are also written as OUT/pair/deck-1.txt and
 +# deck-2.txt: the directory the runner (`perf-compare.sh run --decks`) seats.
++# --no-dpod skips dirac's block entirely (no dpod build, no dirac.tsv): pass it
++# when the run's engines do not include dirac, so the check covers only the
++# active engines.
 +
 +set -euo pipefail
 +
@@ -13828,7 +14606,7 @@ index 0000000000..192345365c
 +	cat >&2 <<'EOF'
 +Usage:
 +  perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
++      [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
 +      [--refusals ENGINE=FILE]... [--min-decks 2]
 +EOF
 +	exit 2
@@ -13850,6 +14628,7 @@ index 0000000000..192345365c
 +	local out_dir="" decks_dir="" cards_dir="$REPO/.cards"
 +	local seats=2 pair="A"
 +	local dpod_bin="" gaussian_bin="" third_party_bin=""
++	local no_dpod=0
 +	local min_decks=2
 +	local -a extra_refusals=()
 +
@@ -13885,6 +14664,10 @@ index 0000000000..192345365c
 +				dpod_bin=$2
 +				shift 2
 +				;;
++			--no-dpod)
++				no_dpod=1
++				shift
++				;;
 +			--gaussian)
 +				[[ $# -ge 2 ]] || die "--gaussian requires a value"
 +				gaussian_bin=$2
@@ -13916,6 +14699,9 @@ index 0000000000..192345365c
 +
 +	[[ "$seats" == "2" || "$seats" == "4" ]] || die "--seats must be 2 or 4 (got $seats)"
 +	[[ "$min_decks" =~ ^[0-9]+$ && "$min_decks" -ge 2 ]] || die "--min-decks must be >= 2 (got $min_decks)"
++	if [[ "$no_dpod" -eq 1 && -n "$dpod_bin" ]]; then
++		die "give one of --dpod or --no-dpod, not both"
++	fi
 +
 +	validate_out_dir "$out_dir"
 +	out_dir=$(realpath -m "$out_dir")
@@ -14109,75 +14895,91 @@ index 0000000000..192345365c
 +
 +	# 1. Build or use dpod to obtain dirac's refusal report (zero stand-ins:
 +	# we only read its refusal report and never write substituted decks).
-+	if [[ -z "$dpod_bin" ]]; then
-+		dpod_bin="$out_dir/work/dpod"
-+		(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
-+	fi
-+	[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
-+
++	# --no-dpod skips the whole dirac block and writes no dirac.tsv: the check
++	# then covers only the engines the run actually seats.
 +	local dpod_refusals="$out_dir/work/refusals/dirac.tsv"
-+	: > "$dpod_refusals"
-+	local -a staged_decks=()
-+	local f
-+	for f in "$out_dir/work/in"/deck-*.json; do
-+		[[ -f "$f" ]] && staged_decks+=("$f")
-+	done
-+	local num_staged=${#staged_decks[@]}
++	local dpod_failed=0
++	if [[ "$no_dpod" -eq 0 ]]; then
++		if [[ -z "$dpod_bin" ]]; then
++			dpod_bin="$out_dir/work/dpod"
++			(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
++		fi
++		[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
 +
-+	if [[ "$seats" == "2" ]]; then
-+		if [[ "$num_staged" -eq 2 ]]; then
-+			local dpod_out="$out_dir/work/dpod-out"
-+			if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-+				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-+					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
-+				fi
-+			else
-+				die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
-+			fi
-+		else
-+			# Check each staged deck individually in 2-seat mirror mode so
-+			# every deck 1..5 gets its exact dirac refusal list.
-+			local k
-+			for ((k = 1; k <= num_staged; k++)); do
-+				local pair_tmp="$out_dir/work/dpod-in-$k"
-+				local pair_out="$out_dir/work/dpod-out-$k"
-+				mkdir -p "$pair_tmp"
-+				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
-+				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
-+				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
-+					if [[ -f "$pair_out/substitutions.tsv" ]]; then
-+						awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
++		: > "$dpod_refusals"
++		local -a staged_decks=()
++		local f
++		for f in "$out_dir/work/in"/deck-*.json; do
++			[[ -f "$f" ]] && staged_decks+=("$f")
++		done
++		local num_staged=${#staged_decks[@]}
++
++		if [[ "$seats" == "2" ]]; then
++			if [[ "$num_staged" -eq 2 ]]; then
++				local dpod_out="$out_dir/work/dpod-out"
++				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
++					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
++						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
 +					fi
 +				else
-+					die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
++					die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
 +				fi
-+			done
-+		fi
-+	else
-+		local census_out="$out_dir/work/dpod-census"
-+		"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
-+		if [[ -f "$census_out/blockers.tsv" ]]; then
-+			awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
-+		fi
-+		if [[ "$num_staged" -ge 4 ]]; then
-+			local dpod_out="$out_dir/work/dpod-out"
-+			if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-+				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-+					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
-+				fi
-+			elif [[ ! -s "$dpod_refusals" ]]; then
-+				die "dpod 4-seat pod check failed: $(cat "$out_dir/work/dpod.stderr")"
++			else
++				# Check each staged deck individually in 2-seat mirror mode so
++				# every deck 1..5 gets its exact dirac refusal list.
++				local k
++				for ((k = 1; k <= num_staged; k++)); do
++					local pair_tmp="$out_dir/work/dpod-in-$k"
++					local pair_out="$out_dir/work/dpod-out-$k"
++					mkdir -p "$pair_tmp"
++					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
++					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
++					if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
++						if [[ -f "$pair_out/substitutions.tsv" ]]; then
++							awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
++						fi
++					else
++						die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
++					fi
++				done
 +			fi
-+		fi
-+		if [[ -s "$dpod_refusals" ]]; then
-+			awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
-+			mv "${dpod_refusals}.tmp" "$dpod_refusals"
++		else
++			local census_out="$out_dir/work/dpod-census"
++			"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
++			if [[ -f "$census_out/blockers.tsv" ]]; then
++				awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
++			fi
++			if [[ "$num_staged" -ge 4 ]]; then
++				local dpod_out="$out_dir/work/dpod-out"
++				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
++					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
++						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
++					fi
++				else
++					# A failed pod write is one refusal row (the report is still written and
++					# the caller ends 3 with per-engine counts), never an abort before
++					# gaussian and gorge are checked.
++					local why
++					why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
++					[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
++					printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
++					dpod_failed=1
++				fi
++			fi
++			if [[ -s "$dpod_refusals" ]]; then
++				awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
++				mv "${dpod_refusals}.tmp" "$dpod_refusals"
++			fi
 +		fi
 +	fi
 +
 +	# 2. Optional gaussian refusal report.
-+	local -a checked_engines=("gorge" "dirac")
-+	local -a refusal_specs=("dirac=$dpod_refusals")
++	local -a checked_engines=("gorge")
++	local -a refusal_specs=()
++	if [[ "$no_dpod" -eq 0 ]]; then
++		checked_engines+=("dirac")
++		refusal_specs+=("dirac=$dpod_refusals")
++	fi
 +
 +	if [[ -n "$gaussian_bin" ]]; then
 +		[[ -x "$gaussian_bin" ]] || die "--gaussian binary is not executable: $gaussian_bin"
@@ -14270,9 +15072,10 @@ index 0000000000..192345365c
 +	# 5. Evaluate ZERO-stand-in survival: drop any deck where any engine refuses
 +	# any card (nonland or land; zero stand-ins allowed). Print per-engine
 +	# refused-card counts per deck (deck 1..5 labels only) and surviving count.
++	local rc=0
 +	python3 -I - "$cards_dir/cardsfolder" "$out_dir/work/in" "$out_dir/decks" "$out_dir" \
-+		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" \
-+		"${refusal_specs[@]}" <<'PY'
++		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" "$dpod_failed" \
++		"${refusal_specs[@]}" <<'PY' || rc=$?
 +import glob, json, os, re, shutil, sys
 +
 +cardsfolder = sys.argv[1]
@@ -14281,11 +15084,12 @@ index 0000000000..192345365c
 +out_dir = sys.argv[4]
 +seats = int(sys.argv[5])
 +min_decks = int(sys.argv[6])
++pod_check_failed = int(sys.argv[8]) != 0
 +engines_order = []
 +for e in sys.argv[7].split(","):
 +    if e and e not in engines_order:
 +        engines_order.append(e)
-+refusal_specs = sys.argv[8:]
++refusal_specs = sys.argv[9:]
 +
 +BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes")
 +
@@ -14443,7 +15247,9 @@ index 0000000000..192345365c
 +                    ld += int(e["count"])
 +                else:
 +                    nl += int(e["count"])
-+        if "*" in ref_cards and nl == 0 and ld == 0:
++        # A `pod` row means the engine's own 4-seat pod write failed, so no deck can be
++        # checked against it: count one refusal and drop every deck (zero stand-ins).
++        if ("*" in ref_cards or "pod" in emap) and nl == 0 and ld == 0:
 +            nl += 1
 +        per_engine[eng] = {
 +            "refused_nonland": nl,
@@ -14480,7 +15286,7 @@ index 0000000000..192345365c
 +with open(os.path.join(out_dir, "work", "refusals", "gorge.tsv"), "w") as fh:
 +    fh.writelines(gorge_refusals_rows)
 +
-+passed = kept_idx >= min_decks
++passed = kept_idx >= min_decks and not pod_check_failed
 +survivors = [rd["label"] for rd in report_decks if rd["status"] == "kept"]
 +if kept_idx >= 2:
 +    pair_dir = os.path.join(out_dir, "pair")
@@ -14498,6 +15304,7 @@ index 0000000000..192345365c
 +    "survivors": survivors,
 +    "engines": engines_order,
 +    "passed": passed,
++    "pod_check_failed": pod_check_failed,
 +    "decks": report_decks,
 +}
 +with open(os.path.join(out_dir, "report.json"), "w") as fh:
@@ -14519,15 +15326,20 @@ index 0000000000..192345365c
 +    sys.exit(1)
 +print(f"perf-compare-decks: PASS (seats={seats}, {kept_idx} unmodified decks written to {decks_out})")
 +PY
++	if [[ "$dpod_failed" -eq 1 ]]; then
++		printf 'perf-compare-decks: REFUSED: dirac 4-seat pod check failed (report.json written)\n' >&2
++		exit 3
++	fi
++	exit "$rc"
 +}
 +
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100644
-index 0000000000..92cffd45c8
+index 0000000000..2a8a3da4dd
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1811 @@
+@@ -0,0 +1,1856 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -14583,6 +15395,8 @@ index 0000000000..92cffd45c8
 +POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
 +THIRD_PARTY_ENGINES = ("third-party", "third-party-lto")
 +THIRD_PARTY_HEURISTIC_SKIP = "two-seat driver, no bot view yet; owner question D-XB2"
++# Seat counts each engine's canonical driver accepts under --parity (unlisted: any).
++CANON_SEATS = {"gorge": (4,), "third-party": (2,), "third-party-lto": (2,)}
 +FNV1A_OFFSET = 0xCBF29CE484222325
 +FNV1A_PRIME = 0x00000100000001B3
 +MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -14595,6 +15409,11 @@ index 0000000000..92cffd45c8
 +def die(msg):
 +    print(f"perf-compare: {msg}", file=sys.stderr)
 +    sys.exit(1)
++
++
++def skips(policy, name):
++    """Whether engine `name` has no canonical driver for `policy` (owner decision D-XB2)."""
++    return policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES
 +
 +
 +def sha256(path):
@@ -14736,6 +15555,21 @@ index 0000000000..92cffd45c8
 +        "trace_hash": stats.get("trace_hash"),
 +        "policy": stats.get("policy"),
 +    }
++
++
++def measure_floor(core, binary, args, out_prefix, use_perf, extra_env=None):
++    """Zero-game floor, measured bare, plus a counters-only pass under perf stat.
++
++    floor_wall_s, the floor's CPU time and floor_rss_kb are compared with the bare sweep and
++    warm runs, so the `perf stat` wrapper must not be part of them; instructions and cycles
++    can only come from perf, so a second zero-game pass supplies just those two fields.
++    """
++    fl = run_once(core, binary, args, out_prefix, False, extra_env=extra_env)
++    if use_perf:
++        counted = run_once(core, binary, args, out_prefix + "-perf", True, extra_env=extra_env)
++        fl["instructions"] = counted["instructions"]
++        fl["cycles"] = counted["cycles"]
++    return fl
 +
 +
 +def digest_lines(path):
@@ -15170,6 +16004,9 @@ index 0000000000..92cffd45c8
 +    ]
 +    if "dirac" in eng_map:
 +        cmd += ["--dpod", eng_map["dirac"]]
++    else:
++        # dirac's block is skipped, not run: the check covers the active engines only.
++        cmd += ["--no-dpod"]
 +    if "gaussian" in eng_map:
 +        cmd += ["--gaussian", eng_map["gaussian"]]
 +    if "third-party" in eng_map:
@@ -15338,7 +16175,7 @@ index 0000000000..92cffd45c8
 +        traces = {}
 +        saw_tp = False
 +        for name, binary in ordered:
-+            if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++            if skips(policy, name):
 +                saw_tp = saw_tp or (name == "third-party")
 +                print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
 +                continue
@@ -15430,7 +16267,7 @@ index 0000000000..92cffd45c8
 +            tag = POLICY_TAG[policy]
 +            pol_skips = {}
 +            for name, binary in ordered:
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
 +                    print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
 +                    continue
@@ -15482,6 +16319,12 @@ index 0000000000..92cffd45c8
 +        if not new_chance:
 +            break
 +        excluded.update(new_chance)
++        if flt_round >= max_rounds:
++            # The decks and start.jsonl traced this round are the ones the timed rounds play;
++            # rewriting them now would leave every timed row on a start that no trace covers.
++            write_excluded_tsv(excluded_path, excluded)
++            cards = ", ".join(sorted({val[1] for val in new_chance.values()}))
++            die(f"chance filter did not converge in {max_rounds} rounds: {cards}")
 +        decks_by_stem, cf_info = apply_chance_filter(orig_decks, excluded, filtered_decks_dir, seats, is_land)
 +        write_excluded_tsv(excluded_path, excluded)
 +        print(f"chance filter round {flt_round}: dropped {len(new_chance)} new card(s), "
@@ -15603,8 +16446,10 @@ index 0000000000..92cffd45c8
 +        name, _, path = spec.partition("=")
 +        if not name or not path:
 +            die(f"bad engine spec: {spec}")
-+        if a.parity and seats != 2 and name in THIRD_PARTY_ENGINES:
-+            reason = f"driver seats 2 only (run uses --seats {seats})"
++        canon_seats = CANON_SEATS.get(name)
++        if a.parity and canon_seats is not None and seats not in canon_seats:
++            reason = (f"canonical driver seats {'/'.join(str(n) for n in canon_seats)} only "
++                      f"(run uses --seats {seats})")
 +            skipped_engines[name] = reason
 +            print(f"parity: skipping {name}: {reason}", flush=True)
 +            continue
@@ -15746,12 +16591,12 @@ index 0000000000..92cffd45c8
 +        if a.parity:
 +            fargs = canon_args(name, seats, active_decks_dir, 0, "canon-fixed",
 +                               warm_seeds, parity_info["start_path"])
-+            floor[name] = run_once(core, binary, fargs, pre, use_perf,
-+                                   extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
++            floor[name] = measure_floor(core, binary, fargs, pre, use_perf,
++                                        extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
 +            w = parity_info["parity_runs"]["canon-fixed"][name]
 +            w_games = parity_info["games"]
 +        else:
-+            floor[name] = run_once(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
++            floor[name] = measure_floor(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
 +            pre = os.path.join(work, f"warm-{name}")
 +            w = run_once(core, binary, fixed_args(a.warm_games, warm_seeds, pre + ".tsv"), pre, False)
 +            w_games = a.warm_games
@@ -15799,7 +16644,7 @@ index 0000000000..92cffd45c8
 +            tag = POLICY_TAG[policy]
 +            want_facts = parity_info["facts_path"] if policy == "canon-heuristic" else ""
 +            for name, binary in engines:
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    continue
 +                need = 3 * games_g[name]
 +                if need <= parity_info["games"]:
@@ -15827,7 +16672,7 @@ index 0000000000..92cffd45c8
 +            quiet = l1 / len(phys) < 0.1
 +            for pos in range(len(engines)):
 +                name, binary = engines[(pos + r) % len(engines)]
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    continue
 +                g = games_g[name]
 +                res = {}
@@ -15913,6 +16758,7 @@ index 0000000000..92cffd45c8
 +        if 1 <= n <= len(phys) and n not in levels:
 +            levels.append(n)
 +    sweep_policy = perf_policies[0]
++    sweep_skipped = {}
 +
 +    def run_sweep_batch(name, binary, n_cores, n_games, tag):
 +        procs = []
@@ -15948,6 +16794,10 @@ index 0000000000..92cffd45c8
 +        return (t1 - t0) / 1e9, det
 +
 +    for name, binary in engines:
++        if skips(sweep_policy, name):
++            sweep_skipped[name] = THIRD_PARTY_HEURISTIC_SKIP
++            print(f"{name}: sweep ({sweep_policy}) skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++            continue
 +        g = games_g[name]
 +        for n in sorted(levels):
 +            wall_g, det_g = run_sweep_batch(name, binary, n, g, "g")
@@ -15976,6 +16826,8 @@ index 0000000000..92cffd45c8
 +        for policy in perf_policies:
 +            ps = {}
 +            for name, _ in engines:
++                if skips(policy, name):
++                    continue
 +                rs = [x for x in rounds if x["engine"] == name and x.get("policy") == policy]
 +                sw = [s for s in sweep if s["engine"] == name] if policy == sweep_policy else []
 +                ps[name] = make_summary_row(rs, floor[name]["maxrss_kb"], sw, games_g[name],
@@ -16005,6 +16857,11 @@ index 0000000000..92cffd45c8
 +
 +    startup = build_startup(floor, runs, sweep, games_g, [n for n, _ in engines])
 +    host["load1_after"] = load1()
++    skipped_by_policy = {}
++    if a.parity:
++        skipped_by_policy = {pol: dict(sk) for pol, sk in (parity_info["policy_skipped"] or {}).items()}
++        if sweep_skipped:
++            skipped_by_policy.setdefault(sweep_policy, {}).update(sweep_skipped)
 +    active_files = sorted(f for f in os.listdir(active_decks_dir) if f.endswith(".txt"))
 +    doc = {
 +        "schema": SCHEMA, "warning": WARNING, "host": host,
@@ -16030,7 +16887,7 @@ index 0000000000..92cffd45c8
 +            "chance_filter": parity_info["chance_filter"],
 +            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
 +            "skipped_engines": skipped_engines,
-+            "skipped_by_policy": parity_info["policy_skipped"],
++            "skipped_by_policy": skipped_by_policy,
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
 +        }

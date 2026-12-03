@@ -10,6 +10,12 @@ pub const RNG: usize = 8;
 pub const NEXT_TS: usize = 40;
 pub const BATCH_NEXT: usize = 44;
 pub const SLOT_HIGH: usize = 56;
-/// End of the header bytes a fold may write and rollback restores: every
-/// field up to the 6-byte reserve (01-header.toml, 58).
-pub const END: usize = 58;
+/// Live `ce` records that end only at a named point (06 "Durations").
+pub const CE_CLOCK: usize = 58;
+/// Live `ce` records tested at every check (06 "Durations").
+pub const CE_WATCH: usize = 60;
+/// Slots with marked damage or the deathtouch mark (CR 514.2, 702.2b).
+pub const DAMAGED: usize = 62;
+/// End of the header bytes a fold may write and rollback restores: the
+/// whole header, which has no reserve left (01-header.toml, 64).
+pub const END: usize = 64;

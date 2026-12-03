@@ -26,6 +26,7 @@ pub use words::ability::{Aim, FilterWords, LegWord, Owner};
 pub use words::cr2_combat::{Cant, Restriction};
 pub use words::cr2_delayed::{Lasting, Until, UntilAction, UntilOneShot, UntilWhen};
 pub use words::cr2_layers::{Cr2LayersWords, LayerOp, LayerPart, LayerScope};
+pub use words::cr2_pwbattle::GrantOn;
 pub use words::effects::{EffectScope, EffectWords, SubEffect};
 pub use words::flow::{CountWords, FlowWords, RoutineFlow};
 pub use words::statics::{Scope, StaticWords, SubOp, SubStatic};
@@ -325,7 +326,7 @@ impl<'a> Cur<'a> {
     }
 }
 
-fn parse_seat(w: &str) -> Option<Seat> {
+pub(crate) fn parse_seat(w: &str) -> Option<Seat> {
     let n: u8 = w.strip_prefix('p')?.parse().ok()?;
     (1..=8).contains(&n).then_some(Seat(n - 1))
 }

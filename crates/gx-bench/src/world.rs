@@ -121,9 +121,11 @@ impl World {
         decision(o, "apply")
     }
 
-    /// Copies `from`'s store and `derived` into this world (a fork).
+    /// Copies `from`'s store and `derived` into this world (a fork): the
+    /// store's live bytes only (`gx_state::fork::copy_store`), as a restore
+    /// of a snapshot costs its live bytes, not its capacity.
     pub fn copy_from(&mut self, from: &World) {
-        *self.g = *from.g;
+        fk::copy_store(&from.g, &mut self.g);
         *self.d = *from.d;
     }
 

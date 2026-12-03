@@ -1,8 +1,8 @@
 //! fx11-leave: a seat that leaves owning no card in its library, hand or
 //! graveyard still gives back a permanent its control Aura took (CR 800.4a,
-//! 613.1b; #499); a game-ending split departure leaves nothing of the
-//! leaver's and `GameOver` follows its last batch (CR 104.2a, 800.4a;
-//! #500); a left seat's mana ability runs no further wherever its frame
+//! 613.1b; #499); a game-ending departure, split or not, is its
+//! `SeatLeaves` and then `GameOver` alone, the final store keeping the
+//! leaver's objects (CR 104.2a, 800.4a; #500, #468); a left seat's mana ability runs no further wherever its frame
 //! waited (CR 605.3b, 800.4a; #375). Design: docs/hld/13-multiplayer.md
 //! "Algorithms" (Leave, Split departure), 04-control-stack.md (frames).
 //! Every engine call runs armed with zero allocations.
@@ -511,14 +511,22 @@ fn last_departure(seed: u64, clasp: bool, bare: bool) -> (W, ObjRef, usize) {
     (w, bear, from)
 }
 
-/// The final store of a game-ending departure: nothing of seat 1's is
-/// left, seat 0's creature is on the battlefield under seat 0, and
-/// `GameOver` (seat 0 wins) is the departure's last row (CR 104.2a, 800.4a).
+/// The final store of a game-ending departure (CR 104.2a, 800.4a; #468):
+/// after the leaver's `SeatLeaves` the only row is `GameOver` (seat 0
+/// wins), alone in its batch, and the store keeps the leaver's objects and
+/// seat 0's creature on the battlefield (800.4a's steps would make a state
+/// nothing reads again).
 fn assert_final(w: &mut W, bear: ObjRef, from: usize) {
-    assert!(!w.holds_anything_of(1), "800.4a: nothing of the leaver's");
+    assert!(
+        w.holds_anything_of(1),
+        "#468: the leaver's objects are kept"
+    );
     assert_eq!(w.zone(bear), BF);
-    assert_eq!(w.controller(bear), 0);
     let rows = w.since(from);
+    let leaves = rows
+        .iter()
+        .position(|e| e.event_kind() == Some(K::SeatLeaves))
+        .expect("800.4a: SeatLeaves is logged");
     let over = rows
         .iter()
         .position(|e| e.event_kind() == Some(K::GameOver))
@@ -530,34 +538,43 @@ fn assert_final(w: &mut W, bear: ObjRef, from: usize) {
         K::PopStack,
         K::TriggerPut,
         K::DelayedEnd,
+        K::ShieldEnd,
     ];
-    let late = rows[over..]
+    let steps = rows[leaves..]
         .iter()
         .any(|e| e.event_kind().is_some_and(|k| departure.contains(&k)));
-    assert!(!late, "GameOver follows the last departure batch");
+    assert!(!steps, "#468: no 800.4a step after SeatLeaves");
+    // Beside it only `TailOwed` 0: the bit the `SeatLeaves` batch set.
+    let alone = rows
+        .iter()
+        .filter(|e| e.batch == rows[over].batch)
+        .all(|e| {
+            e.event_kind() == Some(K::GameOver) || (e.event_kind() == Some(K::TailOwed) && e.b == 0)
+        });
+    assert!(alone, "#468: GameOver is alone in its batch");
 }
 
-/// CR 104.2a, 800.4a (#500): the last opponent of seat 0 leaves holding seat
-/// 0's creature, so its departure is split (800.4a's "then"); the final
-/// store holds nothing of the leaver's and `GameOver` comes last.
+/// CR 104.2a, 800.4a (#500, #468): the last opponent of seat 0 leaves
+/// holding seat 0's creature (a departure that would split at 800.4a's
+/// "then"); it ends the game, so `GameOver` follows its `SeatLeaves` alone.
 #[test]
-fn a_game_ending_split_departure_leaves_nothing_of_the_leaver() {
+fn a_game_ending_split_departure_is_game_over_alone() {
     let (mut w, bear, from) = last_departure(81, true, false);
     assert_final(&mut w, bear, from);
 }
 
-/// CR 104.2a, 800.4a (#500, #499 together): as above with no card in the
+/// CR 104.2a, 800.4a (#500, #499, #468): as above with no card in the
 /// leaver's own zones.
 #[test]
-fn a_game_ending_bare_split_departure_leaves_nothing_of_the_leaver() {
+fn a_game_ending_bare_split_departure_is_game_over_alone() {
     let (mut w, bear, from) = last_departure(82, true, true);
     assert_final(&mut w, bear, from);
 }
 
-/// CR 104.2a, 800.4a (#500, the unsplit comparison): the leaver holds
-/// nothing of another's, so its departure is one batch.
+/// CR 104.2a, 800.4a (#500, #468, the unsplit comparison): the leaver holds
+/// nothing of another's.
 #[test]
-fn a_game_ending_whole_departure_leaves_nothing_of_the_leaver() {
+fn a_game_ending_whole_departure_is_game_over_alone() {
     let (mut w, bear, from) = last_departure(83, false, false);
     assert_final(&mut w, bear, from);
 }

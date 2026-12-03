@@ -6,6 +6,7 @@ use crate::dsl::Zone;
 use crate::run::Refusal;
 use gx_state::event::Event;
 use gx_state::store::ObjRef;
+use gx_view::ce::part::Program;
 
 impl<G: Layout> Game<G> {
     /// A commander into zone `z` (the command zone unless the line names
@@ -29,9 +30,17 @@ impl<G: Layout> Game<G> {
         }
         let to = self.zone_number(z, owner as usize);
         let b = self.create(owner, to, name)?;
+        // The commander's identity joins its owner's (CR 903.4): the def's
+        // colours, as `gx-core::control::commander::start_with` writes them
+        // when the game is built.
+        let identity = self.prog.face(b.card, 0).colours;
         let mark = Event::new(gx_state::event::EventKind::Designate, 0)
             .with_a(b.obj.to_u32())
-            .with_c(u32::from(gx_state::event::designation::COMMANDER) | u32::from(k) << 8);
+            .with_c(
+                u32::from(gx_state::event::designation::COMMANDER)
+                    | u32::from(k) << 8
+                    | u32::from(identity) << 16,
+            );
         self.emit(mark)?;
         if let Some(h) = handle {
             self.handles.insert(h.to_string(), b);

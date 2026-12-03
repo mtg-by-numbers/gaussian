@@ -1,7 +1,8 @@
 # A Lander token is a colourless Lander artifact token with "{2}, {T},
 # Sacrifice this token: Search your library for a basic land card, put it
-# onto the battlefield tapped, then shuffle. Activate only as a sorcery"
-# (CR 111.10, 111.10u).
+# onto the battlefield tapped, then shuffle" (CR 111.10, 111.10u). The
+# ability has no sorcery-speed restriction, so it may be activated while a
+# spell is on the stack.
 scenario a-lander-token-fetches-a-basic-land-tapped
 cites 111.10 111.10u
 source cr-rule 111.10u
@@ -43,7 +44,7 @@ offered activate @pod
 p1 cast @spark
 
 [expect]
-not-offered activate @pod
+offered activate @pod
 
 [actions]
 p1 pass

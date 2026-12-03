@@ -1,8 +1,14 @@
 //! `gx-scenario::run::engine::mutant::cr_60`: mutations for the casting,
 //! activating and mana-ability rules (CR 601, 602, 605). Each is the card
-//! table read wrongly (`program`, `program::ability`): a cost or timing
-//! restriction dropped, or an ability on the wrong side of the stack. A
-//! fixture, never a game.
+//! table read wrongly (`program`, `program::ability`), or a spell resolved
+//! without the stack (`SpellIsManaAbility`). A fixture, never a game.
+
+use super::super::{Game, Layout};
+use super::Mutation;
+use crate::run::Refusal;
+use gx_prog::op::{Instr, Opcode};
+use gx_state::zone;
+use gx_view::ce::part::Program;
 
 group! {
     Cr60;
@@ -36,6 +42,9 @@ group! {
     /// "Only as an instant" activated abilities are restricted to sorcery timing
     /// (CR 602.5e).
     InstantAbilityAsSorcery,
+    /// A spell whose routine adds mana resolves at once when cast, never
+    /// touching the stack, like a mana ability (CR 605.5b).
+    SpellIsManaAbility,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -54,4 +63,36 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LoyaltyNegativeFree, &["606.6"]),
     (M::OncePerTurnDropped, &["602.5b"]),
     (M::InstantAbilityAsSorcery, &["602.5e"]),
+    (M::SpellIsManaAbility, &["605.5b"]),
 ];
+
+impl<G: Layout> Game<G> {
+    /// [`Mutation::SpellIsManaAbility`]: an untargeted spell on the stack whose
+    /// routine adds mana resolves at once, never waiting for priority, like a
+    /// mana ability (CR 605.5b).
+    pub(super) fn cr_60_after(&mut self) -> Result<(), Refusal> {
+        if self.mutation != Mutation::SpellIsManaAbility {
+            return Ok(());
+        }
+        let has_mana_spell = {
+            let r = self.g.regions();
+            let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+            stack.iter().any(|&slot| {
+                r.slots.get(usize::from(slot)).is_some_and(|s| {
+                    s.stack_source == 0
+                        && self.prog.spell(s.card, s.face).is_some_and(|sp| {
+                            sp.targets.is_empty()
+                                && sp
+                                    .ops
+                                    .iter()
+                                    .any(|&o| Instr::decode(o).is_ok_and(|i| i.op == Opcode::AddMana))
+                        })
+                })
+            })
+        };
+        if has_mana_spell {
+            self.pass_until_stack_empty()?;
+        }
+        Ok(())
+    }
+}

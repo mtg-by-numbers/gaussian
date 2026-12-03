@@ -10,6 +10,13 @@
 //! - `alt-cost "{2}"`: the card may be cast from its owner's graveyard for
 //!   that cost instead of its mana cost, as a spell cast with an alternative
 //!   cost (CR 118.9, 702.34a). The cast verb is `cast @h as flashback`.
+//! - `yard-cast-while "Subtype"`: the card may be cast from its owner's
+//!   graveyard at its own mana cost while its controller controls a permanent
+//!   with that subtype (CR 601.3, 113.6). The cast verb is `cast @h as yard`.
+//! - `modes-pick MIN MAX`: a modal spell chooses MIN to MAX of its modes, each
+//!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
+//! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
+//!   the first (CR 702.120a escalate, 601.2f).
 //! - `activate-only-if-controls N "FILTER"`: the last activated ability may
 //!   be activated only while its controller controls at least N permanents
 //!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
@@ -49,6 +56,10 @@ pub struct Cr2CostsWords {
     pub self_reduce: Option<String>,
     /// `alt-cost "{2}"`: a cost the card may be cast for from its owner's graveyard (CR 118.9).
     pub alt: Option<String>,
+    /// `yard-cast-while "Subtype"`: a subtype its controller must control a
+    /// permanent of for the card to be cast from the graveyard at its own
+    /// cost (CR 601.3, 113.6).
+    pub yard_cast_while: Option<String>,
     /// `kicker "{1}{R}"`: optional additional kicker costs in card order (CR 702.33a-b).
     pub kickers: Vec<String>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
@@ -61,6 +72,18 @@ pub struct Cr2CostsWords {
     /// `if-kicked`: gates the def's triggered abilities on the source's spell
     /// having been kicked (CR 702.33d, 603.4).
     pub if_kicked: bool,
+    /// `if-kicked-with N`: gates the def's triggered abilities on the source's
+    /// spell having been kicked with its `N`th kicker cost, 0 or 1 (CR 702.33f,
+    /// 603.4).
+    pub if_kicked_with: Option<u8>,
+    /// `modes-pick MIN MAX`: how many modes are chosen (CR 700.2, 700.2d).
+    pub modes_pick: Option<(u8, u8)>,
+    /// `surcharge {G}`: added per mode chosen past the first (CR 702.120a).
+    pub surcharge: Option<String>,
+    /// `convoke`: tap untapped creatures to help pay mana (CR 702.51a).
+    pub convoke: bool,
+    /// `improvise`: tap untapped artifacts to help pay generic mana (CR 702.126a).
+    pub improvise: bool,
 }
 
 /// A quoted mana string, checked.
@@ -85,6 +108,16 @@ fn self_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn alt_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.alt = Some(mana(c, "an alternative mana cost")?);
+    Ok(())
+}
+
+fn yard_cast_while(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let s = c.string("a subtype name")?;
+    if s.is_empty() {
+        return err(line, "yard-cast-while: an empty subtype name");
+    }
+    d.cr2_costs.yard_cast_while = Some(s);
     Ok(())
 }
 
@@ -194,6 +227,56 @@ fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn if_kicked_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = match c.word("a kicker index, 0 or 1")? {
+        "0" => 0,
+        "1" => 1,
+        w => return err(line, format!("if-kicked-with index {w:?}: 0 or 1")),
+    };
+    d.cr2_costs.if_kicked_with = Some(n);
+    Ok(())
+}
+
+/// `modes-pick MIN MAX`: 1 <= MIN <= MAX; the def's `modes` bounds MAX
+/// (checked after the line).
+fn modes_pick(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let mut n = |what| -> Result<u8, Problem> {
+        u8::try_from(c.uint(what)?).map_err(|_| Problem {
+            line,
+            msg: format!("modes-pick: {what} 1 to 255"),
+        })
+    };
+    let (min, max) = (n("a fewest count")?, n("a most count")?);
+    if min == 0 || min > max {
+        return err(line, "modes-pick MIN MAX: 1 <= MIN <= MAX");
+    }
+    d.cr2_costs.modes_pick = Some((min, max));
+    Ok(())
+}
+
+/// `surcharge {G}`: a mana cost per mode past the first, as `cost` takes it.
+fn surcharge(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a mana cost")?;
+    if !is_mana(m) {
+        return err(line, format!("surcharge: bad mana cost {m:?}"));
+    }
+    d.cr2_costs.surcharge = Some(m.to_string());
+    Ok(())
+}
+
+fn convoke(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.convoke = true;
+    Ok(())
+}
+
+fn improvise(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.improvise = true;
+    Ok(())
+}
+
 /// The `costs` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -222,6 +305,11 @@ pub const WORDS: &[Word] = &[
         help: "alt-cost \"{2}\": cast from the graveyard for this cost (CR 118.9, 702.34a)",
     },
     Word {
+        name: "yard-cast-while",
+        parse: yard_cast_while,
+        help: "yard-cast-while \"Subtype\": cast from the graveyard at its own cost while you control a Subtype permanent (CR 601.3, 113.6)",
+    },
+    Word {
         name: "kicker",
         parse: kicker,
         help: "kicker \"{1}{R}\": an optional additional kicker cost (CR 702.33a-b, 118.8b)",
@@ -247,9 +335,34 @@ pub const WORDS: &[Word] = &[
         help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
     },
     Word {
+        name: "modes-pick",
+        parse: modes_pick,
+        help: "modes-pick MIN MAX: choose MIN to MAX of the def's modes, each once (CR 700.2, 700.2d)",
+    },
+    Word {
+        name: "surcharge",
+        parse: surcharge,
+        help: "surcharge {G}: a cost for each mode chosen past the first (CR 702.120a)",
+    },
+    Word {
         name: "if-kicked",
         parse: if_kicked,
         help: "if-kicked: gates the def's triggered abilities on the source's spell having been kicked (CR 702.33d, 603.4)",
+    },
+    Word {
+        name: "if-kicked-with",
+        parse: if_kicked_with,
+        help: "if-kicked-with 0|1: gates the def's triggered abilities on the source's spell having been kicked with its first or second kicker cost (CR 702.33f, 603.4)",
+    },
+    Word {
+        name: "convoke",
+        parse: convoke,
+        help: "convoke: tap untapped creatures to help pay mana pips of this spell (CR 702.51a)",
+    },
+    Word {
+        name: "improvise",
+        parse: improvise,
+        help: "improvise: tap untapped artifacts to help pay generic mana of this spell (CR 702.126a)",
     },
 ];
 
@@ -265,12 +378,23 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     }
     let records = usize::from(w.self_reduce.is_some())
         + usize::from(w.alt.is_some())
+        + usize::from(w.yard_cast_while.is_some())
         + w.kickers.len()
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
-        + w.reduce_by_power.len();
+        + w.reduce_by_power.len()
+        + usize::from(w.convoke)
+        + usize::from(w.improvise);
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }
-    Ok(())
+    match w.modes_pick {
+        Some((_, max)) if max > d.modes => err(line, "modes-pick: MAX is at most the def's modes"),
+        // The listing's total holds no surcharge, so the fewest modes pay none.
+        Some((min, _)) if min > 1 && w.surcharge.is_some() => {
+            err(line, "surcharge needs modes-pick 1 MAX (one or more)")
+        }
+        None if w.surcharge.is_some() => err(line, "surcharge follows modes-pick"),
+        _ => Ok(()),
+    }
 }

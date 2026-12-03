@@ -10,16 +10,11 @@
 //! restored link (`hosts_moved`), or the host keeps the characteristics it
 //! had without the Equipment.
 //!
-//! W6-2: documents the current timestamp-order approximation of CR 613.8a
-//! (06 "Approximations"): a control Aura of seat 1 on a creature of seat 0,
-//! and a later control record on the Aura that gives it to seat 2. Under
-//! CR 613.8a, the Aura's control effect depends on the later effect that
-//! changes its controller, so seat 2 should control the creature once
-//! layer-2 dependency ordering is built. While layer 2 walks in timestamp
-//! order (CR 613.7), the Aura's effect applies first with its controller as
-//! the layers stand then (seat 1); a change that re-walks the creature alone
-//! must read the Aura's controller the same way, not from its committed
-//! entry (seat 2).
+//! W6-2: a control Aura of seat 1 on a creature of seat 0, and a later
+//! control record on the Aura that gives it to seat 2. Under CR 613.8a the
+//! Aura's control effect depends on the later effect that changes its
+//! controller, so it applies after it and seat 2 controls the creature; a
+//! change that re-walks the creature alone must give the same answer.
 
 gx_alloc::install!();
 
@@ -218,14 +213,13 @@ fn rollback_of_an_attachment_edit_sets_the_host_dirty() {
     }
 }
 
-/// W6-2: documents the timestamp-order approximation of CR 613.8a (06
-/// "Approximations"). Under CR 613.8a seat 2 would control the creature;
-/// until layer-2 dependency ordering is built, the creature re-walked alone
-/// (a counter on it) must stay controlled by the seat the full walk gives it:
-/// the Aura's controller as layer 2 stood when the Aura's effect applied
-/// (seat 1), not its final one (seat 2).
+/// W6-2, CR 613.8a: a control Aura of seat 1 on seat 0's creature and a
+/// later control record that gives the Aura to seat 2. The Aura's control
+/// effect depends on the record (applying it changes the Aura's controller,
+/// its "you"), so it waits for it: seat 2 controls the creature, in the
+/// full walk and when the creature is re-walked alone (a counter on it).
 #[test]
-fn a_control_aura_reads_its_controller_as_the_layers_stand_in_both_walks() {
+fn a_control_aura_waits_for_the_effect_that_controls_it() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut full = Box::new(Dv::ZERO);
@@ -258,8 +252,8 @@ fn a_control_aura_reads_its_controller_as_the_layers_stand_in_both_walks() {
     );
     assert_eq!(
         entry(&d, 0).controller(),
-        1,
-        "the Aura's effect applied first"
+        2,
+        "the Aura's effect waits for the record (613.8a)"
     );
     let counters = Event::new(K::AddCounters, 0)
         .with_seat(SEAT_NONE)
@@ -270,7 +264,7 @@ fn a_control_aura_reads_its_controller_as_the_layers_stand_in_both_walks() {
     *full = Dv::ZERO;
     pull_all(&g, &mut full, &mut w);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(entry(&full, 0).controller(), 1, "the full walk");
-    assert_eq!(entry(&d, 0).controller(), 1, "the walk over R");
+    assert_eq!(entry(&full, 0).controller(), 2, "the full walk");
+    assert_eq!(entry(&d, 0).controller(), 2, "the walk over R");
     assert!(same(&d, &full), "a rebuild differs");
 }

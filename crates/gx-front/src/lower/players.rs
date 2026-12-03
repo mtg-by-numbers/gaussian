@@ -13,7 +13,11 @@
 //!
 //! The loop's player is a [`PlayerRef::Bound`] numbered by the loop's
 //! `binding` (608.2c). A player the effect "affected" is refused
-//! `shape:affected player`: its referent is not known here.
+//! `shape:affected player`: its referent is not known here. The player a
+//! trigger's event names, "that player" (603.2, 603.7c), is
+//! [`PlayerRef::EventSubject`]; the compiler reads it from the resolving
+//! ability's context and refuses it outside a trigger body, so the same node
+//! lowers anywhere a `PlayerRef` is read.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md#set-registers); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -27,24 +31,28 @@ use gx_ir::players::{ForEach, Seats};
 pub const KINDS: &[&str] = &[
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
+    "PlayerRef::EventSubject",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
     "PlayerSet::Intersection",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/2";
+pub const VERSION: &str = "players/3";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
     (kind(i) == Some("ForEachPlayer")).then(|| for_each(args(i)))
 }
 
-/// The player a `PlayerRef` `p` that no other arm takes lowers to (a bound or affected player), or `None` for today's `PlayerRef::` refusal (`super::filter::player_ref`).
+/// The player a `PlayerRef` `p` that no other arm takes lowers to (a bound,
+/// affected or event-subject player), or `None` for today's `PlayerRef::`
+/// refusal (`super::filter::player_ref`).
 pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
         _ => None,
     }
 }

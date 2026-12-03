@@ -72,10 +72,12 @@ impl Exec<'_> {
         if h == x || same || xs.zone != bf || hs.zone != bf {
             return Ok(());
         }
-        let _ = self
-            .work
+        // A view stall is a counted `Capacity::View` stall (D5, #481), never
+        // a stale read of `chars`.
+        self.work
             .derive
-            .pull(&*g, d, gx_view::derive::ViewId::Chars);
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::derive_err(pc))?;
         let v = d.view();
         let (Some(e), Some(he)) = (gx_view::chars::get(&v, x), gx_view::chars::get(&v, h)) else {
             return Ok(());

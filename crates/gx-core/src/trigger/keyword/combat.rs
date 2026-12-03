@@ -1,0 +1,70 @@
+//! Combat keyword triggers: Exalted (CR 702.83, 702.83a, 702.83b) and
+//! Flanking (CR 702.25, 702.25a, 702.25b). The pending row and the ability
+//! codes are the parent's ([`super::pend`], [`super::EXALTED_PUMP`],
+//! [`super::FLANKING_DEBUFF`]), shared with Ward.
+//!
+//! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
+
+use gx_state::event::{EmitStore, next_batch};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::zone::{self, status};
+use gx_view::chars::{self, kw};
+use gx_view::derive::{Buffer, Source};
+
+use super::{EXALTED_PUMP, FLANKING_DEBUFF, TrigError, pend};
+
+/// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
+/// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
+/// permanent `seat` controls with `kw::EXALTED`.
+/// Assumes `d` holds fresh `chars`.
+pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    seat: u8,
+    attacker: u32,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let count = {
+        let r = g.regions();
+        let v = d.view();
+        let mut n_exalted = 0usize;
+        for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+            let si = usize::from(slot);
+            let phased = r
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0);
+            if !phased
+                && chars::get(&v, si)
+                    .is_some_and(|e| e.controller() == seat && chars::has(&e, kw::EXALTED))
+            {
+                n_exalted += 1;
+            }
+        }
+        n_exalted
+    };
+    if count == 0 {
+        return Ok(());
+    }
+    let batch = next_batch(g)?;
+    for _ in 0..count {
+        pend::<J, L, G>(g, d, log, seat, attacker, EXALTED_PUMP, batch)?;
+    }
+    Ok(())
+}
+
+/// CR 702.25a, 702.25b: pends one [`FLANKING_DEBUFF`] trigger controlled by
+/// `attacker_ctl` targeting `blocker` (giving it -1/-1 until end of turn).
+pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    attacker_ctl: u8,
+    blocker: u32,
+) -> Result<(), TrigError> {
+    let batch = next_batch(g)?;
+    pend::<J, L, G>(g, d, log, attacker_ctl, blocker, FLANKING_DEBUFF, batch)
+}

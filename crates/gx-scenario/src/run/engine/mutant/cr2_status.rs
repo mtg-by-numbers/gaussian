@@ -42,6 +42,10 @@ group! {
     /// An Equipment that phased out indirectly phases in on its own
     /// controller's untap step, not with its host (CR 702.26h).
     IndirectIsDirect,
+    /// An attachment is read as phased out indirectly whenever its host is
+    /// phased out, whatever phased it out: the host's status, not the
+    /// attachment's own phase-out, decides (CR 702.26g).
+    PhasingIndirectByHostStatus,
     /// A phased-out permanent stays in the game when its owner leaves it
     /// (CR 702.26k).
     PhasedOutStaysOnLeaving,
@@ -114,6 +118,13 @@ group! {
     /// An "as long as you control N or more" static needs one more permanent
     /// than it says (CR 611.3a).
     ControlsCountOffByOne,
+    /// An "as long as you control your commander" static is satisfied by any
+    /// creature its controller controls, not only a commander it owns
+    /// (CR 611.3a).
+    CommanderConditionAnyCreature,
+    /// An "as long as you have N or more life" static needs `N + 1` life
+    /// (CR 611.3a).
+    LifeConditionExclusive,
     /// A continuous effect on a phased-out permanent does not expire while it
     /// is phased out (CR 702.26f).
     PhasedOutEffectsWait,
@@ -136,6 +147,9 @@ group! {
     /// have checked, so blessing-gated continuous effects are not reapplied
     /// before trigger checks (CR 702.131d).
     AscendAfterTriggers,
+    /// "As this enters, choose a creature type or a colour" is dropped: no
+    /// choice is posed as it enters and no mark is written (CR 614.1c).
+    EntryChoiceSkipped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -191,6 +205,15 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The old reading of 702.26g, where every phased-out attachment of a
+    // phased-out host counts as "indirect": the scenarios that phase an
+    // attachment out only *with* its host cannot see it fail, so the direct
+    // phase-out scenario claims it (SS3).
+    (
+        M::PhasingIndirectByHostStatus,
+        &["702.26g"],
+        &["a-directly-phased-out-attachment-phases-in-on-its-own"],
+    ),
     (
         M::UntapBeforePhaseIn,
         &["703.4a"],
@@ -205,6 +228,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ControlsCountOffByOne,
         &["611.3a", "604.1"],
         &["a-static-applies-only-while-you-control-enough-artifacts"],
+    ),
+    (
+        M::CommanderConditionAnyCreature,
+        &["611.3a"],
+        &["a-static-applies-while-you-control-your-commander"],
+    ),
+    (
+        M::LifeConditionExclusive,
+        &["611.3a"],
+        &["a-static-applies-while-your-life-is-high"],
+    ),
+    // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and
+    // enters-with-counters scenarios too, which this wrong engine leaves
+    // alone, so it is claimed by the entry-choice scenarios (SS3).
+    (
+        M::EntryChoiceSkipped,
+        &["614.1c", "614.12"],
+        &[
+            "as-it-enters-choose-a-creature-type",
+            "as-it-enters-choose-a-colour",
+        ],
     ),
 ];
 
@@ -383,6 +427,26 @@ impl super::hooks::Hooks for M {
     }
 }
 
+/// Marks slot `i` phased out indirectly whenever its host is phased out: the
+/// old reading of CR 702.26g, where the attachment's own phase-out never
+/// mattered (`PhasingIndirectByHostStatus`).
+fn mark_indirect_by_host(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    facts: &mut [u64],
+    i: usize,
+) {
+    let host_out = slots.get(i).is_some_and(|s| {
+        gx_state::store::resolve(slots, ObjRef::from_u32(s.attached))
+            .and_then(|h| slots.get(usize::from(h)))
+            .is_some_and(|h| h.status & status::PHASED_OUT != 0)
+    });
+    if host_out
+        && let Some(w) = facts.get_mut(i)
+    {
+        *w = gx_state::facts::put(*w, gx_state::facts::PHASED_INDIRECT, 1);
+    }
+}
+
 /// Phasing and untap-step-order slot mutations applied after an action.
 fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Result<(), Refusal> {
     let bf_slots = b.slots.len();
@@ -437,6 +501,8 @@ fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Result<(), Ref
                 M::PhasedInUnattached if out_was && !out_now => {
                     r.slots[i].attached = ObjRef::NONE.to_u32();
                 }
+                // The old reading: indirect whenever the host is phased out.
+                M::PhasingIndirectByHostStatus => mark_indirect_by_host(r.slots, r.facts, i),
                 M::PhasingEmitsUnattach
                     if out_now && !out_was && r.slots[i].attached != ObjRef::NONE.to_u32() =>
                 {

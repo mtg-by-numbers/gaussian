@@ -192,7 +192,7 @@ func (c *canonGame) permFacts(id state.ObjID) xcanon.PermFacts {
 // game with ClassUnencodable ("facts ...") and returns nil.
 func (c *canonGame) botView(seat state.PlayerID, opts []uint64, declared []xcanon.Pick) *xcanon.BotView {
 	g := c.e.G
-	p := c.deal.project(g)
+	p := c.proj.project(c.deal, g)
 	p.Priority = uint8(seat)
 	c.view.Projection = p
 	c.view.Seat = uint8(seat)

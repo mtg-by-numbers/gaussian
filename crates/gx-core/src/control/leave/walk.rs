@@ -1,0 +1,145 @@
+//! `gx-core::control::leave::walk`: a departure's slot walks (13 "Leave",
+//! CR 800.4a): the owned objects that cease, whether a leaver holds
+//! another's permanent (800.4a's "then"), and what a leaver still controls.
+//! Each walk stops at the store's slot high-water mark (`Facts::slot_high`):
+//! every slot past it is a never-used free slot (#466).
+//!
+//! Design: [13-multiplayer.md](../../../../../docs/hld/13-multiplayer.md)
+//! "Leave"; module map row in
+//! [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use gx_state::event::{Event, EventKind};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+use super::{GameStore, Leavers, Place, Rows, StepError, in_set, obj_u32, seat_in};
+
+/// Whether zone `z` is one of seat `s`'s own zones (library, hand, graveyard).
+fn own_zone(z: u8, s: u8) -> bool {
+    let s = usize::from(s);
+    z == zone::library(s) || z == zone::hand(s) || z == zone::graveyard(s)
+}
+
+/// Whether slot `s` is an ability on the stack (`PushAbility` gave it a
+/// source; a spell has none).
+fn ability(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    s.stack_source != 0
+}
+
+impl Leavers<'_> {
+    pub(super) fn here(
+        &self,
+        s: &gx_state::store::d01_store_identity_zones::Slot,
+        i: usize,
+    ) -> bool {
+        s.zone != zone::NONE && !in_set(self.skip, i)
+    }
+
+    /// 800.4a, first step: every object a leaver owns ceases to exist; at
+    /// most `limit` rows, in `place`.
+    pub(super) fn owned<G: GameStore>(
+        &self,
+        g: &G,
+        rows: &mut Rows<'_>,
+        place: Place,
+        limit: usize,
+    ) -> Result<(), StepError> {
+        let f = g.facts();
+        let gone = pack_dest(zone::NONE, Pos::Top);
+        let mut left = limit;
+        for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
+            if left == 0 {
+                break;
+            }
+            let at = if own_zone(s.zone, s.owner()) {
+                Place::Own
+            } else {
+                Place::Shared
+            };
+            // An ability on the stack has no owner (CR 113.8): it is not
+            // here; [`Leavers::controlled`] takes the leavers' (F3).
+            if self.here(s, i) && !ability(s) && seat_in(self.mask, s.owner()) && at == place {
+                rows.push(Event::zone_move(
+                    0,
+                    obj_u32(i, s.incarnation),
+                    gone,
+                    Cause::Cease,
+                ))?;
+                left -= 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a leaver controls (layer 2) a permanent or spell it does not
+    /// own: the only departure that can need 800.4a's second batch. One
+    /// pass over the live slots, on a departure only.
+    pub(super) fn holds<G: GameStore>(&self, g: &G, d: &G::Derived) -> bool {
+        use gx_view::derive::Buffer;
+        let v = d.view();
+        let f = g.facts();
+        f.slots.iter().enumerate().take(f.slot_high).any(|(i, s)| {
+            self.here(s, i)
+                && !ability(s)
+                && !seat_in(self.mask, s.owner())
+                && seat_in(
+                    self.mask,
+                    gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller()),
+                )
+        })
+    }
+
+    /// 800.4a, third step: what a leaver still controls is exiled, or
+    /// ceases to exist when it is a token or copy on the stack. "Still
+    /// controls" is the layer-2 controller, read (`chars`) after the
+    /// leaver's control effects ended in an earlier batch when there were
+    /// any ([`super::stage_steps`]). A leaver's ability leaves by `PopStack`
+    /// (cause `Cease`), which releases its LKI rows and its state-trigger
+    /// mark (D17, CR 603.8; B-F13).
+    pub(super) fn controlled<G: GameStore>(
+        &self,
+        g: &G,
+        d: &G::Derived,
+        prog: &dyn gx_view::ce::part::Program,
+        rows: &mut Rows<'_>,
+    ) -> Result<(), StepError> {
+        use gx_view::derive::Buffer;
+        let f = g.facts();
+        let v = d.view();
+        let exile = pack_dest(zone::exile(f.n), Pos::Top);
+        let gone = pack_dest(zone::NONE, Pos::Top);
+        for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
+            if !self.here(s, i) {
+                continue;
+            }
+            // An ability a leaver controls ceases to exist (800.4a; no
+            // owner, CR 113.8); another seat's stays (F3).
+            if ability(s) {
+                if seat_in(self.mask, s.controller()) {
+                    rows.push(
+                        Event::new(EventKind::PopStack, 0)
+                            .with_a(obj_u32(i, s.incarnation))
+                            .with_cause(Cause::Cease as u8),
+                    )?;
+                }
+                continue;
+            }
+            if seat_in(self.mask, s.owner()) {
+                continue;
+            }
+            let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
+            let obj = obj_u32(i, s.incarnation);
+            if !seat_in(self.mask, ctl) || self.returns(g, prog, obj) {
+                continue;
+            }
+            let not_card = s.zone == zone::stack(f.n)
+                && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
+            let (to, cause) = if not_card {
+                (gone, Cause::Cease)
+            } else {
+                (exile, Cause::Leave)
+            };
+            rows.push(Event::zone_move(0, obj, to, cause))?;
+        }
+        Ok(())
+    }
+}

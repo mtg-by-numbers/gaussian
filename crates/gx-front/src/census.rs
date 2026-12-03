@@ -56,6 +56,11 @@ impl<'a> Schema<'a> {
         self.named("Change", v, out);
     }
 
+    /// The kinds of one `ObjectFilter` value, added to `out`.
+    pub(crate) fn filter(&self, v: &Value, out: &mut BTreeSet<String>) {
+        self.named("ObjectFilter", v, out);
+    }
+
     fn ty(&self, t: &Value, v: &Value, out: &mut BTreeSet<String>) {
         if v.is_null() {
             return;

@@ -54,6 +54,13 @@ impl Counts {
         self.last.iter_mut().for_each(|l| *l = None);
     }
 
+    /// Clears the count of kind number `kind` (mutation fixtures only).
+    pub(super) fn clear_kind(&mut self, kind: u8) {
+        if let Some(c) = self.by_kind.get_mut(usize::from(kind & 0x7f)) {
+            *c = 0;
+        }
+    }
+
     fn at(&self, t: u64) -> Option<usize> {
         usize::try_from(t % RING as u64).ok()
     }

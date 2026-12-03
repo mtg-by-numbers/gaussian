@@ -193,7 +193,7 @@ macro_rules! walk {
                     #[cfg(debug_assertions)]
                     add_form_delta(&mut forms, before);
                     assert!(
-                        repl_index::numbering_in_order(&*g, &*d),
+                        repl_index::numbering_in_order(&*g, &*d, &NoProgram),
                         "step {step}: numbering_in_order"
                     );
                 }

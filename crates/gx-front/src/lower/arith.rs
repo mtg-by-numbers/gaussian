@@ -8,6 +8,8 @@
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source` or `Target` | `Expr::Of` | 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
+//! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -21,7 +23,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, PlayerSet, Prop};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -42,10 +44,11 @@ pub const KINDS: &[&str] = &[
     "Expr::BoundValue",
     "Expr::ObjectProperty",
     "Information::CurrentOrLastKnown",
+    "Expr::TimesKicked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/4";
+pub const VERSION: &str = "arith/6";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -76,6 +79,13 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
                 .map(Num::Bound)
                 .ok_or_else(|| shape("bound value id")),
         );
+    }
+    // CR 702.33d: the number of times this object was kicked.
+    if kind(v) == Some("TimesKicked") {
+        return Some(match kind(args(v)) {
+            Some("Source") => Ok(Num::Kicks),
+            _ => Err("Expr::TimesKicked".to_owned()),
+        });
     }
     let e = match kind(v)? {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
@@ -161,7 +171,8 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
 
 /// `ObjectProperty`: one object's power, toughness or mana value, current or
 /// last known (CR 608.2h, 208.1, 202.3); any other information, property or
-/// object reference gives `None`.
+/// object reference gives `None`. The object a trigger fired for is read as
+/// the total over its one-member event group (CR 603.2).
 fn object_property(a: &Value) -> Option<Expr> {
     if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
         return None;
@@ -172,9 +183,16 @@ fn object_property(a: &Value) -> Option<Expr> {
         "ManaValue" => Prop::ManaValue,
         _ => return None,
     };
+    // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
+    // member that has left is read from its held image (`gx-core::exec::each`).
+    if kind(a.get("object").unwrap_or(&Value::Null)) == Some("EventSubject") {
+        return Some(Expr::Sum(p, ObjSet::EventGroup));
+    }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
         o @ (ObjRef::Source | ObjRef::Target(_)) => o,
-        ObjRef::AttachedToSource => return None,
+        // Neither is a routine operand: the source's card is a filter atom,
+        // and no routine holds the object the source is attached to.
+        ObjRef::AttachedToSource | ObjRef::SourceCard => return None,
     };
     Some(Expr::Of(p, o))
 }

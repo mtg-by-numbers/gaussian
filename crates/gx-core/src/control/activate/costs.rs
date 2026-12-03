@@ -38,9 +38,10 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod identity_life;
 mod loyalty;
 mod requires;
-pub use loyalty::clear_turn_marks;
+pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -109,7 +110,13 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind != leg::DISCARD && e.controller() != seat {
         return false;
     }
-    let c = gx_view::chars::candidate(cx.env.derive.prog, &e, obj, &l.filter);
+    let c = gx_view::chars::candidate(
+        cx.env.derive.prog,
+        &e,
+        obj,
+        &l.filter,
+        cx.g.regions().slots.get(si),
+    );
     let fx = FilterCx {
         controller: seat,
         source: src,
@@ -148,7 +155,8 @@ fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Calls `f` with each slot that may pay leg `l` for `seat`, ascending,
-/// until it returns false.
+/// until it returns false. Every caller pulls `chars` first (the cost stage
+/// and its listing do), so a pull error here is a caller bug, not a stall.
 fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -156,6 +164,7 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut f: impl FnMut(u16) -> bool,
 ) {
     if cx.pull(ViewId::Chars).is_err() {
+        debug_assert!(false, "costs::each: Chars not pulled by the caller");
         return;
     }
     let set = pool(cx, l, who.0);
@@ -271,6 +280,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
+            leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
+                Some(k) => life += i64::from(k),
+                None => return false,
+            },
             leg::SACRIFICE_SELF => {}
             leg::LOYALTY_ADD => has_loyalty = true,
             leg::LOYALTY_REMOVE => {
@@ -384,19 +397,13 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let next = |_: u8| u64::from(nx);
     match l.kind {
-        leg::LIFE => {
-            let life =
-                cx.g.regions()
-                    .seats
-                    .get(usize::from(seat))
-                    .map_or(0, |s| s.life);
-            if life < i32::from(l.n) {
-                return Ok(Paid::Fail);
-            }
-            cx.set(at + PART, 1, next(i))?;
-            let ev = Event::lose_life(0, seat, u32::from(l.n), src.to_u32());
-            emit(cx, f, &ev)?;
-        }
+        leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
+        // CR 903.4, 903.4f: the amount is undefined without a commander, so
+        // the activation cannot be paid at all.
+        leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
+            Some(n) => return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx),
+            None => return Ok(Paid::Fail),
+        },
         leg::SACRIFICE_SELF => {
             cx.set(at + PART, 1, next(i))?;
             sacrifice(cx, f, src)?;
@@ -428,6 +435,35 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 kind: DecisionKind::Choose,
             })));
         }
+    }
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
+/// payable at any life total even a negative one (CR 119.4b).
+fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    seat: u8,
+    n: u16,
+    nx: u8,
+) -> Result<Paid, StepError> {
+    let at = f.at as usize;
+    if n > 0 {
+        let life =
+            cx.g.regions()
+                .seats
+                .get(usize::from(seat))
+                .map_or(0, |s| s.life);
+        if life < i32::from(n) {
+            return Ok(Paid::Fail);
+        }
+    }
+    cx.set(at + PART, 1, u64::from(nx))?;
+    if n > 0 {
+        let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());
+        emit(cx, f, &ev)?;
     }
     Ok(Paid::On(Flow::Continue))
 }
@@ -484,20 +520,23 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// The cost decision's list: each candidate for the leg in `part`, as
 /// `CHOOSE | slot + 16`, ascending; never the source for a sacrifice it
-/// also pays as "this".
+/// also pays as "this". A view-pool capacity stall is returned, so `step`
+/// counts it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
     let Some((l, _)) = chosen_leg(cx, f, ab) else {
-        return;
+        return Ok(());
     };
     let seat = who(cx, f, ab);
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
+    Ok(())
 }
 
 /// Answers a cost decision: the chosen object is checked and paid at once

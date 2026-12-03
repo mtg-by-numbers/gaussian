@@ -127,3 +127,92 @@ turn p1 main1
     assert_eq!(names, expected.as_slice());
     assert!(!names.contains(&hulk_proto));
 }
+
+/// CR 709.4a, 710.5, 712.16, 716.5, 201.4: all six card-name choice scenarios
+/// pass on the real engine, and both `NameListsCombinedFaces` and
+/// `NameDropsBackFace` kill every multi-part scenario on an `[expect]` fact.
+#[test]
+fn name_choice_scenarios_and_mutants_fail_at_expected_facts() {
+    use gx_scenario::ledger;
+    use gx_scenario::run::{self, Failure, Outcome, engine::Mutation as M};
+
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+
+    let cmdr = root.join("scenarios/201/a-commander-in-the-command-zone-is-nameable.scn");
+    let clean = run::run_file(&root, &cmdr, &pin, &mut CoreEngine::new());
+    assert_eq!(clean.outcome, Outcome::Pass, "commander scenario clean");
+
+    let cases: [(&str, &str, &str); 5] = [
+        (
+            "scenarios/709/a-split-card-offers-each-half-name-never-combined.scn",
+            "Left Half // Right Half",
+            "Right Half",
+        ),
+        (
+            "scenarios/709/a-name-absent-from-the-game-is-not-offered.scn",
+            "Ember and Frost",
+            "Frost Half",
+        ),
+        (
+            "scenarios/712/a-double-faced-card-offers-both-face-names.scn",
+            "4 name choices",
+            "Night Prowler",
+        ),
+        (
+            "scenarios/710/a-flip-card-offers-both-names.scn",
+            "4 name choices",
+            "Dusk Monk",
+        ),
+        (
+            "scenarios/716/an-adventure-card-offers-both-names.scn",
+            "4 name choices",
+            "Errand Abroad",
+        ),
+    ];
+
+    let combined = M::by_name("NameListsCombinedFaces").expect("NameListsCombinedFaces");
+    let drop_back = M::by_name("NameDropsBackFace").expect("NameDropsBackFace");
+
+    for (rel, combined_needle, drop_needle) in cases {
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &pin, &mut CoreEngine::new());
+        assert_eq!(good.outcome, Outcome::Pass, "{rel} clean");
+
+        let (bad_comb, why_comb) =
+            run::run_file_traced(&root, &path, &pin, &mut CoreEngine::mutant(combined));
+        assert_eq!(
+            why_comb,
+            Some(Failure::Expectation),
+            "{rel} under {combined}: {bad_comb:?}"
+        );
+        let Outcome::Fail(fails_comb) = &bad_comb.outcome else {
+            panic!(
+                "{rel} under {combined}: expected Fail, got {:?}",
+                bad_comb.outcome
+            );
+        };
+        assert!(
+            fails_comb.iter().any(|f| f.msg.contains(combined_needle)),
+            "{rel} under {combined}: expected {combined_needle:?} in {fails_comb:?}"
+        );
+
+        let (bad_drop, why_drop) =
+            run::run_file_traced(&root, &path, &pin, &mut CoreEngine::mutant(drop_back));
+        assert_eq!(
+            why_drop,
+            Some(Failure::Expectation),
+            "{rel} under {drop_back}: {bad_drop:?}"
+        );
+        let Outcome::Fail(fails_drop) = &bad_drop.outcome else {
+            panic!(
+                "{rel} under {drop_back}: expected Fail, got {:?}",
+                bad_drop.outcome
+            );
+        };
+        assert!(
+            fails_drop.iter().any(|f| f.msg.contains(drop_needle)),
+            "{rel} under {drop_back}: expected {drop_needle:?} in {fails_drop:?}"
+        );
+    }
+}

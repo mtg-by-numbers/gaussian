@@ -130,7 +130,7 @@ impl World {
         }
     }
     fn active(&mut self) -> u8 {
-        self.g.regions().seat_fields[offset_of!(SeatHeader, active)]
+        self.g.regions().header.seat_fields[offset_of!(SeatHeader, active)]
     }
     fn stack_len(&self) -> u32 {
         self.g.zones[zone::stack(4) as usize].len.into()

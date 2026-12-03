@@ -21,12 +21,21 @@
 //! and `announce::x_max` call it), so a permission at its own cost is priced
 //! right and `gx_compile::casting::TOTAL_HOOK` is true.
 //!
+//! **A permission at the card's own cost** (CR 601.3, 604.1): a card whose
+//! face has a [`gx_prog::casting::Casting`] with
+//! [`gx_prog::casting::Casting::yard`] is offered from its owner's graveyard
+//! at its own mana cost, as a cast whose operand names the cast-as mode
+//! [`YARD`], while its controller controls a permanent with the record's
+//! subtype ([`yard::holds`]). It shares the printed cast's tests
+//! ([`printed_testable`]) with the cost left alone; the spell is not exiled
+//! when it leaves the stack, since `leave_to` names no zone for it.
+//!
 //! Cost: with no casting record in the program (`has_casting` false), one
 //! program read per listing. With some, one walk of the seat's graveyard
 //! per listing, and the printed cast's tests for the cards that have a
-//! flashback record. A per-seat bit "its graveyard holds a card with a
-//! record", kept by the `ZoneMove` fold, would make the walk free when it
-//! holds none.
+//! flashback or yard record. A per-seat bit "its graveyard holds a card
+//! with a record", kept by the `ZoneMove` fold, would make the walk free
+//! when it holds none.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -48,16 +57,24 @@ use super::{
 use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::mana;
 
 /// The cast-as mode of a spell cast with flashback: the cast operand's mode
 /// nibble (`operand`), and then the stack object's `cast_as` byte (CR 702.34a).
 /// Past the modes of `gx_state` `cast_as` (0 to 7), additive.
 pub const FLASHBACK: u8 = 8;
 
+/// The cast-as mode of a spell cast from its owner's graveyard by a
+/// permission at its own mana cost (CR 601.3), held while its controller
+/// controls a permanent with a subtype. Additive past [`FLASHBACK`]; a spell
+/// cast this way stays in its owner's graveyard when it leaves the stack.
+pub const YARD: u8 = 9;
+
+mod yard;
+
 /// Appends `seat`'s casts by another way or from another zone, as
 /// `class::CAST` codes, after the printed casts of `cast::list`: the cards of
-/// its graveyard with a flashback permission (CR 702.34a), ascending by slot.
+/// its graveyard with a flashback permission (CR 702.34a) or with a
+/// permission at the card's own cost (CR 601.3), ascending by slot.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -77,8 +94,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// [`list`] over `memo`: the graveyard's cards with a flashback record,
-/// each tested by the printed cast's own tests as if in hand.
+/// [`list`] over `memo`: the graveyard's cards with a casting record of the
+/// two graveyard permissions, each tested by the printed cast's own tests as
+/// if in hand, at the cost its permission names.
 fn flashbacks<
     J: Journal,
     L: FullLog + ?Sized,
@@ -108,7 +126,7 @@ fn flashbacks<
         ) {
             let record = r.slots.get(usize::from(s)).is_some_and(|x| {
                 x.status & (status::TOKEN | status::COPY) == 0
-                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback())
+                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard())
             });
             if record {
                 walk.insert(s);
@@ -124,19 +142,23 @@ fn flashbacks<
             continue;
         }
         // 702.34a: from the graveyard, as a spell of its printed face, for
-        // the cost of the permission (118.9).
-        let ok = flashback_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-        if ok && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
+        // the cost of the permission (118.9). 601.3: likewise by a permission
+        // at the card's own cost, while its condition holds; the two modes
+        // ascend per slot, flashback first.
+        let flash = flashback_castable(cx, seat, (slot, card), memo).unwrap_or(false);
+        if flash && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
+            return;
+        }
+        let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
+        if owed && !sink.push(code(class::CAST, operand(slot, 0, YARD))) {
             return;
         }
     }
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
-/// flashback now: the printed cast's timing (CR 117.1a, 307.5), a legal
-/// candidate for every target (CR 601.2c) and a total payable from the pool
-/// and what could be made (CR 601.2g), the total being the permission's cost
-/// under the battlefield's modifiers (CR 118.9, 601.2f).
+/// flashback now: the printed cast's tests with the permission's cost in the
+/// spell (CR 118.9), see [`printed_testable`].
 fn flashback_castable<
     J: Journal,
     L: FullLog + ?Sized,
@@ -158,12 +180,38 @@ fn flashback_castable<
         return Ok(false);
     };
     let printed = prog.face(card, 0);
+    let printed_cost = record.flags & gx_prog::casting::flag::PRINTED != 0;
     // CR 118.6: flashback equal to a no-cost card's mana cost is unpayable.
-    if printed.no_cost && record.flags & gx_prog::casting::flag::PRINTED != 0 {
+    if printed.no_cost && printed_cost {
         return Ok(false);
     }
+    spell.cost = record.cost(spell.cost);
+    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost)
+}
+
+/// The tests a graveyard cast permission shares with the printed cast, the
+/// total `spell` already carrying the cost its permission names: the printed
+/// cast's timing (CR 117.1a, 307.5), a legal candidate for every target
+/// (CR 601.2c) and a total payable from the pool and what could be made
+/// (CR 601.2g), under the battlefield's cost modifiers (CR 601.2f).
+fn printed_testable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    printed_cost: bool,
+) -> Result<bool, StepError> {
+    let printed = cx.env.derive.prog.face(card, 0);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
@@ -175,20 +223,51 @@ fn flashback_castable<
     {
         return Ok(false);
     }
-    if !targets_feasible(cx, &spell, slot, seat)? {
+    if !targets_feasible(cx, spell, slot, seat)? {
         return Ok(false);
     }
-    spell.cost = record.cost(spell.cost);
     if MODS {
-        return costmods::pays(cx, memo, seat, (slot, card, 0), &spell, false);
+        return costmods::pays(
+            cx,
+            memo,
+            seat,
+            (slot, card, 0),
+            spell,
+            costmods::PayOpt {
+                command: false,
+                face_down: None,
+                printed_cost,
+            },
+        );
     }
     if !memo.has_pot {
         super::super::activate::potential_into(cx, seat, &mut memo.pot);
         memo.has_pot = true;
     }
-    let admit = super::super::admit::listing(cx, seat, slot, None);
     let red = own_reduction(cx, seat, card, 0)?;
-    Ok(mana::pays(&memo.pot, &locked_total(&spell, &red), admit))
+    if FLEX
+        && printed_cost
+        && let Some(ok) = super::flex::listing_pays(
+            cx,
+            seat,
+            (slot, card, 0),
+            spell,
+            &memo.pot,
+            (&[0; 8], &red),
+            false,
+        )
+    {
+        return Ok(ok);
+    }
+    let admit = super::super::admit::listing_spell(cx, (card, 0), None);
+    super::convoke::pays(
+        cx,
+        seat,
+        (card, 0),
+        &memo.pot,
+        &locked_total(spell, &red),
+        admit,
+    )
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
@@ -216,7 +295,7 @@ pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     card: u16,
     face: u8,
 ) -> Result<Pips, StepError> {
-    if !cx.env.derive.prog.has_casting() {
+    if !cx.env.has_casting {
         return Ok([0; 8]);
     }
     own_reduction_slow(cx, seat, card, face)
@@ -243,7 +322,8 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.6,
 /// 118.9, 601.2f): the cost its flashback permission names when it was cast
-/// with flashback, else the spell's own; `None` when that cost is unpayable
+/// with flashback, the card's own when a permission at its own cost cast it
+/// (CR 601.3), else the spell's own; `None` when that cost is unpayable
 /// (a face with no mana cost and no explicit alternative cost). `cast/total.rs`
 /// and `announce::x_max` read it.
 pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -270,6 +350,11 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
             .then(|| c.cost(spell.cost));
+    }
+    // CR 601.3, 118.6: a yard permission costs the card's own mana cost, so a
+    // face with none is unpayable.
+    if as_ == YARD {
+        return (!no_cost).then_some(spell.cost);
     }
     (!no_cost).then_some(spell.cost)
 }

@@ -1,0 +1,649 @@
+//! `gx-core::control::cast::convoke`: convoke and improvise payment options
+//! in the mana window (CR 702.51a, 702.51b, 702.126a).
+//!
+//! A face with a [`gx_prog::casting::flag::TAP_PAY`] casting record lets its
+//! caster tap untapped, phased-in permanents they control whose card types
+//! meet `per_types` instead of paying one pip allowed by `pips` (W, U, B, R,
+//! G, C, `{S}`, generic order). Summoning sickness does not stop tapping
+//! (this is not a `{T}` activated ability cost, CR 702.51a, 702.126a).
+//!
+//! - [`any`] tests whether the window has at least one tap-pay action.
+//! - [`list`] emits `code(class::CHOOSE, encode(slot, pip))` in ascending slot
+//!   then pip order.
+//! - [`answer`] re-checks every rule, taps the permanent through `act::act`
+//!   (so tap replacements and "becomes tapped" triggers see it), and lowers
+//!   the frame's locked `PLAN` byte by one inside the cast's undo mark.
+//! - [`units`] and [`pays`] account for tap-pay permanents in cast listing
+//!   affordability and in `pay::stuck`, skipping permanents already counted as
+//!   ready free mana sources so dual-use mana creatures and artifacts are not
+//!   double-counted.
+//!
+//! Cost: one `has_casting()` flag test when the program has no casting record
+//! (or when mana alone already pays in `pays`); one slice check when the face
+//! has no `TAP_PAY` record; otherwise one `Chars` pull and one battlefield
+//! walk.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
+
+use core::mem::offset_of;
+
+use gx_prog::casting::{Casting, MAX_PER_FACE};
+use gx_prog::spell::{GENERIC, Pips};
+use gx_state::event::{Event, EventKind, mana as unit};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone::{self, status};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::repl_index;
+
+use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
+use super::{PLAN, SlotWalk};
+use crate::act::Acted;
+use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::mana;
+
+/// Pre-approved additive reserve byte in `CastFrame` (D-ARCH1 rule 6):
+/// `0` = none; `k + 1` = pip `k` awaiting a suspended `EventKind::Tap`
+/// replacement from [`answer`].
+const PENDING_TAP_PIP: usize = offset_of!(CastFrame, reserve);
+
+/// Encodes `(slot, pip)` as the 24-bit operand of a `CHOOSE` convoke action
+/// (ascending by slot, then pip).
+pub const fn encode(slot: u16, pip: u8) -> u32 {
+    (pip & 7) as u32 | ((slot as u32) << 3)
+}
+
+/// Decodes a convoke action operand (or full action code) into `(slot, pip)`.
+pub const fn decode(x: u32) -> (u16, u8) {
+    (((x & 0x00ff_ffff) >> 3) as u16, (x & 7) as u8)
+}
+
+/// Collects active `TAP_PAY` casting records on `(card, face)`.
+fn collect_records(prog: &dyn Program, card: u16, face: u8) -> ([Casting; MAX_PER_FACE], usize) {
+    let mut records = [Casting::NONE; MAX_PER_FACE];
+    let mut n = 0usize;
+    for &c in chars::casting_active(prog, card, face).filter(|c| c.tap_pay()) {
+        if let Some(dst) = records.get_mut(n) {
+            *dst = c;
+            n += 1;
+        }
+    }
+    (records, n)
+}
+
+/// `(card, face)` of a `Cast` frame's face-up spell when the program has
+/// casting records; `None` otherwise.
+#[inline]
+fn frame_card<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u16, u8)> {
+    if !cx.env.has_casting || f.kind != FrameKind::Cast {
+        return None;
+    }
+    let o = super::obj(cx, f);
+    cx.g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .filter(|s| s.status & status::FACE_DOWN == 0)
+        .map(|s| (s.card, s.face))
+}
+
+/// `(card, face)` of `f` if `f` is a face-up `Cast` frame whose active
+/// casting records include a `TAP_PAY` record; `None` otherwise.
+#[inline]
+pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u16, u8)> {
+    let (card, face) = frame_card(cx, f)?;
+    chars::casting_active(cx.env.derive.prog, card, face)
+        .any(|c| c.tap_pay())
+        .then_some((card, face))
+}
+
+/// Pulls `repl_index` and reports whether any active replacement listens for
+/// `EventKind::Tap`.
+fn pull_tap_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    let env = &mut *cx.env;
+    let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
+        .map_err(super::super::derive_error)?;
+    Ok(idx.kinds() & EventKind::Tap.mask() != 0)
+}
+
+/// Whether a `class::CANT` replacement blocks tapping `slot` (CR 101.2,
+/// 614.17c, 702.51a, 702.126a). Expects `Chars` and `ReplIndex` to be current.
+fn tap_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let Some(inc) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.incarnation)
+    else {
+        return false;
+    };
+    let Ok(idx) = repl_index::read(&*cx.d) else {
+        return false;
+    };
+    if idx.kinds() & EventKind::Tap.mask() == 0 {
+        return false;
+    }
+    let obj = ObjRef {
+        slot,
+        incarnation: inc,
+    };
+    let ch = cx.d.view();
+    let ev = Event::tap(0, obj.to_u32());
+    let cand = crate::replace::probe(cx.g, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
+    !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
+}
+
+/// Lowers `PLAN[k]` by one on `f` (saturating at zero).
+fn dec_plan_pip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    k: u8,
+) -> Result<(), StepError> {
+    let mut plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    if let Some(p) = plan.get_mut(usize::from(k)) {
+        *p = p.saturating_sub(1);
+    }
+    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(plan))
+}
+
+/// Bitmask of pips `0..8` that a permanent of `types` and `colours` may pay
+/// under `records` (CR 702.51a, 702.126a).
+fn allowed_pips(records: &[Casting], types: u16, colours: u8) -> u8 {
+    let mut allow = 0u8;
+    for rec in records {
+        if types & rec.per_types == 0 {
+            continue;
+        }
+        for (k, &p) in rec.pips.iter().enumerate() {
+            if p != 0 && (k >= 5 || colours & (1 << k) != 0) {
+                allow |= 1 << k;
+            }
+        }
+    }
+    allow
+}
+
+/// Bitmask of pips `0..8` that are nonzero in `plan`.
+fn needed_mask(plan: &Pips) -> u8 {
+    let mut m = 0u8;
+    for (k, &p) in plan.iter().enumerate() {
+        if p > 0 {
+            m |= 1 << k;
+        }
+    }
+    m
+}
+
+/// Whether the payment window has at least one legal convoke/improvise action
+/// for `seat` on frame `f` (CR 702.51a, 702.126a).
+#[inline]
+pub(crate) fn any<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let Some((card, face)) = frame_card(cx, f) else {
+        return Ok(false);
+    };
+    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+        return Ok(false);
+    }
+    any_slow(cx, f, (card, face), seat)
+}
+
+#[cold]
+#[inline(never)]
+fn any_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (card, face): (u16, u8),
+    seat: u8,
+) -> Result<bool, StepError> {
+    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let needed = needed_mask(&plan);
+    if n == 0 || needed == 0 {
+        return Ok(false);
+    }
+    cx.pull(ViewId::Chars)?;
+    let check_tap = pull_tap_repl(cx)?;
+    let mut walk = SlotWalk::empty();
+    {
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
+                continue;
+            }
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if e.controller() != seat {
+                continue;
+            }
+            let allow = allowed_pips(
+                records.get(..n).unwrap_or(&[]),
+                chars::types(&e),
+                chars::colours(&e),
+            );
+            if allow & needed != 0 {
+                if !check_tap {
+                    return Ok(true);
+                }
+                walk.insert(si);
+            }
+        }
+    }
+    while let Some(slot) = walk.pop() {
+        if !tap_prohibited(cx, slot) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Appends `seat`'s legal convoke/improvise actions for frame `f` to `sink`,
+/// ascending by slot then pip (CR 702.51a, 702.126a).
+#[inline]
+pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let Some((card, face)) = frame_card(cx, f) else {
+        return Ok(());
+    };
+    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+        return Ok(());
+    }
+    list_slow(cx, f, (card, face), seat, sink)
+}
+
+#[cold]
+#[inline(never)]
+fn list_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (card, face): (u16, u8),
+    seat: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let recs = records.get(..n).unwrap_or(&[]);
+    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let needed = needed_mask(&plan);
+    if recs.is_empty() || needed == 0 {
+        return Ok(());
+    }
+    cx.pull(ViewId::Chars)?;
+    let check_tap = pull_tap_repl(cx)?;
+    let mut walk = SlotWalk::empty();
+    {
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
+                continue;
+            }
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if e.controller() != seat {
+                continue;
+            }
+            if allowed_pips(recs, chars::types(&e), chars::colours(&e)) & needed != 0 {
+                walk.insert(si);
+            }
+        }
+    }
+    while let Some(slot) = walk.pop() {
+        if check_tap && tap_prohibited(cx, slot) {
+            continue;
+        }
+        let v = cx.d.view();
+        let Some(e) = chars::get(&v, usize::from(slot)) else {
+            continue;
+        };
+        let mut mask = allowed_pips(recs, chars::types(&e), chars::colours(&e)) & needed;
+        while mask != 0 {
+            let k = mask.trailing_zeros() as u8;
+            mask &= mask - 1;
+            if !sink.push(code(class::CHOOSE, encode(slot, k))) {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Answers a convoke/improvise `CHOOSE` action in the mana window: validates
+/// every condition `list` checks, taps the chosen permanent through `act::act`,
+/// and reduces `PLAN[pip]` by one (CR 702.51a, 702.126a).
+pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    action: u32,
+) -> Result<(), StepError> {
+    if class_of(action) != class::CHOOSE {
+        return Err(StepError::OutOfRange);
+    }
+    let arg = arg_of(action);
+    if arg >> 19 != 0 {
+        return Err(StepError::OutOfRange);
+    }
+    let (slot, k) = decode(arg);
+    let (card, face) = frame_card(cx, f).ok_or(StepError::OutOfRange)?;
+    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let recs = records.get(..n).unwrap_or(&[]);
+    if recs.is_empty() {
+        return Err(StepError::OutOfRange);
+    }
+    let plan = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    if plan.get(usize::from(k)).copied().unwrap_or(0) == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    cx.pull(ViewId::Chars)?;
+    let obj = {
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        let s = r
+            .slots
+            .get(usize::from(slot))
+            .ok_or(StepError::OutOfRange)?;
+        if s.zone != bf || s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
+            return Err(StepError::OutOfRange);
+        }
+        let e = chars::get(&v, usize::from(slot)).ok_or(StepError::OutOfRange)?;
+        if e.controller() != seat {
+            return Err(StepError::OutOfRange);
+        }
+        let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
+        if allow & (1 << k) == 0 {
+            return Err(StepError::OutOfRange);
+        }
+        ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        }
+    };
+    if pull_tap_repl(cx)? && tap_prohibited(cx, slot) {
+        return Err(StepError::OutOfRange);
+    }
+    let ev = [Event::tap(0, obj.to_u32())];
+    let env = &mut *cx.env;
+    let acted = crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+        .map_err(|e| super::super::replace::step_error(e, f))?;
+    match acted {
+        Acted::Done {
+            emitted, result, ..
+        } => {
+            if result & crate::replace::result::SKIPPED != 0 {
+                return Ok(());
+            }
+            if emitted == 0 {
+                return Err(StepError::OutOfRange);
+            }
+            dec_plan_pip(cx, f, k)
+        }
+        Acted::Suspended { .. } => cx.set(f.at as usize + PENDING_TAP_PIP, 1, u64::from(k + 1)),
+    }
+}
+
+/// Finishes a suspended convoke tap after its `Replace` frame pops
+/// (CR 118.3, 614.1, 702.51a): clears the pending pip byte and lowers
+/// `PLAN[pip]` only when the tap actually happened (neither skipped nor
+/// dropped).
+pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    acted: Acted,
+) -> Result<(), StepError> {
+    let pending = cx.read(f.at as usize + PENDING_TAP_PIP, 1) as u8;
+    if pending == 0 {
+        return Ok(());
+    }
+    cx.set(f.at as usize + PENDING_TAP_PIP, 1, 0)?;
+    if let Acted::Done {
+        emitted, result, ..
+    } = acted
+        && emitted > 0
+        && result & crate::replace::result::SKIPPED == 0
+    {
+        return dec_plan_pip(cx, f, pending - 1);
+    }
+    Ok(())
+}
+
+/// Adds tap-pay flexible units for `(card, face)` to `supply` (for permanents
+/// that can pay a colour) and returns the count of generic-only tap-pay
+/// permanents (colourless creatures for convoke, artifacts for improvise: they
+/// pay generic pips only, never `{C}`). Evaluates each permanent's admitted
+/// mana contribution under `admit` so unadmitted mana sources still tap-pay
+/// and narrower single-unit mana sources merge into one flexible unit without
+/// double-counting (CR 702.51a, 702.126a).
+#[inline]
+pub(crate) fn units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (card, face): (u16, u8),
+    seat: u8,
+    admit: u128,
+    supply: &mut mana::Supply,
+) -> Result<u8, StepError> {
+    units_without(cx, (card, face), (seat, admit), None, supply)
+}
+
+/// [`units`] excluding an optional permanent `skip` (a source about to be
+/// sacrificed for mana inside `SacCache::keeps_payable`).
+#[inline]
+pub(crate) fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (card, face): (u16, u8),
+    who: (u8, u128),
+    skip: Option<u16>,
+    supply: &mut mana::Supply,
+) -> Result<u8, StepError> {
+    if !cx.env.has_casting
+        || !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay())
+    {
+        return Ok(0);
+    }
+    units_slow(cx, (card, face), who, skip, supply)
+}
+
+/// [`units`] for a `Cast` frame's spell (0 for any other frame or face without
+/// a `TAP_PAY` record).
+#[inline]
+pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    admit: u128,
+    supply: &mut mana::Supply,
+) -> Result<u8, StepError> {
+    let Some(cf) = frame_card(cx, f) else {
+        return Ok(0);
+    };
+    units(cx, cf, seat, admit, supply)
+}
+
+/// Merges one permanent's tap-pay capability (`allow`) with its existing
+/// admitted mana contribution (`sm`) in `supply`, bumping `gen_only` when the
+/// permanent contributes a generic-only unit.
+fn merge_slot_tap_pay(
+    sm: activate::SlotMana,
+    allow: u8,
+    supply: &mut mana::Supply,
+    gen_only: &mut u8,
+) {
+    let tap_mask = allow & 0x3f;
+    let can_generic = allow & (1 << GENERIC) != 0;
+    let gen_attr = if can_generic { unit::GENERIC } else { 0 };
+    match sm {
+        activate::SlotMana::None => {
+            if tap_mask != 0 {
+                if !supply
+                    .flex
+                    .push_counted(unit::key(0, 0, gen_attr), tap_mask)
+                    && can_generic
+                {
+                    *gen_only = gen_only.saturating_add(1);
+                }
+            } else if can_generic {
+                *gen_only = gen_only.saturating_add(1);
+            }
+        }
+        activate::SlotMana::SingleFixed { key } => {
+            let mana_mask = 1u8.checked_shl(u32::from(unit::ty(key))).unwrap_or(0);
+            let mana_attr = unit::attr(key);
+            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+                let mut next = supply.cells;
+                let merged_key = unit::key(0, 0, mana_attr | gen_attr);
+                if activate::unmerge_unit(&mut next, key)
+                    && supply.flex.push_counted(merged_key, mana_mask | tap_mask)
+                {
+                    supply.cells = next;
+                }
+            }
+        }
+        activate::SlotMana::SingleFlex {
+            key,
+            mask: mana_mask,
+        } => {
+            let mana_attr = unit::attr(key);
+            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+                let merged_key = unit::key(0, 0, mana_attr | gen_attr);
+                if supply.flex.remove_one(key, mana_mask)
+                    && !supply.flex.push_counted(merged_key, mana_mask | tap_mask)
+                {
+                    let _ = supply.flex.push_counted(key, mana_mask);
+                }
+            }
+        }
+        activate::SlotMana::Multi => {}
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (card, face): (u16, u8),
+    (seat, admit): (u8, u128),
+    skip: Option<u16>,
+    supply: &mut mana::Supply,
+) -> Result<u8, StepError> {
+    let (records, n) = collect_records(cx.env.derive.prog, card, face);
+    let recs = records.get(..n).unwrap_or(&[]);
+    if recs.is_empty() {
+        return Ok(0);
+    }
+    cx.pull(ViewId::Chars)?;
+    let check_tap = pull_tap_repl(cx)?;
+    let mut walk = SlotWalk::empty();
+    {
+        let v = cx.d.view();
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            if skip == Some(si) {
+                continue;
+            }
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
+                continue;
+            }
+            let Some(e) = chars::get(&v, usize::from(si)) else {
+                continue;
+            };
+            if e.controller() != seat {
+                continue;
+            }
+            if allowed_pips(recs, chars::types(&e), chars::colours(&e)) != 0 {
+                walk.insert(si);
+            }
+        }
+    }
+    let mut gen_only = 0u8;
+    while let Some(slot) = walk.pop() {
+        if check_tap && tap_prohibited(cx, slot) {
+            continue;
+        }
+        let sm = activate::slot_mana(cx, seat, slot, admit);
+        let v = cx.d.view();
+        let Some(e) = chars::get(&v, usize::from(slot)) else {
+            continue;
+        };
+        let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
+        merge_slot_tap_pay(sm, allow, supply, &mut gen_only);
+    }
+    Ok(gen_only)
+}
+
+/// Whether `cells` (plus tap-pay units for `(card, face)` if mana alone does
+/// not suffice) pays `total` under `admit`. Zero extra work when mana alone
+/// pays, and one flag test when the program has no casting records.
+#[inline]
+pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card_face: (u16, u8),
+    cells: &mana::Supply,
+    total: &Pips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    if mana::pays(cells, total, admit) {
+        return Ok(true);
+    }
+    if !cx.env.has_casting {
+        return Ok(false);
+    }
+    pays_slow(cx, seat, card_face, cells, total, admit)
+}
+
+#[cold]
+#[inline(never)]
+pub(super) fn pays_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (card, face): (u16, u8),
+    cells: &mana::Supply,
+    total: &Pips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
+        return Ok(false);
+    }
+    let mut s = *cells;
+    let gen_only = units_slow(cx, (card, face), (seat, admit), None, &mut s)?;
+    let mut t = *total;
+    if let Some(g) = t.get_mut(GENERIC) {
+        *g = g.saturating_sub(gen_only);
+    }
+    Ok(mana::pays(&s, &t, admit))
+}

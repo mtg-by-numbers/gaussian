@@ -9,7 +9,7 @@
 //! fixture, never a game.
 
 use super::super::verbs::{Answer, Kind};
-use super::super::{Counts, Game, Layout, ScenarioTape, refused};
+use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
 use crate::dsl::{Action, Seat, Verb};
 use crate::run::Refusal;
@@ -50,6 +50,9 @@ group! {
     /// A seat that conceded leaves again through a stale `SeatLeaves` row
     /// (CR 800.4a: a seat that left no longer leaves again).
     StaleSeatLeaves,
+    /// A concession rolls back every seat's open cast or activation, not
+    /// only the leaver's, and leaves at once (CR 104.3a, 800.4a; #433).
+    ConcedeRollsBackBystander,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -66,6 +69,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ThenIgnored, &["800.4a"]),
     (M::StaleSeatLeaves, &["800.4a"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ConcedeRollsBackBystander,
+    &["104.3a"],
+    &["a-concession-waits-for-another-seats-open-cast"],
+)];
 
 /// The combat damage step's index in `dsl::STEPS`.
 const DAMAGE: u8 = 7;
@@ -85,6 +96,11 @@ impl<G: Layout> Game<G> {
                 self.emit(ev).map(|_| ())
             }
             Mutation::NoGameOver | Mutation::ThenIgnored => self.leave_rows_only(mask),
+            Mutation::ConcedeRollsBackBystander => self.control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                ctl::game::abandon_casts(&mut cx, u8::MAX)?;
+                ctl::game::leave(&mut cx, mask).map(|_| ())
+            }),
             Mutation::StolenStays => {
                 let lent = self.lent(mask);
                 self.leave(mask)?;
@@ -111,7 +127,51 @@ impl<G: Layout> Game<G> {
             .map(|_| ())
     }
 
-    /// The real departure: `control::game::leave`'s one batch.
+    /// Seats of `mask` still in the game whose departure waits for another
+    /// seat's open cast or activation (`control::game::blocked`) are kept
+    /// to be asked again after every action (CR 104.3a, #433).
+    pub(in crate::run::engine) fn defer(&mut self, mask: u8) -> Result<(), Refusal> {
+        let left = self.left_mask();
+        let still = mask & !left;
+        if still != 0 && self.blocked(still)? {
+            self.deferred |= still;
+        }
+        Ok(())
+    }
+
+    /// The waiting concessions, asked again (after an action): the seats
+    /// still in the game and no longer blocked leave now.
+    pub(in crate::run::engine) fn leave_deferred(&mut self) -> Result<(), Refusal> {
+        let mask = self.deferred & !self.left_mask();
+        self.deferred = 0;
+        if mask == 0 {
+            return Ok(());
+        }
+        if self.blocked(mask)? {
+            self.deferred = mask;
+            return Ok(());
+        }
+        self.leave_seats(mask)?;
+        self.defer(mask)
+    }
+
+    fn blocked(&mut self, mask: u8) -> Result<bool, Refusal> {
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            ctl::game::blocked(&mut cx, mask)
+        })
+    }
+
+    fn left_mask(&mut self) -> u8 {
+        let r = self.g.regions();
+        r.header
+            .seat_fields
+            .get(offset_of!(SeatHeader, left))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The real departure: `control::game::leave`.
     fn leave(&mut self, mask: u8) -> Result<(), Refusal> {
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
@@ -119,7 +179,7 @@ impl<G: Layout> Game<G> {
         })
     }
 
-    /// CR 104.2a broken: `stage_leave`'s rows as one batch, no `GameOver`.
+    /// CR 104.2a broken: `stage_whole`'s rows as one batch, no `GameOver`.
     /// `ThenIgnored` takes it too: with no own-zone card that batch is the
     /// whole departure, read before the leaver's effects end (CR 800.4a).
     fn leave_rows_only(&mut self, mask: u8) -> Result<(), Refusal> {
@@ -130,7 +190,7 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             }
             let env = &mut *cx.env;
-            let n = ctl::game::stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
+            let n = ctl::game::stage_whole(cx.g, cx.d, &mut env.derive, mask, env.staged)?;
             let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
             gx_core::act::act::<Full, Counts, G>(
                 cx.g,
@@ -166,11 +226,14 @@ impl<G: Layout> Game<G> {
     fn put_back(&mut self, lent: &[usize]) -> Result<(), Refusal> {
         let n = self.n();
         for &i in lent {
-            let mut r = self.g.regions();
-            if r.slots.get(i).is_some_and(|s| s.zone == zone::exile(n)) {
-                r.parts()
-                    .move_slot(i as u16, zone::exile(n), zone::battlefield(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+            if self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == zone::exile(n))
+            {
+                self.move_slot_dirty(i, zone::exile(n), zone::battlefield(n), Pos::Top)?;
             }
         }
         Ok(())
@@ -218,10 +281,10 @@ impl<G: Layout> Game<G> {
         let r = self.g.regions();
         let active = r.turn_plan.active;
         let over = r
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, flags))
             .is_some_and(|f| f & ctl::GAME_OVER_FLAG != 0);
-        let Some(w) = r.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
+        let Some(w) = r.header.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
             return;
         };
         if over && *w == 0 {
@@ -235,7 +298,7 @@ impl<G: Layout> Game<G> {
         let left = self
             .g
             .regions()
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, left))
             .copied()
             .unwrap_or(0);

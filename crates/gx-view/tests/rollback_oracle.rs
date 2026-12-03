@@ -17,14 +17,14 @@ gx_alloc::install!();
 
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, SHIELD_WORDS, TRIG_LKI_WORDS,
-    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana,
-    pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set,
+    mana, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::verify::GAME_OVER;
 use gx_state::event::{
-    EmitStore, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter, designation,
-    emit, open_mark, rollback,
+    EmitDerived, EmitStore, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter,
+    designation, emit, open_mark, rollback,
 };
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -84,7 +84,7 @@ macro_rules! rollback_oracle {
                 for v in TOP {
                     derive::pull(g, d, &Prog, w, v).expect("pull");
                 }
-                assert!(gx_view::repl_index::numbering_in_order(g, d));
+                assert!(gx_view::repl_index::numbering_in_order(g, d, &Prog));
             }
 
             /// The view regions that differ ("" when none); `chars`' `gen`
@@ -188,11 +188,13 @@ macro_rules! rollback_oracle {
                         .with_c(frame_bytes(kind, size, 0))
                 };
                 em::<NoJournal>(&mut g, &mut d, push(16, 0), &[]).expect("frame");
-                let body = FrameResolve::SIZE + 8 + 2 * (S / 8);
+                let body = FrameResolve::SIZE + 8 + 2 * (S / 8) + 64;
                 em::<NoJournal>(&mut g, &mut d, push(body, RESOLVE_KIND), &[]).expect("frame");
                 let t = 16 + FrameResolve::SIZE;
+                set(&mut g, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
                 set(&mut g, &mut d, t + set_tail::K, 1, 2);
                 set(&mut g, &mut d, t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE));
+                set(&mut g, &mut d, t + set_tail::LKI_N, 1, 1);
                 for at in (t + set_tail::SETS..t + set_tail::SETS + 2 * (S / 8)).step_by(8) {
                     set(&mut g, &mut d, at, 8, u64::MAX);
                 }
@@ -235,6 +237,10 @@ macro_rules! rollback_oracle {
                         TRIG_RECORD_WORDS + TRIG_LKI_WORDS
                     }
                     K::PendingLki => {
+                        out[..TRIG_LKI_WORDS].fill(7);
+                        TRIG_LKI_WORDS
+                    }
+                    K::TargetLki => {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
@@ -378,6 +384,10 @@ macro_rules! rollback_oracle {
                         pre(g, Event::new(K::TriggerPend, 1), &w[..n]);
                         Event::new(K::PendingLki, 1).with_c(0)
                     }
+                    K::TargetLki => Event::new(K::TargetLki, 1)
+                        .with_a(0)
+                        .with_b(objs[5])
+                        .with_c(0),
                     K::DropTurn => {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
                         Event::new(K::DropTurn, 1).with_seat(1)
@@ -565,6 +575,60 @@ macro_rules! rollback_oracle {
                     .expect("thread")
                     .join()
                     .expect("game setup");
+            }
+
+            /// #1375 item 15: the forward `GameSetup` dirties every seat the
+            /// prior count covered, not only the new one (rollback already
+            /// unions both `setup_seats`, `marks.rs`), and an incremental pull
+            /// then equals a rebuild from zero (03, F8). Seats 2 and up hold
+            /// poison and a drew-from-empty flag (CR 704.5c, 704.5b) that the
+            /// setup drops.
+            #[test]
+            fn game_setup_forward_dirties_every_prior_seat() {
+                let run = || {
+                    let mut w = Box::new(Scratch::ZERO);
+                    for prev in [0u8, N as u8] {
+                        let (mut g, mut d, _) = board(false, false);
+                        g.header.seat_fields[0] = prev;
+                        pull_all(&g, &mut d, &mut w);
+                        for s in 2..N {
+                            let poison = Event::new(K::AddCounters, 1)
+                                .with_seat(s as u8)
+                                .with_c(counter::POISON as u32 | 10 << 8);
+                            em::<NoJournal>(&mut g, &mut d, poison, &[]).expect("poison");
+                            for k in 0..4 {
+                                let o = g.obj((4 * s + k) as u16).expect("library").to_u32();
+                                let to = pack_dest(zone::graveyard(s), Pos::Top);
+                                let mv = Event::new(K::ZoneMove, 1).with_a(o).with_c(to);
+                                em::<NoJournal>(&mut g, &mut d, mv, &[]).expect("mill");
+                            }
+                            let empty = Event::draw(1, s as u8, 0);
+                            em::<NoJournal>(&mut g, &mut d, empty, &[]).expect("drew empty");
+                        }
+                        pull_all(&g, &mut d, &mut w);
+                        let before = gx_view::sba_cand::recompute(&*g).masks;
+                        assert_ne!(before[1] & 4, 0, "seat 2 drew from an empty library");
+                        assert_ne!(before[2] & 4, 0, "seat 2 has ten poison counters");
+                        let ev = Event::new(K::GameSetup, 1).with_seat(0).with_c(2);
+                        em::<NoJournal>(&mut g, &mut d, ev, &[]).expect("setup");
+                        for s in 2..N {
+                            let at = gx_state::event::facet::GAME;
+                            assert_ne!(d.regions().dirty_seat(s) & at, 0, "seat {s}, prev {prev}");
+                        }
+                        pull_all(&g, &mut d, &mut w);
+                        let mut full = Box::new(Dv::ZERO);
+                        pull_all(&g, &mut full, &mut w);
+                        let df = diff(&d, &full);
+                        assert!(df.is_empty(), "prev {prev}: {df} differs from a rebuild");
+                        assert_eq!(gx_view::sba_cand::recompute(&*g).masks[1] & 4, 0);
+                    }
+                };
+                std::thread::Builder::new()
+                    .stack_size(1 << 28)
+                    .spawn(run)
+                    .expect("thread")
+                    .join()
+                    .expect("game setup forward");
             }
 
             /// Each folded kind on the board with (or without) a control Aura.

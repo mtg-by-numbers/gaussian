@@ -28,7 +28,13 @@ use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, sea
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
 pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
-    let mask = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
+    let mask = g
+        .regions()
+        .header
+        .seat_fields
+        .get(LEFT_AT)
+        .copied()
+        .unwrap_or(0);
     s < 8 && mask & (1u8 << s) != 0
 }
 
@@ -110,7 +116,7 @@ impl Exec<'_> {
                 incarnation: s.incarnation,
             }
             .to_u32();
-            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx) {
+            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f, Some(s)), &cx) {
                 return Some(o);
             }
         }
@@ -121,7 +127,14 @@ impl Exec<'_> {
     /// seat in seat set `set` (`gx_prog::filter::seats`).
     fn first_seat<G: EmitStore + ?Sized>(&self, g: &mut G, set: u16, k: usize) -> Option<u32> {
         let n = seats(g);
-        let left = u32::from(g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0));
+        let left = u32::from(
+            g.regions()
+                .header
+                .seat_fields
+                .get(LEFT_AT)
+                .copied()
+                .unwrap_or(0),
+        );
         let active = self.ctx_of(Ctx::Active) as usize;
         let me = self.ctx_of(Ctx::Controller) as usize;
         (k..n)
@@ -182,12 +195,19 @@ impl Exec<'_> {
             let Some(e) = gx_view::chars::get(&v, si) else {
                 return false;
             };
-            return pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx);
+            return pf::test(
+                f,
+                &gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si)),
+                &cx,
+            );
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
             return false;
         };
-        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx)
+        // CR 903.3: a departed member that is a physical card still answers the
+        // marker its slot keeps; a token or copy names no slot (903.3a, 707.2).
+        let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
+        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, slot), &cx)
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
@@ -455,7 +475,7 @@ impl Exec<'_> {
         // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
         // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.
         if p == prop::ATTACHED {
-            if let Some(host) = crate::act::lki::held_live_lki_host(g, v) {
+            if let Some(host) = crate::act::lki::held_live_lki_host(g, self.group, v) {
                 return Ok(host);
             }
             let host = crate::trigger::attached_of(g.regions().slots, v);

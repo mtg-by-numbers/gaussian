@@ -85,6 +85,7 @@ pub mod kind;
 pub use kind::{FrameKind, Topic};
 
 pub mod size;
+pub use size::resolve_size;
 pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
 
 // ---------------------------------------------------------------- stalls
@@ -373,7 +374,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     /// layout's N (REVIEW-224 F2: a two-seat game on the four-seat layout).
     pub fn seats(&mut self) -> usize {
         let r = self.g.regions();
-        let n = r.seat_fields.first().copied().unwrap_or(0) as usize;
+        let n = r.header.seat_fields.first().copied().unwrap_or(0) as usize;
         if (1..=r.n).contains(&n) { n } else { r.n }
     }
 
@@ -521,6 +522,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let r = self.g.regions();
         let all = ((1u16 << n) - 1) as u8;
         all & !r
+            .header
             .seat_fields
             .get(core::mem::offset_of!(SeatHeader, left))
             .copied()
@@ -535,7 +537,8 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     pub fn game_over(&mut self) -> bool {
         let flags = {
             let r = self.g.regions();
-            r.seat_fields
+            r.header
+                .seat_fields
                 .get(core::mem::offset_of!(SeatHeader, flags))
                 .copied()
                 .unwrap_or(0)
@@ -672,10 +675,11 @@ fn run_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if cx.g.regions().control.depth == 0 {
             return Err(StepError::NoGame);
         }
-        // A split departure's owed rest (the seat header's tail-owed bit)
-        // lands before anything else, so a game-ending one finishes before
-        // the game-over check and no decision is posed while it is owed
-        // (13 "Split departure", #584). One header byte while none is owed.
+        // A departure's owed rest (the seat header's tail-owed bit) lands
+        // before anything else (a game-ending one as `GameOver` alone,
+        // #468), before the game-over check, and no decision is posed while
+        // it is owed (13 "Split departure", #584). One header byte while
+        // none is owed.
         leave::leave_rest(cx)?;
         if cx.game_over() {
             return Ok(Outcome::Over);

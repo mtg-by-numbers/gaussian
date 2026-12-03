@@ -3,6 +3,7 @@ exports_files([
     "Cargo.lock",
     "clippy.toml",
     "rustfmt.toml",
+    "tools/cards/fetch.sh",
 ])
 
 # The specs tools/gen reads (tools/gen/gen.bzl).

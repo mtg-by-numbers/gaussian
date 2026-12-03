@@ -12,7 +12,7 @@
 //! | `Most(p, s)`, `Sum(p, s)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end`, `GET v, o, #p`, `MAX` or `ADD acc, acc, v`, `NEXT` (no member: 0) | 208.1, 202.3 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
-//! | `Of(p, o)` | `GET v, o, #p` (or snapshot register taken before a moving op) | 608.2h, 208.1, 202.3 |
+//! | `Of(p, o)` | `GET v, o, #p`, through the target's copy register when the body reads its information (CR 608.2h) | 608.2h, 208.1, 202.3 |
 //! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
@@ -50,40 +50,17 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
     }
 }
 
-/// Snapshots target `i`'s power, toughness and mana value into three registers
-/// before a moving op (CR 608.2h), when the body reads `Expr::Of` on `i` and
-/// no snapshot for `i` has been taken yet.
-pub(super) fn snapshot(i: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if i >= 8 || t.of_mask & (1 << i) == 0 || t.lki.iter().any(|&(k, _)| k == i) {
-        return Ok(());
-    }
-    let (p, to, m) = (t.reg()?, t.reg()?, t.reg()?);
-    t.lines.push(format!("GET r{p}, r{i}, #{}", prop::POWER));
-    t.lines
-        .push(format!("GET r{to}, r{i}, #{}", prop::TOUGHNESS));
-    t.lines
-        .push(format!("GET r{m}, r{i}, #{}", prop::MANA_VALUE));
-    t.lki.push((i, [p, to, m]));
-    Ok(())
-}
-
 /// One object's power, toughness or mana value, current or last known
 /// (CR 608.2h, 208.1, 202.3).
 fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     let src = match o {
-        ObjRef::Target(i) => {
-            if let Some(&(_, [rp, rt, rm])) = t.lki.iter().find(|&&(k, _)| k == i) {
-                let r = match p {
-                    Prop::Power => rp,
-                    Prop::Toughness => rt,
-                    Prop::ManaValue => rm,
-                };
-                return Ok(format!("r{r}"));
-            }
-            format!("r{i}")
-        }
+        // CR 608.2h: the copy register holds the original reference, so a
+        // read after the target moved is its last known information.
+        ObjRef::Target(i) => format!("r{}", t.copy(i)),
         ObjRef::Source => "ctx.self".into(),
         ObjRef::AttachedToSource => return Err("compile:object property attached".into()),
+        // The source's card is a filter atom, never a property read.
+        ObjRef::SourceCard => return Err("compile:object property source card".into()),
     };
     let code = match p {
         Prop::Power => prop::POWER,

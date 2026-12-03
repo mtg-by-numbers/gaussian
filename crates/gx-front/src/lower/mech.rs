@@ -56,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 12] = [
+pub const MECHANICS: [&str; 16] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -66,9 +66,13 @@ pub const MECHANICS: [&str; 12] = [
     "Morph",
     "Disguise",
     "Affinity",
+    "Convoke",
+    "Improvise",
     "LivingWeapon",
     "Kicker",
     "Toxic",
+    "Multikicker",
+    "Exalted",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -352,12 +356,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // with flying."
         "Afterlife" => afterlife(x, &refused),
         // CR 702.19c: trample over planeswalkers.
-        "TrampleOverPlaneswalkers" => {
-            if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
-                return Err(refused());
-            }
-            Ok(Ability::Keyword(Keyword::TrampleOverPlaneswalkers))
-        }
+        "TrampleOverPlaneswalkers" => unit_keyword(x, Keyword::TrampleOverPlaneswalkers, &refused),
         // CR 702.37a, 708.4: morph — cast face down for {3}, turn face up
         // for its morph cost.
         "Morph" => {
@@ -390,25 +389,54 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 gx_ir::casting::Casting::Affinity(t),
             )))
         }
+        // CR 702.51a: convoke — tapping an untapped creature pays for {1} or
+        // one mana of that creature's colour.
+        "Convoke" => unit_casting(x, Casting::Convoke, &refused),
+        // CR 702.126a: improvise — tapping an untapped artifact pays for {1}.
+        "Improvise" => unit_casting(x, Casting::Improvise, &refused),
         // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
         // black Phyrexian Germ creature token, then attach this Equipment to it.
         "LivingWeapon" => living_weapon(x, &refused),
         // CR 702.33a, 702.33b: optional additional kicker mana cost.
-        "Kicker" => kicker(x, &refused, &c),
+        "Kicker" => kicker_cost(x, &refused, &c)
+            .map(|pips| Ability::Casting(Box::new(Casting::Kicker(pips)))),
+        // CR 702.33c: optional additional cost paid any number of times.
+        "Multikicker" => kicker_cost(x, &refused, &c)
+            .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => toxic(x, &refused),
+        // CR 702.83a: exalted.
+        "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
         _ => Err(refused()),
     }
 }
 
-/// The `Kicker` arm of [`mechanic`] (CR 702.33a, 702.33b): mana-only,
-/// fixed-pip kicker cost without `{X}` or hybrid/Phyrexian symbols.
-fn kicker(
+/// A parameterless `Ability::Mechanic` that lowers to a bare [`Keyword`]
+/// when cost, filter and amount are all null.
+fn unit_keyword(x: &Value, k: Keyword, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Keyword(k))
+}
+
+/// A parameterless `Ability::Mechanic` that lowers to a [`Casting`] variant
+/// when cost, filter and amount are all null.
+fn unit_casting(x: &Value, c: Casting, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Casting(Box::new(c)))
+}
+
+/// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR
+/// 702.33a, 702.33b, 702.33c): mana-only, fixed-pip cost without `{X}` or
+/// hybrid/Phyrexian symbols, coloured pips first and generic last.
+fn kicker_cost(
     x: &Value,
     refused: &dyn Fn() -> Refusal,
     c: &dyn Fn() -> Result<ManaCost, Refusal>,
-) -> Result<Ability, Refusal> {
-    const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
+) -> Result<Pips, Refusal> {
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return Err(refused());
     }
@@ -416,16 +444,50 @@ fn kicker(
     if !m.flex.is_empty() {
         return Err(refused());
     }
-    let mut pips: Pips = Vec::new();
-    for (i, &n) in m.pips.iter().enumerate() {
+    Ok(pips(&m.pips, m.generic))
+}
+
+/// A kicker cost's [`Pips`] from its W, U, B, R, G, C pip counts and its
+/// generic mana: coloured pips in that order, generic last.
+pub(crate) fn pips(coloured: &[u8; 6], generic: u8) -> Pips {
+    const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
+    let mut out: Pips = Vec::new();
+    for (i, &n) in coloured.iter().enumerate() {
         if n > 0 {
-            pips.push((Some(MANA[i]), n));
+            out.push((Some(MANA[i]), n));
         }
     }
-    if m.generic > 0 {
-        pips.push((None, m.generic));
+    if generic > 0 {
+        out.push((None, generic));
     }
-    Ok(Ability::Casting(Box::new(Casting::Kicker(pips))))
+    out
+}
+
+/// The kicker costs of a face's abilities `abs`, in card order (CR
+/// 702.33b): one entry per `Kicker` mechanic, empty for one that does not
+/// lower (the face refuses on it anyway), so an index is the engine's kick
+/// bit.
+pub(crate) fn kicker_costs(abs: &[Value]) -> Vec<Pips> {
+    let mut out = Vec::new();
+    for a in abs {
+        let mut a = a;
+        while kind(a) == Some("WithPresentation") {
+            match args(a).get("ability") {
+                Some(x) => a = x,
+                None => break,
+            }
+        }
+        let x = args(a);
+        if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Kicker") {
+            continue;
+        }
+        let refused = || "engine:mechanic Kicker".to_owned();
+        let c = || -> Result<ManaCost, Refusal> {
+            mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
+        };
+        out.push(kicker_cost(x, &refused, &c).unwrap_or_default());
+    }
+    out
 }
 
 /// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).

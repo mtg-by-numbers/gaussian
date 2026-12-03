@@ -11,7 +11,7 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::{Cond, GENERIC, cond};
+use gx_prog::spell::{Cond, GENERIC, ModePick, cond};
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -76,6 +76,7 @@ pub(super) fn row(
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE,
             pips: p,
             per_types,
+            ..Default::default()
         });
     }
     for &per_types in &w.reduce_by_power {
@@ -85,7 +86,39 @@ pub(super) fn row(
             flags: casting::flag::REDUCE | casting::flag::PER_POWER,
             pips: p,
             per_types,
+            ..Default::default()
         });
+    }
+    if w.convoke {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "creature")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    if w.improvise {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "artifact")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            per_types,
+            ..Default::default()
+        });
+    }
+    if let Some((min, max)) = w.modes_pick {
+        row.mode_pick = ModePick {
+            min,
+            max,
+            surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
+        };
     }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants(m, d, row)?;
@@ -93,33 +126,91 @@ pub(super) fn row(
     Ok(())
 }
 
-/// The `costs` lane's links between rows, after every row is built.
+/// `Program::mode_pick` of spell routine `routine` (a row's routine is its
+/// index + 1): its `modes-pick` and `surcharge` (CR 700.2, 702.120a).
+pub(super) fn mode_pick(p: &ScenarioProgram, routine: u16) -> ModePick {
+    let row = usize::from(routine)
+        .checked_sub(1)
+        .filter(|&r| r < super::BAND_ROWS);
+    row.and_then(|r| p.rows.get(r))
+        .map_or(ModePick::ONE, |r| r.mode_pick)
+}
+
+/// The `costs` lane's links between rows, after every row is built: the
+/// permission at the card's own cost (CR 601.3), whose subtype id the whole
+/// card table must have numbered first, and the wrong engines of the lane's
+/// mutant group that read the table itself.
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
-        if d.cr2_costs.if_kicked
+        let w = &d.cr2_costs;
+        if let Some(name) = &w.yard_cast_while {
+            // CR 601.3, 113.6: a permission at the card's own cost, held while
+            // its controller controls a permanent with subtype `id`;
+            // `yard_subtype` holds `id + 1` so 0 names no permission.
+            let id = ids.id(name);
+            let row = p
+                .rows
+                .get_mut(i)
+                .ok_or_else(|| (i, "no row for the def".to_string()))?;
+            row.casting.push(Casting {
+                yard_subtype: id.saturating_add(1),
+                ..Default::default()
+            });
+        }
+        if (w.if_kicked || w.if_kicked_with.is_some())
             && !matches!(
                 mutation,
                 Mutation::Cr2Costs(M::KickedCondIgnored) | Mutation::InterveningOnResolveOnly
             )
         {
+            // CR 702.33f: a kicker index masks the test to its kick bit; the
+            // mutant tests any kick instead.
+            let value = match w.if_kicked_with {
+                Some(n) if mutation != Mutation::Cr2Costs(M::KickedWithAnyKick) => {
+                    gx_prog::casting::kick::bit(usize::from(n)) as i16
+                }
+                _ => 0,
+            };
             for k in 0..d.triggered.len() {
                 let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
                 p.conds.insert(
                     trig_rid,
                     Cond {
                         kind: cond::KICKED,
+                        value,
                         ..Cond::NONE
                     },
                 );
             }
         }
     }
+    if mutation == Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
+        ignore_yard_condition(p);
+    }
     Ok(())
+}
+
+/// CR 601.3 broken: the permission ignores the subtype its word names. The
+/// wrong engine reads the card table's first subtype for every yard cast
+/// instead, so a permanent of any subtype its controller controls satisfies
+/// the condition.
+fn ignore_yard_condition(p: &mut ScenarioProgram) {
+    let first = p
+        .rows
+        .iter()
+        .flat_map(|r| r.subtypes.iter().copied())
+        .find(|&id| id != 0);
+    let Some(id) = first else { return };
+    for row in p.rows.iter_mut() {
+        for c in row.casting.iter_mut().filter(|c| c.yard()) {
+            c.yard_subtype = id.saturating_add(1);
+        }
+    }
 }
 
 /// Mutates every cost-reduction modifier on `row` with `f`.
@@ -166,6 +257,10 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
         }
+        // CR 702.51a, 702.126a broken: convoke and improvise tap-pay records are dropped.
+        M::ConvokeIgnored => {
+            row.casting.retain(|c| !c.tap_pay());
+        }
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {
             c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
@@ -181,6 +276,8 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::ColourlessSurplusLost => on_reductions(row, |c| c.pips[5] = c.pips[5].min(1)),
         // CR 118.7g broken: a snow reduction is dropped.
         M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
+        // CR 702.120a broken: a mode past the first costs nothing more.
+        M::SurchargeFree => row.mode_pick.surcharge = [0; 8],
         // CR 118.8 broken: an additional cost is not paid.
         M::AdditionalDropped => row.additional = [0; 8],
         // CR 118.8d broken: an additional cost counts in the mana value.
@@ -200,9 +297,13 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::NoCostValueOne
         | M::KickerFlagLost
         | M::KickedCondIgnored
+        | M::KickedWithAnyKick
         | M::PendingLkiDropped
         | M::StackXForgotten
-        | M::FlashbackStaysInGraveyard => {}
+        | M::ModesRunFirstOnly
+        | M::FlashbackStaysInGraveyard
+        | M::IdentityLifeIsFixed
+        | M::YardCastIgnoresCondition => {}
     }
     Ok(())
 }

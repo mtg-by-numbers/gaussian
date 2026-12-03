@@ -1,0 +1,17 @@
+[record]
+name = "01-seat-facts"
+title = "Seat facts: 16 bytes per seat, whole-game per-seat facts written by Designate (D-ARCH1)"
+size = 16
+offsets = true
+fields = [
+  { name = "turns_taken", short = "turns", bytes = 2, type = "u16", kind = "counters", note = "turns this seat has taken" },
+  { name = "ring_bearer", short = "bearer", bytes = 2, type = "u16", kind = "link", note = "slot + 1 of the ring-bearer, 0 none" },
+  { name = "ring_level", short = "ring", bytes = 1, type = "u8", kind = "counters", note = "the ring's temptation level" },
+  { name = "room", bytes = 1, type = "u8", kind = "counters", note = "the current room of the seat's dungeon" },
+  { name = "dungeon", bytes = 2, type = "u16", kind = "identity", note = "the card id of the dungeon the seat is in, 0 none" },
+  { name = "dungeons_done", short = "done", bytes = 1, type = "u8", kind = "counters", note = "dungeons completed" },
+  { name = "reserve0", bytes = 1, type = "u8", kind = "status", note = "reserve" },
+  { name = "experience", short = "exp", bytes = 2, type = "u16", kind = "counters", note = "experience counters" },
+  { name = "tickets", bytes = 2, type = "u16", kind = "counters", note = "ticket counters" },
+  { name = "reserve", bytes = 2, type = "reserve", kind = "status", note = "reserve" },
+]

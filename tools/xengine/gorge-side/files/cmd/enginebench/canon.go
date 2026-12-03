@@ -12,10 +12,14 @@
 //     auto-pay payment plan (decision.PaymentAction with plans) when one is
 //     available (choosing the plan matching the canonical payment rule, else
 //     the minimal offered plan, counted in PaymentNotes), or directly from a
-//     "cast" option not covered by a payment plan (such as a {0}-cost spell).
+//     "cast" option no PaymentAction covers (such as a {0}-cost spell). A
+//     PaymentAction with no plan covers its option without offering it: the
+//     spell is unpayable and is not offered twice.
 //   - A decision with one option is elided and counted.
 //   - Attackers and blockers are asked one creature at a time in ascending
-//     ref; gorge's whole declaration is built from the picks.
+//     ref; gorge's whole declaration is built from the picks, and its bot view
+//     is built once per declaration (the state does not move until every pick
+//     is submitted).
 //   - Cast choices come in gorge's own order (modes, X, targets, which is the
 //     CR 601.2 order); a multi-pick ask is one canonical decision per pick,
 //     with a done option once the minimum is met.
@@ -109,22 +113,24 @@ type canonGame struct {
 	verbose   bool
 	st        *canonStats
 
-	k         uint32
-	canon     uint32
-	native    uint32
-	elided    uint32
-	lastSyncK int
-	stopped   bool
-	ctxAct    uint8
-	ctxSrc    state.ObjID
-	chance0   uint64
-	noted     bool
-	line      []byte
-	pbuf      []byte
-	vbuf      []byte
-	optsBuf   []uint64
-	view      xcanon.BotView
-	bfObjs    []bfObj
+	k           uint32
+	canon       uint32
+	native      uint32
+	elided      uint32
+	declCached  bool // the bot view of the open declaration is cached
+	stopped     bool
+	ctxAct      uint8
+	ctxSrc      state.ObjID
+	ctxStackTop state.ObjID
+	chance0     uint64
+	noted       bool
+	line        []byte
+	pbuf        []byte
+	vbuf        []byte
+	optsBuf     []uint64
+	view        xcanon.BotView
+	proj        canonProjector
+	bfObjs      []bfObj
 }
 
 // emit writes the record in c.line to the sink.
@@ -171,9 +177,20 @@ func (c *canonGame) ownerFlags(id state.ObjID) uint8 {
 	return 0
 }
 
-// emitSync writes an S record (and, verbose, its P record) at the current k.
+// emitSync writes an S record (and, verbose, its P record) at the current k,
+// projecting the current state.
 func (c *canonGame) emitSync() {
-	p := c.deal.project(c.e.G)
+	p := c.proj.project(c.deal, c.e.G)
+	c.emitSyncProjection(&p)
+}
+
+// emitSyncView writes the S record of the projection the bot view already
+// built, saving a second projection of the same state.
+func (c *canonGame) emitSyncView() { c.emitSyncProjection(&c.view.Projection) }
+
+// emitSyncProjection writes the S record (and, verbose, its P record) of p at
+// the current k.
+func (c *canonGame) emitSyncProjection(p *xcanon.Projection) {
 	c.pbuf = p.AppendBytes(c.pbuf[:0])
 	c.line = xcanon.AppendSync(c.line[:0], xcanon.SyncRec{Game: c.game, K: c.k, ProjectionHash: xcanon.FNV1a64(c.pbuf)})
 	c.emit()
@@ -181,7 +198,6 @@ func (c *canonGame) emitSync() {
 		c.line = xcanon.AppendProjectionBytes(c.line[:0], c.game, c.k, c.pbuf)
 		c.emit()
 	}
-	c.lastSyncK = int(c.k)
 }
 
 // ctx is the policy context at the current state.
@@ -211,6 +227,33 @@ func (c *canonGame) ctx(seat state.PlayerID) xcanon.CanonCtx {
 	return cx
 }
 
+// triggerTopAfterCtx reports whether the triggered ability at topID could
+// have been placed after any recorded cast/activation context rather than
+// already sitting on the stack when the player chose that cast/activation.
+func (c *canonGame) triggerTopAfterCtx(topID state.ObjID) bool {
+	if c.ctxAct == 0 || c.ctxSrc == 0 {
+		return true
+	}
+	if c.ctxStackTop != 0 && topID == c.ctxStackTop {
+		return false
+	}
+	stack := c.e.G.Stack
+	switch c.ctxAct {
+	case xcanon.ActCast:
+		o := c.e.G.Obj(c.ctxSrc)
+		return o != nil && o.Zone == state.ZStack && o.ID != topID
+	case xcanon.ActActivate:
+		for i := len(stack) - 2; i >= 0; i-- {
+			if o := c.e.G.Obj(stack[i]); o != nil && o.Source == c.ctxSrc && state.StackKindOf(c.e.G, o) == state.StackKindActivated {
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
+}
+
 // triggerPlacementSource reports whether d is a target or mode choice made
 // while a triggered ability is being put on the stack, and returns that
 // trigger's source permanent (or 0 if source-less).
@@ -231,12 +274,30 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 	if d.Kind == decision.KModes && d.ResumeKind == "modes" && len(c.e.G.Stack) > 0 {
 		top := c.e.G.Obj(c.e.G.Stack[len(c.e.G.Stack)-1])
 		if top != nil && state.StackKindOf(c.e.G, top) == state.StackKindTriggered {
-			if d.Source == 0 || d.Source == top.Source {
+			if (d.Source == 0 || d.Source == top.Source) && c.triggerTopAfterCtx(top.ID) {
 				return top.Source, true
 			}
 		}
 	}
 	return 0, false
+}
+
+// isCastChoose reports whether a KChoose decision d belongs to the active
+// cast or activation (c.ctxAct / c.ctxSrc) rather than an interrupting
+// replacement, state-based, or non-cast choice.
+func (c *canonGame) isCastChoose(d *decision.Decision) bool {
+	if d.ResumeKind != "" || len(d.Options) == 0 {
+		return false
+	}
+	if d.Source != 0 && d.Source != c.ctxSrc {
+		return false
+	}
+	switch d.Options[0].Kind {
+	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no":
+		return true
+	default:
+		return false
+	}
 }
 
 // purpose is the canonical purpose of decision d (grain rule 10):
@@ -245,23 +306,31 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 // and mode choices while a triggered ability is put on the stack; 0 otherwise.
 func (c *canonGame) purpose(d *decision.Decision) uint64 {
 	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
-		c.ctxAct, c.ctxSrc = 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 		return 0
 	}
 	if src, ok := c.triggerPlacementSource(d); ok {
-		c.ctxAct, c.ctxSrc = 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 		if src == 0 {
 			return 0
 		}
 		return xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, 0, c.ownerFlags(src))
 	}
-	if d.Kind == decision.KCommanderZone || d.Kind == decision.KTriggerOptional {
-		c.ctxAct, c.ctxSrc = 0, 0
+	switch d.Kind {
+	case decision.KCommanderZone, decision.KTriggerOptional:
 		return 0
-	}
-	if d.Kind == decision.KChoose && len(d.Options) > 0 && d.Options[0].Kind == "keep" {
-		c.ctxAct, c.ctxSrc = 0, 0
-		return 0
+	case decision.KModes:
+		if d.ResumeKind == "mana_unless" {
+			return 0
+		}
+	case decision.KChoose:
+		if len(d.Options) > 0 && d.Options[0].Kind == "keep" {
+			c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+			return 0
+		}
+		if !c.isCastChoose(d) {
+			return 0
+		}
 	}
 	if c.ctxAct == 0 || c.ctxSrc == 0 {
 		return 0
@@ -304,12 +373,14 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 	var chosen uint16
 	var viewHash uint64
 	if c.heuristic {
-		v := c.botView(d.Player, c.optsBuf, declared)
+		v := c.declaredView(d.Player, kind, declared)
 		if v == nil || c.stopped {
 			return cand{}, false
 		}
-		c.vbuf = v.AppendBytes(c.vbuf[:0])
-		viewHash = xcanon.FNV1a64(c.vbuf)
+		if c.sink.w != nil { // B and U never enter the perf-mode digest
+			c.vbuf = v.AppendBytes(c.vbuf[:0])
+			viewHash = xcanon.FNV1a64(c.vbuf)
+		}
 		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
 	} else {
 		cx := c.ctx(d.Player)
@@ -319,10 +390,14 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 		return cand{}, false
 	}
-	if kind == xcanon.KindPriority && (c.k > 0 || c.lastSyncK != 0) {
-		c.emitSync()
+	if kind == xcanon.KindPriority {
+		if c.heuristic && c.view.Projection.Priority == uint8(c.e.G.Priority) {
+			c.emitSyncView()
+		} else {
+			c.emitSync()
+		}
 	}
-	if c.heuristic {
+	if c.heuristic && c.sink.w != nil {
 		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
 		c.emit()
 	}
@@ -345,10 +420,33 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 	return cands[chosen], true
 }
 
+// declaredView builds the bot view of a declaration pick, reusing the view
+// cached before the declaration's first pick (grain rule 7) and updating only
+// its picks.
+func (c *canonGame) declaredView(seat state.PlayerID, kind uint8, declared []xcanon.Pick) *xcanon.BotView {
+	isDecl := kind == xcanon.KindAttack || kind == xcanon.KindBlock
+	if !isDecl || !c.declCached {
+		v := c.botView(seat, c.optsBuf, declared)
+		if v != nil && isDecl {
+			c.declCached = true
+		}
+		return v
+	}
+	c.view.Declared = append(c.view.Declared[:0], declared...)
+	return &c.view
+}
+
 // submit answers gorge's pending decision.
 func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 	if c.stopped {
 		return false
+	}
+	if d.Kind == decision.KPriority {
+		if c.ctxAct != 0 && c.e != nil && c.e.G != nil && len(c.e.G.Stack) > 0 {
+			c.ctxStackTop = c.e.G.Stack[len(c.e.G.Stack)-1]
+		} else {
+			c.ctxStackTop = 0
+		}
 	}
 	if err := c.e.Submit(in); err != nil {
 		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
@@ -419,7 +517,6 @@ func (c *canonGame) play(pool *bench.SparePool) {
 				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
 			}
 		}()
-		c.lastSyncK = -1
 		c.e.Advance()
 		if err := c.deal.checkDealt(c.e.G); err != nil {
 			c.stop(xcanon.ClassError, "start: "+err.Error())
@@ -552,7 +649,6 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			deal: deals[g], game: sg.Game, seed: sg.Seed,
 			facts: o.facts, heuristic: heuristic,
 			sink: sink, verbose: o.verbose, st: &st,
-			lastSyncK: -1,
 		}
 		if !heuristic {
 			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))

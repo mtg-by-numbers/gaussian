@@ -113,7 +113,7 @@ fn a_continuous_effect_with_a_locked_set_replays() {
             &words,
         );
         assert_eq!(
-            b.rec.bodies(),
+            &b.rec.bodies()[3..],
             &words[..],
             "the record holds the effect record and its locked set"
         );
@@ -151,7 +151,11 @@ fn a_delayed_trigger_replays() {
         assert!(bytes_to_words(&delayed_to_bytes(&dl), &mut words));
         let words = &words[..TRIG_RECORD_WORDS];
         let ev = b.emit(|id| Event::new(EventKind::DelayedAdd, id).with_a(0), words);
-        assert_eq!(b.rec.bodies(), words, "the record holds the delayed record");
+        assert_eq!(
+            &b.rec.bodies()[3..],
+            words,
+            "the record holds the delayed record after the version word and its header"
+        );
         let r = verify(&b.rec, &b.live).expect("the delayed trigger replays");
         assert_eq!(r.events, 1);
 

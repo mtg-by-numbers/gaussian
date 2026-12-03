@@ -1,0 +1,73 @@
+# An Equipment that phased out directly (its own phase-out, not its host's)
+# does not wait for its phased-out host: PHASE_IN brings it back while the host
+# stays out, and phasing the host in does not carry it along (CR 702.26g,
+# 702.26a). Only an attachment that phased out *because* its host phased out
+# waits for the host.
+scenario a-directly-phased-out-attachment-phases-in-on-its-own
+cites 702.26g 702.26a
+source cr-rule 702.26g
+seats 2
+format duel
+tag status
+def "Field Hound" creature 2/2
+def "Veil Spur" artifact equipment equip {1}
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Veil Spur" as @spur attached @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+# 702.26g: @spur phases out with its host and comes back with it.
+p1 op PHASE_OUT @host
+
+[expect]
+phased-out @host
+phased-out @spur
+events PhaseOut 2
+
+[actions]
+p1 op PHASE_IN @host
+
+[expect]
+phased-in @host
+phased-in @spur
+attached @spur @host
+events PhaseIn 2
+
+[actions]
+# 702.26a, 702.26g: now @spur phases out on its own, then @host phases out
+# with nothing left attached. @spur phased out directly, so PHASE_IN restores
+# it even though @host is still phased out.
+p1 op PHASE_OUT @spur
+p1 op PHASE_OUT @host
+p1 op PHASE_IN @spur
+
+[expect]
+phased-in @spur
+phased-out @host
+events PhaseOut 4
+events PhaseIn 3
+
+[actions]
+p1 op PHASE_IN @host
+
+[expect]
+phased-in @host
+events PhaseIn 4
+
+[actions]
+# The same start again, then @host phases in: @spur stayed phased out
+# directly, so it does not come in with @host (702.26g, 702.26a).
+p1 op PHASE_OUT @spur
+p1 op PHASE_OUT @host
+p1 op PHASE_IN @host
+
+[expect]
+phased-in @host
+phased-out @spur
+events PhaseOut 6
+events PhaseIn 5

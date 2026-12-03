@@ -114,6 +114,15 @@ pub mod atom {
     /// Selects the resolving batch trigger's event group (`targets` pool run,
     /// CR 603.2c, 608.2c) rather than scanning slots (`FOR_EACH_OBJ`, `COUNT`).
     pub const EVENT_GROUP: u8 = 8;
+    /// The object is a commander (CR 903.3): `EQ` is, `NE` is not; a token or
+    /// copy never is (CR 903.3a, 707.2). Reads [`Candidate::commander`], which
+    /// the tester fills from the slot's commander marker and status.
+    pub const COMMANDER: u8 = 9;
+    /// Is the source's card in any zone (`value` 1), as the same card across a
+    /// zone change (CR 400.7): compares slots, not incarnations, so `NE` is
+    /// "another card" where [`SOURCE`] would be "another object". Read against
+    /// [`FilterCx::source`](super::FilterCx::source).
+    pub const SOURCE_CARD: u8 = 10;
 }
 
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
@@ -160,6 +169,9 @@ pub struct Atom {
 
 /// Precomputed `Filter.flags` bit: the filter has an [`atom::EVENT_GROUP`] atom.
 const FLAG_EVENT_GROUP: u8 = 1;
+
+/// Precomputed `Filter.flags` bit: the filter has an [`atom::COMMANDER`] atom.
+const FLAG_COMMANDER: u8 = 2;
 
 /// One compiled filter (02 `FilterRec`), held inline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -259,6 +271,13 @@ impl Filter {
             .any(|a| a.kind == atom::SUBTYPE)
     }
 
+    /// Whether an atom tests the commander marker, so [`Candidate::commander`]
+    /// must be filled (CR 903.3): a filter with no atom pays one bit test, and
+    /// a decoded filter answers too.
+    pub const fn reads_commander(&self) -> bool {
+        self.flags & FLAG_COMMANDER != 0
+    }
+
     /// Whether an atom tests the object the source is attached to now, so
     /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): a filter
     /// with no atom pays one compare, and a decoded filter answers too.
@@ -315,8 +334,13 @@ impl Filter {
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
                 atom::SOURCE => ctx |= f::ZONE,
+                // The source's card: its slot, in whatever zone it is now.
+                atom::SOURCE_CARD => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
+                // The marker is store state the tester reads from the slot,
+                // never a `chars` field here (CR 903.3a).
+                atom::COMMANDER => flags |= FLAG_COMMANDER,
                 atom::EVENT_GROUP => {
                     ctx |= f::STACK;
                     flags |= FLAG_EVENT_GROUP;
@@ -353,9 +377,14 @@ pub struct Candidate {
     /// Its subtype ids (CR 205.3), filled only for a filter that
     /// [reads them](Filter::reads_subtypes); empty cells 0.
     pub subtypes: Subtypes,
-    /// The candidate as an object reference (`ObjRef::to_u32`), which a
-    /// [`atom::SOURCE`] atom compares with [`FilterCx::source`].
+    /// The candidate as an object reference (`ObjRef::to_u32`), which the
+    /// [`atom::SOURCE`] and [`atom::SOURCE_CARD`] atoms compare with
+    /// [`FilterCx::source`]: the first whole, the second by its slot.
     pub obj: u32,
+    /// Whether it is a commander (CR 903.3): its slot's commander marker is
+    /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
+    /// only for a filter that [reads it](Filter::reads_commander).
+    pub commander: bool,
 }
 
 /// The context a filter's patches and its source atom read: the seat that
@@ -365,7 +394,8 @@ pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
     /// The ability's source as an object reference (CR 113.7), 0 for none:
-    /// a filter with no [`atom::SOURCE`] atom never reads it.
+    /// a filter with no [`atom::SOURCE`] or [`atom::SOURCE_CARD`] atom never
+    /// reads it.
     pub source: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
@@ -411,11 +441,18 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             1,
         ),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
+        // CR 400.7: the card the source became is a new object with a new
+        // incarnation in the same slot, so only the slot is compared.
+        atom::SOURCE_CARD => (
+            i16::from(cx.source != 0 && (c.obj & 0xFFFF) == (cx.source & 0xFFFF)),
+            1,
+        ),
         atom::ATTACHED => (i16::from(cx.attached != 0 && c.obj == cx.attached), 1),
         atom::TYPE_ANY => (
             i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),
             1,
         ),
+        atom::COMMANDER => (i16::from(c.commander), 1),
         // Event-group membership is checked by iterating the group run itself;
         // once a member is yielded, this atom trivially passes.
         atom::EVENT_GROUP => (1, 1),
@@ -535,8 +572,10 @@ impl Filter {
             let w = it.next()?;
             (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
             a.value = it.next()? as u16 as i16;
-            if a.kind == atom::EVENT_GROUP {
-                f.flags |= FLAG_EVENT_GROUP;
+            match a.kind {
+                atom::EVENT_GROUP => f.flags |= FLAG_EVENT_GROUP,
+                atom::COMMANDER => f.flags |= FLAG_COMMANDER,
+                _ => {}
             }
         }
         f.n = n as u8;

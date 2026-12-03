@@ -46,12 +46,14 @@ pub(super) fn seat_results<G: EmitStore + ?Sized>(
     // `n_seats` 0 (or past the layout) counts the layout's N, as `Ctx::seats`
     // does (REVIEW-main-c078104 F22).
     let seats = r
+        .header
         .seat_fields
         .first()
         .map(|&k| usize::from(k))
         .filter(|k| (1..=r.n).contains(k))
         .unwrap_or(r.n);
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,

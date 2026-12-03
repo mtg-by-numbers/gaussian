@@ -23,6 +23,7 @@
 
 use gx_prog::filter::{self, Candidate, FilterCx};
 use gx_prog::spell::Target;
+use gx_state::event::EmitDerived;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -79,6 +80,33 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     legal_from(cx, spec, v, (by, source), colours, source)
 }
 
+/// Resolves `v` to `(slot_index, zone, controller, layout_seats)` when it is a
+/// live, phased-in object in a zone `spec` names.
+#[inline]
+fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+) -> Option<(usize, u8, u8, usize)> {
+    let n = cx.layout_seats();
+    let r = cx.g.regions();
+    let si = store::resolve(r.slots, ObjRef::from_u32(v))? as usize;
+    // CR 702.26b: a phased-out permanent is treated as though it does not
+    // exist (REVIEW-main F21).
+    let (z, st, ctl) = r
+        .slots
+        .get(si)
+        .map_or((zone::NONE, 0, 0), |s| (s.zone, s.status, s.controller()));
+    if st & zone::status::PHASED_OUT != 0 {
+        return None;
+    }
+    let code = code_of(z, n)?;
+    if spec.zones & (1 << code) == 0 {
+        return None;
+    }
+    Some((si, z, ctl, n))
+}
+
 /// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
 /// card types of `q` (typically the stack object on resolution, CR 608.2b)
 /// while `source` keeps feeding `FilterCx.source` ("another" and attachment
@@ -94,31 +122,46 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if v < SEAT_LIMIT {
         return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
     }
-    let n = cx.layout_seats();
-    let si = {
-        let r = cx.g.regions();
-        match store::resolve(r.slots, ObjRef::from_u32(v)) {
-            Some(si) => si as usize,
-            None => return Ok(false),
-        }
-    };
-    // CR 702.26b: a phased-out permanent is treated as though it does not
-    // exist (REVIEW-main F21).
-    let (z, st, ctl) =
-        cx.g.regions()
-            .slots
-            .get(si)
-            .map_or((zone::NONE, 0, 0), |s| (s.zone, s.status, s.controller()));
-    if st & zone::status::PHASED_OUT != 0 {
-        return Ok(false);
-    }
-    let Some(code) = code_of(z, n) else {
+    let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
     };
-    if spec.zones & (1 << code) == 0 {
-        return Ok(false);
-    }
     cx.pull(ViewId::Chars)?;
+    legal_chars(cx, spec, (v, si, z, ctl, n), (by, source, colours, q))
+}
+
+/// Like [`legal_from`], assuming `ViewId::Chars` has already been pulled
+/// (no events emitted since the pull). Candidate scans pull `Chars` once
+/// before looping over slots and call this per candidate.
+pub(crate) fn legal_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    (by, source): (u8, u32),
+    colours: u8,
+    q: u32,
+) -> Result<bool, StepError> {
+    if v < SEAT_LIMIT {
+        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
+    }
+    let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
+        return Ok(false);
+    };
+    debug_assert!(gx_view::derive::stamps_fresh(
+        &cx.d.regions(),
+        ViewId::Chars
+    ));
+    legal_chars(cx, spec, (v, si, z, ctl, n), (by, source, colours, q))
+}
+
+/// Post-pull target legality over current `chars`: protection, shroud,
+/// hexproof, `YOURS`, types, and compiled filter.
+#[inline]
+fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    (v, si, z, ctl, n): (u32, usize, u8, u8, usize),
+    (by, source, colours, q): (u8, u32, u8, u32),
+) -> Result<bool, StepError> {
     let e = chars::get(&cx.d.view(), si);
     let (t, k, prot, lc) = e.map_or((0, 0, 0, ctl), |e| {
         (
@@ -167,8 +210,9 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(true);
     }
     let prog = cx.env.derive.prog;
+    let slot = cx.g.regions().slots.get(si);
     let c = e.map_or(Candidate::default(), |e| {
-        chars::candidate(prog, &e, v, &spec.filter)
+        chars::candidate(prog, &e, v, &spec.filter, slot)
     });
     let fx = FilterCx {
         controller: by,
@@ -208,6 +252,32 @@ pub fn stack_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(crate::act::ability_source_lki(cx.g, si, src).map_or(0, |ch| chars::colours(&ch)))
 }
 
+/// Like [`stack_colours`], assuming `ViewId::Chars` is already fresh.
+pub(crate) fn stack_colours_pulled<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> u8 {
+    let found = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)).and_then(|si| {
+        cx.g.regions()
+            .slots
+            .get(usize::from(si))
+            .filter(|s| s.stack_source != 0)
+            .map(|s| (usize::from(si), s.stack_source))
+    });
+    let Some((si, src)) = found else {
+        return source_colours_pulled(cx, o);
+    };
+    if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
+        return source_colours_pulled(cx, src);
+    }
+    crate::act::ability_source_lki(cx.g, si, src).map_or(0, |ch| chars::colours(&ch))
+}
+
 /// The colours of object `o` (an ObjRef) for [`legal`]'s protection test
 /// (CR 702.16b): its `chars` colours byte; a card `chars` holds no entry
 /// for (one in a hand, about to be cast) reads its face's colours (CR
@@ -220,15 +290,43 @@ pub fn source_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(0);
     };
     cx.pull(ViewId::Chars)?;
-    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
-        return Ok(chars::colours(&e));
+    Ok(source_colours_entry(cx, si as usize))
+}
+
+/// Like [`source_colours`], assuming `ViewId::Chars` is already fresh.
+pub(crate) fn source_colours_pulled<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> u8 {
+    let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
+        return 0;
+    };
+    debug_assert!(gx_view::derive::stamps_fresh(
+        &cx.d.regions(),
+        ViewId::Chars
+    ));
+    source_colours_entry(cx, si as usize)
+}
+
+#[inline]
+fn source_colours_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> u8 {
+    if let Some(e) = chars::get(&cx.d.view(), si) {
+        return chars::colours(&e);
     }
     let (card, face) =
         cx.g.regions()
             .slots
-            .get(si as usize)
+            .get(si)
             .map_or((0, 0), |s| (s.card, s.face));
-    Ok(cx.env.derive.prog.face(card, face).colours & 0x1f)
+    cx.env.derive.prog.face(card, face).colours & 0x1f
 }
 
 /// Whether `entry`'s "hexproof from [quality]" (CR 702.11d) blocks targeting

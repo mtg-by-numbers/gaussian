@@ -14,12 +14,15 @@
 #
 # Usage:
 #   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
+#       [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
 #       [--refusals ENGINE=FILE]... [--min-decks 2]
 #
 # --decks DIR stages up to 16 lists (labelled deck 1..16, in name order).
 # The first two survivors are also written as OUT/pair/deck-1.txt and
 # deck-2.txt: the directory the runner (`perf-compare.sh run --decks`) seats.
+# --no-dpod skips dirac's block entirely (no dpod build, no dirac.tsv): pass it
+# when the run's engines do not include dirac, so the check covers only the
+# active engines.
 
 set -euo pipefail
 
@@ -34,7 +37,7 @@ usage() {
 	cat >&2 <<'EOF'
 Usage:
   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
+      [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
       [--refusals ENGINE=FILE]... [--min-decks 2]
 EOF
 	exit 2
@@ -56,6 +59,7 @@ main() {
 	local out_dir="" decks_dir="" cards_dir="$REPO/.cards"
 	local seats=2 pair="A"
 	local dpod_bin="" gaussian_bin="" third_party_bin=""
+	local no_dpod=0
 	local min_decks=2
 	local -a extra_refusals=()
 
@@ -91,6 +95,10 @@ main() {
 				dpod_bin=$2
 				shift 2
 				;;
+			--no-dpod)
+				no_dpod=1
+				shift
+				;;
 			--gaussian)
 				[[ $# -ge 2 ]] || die "--gaussian requires a value"
 				gaussian_bin=$2
@@ -122,6 +130,9 @@ main() {
 
 	[[ "$seats" == "2" || "$seats" == "4" ]] || die "--seats must be 2 or 4 (got $seats)"
 	[[ "$min_decks" =~ ^[0-9]+$ && "$min_decks" -ge 2 ]] || die "--min-decks must be >= 2 (got $min_decks)"
+	if [[ "$no_dpod" -eq 1 && -n "$dpod_bin" ]]; then
+		die "give one of --dpod or --no-dpod, not both"
+	fi
 
 	validate_out_dir "$out_dir"
 	out_dir=$(realpath -m "$out_dir")
@@ -315,75 +326,115 @@ PY
 
 	# 1. Build or use dpod to obtain dirac's refusal report (zero stand-ins:
 	# we only read its refusal report and never write substituted decks).
-	if [[ -z "$dpod_bin" ]]; then
-		dpod_bin="$out_dir/work/dpod"
-		(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
-	fi
-	[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
-
+	# --no-dpod skips the whole dirac block and writes no dirac.tsv: the check
+	# then covers only the engines the run actually seats.
 	local dpod_refusals="$out_dir/work/refusals/dirac.tsv"
-	: > "$dpod_refusals"
-	local -a staged_decks=()
-	local f
-	for f in "$out_dir/work/in"/deck-*.json; do
-		[[ -f "$f" ]] && staged_decks+=("$f")
-	done
-	local num_staged=${#staged_decks[@]}
+	local dpod_failed=0
+	if [[ "$no_dpod" -eq 0 ]]; then
+		if [[ -z "$dpod_bin" ]]; then
+			dpod_bin="$out_dir/work/dpod"
+			(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
+		fi
+		[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
 
-	if [[ "$seats" == "2" ]]; then
-		if [[ "$num_staged" -eq 2 ]]; then
-			local dpod_out="$out_dir/work/dpod-out"
-			if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
-				fi
-			else
-				die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
-			fi
-		else
-			# Check each staged deck individually in 2-seat mirror mode so
-			# every deck 1..5 gets its exact dirac refusal list.
-			local k
-			for ((k = 1; k <= num_staged; k++)); do
-				local pair_tmp="$out_dir/work/dpod-in-$k"
-				local pair_out="$out_dir/work/dpod-out-$k"
-				mkdir -p "$pair_tmp"
-				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
-				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
-				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
-					if [[ -f "$pair_out/substitutions.tsv" ]]; then
-						awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
+		: > "$dpod_refusals"
+		local -a staged_decks=()
+		local f
+		for f in "$out_dir/work/in"/deck-*.json; do
+			[[ -f "$f" ]] && staged_decks+=("$f")
+		done
+		local num_staged=${#staged_decks[@]}
+
+		if [[ "$seats" == "2" ]]; then
+			if [[ "$num_staged" -eq 2 ]]; then
+				local dpod_out="$out_dir/work/dpod-out"
+				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
+					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
+						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
 					fi
 				else
-					die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
+					die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
 				fi
-			done
-		fi
-	else
-		local census_out="$out_dir/work/dpod-census"
-		"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
-		if [[ -f "$census_out/blockers.tsv" ]]; then
-			awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
-		fi
-		if [[ "$num_staged" -ge 4 ]]; then
-			local dpod_out="$out_dir/work/dpod-out"
-			if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
-				fi
-			elif [[ ! -s "$dpod_refusals" ]]; then
-				die "dpod 4-seat pod check failed: $(cat "$out_dir/work/dpod.stderr")"
+			else
+				# Check each staged deck individually in 2-seat mirror mode so
+				# every deck 1..5 gets its exact dirac refusal list.
+				local k
+				for ((k = 1; k <= num_staged; k++)); do
+					local pair_tmp="$out_dir/work/dpod-in-$k"
+					local pair_out="$out_dir/work/dpod-out-$k"
+					mkdir -p "$pair_tmp"
+					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
+					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
+					if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
+						if [[ -f "$pair_out/substitutions.tsv" ]]; then
+							awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
+						fi
+					else
+						die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
+					fi
+				done
 			fi
-		fi
-		if [[ -s "$dpod_refusals" ]]; then
-			awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
-			mv "${dpod_refusals}.tmp" "$dpod_refusals"
+		else
+			local census_out="$out_dir/work/dpod-census"
+			"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
+			if [[ -f "$census_out/blockers.tsv" ]]; then
+				awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
+			fi
+			# Stage only census-clean decks (not listed in blockers.tsv) for 4-seat dpod -write.
+			local dpod_clean_in="$out_dir/work/dpod-clean-in"
+			rm -rf "$dpod_clean_in"
+			mkdir -p "$dpod_clean_in"
+			local num_clean=0
+			local base stem
+			for f in "${staged_decks[@]}"; do
+				base=${f##*/}
+				stem=${base%.json}
+				if [[ -f "$census_out/blockers.tsv" ]] && awk -F'\t' -v d="$stem" 'NR > 1 && tolower($1) == tolower(d) { found = 1; exit } END { exit !found }' "$census_out/blockers.tsv"; then
+					continue
+				fi
+				cp "$f" "$dpod_clean_in/$base"
+				num_clean=$((num_clean + 1))
+			done
+			if [[ "$num_clean" -ge 4 ]]; then
+				local dpod_out="$out_dir/work/dpod-out"
+				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$dpod_clean_in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
+					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
+						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
+					fi
+				else
+					local write_rows=0
+					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
+						write_rows=$(awk -F'\t' 'NR > 1 { n++ } END { print n + 0 }' "$dpod_out/substitutions.tsv")
+						if [[ "$write_rows" -gt 0 ]]; then
+							awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
+						fi
+					fi
+					if [[ "$write_rows" -eq 0 ]]; then
+						# A failed pod write with no per-card rows is one refusal row (the report
+						# is still written and the caller ends 3 with per-engine counts), never an
+						# abort before gaussian and gorge are checked.
+						local why
+						why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
+						[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
+						printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
+						dpod_failed=1
+					fi
+				fi
+			fi
+			if [[ -s "$dpod_refusals" ]]; then
+				awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
+				mv "${dpod_refusals}.tmp" "$dpod_refusals"
+			fi
 		fi
 	fi
 
 	# 2. Optional gaussian refusal report.
-	local -a checked_engines=("gorge" "dirac")
-	local -a refusal_specs=("dirac=$dpod_refusals")
+	local -a checked_engines=("gorge")
+	local -a refusal_specs=()
+	if [[ "$no_dpod" -eq 0 ]]; then
+		checked_engines+=("dirac")
+		refusal_specs+=("dirac=$dpod_refusals")
+	fi
 
 	if [[ -n "$gaussian_bin" ]]; then
 		[[ -x "$gaussian_bin" ]] || die "--gaussian binary is not executable: $gaussian_bin"
@@ -476,9 +527,10 @@ PY
 	# 5. Evaluate ZERO-stand-in survival: drop any deck where any engine refuses
 	# any card (nonland or land; zero stand-ins allowed). Print per-engine
 	# refused-card counts per deck (deck 1..5 labels only) and surviving count.
+	local rc=0
 	python3 -I - "$cards_dir/cardsfolder" "$out_dir/work/in" "$out_dir/decks" "$out_dir" \
-		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" \
-		"${refusal_specs[@]}" <<'PY'
+		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" "$dpod_failed" \
+		"${refusal_specs[@]}" <<'PY' || rc=$?
 import glob, json, os, re, shutil, sys
 
 cardsfolder = sys.argv[1]
@@ -487,11 +539,12 @@ decks_out = sys.argv[3]
 out_dir = sys.argv[4]
 seats = int(sys.argv[5])
 min_decks = int(sys.argv[6])
+pod_check_failed = int(sys.argv[8]) != 0
 engines_order = []
 for e in sys.argv[7].split(","):
     if e and e not in engines_order:
         engines_order.append(e)
-refusal_specs = sys.argv[8:]
+refusal_specs = sys.argv[9:]
 
 BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes")
 
@@ -649,7 +702,9 @@ for idx, path in enumerate(deck_paths, 1):
                     ld += int(e["count"])
                 else:
                     nl += int(e["count"])
-        if "*" in ref_cards and nl == 0 and ld == 0:
+        # A `pod` row means the engine's own 4-seat pod write failed, so no deck can be
+        # checked against it: count one refusal and drop every deck (zero stand-ins).
+        if ("*" in ref_cards or "pod" in emap) and nl == 0 and ld == 0:
             nl += 1
         per_engine[eng] = {
             "refused_nonland": nl,
@@ -686,7 +741,7 @@ for idx, path in enumerate(deck_paths, 1):
 with open(os.path.join(out_dir, "work", "refusals", "gorge.tsv"), "w") as fh:
     fh.writelines(gorge_refusals_rows)
 
-passed = kept_idx >= min_decks
+passed = kept_idx >= min_decks and not pod_check_failed
 survivors = [rd["label"] for rd in report_decks if rd["status"] == "kept"]
 if kept_idx >= 2:
     pair_dir = os.path.join(out_dir, "pair")
@@ -704,6 +759,7 @@ report = {
     "survivors": survivors,
     "engines": engines_order,
     "passed": passed,
+    "pod_check_failed": pod_check_failed,
     "decks": report_decks,
 }
 with open(os.path.join(out_dir, "report.json"), "w") as fh:
@@ -725,6 +781,11 @@ if not passed:
     sys.exit(1)
 print(f"perf-compare-decks: PASS (seats={seats}, {kept_idx} unmodified decks written to {decks_out})")
 PY
+	if [[ "$dpod_failed" -eq 1 ]]; then
+		printf 'perf-compare-decks: REFUSED: dirac 4-seat pod check failed (report.json written)\n' >&2
+		exit 3
+	fi
+	exit "$rc"
 }
 
 main "$@"

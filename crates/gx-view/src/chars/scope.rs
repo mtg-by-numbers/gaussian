@@ -19,20 +19,23 @@ use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
+use gx_state::zone;
 use gx_state::zone::status;
 
 impl Walk<'_, '_> {
-    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
-    /// locked, 611.3a filter); `you` is the effect's controller, taken before
-    /// the entry applies (F3). A phased-out permanent is not on the
-    /// battlefield for a battlefield effect (702.26b). `pf` is the part's
+    /// Whether slot `o`, with working characteristics `entry`, passes `e`'s
+    /// scope (611.2c locked, 611.3a filter); `you` is the effect's controller,
+    /// taken before the entry applies (F3). A phased-out permanent is not on
+    /// the battlefield for a battlefield effect (702.26b). `pf` is the part's
     /// program filter, tested after the five tests.
-    pub(super) fn scoped(
+    #[inline]
+    pub(super) fn scope_ok(
         &self,
         e: &CeEntry,
         p: &Part,
         pf: Option<&pf::Filter>,
         you: u8,
+        entry: &ChEntry,
         o: usize,
     ) -> bool {
         if let Some(set) = ce_scope::set(e.scope) {
@@ -71,10 +74,7 @@ impl Walk<'_, '_> {
         } else if fl.self_only || p.cda {
             return o == src && self.f.resolve(e.src).is_some();
         }
-        let Some(w) = self.walk.get(o) else {
-            return false;
-        };
-        let s = sig_of(w);
+        let s = sig_of(entry);
         let phased = self
             .f
             .slots
@@ -91,10 +91,28 @@ impl Walk<'_, '_> {
         }
         let ctl = match fl.ctl {
             Rel::Any => true,
-            Rel::You => w.controller() == you,
-            Rel::Opponent => w.controller() != you,
+            Rel::You => entry.controller() == you,
+            Rel::Opponent => entry.controller() != you,
         };
-        ctl && pf.is_none_or(|f| self.program_filter(f, e, w, you, o))
+        ctl && pf.is_none_or(|f| self.program_filter(f, e, entry, you, o))
+    }
+
+    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
+    /// locked, 611.3a filter); `you` is the effect's controller, taken before
+    /// the entry applies (F3).
+    #[inline]
+    pub(super) fn scoped(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        pf: Option<&pf::Filter>,
+        you: u8,
+        o: usize,
+    ) -> bool {
+        let Some(entry) = self.walk.get(o) else {
+            return false;
+        };
+        self.scope_ok(e, p, pf, you, entry, o)
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as
@@ -109,7 +127,7 @@ impl Walk<'_, '_> {
             incarnation: slot.incarnation,
         }
         .to_u32();
-        let c = super::candidate(self.prog, w, obj, f);
+        let c = super::candidate(self.prog, w, obj, f, Some(slot));
         let cx = FilterCx {
             controller: you,
             source: e.src,
@@ -146,30 +164,25 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
-    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], cards in `ctl`'s hand;
-    /// else non-phased battlefield permanents matching `p.arg`'s low-16-bit
-    /// card types (0 any), bits 16..18 controller relation (0 any, 1 you, 2
-    /// opponent), and bits 32..48 subtype id (0 none).
-    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
+    /// Counts the phased-in battlefield permanents in the current layer walk
+    /// matching `types_any` (0 any), controller relation `rel` (0 any, 1 `ctl`,
+    /// 2 opponent of `ctl`), and `subtype` (0 none) (CR 604.3, 611.3a,
+    /// 613.1d, 702.26b). Only the battlefield segment is walked, not every
+    /// used slot (06 "Incremental behaviour").
+    pub(super) fn count(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
         let mut n = 0i32;
-        if p.arg & COUNT_HAND != 0 {
-            let hand = gx_state::zone::hand(usize::from(ctl));
-            for si in 0..self.f.slot_high {
-                if self.f.slots.get(si).is_some_and(|slot| slot.zone == hand) {
-                    n += 1;
-                }
-            }
-            return n;
-        }
-        let types_any = p.arg as u16;
-        let rel = ((p.arg >> 16) & 3) as u8;
-        let subtype = (p.arg >> 32) as u16;
-        for si in 0..self.f.slot_high {
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        for &si in bf {
+            let si = usize::from(si);
             let Some(slot) = self.f.slots.get(si) else {
                 continue;
             };
-            if slot.zone == gx_state::zone::NONE || slot.status & status::PHASED_OUT != 0 {
+            if slot.status & status::PHASED_OUT != 0 {
                 continue;
             }
             let Some(w) = self.walk.get(si) else {
@@ -194,16 +207,69 @@ impl Walk<'_, '_> {
         n
     }
 
+    /// Whether a walk-time static condition recorded in `e.reserve` holds
+    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c).
+    /// Low byte is the condition code; for `CONTROLS_AT_LEAST`, the high byte
+    /// is the static's printed index on the source's printed face.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn cond_holds(&self, e: &CeEntry) -> bool {
+        use crate::ce::part::static_cond;
+        let ctl = effect_controller(self.f, self.walk, e);
+        match e.reserve as u8 {
+            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::CONTROLS_AT_LEAST => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
+            }
+            _ => true,
+        }
+    }
+
+    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
+    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
+    /// (its zone segment's length); else the non-phased battlefield permanents
+    /// of the battlefield segment matching `p.arg`'s low-16-bit card types
+    /// (0 any), bits 16..18 controller relation (0 any, 1 you, 2 opponent),
+    /// and bits 32..48 subtype id (0 none). Only the counted zone is walked,
+    /// not every used slot (06 "Incremental behaviour").
+    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
+        if p.arg & COUNT_HAND != 0 {
+            let hand = zone::hand(usize::from(ctl));
+            return zone::header_of(self.f.index, hand)
+                .and_then(|h| self.f.zones.get(h))
+                .map_or(0, |z| i32::from(z.len));
+        }
+        let types_any = p.arg as u16;
+        let rel = ((p.arg >> 16) & 3) as u8;
+        let subtype = (p.arg >> 32) as u16;
+        self.count(types_any, rel, ctl, subtype)
+    }
+
+    /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
+    /// `Op::SetPtCount`).
+    pub(super) fn pt_count_delta(&self, p: &Part, ctl: u8) -> (i16, i16) {
+        let n = self.pt_count(p, ctl);
+        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        (
+            clamp(i32::from(p.p).saturating_mul(n)),
+            clamp(i32::from(p.t).saturating_mul(n)),
+        )
+    }
+
     /// Dynamic counted P/T (`Op::ModPtCount` in 7c, `Op::SetPtCount` in 7a):
     /// multiplies `(p.p, p.t)` by [`Self::pt_count`] and adds to (7c) or sets
     /// (7a) every member in `mem`.
     #[cold]
     #[inline(never)]
     pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
-        let n = self.pt_count(p, ctl);
-        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-        let dp = clamp(i32::from(p.p).saturating_mul(n));
-        let dt = clamp(i32::from(p.t).saturating_mul(n));
+        let (dp, dt) = self.pt_count_delta(p, ctl);
         let set = p.op == Op::SetPtCount;
         for o in derive::members(mem) {
             if let Some(x) = self.walk.get_mut(o) {

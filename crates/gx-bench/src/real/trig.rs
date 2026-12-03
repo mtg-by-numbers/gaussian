@@ -8,6 +8,10 @@ use gx_prog::spell::{Spell, Trigger};
 impl RealBook {
     pub(super) fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
         let t = self.row(card)?.triggers.get(usize::from(i))?;
+        let consts = self
+            .trigger_words
+            .get(usize::from(card).checked_sub(1)?)?
+            .get(usize::from(i))?;
         let routine = card
             .checked_mul(8)
             .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
@@ -19,10 +23,11 @@ impl RealBook {
             filter: t.filter,
             effect: Spell {
                 ops: &t.ops,
-                consts: &t.words,
+                consts,
                 regs: t.regs,
                 targets: &t.targets,
                 routine,
+                modes: t.modes,
                 ..Spell::EMPTY
             },
         })

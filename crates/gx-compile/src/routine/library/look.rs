@@ -5,7 +5,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `LookTake { n, pick, upto, reveal, to, tapped }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #upto \| 0x8000`; `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; `MOVE_SET s1, #1024, #0` | 701.20e, 701.20a, 401.4 |
-//! | `RevealUntil { filter, to, tapped }` | `LOAD rI, #256`; `MUL rI, rI, #256` (the one-card flag, bit 16); loop: `ADD rI, rI, #1`; `TAKE_TOP s0, ctx.controller, rI` (the card at that depth); `FOR_EACH_IN rC, s0, #end` (none left: the library is done); `REVEAL rC, #255`; `SET_ADD s1, rC, #0`; `TEST rT, #filter, rC`; `JUMP_IF_NOT rT, #loop`; `SET_ADD s1, rC, #1`; it to `to`; end: `MOVE_SET s1, #1024, #0` | 701.20a, 401.4 |
+//! | `RevealUntil { filter, to, tapped }` | `SET_OP s1, s1, #0` (the set starts empty); `LOAD rI, #256`; `MUL rI, rI, #256` (the one-card flag, bit 16); loop: `ADD rI, rI, #1`; `TAKE_TOP s0, ctx.controller, rI` (the card at that depth); `FOR_EACH_IN rC, s0, #end` (none left: the library is done); `REVEAL rC, #255`; `SET_ADD s1, rC, #0`; `TEST rT, #filter, rC`; `JUMP_IF_NOT rT, #loop`; `SET_ADD s1, rC, #1`; it to `to`; end: `MOVE_SET s1, #1024, #0` | 701.20a, 401.4 |
 //! | `RevealFound(0)` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `REVEAL r, #255`; `NEXT`; `BATCH_CLOSE` | 701.20a |
 //!
 //! The look's choice is `SEARCH` with the look flag (`0x8000` in its counts,
@@ -25,6 +25,11 @@
 //! negative one looks at nothing (no ops), past [`TAKE_MAX`] refuses. A
 //! `RevealFound` with no search before it refuses `compile:reveal without
 //! search`.
+//!
+//! A reveal-until clears `s1` at its head: the random `MOVE_SET` that bottoms
+//! the rest leaves every bit as it was (`gx-core::exec::sets::random`), so a
+//! routine that runs the same reveal-until twice (a seat loop) would carry the
+//! first run's cards into the second.
 
 use super::super::{Compiled, Text, filter_ref};
 use super::{put_found, searched};
@@ -148,6 +153,9 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return Err("compile:reveal until".into());
     };
     guard(player, c, t)?;
+    // CR 401.4: the random bottom leaves `s1`'s bits as they were, so a second
+    // run of this routine in the same frame starts from an empty set here.
+    t.lines.push("SET_OP s1, s1, #0".into());
     let put = match to {
         Dest::Battlefield => format!(
             "PUT_ONTO_BATTLEFIELD {{o}}, ctx.controller, #{}",

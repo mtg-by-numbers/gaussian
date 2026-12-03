@@ -36,7 +36,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::{COLLECT_NONE, MAX_SETS, set_tail};
+use gx_state::event::emit::set_tail;
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -52,7 +52,10 @@ use crate::target;
 pub(crate) mod battle;
 mod levels;
 mod linked;
+mod tail;
 use levels::{apply_case_solve, apply_class_level};
+pub use tail::has_tail;
+use tail::init_tail;
 
 const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
@@ -345,10 +348,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
         return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
     }
-    // CR 700.2c, 608.2b: a modal spell's chosen mode's targets alone.
+    // CR 700.2c, 608.2b: a modal spell's chosen modes' targets alone.
     let rg = cast::modes::range(cx.g, cx.env.derive.prog, spell, o);
     let n = rg.len();
-    let t = cast::targets_of(cx.g, o, rg.end);
+    let t = cast::targets_of(cx.g, o, rg.end());
     let by = si
         .and_then(|si| {
             let s = cx.g.regions().slots.get(si)?;
@@ -359,7 +362,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
     let each = spell.targets.iter().zip(t).enumerate();
-    for (i, (spec, v)) in each.take(rg.end).skip(rg.start) {
+    for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;
@@ -714,6 +717,7 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let active =
         cx.g.regions()
+            .header
             .seat_fields
             .get(offset_of!(SeatHeader, active))
             .copied()
@@ -724,26 +728,4 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     }
     Ok(())
-}
-
-/// First entry: the set tail's head (04-frame-resolve-sets.toml): `k` from
-/// the routine's `regs` high nibble (at most [`MAX_SETS`]) and `collect`
-/// none. The push zeroed the registers (02 "Set registers").
-fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    regs: u8,
-) -> Result<(), StepError> {
-    if !has_tail(f) {
-        return Ok(());
-    }
-    let t = f.at as usize + FrameResolve::SIZE;
-    let k = usize::from(regs >> 4).min(MAX_SETS);
-    cx.set(t + set_tail::K, 1, k as u64)?;
-    cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))
-}
-
-/// Whether the frame holds a set tail (k > 0): its bytes beyond 56.
-pub fn has_tail(f: FrameRef) -> bool {
-    f.size as usize > FrameResolve::SIZE
 }

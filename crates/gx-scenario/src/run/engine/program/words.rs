@@ -42,6 +42,12 @@ impl Ids {
             .find_map(|(k, &v)| (v == id).then_some(k.as_str()))
     }
 
+    /// One past the highest subtype id numbered, ids from 1 (a choice over
+    /// creature types walks `1..end`, CR 205.3m).
+    pub(super) fn end(&self) -> u16 {
+        u16::try_from(self.0.len() + 1).unwrap_or(u16::MAX)
+    }
+
     /// Whether subtype `id` is a creature subtype (CR 205.3m).
     pub(super) fn is_creature_subtype(&self, id: u16) -> bool {
         const NON_CREATURE: &[&str] = &[
@@ -187,6 +193,16 @@ fn apply_where(
             let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
             push_atom(f, atom::SUBTYPE, op, id)?;
         }
+        // CR 903.3: the object's commander marker, which the tester reads from
+        // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
+        Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
+        Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
+        // CR 400.7: the source's card, in whatever zone it is now, compared by
+        // slot (`SourceCardComparesIncarnation` compares the whole reference).
+        Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
+            push_atom(f, atom::SOURCE, cmp::NE, 1)?;
+        }
+        Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
     }
     Ok(())
 }
@@ -286,6 +302,9 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         TargetKind::PlayerOrPlaneswalker => (bf, PLANESWALKER, true),
         // A spell or ability on the stack (CR 115.1a).
         TargetKind::Spell => (zone_bit::STACK, 0, false),
+        // A card in its owner's graveyard: `where` words name its owner, type
+        // and the rest (CR 400.1, 404.1).
+        TargetKind::GraveyardCard => (zone_bit::GRAVEYARD, 0, false),
     };
     Target {
         zones,
@@ -372,7 +391,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
         .iter()
         .filter(|l| {
             !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
-                && matches!(l, LegWord::Life(_)))
+                && matches!(l, LegWord::Life(_) | LegWord::LifeIdentity))
                 && !(matches!(
                     m,
                     Mutation::LoyaltyCostDropped
@@ -405,6 +424,16 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::Life(n) => Ok(Leg {
                 kind: leg::LIFE,
                 n: *n,
+                filter: Filter::ANY,
+            }),
+            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => Ok(Leg {
+                kind: leg::LIFE,
+                n: 1,
+                filter: Filter::ANY,
+            }),
+            LegWord::LifeIdentity => Ok(Leg {
+                kind: leg::LIFE_IDENTITY,
+                n: 0,
                 filter: Filter::ANY,
             }),
             LegWord::LoyaltyAdd(n) => Ok(Leg {

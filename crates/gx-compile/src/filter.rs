@@ -30,12 +30,51 @@ pub type Refusal = String;
 /// numbered from 1 in the order the program's cards first name them, so
 /// faces and filters compiled with one table agree (02 "Subtypes in faces
 /// and filters"). The store never holds a name.
+///
+/// The table also numbers the program's restricted-mana spell subtypes
+/// (`gx_ir::mana::ManaMore::spell_subtype`, CR 106.6): the `k`th distinct one
+/// compiled with this table carries restriction class `64 + k` in its mana
+/// words, and the program lists its ids in that order
+/// ([`Self::mana_subtypes`], `Program::mana_subtypes`).
 #[derive(Debug, Default)]
 pub struct Subtypes {
     ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
+    mana: std::cell::RefCell<Vec<String>>,
 }
 
 impl Subtypes {
+    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3):
+    /// `64 + k` for `k` its place in the program's restricted-mana subtypes,
+    /// one new place per distinct name in compile order. More than 64 distinct
+    /// subtypes refuse `compile:mana subtypes` (the class byte holds 0 to 255
+    /// and the payment mask `u128` holds classes 0 to 127).
+    pub fn mana_class(&self, name: &str) -> Result<u8, Refusal> {
+        let mut list = self.mana.borrow_mut();
+        let k = match list.iter().position(|n| n == name) {
+            Some(k) => k,
+            None => {
+                let k = list.len();
+                if k >= 64 {
+                    return Err("compile:mana subtypes".to_owned());
+                }
+                list.push(name.to_owned());
+                k
+            }
+        };
+        Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
+    }
+
+    /// The program's restricted-mana subtype ids in class order (class
+    /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
+    /// faces (`Program::mana_subtypes`).
+    pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
+        let names = self.mana.borrow().clone();
+        names
+            .iter()
+            .map(|n| self.id(n))
+            .collect::<Result<Vec<_>, _>>()
+    }
+
     /// The id of subtype `name`, given a new one on first use.
     pub fn id(&self, name: &str) -> Result<u16, Refusal> {
         let mut ids = self.ids.borrow_mut();
@@ -49,6 +88,11 @@ impl Subtypes {
             .ok_or_else(|| "compile:subtype ids".to_owned())?;
         ids.insert(name.to_owned(), i);
         Ok(i)
+    }
+
+    /// The id of subtype `name`, or `0` if no card has named it.
+    pub fn lookup(&self, name: &str) -> u16 {
+        self.ids.borrow().get(name).copied().unwrap_or(0)
     }
 
     /// Every name given so far with its id, in id order.
@@ -186,6 +230,8 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
+        // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
+        Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
         Filter::Keyword(k) => sig_lit(keyword_at(*k)?, neg),
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
@@ -214,6 +260,10 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         // CR 301.5, 303.4: the object the source is attached to now (no LKI fallback).
         Filter::SameObject(ObjRef::AttachedToSource) => {
             Lit::Atom(atom::ATTACHED, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
+        // CR 400.7: the card the source became, the same card across the move.
+        Filter::SameObject(ObjRef::SourceCard) => {
+            Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::SameObject(_) => return Err("engine:filter same object".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {

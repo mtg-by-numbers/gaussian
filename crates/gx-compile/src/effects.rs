@@ -332,6 +332,8 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                     ));
                     format!("r{r}")
                 }
+                // The source's card is a filter atom, never an effect's object.
+                ObjRef::SourceCard => return Err("engine:effect source card".into()),
             };
             emit_pump(c, t)?;
             t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));

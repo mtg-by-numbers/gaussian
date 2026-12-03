@@ -48,7 +48,7 @@ impl<'a> Board<'a> {
             order: r.order,
             zones: r.zones,
             index: r.index,
-            seat_fields: r.seat_fields,
+            seat_fields: &r.header.seat_fields,
             seats: r.seats,
             cmd_damage: r.cmd_damage,
             turn: r.turn_plan,

@@ -25,6 +25,9 @@ fn store() -> n4::Store {
     g.header.next_ts = 900;
     g.header.batch_next = 300;
     g.header.slot_high = 40;
+    g.header.ce_clock = 0x1234;
+    g.header.ce_watch = 0x5678;
+    g.header.damaged = 0x9abc;
     g
 }
 
@@ -54,6 +57,11 @@ fn a_header_record_past_the_seat_fields_restores_in_place() {
         (48, 1),
         (50, 4),
         (56, 2),
+        (57, 3),
+        (56, 8),
+        (58, 2),
+        (60, 2),
+        (62, 2),
         (39, 6),
         (8, 50),
         (0, header_at::END),

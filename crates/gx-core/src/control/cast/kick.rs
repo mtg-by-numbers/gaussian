@@ -227,7 +227,8 @@ struct Pay {
     inc: Pips,
     red: Pips,
     cells: mana::Supply,
-    admit: u64,
+    gen_only: u8,
+    admit: u128,
 }
 
 impl Pay {
@@ -254,8 +255,9 @@ impl Pay {
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
         let (inc, red) = costmods::at_total(cx, o)?;
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
-        let cells = super::super::activate::potential(cx, seat);
+        let mut cells = super::super::activate::potential(cx, seat);
         let admit = super::super::admit::admit(cx, f);
+        let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
         Ok(Some(Self {
             base,
             additional: spell.additional,
@@ -263,6 +265,7 @@ impl Pay {
             inc,
             red,
             cells,
+            gen_only,
             admit,
         }))
     }
@@ -271,7 +274,10 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return false;
         };
-        let t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        let mut t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+            *g = g.saturating_sub(self.gen_only);
+        }
         mana::pays(&self.cells, &t, self.admit)
     }
 
@@ -279,7 +285,10 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &step, n) else {
             return false;
         };
-        let t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        let mut t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+            *g = g.saturating_sub(self.gen_only);
+        }
         mana::pays(&self.cells, &t, self.admit)
     }
 
@@ -292,7 +301,11 @@ impl Pay {
             .red
             .iter()
             .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
-        let budget = self.cells.units().saturating_add(removed);
+        let budget = self
+            .cells
+            .units()
+            .saturating_add(u32::from(self.gen_only))
+            .saturating_add(removed);
         let mut hi = budget
             .checked_div(per)
             .map_or(cap, |q| q.min(u32::from(cap)) as u8);

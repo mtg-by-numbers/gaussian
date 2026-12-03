@@ -36,16 +36,28 @@
 //! row, or replay ends behind it and `verify` refuses the store. Frame rows
 //! (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`, `ChoiceMade`) are the
 //! control stack's bookkeeping, which `gx-core` emits at batch 0 without
-//! `next_batch`: they open no batch whatever `batch_next` is. The chain hash is
-//! refolded over the rows `emit` accepted and logged under `Full`, with the
-//! fields replay rewrites (a random row's source, a shuffle's and a body's
-//! payload offset) put back to their recorded values.
+//! `next_batch`: they open no batch whatever `batch_next` is. Mark rows
+//! (`MarkOpen`, `MarkClose`, `SaveLine`; also batch 0) are the undo mark's
+//! own state and `emit` refuses them under every journal: [`marks`] applies
+//! them to the replay store instead, so a record whose rows sit under an open
+//! mark replays to a store holding the same mark and savepoint line (#437).
+//! The chain hash is refolded over the rows `emit` accepted and logged under
+//! `Full`, with the fields replay rewrites (a random row's source, a shuffle's
+//! and a body's payload offset) put back to their recorded values.
+
+mod checkpoint;
+mod marks;
+mod stamps;
+mod words;
+
+use marks::{is_mark_row, mark_row};
+use stamps::{BODY_ENTRIES, EntryStamp, TAPE_ENTRIES};
+
+pub use words::payload_words;
+use words::{Cursor, frame_row};
 
 use crate::log::{self, FullRing};
-use gx_state::event::emit::{
-    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    ce_scope, frame, pend, record_from_words,
-};
+use gx_state::event::emit::NO_BODY;
 use gx_state::event::{
     EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
 };
@@ -80,10 +92,11 @@ impl ReplayStore for gx_state::store::n8::Store {
 /// A recording: the start, the actions and random results after it, and the
 /// `Full` journal of the events they produced (12 "Replication").
 ///
-/// It rolls back with its log (F32): every action, tape word and body word
-/// is stamped with the log's tail when it was pushed. Tape and body words are
-/// pushed before the row they feed, so a restore to a mark at tail `t` drops
-/// every word stamped `t` or later together with the rows. An action is
+/// It rolls back with its log (F32): every action, tape entry and staged
+/// entry is stamped with the log's tail when it was pushed (one stamp per
+/// entry, not per word: #476 item 2). Tape and staged entries are pushed
+/// before the row they feed, so a restore to a mark at tail `t` drops every
+/// entry stamped `t` or later together with the rows. An action is
 /// pushed at its commit, after `apply` returned `Ok` (#487): its stamp is
 /// the tail after its rows (an answer always logs its `ChoiceMade`, so the
 /// stamp is past every mark taken before it), and a restore to `t` drops
@@ -102,9 +115,16 @@ pub struct Record<St> {
     pub start: St,
     actions: Vec<u32>,
     tape: Vec<u32>,
+    /// The staged stream: [`STAGED_VERSION`], then one entry per staged row,
+    /// each a header (two words: the row's kind in bits 0 to 7, the word
+    /// count in bits 8 to 31) and its words (#439).
     bodies: Vec<u16>,
-    /// Log tail at each push: `[actions, tape, bodies]`, one stamp per entry.
-    stamps: [Vec<u64>; 3],
+    /// Log tail at each action push.
+    action_tails: Vec<u64>,
+    /// One stamp per tape push (a `Chance` or a `Shuffle` order).
+    tape_entries: Vec<EntryStamp>,
+    /// One stamp per staged entry.
+    body_entries: Vec<EntryStamp>,
     /// The `Full` journal.
     pub log: FullRing,
     /// Log tail of the first push the record's buffers refused
@@ -113,6 +133,13 @@ pub struct Record<St> {
     /// at or before that tail drops the lost row and clears it (CR 733.1,
     /// 734.1). Read it with [`Record::is_lost`].
     lost_at: Option<u64>,
+    /// The chain hash at the record's start: `SEED`, or the hash at its last
+    /// [`Record::checkpoint`].
+    base_hash: u64,
+    /// The log tail at the record's start: 0, or the tail at its last
+    /// checkpoint. The ring holds every row from it while it has not
+    /// wrapped.
+    base_tail: u64,
 }
 
 /// Action words a [`Record`] holds: one per `Full` ring row, so the actions of
@@ -134,6 +161,14 @@ pub const TAPE_WORDS: usize = 2 * log::RING_ROWS;
 /// refuse it ([`ReplayError::RecordFull`]) before folding a row.
 pub const BODY_WORDS: usize = log::RING_ROWS;
 
+/// The version of the staged stream's framing: the first word of
+/// [`Record::bodies`] (12 "Invariants and verify"). A replay of another
+/// version is [`ReplayError::StagedVersion`].
+pub const STAGED_VERSION: u16 = 1;
+
+/// Words of a staged entry's header: a u32, low word first.
+const HEADER_WORDS: usize = 2;
+
 /// A [`Record`] buffer is full: the recording stops with a checked error,
 /// never a reallocation (sign-off `log.ring`: 0 allocations per transition).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,60 +178,47 @@ impl<St: ReplayStore> Record<St> {
     /// An empty recording from `start`. Its allocations, the ring and the
     /// action and tape buffers, all inside `log.ring`, are made here once.
     pub fn new(start: St) -> Self {
-        let (actions, tape, bodies, stamps) = {
+        let (actions, tape, mut bodies, action_tails, tape_entries, body_entries) = {
             gx_alloc::alloc_scope!(log.ring);
             (
                 Vec::with_capacity(ACTION_WORDS),
                 Vec::with_capacity(TAPE_WORDS),
                 Vec::with_capacity(BODY_WORDS),
-                [
-                    Vec::with_capacity(ACTION_WORDS),
-                    Vec::with_capacity(TAPE_WORDS),
-                    Vec::with_capacity(BODY_WORDS),
-                ],
+                Vec::with_capacity(ACTION_WORDS),
+                Vec::with_capacity(TAPE_ENTRIES),
+                Vec::with_capacity(BODY_ENTRIES),
             )
         };
+        bodies.push(STAGED_VERSION);
         Self {
             start,
             actions,
             tape,
             bodies,
-            stamps,
+            action_tails,
+            tape_entries,
+            body_entries,
             log: FullRing::new(),
             lost_at: None,
+            base_hash: log::SEED,
+            base_tail: 0,
         }
     }
 
-    /// Stamps `n` new entries of buffer `which` with the log's tail.
-    fn stamp(&mut self, which: usize, n: usize) {
-        let t = self.log.len();
-        if let Some(v) = self.stamps.get_mut(which) {
-            v.extend(core::iter::repeat_n(t, n));
-        }
-    }
-
-    /// Entries of buffer `which` stamped before `tail`.
-    fn kept(&self, which: usize, tail: u64) -> usize {
-        self.stamps
-            .get(which)
-            .map_or(0, |v| v.partition_point(|&s| s < tail))
-    }
-
-    /// Restores the log to `mark` and drops every tape and body word pushed
-    /// at or after its tail, and every action committed after it (F32,
-    /// #487). Clears a loss recorded at or after `mark.ring_tail` (CR 733.1,
-    /// 734.1). Refused, changing nothing, when the log refuses the mark.
+    /// Restores the log to `mark` and drops every tape and staged entry
+    /// pushed at or after its tail, and every action committed after it
+    /// (F32, #487): one binary search over the entries of each buffer
+    /// (#476 item 2). Clears a loss recorded at or after `mark.ring_tail`
+    /// (CR 733.1, 734.1). Refused, changing nothing, when the log refuses
+    /// the mark.
     pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.log.restore(mark)?;
         let t = mark.ring_tail;
-        let a = self.kept(0, t.saturating_add(1));
-        let (w, b) = (self.kept(1, t), self.kept(2, t));
+        let a = self.action_tails.partition_point(|&s| s <= t);
         self.actions.truncate(a);
-        self.tape.truncate(w);
-        self.bodies.truncate(b);
-        for (v, n) in self.stamps.iter_mut().zip([a, w, b]) {
-            v.truncate(n);
-        }
+        self.action_tails.truncate(a);
+        stamps::cut(&mut self.tape, &mut self.tape_entries, t);
+        stamps::cut(&mut self.bodies, &mut self.body_entries, t);
         if self.lost_at.is_some_and(|at| t <= at) {
             self.lost_at = None;
         }
@@ -212,16 +234,19 @@ impl<St: ReplayStore> Record<St> {
         if self.actions.len() == self.actions.capacity() {
             return Err(RecordFull);
         }
-        self.stamp(0, 1);
+        self.action_tails.push(self.log.len());
         self.actions.push(a);
         Ok(())
     }
 
     fn push_tape(&mut self, words: &[u32]) -> Result<(), ChanceError> {
-        if self.tape.capacity() - self.tape.len() < words.len() {
+        let full = self.tape.capacity() - self.tape.len() < words.len()
+            || self.tape_entries.len() == self.tape_entries.capacity();
+        if full {
             return Err(ChanceError::TapeFull);
         }
-        self.stamp(1, words.len());
+        let stamp = EntryStamp::at(self.log.len(), self.tape.len());
+        self.tape_entries.push(stamp);
         self.tape.extend_from_slice(words);
         Ok(())
     }
@@ -244,13 +269,19 @@ impl<St: ReplayStore> Record<St> {
         self.push_tape(words)
     }
 
-    /// Records the body words of a `FramePush` (its payload at `a`), in log
-    /// order; a full body buffer is refused, never grown.
-    fn push_body(&mut self, words: &[u16]) -> Result<(), RecordFull> {
-        if self.bodies.capacity() - self.bodies.len() < words.len() {
+    /// Records one staged entry of row `ev`, in log order: its header
+    /// ([`stamps::header`]) and `words`. A full body buffer, counting the
+    /// header, is refused and nothing is written, never grown.
+    fn push_body(&mut self, ev: &Event, words: &[u16]) -> Result<(), RecordFull> {
+        let full = self.bodies.capacity() - self.bodies.len() < HEADER_WORDS + words.len()
+            || self.body_entries.len() == self.body_entries.capacity();
+        if full {
             return Err(RecordFull);
         }
-        self.stamp(2, words.len());
+        let stamp = EntryStamp::at(self.log.len(), self.bodies.len());
+        self.body_entries.push(stamp);
+        self.bodies
+            .extend_from_slice(&stamps::header(ev.kind, words.len()));
         self.bodies.extend_from_slice(words);
         Ok(())
     }
@@ -274,7 +305,7 @@ impl<St: ReplayStore> Record<St> {
         let ok = if ev.event_kind() == Some(EventKind::Shuffle) {
             self.push_shuffle(words).is_ok()
         } else {
-            self.push_body(words).is_ok()
+            self.push_body(ev, words).is_ok()
         };
         if !ok {
             self.mark_lost();
@@ -327,9 +358,25 @@ impl<St: ReplayStore> Record<St> {
         Ok(())
     }
 
-    /// The recorded `FramePush` body words.
+    /// The staged stream: [`STAGED_VERSION`], then each staged entry's
+    /// header and words (#439).
     pub fn bodies(&self) -> &[u16] {
         &self.bodies
+    }
+
+    /// The staged stream to corrupt in a test of replay's checks (#439).
+    #[doc(hidden)]
+    pub fn bodies_mut(&mut self) -> &mut [u16] {
+        &mut self.bodies
+    }
+
+    /// Stamps held: `[actions, tape entries, staged entries]` (#476 item 2).
+    pub fn stamp_counts(&self) -> [usize; 3] {
+        [
+            self.action_tails.len(),
+            self.tape_entries.len(),
+            self.body_entries.len(),
+        ]
     }
 
     /// The action stream.
@@ -381,9 +428,9 @@ impl<St> Drop for Record<St> {
         drop(core::mem::take(&mut self.actions));
         drop(core::mem::take(&mut self.tape));
         drop(core::mem::take(&mut self.bodies));
-        for v in &mut self.stamps {
-            drop(core::mem::take(v));
-        }
+        drop(core::mem::take(&mut self.action_tails));
+        drop(core::mem::take(&mut self.tape_entries));
+        drop(core::mem::take(&mut self.body_entries));
     }
 }
 
@@ -406,8 +453,19 @@ pub enum ReplayError {
     Overwritten { oldest: u64 },
     /// Random results left on the tape after the last event.
     TapeLeft { draws: u32 },
-    /// `FramePush` body words left over, or missing, after the last event.
+    /// Staged words left over after the last event, or an entry cut short.
     BodiesLeft { words: u32 },
+    /// The staged stream's version word is not [`STAGED_VERSION`] (#439).
+    StagedVersion { found: u16 },
+    /// A staged entry's header names another kind than its row's (#439).
+    StagedKind { index: u32 },
+    /// A staged entry's recorded word count differs from the count the
+    /// staging rule gives its row (`gx_state::event::emit::staged_len`).
+    StagedLength {
+        index: u32,
+        recorded: u32,
+        rule: u32,
+    },
     /// The refolded chain hash differs from the recording's.
     Hash { recorded: u64, replayed: u64 },
     /// The final store differs from the expected one.
@@ -478,22 +536,34 @@ pub fn replay_into<St: ReplayStore>(
     if rec.is_lost() {
         return Err(ReplayError::RecordFull);
     }
-    if rec.log.oldest() != 0 {
+    if rec.log.oldest() != rec.base_tail {
         return Err(ReplayError::Overwritten {
             oldest: rec.log.oldest(),
         });
     }
+    let bodies = match rec.bodies.split_first() {
+        Some((&STAGED_VERSION, rest)) => rest,
+        other => {
+            let found = other.map_or(0, |(&v, _)| v);
+            return Err(ReplayError::StagedVersion { found });
+        }
+    };
     *st = rec.start;
     *d = <St::Derived as EmitDerived>::ZERO;
     let mut cx = Cursor {
         tape: Tape::new(&rec.tape),
-        bodies: &rec.bodies,
+        bodies,
         order: [0u16; MAX_SHUFFLE],
     };
-    let mut hash = log::SEED;
+    let mut hash = rec.base_hash;
     let mut index = 0u32;
     for r in rec.log.rows() {
-        let logged = apply(st, d, &mut cx, index, &Event::from_bytes(r))?;
+        let ev = Event::from_bytes(r);
+        let logged = if is_mark_row(&ev) {
+            mark_row(st, index, u64::from(index), hash, &ev)?
+        } else {
+            apply(st, d, &mut cx, index, &ev)?
+        };
         row(&logged);
         hash = log::step(hash, &logged.to_bytes());
         index += 1;
@@ -546,76 +616,14 @@ pub fn verify_into<St: ReplayStore>(
             replayed: f.hash,
         });
     }
-    let replayed = *st.regions().rng;
-    *st.regions().rng = expected.generator();
+    let replayed = st.regions().header.rng;
+    st.regions().header.rng = expected.generator();
     let same = *st == *expected;
-    *st.regions().rng = replayed;
+    st.regions().header.rng = replayed;
     if !same {
         return Err(ReplayError::Store);
     }
     Ok(f)
-}
-
-/// Replay's read positions: the tape, the unread body words and the
-/// shuffle buffer.
-struct Cursor<'a> {
-    tape: Tape<'a>,
-    bodies: &'a [u16],
-    order: [u16; MAX_SHUFFLE],
-}
-
-/// Body words of a `FramePush` row (`c`'s size field, in 8-byte units, less
-/// the frame header), as `emit` reads them.
-fn body_words(ev: &Event) -> usize {
-    (((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2
-}
-
-/// The staged payload words a row reads at its offset `a`, as `emit` reads
-/// them, or `None` for a row with none: a `FramePush` body; a `CeAdd`
-/// record, and its locked set when its scope names one (`staged` is the
-/// payload from `a`); a `TriggerPend` record and its LKI images; a
-/// `DelayedAdd` record (REVIEW-main F15).
-pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usize> {
-    match ev.event_kind()? {
-        EventKind::FramePush if ev.a != NO_BODY => Some(body_words(ev)),
-        EventKind::CeAdd => {
-            let locked = record_from_words(staged)
-                .and_then(|r| ce_scope::set(r.scope))
-                .is_some();
-            Some(CE_RECORD_WORDS + if locked { 2 * St::SET_WORDS } else { 0 })
-        }
-        EventKind::TriggerPend => {
-            let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
-                + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
-            if ev.cause & pend::GROUP != 0 {
-                let count = usize::from(*staged.get(n)?);
-                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
-                n += 1 + count * per;
-            }
-            Some(n)
-        }
-        EventKind::PendingLki => Some(TRIG_LKI_WORDS),
-        EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
-        EventKind::ShieldAdd => Some(SHIELD_WORDS),
-        // The header word and the slot ids it counts (`staged` starts at it).
-        EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
-        _ => None,
-    }
-}
-
-/// A control-stack row, emitted without `next_batch` (module doc).
-fn frame_row(ev: &Event) -> bool {
-    matches!(
-        ev.event_kind(),
-        Some(
-            EventKind::FramePush
-                | EventKind::FramePop
-                | EventKind::FrameSet
-                | EventKind::SetDecision
-                | EventKind::ChoiceMade
-        )
-    )
 }
 
 /// The `Full` log replay emits into: it keeps the last row `emit` logged.
@@ -648,7 +656,7 @@ fn apply<St: ReplayStore>(
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
     // The row names the id it opens; replay takes exactly that one (#486).
-    if !frame_row(row) && row.batch == *st.regions().batch_next {
+    if !frame_row(row) && row.batch == st.regions().header.batch_next {
         next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
     }
     // A random row's source flag is rewritten below: check the logged one
@@ -696,19 +704,12 @@ fn apply<St: ReplayStore>(
             | EventKind::CeAdd
             | EventKind::TriggerPend
             | EventKind::PendingLki
+            | EventKind::TargetLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd
             | EventKind::LibraryOrder,
         ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
-            let n = payload_words::<St>(&ev, cx.bodies).ok_or(bad)?;
-            if cx.bodies.len() < n {
-                return Err(ReplayError::BodiesLeft {
-                    words: cx.bodies.len() as u32,
-                });
-            }
-            let (body, rest) = cx.bodies.split_at(n);
-            cx.bodies = rest;
-            payload = body;
+            payload = cx.entry::<St>(index, &ev)?;
             if ev.event_kind() == Some(EventKind::LibraryOrder) {
                 // The words sit at `c` for `emit`; the logged row keeps its own.
                 ev = ev.with_c(0);

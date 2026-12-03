@@ -1,6 +1,7 @@
 //! `gx-core::control::cast::total`: stage `TOTAL` of the `Cast` frame,
 //! the total cost locked at CR 601.2f (the commander tax, 903.8; X as
-//! generic, 107.3), split out of `cast` for the file-length ratchet.
+//! generic, 107.3; a modal spell's surcharge, 702.120a), split out of
+//! `cast` for the file-length ratchet.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -10,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
-use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, stage};
+use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, modes, stage};
 use crate::cost;
 
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
@@ -57,11 +58,15 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         })?;
     }
     let addl = cx.read(at + ADDL_AT, 2) as u16;
-    let t = if addl == 0 {
+    // 702.120a: a surcharge for each chosen mode past the first joins the
+    // additional costs (a spell that is not modal pays one test).
+    let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
+    let t = if addl == 0 && more.is_none() {
         cost::total(&base, &[spell.additional], &inc, &red)
     } else {
         let kicks = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        cost::total(&base, &[spell.additional, kicks], &inc, &red)
+        let more = more.unwrap_or([0; 8]);
+        cost::total(&base, &[spell.additional, kicks, more], &inc, &red)
     };
     cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)

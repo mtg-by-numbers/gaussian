@@ -23,7 +23,7 @@ use crate::journal::{
 };
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
 use crate::store::ObjRef;
-use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use crate::store::d01_store_identity_zones::{CounterCell, Header, Seat, Slot};
 use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
@@ -36,6 +36,7 @@ pub mod commander;
 mod control;
 mod counters;
 mod faces;
+mod facts;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -56,6 +57,8 @@ pub use seats::{leave_cause, protector_of, with_protector};
 mod sets;
 mod shields;
 mod staged;
+pub use staged::{STAGED_KINDS, staged_len};
+mod target_lki;
 mod triggers;
 pub use attach::{attached_to, chain_of};
 pub use cast::{mana, stack_word};
@@ -77,11 +80,12 @@ pub use derived::{
     VIEW_READS, VIEWS, stale_of,
 };
 pub use marks::{
-    Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
+    Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
+    open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
-pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
+pub use sets::{COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, tail as set_tail};
 pub use shields::{SHIELD_WORDS, shield_flag, shield_from_words, shield_to_words};
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
@@ -155,18 +159,16 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub zones: &'a mut [ZoneHeader],
     /// Zone number to header index.
     pub index: &'a [u8; 256],
-    /// The header's seat fields (13).
-    pub seat_fields: &'a mut [u8; 8],
-    /// The header's generator state.
-    pub rng: &'a mut [u8; 32],
-    /// The header's next timestamp.
-    pub next_ts: &'a mut u32,
-    /// The header's next batch id.
-    pub batch_next: &'a mut u16,
-    /// The header's slot high-water mark (01 "Slot high-water mark").
-    pub slot_high: &'a mut u16,
+    /// The store header: the seat fields (13), the generator state, the next
+    /// timestamp and batch id, the slot high-water mark, the live `ce` counts
+    /// and the damaged count, read and written through this one pointer.
+    pub header: &'a mut Header,
     /// The seat records.
     pub seats: &'a mut [Seat],
+    /// The seat facts records (01, D-ARCH1).
+    pub seat_facts: &'a mut [crate::store::d01_store_identity_zones::SeatFacts],
+    /// The facts words, one per slot (01, D-ARCH1).
+    pub facts: &'a mut [u64],
     /// The counter spill cells.
     pub counter_spill: &'a mut [CounterCell],
     /// Commander damage, flattened: victim `v`'s cell for seat `s`'s
@@ -180,8 +182,9 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub ce: &'a mut [crate::store::d06_layers::CeRecord],
     /// The `ce` record free mask (set = free).
     pub ce_free: &'a mut [u32],
-    /// The locked-set free mask (set = free).
-    pub locked_free: &'a mut [u32],
+    /// The locked-set free mask (set = free): 16 sets, two words at every
+    /// seat count (`store::mask_words(16)`), so the whole mask is inline.
+    pub locked_free: &'a mut [u32; crate::store::mask_words(16)],
     /// The prevention shield rows (07, D1).
     pub shields: &'a mut [crate::store::d07_replacement::Shield],
     /// The shield row free mask (set = free).
@@ -298,8 +301,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             order: self.order,
             zones: self.zones,
             index: self.index,
-            next_ts: self.next_ts,
-            slot_high: self.slot_high,
+            next_ts: &mut self.header.next_ts,
+            slot_high: &mut self.header.slot_high,
             seats: self.seats,
             counter_spill: self.counter_spill,
             counter_free: self.counter_free,
@@ -309,39 +312,28 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 
     fn header_image(&self) -> [u8; header_at::END] {
         let mut b = [0u8; header_at::END];
-        b[0..8].copy_from_slice(self.seat_fields);
-        b[8..40].copy_from_slice(self.rng);
-        b[40..44].copy_from_slice(&self.next_ts.to_le_bytes());
-        b[44..46].copy_from_slice(&self.batch_next.to_le_bytes());
-        b[56..58].copy_from_slice(&self.slot_high.to_le_bytes());
+        let h = &*self.header;
+        b[0..8].copy_from_slice(&h.seat_fields);
+        b[8..40].copy_from_slice(&h.rng);
+        b[40..44].copy_from_slice(&h.next_ts.to_le_bytes());
+        b[44..46].copy_from_slice(&h.batch_next.to_le_bytes());
+        b[56..58].copy_from_slice(&h.slot_high.to_le_bytes());
+        b[58..60].copy_from_slice(&h.ce_clock.to_le_bytes());
+        b[60..62].copy_from_slice(&h.ce_watch.to_le_bytes());
+        b[62..64].copy_from_slice(&h.damaged.to_le_bytes());
         b
     }
 
-    /// Writes `p` at header byte `off` in place, as [`Self::set_header_image`]
-    /// would over the image with `p` copied in: one whole field directly, any
-    /// other range through the image (a rollback's header record, #354).
-    fn header_write(&mut self, off: usize, p: &[u8]) {
-        match (off, p) {
-            (header_at::BATCH_NEXT, &[a, b]) => *self.batch_next = u16::from_le_bytes([a, b]),
-            (header_at::SLOT_HIGH, &[a, b]) => *self.slot_high = u16::from_le_bytes([a, b]),
-            (header_at::NEXT_TS, &[a, b, c, d]) => *self.next_ts = u32::from_le_bytes([a, b, c, d]),
-            (header_at::RNG, _) if p.len() == self.rng.len() => self.rng.copy_from_slice(p),
-            _ => {
-                let mut b = self.header_image();
-                if let Some(dst) = b.get_mut(off..off + p.len()) {
-                    dst.copy_from_slice(p);
-                }
-                self.set_header_image(&b);
-            }
-        }
-    }
-
     fn set_header_image(&mut self, b: &[u8; header_at::END]) {
-        self.seat_fields.copy_from_slice(&b[0..8]);
-        self.rng.copy_from_slice(&b[8..40]);
-        *self.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
-        *self.batch_next = u16::from_le_bytes([b[44], b[45]]);
-        *self.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        let h = &mut *self.header;
+        h.seat_fields.copy_from_slice(&b[0..8]);
+        h.rng.copy_from_slice(&b[8..40]);
+        h.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
+        h.batch_next = u16::from_le_bytes([b[44], b[45]]);
+        h.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        h.ce_clock = u16::from_le_bytes([b[58], b[59]]);
+        h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
+        h.damaged = u16::from_le_bytes([b[62], b[63]]);
     }
 
     // ------------------------------------------------ resolve
@@ -435,6 +427,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TriggerPend => self.fold_trigger_pend(ev, payload),
             K::TriggerPut => self.fold_trigger_put(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
+            K::TargetLki => self.fold_target_lki(ev, payload),
             K::DelayedAdd => self.fold_delayed_add(ev, payload),
             K::DelayedEnd => self.fold_delayed_end(ev),
             K::DeclareAttacker => self.fold_declare_attacker(ev),
@@ -526,6 +519,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::TriggerPend.mask()
     | K::TriggerPut.mask()
     | K::PendingLki.mask()
+    | K::TargetLki.mask()
     | K::DelayedAdd.mask()
     | K::DelayedEnd.mask()
     | K::DeclareAttacker.mask()
@@ -575,8 +569,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             dr.set_dirty_slot(x, facet::ATTACH);
         }
     }
-    // Under a log that takes staged payloads only (staged.rs; a constant).
-    let staging = J::RECORDS_EVENTS && log.staged().is_some();
+    // Under a log that takes staged payloads only, for a `Shuffle` (staged.rs;
+    // the mode is a constant, the kind one compare).
+    let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
     let rng = staging.then(|| staged::rng_before(&r, kind, ev));
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
@@ -625,7 +620,10 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if J::RECORDS_EVENTS {
-        if let Some(s) = log.staged() {
+        // The constant kind mask first: most rows stage nothing (#476).
+        if staged::stages(kind, ev)
+            && let Some(s) = log.staged()
+        {
             staged::stage(s, &r, kind, ev, payload, rng.flatten());
         }
         log.append(ev);
@@ -638,9 +636,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// rollback restores it.
 pub fn next_batch<G: EmitStore + ?Sized>(g: &mut G) -> Result<u16, EmitError> {
     let mut r = g.regions();
-    let id = *r.batch_next;
+    let id = r.header.batch_next;
     r.save_header(header_at::BATCH_NEXT, 2, id)?;
-    *r.batch_next = id.wrapping_add(1);
+    r.header.batch_next = id.wrapping_add(1);
     Ok(id)
 }
 
@@ -663,7 +661,7 @@ pub fn emit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let m = guard::<J, L, G>(g, log).map_err(|e| (0, e.into()))?;
     let res = batch_rows::<J, L, G>(g, d, log, rows, payload, out);
     match res {
-        Ok(id) => commit_guard(g, m)
+        Ok(id) => commit_guard::<J, L, G>(g, log, m)
             .map(|()| id)
             .map_err(|e| (0, EmitError::Mark(e))),
         Err((i, e)) => {

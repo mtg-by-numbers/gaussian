@@ -4,9 +4,12 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
 mod branch;
+mod slot;
+
+pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 
 use branch::{
-    has_branch, is_branch_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
+    has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
 };
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
@@ -45,7 +48,7 @@ enum ManaOp {
 fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> ManaOp {
     if let Some(w) = yield_of(op, consts) {
         ManaOp::Add(w)
-    } else if is_branch_op(op.opcode) {
+    } else if is_flow_op(op.opcode) {
         ManaOp::Branch
     } else {
         ManaOp::Other
@@ -54,15 +57,18 @@ fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> M
 
 /// Whether `ab` is counted by the potential: no mana cost and no cost part
 /// past `{T}` but sacrificing its own source (CR 605.3a, 601.2g: the window
-/// activates it and the sacrifice is part of its cost, 602.2b). Any other
-/// part (a mana cost, life, a chosen sacrifice or discard) makes a coupled
-/// source or needs a choice inside payment, and is left out.
+/// activates it and the sacrifice is part of its cost, 602.2b). An
+/// "activate only if ..." leg is a restriction, not a payment, so it does
+/// not make a mana ability non-free (CR 605.1a); `ready` still checks it.
+/// Any other part (a mana cost, life, a chosen sacrifice or discard) makes
+/// a coupled source or needs a choice inside payment, and is left out.
 pub(super) fn free(ab: &Ability<'_>) -> bool {
+    use gx_prog::spell::leg;
     ab.cost == [0; 8]
         && ab
             .costs
             .iter()
-            .all(|l| l.kind == gx_prog::spell::leg::SACRIFICE_SELF)
+            .all(|l| matches!(l.kind, leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL))
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
@@ -132,16 +138,17 @@ const MAX_FIXED_SAC: usize = 32;
 pub(super) struct SlotPot {
     /// Full potential supply (pool + all unbarred sources).
     pub(super) full: Supply,
-    /// Permanent slot that contributed `full.flex[i]` for `i < full.flex.len`.
-    flex_slots: [u16; mana::FLEX],
     /// `(slot, ability_index)` for single-ability sacrificing sources whose
     /// yield was merged directly into `full.cells`.
     fixed_sac: [(u16, u8); MAX_FIXED_SAC],
     fixed_sac_len: u8,
     /// Bitset of slots that contributed anything (fixed or flex) to `full`.
     contributed: [u32; super::SLOT_WORDS],
-    /// True if any flexible source overflowed `mana::FLEX` (removing a flex
-    /// slot could then admit a later overflowed source, so fall back).
+    /// Bitset of slots that contributed a counted flexible unit to `full.flex`.
+    flex_contributed: [u32; super::SLOT_WORDS],
+    /// True if any flexible source overflowed `mana::FLEX` distinct buckets or
+    /// a bucket's `u8::MAX` count (or was approximated as multi-unit), forcing
+    /// `without_slot` to fall back to `potential_into_without`.
     overflowed: bool,
 }
 
@@ -150,10 +157,10 @@ impl SlotPot {
     pub(super) const fn empty() -> Self {
         Self {
             full: Supply::of([0; unit::CELLS]),
-            flex_slots: [0; mana::FLEX],
             fixed_sac: [(0, 0); MAX_FIXED_SAC],
             fixed_sac_len: 0,
             contributed: [0; super::SLOT_WORDS],
+            flex_contributed: [0; super::SLOT_WORDS],
             overflowed: false,
         }
     }
@@ -166,6 +173,18 @@ impl SlotPot {
 
     fn has_contributed(&self, slot: u16) -> bool {
         self.contributed
+            .get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }
+
+    fn mark_flex(&mut self, slot: u16) {
+        if let Some(w) = self.flex_contributed.get_mut(usize::from(slot) / 32) {
+            *w |= 1 << (slot % 32);
+        }
+    }
+
+    fn is_flex(&self, slot: u16) -> bool {
+        self.flex_contributed
             .get(usize::from(slot) / 32)
             .is_some_and(|w| w & (1 << (slot % 32)) != 0)
     }
@@ -190,6 +209,7 @@ impl SlotPot {
         self.full.flex.len = 0;
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
+        self.flex_contributed = [0; super::SLOT_WORDS];
         self.overflowed = false;
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
@@ -210,8 +230,8 @@ impl SlotPot {
                     if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
                         continue;
                     }
-                    self.mark_contributed(slot);
-                    if ab.costs.is_empty() {
+                    if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                        self.mark_contributed(slot);
                         merge_all(&mut self.full.cells, &ab);
                     } else {
                         self.add_source(cx, seat, slot, lost);
@@ -232,22 +252,22 @@ impl SlotPot {
         slot: u16,
         lost: Option<&[u32; super::SLOT_WORDS]>,
     ) {
-        let before_len = self.full.flex.len;
         let before_approx = cx.env.mana_approx;
-        let single_sac = source_tracked(cx, seat, slot, lost, &mut self.full);
-        let pushed_flex = self.full.flex.len > before_len;
+        let kind = source_tracked(cx, seat, slot, lost, &mut self.full);
         if cx.env.mana_approx > before_approx {
             self.overflowed = true;
         }
-        if pushed_flex {
-            self.mark_contributed(slot);
-            if let Some(dst) = self.flex_slots.get_mut(usize::from(before_len)) {
-                *dst = slot;
+        match kind {
+            SourceKind::None => {}
+            SourceKind::Flex => {
+                self.mark_contributed(slot);
+                self.mark_flex(slot);
             }
-        } else if let Some((ab_idx, sac)) = single_sac {
-            self.mark_contributed(slot);
-            if sac {
-                self.record_fixed_sac(slot, ab_idx);
+            SourceKind::Fixed { ab_idx, single_sac } => {
+                self.mark_contributed(slot);
+                if single_sac {
+                    self.record_fixed_sac(slot, ab_idx);
+                }
             }
         }
     }
@@ -257,7 +277,9 @@ impl SlotPot {
     pub(super) fn without_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
         slot: u16,
+        lost: Option<&[u32; super::SLOT_WORDS]>,
     ) -> Option<Supply> {
         if !self.has_contributed(slot) {
             return Some(self.full);
@@ -265,23 +287,10 @@ impl SlotPot {
         if self.overflowed {
             return None;
         }
-        let n = usize::from(self.full.flex.len);
-        if let Some(pos) = self
-            .flex_slots
-            .get(..n)
-            .and_then(|s| s.iter().position(|&u| u == slot))
-        {
+        if self.is_flex(slot) {
+            let (key, mask) = flex_unit_of(cx, seat, slot, lost)?;
             let mut s = self.full;
-            let last = n - 1;
-            if pos != last
-                && let (Some(&k), Some(&m)) = (s.flex.keys.get(last), s.flex.masks.get(last))
-                && let (Some(dk), Some(dm)) = (s.flex.keys.get_mut(pos), s.flex.masks.get_mut(pos))
-            {
-                *dk = k;
-                *dm = m;
-            }
-            s.flex.len = last as u8;
-            return Some(s);
+            return s.flex.remove_one(key, mask).then_some(s);
         }
         let f_len = usize::from(self.fixed_sac_len);
         let ab_idx = self
@@ -324,9 +333,10 @@ pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
 /// 601.2g, 605.3a). Each source's mana abilities with no cost but `{T}`
 /// are read in index order. One such ability: its constant `ADD_MANA`
 /// amounts are fixed units. Two or more, each adding one unit of the same
-/// class and attributes: one flexible unit whose mask holds their types
-/// (106.1, the choice of a colour is the choice of an ability). Anything
-/// else, or a flexible source past [`mana::FLEX`]: the first ability only,
+/// class and attributes: one flexible unit whose mask holds their types,
+/// bucketed by `(key, mask)` in `s.flex` (106.1, the choice of a colour is
+/// the choice of an ability). Anything else, or a source past [`mana::FLEX`]
+/// distinct buckets (or past 255 in one bucket): the first ability only,
 /// counted in `env.mana_approx` (its mana is truly there, so no listed cast
 /// is unpayable). With `Program::has_flex_mana` false every source has at
 /// most one such ability, and the scan stops at the first as it always
@@ -417,12 +427,11 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
                     continue;
                 }
-                if ab.costs.is_empty() {
+                if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                     merge_all(&mut s.cells, &ab);
                 } else {
-                    // A sacrifice leg: the flag does not count such an
-                    // ability, so a source with several (one per colour)
-                    // is still read as alternatives, never by its first.
+                    // A sacrifice/restriction leg on this source: the flag may
+                    // not count it, so read all alternatives, never just first.
                     source(cx, seat, slot, lost, s);
                 }
                 break;
@@ -437,6 +446,27 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
         true
     });
+}
+
+/// Whether any remaining ability bit in `want` on `slot` is a free mana
+/// ability carrying a leg (`SACRIFICE_SELF` or `REQUIRES_CONTROL`).
+fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mut want: u8,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            break;
+        };
+        if ab.mana && free(&ab) && !ab.costs.is_empty() {
+            return true;
+        }
+    }
+    false
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as
@@ -496,18 +526,24 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let _ = source_tracked(cx, seat, slot, lost, s);
 }
 
-/// Like [`source`], returning `Some((first_idx, is_single_sacrificing))` when
-/// `slot` merged a fixed ability into `s.cells` (and `None` when it contributed
-/// nothing or pushed into `s.flex`).
-fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+/// What `source_tracked` contributed to the supply for one slot.
+enum SourceKind {
+    None,
+    Flex,
+    Fixed { ab_idx: u8, single_sac: bool },
+}
+
+/// Scans `slot`'s ready cost-free mana abilities, returning the first ready
+/// ability, its index, the count of ready cost-free abilities, and the
+/// single-unit alternatives accumulator.
+fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
     lost: Option<&[u32; super::SLOT_WORDS]>,
-    s: &mut Supply,
-) -> Option<(u8, bool)> {
+) -> Option<(Ability<'e>, u8, u8, Alts)> {
     let prog = cx.env.derive.prog;
-    let (card, face) = face_of(cx.g, &*cx.d, cx.env.derive.prog, slot)?;
+    let (card, face) = face_of(cx.g, &*cx.d, prog, slot)?;
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
     let want = mana_mask(cx, slot);
     let mut alt = Alts {
@@ -530,10 +566,16 @@ fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
-        // An identity ability's answer is its own (CR 903.4).
+        // An identity ability's answer is its own (CR 903.4), and a
+        // restriction reads the board, so it is asked on its own too
+        // (CR 602.5: a restricted mana ability is still a mana ability).
         let plain = ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
-            && ab.identity == 0;
+            && ab.identity == 0
+            && !ab
+                .costs
+                .iter()
+                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {
@@ -562,15 +604,45 @@ fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             _ => alt.note(&ab),
         }
     }
-    let ab = first?;
+    Some((first?, first_idx, n, alt))
+}
+
+/// The `(key, mask)` flexible unit `slot` produces when it qualifies for
+/// `Flex`, or `None` otherwise (shared with [`source_tracked`] so
+/// [`SlotPot::without_slot`] decrements the exact bucket `add_source` bumped).
+fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; super::SLOT_WORDS]>,
+) -> Option<(u16, u8)> {
+    let (_, _, n, alt) = scan_source(cx, seat, slot, lost)?;
+    let same = alt.units && alt.mask.count_ones() == 1;
+    (n >= 2 && !same && alt.units).then(|| (alt.rest.unwrap_or(0), alt.mask))
+}
+
+/// Like [`source`], returning what `slot` contributed to `s`.
+fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; super::SLOT_WORDS]>,
+    s: &mut Supply,
+) -> SourceKind {
+    let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost) else {
+        return SourceKind::None;
+    };
     // Every alternative the same one unit: the first is exact.
     let same = alt.units && alt.mask.count_ones() == 1;
     if n >= 2 && !same {
-        if alt.units && s.flex.push(alt.rest.unwrap_or(0), alt.mask) {
-            return None;
+        if alt.units && s.flex.push_counted(alt.rest.unwrap_or(0), alt.mask) {
+            return SourceKind::Flex;
         }
         cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
     }
     merge_all(&mut s.cells, &ab);
-    Some((first_idx, n == 1 && super::costs::sacrifices_self(&ab)))
+    SourceKind::Fixed {
+        ab_idx: first_idx,
+        single_sac: n == 1 && super::costs::sacrifices_self(&ab),
+    }
 }

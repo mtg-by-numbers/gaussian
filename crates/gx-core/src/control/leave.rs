@@ -1,13 +1,21 @@
 //! `gx-core::control::leave`: a seat leaving the game (13 "Leave", CR
 //! 800.4a), the departure part of the `Game` frame's module
-//! (`control::game` re-exports [`stage_leave`], [`leave`] and
-//! [`game_over_row`]).
+//! (`control::game` re-exports [`stage_leave`], [`stage_whole`], [`leave`]
+//! and [`game_over_row`]).
 //!
 //! Design: [13-multiplayer.md](../../../../docs/hld/13-multiplayer.md) "Leave";
 //! module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 //! Rules: [800](../../../../docs/rules/800-multiplayer.md).
 //!
-//! A departure is CR 800.4a's steps in rule order: owned objects cease to
+//! Every departure is `SeatLeaves` first, then the steps (#423): a
+//! concession ([`leave`]), the lose-the-game op ([`stage_first`]) and a
+//! loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) put only the
+//! leavers' `SeatLeaves` (and the tail-owed bit) in their batch; the
+//! departure is staged in the next batches from the seats whose left flag
+//! is then set ([`rest`], [`tail_batch`]), so a `SeatLeaves` a replacement
+//! drops ceases nothing and ends nothing.
+//!
+//! The departure is CR 800.4a's steps in rule order: owned objects cease to
 //! exist, control effects giving a leaver control end, what a leaver still
 //! controls is exiled, its pending triggers are dropped. It is one event
 //! batch when it fits the staged rows (S/2). A late four-seat departure can
@@ -15,9 +23,9 @@
 //! against 320), so it is split across batches in that same fixed order
 //! (13 "Split departure"):
 //!
-//! 1. The first batch holds `SeatLeaves`, every owned object outside the
-//!    leavers' own libraries, hands and graveyards, and as many of their
-//!    own-zone cards as fit with a row kept for `GameOver`.
+//! 1. The first batch holds the shields' ends (#427), every owned object
+//!    outside the leavers' own libraries, hands and graveyards, and as many
+//!    of their own-zone cards as fit with a row kept for `GameOver`.
 //! 2. Each next batch ([`rest`]) holds more of those cards; the batch
 //!    that ceases the last of them also holds the rest of the steps (control
 //!    ends, controlled objects exiled, pending triggers dropped).
@@ -27,34 +35,30 @@
 //! object (an Aura's static) while a leaver controls (layer 2) a permanent
 //! it does not own, that batch stops after the `CeEnd` rows; the next reads
 //! `chars` again and exiles only what a leaver still controls, then drops
-//! its triggers and ends its shields. [`leave`], the `Sba` pass and the SBA
-//! hook propose that next batch as soon as the first finishes, whatever the
-//! leaver owns (#499). A departure with no such permanent is one batch, as
-//! before. `GameOver` follows the departure's last batch (CR 104.2a;
-//! REVIEW-485 F2, #500).
+//! its triggers. [`leave`], the `Sba` pass and the SBA hook propose that
+//! next batch as soon as the first finishes, whatever the leaver owns
+//! (#499). A departure with no such permanent is one batch, as before.
+//! `GameOver` follows the departure's last batch (CR 104.2a; REVIEW-485
+//! F2, #500), and a departure that ends the game is `GameOver` alone: none
+//! of the steps is staged and the leavers' objects are kept (#468).
 //!
-//! The first batch of a split departure sets the seat header's tail-owed
-//! bit (`TailOwed` 1) and its last clears it (`TailOwed` 0), so the owed
-//! rest is one header read ([`owed`]), whoever staged the first batch: a
-//! concession, the `Sba` pass or the lose-the-game op (#584).
-//!
-//! A loss the `Sba` pass finds (CR 704.5a to 704.5c, 704.6c) puts only
-//! `SeatLeaves` in the pass's batch; the departure is staged on the frame's
-//! next entry, from the seats whose left flag is then set ([`tail_batch`]),
-//! so a `SeatLeaves` a replacement drops ceases nothing and ends nothing.
+//! A batch that leaves a rest sets the seat header's tail-owed bit
+//! (`TailOwed` 1; a concession's and the op's `SeatLeaves` batch always
+//! does) and the departure's last batch clears it (`TailOwed` 0), so the
+//! owed rest is one header read ([`owed`]), whoever staged the first
+//! batch (#584).
 //!
 //! Each batch is atomic. [`leave`] and the `Sba` pass run the next batches
 //! at once; `control::step`'s loop runs any still owed ([`leave_rest`])
 //! before its game-over check and before any decision, so the whole
-//! departure lands in one transition, under the caller's one undo mark, and
-//! a game-ending one finishes before `GameOver`. The owed rest is found from
-//! the store, never a scan: the header's flags byte.
+//! departure lands in one transition, under the caller's one undo mark. The
+//! owed rest is found from the store, never a scan: the header's flags
+//! byte.
 
 use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{Ctx, GameStore, StepError};
 
@@ -62,14 +66,15 @@ mod batch;
 mod designations;
 mod grantees;
 mod shields;
+mod walk;
 mod withdraw;
 
-use batch::{Batch, batch, header_flags, push_leaves, rest, tail_state};
+use batch::{Batch, header_flags, push_leaves, rest, tail_state};
 pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
 pub use shields::{shield_ends, stage_shield_ends};
-pub use withdraw::WITHDRAWN;
-use withdraw::{abandon_casts, drop_mana_abilities, withdraw};
+pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
+use withdraw::{drop_mana_abilities, withdraw};
 
 /// The rows of one departure batch, staged into a caller's buffer: the
 /// caller proposes them as one event batch through `act`, alone or after
@@ -116,100 +121,60 @@ fn seat_in(mask: u8, s: u8) -> bool {
     s < 8 && mask & (1 << s) != 0
 }
 
-/// Whether zone `z` is one of seat `s`'s own zones (library, hand, graveyard).
-fn own_zone(z: u8, s: u8) -> bool {
-    let s = usize::from(s);
-    z == zone::library(s) || z == zone::hand(s) || z == zone::graveyard(s)
-}
-
-/// Stages the rows of seats `mask` leaving the game (13 "Leave", CR
-/// 800.4a's steps in rule order): `SeatLeaves`; every object a leaver owns
-/// ceases to exist, from any zone, the stack included (`ZoneMove` cause
-/// `Cease`); every `ce` record that gives a leaver control ends (`CeEnd`);
-/// every object a leaver still controls but does not own is exiled (cause
-/// `Leave`), or ceases to exist when it is not a card (a token or a copy on
-/// the stack); every pending trigger a leaver controls is dropped
-/// (`TriggerPut` drop, 800.4d). Slots in `skip` (moved by rows the caller
-/// staged before) are left alone. Returns the rows written into `out`.
-///
-/// When the whole departure does not fit `out` (one row kept for the
-/// caller's `GameOver`), this is the first batch of a split departure
-/// (module doc): the rows after the leavers' own-zone cards wait for
-/// [`leave_rest`].
-///
-/// An object counts as still controlled when its layer-2 controller is a
-/// leaver once the leavers' control effects have ended (800.4a's "then"):
-/// a departure that ends any, or ceases a leaver's object, while a leaver
-/// controls another's permanent is two batches (module doc), the second
-/// read after a `chars` pull. This form splits there only when a leaver
-/// owns an own-zone card: with none the departure stays one batch, and a
-/// `ce` record scoped to the object stands in ([`Leavers::returns`], the
-/// known approximation; no engine path takes it: the lose-the-game op
-/// stages through [`stage_first`]).
+/// The first batch of seats `mask` conceding (13 "Leave", "Split
+/// departure"; CR 104.3a, 800.4a; #423), for a host that proposes it
+/// itself: one `SeatLeaves` per seat, ascending, with cause `CONCEDE`, and
+/// `TailOwed` 1 when the tail-owed bit is clear. The 800.4a steps (owned
+/// objects cease, control effects giving a leaver control end, what a
+/// leaver still controls is exiled, its pending triggers drop) are
+/// proposed after it by [`leave_rest`] for the seats whose left flag is
+/// then set, so a `SeatLeaves` a replacement drops ceases nothing.
+/// `d`, `pcx` and `skip` are kept for the callers; nothing reads them.
+/// Returns the rows written into `out`.
 pub fn stage_leave<G: GameStore>(
     g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut gx_view::derive::PullCx<'_>,
+    _d: &mut G::Derived,
+    _pcx: &mut gx_view::derive::PullCx<'_>,
     mask: u8,
-    skip: &[u8],
+    _skip: &[u8],
     out: &mut [Event],
 ) -> Result<usize, StepError> {
-    stage(
-        g,
-        d,
-        pcx,
-        Leavers { mask, skip },
-        out,
-        false,
-        leave_cause::CONCEDE,
-    )
-    .map(|(n, _)| n)
+    let mark = !tail_state(g).0;
+    batch::stage_leaves(out, mask, leave_cause::CONCEDE, mark)
 }
 
-/// [`stage_leave`] for the lose-the-game op (CR 104.3, 800.4a; #584): the
-/// first batch of the departure, split at 800.4a's "then" whatever the
-/// leaver owns, as a concession's. Returns the rows written and whether
-/// they hold the whole departure: the caller stages `GameOver` only then;
-/// otherwise the batch sets the tail-owed bit and `control::step` runs the
-/// rest ([`leave_rest`]) once the op's batch is done.
-pub fn stage_first<G: GameStore>(
+/// The whole departure of seats `mask` as one batch with no `GameOver`:
+/// `SeatLeaves` and 800.4a's steps read before the leavers' control effects
+/// end (no "then" split unless a leaver owns an own-zone card). No engine
+/// path takes it: the shape before #423, kept for the scenario runner's
+/// wrong engines (CR 104.2a's `NoGameOver`, 800.4a's `ThenIgnored`). A
+/// `ce` record scoped to an object stands in for the "then"
+/// ([`Leavers::returns`]). Returns the rows written into `out`.
+pub fn stage_whole<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut gx_view::derive::PullCx<'_>,
     mask: u8,
     out: &mut [Event],
-) -> Result<(usize, bool), StepError> {
-    stage(
-        g,
-        d,
-        pcx,
-        Leavers { mask, skip: &[] },
-        out,
-        true,
-        leave_cause::LOSE,
-    )
-}
-
-/// `SeatLeaves` (one row per seat, ascending, with `cause`) and [`stage_steps`]
-/// for `lv` into `out`: the rows written and whether they hold the whole
-/// departure.
-fn stage<G: GameStore>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut gx_view::derive::PullCx<'_>,
-    lv: Leavers<'_>,
-    out: &mut [Event],
-    next: bool,
-    cause: u8,
-) -> Result<(usize, bool), StepError> {
+) -> Result<usize, StepError> {
     let mut rows = Rows {
         out,
         n: 0,
         count_only: false,
     };
-    push_leaves(&mut rows, lv.mask, cause)?;
-    let all = stage_steps(g, d, pcx, lv, &mut rows, next)?;
-    Ok((rows.n, all))
+    push_leaves(&mut rows, mask, leave_cause::CONCEDE)?;
+    stage_steps(g, d, pcx, Leavers { mask, skip: &[] }, &mut rows, false)?;
+    Ok(rows.n)
+}
+
+/// The lose-the-game op's rows (CR 104.3, 800.4a; #423, #584): seat
+/// `mask`'s `SeatLeaves` with cause `LOSE`, and `TailOwed` 1 when `mark`
+/// (the bit is clear and the op's batch sets it nowhere else). The
+/// departure and, when at most one seat remains, `GameOver` follow once the
+/// op's batch is done: `control::step` runs [`leave_rest`] while the bit is
+/// set. Returns the rows written into `out`.
+pub fn stage_first(mask: u8, mark: bool, out: &mut [Event]) -> Result<usize, StepError> {
+    batch::stage_leaves(out, mask, leave_cause::LOSE, mark)
 }
 
 /// The 800.4a steps after `SeatLeaves` for `lv`: owned objects outside the
@@ -219,7 +184,7 @@ fn stage<G: GameStore>(
 /// rest stages `TailOwed` 1 when the bit is clear, and the batch that ends
 /// the last owed departure stages `TailOwed` 0. `next` says the "then"
 /// splits whatever the leavers own; without it a leaver must own an
-/// own-zone card ([`stage_leave`]).
+/// own-zone card ([`stage_whole`]).
 fn stage_steps<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -231,6 +196,9 @@ fn stage_steps<G: GameStore>(
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
     designations::handover(g, &lv, rows)?;
+    // 800.4a, 615.1, 400.7: shields on a leaver or its objects end in the
+    // first batch, before they cease (07 "Shield lifetime", #427).
+    shield_ends(g, Some(lv.mask), |ev| rows.push(ev))?;
     let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let shared = rows.n - before;
@@ -243,8 +211,9 @@ fn stage_steps<G: GameStore>(
     let own = count.n;
     lv.control_ends(g, pcx.prog, &mut count)?;
     let ends = count.n - own;
-    lv.tail(g, d, pcx.prog, &mut count)?;
-    let tail = count.n - own - ends;
+    // The control ends are counted once, above (#466).
+    lv.tail(g, d, pcx.prog, &mut count, false)?;
+    let tail = count.n - own;
     // 800.4a's "then": when this batch ends a leaver's control effects or
     // ceases its objects (an Aura's static among them) while a leaver
     // controls another's permanent, what it still controls is read after
@@ -258,7 +227,7 @@ fn stage_steps<G: GameStore>(
     let room = rows.room().saturating_sub(1);
     if !split && own + tail + usize::from(last) <= room {
         lv.owned(g, rows, Place::Own, usize::MAX)?;
-        lv.tail(g, d, pcx.prog, rows)?;
+        lv.tail(g, d, pcx.prog, rows, true)?;
         if last {
             rows.push(tail_owed(false))?;
         }
@@ -312,89 +281,27 @@ fn obj_u32(i: usize, incarnation: u16) -> u32 {
     .to_u32()
 }
 
-/// Whether slot `s` is an ability on the stack (`PushAbility` gave it a
-/// source; a spell has none).
-fn ability(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
-    s.stack_source != 0
-}
-
 fn word_used(free: &[u32], i: usize) -> bool {
     free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
 }
 
 impl Leavers<'_> {
-    fn here(&self, s: &gx_state::store::d01_store_identity_zones::Slot, i: usize) -> bool {
-        s.zone != zone::NONE && !in_set(self.skip, i)
-    }
-
-    /// 800.4a, first step: every object a leaver owns ceases to exist; at
-    /// most `limit` rows, in `place`.
-    fn owned<G: GameStore>(
-        &self,
-        g: &G,
-        rows: &mut Rows<'_>,
-        place: Place,
-        limit: usize,
-    ) -> Result<(), StepError> {
-        let f = g.facts();
-        let gone = pack_dest(zone::NONE, Pos::Top);
-        let mut left = limit;
-        for (i, s) in f.slots.iter().enumerate() {
-            if left == 0 {
-                break;
-            }
-            let at = if own_zone(s.zone, s.owner()) {
-                Place::Own
-            } else {
-                Place::Shared
-            };
-            // An ability on the stack has no owner (CR 113.8): it is not
-            // here; [`Leavers::controlled`] takes the leavers' (F3).
-            if self.here(s, i) && !ability(s) && seat_in(self.mask, s.owner()) && at == place {
-                rows.push(Event::zone_move(
-                    0,
-                    obj_u32(i, s.incarnation),
-                    gone,
-                    Cause::Cease,
-                ))?;
-                left -= 1;
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether a leaver controls (layer 2) a permanent or spell it does not
-    /// own: the only departure that can need 800.4a's second batch. One
-    /// pass over the slots, on a departure only.
-    fn holds<G: GameStore>(&self, g: &G, d: &G::Derived) -> bool {
-        use gx_view::derive::Buffer;
-        let v = d.view();
-        g.facts().slots.iter().enumerate().any(|(i, s)| {
-            self.here(s, i)
-                && !ability(s)
-                && !seat_in(self.mask, s.owner())
-                && seat_in(
-                    self.mask,
-                    gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller()),
-                )
-        })
-    }
-
-    /// The steps after the owned objects: control ends, controlled objects
-    /// leave, pending triggers drop.
+    /// The steps after the owned objects: control ends (when `ends`; the
+    /// sizing pass counts them once, apart), controlled objects leave,
+    /// pending triggers drop (shields ended in the first batch).
     fn tail<G: GameStore>(
         &self,
         g: &mut G,
         d: &G::Derived,
         prog: &dyn gx_view::ce::part::Program,
         rows: &mut Rows<'_>,
+        ends: bool,
     ) -> Result<(), StepError> {
-        self.control_ends(g, prog, rows)?;
+        if ends {
+            self.control_ends(g, prog, rows)?;
+        }
         self.controlled(g, d, prog, rows)?;
-        self.pending(g, rows)?;
-        // 800.4a, 615.1: a shield whose recipient is a leaver or a leaver's
-        // object ends (07 "Shield lifetime").
-        shield_ends(g, Some(self.mask), |ev| rows.push(ev))
+        self.pending(g, rows)
     }
 
     /// 800.4a, second step: every `ce` record giving a leaver control ends.
@@ -416,65 +323,10 @@ impl Leavers<'_> {
         Ok(())
     }
 
-    /// 800.4a, third step: what a leaver still controls is exiled, or
-    /// ceases to exist when it is a token or copy on the stack. "Still
-    /// controls" is the layer-2 controller, read (`chars`) after the
-    /// leaver's control effects ended in an earlier batch when there were
-    /// any ([`stage_steps`]). A leaver's ability leaves by `PopStack`
-    /// (cause `Cease`), which releases its LKI rows and its state-trigger
-    /// mark (D17, CR 603.8; B-F13).
-    fn controlled<G: GameStore>(
-        &self,
-        g: &G,
-        d: &G::Derived,
-        prog: &dyn gx_view::ce::part::Program,
-        rows: &mut Rows<'_>,
-    ) -> Result<(), StepError> {
-        use gx_view::derive::Buffer;
-        let f = g.facts();
-        let v = d.view();
-        let exile = pack_dest(zone::exile(f.n), Pos::Top);
-        let gone = pack_dest(zone::NONE, Pos::Top);
-        for (i, s) in f.slots.iter().enumerate() {
-            if !self.here(s, i) {
-                continue;
-            }
-            // An ability a leaver controls ceases to exist (800.4a; no
-            // owner, CR 113.8); another seat's stays (F3).
-            if ability(s) {
-                if seat_in(self.mask, s.controller()) {
-                    rows.push(
-                        Event::new(EventKind::PopStack, 0)
-                            .with_a(obj_u32(i, s.incarnation))
-                            .with_cause(Cause::Cease as u8),
-                    )?;
-                }
-                continue;
-            }
-            if seat_in(self.mask, s.owner()) {
-                continue;
-            }
-            let ctl = gx_view::chars::get(&v, i).map_or(s.controller(), |e| e.controller());
-            let obj = obj_u32(i, s.incarnation);
-            if !seat_in(self.mask, ctl) || self.returns(g, prog, obj) {
-                continue;
-            }
-            let not_card = s.zone == zone::stack(f.n)
-                && s.status & (zone::status::TOKEN | zone::status::COPY) != 0;
-            let (to, cause) = if not_card {
-                (gone, Cause::Cease)
-            } else {
-                (exile, Cause::Leave)
-            };
-            rows.push(Event::zone_move(0, obj, to, cause))?;
-        }
-        Ok(())
-    }
-
     /// Whether object `obj` goes back to a seat still in the game when the
     /// `ce` records giving a leaver control end ([`Leavers::control_ends`])
     /// in this same batch: one of them is scoped to it. Only
-    /// [`stage_leave`] for a leaver with no own-zone card keeps them in one
+    /// [`stage_whole`] for a leaver with no own-zone card keeps them in one
     /// batch (the known approximation: a static such as an Aura's is not
     /// walked); otherwise those records ended in the batch before, and this
     /// finds none. One pass over the records, for an object a leaver
@@ -524,12 +376,17 @@ pub fn game_over_row(rest: u8) -> Option<Event> {
 }
 
 /// Seats `mask` leave the game on their own (a concession, CR 104.3a, or
-/// any loss outside the `Sba` pass): `SeatLeaves` and the 800.4a steps,
-/// with `GameOver` after the last of them when at most one seat remains
-/// (104.2a, 104.4a), as one event batch through `act`, then the rest of a
-/// split departure at once ([`rest`]). Seats already gone are ignored; a
-/// game already over or a mask of none writes nothing. A cleanup's open
-/// 514.3a pass is told, so the cleanup checks again after it
+/// any loss outside the `Sba` pass): their `SeatLeaves` (and the tail-owed
+/// bit) as a first event batch through `act`, then at once the 800.4a
+/// steps of the seats whose left flag is then set ([`rest`]), with
+/// `GameOver` after the last of them when at most one seat remains (104.2a,
+/// 104.4a; #423). A `SeatLeaves` a replacement drops ceases nothing: the
+/// next batch only clears the bit. Seats already gone are ignored; a game
+/// already over or a mask of none writes nothing; and nothing is written
+/// while another seat's cast or activation is open: the caller asks again
+/// once it closed ([`blocked`] tells this apart, #433). A leaver's own open
+/// one is rolled back first ([`abandon_casts`]). A cleanup's open 514.3a
+/// pass is told, so the cleanup checks again after it
 /// ([`super::step::departed`], #503). Returns whether a batch was proposed.
 pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -540,20 +397,45 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
     }
-    abandon_casts(cx)?;
-    let mut keys = super::replace::Keys::before(cx)?;
-    if let Batch::Done(_) = batch(
-        cx,
-        Leavers { mask, skip: &[] },
-        Some((mask, leave_cause::CONCEDE)),
-        live & !mask,
-    )? {
-        rest(cx)?;
-        withdraw(cx, keys.as_mut())?;
-        super::step::departed(cx)?;
-        return drop_mana_abilities(cx).map(|()| true);
+    if abandon_casts(cx, mask)? == Abandon::Blocked {
+        return Ok(false);
     }
-    withdraw(cx, keys.as_mut())?;
-    // A cleanup's open 514.3a pass checks again after it (#503).
-    super::step::departed(cx).map(|()| true)
+    let keys = super::replace::Keys::before(cx)?;
+    let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
+    finish(cx, keys, done).map(|()| true)
+}
+
+/// The departure a host left owed by running the lose-the-game op outside
+/// a frame while a decision is pending (the scenario runner's `op`; in a
+/// game the op runs inside a resolution and `control::step` lands the rest,
+/// [`leave_rest`]): the rest at once, then the pending decision withdrawn,
+/// as after a concession. Returns whether anything was owed.
+pub fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    if !owed(cx) {
+        return Ok(false);
+    }
+    let keys = super::replace::Keys::before(cx)?;
+    finish(cx, keys, true).map(|()| true)
+}
+
+/// After a departure's first batch (`done`: it did not wait on a choice):
+/// the rest at once ([`rest`]), every pending decision withdrawn, a
+/// cleanup's open 514.3a pass told (#503), a left seat's mana ability on
+/// top popped.
+fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    keys: Option<super::replace::Keys>,
+    done: bool,
+) -> Result<(), StepError> {
+    if done {
+        rest(cx)?;
+    }
+    withdraw(cx, keys.as_ref())?;
+    super::step::departed(cx)?;
+    if done {
+        drop_mana_abilities(cx)?;
+    }
+    Ok(())
 }

@@ -3,12 +3,15 @@
 //!
 //! - `PHASE_OUT obj`: the battlefield permanent phases out, and every Aura,
 //!   Equipment and Fortification attached to it phases out with it, at the
-//!   same time (702.26b, 702.26g). A permanent already phased out, or not on
-//!   the battlefield, does nothing.
-//! - `PHASE_IN obj`: the phased-out battlefield permanent phases in, and
-//!   every attachment that phased out indirectly with it phases in with it
-//!   unless waiting on its own "until" event (702.26b, 702.26g, 610.4a). A
-//!   permanent already phased in, or not on the battlefield, does nothing.
+//!   same time (702.26b, 702.26g), marked with the `phased_indirect` fact
+//!   (`gx_state::facts`, D-ARCH1). A permanent already phased out, or not on
+//!   the battlefield, does nothing, and one that phased out on its own is left
+//!   unmarked: it does not wait for its host (702.26a).
+//! - `PHASE_IN obj`: the phased-out battlefield permanent phases in, and every
+//!   attachment whose `phased_indirect` bit is set phases in with it unless
+//!   waiting on its own "until" event (702.26b, 702.26g, 610.4a); its own bit
+//!   goes with the phase-in. A permanent already phased in, or not on the
+//!   battlefield, does nothing.
 //! - `PHASE_ALL seat`: every phased-in permanent the seat controls phases
 //!   out, with what is attached to them, in one batch (702.26b).
 //! - `DESIGNATE who, id, value`: the seat gets the designation `id`
@@ -31,6 +34,8 @@
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::emit::{act_kind, attached_to};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
+use gx_state::facts;
+use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -172,16 +177,54 @@ impl Exec<'_> {
                 for &row in rows.iter().take(count) {
                     self.stage(Event::new(K::DelayedEnd, 0).with_c(u32::from(row)), pc)?;
                 }
+                // An object that phases in is phased out directly again: its
+                // `phased_indirect` bit goes with the phase-in (702.26g).
+                self.mark_indirect(g, si, false, pc)?;
             }
         }
         Ok(true)
     }
 
+    /// Stages `Designate` (`on`) or `Undesignate` of the `phased_indirect` fact
+    /// on slot `si` in this batch, unless the word already holds the value
+    /// (D-ARCH1: `Designate` is the only writer of the facts word; 702.26a,
+    /// 702.26g).
+    fn mark_indirect<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        si: usize,
+        on: bool,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if crate::control::phasing::phased_indirect(g, si) == on {
+            return Ok(());
+        }
+        let obj = {
+            let r = g.regions();
+            let Some(s) = r.slots.get(si) else {
+                return Ok(());
+            };
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        };
+        let kind = if on { K::Designate } else { K::Undesignate };
+        let ev = Event::new(kind, 0)
+            .with_a(obj)
+            .with_c(u32::from(facts::id::PHASED_INDIRECT));
+        self.stage(ev, pc)
+    }
+
     /// CR 702.26b, 702.26g, 610.4, 610.4a: `si` phases out or in, with what is
-    /// attached; an attachment under a phased-out host cannot phase in alone
-    /// (702.26g), an already phased-in host does not touch its attachments
-    /// (702.26b, 702.26g), and when phasing in, an attachment waiting on its
-    /// own "until" event stays phased out (610.4a).
+    /// attached. An attachment that phases out with it gets the
+    /// `phased_indirect` fact (`gx_state::facts`, D-ARCH1) and then cannot
+    /// phase in alone (702.26g); an attachment that phased out on its own is
+    /// not marked, so it phases in on its own (702.26a). An already phased-in
+    /// host does not touch its attachments (702.26b, 702.26g), and when
+    /// phasing in, an attachment waiting on its own "until" event stays phased
+    /// out (610.4a).
     fn phase_with_attached<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -189,7 +232,7 @@ impl Exec<'_> {
         out: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
-        if !out && crate::control::phasing::under_phased_host(g, si) {
+        if !out && crate::control::phasing::phased_indirect(g, si) {
             return Ok(());
         }
         if !self.phase_one(g, si, out, pc)? {
@@ -213,7 +256,19 @@ impl Exec<'_> {
             {
                 continue;
             }
-            self.phase_one(g, *x, out, pc)?;
+            // 702.26g: only an attachment that phased out with this host
+            // comes in with it; out, every attachment that was phased in
+            // phases out with it and is then marked indirect.
+            if !out
+                && !u16::try_from(*x).is_ok_and(|slot| {
+                    crate::control::phasing::phased_indirect(g, usize::from(slot))
+                })
+            {
+                continue;
+            }
+            if self.phase_one(g, *x, out, pc)? {
+                self.mark_indirect(g, *x, out, pc)?;
+            }
         }
         Ok(())
     }
@@ -389,8 +444,7 @@ impl Exec<'_> {
             None => {
                 let (slot, cmd) = {
                     let r = g.regions();
-                    let slot = (0..r.slots.len())
-                        .find(|&i| zone::bit(r.free, i))
+                    let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
                         .ok_or(ExecError::Staging(pc))?;
                     (slot, zone::command(r.n))
                 };

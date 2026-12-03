@@ -57,7 +57,7 @@ pub(super) fn stage_rows<G: EmitStore>(
         slots: r.slots,
         spill: r.counter_spill,
         n: r.n,
-        hi: usize::from(*r.slot_high),
+        hi: usize::from(r.header.slot_high),
     };
     let sb = b.slots.len() / 8;
     // CR 704.5h: the marks this check read are consumed in the same batch,

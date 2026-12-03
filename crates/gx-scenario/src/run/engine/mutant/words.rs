@@ -16,7 +16,8 @@ group! {
     Words;
     /// The card table drops every cost part past mana and `{T}` (CR 602.2b).
     CostLegsDropped,
-    /// The card table drops life payments (CR 119.4).
+    /// The card table drops life payments, an activated ability's leg or a
+    /// ward's life cost (CR 119.4).
     LifeFree,
     /// A life payment of 0 is refused like a payment exceeding the life total (CR 119.4b).
     ZeroLifePaymentRefused,
@@ -96,7 +97,7 @@ impl<G: Layout> Game<G> {
                 old.zone == zone::battlefield(n) || (0..seats).any(|s| old.zone == zone::hand(s));
             let to_gy = (0..seats).any(|s| z == zone::graveyard(s));
             if from && to_gy {
-                self.move_slot_dirty(i, z, zone::exile(n))?;
+                self.move_slot_dirty(i, z, zone::exile(n), zone::Pos::Top)?;
             }
         }
         Ok(())

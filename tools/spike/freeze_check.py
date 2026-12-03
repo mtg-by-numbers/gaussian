@@ -14,7 +14,8 @@ by a middle carve).
 Every machine-readable enum under docs/hld/spec/ and docs/hld/layouts/ (`event_kind`, `facet_bit`,
 `chars_field`, `signature_bit`) is locked by `(name, ordinal)` in `E` lines and reserved ordinal
 ranges in `X` lines. Renumbering or removing a locked entry, or placing a used ordinal inside a
-locked reserved range, fails. check.py calls problems(ROOT); this module is also runnable alone.
+locked reserved range, fails. Every current entry, locked or new, needs an ordinal >= 0, one
+ordinal per name and one name per ordinal; --write refuses while any check fails. check.py calls problems(ROOT); this module is also runnable alone.
 Standard library only.
 """
 import argparse
@@ -232,24 +233,45 @@ def _locked_exact(fields):
     return out
 
 
+def _locked_reserves(fields):
+    """{record: [(name, start, end), ...]} of the locked `reserve` F lines.
+
+    A record may hold two same-named reserves (a middle carve leaves one on each
+    side), and one edit may carve both, so a same-named current reserve is inside
+    *some* locked reserve span of that name, not necessarily this one.
+    """
+    out = {}
+    for _lineno, rname, fname, off, bits, kind in fields:
+        if kind == "reserve":
+            out.setdefault(rname, []).append((fname, off, off + bits))
+    return out
+
+
 def _by_name_off(flist):
     """{(name, offset): (width, kind)} of a record's current fields."""
     return {(fname, off): (nb, kind) for fname, off, nb, kind in flist}
 
 
-def _carve_fields(cfields, loff, lbits, rfname, locked_names, locked_exact=frozenset()):
+def _carve_fields(cfields, loff, lbits, rfname, locked_names, locked_exact=frozenset(), locked_reserves=()):
     """Return current fields carving locked reserve [loff, loff+lbits), or None if invalid.
 
     `locked_exact` holds the record's locked (name, offset, width) triples: a same-named current
     field outside the span that matches one of them is that other locked field, not a move.
+    `locked_reserves` holds the record's locked (name, start, end) reserve spans: a same-named
+    current `reserve` slice inside another of them is that other reserve being carved in the same
+    edit, not a move.
     """
     lend = loff + lbits
     over = [f for f in cfields if f[1] < lend and f[1] + f[2] > loff]
     if not over:
         return None
-    for fname, foff, fbits, _ in cfields:
+    for fname, foff, fbits, fkind in cfields:
         if fname == rfname and not (foff >= loff and foff + fbits <= lend):
             if (fname, foff, fbits) in locked_exact:
+                continue
+            if fkind == "reserve" and any(
+                rn == fname and foff >= roff and foff + fbits <= rend for rn, roff, rend in locked_reserves
+            ):
                 continue
             return None
     total = 0
@@ -282,13 +304,27 @@ def _check_enums(enums, reserved, cur_enums, ignore_reserved_ranges=False):
         cur_by_ord[ename] = omap
         cur_used[ename] = used
 
+    # Every current entry, locked or new: ordinals are >= 0, and names and ordinals pair one to one.
+    for ename, nmap in cur_by_name.items():
+        omap = cur_by_ord[ename]
+        for ordinal in sorted(omap):
+            if ordinal < 0:
+                fails.append(f"enum {ename} {', '.join(sorted(omap[ordinal]))} has negative ordinal {ordinal}")
+        for name in sorted(nmap):
+            if len(nmap[name]) != 1:
+                ords = ", ".join(str(o) for o in sorted(nmap[name]))
+                fails.append(f"enum {ename} {name} is on {len(nmap[name])} ordinals: {ords}")
+        for ordinal in sorted(omap):
+            if len(omap[ordinal]) != 1:
+                fails.append(f"enum {ename} ordinal {ordinal} is used by {', '.join(sorted(omap[ordinal]))}")
+
     for lineno, ename, name, lord in enums:
         nmap = cur_by_name.get(ename)
         if nmap is None or name not in nmap:
             fails.append(f"{LOCK_PATH}:{lineno}: enum {ename} {name} is missing (locked ordinal={lord})")
             continue
         cords = nmap[name]
-        if lord not in cords:
+        if cords != [lord]:
             now_str = str(cords[0]) if len(cords) == 1 else str(cords)
             fails.append(f"{LOCK_PATH}:{lineno}: enum {ename} {name} renumbered: locked {lord}, now {now_str}")
             continue
@@ -320,6 +356,7 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
     cur_records = {rname: (size, flist) for rname, size, flist in cur_list}
     cur_fields = {rname: _by_name_off(flist) for rname, _, flist in cur_list}
     exact = _locked_exact(fields)
+    locked_rsv = _locked_reserves(fields)
 
     for lineno, rname, lsize in records:
         if rname not in cur_records:
@@ -335,6 +372,7 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
         _, cflist = cur_records[rname]
         cmap = cur_fields[rname]
         lexact = exact[rname]
+        lrsv = locked_rsv.get(rname, ())
         same = cmap.get((fname, loff))
         if same is not None and same[0] == lbits:
             ckind = same[1]
@@ -348,7 +386,9 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
         named = [(off, nb) for off, nb in named if (fname, off, nb) not in lexact] or named
         if named:
             coff, cbits = named[0]
-            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname], lexact) is not None:
+            if lkind == "reserve" and _carve_fields(
+                cflist, loff, lbits, fname, locked_names[rname], lexact, lrsv
+            ) is not None:
                 continue
             if coff != loff and cbits != lbits:
                 fails.append(
@@ -364,7 +404,9 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
                     f"{LOCK_PATH}:{lineno}: field {rname}.{fname} width changed: locked bits={lbits}, now bits={cbits}"
                 )
         else:
-            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname], lexact) is not None:
+            if lkind == "reserve" and _carve_fields(
+                cflist, loff, lbits, fname, locked_names[rname], lexact, lrsv
+            ) is not None:
                 continue
             fails.append(
                 f"{LOCK_PATH}:{lineno}: field {rname}.{fname} is missing (locked off={loff} bits={lbits})"
@@ -388,6 +430,11 @@ def write(root=ROOT, carve=False):
     """
     lock_file = os.path.join(root, LOCK_PATH)
     if not os.path.exists(lock_file):
+        # A fresh lock is still checked: a negative ordinal, a repeated name or a
+        # repeated ordinal must not be frozen into a lockfile problems() rejects.
+        enum_probs = _check_enums([], [], read_enums(root))
+        if enum_probs:
+            raise ValueError("\n".join(enum_probs))
         os.makedirs(os.path.dirname(lock_file), exist_ok=True)
         out = HEADER + lock_lines(root)
         with open(lock_file, "w", encoding="utf-8") as fh:
@@ -402,6 +449,7 @@ def write(root=ROOT, carve=False):
         raw_lines = fh.read().splitlines()
     _, lfields, _, _, locked_names, _ = _parse_lock(raw_lines)
     exact = _locked_exact(lfields)
+    locked_rsv = _locked_reserves(lfields)
     cur_list = read_records(root)
     cur_records = {rname: (size, flist) for rname, size, flist in cur_list}
     cur_fields = {rname: _by_name_off(flist) for rname, _, flist in cur_list}
@@ -434,7 +482,9 @@ def write(root=ROOT, carve=False):
                 emitted_fields.add((rname, fname, loff))
             else:
                 _, cflist = cur_records[rname]
-                carved = _carve_fields(cflist, loff, lbits, fname, locked_names[rname], exact[rname])
+                carved = _carve_fields(
+                    cflist, loff, lbits, fname, locked_names[rname], exact[rname], locked_rsv.get(rname, ())
+                )
                 for cfname, coff, cbits, ckind in carved:
                     out.append(f"F {rname} {cfname} off={coff} bits={cbits} kind={ckind}")
                     emitted_fields.add((rname, cfname, coff))
@@ -472,6 +522,7 @@ def write(root=ROOT, carve=False):
         for name, ordinal in entries:
             if (ename, name) not in emitted_enums:
                 out.append(f"E {ename} {name} {ordinal}")
+                emitted_enums.add((ename, name))
         if carve:
             if ename not in emitted_x_enums:
                 for start, end in rsv_ranges:

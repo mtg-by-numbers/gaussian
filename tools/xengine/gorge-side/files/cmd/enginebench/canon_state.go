@@ -288,7 +288,12 @@ func boolU8(b bool) uint8 {
 // zoneRefs is every card of one zone over all seats, as sorted refs. Tokens
 // and copies waiting for state-based actions are no cards.
 func (d *canonDeal) zoneRefs(g *state.Game, z state.Zone) []uint16 {
-	var out []uint16
+	return d.zoneRefsInto(nil, g, z)
+}
+
+// zoneRefsInto is zoneRefs appending into out.
+func (d *canonDeal) zoneRefsInto(out []uint16, g *state.Game, z state.Zone) []uint16 {
+	out = out[:0]
 	for p := range g.Players {
 		for _, id := range g.Zone(z, state.PlayerID(p)) {
 			if o := g.Obj(id); o == nil || o.IsToken || o.IsCopy {
@@ -303,22 +308,55 @@ func (d *canonDeal) zoneRefs(g *state.Game, z state.Zone) []uint16 {
 	return out
 }
 
-// project builds the sync-point projection of the game.
+// canonProjector keeps one projection's backing arrays for a whole game, so
+// only the game's first projection allocates.
+type canonProjector struct {
+	seats []xcanon.SeatProjection
+	dmg   [][]uint16
+	grav  []uint16
+	exile []uint16
+	cmd   []uint16
+	bf    []xcanon.BattlefieldEntry
+	stack []uint16
+}
+
+// growU16 returns a slice of n zeroed entries over buf's capacity.
+func growU16(buf []uint16, n int) []uint16 {
+	if cap(buf) < n {
+		return make([]uint16, n)
+	}
+	buf = buf[:n]
+	for i := range buf {
+		buf[i] = 0
+	}
+	return buf
+}
+
+// project builds the sync-point projection of the game into the projector's
+// reusable buffers.
 //
 // commander_tax is the number of times the seat's commanders were cast from
 // the command zone (the tax is two mana per cast); commander_damage[q] is the
 // combat damage the seat has taken from seat q's commanders.
-func (d *canonDeal) project(g *state.Game) xcanon.Projection {
+func (pr *canonProjector) project(d *canonDeal, g *state.Game) xcanon.Projection {
 	n := len(g.Players)
+	if cap(pr.seats) < n {
+		pr.seats = make([]xcanon.SeatProjection, n)
+	}
+	pr.seats = pr.seats[:n]
+	if cap(pr.dmg) < n {
+		pr.dmg = make([][]uint16, n)
+	}
+	pr.dmg = pr.dmg[:n]
 	p := xcanon.Projection{
 		Turn:     clampU16(g.Turn),
 		Step:     canonStep(g.Step),
 		Active:   uint8(g.Active),
 		Priority: uint8(g.Priority),
-		Seats:    make([]xcanon.SeatProjection, n),
+		Seats:    pr.seats,
 	}
-	base := make([]int, n+1)
-	for q := range g.Players {
+	var base [xcanon.MaxSeats + 1]int
+	for q := 0; q < n && q < xcanon.MaxSeats; q++ {
 		base[q+1] = base[q] + len(g.Players[q].Commanders)
 	}
 	for s := range g.Players {
@@ -327,7 +365,7 @@ func (d *canonDeal) project(g *state.Game) xcanon.Projection {
 		for _, c := range pl.CmdCasts {
 			tax += c
 		}
-		dmg := make([]uint16, n)
+		dmg := growU16(pr.dmg[s], n)
 		for q := range g.Players {
 			var sum int32
 			for j := 0; j < len(g.Players[q].Commanders); j++ {
@@ -337,6 +375,7 @@ func (d *canonDeal) project(g *state.Game) xcanon.Projection {
 			}
 			dmg[q] = clampU16(sum)
 		}
+		pr.dmg[s] = dmg
 		pid := state.PlayerID(s)
 		p.Seats[s] = xcanon.SeatProjection{
 			Life:            pl.Life,
@@ -348,9 +387,13 @@ func (d *canonDeal) project(g *state.Game) xcanon.Projection {
 			CommanderDamage: dmg,
 		}
 	}
-	p.Graveyard = d.zoneRefs(g, state.ZGraveyard)
-	p.Exile = d.zoneRefs(g, state.ZExile)
-	p.Command = d.zoneRefs(g, state.ZCommand)
+	p.Graveyard = d.zoneRefsInto(pr.grav, g, state.ZGraveyard)
+	pr.grav = p.Graveyard
+	p.Exile = d.zoneRefsInto(pr.exile, g, state.ZExile)
+	pr.exile = p.Exile
+	p.Command = d.zoneRefsInto(pr.cmd, g, state.ZCommand)
+	pr.cmd = p.Command
+	pr.bf = pr.bf[:0]
 	for s := range g.Players {
 		for _, id := range g.Zone(state.ZBattlefield, state.PlayerID(s)) {
 			o := g.Obj(id)
@@ -368,7 +411,7 @@ func (d *canonDeal) project(g *state.Game) xcanon.Projection {
 			case o.HasAttachedPlayer:
 				att = xcanon.SeatRef(uint8(o.AttachedPlayer))
 			}
-			p.Battlefield = append(p.Battlefield, xcanon.BattlefieldEntry{
+			pr.bf = append(pr.bf, xcanon.BattlefieldEntry{
 				ObjRef:     r,
 				Controller: uint8(o.Controller),
 				Tapped:     boolU8(o.Tapped),
@@ -380,11 +423,14 @@ func (d *canonDeal) project(g *state.Game) xcanon.Projection {
 			})
 		}
 	}
-	sort.Slice(p.Battlefield, func(i, j int) bool { return p.Battlefield[i].ObjRef < p.Battlefield[j].ObjRef })
+	sort.Slice(pr.bf, func(i, j int) bool { return pr.bf[i].ObjRef < pr.bf[j].ObjRef })
+	p.Battlefield = pr.bf
+	pr.stack = pr.stack[:0]
 	for i := len(g.Stack) - 1; i >= 0; i-- {
 		if r, ok := d.ref(g.Stack[i]); ok {
-			p.Stack = append(p.Stack, r)
+			pr.stack = append(pr.stack, r)
 		}
 	}
+	p.Stack = pr.stack
 	return p
 }

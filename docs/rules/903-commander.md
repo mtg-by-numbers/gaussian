@@ -54,11 +54,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903 | Group title | none | `definition` | none |
 | 903.1 | A deck led by a commander | `gx-prog::format` Commander row | `table` | follows; gx follows (1 scn) |
 | 903.2 | Two-player or multiplayer; default Free-for-All, attack multiple | `gx-prog::format` Commander row | `table` | follows: 2 to 8 seats; gx follows (1 scn) |
-| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check; `gx-prog::filter::atom::COMMANDER` reads the slot's marker in a filter; `gx-front::lower::filter`'s `cmdr` hook lowers the `State` leaf, and `gx-compile::filter` makes the atom from card text | `check`, `filter` | follows; gx follows (1 scn) |
 | 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows; gx unproven |
 | 903.3b | A melded commander is the commander | `gx-state::zone` meld keeps the commander marker's card | `event` | follows; gx unbuilt |
 | 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge keeps the commander marker's card | `event` | follows; gx unbuilt |
-| 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on the commander marker | `filter` | follows; gx unbuilt |
+| 903.3d | Controlling or casting "a commander" | `gx-prog::filter::atom::COMMANDER` on the commander marker, read by target legality, the trigger subject filter and `COUNT`; `gx-front::lower::filter` (its `cmdr` hook: "a commander", and the "commander you own" conjunction) and `gx-compile::filter` for card text | `filter` | follows; gx follows (1 scn), a battlefield static scope over the filter still refuses (`engine:static filter commander`) |
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows; gx unbuilt |
 | 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows; gx follows (1 scn) |
 | 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows; gx unproven |
@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows; gx unproven |
 | 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
 | 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
-| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined | `ready`, `op` | follows; gx unproven |
+| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing, and a cost that pays life for the number of colours in its identity is unpayable | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined; `gx-prog::spell::leg::LIFE_IDENTITY` paid through `gx-core::control::activate::costs::identity_life` (a colourless commander's marker pays 0, no commander pays nothing) | `ready`, `op` | follows; gx follows (1 scn) |
 | 903.5 | Commander deck construction rules | `gx-prog::format` deck checks | `check` | follows; gx unproven |
 | 903.5a | Exactly 100 cards | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
 | 903.5b | Singleton by English name, basics excepted | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
@@ -86,12 +86,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard; gx unproven |
 | 903.11a | A card brought in must match name and identity rules | `gx-core::control::choose` filter on identity and name | `check` | not-impl: no check; gx unbuilt |
 | 903.12 | Brawl option title | none | `definition` | none |
-| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | follows |
-| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unproven |
-| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | follows |
+| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unbuilt |
+| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.12g | First mulligan free | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.12h | No commander damage loss | `gx-prog::format` Brawl threshold none | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.13-903.13g | Commander Draft | `gx-prog::format` Commander Draft row: deck from the draft pool, commander rules after ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no draft; gx unbuilt |
@@ -116,12 +116,13 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Deck of 99 plus commander with one off-identity card: rejected, card named | 903.5a, 903.5c |
 | Commander with a double-faced back of another colour: identity is the union | 903.4d |
+| Pay life equal to a two-colour commander's identity: 2; a colourless commander's: 0 | 903.4, 903.4f, 119.4 |
 | Commander cast, killed, returned by its owner, cast again: second cast costs 2 more | 903.8, 903.9a |
 | Commander bounced to hand: owner chooses command zone; another replacement on the same move is ordered with it | 903.9b, 616.1 |
 | Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |
