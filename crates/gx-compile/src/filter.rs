@@ -51,6 +51,11 @@ impl Subtypes {
         Ok(i)
     }
 
+    /// The id of subtype `name`, or `0` if no card has named it.
+    pub fn lookup(&self, name: &str) -> u16 {
+        self.ids.borrow().get(name).copied().unwrap_or(0)
+    }
+
     /// Every name given so far with its id, in id order.
     pub fn names(&self) -> Vec<(String, u16)> {
         let mut v: Vec<_> = self

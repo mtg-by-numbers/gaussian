@@ -479,3 +479,43 @@ fn a_real_equipment_compiles_to_its_equip_ability() {
     let attach_to = gx_compile::routine::assemble_text("ATTACH_TO ctx.self, r0\nRET").unwrap();
     assert_eq!(ab.ops, attach_to);
 }
+
+/// CR 305.6, #482: a program whose cards never name Swamp reports id 0 for
+/// Swamp in `basic_land_subtypes` without minting new ids or shifting named
+/// subtypes' ids.
+#[test]
+fn a_program_without_a_swamp_reports_zero_for_it() {
+    const BEAR: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
+    let Some(pool) = pool() else { return };
+    let island = basic(&pool, "Island");
+    let forest = basic(&pool, "Forest");
+    let bear = only(&pool, BEAR, |_| false, Some(1 << 4));
+    let st = gx_compile::filter::Subtypes::default();
+    let island_row = compile(&island.card, &st).expect("island compiles");
+    let forest_row = compile(&forest.card, &st).expect("forest compiles");
+    let bear_row = compile(&bear.card, &st).expect("bear compiles");
+    let island_id = island_row.subtypes[0];
+    let forest_id = forest_row.subtypes[0];
+    assert_ne!(island_id, 0);
+    assert_ne!(forest_id, 0);
+
+    let p = book(&[island, forest, bear]);
+    let basics = p.basic_land_subtypes();
+    assert_eq!(
+        basics[2], 0,
+        "unnamed Swamp slot must be 0 (basics={basics:?})"
+    );
+    assert_eq!(
+        basics[0], 0,
+        "unnamed Plains slot must be 0 (basics={basics:?})"
+    );
+    assert_eq!(
+        basics[3], 0,
+        "unnamed Mountain slot must be 0 (basics={basics:?})"
+    );
+    assert_eq!(basics[1], island_id, "named Island keeps its id");
+    assert_eq!(basics[4], forest_id, "named Forest keeps its id");
+    assert_eq!(p.subtypes(1, 0), island_row.subtypes.as_slice());
+    assert_eq!(p.subtypes(2, 0), forest_row.subtypes.as_slice());
+    assert_eq!(p.subtypes(3, 0), bear_row.subtypes.as_slice());
+}
