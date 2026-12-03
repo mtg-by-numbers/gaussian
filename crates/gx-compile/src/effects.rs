@@ -134,11 +134,12 @@ fn parts(
                     }
                 }
                 Change::GrantKeyword(k) => {
-                    if k == Keyword::Devoid {
-                        return Err("engine:granted devoid".to_owned());
-                    }
-                    if matches!(k, Keyword::Toxic(_)) {
-                        return Err("engine:granted toxic".to_owned());
+                    match k {
+                        Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
+                        Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
+                        Keyword::Exalted => return Err("engine:granted exalted".to_owned()),
+                        Keyword::Flanking => return Err("engine:granted flanking".to_owned()),
+                        _ => {}
                     }
                     let m = keyword_bit(k);
                     if m == 0 {

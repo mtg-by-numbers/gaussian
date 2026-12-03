@@ -140,8 +140,15 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
                 return Err("engine:modes surcharge".into());
             }
             let n = u8::try_from(p.modal.modes.len()).map_err(|_| "engine:modes")?;
+            if n < 2 {
+                return Err("engine:modes".into());
+            }
             if p.min < 1 || p.min > p.max || p.max > n {
                 return Err("engine:modes pick".into());
+            }
+            let surcharge = super::pips(&p.surcharge);
+            if (p.min != 1 || p.max == 1) && surcharge != [0; 8] {
+                return Err("engine:modes surcharge".into());
             }
             row.modes = n;
             row.mode_targets = p.modal.modes.iter().map(|(first, _)| *first).collect();
@@ -149,7 +156,7 @@ pub(super) fn spell_modes(row: &mut super::Row, b: &gx_ir::effect::Body) -> Resu
             row.mode_pick = spell::ModePick {
                 min: p.min,
                 max: p.max,
-                surcharge: super::pips(&p.surcharge),
+                surcharge,
             };
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),

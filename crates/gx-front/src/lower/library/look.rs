@@ -9,16 +9,16 @@
 //! |---|---|---|
 //! | `LookAt(Take(n, Top, your library))` + optional (`ChooseObjects(UpTo k, [Matching] Observed)` + optional `Reveal(Selected)` + `Move(Selected -> Hand\|Battlefield)`) + `ReorderLibrary(Random, Bottom, Difference\|Observed)` | `Library::LookTake` | 701.20e, 701.20a, 401.4 |
 //! | `RevealUntil(count 1, at_most null, filter, you)` + `Move(Matching(filter, Observed) -> Hand\|Battlefield)` + `ReorderLibrary(Random, Bottom, Difference)` | `Library::RevealUntil` | 701.20a, 401.4 |
-//! | `Reveal(Selected(i))` after a `Search` with result `i` | `Library::RevealFound(i)` | 701.20a |
+//! | `Reveal(Selected(i))` after the most recent `Search` with result `i` | `Library::RevealFound(0)` | 701.20a |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::filter;
-use super::super::{Refusal, args, empty, kind, null};
+use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::filter::{CardType, Filter, PlayerRef};
 use gx_ir::library::{Dest, Library};
 use gx_ir::value::Value as Amount;
 use std::collections::BTreeSet;
@@ -58,6 +58,7 @@ enum Match<'a> {
         reveal: bool,
         to: Dest,
         tapped: bool,
+        can_move_battlefield: bool,
     },
     RevealUntil {
         consumed: usize,
@@ -68,6 +69,7 @@ enum Match<'a> {
     RevealFound {
         into: u8,
     },
+    RevealFoundStale,
 }
 
 fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
@@ -243,6 +245,7 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
             reveal: false,
             to: Dest::Zone(Destination::Hand),
             tapped: false,
+            can_move_battlefield: false,
         });
     }
     let (pick_res, upto, pick, can_move_dest) = match_choose(next, look_res)?;
@@ -264,6 +267,7 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     {
         return None;
     }
+    let can_move_battlefield = can_move_dest.is_some() && matches!(to, Dest::Battlefield);
     let (_, "ReorderLibrary", ra) = effect_op(ins.get(mv_idx + 1)?)? else {
         return None;
     };
@@ -278,6 +282,7 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
         reveal,
         to,
         tapped,
+        can_move_battlefield,
     })
 }
 
@@ -325,9 +330,55 @@ fn match_reveal_found<'a>(ins: &'a [Value], at: usize, searched: &[u8]) -> Optio
         return None;
     };
     let id = u8::try_from(selected_id(field(ra, "objects"))?).ok()?;
-    searched
-        .contains(&id)
-        .then_some(Match::RevealFound { into: id })
+    if searched.last() == Some(&id) {
+        Some(Match::RevealFound { into: 0 })
+    } else if searched.contains(&id) {
+        Some(Match::RevealFoundStale)
+    } else {
+        None
+    }
+}
+
+fn is_permanent_type(t: CardType) -> bool {
+    matches!(
+        t,
+        CardType::Artifact
+            | CardType::Battle
+            | CardType::Creature
+            | CardType::Enchantment
+            | CardType::Land
+            | CardType::Planeswalker
+    )
+}
+
+fn implies_permanent_type(f: &Filter) -> bool {
+    match f {
+        Filter::Type(t) => is_permanent_type(*t),
+        Filter::AllOf(xs) => xs.iter().any(implies_permanent_type),
+        Filter::AnyOf(xs) => !xs.is_empty() && xs.iter().all(implies_permanent_type),
+        _ => false,
+    }
+}
+
+fn permanent_card_filter() -> Filter {
+    Filter::AnyOf(vec![
+        Filter::Type(CardType::Artifact),
+        Filter::Type(CardType::Battle),
+        Filter::Type(CardType::Creature),
+        Filter::Type(CardType::Enchantment),
+        Filter::Type(CardType::Land),
+        Filter::Type(CardType::Planeswalker),
+    ])
+}
+
+fn restrict_to_permanent(pick: Filter) -> Filter {
+    if implies_permanent_type(&pick) {
+        pick
+    } else if pick == Filter::Any {
+        permanent_card_filter()
+    } else {
+        Filter::AllOf(vec![pick, permanent_card_filter()])
+    }
 }
 
 fn match_at<'a>(ins: &'a [Value], at: usize, searched: &[u8]) -> Option<Match<'a>> {
@@ -362,8 +413,15 @@ pub(crate) fn lower_at(
             reveal,
             to,
             tapped,
+            can_move_battlefield,
         } => {
-            let pick = pick.map_or(Ok(Filter::Any), filter);
+            let pick = pick.map_or(Ok(Filter::Any), filter).map(|p| {
+                if can_move_battlefield {
+                    restrict_to_permanent(p)
+                } else {
+                    p
+                }
+            });
             (
                 consumed,
                 pick.map(|pick| Library::LookTake {
@@ -392,6 +450,7 @@ pub(crate) fn lower_at(
             }),
         ),
         Match::RevealFound { into } => (1, Ok(Library::RevealFound(into))),
+        Match::RevealFoundStale => (1, Err(shape("reveal earlier search"))),
     };
     Some((consumed, lib.map(|l| Effect::Library(Box::new(l)))))
 }
@@ -420,7 +479,7 @@ fn scrub_instructions<'a>(ins: &'a [Value], filters: &mut Vec<&'a Value>) -> Opt
                     filters.push(filter);
                     i += consumed;
                 }
-                Match::RevealFound { .. } => i += 1,
+                Match::RevealFound { .. } | Match::RevealFoundStale => i += 1,
             }
             continue;
         }

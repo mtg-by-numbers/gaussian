@@ -7,10 +7,11 @@
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::compile;
+use gx_compile::layout::{compile, types};
 use gx_front::json::{self, Value};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
+use gx_prog::filter::{Candidate, Filter as ProgFilter, FilterCx};
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const HAND: &str = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
@@ -200,4 +201,91 @@ fn lowered_landcycling_search_reveal_compiles() {
     let card = lower::lower(&face).expect("landcycling lowers");
     let row = compile(&card, &Subtypes::default()).expect("landcycling compiles");
     assert_eq!(row.abilities.len(), 1);
+}
+
+/// CR 701.20a: `[GainLife(0), Search(1), Reveal(Selected(1))]` lowers to
+/// `RevealFound(0)` and compiles cleanly.
+#[test]
+fn lowered_gain_life_then_search_reveal_compiles() {
+    let ins = format!(
+        r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"GainLife","args":{{"players":{{"kind":"One","args":{YOU}}},"amount":{{"kind":"Constant","args":2}}}}}}}}}},
+        {{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"Search","args":{{"also":[],"choices":[{{"constraints":[],"count":{{"UpTo":{{"kind":"Constant","args":1}}}},"filter":{{"kind":"Subtype","args":"Plains"}}}}],"either":false,"library_owner":{YOU},"outside":false,"searcher":{YOU},"top":null}}}}}}}},
+        {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Reveal","args":{{"objects":{{"kind":"Selected","args":1}}}}}}}}}}"#
+    );
+    let card = lower::lower(&sorcery_face(&ins)).expect("gain + search + reveal lowers");
+    let row = compile(&card, &Subtypes::default()).expect("gain + search + reveal compiles");
+    assert!(!row.ops.is_empty());
+}
+
+/// CR 304.4, 307.4, 110.4a: `LookTake` with `CanMoveTo(Battlefield)` and a
+/// non-type filter (`ManaValue <= 3`) compiles cleanly and its decoded filter
+/// rejects instant and sorcery cards while accepting permanent cards.
+#[test]
+fn lowered_look_take_can_move_battlefield_rejects_instants_and_sorceries() {
+    let ins = format!(
+        r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"LookAt","args":{{
+            "player":{YOU},
+            "objects":{{"kind":"Take","args":{{
+                "count":{{"kind":"Constant","args":4}},
+                "from":"Top",
+                "objects":{{"kind":"Zone","args":{{
+                    "filter":{{"kind":"Any"}},
+                    "kind":"Card",
+                    "scope":{{"Players":{{"players":{{"kind":"One","args":{YOU}}},"zone":"Library"}}}}
+                }}}}
+            }}}}
+        }}}}}}}},
+        {{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"ChooseObjects","args":{{
+            "player":{YOU},
+            "count":{{"UpTo":{{"kind":"Constant","args":1}}}},
+            "constraints":[{{"CanMoveTo":{{"destination":{BF_TAPPED}}}}}],
+            "objects":{{"kind":"Matching","args":{{
+                "filter":{{"kind":"Property","args":{{"property":"ManaValue","test":{{"kind":"Compare","args":{{"comparison":"LessOrEqual","value":{{"kind":"Constant","args":3}}}}}}}}}},
+                "objects":{{"kind":"InZone","args":{{"objects":{{"kind":"Observed","args":0}},"zone":"Library"}}}}
+            }}}}
+        }}}}}}}},
+        {{"kind":"Effect","args":{{"result":2,"operation":{{"kind":"Move","args":{{
+            "destination":{BF_TAPPED},
+            "objects":{{"kind":"Selected","args":1}},
+            "qualifiers":[]
+        }}}}}}}},
+        {{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"ReorderLibrary","args":{{
+            "chooser":{YOU},
+            "end":"Bottom",
+            "library_owner":{YOU},
+            "order":"Random",
+            "objects":{{"kind":"InZone","args":{{
+                "zone":"Library",
+                "objects":{{"kind":"Difference","args":{{
+                    "objects":{{"kind":"Observed","args":0}},
+                    "excluding":{{"kind":"Union","args":[{{"kind":"Transition","args":{{"phase":"Before","result":2}}}}]}}
+                }}}}
+            }}}}
+        }}}}}}}}"#
+    );
+    let card = lower::lower(&sorcery_face(&ins)).expect("can-move bf lowers");
+    let row = compile(&card, &Subtypes::default()).expect("can-move bf compiles");
+    let pf = ProgFilter::decode(&row.words).expect("compiled look filter decodes");
+    let cx = FilterCx::default();
+    let cand = |ty: u16, mv: u8| Candidate {
+        sig: u128::from(ty),
+        mana_value: mv,
+        ..Candidate::default()
+    };
+    for perm in [
+        types::ARTIFACT,
+        types::BATTLE,
+        types::CREATURE,
+        types::ENCHANTMENT,
+        types::LAND,
+        types::PLANESWALKER,
+    ] {
+        assert!(
+            gx_prog::filter::test(&pf, &cand(perm, 2), &cx),
+            "permanent type {perm:#x} with mv 2 should match"
+        );
+    }
+    assert!(!gx_prog::filter::test(&pf, &cand(types::CREATURE, 4), &cx));
+    assert!(!gx_prog::filter::test(&pf, &cand(types::INSTANT, 2), &cx));
+    assert!(!gx_prog::filter::test(&pf, &cand(types::SORCERY, 2), &cx));
 }

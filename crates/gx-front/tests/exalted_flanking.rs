@@ -10,7 +10,7 @@ gx_alloc::install!();
 
 use gx_front::census::Schema;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{self, ability, mech};
+use gx_front::lower::{self, ability, effects, mech};
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::keyword::Keyword;
@@ -141,4 +141,31 @@ fn judge_lowers_and_keeps_duplicate_instances() {
         two_fl.card.abilities,
         vec![Ability::Keyword(Keyword::Flanking); 2]
     );
+}
+
+/// CR 702.83a, 702.25a: dynamically granted exalted or flanking (static or
+/// temporary continuous effect) refuses at lowering rather than compiling dead
+/// Layer 6 keyword bits.
+#[test]
+fn granted_exalted_and_flanking_refuse_in_static_and_effect() {
+    for (kw_name, expected) in [
+        ("Exalted", "engine:granted exalted"),
+        ("Flanking", "engine:granted flanking"),
+    ] {
+        let static_ability = format!(
+            r#"{{"kind":"Static","args":{{"kind":"Ordinary",
+                "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+                "changes":[{{"kind":"GrantKeyword","args":{{"kind":"{kw_name}"}}}}]}}}}"#
+        );
+        let err = lower::lower(&creature_face(&[&static_ability])).unwrap_err();
+        assert_eq!(err, expected, "static grant of {kw_name} should refuse");
+
+        let effect_args = json(&format!(
+            r#"{{"duration":"EndOfTurn","evaluation":"Snapshot","source":{{"kind":"Source"}},
+                "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+                "changes":[{{"kind":"GrantKeyword","args":{{"kind":"{kw_name}"}}}}]}}"#
+        ));
+        let err = effects::effect(&effect_args).unwrap_err();
+        assert_eq!(err, expected, "effect grant of {kw_name} should refuse");
+    }
 }
