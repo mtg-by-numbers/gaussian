@@ -25,7 +25,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut modal = false;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
         if kick::list(cx, f, seat, &spell, o, sink) {
@@ -85,7 +85,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let words = choice_words(&spell);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let (lo, hi) = share_bounds(cx.g, o, &spell, i);
+        let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);
         }
@@ -97,7 +97,10 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         } else {
             v | other << 16
         };
-        cx.set(at + CURSOR, 1, (i + 1) as u64)?;
+        let next = modes::range(cx.g, prog, &spell, o)
+            .next_from(i + 1)
+            .unwrap_or(spell.targets.len().min(8));
+        cx.set(at + CURSOR, 1, next as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {
         match kick::answer(cx, f, seat, &spell, o, v)? {
@@ -181,20 +184,30 @@ pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
     }
 }
 
-/// The bounds of target `i`'s share (CR 601.2d): at least 1, and at most
-/// what is left after one for each target still to come, so the total
-/// comes out exact (05 "no dead end"); the last target takes the rest.
+/// The bounds of target `i`'s share (CR 601.2d, 700.2c): at least 1, and at
+/// most what is left after one for each chosen target still to come, so the
+/// total comes out exact (05 "no dead end"); the last chosen target takes the
+/// rest.
 pub(super) fn share_bounds<G: EmitStore>(
     g: &mut G,
+    prog: &dyn gx_view::derive::Program,
     o: ObjRef,
     spell: &Spell<'_>,
     i: usize,
 ) -> (u16, u16) {
     let n = spell.targets.len().min(8);
-    let given: u16 = (0..i).map(|k| share_of(g, o, k)).sum();
+    let rg = modes::range(g, prog, spell, o);
+    let given: u16 = (0..i)
+        .filter(|&k| rg.has(k))
+        .map(|k| share_of(g, o, k))
+        .sum();
     let left = spell.divide.saturating_sub(given);
-    let max = left.saturating_sub((n - 1 - i.min(n - 1)) as u16);
-    if i + 1 == n { (left, left) } else { (1, max) }
+    let rem = (i + 1..n).filter(|&k| rg.has(k)).count() as u16;
+    if rem == 0 {
+        (left, left)
+    } else {
+        (1, left.saturating_sub(rem))
+    }
 }
 
 /// The commander tax the cast in frame `f` of stack object `o` pays (CR

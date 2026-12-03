@@ -155,9 +155,25 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(true)
 }
 
+/// Whether `buckets` (counts of feasible modes with 0..=8 targets) contains
+/// `need` modes whose combined target count is at most `budget` (CR 601.2d).
+pub(super) fn fits_divide(buckets: &[u8; 9], mut need: usize, budget: usize) -> bool {
+    let mut sum = 0usize;
+    for (cost, &cnt) in buckets.iter().enumerate() {
+        let take = need.min(usize::from(cnt));
+        sum += take * cost;
+        need -= take;
+        if need == 0 {
+            return sum <= budget;
+        }
+    }
+    false
+}
+
 /// [`targets_feasible`] for a modal spell: as many modes as it must choose
 /// (`ModePick::min`, CR 700.2a) must have their targets (a mode with none
-/// always does).
+/// always does) and, when `spell.divide > 0`, fit within `spell.divide`
+/// total targets (CR 601.2d).
 fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
@@ -166,15 +182,33 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     seat: u8,
 ) -> Result<bool, StepError> {
     let mut need = prog.mode_pick(spell.routine).min.max(1);
+    if spell.divide == 0 {
+        for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
+            if feasible_mode(cx, prog, spell, slot, seat, m)? {
+                need -= 1;
+                if need == 0 {
+                    return Ok(true);
+                }
+            }
+        }
+        return Ok(false);
+    }
+    let offsets = prog.mode_targets(spell.routine);
+    let n_tgt = spell.targets.len().min(8);
+    let mut buckets = [0u8; 9];
     for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
         if feasible_mode(cx, prog, spell, slot, seat, m)? {
-            need -= 1;
-            if need == 0 {
-                return Ok(true);
+            let t = target_range(offsets, n_tgt, m).len();
+            if let Some(b) = buckets.get_mut(t) {
+                *b = b.saturating_add(1);
             }
         }
     }
-    Ok(false)
+    Ok(fits_divide(
+        &buckets,
+        usize::from(need),
+        usize::from(spell.divide),
+    ))
 }
 
 /// [`feasible`] for stack object `o`, a copy that already has its modes
@@ -188,6 +222,9 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<bool, StepError> {
     if spell.modes == 0 {
         return targets_feasible(cx, spell, o.slot, seat);
+    }
+    if spell.divide > 0 && count(cx.g, prog, spell, o) > usize::from(spell.divide) {
+        return Ok(false);
     }
     // An unwritten word reads as one mode past any (`pick::Ranges::new`).
     let mut word = match mode_of(cx.g, o) {
@@ -237,10 +274,13 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let i = cx.read(at + CURSOR, 1) as usize;
     let prog = cx.env.derive.prog;
-    let Some(next) = range(cx.g, prog, spell, o).next_from(i) else {
-        // 601.2d follows the targets when the spell divides.
-        if spell.divide > 0 {
-            cx.set(at + CURSOR, 1, 0)?;
+    let rg = range(cx.g, prog, spell, o);
+    let Some(next) = rg.next_from(i) else {
+        // 601.2d follows the targets when the spell divides and has chosen targets.
+        if spell.divide > 0
+            && let Some(first) = rg.next_from(0)
+        {
+            cx.set(at + CURSOR, 1, first as u64)?;
             cx.set_pc(f.at, stage::DIVIDE)?;
         } else {
             cx.set_pc(f.at, stage::CHECK)?;

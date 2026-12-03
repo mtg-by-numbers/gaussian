@@ -20,7 +20,7 @@ use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
 use gx_state::event::emit::{
     NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, pending_to_bytes, stack_word,
 };
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -28,15 +28,17 @@ use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer};
+use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer, static_cond};
 use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
-use gx_view::derive::{Buffer, Program, Source, ViewId};
+use gx_view::derive::{Buffer, Program, ViewId};
 
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
 
+mod combat;
 mod pt_mod;
+pub use combat::{exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
 mod ward_life;
 
@@ -268,61 +270,9 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
-/// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
-/// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
-/// permanent `seat` controls with `kw::EXALTED`.
-/// Assumes `d` holds fresh `chars`.
-pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    seat: u8,
-    attacker: u32,
-) -> Result<(), TrigError>
-where
-    G::Derived: Buffer,
-{
-    let count = {
-        let r = g.regions();
-        let v = d.view();
-        let mut n_exalted = 0usize;
-        for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-            let si = usize::from(slot);
-            let phased = r
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0);
-            if !phased
-                && chars::get(&v, si)
-                    .is_some_and(|e| e.controller() == seat && chars::has(&e, kw::EXALTED))
-            {
-                n_exalted += 1;
-            }
-        }
-        n_exalted
-    };
-    if count == 0 {
-        return Ok(());
-    }
-    let batch = next_batch(g)?;
-    for _ in 0..count {
-        pend::<J, L, G>(g, d, log, seat, attacker, EXALTED_PUMP, batch)?;
-    }
-    Ok(())
-}
-
-/// CR 702.25a, 702.25b: pends one [`FLANKING_DEBUFF`] trigger controlled by
-/// `attacker_ctl` targeting `blocker` (giving it -1/-1 until end of turn).
-pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    attacker_ctl: u8,
-    blocker: u32,
-) -> Result<(), TrigError> {
-    let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, attacker_ctl, blocker, FLANKING_DEBUFF, batch)
-}
+// The combat keyword triggers live in the [`combat`] child module
+// ([`exalted_attacks_alone`], [`pend_flanking`], CR 702.83a, 702.25a);
+// [`pend`] and the ability codes below are shared with them.
 
 /// The initial layer-0/cloaked ward trigger code of `chars` entry `e` before
 /// layer 6 (CR 702.21a, 701.58a): cloaked face-down permanents start with
@@ -362,6 +312,9 @@ struct WardRead<'a> {
     locked: &'a [u32],
     v: &'a gx_view::derive::View<'a>,
     prog: &'a dyn Program,
+    /// The seat records: a `CITYS_BLESSING` static's designation is read
+    /// from its controller's (CR 702.131c).
+    seats: &'a [gx_state::store::d01_store_identity_zones::Seat],
 }
 
 /// Whether multi-part static `ce_e` already started in a layer before layer 6
@@ -432,6 +385,17 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
+    // CR 702.131c, 702.131d: a static whose condition is the city's blessing
+    // functions only while its controller holds it, read from the Layer-2
+    // controller exactly as `chars` reads it (`ce::seat_blessed`).
+    if ce_e.reserve == u16::from(static_cond::CITYS_BLESSING)
+        && !rd
+            .seats
+            .get(usize::from(src_ch.controller()))
+            .is_some_and(|s| s.designations & (1u8 << designation::CITYS_BLESSING) != 0)
+    {
+        return ScopeCheck::Miss;
+    }
     if (stripped.contains(&(src as u16))
         || (p.op != CeOp::RemoveAll && src_ch.flags & chars::ch_flag::LOST_ALL != 0))
         && !started_before_l6(rd, ce_e)
@@ -697,6 +661,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                     locked: r.locked,
                     v: &v,
                     prog,
+                    seats: r.seats,
                 };
                 collect_ward_triggers(&rd, si, &e, &mut fire, &mut nf)?;
             }

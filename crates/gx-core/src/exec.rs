@@ -33,6 +33,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
+mod arith;
 mod attach;
 pub(crate) mod choice;
 mod codes;
@@ -590,40 +591,13 @@ impl<'w> Exec<'w> {
             | Opcode::Eq
             | Opcode::Ne
             | Opcode::Lt
-            | Opcode::Le => {
-                let (x, y) = (get!(b), get!(c));
-                let (sx, sy) = (x as i32, y as i32);
-                let r = match op {
-                    Opcode::Add => x.wrapping_add(y),
-                    Opcode::Sub => x.wrapping_sub(y),
-                    Opcode::Mul => x.wrapping_mul(y),
-                    Opcode::Div | Opcode::DivUp => {
-                        if sy == 0 {
-                            return Err(ExecError::DivideByZero(pc));
-                        }
-                        // CR 107.1a: DIV rounds down (toward -inf), DIV_UP up.
-                        let q = sx.wrapping_div(sy);
-                        let frac = sx.wrapping_rem(sy) != 0;
-                        let same = (sx < 0) == (sy < 0);
-                        let r = match op {
-                            Opcode::DivUp if frac && same => q.wrapping_add(1),
-                            Opcode::Div if frac && !same => q.wrapping_sub(1),
-                            _ => q,
-                        };
-                        r as u32
-                    }
-                    Opcode::Min => sx.min(sy) as u32,
-                    Opcode::Max => sx.max(sy) as u32,
-                    Opcode::Eq => (x == y) as u32,
-                    Opcode::Ne => (x != y) as u32,
-                    Opcode::Lt => (sx < sy) as u32,
-                    _ => (sx <= sy) as u32,
-                };
-                self.set(a, r);
-            }
+            | Opcode::Le => self.arith_op(routine, op, [a, b, c], pc)?,
             // ---------------- queries over folded state
             Opcode::CountCounters => {
-                let o = get!(b);
+                let Some(o) = v(b)? else {
+                    self.kill(a);
+                    return Ok(None);
+                };
                 let id = Self::imm(c);
                 if id > 0xff {
                     return Err(bad);
@@ -651,7 +625,11 @@ impl<'w> Exec<'w> {
                 self.set(a, v);
             }
             Opcode::GetTally => {
-                let s = Self::seat(g, get!(b), pc, op)? as usize;
+                let Some(raw) = v(b)? else {
+                    self.kill(a);
+                    return Ok(None);
+                };
+                let s = Self::seat(g, raw, pc, op)? as usize;
                 let id = Self::imm(c) as usize;
                 if id >= tally::COUNT {
                     return Err(bad);
@@ -1091,6 +1069,13 @@ impl<'w> Exec<'w> {
         [src, to, n]: [u32; 3],
         pc: u16,
     ) -> Result<(), ExecError> {
+        // CR 120.1, 120.2: only an object can be the source of damage, never a player.
+        if src < SEAT_LIMIT {
+            return Err(ExecError::Operand {
+                pc,
+                op: Opcode::DealDamage,
+            });
+        }
         if to < SEAT_LIMIT {
             Self::seat(g, to, pc, Opcode::DealDamage)?;
         } else if live(g, to).is_none() {

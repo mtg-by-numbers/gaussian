@@ -140,9 +140,12 @@ impl Exec<'_> {
         seat: u8,
         pc: u16,
     ) -> Result<(), ExecError> {
+        // CR 111.1, 114.1: in an open batch, slots staged by earlier creations
+        // are still marked free in the store, so start past `create_floor`.
+        let floor = if self.open { self.create_floor } else { 0 };
         let (slot, cmd) = {
             let r = g.regions();
-            let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
+            let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
             (slot, zone::command(r.n))
         };
@@ -154,7 +157,7 @@ impl Exec<'_> {
         )
         .with_b(u32::from(card) | u32::from(seat) << 24);
         self.stage(ev, pc)?;
-        if self.open && slot + 1 > self.create_floor {
+        if self.open {
             self.create_floor = slot + 1;
         }
         Ok(())

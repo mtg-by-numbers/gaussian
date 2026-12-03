@@ -7,19 +7,43 @@
 
 gx_alloc::install!();
 
+use gx_prog::filter::{Clause, Filter as ProgFilter, patch};
+use gx_state::event::emit::{RECORD_WORDS, ce_scope, record_to_words};
 use gx_state::event::{Event, EventKind as K, SEAT_NONE, emit};
 use gx_state::journal::{Journal, NoJournal};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, attach, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::derive::{self, Buffer, ViewId};
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 
-/// Cards: 1 a bear; 6 an Equipment (+1/+0 to the equipped creature); 14 a
-/// control Aura (613.1b). Routine 101 is a control record on its source.
+/// `ce_orders` header `SPECIAL` offset and `CONTROL_REACHED` bit (06 "Header bits").
+const SPECIAL_AT: usize = 8;
+const SP_CONTROL_REACHED: u32 = 16;
+
+fn special(d: &Dv) -> u32 {
+    u32::from_le_bytes([
+        d.ce_orders[SPECIAL_AT],
+        d.ce_orders[SPECIAL_AT + 1],
+        d.ce_orders[SPECIAL_AT + 2],
+        d.ce_orders[SPECIAL_AT + 3],
+    ])
+}
+
+/// Cards:
+/// - 1: a bear (1/1 creature)
+/// - 6: an Equipment (+1/+0 to the equipped creature)
+/// - 14: a control Aura (613.1b)
+/// - 15: a Creature Enchantment giving all creatures to literal seat 2
+/// - 16: an Enchantment stealing creatures opponents control (`Rel::Opponent`)
+///
+/// Routines:
+/// - 101: a control record on its source
+/// - 102: an un-locked control record (`Rel::Opponent`, all creatures)
 struct Prog;
 
 const EQUIP: [Static; 1] = [Static {
@@ -29,6 +53,16 @@ const EQUIP: [Static; 1] = [Static {
 }];
 const CTL_AURA: [Static; 1] = [Static {
     routine: 14,
+    parts: 1,
+    zones: 0,
+}];
+const CTL_LITERAL_2: [Static; 1] = [Static {
+    routine: 15,
+    parts: 1,
+    zones: 0,
+}];
+const CTL_OPP_CREATURES: [Static; 1] = [Static {
+    routine: 16,
     parts: 1,
     zones: 0,
 }];
@@ -63,6 +97,18 @@ impl Program for Prog {
                 name,
                 ..Face::default()
             },
+            15 => Face {
+                types: CREATURE | ENCHANTMENT,
+                power: 2,
+                toughness: 2,
+                name,
+                ..Face::default()
+            },
+            16 => Face {
+                types: ENCHANTMENT,
+                name,
+                ..Face::default()
+            },
             _ => Face {
                 types: CREATURE,
                 power: 1,
@@ -76,6 +122,8 @@ impl Program for Prog {
         match card {
             6 => &EQUIP,
             14 => &CTL_AURA,
+            15 => &CTL_LITERAL_2,
+            16 => &CTL_OPP_CREATURES,
             _ => &[],
         }
     }
@@ -86,12 +134,128 @@ impl Program for Prog {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, Filter::ATTACHED)
             },
+            (15, 0) => Part {
+                arg: 2,
+                ..part(
+                    layer::L2,
+                    Op::Control,
+                    0,
+                    Filter {
+                        self_only: false,
+                        types_any: CREATURE,
+                        ctl: Rel::Any,
+                        other: false,
+                        attached: false,
+                    },
+                )
+            },
+            (16, 0) | (102, 0) => Part {
+                arg: Part::EFFECT_CONTROLLER,
+                ..part(
+                    layer::L2,
+                    Op::Control,
+                    0,
+                    Filter {
+                        self_only: false,
+                        types_any: CREATURE,
+                        ctl: Rel::Opponent,
+                        other: false,
+                        attached: false,
+                    },
+                )
+            },
             (101, 0) => Part {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, Filter::SELF)
             },
             _ => return None,
         })
+    }
+}
+
+/// Program where card 17 is an Enchantment whose static `Op::Control` uses a
+/// program `part_filter` with `patch::CTRL_NE` (opponent-controlled) while its
+/// coarse `Part::filter.ctl` is `Rel::Any`.
+struct FilterProg;
+
+const CTL_PF_OPP: [Static; 1] = [Static {
+    routine: 17,
+    parts: 1,
+    zones: 0,
+}];
+
+const PF_OPPONENT: ProgFilter = ProgFilter {
+    clauses: [
+        Clause {
+            mask: 0,
+            want: 0,
+            patch: patch::CTRL_NE,
+        },
+        Clause {
+            mask: 0,
+            want: 0,
+            patch: patch::NONE,
+        },
+        Clause {
+            mask: 0,
+            want: 0,
+            patch: patch::NONE,
+        },
+        Clause {
+            mask: 0,
+            want: 0,
+            patch: patch::NONE,
+        },
+    ],
+    n: 1,
+    ..ProgFilter::ANY
+};
+
+impl Program for FilterProg {
+    fn face(&self, card: u16, face: u8) -> Face {
+        match card {
+            17 => Face {
+                types: ENCHANTMENT,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            _ => Prog.face(card, face),
+        }
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        match card {
+            17 => &CTL_PF_OPP,
+            _ => Prog.statics(card, face),
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        match (routine, i) {
+            (17, 0) => Some(Part {
+                arg: Part::EFFECT_CONTROLLER,
+                ..part(
+                    layer::L2,
+                    Op::Control,
+                    0,
+                    Filter {
+                        self_only: false,
+                        types_any: CREATURE,
+                        ctl: Rel::Any,
+                        other: false,
+                        attached: false,
+                    },
+                )
+            }),
+            _ => Prog.part(routine, i),
+        }
+    }
+    fn has_part_filters(&self) -> bool {
+        true
+    }
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&ProgFilter> {
+        match (routine, part) {
+            (17, 0) => Some(&PF_OPPONENT),
+            _ => None,
+        }
     }
 }
 
@@ -104,10 +268,14 @@ fn em<J: Journal>(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) -> ObjRef {
     }
 }
 
-fn pull_all(g: &St, d: &mut Dv, w: &mut Scratch) {
+fn pull_all_with<P: Program>(g: &St, d: &mut Dv, p: &P, w: &mut Scratch) {
     for v in TOP {
-        derive::pull(g, d, &Prog, w, v).expect("pull");
+        derive::pull(g, d, p, w, v).expect("pull");
     }
+}
+
+fn pull_all(g: &St, d: &mut Dv, w: &mut Scratch) {
+    pull_all_with(g, d, &Prog, w);
 }
 
 fn create(g: &mut St, d: &mut Dv, slot: u32, card: u32, seat: u8) -> u32 {
@@ -150,10 +318,14 @@ fn same(d: &Dv, full: &Dv) -> bool {
 }
 
 /// A rebuild of `g`'s views in `full`, equal to `d`'s.
-fn rebuilt_same(g: &St, d: &Dv, w: &mut Scratch) -> bool {
+fn rebuilt_same_with<P: Program>(g: &St, d: &Dv, p: &P, w: &mut Scratch) -> bool {
     let mut full = Box::new(Dv::ZERO);
-    pull_all(g, &mut full, w);
+    pull_all_with(g, &mut full, p, w);
     same(d, &full)
+}
+
+fn rebuilt_same(g: &St, d: &Dv, w: &mut Scratch) -> bool {
+    rebuilt_same_with(g, d, &Prog, w)
 }
 
 /// CR 613.8a: seat 1's control Aura enchants seat 0's creature; a newer
@@ -265,4 +437,208 @@ fn more_than_the_cap_of_layer_two_entries_is_a_capacity_stall() {
     }
     let r = derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars);
     assert_eq!(r.err(), Some(derive::DeriveError::Capacity(ViewId::Chars)));
+}
+
+/// CR 613.7, 613.8a: a literal-seat control static (`arg = 2`, `Rel::Any`, no
+/// controller-reading filter) does not read its source's controller, so a newer
+/// Aura changing its source's controller is NOT a provider; timestamp order
+/// applies (`x` then `y`), leaving `x` under seat 3.
+#[test]
+fn literal_seat_static_does_not_depend_on_aura_changing_its_controller() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let x = create(&mut g, &mut d, 0, 15, 0);
+    let y = create(&mut g, &mut d, 1, 14, 3);
+    attach_to(&mut g, &mut d, y, x);
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        entry(&d, 0).controller(),
+        3,
+        "CR 613.7/613.8a: literal-seat static does not wait for newer Aura; y applies last"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
+}
+
+/// CR 613.8a: a controller-filtered static (`Rel::Opponent`, ts 1, seat 1)
+/// depends on a newer Aura (`y`, ts 2, seat 2) that gives seat 1's creature `C`
+/// to seat 2 (changing what `x` applies to): `y` applies first, then `x` steals
+/// `C` back to seat 1.
+#[test]
+fn controller_filtered_control_static_depends_on_effect_changing_creature_controller() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let c = create(&mut g, &mut d, 0, 1, 1);
+    let _x = create(&mut g, &mut d, 1, 16, 1);
+    let y = create(&mut g, &mut d, 2, 14, 2);
+    attach_to(&mut g, &mut d, y, c);
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "controller-filtered pair sets CONTROL_REACHED"
+    );
+    assert_eq!(
+        entry(&d, 0).controller(),
+        1,
+        "CR 613.8a: y makes C opponent-controlled, then x steals C to seat 1"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
+
+    // Incremental walk when an unrelated creature is dirtied must agree with rebuild.
+    let other = create(&mut g, &mut d, 3, 1, 0);
+    pull_all(&g, &mut d, &mut w);
+    let counters = Event::new(K::AddCounters, 0)
+        .with_seat(SEAT_NONE)
+        .with_a(other)
+        .with_c(1 | 1 << 8);
+    em::<NoJournal>(&mut g, &mut d, counters, &[]);
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(entry(&d, 0).controller(), 1, "incremental walk agrees");
+    assert!(rebuilt_same(&g, &d, &mut w));
+}
+
+/// CR 613.8a: same membership-change dependency when `x` filters opponents via
+/// a program `part_filter` (`patch::CTRL_NE`) rather than `Part::filter.ctl`.
+#[test]
+fn part_filter_opponent_control_static_depends_on_effect_changing_creature_controller() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let c = create(&mut g, &mut d, 0, 1, 1);
+    let _x = create(&mut g, &mut d, 1, 17, 1);
+    let y = create(&mut g, &mut d, 2, 14, 2);
+    attach_to(&mut g, &mut d, y, c);
+    let armed = gx_alloc::check::arm();
+    pull_all_with(&g, &mut d, &FilterProg, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "part_filter CTRL_NE pair sets CONTROL_REACHED"
+    );
+    assert_eq!(
+        entry(&d, 0).controller(),
+        1,
+        "CR 613.8a: y makes C opponent-controlled for part_filter CTRL_NE, then x steals C"
+    );
+    assert!(rebuilt_same_with(&g, &d, &FilterProg, &mut w));
+}
+
+/// CR 613.8a: same membership-change dependency when `x` is an un-locked
+/// `CeRecord` (`scope == NONE`) with `Rel::Opponent`.
+#[test]
+fn unlocked_controller_filtered_record_depends_on_effect_changing_creature_controller() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let c = create(&mut g, &mut d, 0, 1, 1);
+    let src = create(&mut g, &mut d, 1, 1, 1);
+    let mut rec = CeRecord {
+        src,
+        scope: ce_scope::NONE,
+        routine: 102,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(1);
+    let mut payload = [0u16; 192];
+    assert!(record_to_words(&rec, &mut payload));
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(K::CeAdd, 0).with_c(0),
+        &payload[..RECORD_WORDS],
+    );
+    let y = create(&mut g, &mut d, 2, 14, 2);
+    attach_to(&mut g, &mut d, y, c);
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "un-locked Rel::Opponent CeRecord pair sets CONTROL_REACHED"
+    );
+    assert_eq!(
+        entry(&d, 0).controller(),
+        1,
+        "CR 613.8a: y makes C opponent-controlled, then un-locked CeRecord steals C"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
+}
+
+/// CR 613.8a: when `y` is a targeted `CeRecord` (`scope = C`, `record != NO_RECORD`)
+/// giving `C` to seat 2, neither entry's source is reached by the other — only
+/// `filters_by_controller` in `ce::delta::control_reached` sets `CONTROL_REACHED`
+/// so Layer 2 enters dependency order and `x` steals `C` back to seat 1.
+#[test]
+fn controller_filtered_static_with_targeted_record_sets_control_reached() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let c = create(&mut g, &mut d, 0, 1, 1);
+    let _x = create(&mut g, &mut d, 1, 16, 1);
+    let mut rec = CeRecord {
+        src: c,
+        scope: c,
+        routine: 101,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(2);
+    let mut payload = [0u16; 192];
+    assert!(record_to_words(&rec, &mut payload));
+    em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(K::CeAdd, 0).with_c(0),
+        &payload[..RECORD_WORDS],
+    );
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "ce::delta::control_reached must set CONTROL_REACHED for controller-filtered static + record"
+    );
+    assert_eq!(
+        entry(&d, 0).controller(),
+        1,
+        "CR 613.8a: record y gives C to seat 2, then x steals C back to seat 1"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
+}
+
+/// Negative guard: a single Layer-2 control entry — even controller-filtered —
+/// cannot have a Layer-2 dependency pair and must leave `CONTROL_REACHED` clear.
+#[test]
+fn single_controller_filtered_control_entry_leaves_control_reached_clear() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let _c = create(&mut g, &mut d, 0, 1, 0);
+    let _x = create(&mut g, &mut d, 1, 16, 1);
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "single Rel::Opponent Layer-2 control entry leaves CONTROL_REACHED clear"
+    );
+
+    (*g, *d) = (St::EMPTY, Dv::ZERO);
+    let _c2 = create(&mut g, &mut d, 0, 1, 0);
+    let _x2 = create(&mut g, &mut d, 1, 17, 1);
+    pull_all_with(&g, &mut d, &FilterProg, &mut w);
+    assert_eq!(
+        special(&d) & SP_CONTROL_REACHED,
+        0,
+        "single part_filter CTRL_NE Layer-2 control entry leaves CONTROL_REACHED clear"
+    );
 }

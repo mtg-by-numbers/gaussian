@@ -85,23 +85,37 @@ impl Exec<'_> {
     }
 
     /// The targets of stack object `o`, chosen when it was put on the stack
-    /// (CR 115.9a, 115.9c): the run's entries, each an ObjRef or a seat.
-    fn query_targets<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<([u32; 8], usize)> {
+    /// (CR 115.9a, 115.9c, 700.2c): the chosen modes' entries of the run, each
+    /// an ObjRef or a seat.
+    fn query_targets<G: EmitStore + ?Sized>(&self, g: &mut G, o: u32) -> Option<([u32; 8], usize)> {
         let si = live(g, o)?;
-        let r = g.regions();
-        let s = r.slots.get(si)?;
-        if s.zone != zone::stack(r.n) {
-            return None;
-        }
-        let Some((first, n)) = stack_word::run(s.targets_at) else {
-            return Some(([0; 8], 0));
+        let prog = self.work.derive.prog;
+        let (first, n, spell) = {
+            let r = g.regions();
+            let s = r.slots.get(si)?;
+            if s.zone != zone::stack(r.n) {
+                return None;
+            }
+            let Some((first, n)) = stack_word::run(s.targets_at) else {
+                return Some(([0; 8], 0));
+            };
+            (first, n.min(8), crate::control::resolve::effect_of(prog, s))
         };
+        let rg =
+            spell.map(|sp| crate::control::cast::modes::range(g, prog, &sp, ObjRef::from_u32(o)));
+        let r = g.regions();
         let mut out = [0u32; 8];
-        let n = n.min(8);
-        for (i, v) in out.iter_mut().enumerate().take(n) {
-            *v = r.targets.get(first + i).map_or(0, |t| t.to_u32());
+        let mut count = 0usize;
+        for i in 0..n {
+            if rg.is_some_and(|m| !m.has(i)) {
+                continue;
+            }
+            if let Some(dst) = out.get_mut(count) {
+                *dst = r.targets.get(first + i).map_or(0, |t| t.to_u32());
+                count += 1;
+            }
         }
-        Some((out, n))
+        Some((out, count))
     }
 
     /// The filter a `filter` operand names in the routine's constant pool.
@@ -370,14 +384,14 @@ impl Exec<'_> {
                 self.set(a, v as i32 as u32);
             }
             // CR 115.9a: how many times targets were chosen.
-            Opcode::TargetCount => match x.and_then(|o| Self::query_targets(g, o)) {
+            Opcode::TargetCount => match x.and_then(|o| self.query_targets(g, o)) {
                 Some((_, n)) => self.set(a, n as u32),
                 None => self.query_set(a, None),
             },
             // CR 115.9b, 115.9c: some / only the chosen targets pass the filter.
             Opcode::TargetsAny | Opcode::TargetsOnly => {
                 let f = Self::query_filter(routine, c, pc, op)?;
-                let Some((ts, n)) = x.and_then(|o| Self::query_targets(g, o)) else {
+                let Some((ts, n)) = x.and_then(|o| self.query_targets(g, o)) else {
                     self.query_set(a, None);
                     return Ok(());
                 };

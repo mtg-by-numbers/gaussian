@@ -397,7 +397,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
         }
         stage::DIVIDE => {
-            if (cx.read(at + CURSOR, 1) as usize) < spell.targets.len().min(8) {
+            let i = cx.read(at + CURSOR, 1) as usize;
+            if let Some(next) = modes::range(cx.g, prog, &spell, o).next_from(i) {
+                if next != i {
+                    cx.set(at + CURSOR, 1, next as u64)?;
+                }
                 return Ok(ask(seat));
             }
             cx.set_pc(f.at, stage::CHECK).map(|()| Flow::Continue)

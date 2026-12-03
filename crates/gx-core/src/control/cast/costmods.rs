@@ -209,9 +209,9 @@ impl Active {
     /// The candidate of a spell not yet cast: face `face` of card `card`
     /// as `caster` would cast it (or face-down profile `face_down`, CR 708.2a),
     /// with derived all-zone CDA power/toughness `chars_pt` when available
-    /// (CR 604.3, 613.4a, 601.2f), and the signature of a card spell on the
-    /// stack under `caster`'s control. A printed face is no object, so it
-    /// carries no commander marker (CR 903.3).
+    /// (CR 604.3, 613.4a, 601.2f), the slot's commander marker `commander`
+    /// (CR 903.3), and the signature of a card spell on the stack under
+    /// `caster`'s control.
     pub(super) fn face_candidate(
         &self,
         prog: &dyn Program,
@@ -219,6 +219,7 @@ impl Active {
         (card, face): (u16, u8),
         face_down: Option<u8>,
         chars_pt: Option<(i16, i16)>,
+        commander: bool,
     ) -> Candidate {
         let f = match face_down {
             Some(profile) => prog.face_down(profile),
@@ -249,7 +250,7 @@ impl Active {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: 0,
-            commander: false,
+            commander,
         }
     }
 
@@ -303,12 +304,14 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     o: ObjRef,
 ) -> Result<(Pips, Pips), StepError> {
     let (inc, mut red) = battlefield_at_total(cx, o)?;
-    // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
+    // 601.2f, 708.2a: the spell's own "costs {N} less" joins the battlefield's
+    // (absent on a face-down spell, which has no abilities).
     if cx.env.has_casting
         && let Some((seat, card, face)) =
             cx.g.regions()
                 .slots
                 .get(usize::from(o.slot))
+                .filter(|s| s.status & status::FACE_DOWN == 0)
                 .map(|s| (s.controller(), s.card, s.face))
     {
         let own = super::origin::own_reduction(cx, seat, card, face)?;
@@ -422,8 +425,15 @@ pub(super) fn pays<
     };
     let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
+            let is_cmdr = active.commanders
+                && cx
+                    .g
+                    .regions()
+                    .slots
+                    .get(usize::from(slot))
+                    .is_some_and(chars::is_commander);
             let pt = chars_pt(cx, slot, face, opt.face_down);
-            let c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt);
+            let c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt, is_cmdr);
             let (inc, mut red) = active.apply(prog, &c, None);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
@@ -432,6 +442,9 @@ pub(super) fn pays<
         }
         None => ([0; 8], own),
     };
+    // CR 903.3: when any modifier filters on commanderness, slots with the same
+    // `(card, face)` can differ in cost, so never share `memo.paid`.
+    let skip_memo = opt.command || memo.active.as_ref().is_some_and(|a| a.commanders);
     if FLEX
         && opt.face_down.is_none()
         && opt.printed_cost
@@ -445,7 +458,7 @@ pub(super) fn pays<
             opt.command,
         )
     {
-        if !opt.command {
+        if !skip_memo {
             memo.paid = Some((card, face, ok));
         }
         return Ok(ok);
@@ -457,7 +470,7 @@ pub(super) fn pays<
     } else {
         super::convoke::pays(cx, seat, (card, face), &memo.pot, &total, admit)?
     };
-    if !opt.command {
+    if !skip_memo {
         memo.paid = Some((card, face, ok));
     }
     Ok(ok)

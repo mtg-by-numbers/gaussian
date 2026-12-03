@@ -410,6 +410,22 @@ const ORACLE_FIFTH_DROPPED_SLOTS: [u16; 11] =
 /// library/hand slots starting at 200); 9 tokens are created.
 const ORACLE_DEPARTED_9_SLOTS: [u16; 9] = [200, 201, 202, 203, 204, 205, 206, 207, 208];
 
+const EMBLEM_FACE: u16 = 9;
+
+const TOKEN_THEN_EMBLEM_BATCH: &str = "\
+BATCH_OPEN
+CREATE_TOKEN r0, #8, ctx.controller
+CREATE_EMBLEM #9, ctx.controller
+BATCH_CLOSE
+RET";
+
+const TWO_EMBLEMS_BATCH: &str = "\
+BATCH_OPEN
+CREATE_EMBLEM #9, ctx.controller
+CREATE_EMBLEM #9, ctx.controller
+BATCH_CLOSE
+RET";
+
 #[test]
 fn batch_twelve_tokens_match_oracle_slots() {
     let mut w = World::new(Book::new(BATCH_12, 8));
@@ -496,4 +512,48 @@ fn departed_seat_skip_matches_oracle_slots() {
         assert_eq!(w.battlefield_tokens(), 9);
         assert_eq!(armed.disarm(), 0);
     }
+}
+
+/// #1458 item 17 (CR 111.1, 114.1): `CREATE_EMBLEM` after `CREATE_TOKEN` in an
+/// open batch must advance past `create_floor` rather than colliding on slot 0.
+#[test]
+fn create_token_then_create_emblem_in_open_batch_uses_distinct_slots() {
+    let mut w = World::new(Book::new(TOKEN_THEN_EMBLEM_BATCH, 8));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let p = decision(w.apply(&d, 1));
+    let choices = resolve_with(&mut w, p, 0);
+    assert_eq!(choices, 0);
+    assert_eq!(w.battlefield_tokens(), 1);
+    assert_eq!(w.log.created().len(), 1);
+    let cmd = w.g.zone_slots(zone::command(4));
+    assert_eq!(cmd.len(), 1, "one emblem created in command zone");
+    let tok = w.log.created()[0];
+    let emb = cmd[0];
+    assert_ne!(tok, emb, "token and emblem must occupy distinct slots");
+    assert_eq!(w.g.slots[usize::from(tok)].card, TOKEN_FACE);
+    assert_eq!(w.g.slots[usize::from(emb)].card, EMBLEM_FACE);
+    assert!(!zone::bit(&w.g.free, usize::from(tok)));
+    assert!(!zone::bit(&w.g.free, usize::from(emb)));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// #1458 item 17 (CR 114.1): two `CREATE_EMBLEM` ops in the same open batch
+/// must allocate distinct slots in the command zone.
+#[test]
+fn two_create_emblems_in_open_batch_use_distinct_slots() {
+    let mut w = World::new(Book::new(TWO_EMBLEMS_BATCH, 8));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let p = decision(w.apply(&d, 1));
+    let choices = resolve_with(&mut w, p, 0);
+    assert_eq!(choices, 0);
+    let cmd = w.g.zone_slots(zone::command(4));
+    assert_eq!(cmd.len(), 2, "two emblems created in command zone");
+    assert_ne!(cmd[0], cmd[1], "both emblems must occupy distinct slots");
+    for &s in cmd {
+        assert_eq!(w.g.slots[usize::from(s)].card, EMBLEM_FACE);
+        assert!(!zone::bit(&w.g.free, usize::from(s)));
+    }
+    assert_eq!(armed.disarm(), 0);
 }
