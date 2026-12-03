@@ -52,7 +52,7 @@ mod facedown;
 mod faces;
 mod flex;
 mod kick;
-mod legend;
+pub(crate) mod legend;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod targets;

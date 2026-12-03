@@ -534,16 +534,8 @@ impl Exec<'_> {
                 .slots
                 .get(si)
                 .map_or((0, 0, 0), |s| (s.card, s.face, s.status));
-            let cast_face = if transformed {
-                if st & (zone::status::TOKEN | zone::status::COPY) != 0
-                    || prog.layout(card) != gx_view::ce::part::layout::TRANSFORMING
-                    || prog.face(card, 1).types & crate::control::cast::UNCASTABLE != 0
-                {
-                    continue;
-                }
-                1
-            } else {
-                face
+            let Some(cast_face) = cast_candidate_face(prog, card, face, st, transformed) else {
+                continue;
             };
             // CR 305.9, 608.2g: a card with no spell (a land) is never
             // cast; it stays in the set like one over the cap.
@@ -556,6 +548,15 @@ impl Exec<'_> {
                 sp.cost.iter().map(|&p| u32::from(p)).sum()
             };
             if cap != 0xFFFF && mv > cap {
+                continue;
+            }
+            // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast
+            // without a controlled phased-in legendary creature or planeswalker,
+            // so do not pose the "may" choice or emit ExecError::Cast.
+            let printed = prog.face(card, cast_face);
+            if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
+                && !self.controls_legend(g, d, pc, op)?
+            {
                 continue;
             }
             if may && self.aux == 0 {
@@ -594,4 +595,58 @@ impl Exec<'_> {
         }
         Ok(())
     }
+
+    /// CR 205.4e: pulls `chars` and checks whether the routine's controller
+    /// controls a phased-in legendary creature or planeswalker.
+    #[cold]
+    #[inline(never)]
+    fn controls_legend<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let ctl = self
+            .ctx
+            .slots
+            .get(gx_prog::op::Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0);
+        let seat = Self::seat(g, ctl, pc, op)?;
+        if self
+            .work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .is_err()
+        {
+            return Ok(false);
+        }
+        let v = d.view();
+        Ok(crate::control::cast::legend::holds_legend(g, &v, seat))
+    }
+}
+
+/// Face index a `CAST` candidate uses, or `None` when a transformed cast is
+/// impossible for this object (CR 712.8a, 310.12b).
+fn cast_candidate_face(
+    prog: &dyn gx_view::ce::part::Program,
+    card: u16,
+    face: u8,
+    st: u16,
+    transformed: bool,
+) -> Option<u8> {
+    if !transformed {
+        return Some(face);
+    }
+    if st & (zone::status::TOKEN | zone::status::COPY) != 0
+        || prog.layout(card) != gx_view::ce::part::layout::TRANSFORMING
+        || prog.face(card, 1).types & crate::control::cast::UNCASTABLE != 0
+    {
+        return None;
+    }
+    Some(1)
 }
