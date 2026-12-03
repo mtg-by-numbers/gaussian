@@ -39,7 +39,7 @@ fn spell(source: &str, recipients: &str, amount: &str) -> String {
                             {{
                                 "slot": 0,
                                 "count": {{"Exactly": {{"kind": "Constant", "args": 1}}}},
-                                "kind": "DamageRecipient",
+                                "kind": {{"Object": {{"kind": "Permanent", "zones": ["Battlefield"]}}}},
                                 "filter": {{"kind": "CardType", "args": "Creature"}},
                                 "chooser": null,
                                 "constraints": [],

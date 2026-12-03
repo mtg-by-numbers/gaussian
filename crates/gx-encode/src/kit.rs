@@ -45,15 +45,16 @@ use std::vec;
 use std::vec::Vec;
 
 use gx_state::event::EmitStore;
-use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::{self, ZoneKind};
 use gx_view::derive::Buffer;
-use gx_view::seat_view;
 
 use crate::encoder::{EncodeError, HiddenEncoder, Out, SeatEncoder};
-use crate::kit_library::{self, expect, refs_of};
 use crate::schema::{Rows, Schema};
-use crate::view::{Board, Named, Operand, Pending, SeatView};
+use crate::view::{Board, Pending, SeatView};
+
+mod decode;
+mod permute;
+
+pub use self::permute::{Undo, permute, restore};
 
 /// Distinct permutations tried per viewing seat.
 pub const PERMUTATIONS: u64 = 3;
@@ -421,121 +422,6 @@ fn refused<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     Ok(())
 }
 
-/// The slots seat `viewer` lists, in its list order, by the kit's own walk
-/// (22: battlefield, stack, exile, command, each graveyard from the viewer
-/// on, its own hand).
-fn listed_slots<G: EmitStore + ?Sized>(g: &mut G, viewer: u8) -> Vec<u16> {
-    let r = g.regions();
-    let n = r.n;
-    let k = seats_in(r.header.seat_fields[0], n);
-    let mut zs = vec![
-        zone::battlefield(n),
-        zone::stack(n),
-        zone::exile(n),
-        zone::command(n),
-    ];
-    zs.extend((0..k).map(|i| zone::graveyard((usize::from(viewer) + i) % k)));
-    zs.push(zone::hand(usize::from(viewer)));
-    zs.iter()
-        .flat_map(|&z| zone::segment(r.order, r.zones, r.index, z).iter().copied())
-        .collect()
-}
-
-/// The answering seat's view decodes every action of `p` to what its code
-/// names: an object's list position is its slot's place in the kit's own
-/// list (or `Unlisted`), a seat is relative, and an object choice names an
-/// object the chooser lists.
-fn decodes<G: EmitStore + ?Sized>(
-    cx: &Ctx<'_>,
-    g: &mut G,
-    p: &Pending<'_>,
-    rep: &mut Report,
-) -> Result<(), Failure> {
-    let list = listed_slots(g, cx.seat);
-    let k = seats_of(g);
-    let libs: Vec<Option<Named>> = p
-        .codes
-        .iter()
-        .map(|&c| kit_library::named(g, c, cx.seat))
-        .collect();
-    let v = SeatView::new(Board::new(g, None), cx.seat);
-    let o = v
-        .options(p)
-        .map_err(|err| cx.fail(format!("the answering seat was refused: {err:?}")))?;
-    let op = o.operand();
-    for ((&c, a), lib) in p.codes.iter().zip(o.iter()).zip(libs) {
-        let (subject, target) = refs_of(c, op, k);
-        let want = (
-            lib.filter(|_| op == Operand::Library)
-                .unwrap_or_else(|| expect(subject, &list, cx.seat, k)),
-            expect(target, &list, cx.seat, k),
-        );
-        if (a.subject, a.target) != want {
-            return Err(cx.fail(format!(
-                "action {c:#x} ({op:?}) decoded to {a:?}, the code names {want:?}"
-            )));
-        }
-        if kit_library::is_obj(op) && !matches!(a.subject, Named::Object(_)) {
-            return Err(cx.fail(format!(
-                "object choice {c:#x} ({op:?}) names no listed object"
-            )));
-        }
-        if let Some(err) = kit_library::check_value(c, op, a.value, p.names) {
-            return Err(cx.fail(err));
-        }
-    }
-    rep.actions += p.codes.len() as u32;
-    if let Some(t) = rep.topics.get_mut(p.topic as usize) {
-        *t += 1;
-    }
-    Ok(())
-}
-
-/// A small deterministic generator (xorshift64*): the kit's permutations
-/// are the same on every run.
-struct Gen(u64);
-
-impl Gen {
-    fn next(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.0 = x;
-        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
-    }
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
-}
-
-/// What [`permute`] changed, to put back with [`restore`].
-pub struct Undo {
-    slots: Vec<(usize, Slot)>,
-    order: Vec<(usize, u16)>,
-    /// Hidden cards whose identity moved.
-    pub moved: u32,
-    /// Of those, cards in a zone the viewer lists.
-    pub listed_moved: u32,
-}
-
-/// The identity fields a shuffle permutes as one unit (D20): card, face,
-/// copiable values, commander marker, subgame origin.
-fn swap_identity(slots: &mut [Slot], a: usize, b: usize) {
-    let (Some(&x), Some(&y)) = (slots.get(a), slots.get(b)) else {
-        return;
-    };
-    for (to, from) in [(a, y), (b, x)] {
-        if let Some(s) = slots.get_mut(to) {
-            s.card = from.card;
-            s.face = from.face;
-            s.base = from.base;
-            s.cmdr = from.cmdr;
-            s.origin = from.origin;
-        }
-    }
-}
-
 fn seats_in(k: u8, n: usize) -> usize {
     match usize::from(k) {
         0 => n,
@@ -546,102 +432,6 @@ fn seats_in(k: u8, n: usize) -> usize {
 fn seats_of<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     let r = g.regions();
     seats_in(r.header.seat_fields[0], r.n)
-}
-
-/// Shuffles, in place, the order of the cards hidden from `viewer` within
-/// every hand and library.
-fn shuffle_order<G: EmitStore + ?Sized>(g: &mut G, viewer: u8, rng: &mut Gen, undo: &mut Undo) {
-    let r = g.regions();
-    let n = r.n;
-    for t in 0..seats_in(r.header.seat_fields[0], n) {
-        for z in [zone::library(t), zone::hand(t)] {
-            let Some(h) = zone::header_of(r.index, z).and_then(|h| r.zones.get(h)) else {
-                continue;
-            };
-            let (start, len) = (usize::from(h.start), usize::from(h.len));
-            let pos: Vec<usize> = (start..start + len)
-                .filter(|&i| {
-                    r.order
-                        .get(i)
-                        .and_then(|&s| r.slots.get(usize::from(s)))
-                        .is_some_and(|s| seat_view::hidden(s, viewer, n))
-                })
-                .collect();
-            undo.order
-                .extend(pos.iter().filter_map(|&i| Some((i, *r.order.get(i)?))));
-            for k in (1..pos.len()).rev() {
-                let j = rng.below(k + 1);
-                if let (Some(&a), Some(&b)) = (pos.get(k), pos.get(j)) {
-                    r.order.swap(a, b);
-                }
-            }
-        }
-    }
-}
-
-/// Permutes, in place, every card hidden from seat `viewer`: per owner, the
-/// identities of all its cards the viewer does not know, in any zone
-/// (another seat's hand and library, the viewer's own library, a face-down
-/// object on the battlefield or in exile), are shuffled among their slots,
-/// and the hidden order within each hand and library is shuffled. Known
-/// cards keep their place; zone sizes, owners, controllers, status, counters
-/// and every known object are unchanged.
-pub fn permute<G: EmitStore + ?Sized>(g: &mut G, viewer: u8, seed: u64) -> Undo {
-    let mut rng = Gen(seed | 1);
-    let mut undo = Undo {
-        slots: Vec::new(),
-        order: Vec::new(),
-        moved: 0,
-        listed_moved: 0,
-    };
-    shuffle_order(g, viewer, &mut rng, &mut undo);
-    let r = g.regions();
-    let n = r.n;
-    for t in 0..seats_in(r.header.seat_fields[0], n) {
-        let hidden: Vec<usize> = (0..r.slots.len())
-            .filter(|&i| {
-                r.slots
-                    .get(i)
-                    .is_some_and(|s| usize::from(s.owner()) == t && seat_view::hidden(s, viewer, n))
-            })
-            .collect();
-        let before: Vec<Slot> = hidden
-            .iter()
-            .filter_map(|&s| r.slots.get(s).copied())
-            .collect();
-        undo.slots
-            .extend(hidden.iter().copied().zip(before.iter().copied()));
-        for k in (1..hidden.len()).rev() {
-            let j = rng.below(k + 1);
-            if let (Some(&a), Some(&b)) = (hidden.get(k), hidden.get(j)) {
-                swap_identity(r.slots, a, b);
-            }
-        }
-        for (&s, b) in hidden.iter().zip(&before) {
-            let Some(now) = r.slots.get(s) else { continue };
-            if now.card != b.card {
-                undo.moved += 1;
-                let listed = !matches!(zone::kind(now.zone, n), ZoneKind::Library | ZoneKind::Hand);
-                undo.listed_moved += u32::from(listed);
-            }
-        }
-    }
-    undo
-}
-
-/// Puts back what [`permute`] changed.
-pub fn restore<G: EmitStore + ?Sized>(g: &mut G, u: &Undo) {
-    let r = g.regions();
-    for &(i, s) in &u.slots {
-        if let Some(x) = r.slots.get_mut(i) {
-            *x = s;
-        }
-    }
-    for &(i, o) in &u.order {
-        if let Some(x) = r.order.get_mut(i) {
-            *x = o;
-        }
-    }
 }
 
 /// Fails unless this test binary installed the checking allocator: one
@@ -685,7 +475,7 @@ fn check_all<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         let a = encode_all_ways(e, &cx, g, derived(&chars, ok), mine, &mut carried)?;
         too_small(e, &cx, g, derived(&chars, ok), mine)?;
         match (e, p) {
-            (Enc::Seat(_), Some(p)) if p.answerer == seat => decodes(&cx, g, p, &mut rep)?,
+            (Enc::Seat(_), Some(p)) if p.answerer == seat => decode::decodes(&cx, g, p, &mut rep)?,
             (Enc::Seat(_), Some(p)) => {
                 refused(e, &cx, g, derived(&chars, ok), p)?;
                 rep.refusals += 1;

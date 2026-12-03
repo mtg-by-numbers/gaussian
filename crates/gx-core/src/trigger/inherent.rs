@@ -300,7 +300,7 @@ where
                     let v = d.view();
                     let ch = slot_of(g, ev.a)
                         .and_then(|si| chars::get(&v, si))
-                        .or_else(|| crate::act::held_source_lki(g, ev.a));
+                        .or_else(|| crate::act::held_lki(g, None, ev.a));
                     match ch {
                         Some(c) if chars::types(&c) & trig_index::TYPE_CREATURE != 0 => {
                             c.controller()

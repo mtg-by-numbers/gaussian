@@ -61,8 +61,8 @@ group! {
     /// (CR 205.4e, 608.2g).
     LegendCheckSkippedBeforeMay,
     /// "Not the source's card" compares the whole object reference, so the
-    /// card the source became in its new zone (a new incarnation, CR 400.7,
-    /// 603.6e) is not it and can be named as another card.
+    /// card the source became in its new zone (a new incarnation, CR 400.7e,
+    /// 603.6c) is not it and can be named as another card.
     SourceCardComparesIncarnation,
 }
 

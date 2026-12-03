@@ -48,7 +48,7 @@ fn spell(source: &str) -> FaceRec {
                             {{
                                 "slot": 0,
                                 "count": {{"Exactly": {{"kind": "Constant", "args": 1}}}},
-                                "kind": "DamageRecipient",
+                                "kind": {{"Object": {{"kind": "Permanent", "zones": ["Battlefield"]}}}},
                                 "filter": {{"kind": "CardType", "args": "Creature"}},
                                 "chooser": null,
                                 "constraints": [],
@@ -134,4 +134,46 @@ fn a_source_source_still_compiles_against_ctx_self() {
         .collect();
     assert_eq!(damage.len(), 1);
     assert_eq!(damage[0].args[0], Arg::Ctx(Ctx::Source), "{:?}", damage[0]);
+}
+
+/// CR 120.1, 120.2: only an object can be a damage source; a target that may
+/// name a player (`TargetKind::Player` or `TargetKind::Any`) must refuse
+/// `compile:damage source`.
+#[test]
+fn damage_from_refuses_player_and_any_source_targets() {
+    use gx_ir::card::Card;
+    use gx_ir::effect::{Body, Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, Filter, ObjSet};
+    use gx_ir::value::Value;
+
+    for kind in [TargetKind::Player, TargetKind::Any] {
+        let card = Card {
+            types: vec![CardType::Sorcery],
+            abilities: vec![Ability::Spell(Body {
+                targets: vec![
+                    Target {
+                        kind,
+                        filter: Filter::Any,
+                        players: Players::All,
+                    },
+                    Target {
+                        kind: TargetKind::Any,
+                        filter: Filter::Any,
+                        players: Players::All,
+                    },
+                ],
+                effects: vec![Effect::DamageFrom {
+                    source: ObjRef::Target(0),
+                    to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+                    amount: Value::Fixed(3),
+                }],
+            })],
+            ..Card::default()
+        };
+        assert_eq!(
+            layout::compile(&card, &Subtypes::default()).unwrap_err(),
+            "compile:damage source",
+            "expected refusal for source target kind {kind:?}"
+        );
+    }
 }

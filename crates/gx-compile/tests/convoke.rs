@@ -1,8 +1,7 @@
 //! Convoke and improvise compile to `flag::TAP_PAY` casting records with the
 //! creature / artifact bits from `gx_compile::layout::types` and the pip masks
-//! of CR 702.51a / 702.126a; a `{C}` pip with convoke refuses
-//! `engine:convoke colourless pip`, and duplicate instances keep one record
-//! (CR 702.51c, 702.126c).
+//! of CR 702.51a / 702.126a (leaving lane 5 `{C}` at 0 so convoke never pays
+//! `{C}`), and duplicate instances keep one record (CR 702.51d, 702.126c).
 
 gx_alloc::install!();
 
@@ -81,16 +80,20 @@ fn convoke_creature_spell_compiles_to_tap_pay_record() {
 }
 
 #[test]
-fn convoke_with_colourless_pip_refuses() {
+fn convoke_with_colourless_pip_compiles() {
     let card = lower::lower(&creature_face(
         r#"{"Generic": 2}, {"Color": "Colorless"}, {"Color": "Green"}"#,
         &["Convoke"],
     ))
     .expect("convoke creature with colourless pip lowers");
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:convoke colourless pip"
-    );
+    let row = layout::compile(&card, &Subtypes::default())
+        .expect("convoke creature with colourless pip compiles");
+    assert_eq!(row.casting.records.len(), 1);
+    let r = row.casting.records[0];
+    assert_eq!(r.flags, flag::TAP_PAY);
+    assert_eq!(r.per_types, types::CREATURE);
+    // CR 702.51a: convoke pays coloured and generic mana only, never `{C}` (lane 5 == 0).
+    assert_eq!(r.pips, [1, 1, 1, 1, 1, 0, 0, 1]);
 }
 
 #[test]

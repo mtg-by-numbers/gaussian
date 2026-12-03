@@ -487,7 +487,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     let event = trigger_event(ev)?;
     // A trigger on the source's own move holds the zone it moved to while the
     // announcement and the body lower, so "not the card this became" there
-    // names the source's card (CR 400.7, 603.6e).
+    // names the source's card (CR 400.7e, 603.6).
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange {
             to,

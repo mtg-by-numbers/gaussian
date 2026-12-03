@@ -109,3 +109,42 @@ fn a_card_type_restriction_keeps_its_own_class() {
     assert_eq!(class(&row), 2 << 3);
     assert!(st.mana_subtypes().expect("the subtype ids").is_empty());
 }
+
+/// CR 106.6a: a subtype restriction beside a non-`Any` spell restriction
+/// cannot drop the spell restriction, and `spell: None, ability: None` without
+/// a subtype cannot compile to unrestricted class 0.
+#[test]
+fn mana_more_refuses_subtype_with_non_any_spell_and_none_none() {
+    let st = Subtypes::default();
+
+    let with_spell = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::W, 1)],
+        spell: Use::Artifact,
+        ability: Use::None,
+        spell_subtype: Some("Angel".into()),
+    }));
+    let mut card = well(Some("Angel"));
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![with_spell];
+    }
+    assert!(
+        compile(&card, &st).is_err(),
+        "subtype + non-Any spell restriction must refuse"
+    );
+
+    let none_none = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::C, 1)],
+        spell: Use::None,
+        ability: Use::None,
+        spell_subtype: None,
+    }));
+    let mut card = well(None);
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![none_none];
+    }
+    assert_eq!(
+        compile(&card, &st).err(),
+        Some("compile:mana no use".to_owned()),
+        "None/None restriction must refuse instead of compiling to class 0"
+    );
+}

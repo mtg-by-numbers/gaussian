@@ -34,9 +34,11 @@ pub(crate) fn ward(x: &Value) -> Option<Result<Keyword, Refusal>> {
             return Err(shape("ward cost"));
         };
         match name.as_str() {
-            // CR 702.21a, 119.4: ward - pay N life.
+            // CR 702.21a, 119.4: ward - pay N life (1..=15; 0 collides with the
+            // "no life ward" sentinel and > 15 exceeds the compact ward code).
             "Life" => constant(syms)
                 .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=15).contains(n))
                 .map(Keyword::WardLife)
                 .ok_or_else(|| shape("ward cost")),
             "Mana" => {

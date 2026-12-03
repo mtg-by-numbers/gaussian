@@ -57,7 +57,7 @@ fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
     Ok(pips)
 }
 
-/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51c,
+/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51d,
 /// 702.126c: multiple instances of convoke or improvise are redundant).
 fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
     let r = prog::Casting {
@@ -155,7 +155,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
-        // CR 702.51a, 702.51c: convoke pays coloured and generic mana by tapping creatures.
+        // CR 702.51a, 702.51d: convoke pays coloured and generic mana by tapping creatures.
         Casting::Convoke => {
             return tap_pay(
                 rows,
@@ -177,18 +177,4 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     }
     rows.records.push(r);
     Ok(())
-}
-
-/// Compiles a way to cast `x` for a face whose printed mana cost is `cost`.
-pub fn row_for_face(
-    x: &Casting,
-    cost: Pips,
-    st: &Subtypes,
-    rows: &mut Rows,
-) -> Result<(), Refusal> {
-    // CR 702.51a: convoke pays coloured and generic mana only, never `{C}`.
-    if matches!(x, Casting::Convoke) && cost[5] > 0 {
-        return Err("engine:convoke colourless pip".into());
-    }
-    row(x, st, rows)
 }
