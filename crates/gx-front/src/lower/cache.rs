@@ -129,19 +129,20 @@ pub fn key() -> String {
     cache_key(&live_inputs(&kinds))[..16].to_owned()
 }
 
-/// The lowerable-faces cache of this lowering in a release directory: its
+/// The lowerable-faces cache of this lowering for a release directory: its
 /// name carries a hash of the pinned release hashes, [`HEADER_VERSION`],
 /// [`gx_ir::IR_VERSION`], every lowering source file ([`LOWER_SOURCES`]),
 /// [`LOWERED`], every list `lowered()` reads and every family's name, version
 /// and kinds ([`families::key`]), so a changed lowering or IR never reads a
-/// stale cache.
+/// stale cache. Routed to `TEST_TMPDIR` via [`crate::ogram::cache_dir`] when
+/// the release comes from `GX_ORACLE_RUNFILE`.
 pub(super) fn cache_path(dir: &Path) -> PathBuf {
-    dir.join(format!("lowered-{}.jsonl", key()))
+    crate::ogram::cache_dir(dir).join(format!("lowered-{}.jsonl", key()))
 }
 
 /// The per-card verdicts cache matching [`cache_path`].
 pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
-    dir.join(format!("verdicts-{}.tsv", key()))
+    crate::ogram::cache_dir(dir).join(format!("verdicts-{}.tsv", key()))
 }
 
 /// The cache key for the given release hashes, header version, IR version,

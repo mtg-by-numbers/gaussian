@@ -7,11 +7,12 @@
 //! here only for legality and paper printing: the pool), `manifest.json`, `SHA256SUMS`, and the frozen IR schema of the release's
 //! schema version as `schema-235.json` (rebuilt from oracle-grammar's
 //! `crates/oracle-ir/schema/history/` deltas). Its files carry card text, so they
-//! live outside the repository: [`default_dir`] is `GX_ORACLE_DIR` when set,
-//! else the gitignored `.cards/oracle-grammar/` at the workspace root, and any directory can be
-//! passed to [`Release::open`]. With no release present, tests that need
-//! one skip and say so, unless `GX_ORACLE_REQUIRE` is set (non-empty and not
-//! `0`), in which case missing data panics.
+//! live outside the repository: [`default_dir`] checks `GX_ORACLE_DIR` first,
+//! else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or `RUNFILES_DIR`),
+//! else the gitignored `.cards/oracle-grammar/` at the workspace root, and any
+//! directory can be passed to [`Release::open`]. With no release present, tests
+//! that need one skip and say so, unless `GX_ORACLE_REQUIRE` is set (non-empty
+//! and not `0`), in which case missing data panics.
 //!
 //! [`Release::open`] checks the pins: the manifest and faces hashes in
 //! `SHA256SUMS`, the faces hash the manifest names, the release tag, the
@@ -71,13 +72,31 @@ pub enum Error {
 }
 
 /// The run-time variable naming the release directory (absolute; it holds
-/// `manifest.json`). Bazel tests pass it with `--test_env`, since the
-/// workspace path below is a compile-sandbox path that is gone at test time.
+/// `manifest.json`), used by Cargo, developer shells and tools.
 pub const DIR_ENV: &str = "GX_ORACLE_DIR";
+/// The run-time variable carrying Bazel's `rlocationpath` to
+/// `@oracle_grammar//:manifest.json`, resolved under `TEST_SRCDIR` (else
+/// `RUNFILES_DIR`) and taken as its parent directory.
+pub const RUNFILE_ENV: &str = "GX_ORACLE_RUNFILE";
 /// Set to anything but empty or `0` where the release must be present:
 /// [`default_dir`] then panics with [`ABSENT`] instead of returning `None`,
 /// so a skip cannot pass.
 pub const REQUIRE_ENV: &str = "GX_ORACLE_REQUIRE";
+
+/// Inputs to [`locate`], read from the process environment by [`default_dir`].
+#[derive(Clone, Copy, Debug)]
+pub struct Env<'a> {
+    /// `GX_ORACLE_DIR` when set and non-empty.
+    pub dir: Option<&'a Path>,
+    /// `GX_ORACLE_RUNFILE` when set and non-empty.
+    pub runfile: Option<&'a Path>,
+    /// `TEST_SRCDIR` (else `RUNFILES_DIR`) when set and non-empty.
+    pub runfiles_dir: Option<&'a Path>,
+    /// `GX_ORACLE_REQUIRE` set to anything but empty or `0`.
+    pub require: bool,
+    /// Workspace root holding `.cards/oracle-grammar/`.
+    pub workspace: &'a Path,
+}
 
 /// Whether a `GX_ORACLE_REQUIRE` value requires the release: `true` unless `v`
 /// is `None`, empty, or `"0"`.
@@ -85,53 +104,122 @@ pub fn required(v: Option<&std::ffi::OsStr>) -> bool {
     v.is_some_and(|s| !s.is_empty() && s != "0")
 }
 
-/// The `GX_ORACLE_DIR` value as a path, treating `None` or an empty value as
-/// unset.
+/// A path environment variable (`GX_ORACLE_DIR`, `GX_ORACLE_RUNFILE`,
+/// `TEST_SRCDIR`, `RUNFILES_DIR`, `TEST_TMPDIR`), treating `None` or an empty
+/// value as unset.
 pub fn env_dir(v: Option<std::ffi::OsString>) -> Option<PathBuf> {
     v.filter(|s| !s.is_empty()).map(PathBuf::from)
 }
 
+fn runfiles_root() -> Option<PathBuf> {
+    env_dir(std::env::var_os("TEST_SRCDIR")).or_else(|| env_dir(std::env::var_os("RUNFILES_DIR")))
+}
+
+fn resolve_runfile_dir(runfile: &Path, runfiles_dir: &Path) -> Option<PathBuf> {
+    runfiles_dir.join(runfile).parent().map(Path::to_path_buf)
+}
+
 /// The release directory: `GX_ORACLE_DIR` when set and non-empty (and only it),
+/// else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or `RUNFILES_DIR`),
 /// else the gitignored `.cards/oracle-grammar/` at the workspace root, if
 /// present. Panics when `GX_ORACLE_REQUIRE` is set to anything but empty or `0`
 /// and no release is found.
 pub fn default_dir() -> Option<PathBuf> {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    locate(
-        env_dir(std::env::var_os(DIR_ENV)).as_deref(),
-        required(std::env::var_os(REQUIRE_ENV).as_deref()),
-        &workspace,
-    )
+    let dir = env_dir(std::env::var_os(DIR_ENV));
+    let runfile = env_dir(std::env::var_os(RUNFILE_ENV));
+    let runfiles_dir = runfiles_root();
+    locate(Env {
+        dir: dir.as_deref(),
+        runfile: runfile.as_deref(),
+        runfiles_dir: runfiles_dir.as_deref(),
+        require: required(std::env::var_os(REQUIRE_ENV).as_deref()),
+        workspace: &workspace,
+    })
 }
 
-/// [`default_dir`] with its inputs passed in: `env_dir` is `GX_ORACLE_DIR`,
-/// `require` is `GX_ORACLE_REQUIRE` set to anything but empty or `0`,
-/// `workspace` the workspace root. A set `env_dir` is the only place looked at,
-/// so a wrong one is never masked.
+/// [`default_dir`] with its inputs passed in via [`Env`]. A set `dir`
+/// (`GX_ORACLE_DIR`) is the only place looked at, so a wrong one is never
+/// masked; likewise a set `runfile` (`GX_ORACLE_RUNFILE`) is resolved only
+/// under `runfiles_dir` (`TEST_SRCDIR` or `RUNFILES_DIR`) and is ignored
+/// without one (panicking when `require` holds).
 ///
 /// # Panics
 ///
-/// When `require` holds and no release directory is found.
-pub fn locate(env_dir: Option<&Path>, require: bool, workspace: &Path) -> Option<PathBuf> {
-    let d = match env_dir {
-        Some(d) => d.to_path_buf(),
-        None => workspace.join(".cards/oracle-grammar"),
+/// When `env.require` holds and no release directory is found.
+pub fn locate(env: Env<'_>) -> Option<PathBuf> {
+    let d = if let Some(d) = env.dir {
+        d.to_path_buf()
+    } else if let Some(rf) = env.runfile {
+        let Some(root) = env.runfiles_dir else {
+            assert!(
+                !env.require,
+                "{REQUIRE_ENV} is set to anything but empty or 0 and {RUNFILE_ENV} ({}) has neither TEST_SRCDIR nor RUNFILES_DIR: {ABSENT}",
+                rf.display()
+            );
+            return None;
+        };
+        let Some(parent) = resolve_runfile_dir(rf, root) else {
+            assert!(
+                !env.require,
+                "{REQUIRE_ENV} is set to anything but empty or 0 and {RUNFILE_ENV} ({}) has no parent directory: {ABSENT}",
+                rf.display()
+            );
+            return None;
+        };
+        parent
+    } else {
+        env.workspace.join(".cards/oracle-grammar")
     };
     if d.join("manifest.json").is_file() {
         return Some(d);
     }
     assert!(
-        !require,
+        !env.require,
         "{REQUIRE_ENV} is set to anything but empty or 0 and no release at {}: {ABSENT}",
         d.display()
     );
     None
 }
 
+/// Directory for derived caches (`lowered-*.jsonl`, `lowered-*.idx`,
+/// `verdicts-*.tsv`) of a release opened from `release_dir`.
+///
+/// When the release comes from [`RUNFILE_ENV`] (a read-only Bazel runfiles
+/// tree, with [`DIR_ENV`] unset) and `TEST_TMPDIR` is set, returns
+/// `TEST_TMPDIR` so derived caches are written for the test binary's run;
+/// otherwise returns `release_dir` so caches stay beside the release.
+pub fn cache_dir(release_dir: &Path) -> PathBuf {
+    cache_dir_with(
+        release_dir,
+        env_dir(std::env::var_os(DIR_ENV)).as_deref(),
+        env_dir(std::env::var_os(RUNFILE_ENV)).as_deref(),
+        runfiles_root().as_deref(),
+        env_dir(std::env::var_os("TEST_TMPDIR")).as_deref(),
+    )
+}
+
+/// [`cache_dir`] with its environment inputs passed in, for unit tests.
+pub fn cache_dir_with(
+    release_dir: &Path,
+    env_dir: Option<&Path>,
+    runfile: Option<&Path>,
+    runfiles_dir: Option<&Path>,
+    test_tmpdir: Option<&Path>,
+) -> PathBuf {
+    if env_dir.is_none()
+        && let (Some(rf), Some(root), Some(tmp)) = (runfile, runfiles_dir, test_tmpdir)
+        && resolve_runfile_dir(rf, root).as_deref() == Some(release_dir)
+    {
+        return tmp.to_path_buf();
+    }
+    release_dir.to_path_buf()
+}
+
 /// Why a data-backed test or bench is skipping.
 pub const ABSENT: &str = "oracle-grammar release absent: put the pinned release (faces.jsonl.gz, \
 oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-235.json) in .cards/oracle-grammar/ at the workspace root, \
-or name its directory in GX_ORACLE_DIR (Bazel: --test_env=GX_ORACLE_DIR=<abs path>)";
+or name its directory in GX_ORACLE_DIR (Bazel: --repo_env=GX_ORACLE_DIR=<abs path> or tools/cards/fetch.sh)";
 
 /// A checked release.
 pub struct Release {

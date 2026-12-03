@@ -1785,16 +1785,30 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 - No program offset points outside its section; checked once at load.
 
 The tests that read the pinned release (the census floors, the real-card games
-and sessions) find it through `gx_front::ogram::default_dir`: `GX_ORACLE_DIR`
-when set, else `.cards/oracle-grammar/` at the workspace root. Under Bazel only
-the variable works, since a test runs far from the source tree, so `tools/gate.sh`
-passes `--test_env=GX_ORACLE_DIR=<the linked release> --test_env=GX_ORACLE_REQUIRE=1`
-whenever `.cards/oracle-grammar` is linked (a bare `bazelisk test` needs the same
-two flags). With `GX_ORACLE_REQUIRE=1` a missing release fails the test instead of
-skipping it. Without the link (a fresh clone) the tests skip and the gate says so;
-under `CI=true` the gate fails instead. The lowered-faces cache in the
-release directory is read when present; a read-only directory, as in the Bazel
-sandbox, only means it is computed in memory.
+and sessions) find it through `gx_front::ogram::default_dir` in order:
+`GX_ORACLE_DIR` when set (Cargo, developer shells and tools; never masked by
+later fallbacks), else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or
+`RUNFILES_DIR`) and taken as its parent directory, else `.cards/oracle-grammar/`
+at the workspace root. Under Bazel, the `oracle_grammar` repository rule
+(`tools/build/oracle.bzl`, instantiated as `@oracle_grammar` in `MODULE.bazel`)
+reads the pins directly from `crates/gx-front/src/ogram.rs`, looks up the
+release in order (`GX_ORACLE_DIR` via `--repo_env=GX_ORACLE_DIR=<abs>`, else
+`GX_CARD_DATA`, else `$HOME/.cache/gaussian/oracle-grammar/<TAG>`), verifies
+every pinned file's SHA-256 and the manifest/schema pins at fetch time (a
+mismatch is a build error), and symlinks the release files into
+`@oracle_grammar//:release` so a test's cache key holds the data. Tests declared
+with `gx_tests(..., card_data = [...])` receive `@oracle_grammar//:release`,
+`GX_ORACLE_RUNFILE` and the `card-data` tag, so `--test_tag_filters=-card-data`
+drops them at test-selection time. With `GX_ORACLE_REQUIRE` set to anything but
+empty or `0` (via `--repo_env` in Bazel or in the test environment under Cargo),
+a missing release fails with `ogram::ABSENT` instead of skipping; without it,
+`@oracle_grammar//:release` is empty and card-data tests skip and say so.
+Derived caches (`lowered-*.jsonl`, `lowered-*.idx`, `verdicts-*.tsv`) stay
+beside the release for `GX_ORACLE_DIR` and the Cargo workspace path; when the
+release comes from `GX_ORACLE_RUNFILE` (a read-only Bazel runfiles tree) and
+`TEST_TMPDIR` is set, they are routed to `TEST_TMPDIR` for that test binary's
+run. (Crates not yet migrated to `card_data` and `tools/gate.sh` still use
+`--test_env=GX_ORACLE_DIR=...` until the follow-up migration lands.)
 
 ### Failure modes
 

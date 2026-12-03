@@ -55,3 +55,6 @@ crate.spec(
     version = "0.7.1",
 )
 use_repo(crate, "crates")
+
+oracle = use_extension("//tools/build:oracle.bzl", "oracle")
+use_repo(oracle, "oracle_grammar")
