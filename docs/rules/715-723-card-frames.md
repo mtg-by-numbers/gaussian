@@ -35,7 +35,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 716.4 | Elsewhere: normal characteristics only | `gx-state::zone` face reset | `event` | follows |
 | 716.5 | Choosing the inset's name | `gx-core::control::choose` (`choose::kind::NAME`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 717 | Group title | none | `definition` | none |
-| 717.1 | Class frame | `gx-compile::layout` class layout | `definition` — proven by scenario + mutant in the scenario program; real cards do not lower to this yet (#1071a, #1071b; real-card program pending an owner decision on `crates/gx-bench/src`) | n/a: definitional |
+| 717.1 | Class frame | `gx-compile::layout` class layout | `definition` — class layout lowers (#1071a) and compiles (#1071b); real-card program wiring waits on `RealBook` | n/a: definitional |
 | 717.2, 717.2a | Class level bars: activated level-up at sorcery speed, and statics per level | `gx-compile::class` class bar expansion | `compile` — `717.2a` proven by scenario + mutant in the scenario program (`717.2` unproven); lowers from the parse (#1071a); compiles from `Lowered` (#1071b); real-card program wiring waits on `RealBook` | follows |
 | 717.2b | Level is a non-copiable designation kept even if it stops being a Class | `gx-state::store` `DESIGNATION` class level | `table` | follows |
 | 717.2c | "Gain a level" means activate a level bar | `gx-compile::keyword` | `compile` | follows |
