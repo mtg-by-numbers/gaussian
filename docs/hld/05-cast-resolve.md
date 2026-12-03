@@ -553,6 +553,12 @@ and `announce::x_max` both read it. A spell's own "costs {N} less" is a
 casting record too (`origin::self_reduction`): it joins the battlefield's
 reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
 (`costmods::at_total`), and a required additional cost of mana is the program's `Spell.additional`.
+A counted reduction (Affinity for a card type, CR 702.41a, or "costs {1} less for each
+point of total power among creatures you control", CR 601.2f, 118.7a) is a casting record
+with `flag::PER_TYPE` or `flag::PER_POWER`: `cast::affinity` walks the phased-in permanents
+the caster controls that meet its type mask, adds one per match (or the layer-7 power, which
+may be negative), clamps each record to 0 to 255 and multiplies by its pips. A face with no
+counted record pays one flag test.
 Optional additional costs (kicker and multikicker, CR 702.33a to 702.33f,
 118.8b) are `Program::casting` records with `flag::KICK` (at most two, in card
 order) or `flag::MULTI`. Stage 1 (`cast::kick`, ahead of modes and X, 601.2b)

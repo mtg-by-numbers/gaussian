@@ -325,6 +325,15 @@ the status, and no `Tap` event means the permanent never "becomes tapped"
 (701.26a). Each counter kind adds an `AddCounters` row naming the object the
 move makes (the slot's next incarnation, 400.7), after the move and any
 `Attach` of it; its amount is fixed or the X its spell was cast with (107.3m).
+An entry grant (counters that another permanent gives: "each creature you control enters with
+an additional counter", fixed or one per counted permanent) adds the same rows:
+`Program::entry_grants` lists a card's `Grant` records, and `act::entering::grant`
+reads them from every phased-in, face-up permanent the entering object's controller
+already has, tests each against the printed face the object enters as (a face-down
+entry has no subtypes), and counts a scaling grant before the batch is written,
+so neither the entering object nor anything entering with it is counted
+(CR 614.12). A game whose program has no grant (`has_entry_grants()` false) pays one
+flag test per entering object.
 
 ```mermaid
 flowchart LR
@@ -346,7 +355,7 @@ for both, so a bystander's concession keeps it and a departure that takes
 the move takes it, and in phase 1 for an `Attach` and an object `AddCounters`, so a
 redirected entry (exile instead of the battlefield) drops its counter rows
 (CR 614.12, 122.6). What stays for the full projection: an entry from
-another permanent or a `ce` (`ReplacementActive::Battlefield`), one with a
+a `ce` (`ReplacementActive::Battlefield`), a grant that is not a counter, one with a
 condition, a payment or a choice, and an entry whose result a later
 replacement reads (each refused by name in the lowering). The full
 projection replaces the staged copy with candidates in the index, and the
@@ -381,6 +390,17 @@ greedy apply for every non-split candidate), a contested finite shield with
 (counted 8-bit limit). Damage that
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
+
+**Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set
+indexes as routine `REGENERATE` on `ZoneMove` of cause `Destroy`, and its
+recipient is the shielded object. `replace::regen` rewrites the destruction row
+in place into `Tap`, `ClearDamage` (all damage), `RemoveFromCombat` when the
+object is an attacker or a blocker in the combat table, and `ShieldUse` (`b` 1,
+`a` the shield's source), so the regenerated permanent stays and the shield
+is spent. A move that is not a destroy (toughness 0, sacrifice, state-based
+legend rule) never meets it. No card text creates one yet, there is no
+can't-be-regenerated rule (701.19c) and no static regeneration (701.19b); a
+test in `gx-core` builds the row by hand (`tests/regeneration_shield.rs`).
 
 **Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
 fold for a used-up shield, `ShieldEnd` (kind 80) for the rest. Both free the
