@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 
 use gx_compile::layout::{Row, compile, types};
 use gx_front::lower::cache;
-use gx_front::{lower, ogram};
+use gx_front::{lower, ogram, sha256};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, FormatId};
 
@@ -89,10 +89,55 @@ struct PoolCard<'a> {
     family: &'static str,
 }
 
-/// Path of the derived deck-list cache for the current lowering key and
-/// [`PICKER_VERSION`] inside a release directory (never tracked).
+/// Deterministic 16-hex-character key for the derived Commander deck-list
+/// cache over the given lowering key, `gx-compile` sources, and picker sources.
+pub fn lists_cache_key_for(
+    front_key: &str,
+    compile_sources: &[(&str, &str)],
+    picker_source: &str,
+    real_source: &str,
+) -> String {
+    let mut ordered: Vec<(&str, &str)> = compile_sources.to_vec();
+    ordered.sort_by_key(|(name, _)| *name);
+    let mut joined = String::new();
+    for (name, text) in ordered {
+        joined.push_str(name);
+        joined.push('=');
+        joined.push_str(&sha256::hex(text.as_bytes()));
+        joined.push('\n');
+    }
+    let compile_digest = sha256::hex(joined.as_bytes());
+    let picker_digest = sha256::hex(picker_source.as_bytes());
+    let real_digest = sha256::hex(real_source.as_bytes());
+    let full = sha256::hex(
+        format!("v{PICKER_VERSION}|{front_key}|{compile_digest}|{picker_digest}|{real_digest}")
+            .as_bytes(),
+    );
+    full[..16].to_owned()
+}
+
+/// The 16-hex-character key of the current Commander deck-list cache: combines
+/// [`PICKER_VERSION`], [`cache::key`] (release hashes, IR version and every
+/// lowering source), every `gx-compile` source
+/// ([`gx_compile::COMPILE_SOURCES`]) and this picker's sources, so any
+/// front-end, compiler or picker change invalidates stale deck-list caches.
+pub fn lists_cache_key() -> String {
+    lists_cache_key_for(
+        &cache::key(),
+        gx_compile::COMPILE_SOURCES,
+        include_str!("real_cmdr.rs"),
+        include_str!("real.rs"),
+    )
+}
+
+/// Path of the derived deck-list cache for the current lowering, compiler and
+/// picker key and [`PICKER_VERSION`] inside a release directory (never
+/// tracked).
 pub fn lists_cache_path(dir: &Path) -> PathBuf {
-    dir.join(format!("cmdr-decks-v{PICKER_VERSION}-{}.tsv", cache::key()))
+    dir.join(format!(
+        "cmdr-decks-v{PICKER_VERSION}-{}.tsv",
+        lists_cache_key()
+    ))
 }
 
 /// The four picked decks as [`link::List`]s by Oracle id, cached in the

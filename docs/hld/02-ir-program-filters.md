@@ -401,7 +401,11 @@ row's object relation, compiles the rest at `Site::Other`, maps the
 player set to a relation (you, an opponent, any) and compiles the body as
 a routine. Its targets compile like an activated ability's (`Site::Other`)
 and are chosen as it is put on the stack (08 "Compiled triggered
-abilities"). A triggered mana ability `engine:triggered mana ability`, a zone change the
+abilities"). A trigger whose routine adds mana is an ordinary triggered
+ability, not a mana ability, because the front lowers no trigger event that
+is a mana-ability event (CR 605.1b, 605.5; `tests/trigger_adds_mana.rs`); it
+reads its `ADD_MANA` constants from the row's `adds`, whose words the program
+puts before `words` as it does for an activated ability. A zone change the
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 
