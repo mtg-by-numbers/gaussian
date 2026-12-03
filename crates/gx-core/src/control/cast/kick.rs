@@ -152,26 +152,29 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     spell: &Spell<'_>,
     o: ObjRef,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let at_off = f.at as usize;
     if cx.read(at_off + PART, 1) != 0 {
-        return false;
+        return Ok(false);
     }
     let idx = cx.read(at_off + CURSOR, 1) as usize;
     let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
-        return false;
+        return Ok(false);
     };
-    let hi = match Pay::build(cx, f, seat, spell, o) {
-        Ok(Some(p)) if rec.multikicker() => u32::from(p.max_multi(rec.pips)),
-        Ok(Some(p)) => u32::from(p.pays_extra(rec.pips)),
-        _ => return true,
+    let Some(p) = Pay::build(cx, f, seat, spell, o)? else {
+        return Ok(true);
+    };
+    let hi = if rec.multikicker() {
+        u32::from(p.max_multi(rec.pips))
+    } else {
+        u32::from(p.pays_extra(rec.pips))
     };
     for v in 0..=hi.min(crate::legal::LIST as u32) {
         if !sink.push(code(class::CHOOSE, v)) {
-            return true;
+            return Ok(true);
         }
     }
-    true
+    Ok(true)
 }
 
 /// Validates and records the caster's answer to a pending kick decision.
