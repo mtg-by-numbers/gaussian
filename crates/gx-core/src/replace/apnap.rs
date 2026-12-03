@@ -24,8 +24,9 @@ fn names_made_row<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
 /// 07 "Decider"): the active player's rows first, then each other seat's in
 /// turn order, so the choices are asked in that order. The sort is stable (a
 /// seat's rows keep their order), and a move stays with the rows that name
-/// the object it makes. A batch already in order, or one no entry hears a
-/// row of (nothing to ask), is left as proposed.
+/// the object it makes. A batch already in order, or one nothing will ask
+/// about (no `repl_index` entry hears a row and no staged entry choice waits
+/// for an answer), is left as proposed.
 pub fn apnap_order<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -61,10 +62,16 @@ where
         *rank.get_mut(i).ok_or(ReplError::Staging)? = k;
     }
     let hears = |g: &mut G, rows: &Rows<'_>| {
-        (0..rows.n).any(|i| {
-            let ev = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
-            !repl_index::is_empty(&probe(g, &idx, &ch, &ev, &rows.applied_of(i), rows.rows()))
-        })
+        // A staged entry choice is a question the batch will ask whatever the
+        // index says (CR 614.12a), so a row still waiting for its answer makes
+        // the batch heard without a `repl_index` probe (CR 101.4).
+        rows.rows()
+            .iter()
+            .any(crate::act::entering::chosen::pending)
+            || (0..rows.n).any(|i| {
+                let ev = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
+                !repl_index::is_empty(&probe(g, &idx, &ch, &ev, &rows.applied_of(i), rows.rows()))
+            })
     };
     if sorted || !hears(g, rows) {
         return Ok(());
