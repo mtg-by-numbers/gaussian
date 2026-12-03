@@ -237,8 +237,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    let mut cells = super::super::activate::potential(cx, seat);
-    let admit = super::super::admit::admit(cx, f);
+    let mut cells = super::super::activate::try_potential(cx, seat)?;
+    let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the

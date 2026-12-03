@@ -31,6 +31,7 @@ gx_tests(
         "entry_choice_copy_remove_all": ["tests/entry_choice_copy_support/mod.rs"],
         "exec_legend_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
         "listing_view_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
+        "sbacand_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],
         "step_end_counts": ["tests/step_end_support/mod.rs"],
         "step_end_pulls": ["tests/step_end_support/mod.rs"],
         "target_cost_view_stall": ["tests/common/mod.rs", "tests/common/view_stall.rs"],

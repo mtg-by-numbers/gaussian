@@ -34,7 +34,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::derive::ViewId;
 
-use super::{Afford, operand, ready_in};
+use super::{Afford, operand, try_ready_in};
 
 /// `Ability.zone` bit for cycling (`gx_compile::cycling::CYCLING`): the
 /// discard the ability's cost pays is a cycling (CR 702.29c).
@@ -46,7 +46,7 @@ pub(super) fn in_hand(zone: u8, bf: u8) -> bool {
     zone < bf && zone % 3 == 1
 }
 use crate::control::cast::SlotWalk;
-use crate::control::{Ctx, GameStore};
+use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Held, Sink, class, code};
 
 /// The printed card and face of the card in `slot` when it is in `seat`'s
@@ -66,49 +66,48 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (mask != 0).then_some((s.card, s.face, mask))
 }
 
-/// Whether a hand ability may be offered at all: no copy effect is in the
-/// game (see the module's limits). Pulls `chars`; the caller has asked the
-/// program for `has_hand_abilities`.
-fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    cx.pull(ViewId::Chars).is_ok()
-}
-
-/// Fills `held` with `seat`'s hand codes (the same as [`list`]); false when
-/// they do not fit, and nothing is held.
-pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Fills `held` with `seat`'s hand codes (the same as [`try_list`]); `Ok(false)`
+/// when they do not fit, and nothing is held.
+pub(super) fn try_collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     held: &mut Held,
-) -> bool {
-    held.fill(|s| walk_hand(cx, seat, s))
+) -> Result<bool, StepError> {
+    let mut err = None;
+    let fit = held.fill(|s| {
+        if let Err(e) = walk_hand(cx, seat, s) {
+            err = Some(e);
+        }
+    });
+    if let Some(e) = err {
+        return Err(e);
+    }
+    Ok(fit)
 }
 
 /// Appends `seat`'s activations from its hand, as `class::ACTIVATE` codes in
 /// slot, then index, order (CR 602.2, 702.29a). A program with none costs
 /// the one program read.
 #[inline(always)]
-pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if cx.env.derive.prog.has_hand_abilities() {
-        walk_hand(cx, seat, sink);
+        walk_hand(cx, seat, sink)?;
     }
+    Ok(())
 }
 
-/// [`list`] for a program that has hand abilities.
+/// [`try_list`] for a program that has hand abilities.
 #[inline(never)]
 fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-) {
-    if !open(cx) {
-        return;
-    }
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
     let mut walk = SlotWalk::hand(cx.g, seat);
     let mut af = Afford::new();
@@ -123,24 +122,29 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             if ab.zone != 0
-                && ready_in(cx, seat, slot, &ab, false, &mut af)
+                && try_ready_in(cx, seat, slot, &ab, false, &mut af)?
                 && !sink.push(code(class::ACTIVATE, operand(slot, i)))
             {
-                return;
+                return Ok(());
             }
         }
     }
+    Ok(())
 }
 
 /// Whether `seat` may activate an ability of the card in `slot`, which is
 /// in a hand: it is `seat`'s own hand (CR 113.6b: a card's abilities from a
 /// hand are its controller's, and a card in a hand is its owner's) and the
 /// program names a hand ability for the card. Which ability is the caller's
-/// index; [`list`] offers only the named ones. `chars` is pulled.
-pub(super) fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// index; [`try_list`] offers only the named ones. `chars` is pulled.
+pub(super) fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> bool {
-    cx.env.derive.prog.has_hand_abilities() && open(cx) && printed(cx, seat, slot).is_some()
+) -> Result<bool, StepError> {
+    if !cx.env.derive.prog.has_hand_abilities() {
+        return Ok(false);
+    }
+    cx.pull(ViewId::Chars)?;
+    Ok(printed(cx, seat, slot).is_some())
 }

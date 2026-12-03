@@ -7,7 +7,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
-use super::super::{Ctx, FrameRef, GameStore};
+use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{SLOT_WORDS, ability_of, costs};
 use core::mem::offset_of;
 
@@ -61,15 +61,23 @@ pub fn frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Bar {
+    try_frame_bar(cx, f).unwrap_or(Bar::NONE)
+}
+
+/// Fallible [`frame_bar`]: propagates a `SbaCand` capacity stall (D5).
+pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Bar, StepError> {
     let Some(ab) = super::frame_ability(cx, f) else {
-        return Bar::NONE;
+        return Ok(Bar::NONE);
     };
     let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    Bar {
+    Ok(Bar {
         reserved: ab.tap.then_some(src),
-        lost: costs::lost(cx, seat, src, &ab),
-    }
+        lost: costs::lost(cx, seat, src, &ab)?,
+    })
 }
 
 /// Whether ability `i` of the permanent in `slot` is one `bar` leaves out.

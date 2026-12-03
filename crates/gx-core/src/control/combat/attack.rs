@@ -119,7 +119,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
             super::pull(cx)?;
             let mut s = Sink::nth(0);
-            options(cx, f, &mut s);
+            options(cx, f, &mut s)?;
             if s.found().is_some_and(|c| class_of(c) == class::ATTACK) {
                 // CR 508.1a: open the undo mark before the first decision when
                 // an attack cost is active so an unpayable cost rolls back.
@@ -188,7 +188,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
     super::pull(cx)?;
-    if options(cx, f, sink) {
+    if options(cx, f, sink)? {
         sink.push(code(class::DONE, 0));
     }
     Ok(())
@@ -220,21 +220,22 @@ impl Scan {
     }
 }
 
-/// Pushes every `ATTACK` code; `false` once the sink stopped. Caller pulled `chars`.
+/// Pushes every `ATTACK` code; `Ok(false)` once the sink stopped. Caller pulled `chars`.
 fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     // One pass over the battlefield for the candidates and one for the
     // planeswalkers they may attack, not a slot scan per candidate (F39).
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
+    let mut unless = super::rule::UnlessCache::EMPTY;
     // CR 508.1d: the first candidate with a tax-free requirement stands in the
     // way of every later slot and of `DONE` until it attacks.
-    let owed = required(cx, &field, from, &scan);
+    let owed = required(cx, &field, from, &scan, &mut unless);
     for slot in super::members(&field, from) {
         if owed.is_some_and(|o| slot > o) {
             break;
@@ -242,14 +243,14 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat) {
+        if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
-        if !targets(cx, &scan, &u, sink) {
-            return false;
+        if !targets(cx, &scan, &u, sink)? {
+            return Ok(false);
         }
     }
-    owed.is_none()
+    Ok(owed.is_none())
 }
 
 /// The first slot at or after `from` holding a candidate that attacks each
@@ -259,12 +260,13 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     field: &SlotSet,
     from: usize,
     scan: &Scan,
+    unless: &mut super::rule::UnlessCache,
 ) -> Option<usize> {
     if !possible(cx, scan.seat) {
         return None;
     }
     super::members(field, from)
-        .find(|&slot| super::unit(cx, slot).is_some_and(|u| owed_at(cx, &u, scan)))
+        .find(|&slot| super::unit(cx, slot).is_some_and(|u| owed_at(cx, &u, scan, unless)))
 }
 
 /// Whether a CR 508.1d requirement can stand in the way at all: the program
@@ -282,8 +284,9 @@ fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     scan: &Scan,
+    unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    candidate(cx, u, scan.seat)
+    candidate(cx, u, scan.seat, unless)
         && super::require::must_attack(cx, u)
         && (!scan.active.has_attack_costs()
             || super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active).has_free())
@@ -304,21 +307,22 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
+    let mut unless = super::rule::UnlessCache::EMPTY;
     let req = possible(cx, seat);
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat) {
+        if !candidate(cx, &u, seat, &mut unless) {
             continue;
         }
         if req
-            && owed_at(cx, &u, &scan)
+            && owed_at(cx, &u, &scan, &mut unless)
             && let Some(w) = owed.get_mut(slot / 32)
         {
             *w |= 1 << (slot % 32);
         }
-        if !targets(cx, &scan, &u, sink) {
+        if !targets(cx, &scan, &u, sink).unwrap_or(false) {
             return false;
         }
     }
@@ -356,17 +360,19 @@ fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
+    unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
-    if !super::rule::may_attack(cx, u, seat) || !super::attack_ext::extra(cx, u, seat) {
+    let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);
+    if u.controller != seat
+        || u.types & ty::CREATURE == 0
+        || sick
+        || u.any(kw::DEFENDER)
+        || u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) != 0
+    {
         return false;
     }
-    let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);
-    u.controller == seat
-        && u.types & ty::CREATURE != 0
-        && !sick
-        && !u.any(kw::DEFENDER)
-        && u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) == 0
+    // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
+    super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
 }
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
@@ -376,7 +382,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     scan: &Scan,
     u: &Unit,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let slot = u.obj.slot;
     let live = cx.live_mask();
     let n = cx.seats();
@@ -389,11 +395,11 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let cost = scan.active.attack_cost(u, s, true);
-        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)
+        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
             && super::solver::attack_extendable(slot, s as u32)
             && !sink.push(code(class::ATTACK, operand(slot, s as u32)))
         {
-            return false;
+            return Ok(false);
         }
     }
     for p in super::members(&scan.walkers, 0) {
@@ -406,14 +412,14 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let cost = scan.active.attack_cost(u, w.controller, false);
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
-        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)
+        if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
             && super::solver::attack_extendable(slot, t)
             && !sink.push(code(class::ATTACK, operand(slot, t)))
         {
-            return false;
+            return Ok(false);
         }
     }
-    true
+    Ok(true)
 }
 
 /// Whether `ATTACK(arg)` is in the frame's current list: the same tests
@@ -422,47 +428,51 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     arg: u32,
-) -> bool {
+) -> Result<bool, StepError> {
     let (slot, t) = split(arg);
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     let live = cx.live_mask();
-    let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat)) else {
-        return false;
+    let mut unless = super::rule::UnlessCache::EMPTY;
+    let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat, &mut unless))
+    else {
+        return Ok(false);
     };
     if (slot as usize) < from {
-        return false;
+        return Ok(false);
     }
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
     // CR 508.1d, 701.15b: not past a required attacker, and only targets that
     // obey at least as many requirements as the best tax-free target.
-    if required(cx, &field, from, &scan).is_some_and(|o| slot as usize > o) {
-        return false;
+    if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
+        return Ok(false);
     }
     if super::require::must_attack(cx, &u)
         && !super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).allows(t)
     {
-        return false;
+        return Ok(false);
     }
     if t < TARGET_OBJ {
         let valid =
             t as usize != seat as usize && (t as usize) < cx.seats() && live & (1 << t) != 0;
         let cost = scan.active.attack_cost(&u, t as u8, true);
-        return valid
-            && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)
-            && super::solver::attack_extendable(slot, t);
+        return Ok(valid
+            && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
+            && super::solver::attack_extendable(slot, t));
     }
     let Some(d) = super::unit(cx, (t - TARGET_OBJ) as usize)
         .filter(|w| w.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
         .and_then(|w| w.defending_seat())
         .filter(|&d| d != seat && live & (1 << d) != 0)
     else {
-        return false;
+        return Ok(false);
     };
     let cost = scan.active.attack_cost(&u, d, false);
-    checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)
-        && super::solver::attack_extendable(slot, t)
+    Ok(
+        checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
+            && super::solver::attack_extendable(slot, t),
+    )
 }
 
 /// The answer: `ATTACK` proposes one `DeclareAttacker` (the cursor moves on
@@ -481,7 +491,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match class_of(action) {
         class::DONE if owes(cx, f) => Err(StepError::OutOfRange),
         class::DONE => cx.set_pc(f.at, pc::TAP),
-        class::ATTACK if offered(cx, f, arg_of(action)) => declare(cx, f, arg_of(action)),
+        class::ATTACK if offered(cx, f, arg_of(action))? => declare(cx, f, arg_of(action)),
         _ => Err(StepError::OutOfRange),
     }
 }
@@ -496,7 +506,8 @@ fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
-    required(cx, &field, from, &scan).is_some()
+    let mut unless = super::rule::UnlessCache::EMPTY;
+    required(cx, &field, from, &scan, &mut unless).is_some()
 }
 
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

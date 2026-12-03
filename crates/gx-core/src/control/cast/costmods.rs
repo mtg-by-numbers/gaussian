@@ -404,7 +404,7 @@ pub(super) fn pays<
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     if !memo.has_pot() {
-        memo.fill_pot(cx, seat);
+        memo.fill_pot(cx, seat)?;
         Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
     }
     // 903.8, 601.2f: the commander tax is an additional cost, in the total

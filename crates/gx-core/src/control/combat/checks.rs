@@ -20,7 +20,7 @@ use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program};
 
 use super::{Unit, kw};
-use crate::control::{Ctx, GameStore, activate};
+use crate::control::{Ctx, GameStore, StepError, activate};
 use crate::mana;
 
 /// Most active combat check records collected from one battlefield.
@@ -332,31 +332,32 @@ pub(super) fn declared_block_cost<
 
 /// Whether `seat` can afford `extra` on top of `base` for attacking with `u`
 /// (CR 508.1f, 508.1i: non-vigilance attackers tap before the mana window).
+/// Propagates a `SbaCand` capacity stall (D5).
 pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     base: &Pips,
     extra: &Pips,
     u: &Unit,
-) -> bool {
+) -> Result<bool, StepError> {
     if is_zero(extra) {
-        return true;
+        return Ok(true);
     }
     let mut need = *base;
     add_pips(&mut need, extra);
     let mut skip: [Option<u16>; 2] = [None, None];
     let mut n_skip = 0usize;
     if !u.any(kw::VIGILANCE)
-        && activate::mana_mask(cx, u.obj.slot) != 0
+        && activate::mana_mask(cx, u.obj.slot)? != 0
         && let Some(dst) = skip.get_mut(n_skip)
     {
         *dst = Some(u.obj.slot);
         n_skip += 1;
     }
-    collect_tapped_mana_attackers(cx, &mut skip, &mut n_skip);
+    collect_tapped_mana_attackers(cx, &mut skip, &mut n_skip)?;
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::potential_into_without(cx, seat, (skip, None), &mut supply);
-    mana::pays(&supply, &need, 0)
+    activate::try_potential_into_without(cx, seat, (skip, None), &mut supply)?;
+    Ok(mana::pays(&supply, &need, 0))
 }
 
 /// Adds already-declared non-vigilance attackers with mana abilities to `skip`.
@@ -364,7 +365,7 @@ fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     skip: &mut [Option<u16>; 2],
     n_skip: &mut usize,
-) {
+) -> Result<(), StepError> {
     for i in 0..super::n_rows(cx.g) {
         if *n_skip >= skip.len() {
             break;
@@ -378,7 +379,7 @@ fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         let slot = ObjRef::from_u32(c.obj).slot;
         let taps = super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE));
         if taps
-            && activate::mana_mask(cx, slot) != 0
+            && activate::mana_mask(cx, slot)? != 0
             && !skip.contains(&Some(slot))
             && let Some(dst) = skip.get_mut(*n_skip)
         {
@@ -386,21 +387,23 @@ fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             *n_skip += 1;
         }
     }
+    Ok(())
 }
 
 /// Whether `seat` can afford `extra` on top of `base` for a block (CR 509.1e).
+/// Propagates a `SbaCand` capacity stall (D5).
 pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     base: &Pips,
     extra: &Pips,
-) -> bool {
+) -> Result<bool, StepError> {
     if is_zero(extra) {
-        return true;
+        return Ok(true);
     }
     let mut need = *base;
     add_pips(&mut need, extra);
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::potential_into(cx, seat, &mut supply);
-    mana::pays(&supply, &need, 0)
+    activate::try_potential_into(cx, seat, &mut supply)?;
+    Ok(mana::pays(&supply, &need, 0))
 }

@@ -587,26 +587,42 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let r = cx.g.regions();
             zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
         };
+        let (has_mana, has_act) = {
+            let v = gx_view::derive::Buffer::view(&*cx.d);
+            (
+                gx_view::act_sets::walked(&v, usize::from(h), true).mask() != 0,
+                gx_view::act_sets::walked(&v, usize::from(h), false).mask() != 0
+                    || cx.env.derive.prog.has_hand_abilities(),
+            )
+        };
         // Canonical order: special actions (lands on empty stack, CR 116.2a;
         // turning face-down creatures face up any time with priority, 116.2b),
         // mana abilities (605.3a), casts, then other activated abilities (CR 602.2).
         if stack_empty {
             if super::special::any_face_down(cx) {
-                super::special::list_with_lands(cx, h, sink);
+                super::special::list_with_lands(cx, h, sink)?;
             } else {
                 super::land::list_empty_stack(cx, h, sink);
             }
-            super::activate::list(cx, h, class::MANA, sink);
+            if has_mana {
+                super::activate::try_list(cx, h, class::MANA, sink)?;
+            }
             super::cast::list(cx, h, sink);
-            super::activate::list(cx, h, class::ACTIVATE, sink);
+            if has_act {
+                super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
+            }
         } else {
             if super::special::any_face_down(cx) {
-                super::special::list(cx, h, sink);
+                super::special::try_list(cx, h, sink)?;
             }
-            super::activate::list(cx, h, class::MANA, sink);
+            if has_mana {
+                super::activate::try_list(cx, h, class::MANA, sink)?;
+            }
             if !stack_has_split_second(cx) {
                 super::cast::list(cx, h, sink);
-                super::activate::list(cx, h, class::ACTIVATE, sink);
+                if has_act {
+                    super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
+                }
             }
         }
     }

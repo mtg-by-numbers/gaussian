@@ -156,17 +156,20 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     cost: Pips,
     pot: &mut Option<Supply>,
-) -> bool {
+) -> Result<bool, StepError> {
     let cells = mana::pool(cx.g, seat);
     if mana::plan(&cells, &cost, 0).is_some() {
-        return true;
+        return Ok(true);
     }
-    let s = pot.get_or_insert_with(|| {
-        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        activate::potential_into(cx, seat, &mut s);
-        s
-    });
-    mana::pays(s, &cost, 0)
+    let s = match pot.as_ref() {
+        Some(s) => s,
+        None => {
+            let s = pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
+            activate::try_potential_into(cx, seat, s)?;
+            s
+        }
+    };
+    Ok(mana::pays(s, &cost, 0))
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -200,17 +203,17 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     pot: &mut Option<Supply>,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let Some(cost) = turn_up_cost(cx, seat, slot) else {
-        return true;
+        return Ok(true);
     };
-    if !affordable(cx, seat, cost, pot) {
-        return true;
+    if !affordable(cx, seat, cost, pot)? {
+        return Ok(true);
     }
-    sink.push(code(
+    Ok(sink.push(code(
         class::SPECIAL,
         land::operand(slot, land::action::TURN_FACE_UP as u8),
-    ))
+    )))
 }
 
 /// Appends `seat`'s turn-face-up special actions (CR 116.2b, 708.7) in
@@ -221,16 +224,27 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
+    let _ = try_list(cx, seat, sink);
+}
+
+/// Fallible [`list`]: propagates view-pool capacity stalls (D5).
+#[inline(never)]
+pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     if !any_face_down(cx) {
-        return;
+        return Ok(());
     }
     let mut walk = face_down_walk(cx);
     let mut pot = None;
     while let Some(slot) = walk.pop() {
-        if !push_turn_up(cx, seat, slot, &mut pot, sink) {
-            return;
+        if !push_turn_up(cx, seat, slot, &mut pot, sink)? {
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Appends `seat`'s play-land and turn-face-up actions on an empty stack,
@@ -240,7 +254,7 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let mut lands = if land::may_play_empty(cx.g, seat) {
         SlotWalk::hand(cx.g, seat)
     } else {
@@ -254,22 +268,22 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (Some(ls), Some(fs)) if ls < fs => {
                 let _ = lands.pop();
                 if !land::push_slot(cx, faced, ls, sink) {
-                    return;
+                    return Ok(());
                 }
             }
             (_, Some(fs)) => {
                 let _ = fd.pop();
-                if !push_turn_up(cx, seat, fs, &mut pot, sink) {
-                    return;
+                if !push_turn_up(cx, seat, fs, &mut pot, sink)? {
+                    return Ok(());
                 }
             }
             (Some(ls), None) => {
                 let _ = lands.pop();
                 if !land::push_slot(cx, faced, ls, sink) {
-                    return;
+                    return Ok(());
                 }
             }
-            (None, None) => return,
+            (None, None) => return Ok(()),
         }
     }
 }
@@ -285,7 +299,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let cost = turn_up_cost(cx, seat, slot).ok_or(StepError::OutOfRange)?;
-    if !affordable(cx, seat, cost, &mut None) {
+    if !affordable(cx, seat, cost, &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =

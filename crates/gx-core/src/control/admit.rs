@@ -37,7 +37,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, Program};
 
-use super::{Ctx, FrameKind, FrameRef, GameStore};
+use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 const OBJ: usize = offset_of!(CastFrame, obj);
 const FLAGS: usize = offset_of!(CastFrame, flags);
@@ -129,13 +129,14 @@ fn mask_with(
     out
 }
 
-/// The card types of the permanent in `slot` now (layer 4).
+/// The card types of the permanent in `slot` now (layer 4). Propagates a
+/// `Chars` view-pool capacity stall (D5).
 fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> Option<u16> {
-    cx.pull(gx_view::derive::ViewId::Chars).ok()?;
-    gx_view::chars::get(&cx.d.view(), usize::from(slot)).map(|e| gx_view::chars::types(&e))
+) -> Result<Option<u16>, StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    Ok(gx_view::chars::get(&cx.d.view(), usize::from(slot)).map(|e| gx_view::chars::types(&e)))
 }
 
 /// The mask `slot`'s spell pays on the stack: respects face-down status
@@ -143,26 +144,37 @@ fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> u128 {
+) -> Result<u128, StepError> {
     let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
-        return 0;
+        return Ok(0);
     };
     let prog = cx.env.derive.prog;
     if s.status & gx_state::zone::status::FACE_DOWN != 0
         || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN
     {
-        return mask_for(Some(prog.face_down(s.down).types), None, &[], false, prog);
+        return Ok(mask_for(
+            Some(prog.face_down(s.down).types),
+            None,
+            &[],
+            false,
+            prog,
+        ));
     }
     let printed = prog.face(s.card, s.face);
     let subs = prog.subtypes(s.card, s.face);
-    let all_creature = if cx.pull(gx_view::derive::ViewId::Chars).is_ok()
-        && let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot))
-    {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let all_creature = if let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot)) {
         e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
     } else {
         printed.keywords & gx_view::chars::kw::CHANGELING != 0
     };
-    mask_for(Some(printed.types), None, &subs, all_creature, prog)
+    Ok(mask_for(
+        Some(printed.types),
+        None,
+        &subs,
+        all_creature,
+        prog,
+    ))
 }
 
 /// The `admit` argument for a cast listing candidate `(card, face)` (or
@@ -196,14 +208,23 @@ fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Op
 /// restricted units pay (CR 106.6a); a cost-only `Activate` frame (Ward, a
 /// `PAY_COST`, a turn-face-up) is no activated ability and any other frame
 /// admits none (CR 116.2b, 118.12, 708.7).
-#[inline]
+#[inline(always)]
 pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> u128 {
+) -> Result<u128, StepError> {
     if !cx.env.restricted_mana {
-        return 0;
+        return Ok(0);
     }
+    admit_slow(cx, f)
+}
+
+#[cold]
+#[inline(never)]
+fn admit_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<u128, StepError> {
     let o = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
     match f.kind {
         FrameKind::Cast => cast_mask(cx, o.slot),
@@ -213,34 +234,44 @@ pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             // 116.2b, 708.7 and 118.12 make it no activated ability, so
             // ability-only restrictions never admit a unit for it.
             if cx.read(f.at as usize + FLAGS, 1) as u8 & super::activate::flag::COST_ONLY != 0 {
-                return 0;
+                return Ok(0);
             }
             let list = cx.env.derive.prog.mana_subtypes();
-            source_types(cx, o.slot).map_or(0, |t| mask(None, Some(t), &[], list))
+            Ok(source_types(cx, o.slot)?.map_or(0, |t| mask(None, Some(t), &[], list)))
         }
-        _ => 0,
+        _ => Ok(0),
     }
 }
 
 /// The `admit` argument for a listing's affordability test of `seat` for
 /// the permanent or card in `slot`: `ab` is the ability tested, `None` for
 /// a cast.
-#[inline]
+#[inline(always)]
 pub(super) fn listing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: Option<&Ability<'_>>,
-) -> u128 {
+) -> Result<u128, StepError> {
     let _ = seat;
     if !cx.env.restricted_mana {
-        return 0;
+        return Ok(0);
     }
+    listing_slow(cx, slot, ab)
+}
+
+#[cold]
+#[inline(never)]
+fn listing_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: Option<&Ability<'_>>,
+) -> Result<u128, StepError> {
     match ab {
         None => cast_mask(cx, slot),
         Some(_) => {
             let list = cx.env.derive.prog.mana_subtypes();
-            source_types(cx, slot).map_or(0, |t| mask(None, Some(t), &[], list))
+            Ok(source_types(cx, slot)?.map_or(0, |t| mask(None, Some(t), &[], list)))
         }
     }
 }

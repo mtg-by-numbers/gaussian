@@ -16,7 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
-use crate::control::{Ctx, FrameRef, GameStore};
+use crate::control::{Ctx, FrameRef, GameStore, StepError};
 
 /// Whether `seat` can pay the cost a cost-only frame is about to make for
 /// `slot` (Ward, a `PAY_COST`, a turn-face-up): the cost parts it names can be
@@ -28,9 +28,9 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-) -> bool {
+) -> Result<bool, StepError> {
     if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
-        return false;
+        return Ok(false);
     }
     super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), 0)
 }

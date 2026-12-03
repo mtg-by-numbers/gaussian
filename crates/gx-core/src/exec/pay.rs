@@ -184,7 +184,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(Flow::Continue);
     };
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    if !activate::cost_only::ready(cx, seat, src.slot, &ab) {
+    if !activate::cost_only::ready(cx, seat, src.slot, &ab)? {
         return Ok(Flow::Continue);
     }
     if max == 0 {

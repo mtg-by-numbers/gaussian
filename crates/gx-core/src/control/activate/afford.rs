@@ -17,7 +17,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Ctx, GameStore, SLOT_WORDS, controlled, costs, potential_into, potential_into_without,
+    Ctx, GameStore, SLOT_WORDS, StepError, costs, try_controlled, try_potential_into,
+    try_potential_into_without,
 };
 use crate::mana::{self, Supply};
 
@@ -38,15 +39,31 @@ impl Afford {
 /// pool pays it (today's test, first); else, for a non-mana ability only,
 /// the seat's potential pays it (a mana ability's mana cost is paid from the
 /// pool alone: paying it would need a window inside a window).
+#[inline]
 pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
     af: &mut Afford,
-) -> bool {
+) -> Result<bool, StepError> {
+    if ab.cost == [0; 8] {
+        return Ok(true);
+    }
+    pays_non_zero(cx, seat, slot, ab, af)
+}
+
+#[cold]
+#[inline(never)]
+fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // No restricted mana in the program: the mask is the constant 0.
-    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
     pays_with_admit(cx, seat, slot, ab, af, admit)
 }
 
@@ -60,7 +77,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     ab: &Ability<'_>,
     af: &mut Afford,
     admit: u128,
-) -> bool {
+) -> Result<bool, StepError> {
     let cells = mana::pool(cx.g, seat);
     let own = if admit == 0 {
         mana::plan(&cells, &ab.cost, 0).is_some()
@@ -68,29 +85,29 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         mana::plan(&cells, &ab.cost, admit).is_some()
     };
     if own {
-        return true;
+        return Ok(true);
     }
     if ab.mana {
-        return false;
+        return Ok(false);
     }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
-    let lost = costs::lost(cx, seat, slot, ab);
-    let reserved = (ab.tap && is_source(cx, seat, slot)).then_some(slot);
+    let lost = costs::lost(cx, seat, slot, ab)?;
+    let reserved = (ab.tap && is_source(cx, seat, slot)?).then_some(slot);
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s);
-        return mana::pays(&s, &ab.cost, admit);
+        try_potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s)?;
+        return Ok(mana::pays(&s, &ab.cost, admit));
     }
     let pot = match af.pot.as_ref() {
         Some(pot) => pot,
         None => {
             let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            potential_into(cx, seat, pot);
+            try_potential_into(cx, seat, pot)?;
             pot
         }
     };
-    mana::pays(pot, &ab.cost, admit)
+    Ok(mana::pays(pot, &ab.cost, admit))
 }
 
 /// Whether the permanent in `slot` is one of `seat`'s mana sources.
@@ -98,8 +115,9 @@ fn is_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> bool {
-    let set: [u32; SLOT_WORDS] = controlled(cx, seat, true);
-    set.get(usize::from(slot) / 32)
-        .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+) -> Result<bool, StepError> {
+    let set: [u32; SLOT_WORDS] = try_controlled(cx, seat, true)?;
+    Ok(set
+        .get(usize::from(slot) / 32)
+        .is_some_and(|w| w & (1 << (slot % 32)) != 0))
 }

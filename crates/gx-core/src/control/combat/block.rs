@@ -122,23 +122,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     match f.pc {
-        pc::DECLARE => run_declare(cx, f),
-        pc::TOTAL => {
-            total_cost(cx, f)?;
-            Ok(Flow::Continue)
-        }
-        pc::MANA => super::pay::open(cx, f, PAY_LAYOUT),
-        pc::PAY => {
-            if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? {
-                finish_seat(cx, f)?;
-            }
-            Ok(Flow::Continue)
-        }
-        _ => {
-            cx.pop()?;
-            Ok(Flow::Continue)
-        }
+        pc::DECLARE => return run_declare(cx, f),
+        pc::TOTAL => total_cost(cx, f)?,
+        pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
+        pc::PAY if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? => finish_seat(cx, f)?,
+        pc::PAY => {}
+        _ => cx.pop()?,
     }
+    Ok(Flow::Continue)
 }
 
 fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -150,7 +141,7 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut s = Sink::nth(0);
     if here {
         super::pull(cx)?;
-        options(cx, f, &mut s);
+        options(cx, f, &mut s)?;
     }
     if s.found().is_some_and(|c| class_of(c) == class::BLOCK) {
         // CR 509.1a: open the undo mark before this seat's first block
@@ -228,7 +219,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
     super::pull(cx)?;
-    if options(cx, f, sink) {
+    if options(cx, f, sink)? {
         sink.push(code(class::DONE, 0));
     }
     Ok(())
@@ -258,9 +249,6 @@ fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !super::rule::may_block(cx, &u, seat) {
-            continue;
-        }
         if let Some(i) = prob.push_blocker(&u, active)
             && let Some(dst) = b_units.get_mut(i)
         {
@@ -309,34 +297,34 @@ fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     active: &Active,
     base_cost: &Pips,
     req: Option<(&BlockProblem, i32)>,
-) -> bool {
+) -> Result<bool, StepError> {
     if active.has_block_costs() {
         let Some(a) = attacker_unit(cx, row, mine.seat) else {
-            return false;
+            return Ok(false);
         };
         let cost = active.block_cost(u, &a);
-        if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)
+        if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)?
             || (a.any(kw::MENACE)
                 && blockers_of(cx, row) == 0
-                && !second_affordable(cx, &a, u, mine, active, base_cost, &cost))
+                && !second_affordable(cx, &a, u, mine, active, base_cost, &cost)?)
         {
-            return false;
+            return Ok(false);
         }
     }
     if let Some((prob, base_m)) = req
         && base_m > 0
     {
         let Some(bi) = prob.blocker_index(u.obj.slot) else {
-            return false;
+            return Ok(false);
         };
         let Some(ai) = prob.attacker_index(row) else {
-            return false;
+            return Ok(false);
         };
         if !prob.is_legal(bi, ai) || !prob.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
-            return false;
+            return Ok(false);
         }
     }
-    true
+    Ok(true)
 }
 
 /// Another blocker in `mine` can block menace `a` on top of `base_cost + first` (509.1d, 702.111b).
@@ -349,16 +337,19 @@ fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     active: &Active,
     base_cost: &Pips,
     first: &Pips,
-) -> bool {
+) -> Result<bool, StepError> {
     let mut after = *base_cost;
     checks::add_pips(&mut after, first);
-    super::members(&mine.slots, 0).any(|slot| {
-        slot != u.obj.slot as usize
-            && super::unit(cx, slot).is_some_and(|b2| {
-                pair_may_block(cx, a, &b2, mine)
-                    && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))
-            })
-    })
+    for slot in super::members(&mine.slots, 0) {
+        if slot != u.obj.slot as usize
+            && let Some(b2) = super::unit(cx, slot)
+            && pair_may_block(cx, a, &b2, mine)
+            && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Caller pulled `chars`.
@@ -366,7 +357,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) -> bool {
+) -> Result<bool, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     // CR 702.111b: a menace attacker blocked by one creature of this seat
     // takes this seat's next block, and the seat cannot finish before it.
@@ -390,15 +381,15 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             }
             if can_block(cx, &u, row, seat, &mine)
-                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)
+                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)?
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
-                return false;
+                return Ok(false);
             }
         }
     }
-    owed.is_none() && !owes_req
+    Ok(owed.is_none() && !owes_req)
 }
 
 /// Whether `b` alone may block attacker `a`: the one predicate for a first
@@ -411,11 +402,7 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     b: &Unit,
     mine: &Blockers,
 ) -> bool {
-    if !super::rule::may_block(cx, b, mine.seat) || !super::rule::blockable(cx, a, b, &mine.bearers)
-    {
-        return false;
-    }
-    if !evasion_allows(a, b) {
+    if !super::rule::blockable(cx, a, b, &mine.bearers) || !evasion_allows(a, b) {
         return false;
     }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (the program has no
@@ -471,8 +458,10 @@ fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ([0; 5], 0)
     };
     let mut lands = 0u8;
+    let mut unless = super::rule::UnlessCache::EMPTY;
     for p in super::members(&field, 0) {
-        if super::unit(cx, p).is_some_and(|u| blocker(&u, seat))
+        if super::unit(cx, p)
+            .is_some_and(|u| blocker(&u, seat) && super::rule::may_block(cx, &u, seat, &mut unless))
             && let Some(w) = slots.get_mut(p / 32)
         {
             *w |= 1 << (p % 32);
@@ -670,10 +659,14 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .has_block_reqs()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
-    if !blocker(&u, seat)
+    let ok_slot = mine
+        .slots
+        .get(usize::from(u.obj.slot) / 32)
+        .is_some_and(|w| w & (1 << (u.obj.slot % 32)) != 0);
+    if !ok_slot
         || owed.is_some_and(|o| o != row as usize)
         || !can_block(cx, &u, row as usize, seat, &mine)
-        || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)
+        || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)?
     {
         return Err(StepError::OutOfRange);
     }

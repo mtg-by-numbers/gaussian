@@ -1,7 +1,6 @@
 //! `gx-core::control::activate::walk`: the slots that may activate for a
-//! seat, walked from `gx_view::act_sets` ([`each`], [`controlled`]): moved
-//! out of `activate.rs` unchanged, so that file keeps room under the line
-//! cap.
+//! seat, walked from `gx_view::act_sets` ([`each`], [`try_controlled`]): moved
+//! out of `activate.rs` so that file keeps room under the line cap.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -12,43 +11,57 @@ use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::SLOT_WORDS;
-use crate::control::{Ctx, GameStore};
+use crate::control::{Ctx, GameStore, StepError};
 
 /// Calls `f` with each slot that may activate for `seat`, ascending, until
-/// it returns false: `seat`'s permanents with a non-mana ability from
-/// `gx_view::act_sets`, or with `mana` its mana sources. A permanent counts
-/// when its layer-2 controller from `chars` is `seat` (D12, CR 613.1b,
-/// 602.2; REVIEW-main F7), it has not lost all abilities (CR 613.1f; F9)
-/// and its face has a non-mana activated ability (a mana ability, for
-/// `mana`; CR 602.1, 605.1a; only [`list`](super::list) walks the non-mana set).
-/// `sba_cand`'s refresh keeps those sets, so an enumeration costs the
-/// members, not the battlefield. It is not phased out (CR 702.26b), which
-/// the store alone says. An unreadable view offers nothing.
+/// it returns `Ok(false)` or errors: `seat`'s permanents with a non-mana
+/// ability from `gx_view::act_sets`, or with `mana` its mana sources. A
+/// permanent counts when its layer-2 controller from `chars` is `seat`
+/// (D12, CR 613.1b, 602.2; REVIEW-main F7), it has not lost all abilities
+/// (CR 613.1f; F9) and its face has a non-mana activated ability (a mana
+/// ability, for `mana`; CR 602.1, 605.1a; only [`list`](super::list) walks
+/// the non-mana set). `sba_cand`'s refresh keeps those sets, so an
+/// enumeration costs the members, not the battlefield. It is not phased out
+/// (CR 702.26b), which the store alone says. Propagates a view-pool capacity
+/// stall (D5).
+#[inline]
 pub(crate) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mana: bool,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> bool,
-) {
-    walk(cx, seat, mana, false, |cx, slot, _| f(cx, slot));
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    walk(cx, seat, mana, false, |cx, slot, _| f(cx, slot))
 }
 
 /// [`each`], and with `masked` each slot's `act_sets::to_decode` mask: a
-/// slot with none is skipped.
+/// slot with none is skipped. Propagates a `SbaCand` view-pool capacity stall
+/// (D5).
+#[inline]
 pub(super) fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mana: bool,
     masked: bool,
-    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> bool,
-) {
-    if cx.pull(ViewId::SbaCand).is_err() {
-        return;
-    }
-    let mut words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
+    f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::SbaCand)?;
+    let words = act_sets::walked(&cx.d.view(), usize::from(seat), mana).mask();
     if words == 0 {
-        return;
+        return Ok(());
     }
+    walk_words(cx, seat, mana, masked, words, f)
+}
+
+#[inline(never)]
+fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+    masked: bool,
+    mut words: u64,
+    mut f: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, u16, u8) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
     let mut want = [0u8; 32];
     while words != 0 {
         let k = words.trailing_zeros() as usize;
@@ -57,11 +70,12 @@ pub(super) fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         while live != 0 {
             let b = live.trailing_zeros() as usize;
             live &= live - 1;
-            if !f(cx, (32 * k + b) as u16, want.get(b).copied().unwrap_or(0)) {
-                return;
+            if !f(cx, (32 * k + b) as u16, want.get(b).copied().unwrap_or(0))? {
+                return Ok(());
             }
         }
     }
+    Ok(())
 }
 
 /// Word `k` of [`each`]'s set with the slots off the battlefield or phased
@@ -97,37 +111,54 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// [`each`]'s slots as a bitset (the eight-seat layout has the most slots,
-/// so every layout's slots fit).
-pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// so every layout's slots fit). Propagates a `SbaCand` capacity stall (D5).
+#[inline]
+pub(crate) fn try_controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     mana: bool,
-) -> [u32; SLOT_WORDS] {
+) -> Result<[u32; SLOT_WORDS], StepError> {
     let mut set = [0u32; SLOT_WORDS];
     each(cx, seat, mana, |_, slot| {
         if let Some(w) = set.get_mut(usize::from(slot) / 32) {
             *w |= 1 << (slot % 32);
         }
-        true
-    });
-    set
+        Ok(true)
+    })?;
+    Ok(set)
+}
+
+/// Non-fallible wrapper over [`try_controlled`] retained solely for
+/// `cast::autopay::plan::collect_admit` (owned by lane `I1459d`); all other
+/// callers use [`try_controlled`] and pull `SbaCand` before calling `plan`.
+#[inline]
+pub(crate) fn controlled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    mana: bool,
+) -> [u32; SLOT_WORDS] {
+    try_controlled(cx, seat, mana).unwrap_or([0; SLOT_WORDS])
 }
 
 /// The mana abilities of the permanent in `slot` worth decoding: its mana
 /// mask less the `{T}` ones when the store says it is tapped (CR 602.5a),
 /// one status read before any decode. Every ability left out would fail
-/// `ready` on `can_tap`; the view unread offers all (as before).
+/// `ready` on `can_tap`. Propagates a `SbaCand` capacity stall (D5).
+#[inline]
 pub(crate) fn mana_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> u8 {
-    if cx.pull(ViewId::SbaCand).is_err() {
-        return u8::MAX;
-    }
+) -> Result<u8, StepError> {
+    cx.pull(ViewId::SbaCand)?;
     let tapped =
         cx.g.regions()
             .slots
             .get(usize::from(slot))
             .is_some_and(|s| s.status & status::TAPPED != 0);
-    act_sets::to_decode(&cx.d.view(), usize::from(slot), true, tapped)
+    Ok(act_sets::to_decode(
+        &cx.d.view(),
+        usize::from(slot),
+        true,
+        tapped,
+    ))
 }

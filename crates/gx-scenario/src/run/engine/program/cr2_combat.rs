@@ -12,7 +12,7 @@ use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
 use gx_prog::spell::{On, seat, this};
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
 use gx_view::chars::ch_flag;
 
 /// Card type bit of a creature.
@@ -276,11 +276,10 @@ fn unless_cond(n: u8, mutation: Mutation) -> Option<(u8, (u16, u8))> {
     Some((static_cond::UNLESS_OTHER_POWER, (0, n)))
 }
 
-/// The `combat` lane's links between rows, after every row is built.
-pub(super) fn link(
+/// Links `cant-attack`, `cant-block` and `must-attack` statics for every def.
+fn link_cant(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
@@ -305,10 +304,12 @@ pub(super) fn link(
                 .filter(|_| k < 8)
                 .and_then(|r| STATIC_ROUTINES.checked_add(r))
                 .ok_or_else(|| (i, "at most 8 static abilities".to_string()))?;
+            let bad_unless = c.unless_power > 0
+                && mutation == Mutation::Cr2Combat(M::UnlessIgnoresZoneAndSelfOnly);
             row.statics.push(Static {
                 routine: r,
                 parts: 1,
-                ..Static::default()
+                zones: if bad_unless { zone_bit::GRAVEYARD } else { 0 },
             });
             set_unless(row, k, c.unless_power, mutation);
             let bit = match c.what {
@@ -323,6 +324,15 @@ pub(super) fn link(
                     ch_flag::CANT_ATTACK
                 }
                 Restriction::MustAttack => ch_flag::MUST_ATTACK,
+            };
+            let part_filter = if bad_unless {
+                Filter {
+                    self_only: false,
+                    other: true,
+                    ..Filter::default()
+                }
+            } else {
+                filter(c.scope)
             };
             p.parts.insert(
                 r,
@@ -340,11 +350,22 @@ pub(super) fn link(
                     t: 0,
                     from_regs: false,
                     cda: false,
-                    filter: filter(c.scope),
+                    filter: part_filter,
                 },
             );
         }
     }
+    Ok(())
+}
+
+/// The `combat` lane's links between rows, after every row is built.
+pub(super) fn link(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    _ids: &mut Ids,
+    mutation: Mutation,
+) -> Result<(), (usize, String)> {
+    link_cant(p, defs, mutation)?;
     for (i, d) in defs.iter().enumerate() {
         // The goad and unblockable parts follow the spell's other effect
         // parts (CR 701.15b).

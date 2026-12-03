@@ -44,11 +44,11 @@ pub const ABANDON: u32 = 1;
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> activate::Bar {
+) -> Result<activate::Bar, StepError> {
     if f.kind != FrameKind::Activate {
-        return activate::Bar::NONE;
+        return Ok(activate::Bar::NONE);
     }
-    activate::frame_bar(cx, f)
+    activate::try_frame_bar(cx, f)
 }
 
 /// The payment stage (601.2g): automatic payment's rule when the game
@@ -59,13 +59,13 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let bar = bar(cx, f);
+    let bar = bar(cx, f)?;
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-        let admit = super::admit::admit(cx, f);
-        match autopay::next_except(cx, seat, &t, bar, admit) {
+        let admit = super::admit::admit(cx, f)?;
+        match autopay::try_next_except(cx, seat, &t, bar, admit)? {
             autopay::Auto::Pay => {
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }
@@ -77,7 +77,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // 601.2g: with a mana ability to activate or a permanent to tap-pay
     // (CR 702.51a, 702.126a) the payer decides; with none the pool pays as it is.
-    if activate::any_mana_bar(cx, seat, bar) || super::cast::convoke::any(cx, f, seat)? {
+    if activate::try_any_mana_bar(cx, seat, bar)? || super::cast::convoke::any(cx, f, seat)? {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -98,15 +98,15 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     cx.pull(ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    let bar = bar(cx, f);
+    let bar = bar(cx, f)?;
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    let admit = super::admit::admit(cx, f);
+    let admit = super::admit::admit(cx, f)?;
     let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
-    activate::list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink);
+    activate::try_list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink)?;
     super::cast::convoke::list(cx, f, seat, sink)?;
-    if pool_pays(cx, f, seat) {
+    if pool_pays(cx, f, seat)? {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, f, seat, &bar) {
+    } else if stuck(cx, f, seat, &bar)? {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())
@@ -121,16 +121,16 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
     bar: &activate::Bar,
-) -> bool {
+) -> Result<bool, StepError> {
     let mut t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::potential_into_bar(cx, seat, bar, &mut s);
-    let admit = super::admit::admit(cx, f);
-    let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s).unwrap_or(0);
+    activate::try_potential_into_bar(cx, seat, bar, &mut s)?;
+    let admit = super::admit::admit(cx, f)?;
+    let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s)?;
     if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
         *g = g.saturating_sub(gen_only);
     }
-    !mana::pays(&s, &t, admit)
+    Ok(!mana::pays(&s, &t, admit))
 }
 
 /// Whether `seat`'s pool pays the frame's locked total now (601.2h).
@@ -138,11 +138,11 @@ pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-) -> bool {
+) -> Result<bool, StepError> {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let cells = mana::pool(cx.g, seat);
-    let admit = super::admit::admit(cx, f);
-    mana::plan(&cells, &t, admit).is_some()
+    let admit = super::admit::admit(cx, f)?;
+    Ok(mana::plan(&cells, &t, admit).is_some())
 }
 
 /// Answers the window: a mana ability pushes its `Activate` frame above this
@@ -158,10 +158,10 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
-            let bar = bar(cx, f);
+            let bar = bar(cx, f)?;
             if bar.reserved() == Some(slot)
                 || activate::barred(cx, &bar, slot, i)
-                || !activate::activatable(cx, seat, slot, i, true)
+                || !activate::try_activatable(cx, seat, slot, i, true)?
             {
                 return Err(StepError::OutOfRange);
             }
@@ -173,10 +173,10 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // back; F24).
         class::DONE => {
             let ok = match arg_of(action) {
-                0 => pool_pays(cx, f, seat),
+                0 => pool_pays(cx, f, seat)?,
                 ABANDON => {
-                    let bar = bar(cx, f);
-                    !pool_pays(cx, f, seat) && stuck(cx, f, seat, &bar)
+                    let bar = bar(cx, f)?;
+                    !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?
                 }
                 _ => false,
             };

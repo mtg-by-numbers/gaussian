@@ -241,7 +241,7 @@ fn printed_testable<
         );
     }
     if !memo.has_pot() {
-        memo.fill_pot(cx, seat);
+        memo.fill_pot(cx, seat)?;
     }
     let red = own_reduction(cx, seat, card, 0)?;
     if FLEX

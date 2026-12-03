@@ -171,7 +171,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     taken: &[u32; SLOT_WORDS],
     want: Option<u8>,
     admit: u128,
-) -> Option<(u16, u8)> {
+) -> Result<Option<(u16, u8)>, StepError> {
     let prog = cx.env.derive.prog;
     let mut best: Option<(u32, u16, u8)> = None;
     for slot in act_::bits(mine) {
@@ -182,7 +182,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let (mut all, mut first) = (0u8, None);
-        let want_mask = act_::mana_mask(cx, slot);
+        let want_mask = act_::mana_mask(cx, slot)?;
         for i in 0..MAX_ABILITIES {
             if want_mask & (1 << i) == 0 {
                 continue;
@@ -191,7 +191,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             let m = mechanical_admit(&ab, admit);
-            if m == 0 || !act_::ready(cx, seat, slot, &ab, true) {
+            if m == 0 || !act_::try_ready(cx, seat, slot, &ab, true)? {
                 continue;
             }
             all |= m;
@@ -205,7 +205,7 @@ fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             best = Some((all.count_ones(), slot, i));
         }
     }
-    best.map(|(_, s, i)| (s, i))
+    Ok(best.map(|(_, s, i)| (s, i)))
 }
 
 /// The first coloured type whose pips outnumber the admitted units of
@@ -263,6 +263,15 @@ struct Mech {
 }
 
 impl Mech {
+    const EMPTY: Self = Self {
+        mask: 0,
+        abil: [u8::MAX; unit::TYPES],
+        keys: [0; unit::TYPES],
+        units: true,
+        first: None,
+        multi: false,
+    };
+
     /// One unit per distinct restriction key (class and attributes), masked to
     /// the types it adds (05 "Mana potential", CR 106.6): a source whose
     /// abilities share one key is one unit with every type in its mask, one
@@ -277,22 +286,26 @@ impl Mech {
     }
 }
 
+/// Non-fallible wrapper retained for `plan::collect_admit` (owned by `I1459d`);
+/// [`try_canonical_step`] pulls `SbaCand` and `Chars` before calling `plan`.
 fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     admit: u128,
 ) -> Mech {
+    try_mech(cx, seat, slot, admit).unwrap_or(Mech::EMPTY)
+}
+
+fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    admit: u128,
+) -> Result<Mech, StepError> {
     let prog = cx.env.derive.prog;
-    let mut m = Mech {
-        mask: 0,
-        abil: [u8::MAX; unit::TYPES],
-        keys: [0; unit::TYPES],
-        units: true,
-        first: None,
-        multi: false,
-    };
-    let want = act_::mana_mask(cx, slot);
+    let mut m = Mech::EMPTY;
+    let want = act_::mana_mask(cx, slot)?;
     for i in 0..MAX_ABILITIES {
         if want & (1 << i) == 0 {
             continue;
@@ -300,7 +313,7 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
             break;
         };
-        if mechanical_admit(&ab, admit) == 0 || !act_::ready(cx, seat, slot, &ab, true) {
+        if mechanical_admit(&ab, admit) == 0 || !act_::try_ready(cx, seat, slot, &ab, true)? {
             continue;
         }
         if m.first.is_some() {
@@ -323,7 +336,7 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             None => m.units = false,
         }
     }
-    m
+    Ok(m)
 }
 
 /// The flexible step of the rule (05 "Automatic payment"), run only when
@@ -347,9 +360,9 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cells: [u32; unit::CELLS],
     reserved: Option<u16>,
     admit: u128,
-) -> (Option<Auto>, [u32; SLOT_WORDS]) {
+) -> Result<(Option<Auto>, [u32; SLOT_WORDS]), StepError> {
     let prog = cx.env.derive.prog;
-    let mine = act_::controlled(cx, seat, true);
+    let mine = act_::try_controlled(cx, seat, true)?;
     let mut s = mana::Supply::of(cells);
     let mut at = FlexAt {
         slot: [0; mana::FLEX],
@@ -358,7 +371,7 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut flex = [0u32; SLOT_WORDS];
     let mut untried = false;
     for slot in act_::bits(&mine).filter(|&slot| reserved != Some(slot)) {
-        let m = mech(cx, seat, slot, admit);
+        let m = try_mech(cx, seat, slot, admit)?;
         let mut bk = [(0u16, 0u8); unit::TYPES];
         let mut was = [0u8; unit::TYPES];
         let n = m.buckets(&mut bk);
@@ -387,14 +400,14 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     if s.flex.len == 0 {
-        return (None, flex);
+        return Ok((None, flex));
     }
     let Some((_, ty)) = mana::plan_flex(&s, pips, admit) else {
-        return if untried {
+        return Ok(if untried {
             (None, [0u32; SLOT_WORDS])
         } else {
             (Some(Auto::Ask), flex)
-        };
+        });
     };
     let pick = ty
         .iter()
@@ -402,7 +415,7 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .take(usize::from(s.flex.len))
         .filter_map(|(&t, (&slot, abil))| Some((slot, *abil.get(usize::from(t))?)))
         .min_by_key(|&(slot, _)| slot);
-    (pick.map(|(s, i)| Auto::Activate(s, i)), flex)
+    Ok((pick.map(|(s, i)| Auto::Activate(s, i)), flex))
 }
 
 /// The rule's step for `seat` paying `pips` (the module doc): pay, the
@@ -425,21 +438,32 @@ pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     bar: Bar,
     admit: u128,
 ) -> Auto {
-    match mechanical_step(cx, seat, pips, bar.reserved(), admit) {
+    try_next_except(cx, seat, pips, bar, admit).unwrap_or(Auto::Ask)
+}
+
+/// Fallible [`next_except`]: propagates view-pool capacity stalls (D5).
+pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    bar: Bar,
+    admit: u128,
+) -> Result<Auto, StepError> {
+    match mechanical_step(cx, seat, pips, bar.reserved(), admit)? {
         // Last resort (05 "Mana potential"): the mechanical sources cannot
         // pay, so a self-sacrificing mana ability that leaves the total
         // payable is activated, lowest slot first. A seat whose lands pay
         // never gets here and keeps the artifact.
-        Auto::Ask => act_::first_sacrificing(cx, seat, bar, pips, admit)
-            .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)),
-        a => a,
+        Auto::Ask => Ok(act_::try_first_sacrificing(cx, seat, bar, pips, admit)?
+            .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i))),
+        a => Ok(a),
     }
 }
 
 /// Canonical subset payment step (rule 2 of the module doc; D-XPAR1):
 /// collects ready mechanical sources (excluding `reserved`), runs
 /// [`plan::best_admit`], and returns [`Auto::Activate`] for the lowest-slot
-/// chosen source. Returns `None` when the candidate cap or node budget is
+/// chosen source. Returns `Ok(None)` when the candidate cap or node budget is
 /// exceeded, a non-uniform multi-ability source is present, or no subset
 /// pays, so [`mechanical_step`] falls back to its flexible step and greedy
 /// loop.
@@ -450,56 +474,75 @@ fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cells: &[u32; unit::CELLS],
     reserved: Option<u16>,
     admit: u128,
-) -> Option<Auto> {
+) -> Result<Option<Auto>, StepError> {
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let mut cands = [plan::Cand::EMPTY; plan::MAX_CANDS];
-    let n = plan::collect_admit(cx, seat, reserved, admit, &mut cands)?;
-    let slice = cands.get(..n)?;
+    let Some(n) = plan::collect_admit(cx, seat, reserved, admit, &mut cands) else {
+        return Ok(None);
+    };
+    let Some(slice) = cands.get(..n) else {
+        return Ok(None);
+    };
     let mut chosen = [false; plan::MAX_CANDS];
-    let out = chosen.get_mut(..n)?;
-    plan::best_admit(cells, pips, slice, admit, out)?;
-    let (idx, cand) = slice
+    let Some(out) = chosen.get_mut(..n) else {
+        return Ok(None);
+    };
+    if plan::best_admit(cells, pips, slice, admit, out).is_none() {
+        return Ok(None);
+    }
+    let Some((idx, cand)) = slice
         .iter()
         .enumerate()
         .filter(|&(i, _)| out.get(i).copied().unwrap_or(false))
-        .min_by_key(|&(_, c)| c.key)?;
+        .min_by_key(|&(_, c)| c.key)
+    else {
+        return Ok(None);
+    };
     let abil = match cand.yield_ {
         plan::Yield::Fixed { abil, .. } => abil,
         plan::Yield::Flex { .. } => {
             let mut assigned = [unit::NO_TYPE; plan::MAX_CANDS];
-            let types = assigned.get_mut(..n)?;
+            let Some(types) = assigned.get_mut(..n) else {
+                return Ok(None);
+            };
             if !plan::assign_admit(cells, pips, slice, out, admit, types) {
-                return None;
+                return Ok(None);
             }
-            let ty = types.get(idx).copied()?;
-            cand.ability_for(ty)?
+            let Some(ty) = types.get(idx).copied() else {
+                return Ok(None);
+            };
+            let Some(a) = cand.ability_for(ty) else {
+                return Ok(None);
+            };
+            a
         }
     };
-    Some(Auto::Activate(cand.key as u16, abil))
+    Ok(Some(Auto::Activate(cand.key as u16, abil)))
 }
 
-/// The mechanical part of [`next_except`] (rules 1 to 3 of the module doc).
+/// The mechanical part of [`try_next_except`] (rules 1 to 3 of the module doc).
 fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     pips: &Pips,
     reserved: Option<u16>,
     admit: u128,
-) -> Auto {
+) -> Result<Auto, StepError> {
     let mut cells = mana::pool(cx.g, seat);
     if mana::plan(&cells, pips, admit).is_some() {
-        return Auto::Pay;
+        return Ok(Auto::Pay);
     }
     // The canonical plan first, flexible sources included (D-XPAR1); the
     // flexible step and the greedy loop are its fallback.
-    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved, admit) {
-        return a;
+    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved, admit)? {
+        return Ok(a);
     }
     // A program with no flexible source never builds the supply.
     let mut taken = [0u32; SLOT_WORDS];
     if cx.env.derive.prog.has_flex_mana() {
-        let (a, flex) = flex_step(cx, seat, pips, cells, reserved, admit);
+        let (a, flex) = flex_step(cx, seat, pips, cells, reserved, admit)?;
         if let Some(a) = a {
-            return a;
+            return Ok(a);
         }
         taken = flex;
     }
@@ -509,13 +552,13 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         *w |= 1 << (r % 32);
     }
     let prog = cx.env.derive.prog;
-    let mine = act_::controlled(cx, seat, true);
+    let mine = act_::try_controlled(cx, seat, true)?;
     let mut low: Option<(u16, u8)> = None;
     let sources: u32 = mine.iter().map(|w| w.count_ones()).sum();
     for _ in 0..sources {
         let want = short_colour(&cells, pips, admit);
-        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want, admit) else {
-            return Auto::Ask;
+        let Some((slot, i)) = pick(cx, seat, &mine, &taken, want, admit)? else {
+            return Ok(Auto::Ask);
         };
         if let Some(w) = taken.get_mut(usize::from(slot) / 32) {
             *w |= 1 << (slot % 32);
@@ -525,8 +568,8 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         add_yield((cx.g, &*cx.d), prog, slot, i, &mut cells);
         if mana::plan(&cells, pips, admit).is_some() {
-            return low.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i));
+            return Ok(low.map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)));
         }
     }
-    Auto::Ask
+    Ok(Auto::Ask)
 }

@@ -357,10 +357,10 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-) -> Option<SlotSet> {
+) -> Result<Option<SlotSet>, StepError> {
     let mine = sacrifices_self(ab);
     if !mine && !ab.costs.iter().any(|l| chosen(l.kind)) {
-        return None;
+        return Ok(None);
     }
     let mut out = [0u32; super::SLOT_WORDS];
     let mut any = false;
@@ -371,9 +371,9 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         any = true;
     }
     if !ab.costs.iter().any(|l| chosen(l.kind)) {
-        return any.then_some(out);
+        return Ok(any.then_some(out));
     }
-    let sources = super::controlled(cx, seat, true);
+    let sources = super::try_controlled(cx, seat, true)?;
     for s in super::bits(&sources) {
         if !payable_without(cx, seat, slot, ab, Some(s)) {
             if let Some(w) = out.get_mut(usize::from(s) / 32) {
@@ -382,7 +382,7 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             any = true;
         }
     }
-    any.then_some(out)
+    Ok(any.then_some(out))
 }
 
 /// What the cost stage did.

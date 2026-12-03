@@ -594,7 +594,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if check_tap && tap_prohibited(cx, slot) {
             continue;
         }
-        let sm = activate::slot_mana(cx, seat, slot, admit);
+        let sm = activate::slot_mana(cx, seat, slot, admit)?;
         let v = cx.d.view();
         let Some(e) = chars::get(&v, usize::from(slot)) else {
             continue;

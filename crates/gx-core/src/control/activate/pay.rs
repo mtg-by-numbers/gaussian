@@ -1,0 +1,87 @@
+//! `gx-core::control::activate::pay`: `{T}` check and payment for an
+//! `Activate` frame (CR 601.2h, 602.2b, 602.5a, 302.6).
+//!
+//! Moved out of `activate.rs` so that file stays well under the line cap.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use gx_prog::spell::Ability;
+use gx_state::event::Event;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone::status;
+use gx_view::derive::{Buffer, ViewId};
+
+use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::{PLAN, stage};
+use crate::{act, mana};
+
+/// Whether the permanent in `slot` can pay a `{T}` cost: untapped (602.5a),
+/// and a creature not summoning sick unless it has haste (302.6, 702.10c).
+/// Reads the current `chars` view; callers pull `chars` first.
+pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let Some(st) = cx.g.regions().slots.get(slot as usize).map(|s| s.status) else {
+        return false;
+    };
+    if st & status::TAPPED != 0 {
+        return false;
+    }
+    if st & status::SICK == 0 {
+        return true;
+    }
+    let v = cx.d.view();
+    gx_view::chars::get(&v, slot as usize).is_none_or(|e| {
+        gx_view::chars::types(&e) & super::super::combat::ty::CREATURE == 0
+            || gx_view::chars::has(&e, gx_view::chars::kw::HASTE)
+    })
+}
+
+/// 601.2h, 602.2b: the locked mana from the pool, then `{T}`. `Ok(false)`
+/// when a part cannot be paid. Pulls `Chars` whenever `{T}`, mana pips, or
+/// extra cost parts exist so `can_tap` and `admit::source_types` never read a
+/// stale view (D5).
+pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+    ab: &Ability<'_>,
+) -> Result<bool, StepError> {
+    if ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
+        cx.pull(ViewId::Chars)?;
+        if ab.tap && !can_tap(cx, src.slot) {
+            return Ok(false);
+        }
+    }
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let admit = super::super::admit::admit(cx, f)?;
+    if !mana::pay(cx, seat, &t, admit)? {
+        return Ok(false);
+    }
+    if ab.tap {
+        // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
+        // "becomes tapped" triggers see it. The frame moves to commit first,
+        // so a tap suspended on a replacement choice resumes there (F17).
+        cx.set_pc(f.at, after_pay(ab))?;
+        let env = &mut *cx.env;
+        let ev = [Event::tap(0, src.to_u32())];
+        act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
+            .map_err(|e| super::super::replace::step_error(e, f))?;
+    }
+    Ok(true)
+}
+
+/// The stage after the mana and `{T}`: the other cost parts, if any
+/// (they come last, so `{T}` and the mana are paid while the source is
+/// still there, CR 601.2h), else the commit.
+pub(super) fn after_pay(ab: &Ability<'_>) -> u16 {
+    if ab.costs.is_empty() {
+        stage::COMMIT
+    } else {
+        stage::COSTS
+    }
+}
