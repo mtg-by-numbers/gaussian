@@ -36,6 +36,7 @@ pub mod commander;
 mod control;
 mod counters;
 mod faces;
+mod facts;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -161,6 +162,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub header: &'a mut Header,
     /// The seat records.
     pub seats: &'a mut [Seat],
+    /// The seat facts records (01, D-ARCH1).
+    pub seat_facts: &'a mut [crate::store::d01_store_identity_zones::SeatFacts],
+    /// The facts words, one per slot (01, D-ARCH1).
+    pub facts: &'a mut [u64],
     /// The counter spill cells.
     pub counter_spill: &'a mut [CounterCell],
     /// Commander damage, flattened: victim `v`'s cell for seat `s`'s

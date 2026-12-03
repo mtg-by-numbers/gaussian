@@ -266,20 +266,39 @@ impl<T: Wire> Get for T {
 /// The slot array written in an [`ObjectOrder`].
 pub struct Ordered<'a, T, const K: usize, O>(pub &'a [T; K], pub &'a O);
 
+/// A per-slot array (the facts word) written in the order of the slot array
+/// at the third field's address, so it follows its objects.
+pub struct OrderedBy<'a, T, const K: usize, O>(pub &'a [T; K], pub &'a O, pub *const ());
+
+/// Writes `items` through `order`; a permutation only with the rewrite of
+/// every reference, as [`Ordered`] (F33).
+fn put_ordered<T: Wire, const K: usize, O: ObjectOrder>(
+    items: &[T; K],
+    order: &O,
+    slots: *const (),
+    w: &mut Writer<'_>,
+) -> Result<(), CodecError> {
+    let rewritten = order.rewritten(slots);
+    (0..K).try_for_each(|cix| {
+        let slot = order
+            .slot(cix)
+            .filter(|&s| s == cix || rewritten)
+            .ok_or(CodecError::Order { cix })?;
+        <[T]>::get(items, slot)
+            .ok_or(CodecError::Order { cix })?
+            .put(w)
+    })
+}
+
 impl<T: Wire, const K: usize, O: ObjectOrder> Put for Ordered<'_, T, K, O> {
     fn put_dyn(&self, w: &mut Writer<'_>) -> Result<(), CodecError> {
-        // A permutation only with the rewrite of every reference (F33).
-        let rewritten = self.1.rewritten(self.0.as_ptr().cast());
-        (0..K).try_for_each(|cix| {
-            let slot = self
-                .1
-                .slot(cix)
-                .filter(|&s| s == cix || rewritten)
-                .ok_or(CodecError::Order { cix })?;
-            <[T]>::get(self.0, slot)
-                .ok_or(CodecError::Order { cix })?
-                .put(w)
-        })
+        put_ordered(self.0, self.1, self.0.as_ptr().cast(), w)
+    }
+}
+
+impl<T: Wire, const K: usize, O: ObjectOrder> Put for OrderedBy<'_, T, K, O> {
+    fn put_dyn(&self, w: &mut Writer<'_>) -> Result<(), CodecError> {
+        put_ordered(self.0, self.1, self.2, w)
     }
 }
 
@@ -361,12 +380,26 @@ pub fn empty_marks<const L: usize>(m: &mut MarkBuffer<L>) {
     *m = MarkBuffer::<L>::ZERO;
 }
 
-/// 128-bit FNV-1a, continued from `h` (12-blob-header.toml `hash`).
+/// The FNV-1a prime.
+const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+
+/// `PRIME` to the eighth power: eight zero bytes in one multiply.
+const PRIME8: u128 = PRIME.wrapping_pow(8);
+
+/// 128-bit FNV-1a, continued from `h` (12-blob-header.toml `hash`). A zero
+/// byte only multiplies, so a word of eight zero bytes (most of a store's
+/// pools) takes one multiply; the result is the byte-at-a-time fold's.
 fn fnv(h: u128, bytes: &[u8]) -> u128 {
-    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    bytes
-        .iter()
-        .fold(h, |h, b| (h ^ u128::from(*b)).wrapping_mul(PRIME))
+    let one = |h: u128, b: &u8| (h ^ u128::from(*b)).wrapping_mul(PRIME);
+    let (words, rest) = bytes.as_chunks::<8>();
+    let h = words.iter().fold(h, |h, w| {
+        if u64::from_le_bytes(*w) == 0 {
+            h.wrapping_mul(PRIME8)
+        } else {
+            w.iter().fold(h, one)
+        }
+    });
+    rest.iter().fold(h, one)
 }
 
 /// The FNV-1a offset basis.

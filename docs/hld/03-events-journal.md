@@ -173,7 +173,7 @@ store header's `batch_next` counter.
 
 | Field | Codes |
 |---|---|
-| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order) |
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order), facts 14 (a slot's facts word, or with `target` bit 15 a seat's facts record) |
 | `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
@@ -233,7 +233,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
 | 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
-| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it) |
+| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
 | 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |

@@ -44,7 +44,7 @@ fn size_at(rec: &[u8], at: usize) -> Option<usize> {
         pad8(len)
     };
     let size = UndoRec::SIZE + body;
-    (reg <= region::KEEP_DATA && at + size <= rec.len()).then_some(size)
+    (reg <= region::LAST && at + size <= rec.len()).then_some(size)
 }
 
 impl<const LEN: usize> MarkBuffer<LEN> {

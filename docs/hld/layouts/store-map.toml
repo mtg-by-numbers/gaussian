@@ -9,7 +9,9 @@ tick = 32768
 label = "store, 4 seats"
 regions = [
   { name = "seats, header", bytes = 480, kind = "seatsg" },
+  { name = "seat facts", bytes = 64, kind = "seatsg" },
   { name = "slots", bytes = 40960, kind = "objects" },
+  { name = "facts word", bytes = 5120, kind = "objects" },
   { name = "zones", bytes = 1540, kind = "objects" },
   { name = "LKI, spill", bytes = 7448, kind = "objects" },
   { name = "control", bytes = 3904, kind = "procedure" },
@@ -25,7 +27,9 @@ regions = [
 label = "store, 8 seats"
 regions = [
   { name = "seats, header", bytes = 960, kind = "seatsg" },
+  { name = "seat facts", bytes = 128, kind = "seatsg" },
   { name = "slots", bytes = 81920, kind = "objects" },
+  { name = "facts word", bytes = 10240, kind = "objects" },
   { name = "zones", bytes = 3044, kind = "objects" },
   { name = "LKI, spill", bytes = 14880, kind = "objects" },
   { name = "control", bytes = 7744, kind = "procedure" },

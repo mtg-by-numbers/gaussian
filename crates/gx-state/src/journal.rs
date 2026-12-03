@@ -602,7 +602,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         if !self.is_open() {
             return Ok(false);
         }
-        if prior.len() > MAX_PRIOR || rec.region >= region::KEEP {
+        if prior.len() > MAX_PRIOR || (rec.region >= region::KEEP && rec.region != region::FACTS) {
             let need = prior.len() as u32;
             return Err(CapacityExceeded {
                 what: Capacity::Record,
@@ -786,7 +786,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             pad8(len)
         };
         let size = UndoRec::SIZE + body;
-        (reg <= region::KEEP_DATA && at + size <= end).then_some(size)
+        (reg <= region::LAST && at + size <= end).then_some(size)
     }
 
     fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
@@ -1042,7 +1042,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         for &o in offs.iter().rev() {
             let off = o as usize;
             let hd = self.read_header(off);
-            if hd.region >= region::KEEP {
+            if !region::is_data(hd.region) {
                 continue;
             }
             let p = off + UndoRec::SIZE;

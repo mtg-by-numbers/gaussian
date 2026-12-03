@@ -36,7 +36,7 @@ macro_rules! eq {
 macro_rules! store_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            header, seats, cmd_damage, pad_slots, free, pad_order, order,
+            header, seats, seat_facts, cmd_damage, pad_slots, free, pad_order, order,
             zones, lki, lki_free, lki_spill_pool, lki_spill, pad_control, control,
             turn_plan, pending, pending_free, delayed, delayed_free, trig_records,
             trig_free, shields, shields_free, ce, ce_free, locked, locked_free,
@@ -81,6 +81,7 @@ macro_rules! layout {
             const _: () = assert!(
                 store_fields!(sum!(Store;))
                     + size(|x: &Store| &x.slots)
+                    + size(|x: &Store| &x.facts)
                     + size(|x: &Store| &x.frames)
                     + size(|x: &Store| &x.mark_buffer)
                     == core::mem::size_of::<Store>()
@@ -110,6 +111,10 @@ macro_rules! layout {
                 // Slots up to both marks (read before the header is copied).
                 let hi = usize::from(g.header.slot_high.max(dg.header.slot_high)).min(S);
                 if let (Some(to), Some(from)) = (dg.slots.get_mut(..hi), g.slots.get(..hi)) {
+                    to.copy_from_slice(from);
+                }
+                // The facts words with them: zero past the mark in both.
+                if let (Some(to), Some(from)) = (dg.facts.get_mut(..hi), g.facts.get(..hi)) {
                     to.copy_from_slice(from);
                 }
                 store_fields!(copy!(dg, g;));
@@ -152,6 +157,7 @@ macro_rules! layout {
             pub fn live_eq(a: &Store, b: &Store) -> bool {
                 store_fields!(eq!(a, b;))
                     && a.slots == b.slots
+                    && a.facts == b.facts
                     && a.frames == b.frames
                     && a.mark_buffer.live_eq(&b.mark_buffer)
             }

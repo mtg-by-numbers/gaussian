@@ -231,7 +231,7 @@ without that answer, and the client sends it again.
 | answers, JSON as the export writes them | at most about 11.6 KB | 1,053 posed decisions in the four-seat real-card game ([search sim](../bench/methods.md#search-sim)), at most 11 bytes per id (a u32 and a comma); most are `pass`, id 0 |
 | deck lists in the setup | at most about 2.4 KB | 400 card ids at most 6 bytes each |
 | the same record, binary | about 5 KB | 4 bytes per answer, 2 per card id |
-| a state blob, if kept | about 23,700 B of live content, at most 122,700 B | 12's section table ([12](12-state-blob.md)) |
+| a state blob, if kept | about 23,700 B of live content, at most 127,908 B | 12's section table ([12](12-state-blob.md)) |
 | the event log | 16 bytes per event row | 03's row; rows per game: to be measured |
 
 So a million finished four-seat games are at most about 14 GB of records as JSON,
