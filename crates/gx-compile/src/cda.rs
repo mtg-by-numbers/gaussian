@@ -1,18 +1,20 @@
 //! `gx-compile::cda`: type, colour, size and ability changes (CR 604.3, 613.1d, 613.1e, 613.1f, 613.4a, 613.4b) as layer parts.
 //!
-//! Resolved continuous effects lower through [`effect_op`] onto
-//! [`crate::statics::Op`]. A characteristic-defining part lowers through
-//! [`part`] when it is a counted size ([`Op::SetPtCount`], CR 604.3a); the
-//! other characteristic-defining and static parts still refuse, by the part
-//! they would be, to size each missing piece in the census:
+//! Resolved continuous effects ([`effect_op`]) and non-CDA static abilities
+//! ([`part`], `x.cda == false`) both lower onto [`crate::statics::Op`]
+//! through the shared mapping `op_of`. A characteristic-defining part
+//! (`x.cda == true`, CR 604.3) lowers through [`part`] when it is a counted
+//! size ([`Op::SetPtCount`], CR 604.3a); the other characteristic-defining
+//! parts keep their named refusals to size each remaining CDA piece in the
+//! census:
 //!
-//! | Change | Refusal | Layer it lowers to |
-//! |---|---|---|
-//! | add or set card types | `engine:cda types` | 4 |
-//! | creature types | `engine:cda creature types` | 4 (needs the subtype table) |
-//! | colours | `engine:cda colours` | 5 |
-//! | base size | `engine:cda size` (`engine:cda count` for a counted CDA the count cannot encode) | 7b, or 7a |
-//! | lose all abilities | `engine:cda abilities` | 6 |
+//! | Change | Static (`!cda`) | CDA (`cda`) refusal | Layer |
+//! |---|---|---|---|
+//! | add or set card types | `AddTypes`, `SetTypes` | `engine:cda types` | 4 |
+//! | creature types | `AddSubtypes`, `SetCreatureTypes` | `engine:cda creature types` | 4 |
+//! | colours | `SetColors`, `AddColors` | `engine:cda colours` | 5 |
+//! | base size | `SetPt`, `SetPower`, `SetToughness` | `engine:cda size` (`engine:cda count` for an unencodable counted CDA) | 7b, or 7a |
+//! | lose all abilities | `RemoveAll` | `engine:cda abilities` | 6 |
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -42,14 +44,11 @@ fn colour_mask(v: &[Colour]) -> u8 {
     v.iter().fold(0, |m, c| m | 1u8 << (*c as u8))
 }
 
-/// The layer part of a change a resolved effect makes (CR 611.2), `None`
-/// for the kinds the lowering does not have yet. A characteristic-defining
-/// ability (CR 604.3) is never one: it works in every zone.
-pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
-    if x.cda {
-        return Ok(None);
-    }
-    Ok(Some(match &x.change {
+/// The layer op of a non-CDA type, colour, size or ability-loss change
+/// (CR 613.1d-f, 613.4b), shared by resolved effects ([`effect_op`]) and
+/// static abilities ([`part`]).
+fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
+    Ok(match &x.change {
         CdaChange::CreatureTypes { mode, set } => {
             let arg = match set {
                 Types::Listed(names) => pack(names, st)?,
@@ -76,7 +75,17 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
         CdaChange::LoseAllAbilities => Op::RemoveAll,
         // A counted size is a characteristic-defining ability's alone (CR 604.3a).
         CdaChange::SetBasePtCount(_) => return Err("engine:cda count".into()),
-    }))
+    })
+}
+
+/// The layer part of a change a resolved effect makes (CR 611.2), `None`
+/// for the kinds the lowering does not have yet. A characteristic-defining
+/// ability (CR 604.3) is never one: it works in every zone.
+pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
+    if x.cda {
+        return Ok(None);
+    }
+    op_of(x, st).map(Some)
 }
 
 /// Subtype ids packed 16 bits each, the layer-4 part's `arg` (the cells
@@ -91,11 +100,19 @@ fn pack(names: &[String], st: &Subtypes) -> Result<u64, Refusal> {
         .try_fold(0u64, |a, (i, n)| Ok(a | u64::from(st.id(n)?) << (16 * i)))
 }
 
-/// Compiles a change `x` of a static or an effect whose scope is `sc` into
-/// one part row; refused by the part it would be (see the module's table).
+/// Compiles a change `x` of a static ability whose scope is `sc` into one
+/// part row. Non-CDA changes lower through `op_of`; counted-size CDAs lower
+/// through `count_part` (CR 604.3a, 613.4a); other CDAs refuse by the part
+/// they would be (see the module's table).
 pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     if matches!(x.change, CdaChange::SetBasePtCount(_)) {
         return count_part(x, sc, st);
+    }
+    if !x.cda {
+        return Ok(PartRow {
+            op: op_of(x, st)?,
+            scope: *sc,
+        });
     }
     Err(match x.change {
         CdaChange::AddTypes(_) | CdaChange::SetTypes(_) => "engine:cda types",

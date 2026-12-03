@@ -75,6 +75,7 @@ pub(super) fn statics(
         let subtype = matches!(s.op, SubOp::Add | SubOp::Remove | SubOp::Set);
         if (subtype && m == Mutation::SubtypeEffectsDropped)
             || (!subtype && m == Mutation::StaticPumpIgnored)
+            || (matches!(s.op, SubOp::SetPt(..)) && m == Mutation::StaticSizeIgnored)
         {
             continue;
         }

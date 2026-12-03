@@ -19,9 +19,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap; gx unbuilt |
 | 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
 | 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unbuilt |
-| 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows; gx follows (2 scn) |
-| 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows; gx follows (2 scn) |
-| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp; gx follows (1 scn) |
+| 613.1d | Layer 4: types | `gx-view::derive` layer 4; `gx-compile::cda::part` static type and creature-type parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
+| 613.1e | Layer 5: colours | `gx-view::derive` layer 5; `gx-compile::cda::part` static colour parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
+| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; `gx-compile::cda::part` static ability-loss parts; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.1g | Layer 7: P/T | `gx-view::derive` sublayers 7a to 7d | `view` | partial: 7d gaps; gx follows (1 scn) |
 | 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked; gx unbuilt |
 | 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal` | `view` | partial: as-enters copiable P/T unchecked; gx unproven |
@@ -30,7 +30,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows; gx follows (1 scn) |
 | 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap; gx follows (1 scn) |
 | 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a; `Op::SetPtCount` (a counted CDA) | `view` | follows; gx follows (1 scn) |
-| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b | `view` | follows; gx follows (1 scn) |
+| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b; `gx-compile::cda::part` static base-size parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows; gx follows (3 scn) |
 | 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows; gx follows (1 scn) |
 | 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows; gx unbuilt |

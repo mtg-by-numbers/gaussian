@@ -528,10 +528,11 @@ battlefield's and the counting object may be in any zone (604.3), so the seed
 widens R to the battlefield segment and to the entry's own source (and a locked
 set's members, 611.2c), never to every used slot
 ([Incremental behaviour](#incremental-behaviour)). The compile side (`gx-compile::cda::part`) lowers
-that one part (`Op::SetPtCount`, the card types, the relation and the subtype packed from the
-counted set, or `COUNT_HAND` for a hand) and refuses the rest by part (`engine:cda types`,
-`engine:cda creature types`, `engine:cda colours`, `engine:cda size`, `engine:cda count` for
-a count of any other shape, `engine:cda abilities`).
+every non-CDA static change through the same mapping as resolved effects (`effect_op`), lowers a
+counted-size CDA to `Op::SetPtCount` (the card types, the relation and the subtype packed from the
+counted set, or `COUNT_HAND` for a hand), and refuses the remaining CDA shapes by part
+(`engine:cda types`, `engine:cda creature types`, `engine:cda colours`, `engine:cda size`,
+`engine:cda count` for a count of any other shape, `engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 
