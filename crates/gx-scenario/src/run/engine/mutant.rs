@@ -171,7 +171,7 @@ groups! {
     statics::Statics + HOMES,
     tokens::Tokens,
     effects::Effects,
-    mana::Mana,
+    mana::Mana + SCOPED,
     flow::Flow,
     cr_1a::Cr1a,
     cr_1b::Cr1b + HOMES,

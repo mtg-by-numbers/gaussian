@@ -678,6 +678,10 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
                         colours.clone()
                     }
+                    // A restricted production still prints its symbol (CR
+                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
+                    // spells" puts W in its commander's identity.
+                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     _ => continue,
                 };
                 out |= types

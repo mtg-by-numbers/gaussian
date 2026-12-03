@@ -294,6 +294,9 @@ impl Program for RealBook {
     fn has_restricted_mana(&self) -> bool {
         self.mana.any()
     }
+    fn mana_subtypes(&self) -> &[u16] {
+        self.mana.subtypes()
+    }
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
@@ -365,7 +368,10 @@ impl RealBook {
         let modes = modal::Modes::of(&rows);
         let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
-        let (mana, rules) = (mana::RestrictedMana::of(&rows), rule::Rules::of(&rows));
+        let (mana, rules) = (
+            mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
+            rule::Rules::of(&rows),
+        );
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {

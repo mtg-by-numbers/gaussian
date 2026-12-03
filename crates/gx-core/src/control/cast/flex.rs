@@ -204,7 +204,7 @@ struct PayCx<'a> {
     additional: &'a Pips,
     inc: &'a Pips,
     red: &'a Pips,
-    admit: u64,
+    admit: u128,
 }
 
 impl PayCx<'_> {

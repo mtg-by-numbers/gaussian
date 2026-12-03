@@ -208,6 +208,9 @@ pub struct ScenarioProgram {
     flex: bool,
     /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
     restricted: bool,
+    /// The program's restricted-mana spell subtypes in class order
+    /// (`Program::mana_subtypes`): class `64 + k` is `mana_subtypes[k]`.
+    mana_subtypes: Vec<u16>,
     /// Whether any row has a triggered ability (`Program::has_triggers`),
     /// set once when the table is built.
     triggers: bool,
@@ -247,6 +250,9 @@ impl ScenarioProgram {
             mutation,
             ..Self::default()
         };
+        // The program's restricted-mana subtypes, in def order (CR 106.6):
+        // class `64 + k` for the `k`th distinct `spend-only-subtype`.
+        let mana_subs = mana::def_subtypes(defs).map_err(|e| (0, e))?;
         let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
             // Each routine band holds BAND_ROWS rows (REVIEW-328 F8).
@@ -255,7 +261,7 @@ impl ScenarioProgram {
             }
             let made = effects::with_does(d, mutation);
             let d: &Def = &made;
-            let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
+            let mut row = Self::row(d, i, &mut ids, &mana_subs, mutation).map_err(|e| (i, e))?;
             ext_row(d, i, &mut ids, mutation, &mut row).map_err(|e| (i, e))?;
             row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
@@ -285,13 +291,20 @@ impl ScenarioProgram {
         ext_link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
+        p.mana_subtypes = mana_subs.iter().map(|n| ids.id(n)).collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
         p.facts();
         Ok(p)
     }
 
-    fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
+    fn row(
+        d: &Def,
+        i: usize,
+        ids: &mut Ids,
+        mana_subs: &[String],
+        mutation: Mutation,
+    ) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));
         let mut cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         let mut face = Face {
@@ -324,7 +337,12 @@ impl ScenarioProgram {
         }
         let mut abilities = ability::activated(&d.activated, ids, mutation)?;
         attach::abilities(&d.attach, mutation, &mut abilities)?;
-        mana::abilities(&d.mana, mutation, &mut abilities)?;
+        mana::abilities(
+            &d.mana,
+            mutation,
+            mana::def_subtype(d, mana_subs),
+            &mut abilities,
+        )?;
         let targets: Vec<Target> = (0..d.targets.len())
             .map(|i| words::filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
@@ -573,6 +591,9 @@ impl Program for ScenarioProgram {
     }
     fn has_restricted_mana(&self) -> bool {
         self.restricted
+    }
+    fn mana_subtypes(&self) -> &[u16] {
+        &self.mana_subtypes
     }
     fn has_landwalk(&self) -> bool {
         self.landwalk

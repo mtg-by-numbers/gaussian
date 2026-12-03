@@ -411,7 +411,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     card_face: (u16, u8),
     cells: &mana::Supply,
     total: &Pips,
-    admit: u64,
+    admit: u128,
 ) -> Result<bool, StepError> {
     if mana::pays(cells, total, admit) {
         return Ok(true);
@@ -430,7 +430,7 @@ pub(super) fn pays_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (card, face): (u16, u8),
     cells: &mana::Supply,
     total: &Pips,
-    admit: u64,
+    admit: u128,
 ) -> Result<bool, StepError> {
     if !chars::casting_active(cx.env.derive.prog, card, face).any(|c| c.tap_pay()) {
         return Ok(false);
