@@ -319,10 +319,13 @@ An object in a hidden zone has no controller, so its owner decides. The frame
 does not split one event: every staged row is its own sub-event with its own
 decider (CR 616.1 names the affected object's controller, so the literal rule
 is per object), and phase 1 walks the rows in batch order. Before it starts,
-a batch that an entry hears and whose rows are not yet in APNAP order is
+a batch that an entry hears — a `repl_index` entry, or a staged entry choice
+still waiting for its answer (CR 614.12a), which no `repl_index` entry has to
+hear — and whose rows are not yet in APNAP order is
 sorted by decider, the active player's rows first and then each seat in turn
 order (CR 101.4); the sort is stable and keeps a move together with the
-`Attach` and `AddCounters` rows that name the object it makes. So the
+`Attach`, `AddCounters` and entry-choice mark rows that name the object it
+makes. So the
 questions of one batch come in APNAP order, whatever order the proposing
 effect staged its rows. A batch nothing hears is emitted as proposed. A joint
 choice over several entering objects (CR 614.12b) is not a decider question:
@@ -417,8 +420,12 @@ held, so the answer and the move are one batch: a trigger that looks at the
 entering permanent already finds the mark (607.2). The mark is a
 links-pool row (`gx_core::chosen`: `CHOSEN_TYPE_LINK` holding a subtype id,
 `CHOSEN_COLOUR_LINK` holding a colour index), so it goes with the object: a
-new object is a new permanent with no choice (CR 400.7), and the links sweep
-frees the row when the object leaves.
+new object is a new permanent with no choice (CR 400.7), and the turn sweep
+(`control::activate::costs::clear_turn_marks`, which frees the unearthed and
+echo marks the same way) frees the row once the object it names no longer
+resolves, while a live permanent keeps its mark. One batch making several
+such entries asks its choices in APNAP order (CR 101.4), each move grouped
+with its own mark row.
 
 ```mermaid
 flowchart LR
