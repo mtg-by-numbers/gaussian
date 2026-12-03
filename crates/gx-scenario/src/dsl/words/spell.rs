@@ -13,9 +13,13 @@ fn stub(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// `cost MANA`, or after an activated ability `cost sacrifice|discard|pay`.
+/// `cost MANA`, or after an activated ability
+/// `cost sacrifice|sacrifice-another-as-x|discard|pay`.
 fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    if matches!(c.peek_word(), Some("sacrifice" | "discard" | "pay")) {
+    if matches!(
+        c.peek_word(),
+        Some("sacrifice" | "sacrifice-another-as-x" | "discard" | "pay")
+    ) {
         return ability::cost_leg(c, d);
     }
     let line = c.line;

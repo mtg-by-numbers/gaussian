@@ -1,0 +1,58 @@
+//! `gx-core::control::activate::costs::power_x`: the sacrificed permanent's
+//! power as the ability's X (`leg::SACRIFICE_OTHER_POWER`, CR 602.2b,
+//! 400.7j).
+//!
+//! The cost moved the object, so the effect may find what the cost moved
+//! (CR 400.7j), and the quantity it names is the power the object had as it
+//! was sacrificed: layer 7's power, counters and pumps included (CR 608.2h,
+//! 613.4c), and 0 when that is negative (CR 107.1b).
+//!
+//! It is written onto the activation's own stack object as its announced X,
+//! the `cast_x` the `StackWord` pool `stack_word::X` writes (CR 107.3a),
+//! which `resolve` reads into `ctx.x`, exactly as a cast spell's
+//! announcement is. The write is a cost event like the move after it, so it
+//! is under the activation's undo mark: a rolled-back activation leaves no X
+//! behind.
+//!
+//! Cost: only an ability that carries the leg reaches this module.
+
+use gx_state::event::Event;
+use gx_state::event::EventKind as K;
+use gx_state::event::emit::stack_word;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, ViewId};
+
+use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::targets;
+
+/// Writes the power of the object in slot `si`, as it is sacrificed, onto
+/// the activation's stack object as its X (CR 400.7j, 107.3a); a negative
+/// power is 0 (CR 107.1b).
+pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    si: usize,
+) -> Result<(), StepError> {
+    // The cost stage pulled `chars` before the leg ran; a miss is no object,
+    // which reads 0 (CR 208.5).
+    cx.pull(ViewId::Chars)?;
+    let power = gx_view::chars::power(&cx.d.view(), si).unwrap_or(0);
+    // CR 107.1b: a negative power is 0. The power is an `i16`, so a
+    // non-negative one always fits the announcement's `u16`.
+    let x = u16::try_from(power.max(0)).unwrap_or(0);
+    let o = targets::stack_obj(cx, f);
+    // A mana ability runs its effect in its own frame and never pushes a
+    // stack object (CR 605.3b), so it has no X to write: its routine reads
+    // `ctx.x` as 0.
+    if o == gx_state::store::ObjRef::NONE {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(u32::from(x))
+        .with_c(stack_word::c(stack_word::X, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}

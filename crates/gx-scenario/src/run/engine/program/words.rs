@@ -416,6 +416,11 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: *n,
                 filter: words_filter(fw, 0, ids, m)?,
             }),
+            LegWord::SacrificeAnotherAsX(fw) => Ok(Leg {
+                kind: leg::SACRIFICE_OTHER_POWER,
+                n: 1,
+                filter: words_filter(fw, 0, ids, m)?,
+            }),
             LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => Ok(Leg {
                 kind: leg::LIFE,
                 n: u16::MAX,
