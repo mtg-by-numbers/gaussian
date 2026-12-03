@@ -5,7 +5,8 @@
 //! two facts the block check reads, whether any face has landwalk and the
 //! subtype ids of the five basic land types (CR 301.5, 303.4, 702.5a,
 //! 702.14c, 702.16a); each face's printed ward cost and the program's ward
-//! table, the costs the compact ward code cannot hold (CR 702.21a).
+//! table, the costs the compact ward code cannot hold, and each face's printed
+//! "ward - pay N life" (CR 702.21a, 119.4).
 //!
 //! Cost: built once with the program; `Program::face` stays one copy of a
 //! prebuilt face, and the facts are field reads (a ward cost is one row
@@ -72,6 +73,15 @@ pub(super) fn ward_cost(rows: &[Row], card: u16) -> Pips {
         .and_then(|i| rows.get(i))
         .and_then(|r| r.mech.ward)
         .unwrap_or([0; 8])
+}
+
+/// The printed "ward - pay N life" of card id `card` (row `card - 1`), 0 when
+/// it has none (`Program::ward_life`, CR 702.21a, 119.4).
+pub(super) fn ward_life(rows: &[Row], card: u16) -> u8 {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map_or(0, |r| r.mech.ward_life)
 }
 
 impl Facts {

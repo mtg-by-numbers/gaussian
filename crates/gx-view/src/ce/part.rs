@@ -416,6 +416,13 @@ pub trait Program {
         let _ = (card, face);
         [0; 8]
     }
+    /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
+    /// (1 to 15), or `0` when the face has no life ward. The ward code's low
+    /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
+    fn ward_life(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
+    }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         let _ = (card, face);
@@ -681,6 +688,9 @@ macro_rules! forward_program {
         }
         fn ward_cost(&$s, card: u16, face: u8) -> gx_prog::spell::Pips {
             $inner.ward_cost(card, face)
+        }
+        fn ward_life(&$s, card: u16, face: u8) -> u8 {
+            $inner.ward_life(card, face)
         }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)

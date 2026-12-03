@@ -89,7 +89,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none; gx follows (1 scn) |
 | 702.16n-702.16p | Protection: "this effect doesn't remove" exceptions for Auras and other permanents | attach filter exception operand | `filter` | unknown: "doesn't remove" Auras not located; gx unbuilt |
 | 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows; gx follows (2 scn) |
-| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; the ward cost is carried whole: a compact code, else the program's ward table; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index`; a real card's printed ward mana cost: `gx-front::lower::ability::ward`, `gx-compile::mech` (`Mech::ward`), `RealBook::ward_cost` and `RealBook::ward_costs` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located; gx follows (3 scn) |
+| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; the ward cost is carried whole: a compact mana code, else the program's ward table; a life cost is its own code, paid through one life leg; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index`; `gx-core::trigger::keyword::ward_life` (the life legs); a real card's printed ward cost: `gx-front::lower::ability::ward`, `gx-compile::mech` (`Mech::ward`, `Mech::ward_life`), `RealBook::ward_cost`, `RealBook::ward_costs` and `RealBook::ward_life` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located; gx follows (4 scn) |
 | 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows; gx follows (2 scn) |
 | 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it; event-group iteration and attached-to reads skip a phased-out permanent; the combat check removes a phased-out combatant in the batch of its `PhaseOut` (506.4); a destroy, sacrifice, exile or `MOVE_SET` skips a phased-out permanent (`gx-core::exec` `DESTROY`/`SACRIFICE`/`EXILE` and `MOVE_SET`, `gx-core/tests/move_set_destroy.rs`) | `view` | follows; gx follows (7 scn): `scenarios/702/a-phased-out-permanent-is-not-destroyed-or-exiled.scn` |
 | 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows; gx follows (1 scn) |
@@ -115,7 +115,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -129,5 +129,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Changeling card in the library counts as a Goblin for a search | 702.73a |
 | Changeling entering meets a subtype entry grant: it is every creature type (`scenarios/614/an-entry-grant-counts-a-changeling.scn`) | 702.73a |
 | Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
+| Ward - pay 2 life: the payer loses 2 life and the spell resolves; a payer at 1 life cannot pay and the spell is countered; its controller targeting it pays nothing (`scenarios/702/ward-pay-life-counters-unless-paid.scn`) | 702.21a, 119.4 |
 
 </details>
