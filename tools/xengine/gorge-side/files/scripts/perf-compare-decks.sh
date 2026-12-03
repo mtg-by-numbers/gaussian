@@ -380,21 +380,45 @@ PY
 			if [[ -f "$census_out/blockers.tsv" ]]; then
 				awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
 			fi
-			if [[ "$num_staged" -ge 4 ]]; then
+			# Stage only census-clean decks (not listed in blockers.tsv) for 4-seat dpod -write.
+			local dpod_clean_in="$out_dir/work/dpod-clean-in"
+			rm -rf "$dpod_clean_in"
+			mkdir -p "$dpod_clean_in"
+			local num_clean=0
+			local base stem
+			for f in "${staged_decks[@]}"; do
+				base=${f##*/}
+				stem=${base%.json}
+				if [[ -f "$census_out/blockers.tsv" ]] && awk -F'\t' -v d="$stem" 'NR > 1 && tolower($1) == tolower(d) { found = 1; exit } END { exit !found }' "$census_out/blockers.tsv"; then
+					continue
+				fi
+				cp "$f" "$dpod_clean_in/$base"
+				num_clean=$((num_clean + 1))
+			done
+			if [[ "$num_clean" -ge 4 ]]; then
 				local dpod_out="$out_dir/work/dpod-out"
-				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
+				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$dpod_clean_in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
 					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
 						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
 					fi
 				else
-					# A failed pod write is one refusal row (the report is still written and
-					# the caller ends 3 with per-engine counts), never an abort before
-					# gaussian and gorge are checked.
-					local why
-					why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
-					[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
-					printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
-					dpod_failed=1
+					local write_rows=0
+					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
+						write_rows=$(awk -F'\t' 'NR > 1 { n++ } END { print n + 0 }' "$dpod_out/substitutions.tsv")
+						if [[ "$write_rows" -gt 0 ]]; then
+							awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
+						fi
+					fi
+					if [[ "$write_rows" -eq 0 ]]; then
+						# A failed pod write with no per-card rows is one refusal row (the report
+						# is still written and the caller ends 3 with per-engine counts), never an
+						# abort before gaussian and gorge are checked.
+						local why
+						why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
+						[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
+						printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
+						dpod_failed=1
+					fi
 				fi
 			fi
 			if [[ -s "$dpod_refusals" ]]; then

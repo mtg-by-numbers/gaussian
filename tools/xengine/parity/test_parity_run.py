@@ -878,6 +878,153 @@ class ParityRunTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("parity self-check failed", r.stderr)
 
+    def test_census_blocked_pod_skips_write_and_filters_clean_decks(self):
+        decks_sh = os.path.join(
+            REPO, "tools", "xengine", "gorge-side", "files", "scripts", "perf-compare-decks.sh"
+        )
+        cards_dir = os.path.join(self.root, "cards")
+
+        # Case 1: 4 decks with 1 census-blocked -> only 3 clean decks remain -> dpod -write skipped.
+        decks4 = os.path.join(self.root, "sub-decks-4")
+        write_sub_decks_and_corpus(decks4, cards_dir, stems=("001", "002", "003", "004"))
+        dpod_fail_write = os.path.join(self.root, "mock-dpod-fail-write")
+        with open(dpod_fail_write, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#!/usr/bin/env python3\n"
+                "import os, sys\n"
+                "args = sys.argv[1:]\n"
+                "opts = {args[i].lstrip('-'): args[i + 1] for i in range(0, len(args) - 1, 2)}\n"
+                "if 'census-out' in opts:\n"
+                "    os.makedirs(opts['census-out'], exist_ok=True)\n"
+                "    with open(os.path.join(opts['census-out'], 'blockers.tsv'), 'w') as out:\n"
+                "        out.write('deck_id\\tcard\\tcopies\\tcommander\\tstatus\\tclass\\tclasses\\treason\\n')\n"
+                "        out.write('deck-1\\tStandin Leader 1\\t1\\t1\\tnot_lowered\\tmock\\tmock\\tmock blocker\\n')\n"
+                "    sys.exit(0)\n"
+                "print('mock dpod: -write must not run when <4 clean decks', file=sys.stderr)\n"
+                "sys.exit(1)\n"
+            )
+        os.chmod(dpod_fail_write, 0o755)
+        out1 = os.path.join(self.root, "out-census-skip")
+        r1 = subprocess.run(
+            [
+                "bash", decks_sh, "--out", out1, "--seats", "4", "--min-decks", "4",
+                "--decks", decks4, "--cards", cards_dir, "--dpod", dpod_fail_write,
+            ],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r1.returncode, 1, r1.stderr + "\n" + r1.stdout)
+        with open(os.path.join(out1, "report.json"), encoding="utf-8") as fh:
+            rep1 = json.load(fh)
+        self.assertFalse(rep1["pod_check_failed"])
+        with open(os.path.join(out1, "work", "refusals", "dirac.tsv"), encoding="utf-8") as fh:
+            rows1 = [ln.split("\t") for ln in fh.read().splitlines() if ln.strip()]
+        self.assertEqual(len(rows1), 1, rows1)
+        self.assertEqual((rows1[0][0], rows1[0][1]), ("deck-1", "Standin Leader 1"))
+
+        # Case 2: 5 decks with 1 census-blocked -> 4 clean decks handed to dpod -write.
+        decks5 = os.path.join(self.root, "sub-decks-5")
+        write_sub_decks_and_corpus(decks5, cards_dir, stems=("001", "002", "003", "004", "005"))
+        seen_log = os.path.join(self.root, "dpod-write-seen.json")
+        dpod_clean_only = os.path.join(self.root, "mock-dpod-clean-only")
+        with open(dpod_clean_only, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "args = sys.argv[1:]\n"
+                "opts = {args[i].lstrip('-'): args[i + 1] for i in range(0, len(args) - 1, 2)}\n"
+                "if 'census-out' in opts:\n"
+                "    os.makedirs(opts['census-out'], exist_ok=True)\n"
+                "    with open(os.path.join(opts['census-out'], 'blockers.tsv'), 'w') as out:\n"
+                "        out.write('deck_id\\tcard\\tcopies\\tcommander\\tstatus\\tclass\\tclasses\\treason\\n')\n"
+                "        out.write('deck-1\\tStandin Leader 1\\t1\\t1\\tnot_lowered\\tmock\\tmock\\tmock blocker\\n')\n"
+                "    sys.exit(0)\n"
+                "seen = sorted(f for f in os.listdir(opts['decks']) if f.endswith('.json'))\n"
+                f"with open({seen_log!r}, 'w') as out:\n"
+                "    json.dump(seen, out)\n"
+                "os.makedirs(opts['write'], exist_ok=True)\n"
+                "with open(os.path.join(opts['write'], 'substitutions.tsv'), 'w') as out:\n"
+                "    out.write('deck\\tcard\\tcopies\\treplacement\\twhy\\n')\n"
+                "sys.exit(0)\n"
+            )
+        os.chmod(dpod_clean_only, 0o755)
+        out2 = os.path.join(self.root, "out-census-clean")
+        r2 = subprocess.run(
+            [
+                "bash", decks_sh, "--out", out2, "--seats", "4", "--min-decks", "4",
+                "--decks", decks5, "--cards", cards_dir, "--dpod", dpod_clean_only,
+            ],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r2.returncode, 0, r2.stderr + "\n" + r2.stdout)
+        with open(seen_log, encoding="utf-8") as fh:
+            seen = json.load(fh)
+        self.assertEqual(seen, ["deck-2.json", "deck-3.json", "deck-4.json", "deck-5.json"])
+
+    def test_refusal_distinct_cards_excludes_placeholders(self):
+        decks = os.path.join(self.root, "sub-decks")
+        cards_dir = os.path.join(self.root, "cards")
+        out = os.path.join(self.root, "out-placeholders")
+        write_sub_decks_and_corpus(decks, cards_dir, extra_cards=["Standin Blocker"])
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {})
+        # Mock dpod that writes 1 real refusal plus '-' and '*' placeholder card rows
+        # in substitutions.tsv (which perf-compare-decks.sh copies into dirac.tsv).
+        dpod_ph = os.path.join(self.root, "mock-dpod-ph")
+        with open(dpod_ph, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#!/usr/bin/env python3\n"
+                "import os, sys\n"
+                "args = sys.argv[1:]\n"
+                "opts = {args[i].lstrip('-'): args[i + 1] for i in range(0, len(args) - 1, 2)}\n"
+                "if 'census-out' in opts:\n"
+                "    os.makedirs(opts['census-out'], exist_ok=True)\n"
+                "    with open(os.path.join(opts['census-out'], 'blockers.tsv'), 'w') as out:\n"
+                "        out.write('deck_id\\tcard\\tcopies\\tcommander\\tstatus\\tclass\\tclasses\\treason\\n')\n"
+                "    sys.exit(0)\n"
+                "os.makedirs(opts['write'], exist_ok=True)\n"
+                "with open(os.path.join(opts['write'], 'substitutions.tsv'), 'w') as out:\n"
+                "    out.write('deck\\tcard\\tcopies\\treplacement\\twhy\\n')\n"
+                "    out.write('deck-1\\tStandin Blocker\\t1\\tPlains\\treal refusal\\n')\n"
+                "    out.write('pod\\t-\\t0\\t-\\tsynthetic pod row\\n')\n"
+                "    out.write('*\\t*\\t0\\t-\\twildcard row\\n')\n"
+                "sys.exit(0)\n"
+            )
+        os.chmod(dpod_ph, 0o755)
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--cards", cards_dir, "--parity-py", PARITY_PY, "--parity-games", "2",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={dpod_ph}",
+        )
+        self.assertEqual(r.returncode, 3, r.stderr + "\n" + r.stdout)
+        self.assertIn("refused dirac: 1 cards", r.stdout, r.stdout)
+
+        # Placeholder-only refusal (e.g. failed 4-seat pod write emitting only pod\t-\tdirac\t...):
+        # distinct_cards must report 0 cards rather than counting '-' or falling back to deck count.
+        out_pod_only = os.path.join(self.root, "out-pod-only")
+        dpod_fail = os.path.join(self.root, "mock-dpod-pod-fail")
+        with open(dpod_fail, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#!/usr/bin/env python3\n"
+                "import os, sys\n"
+                "args = sys.argv[1:]\n"
+                "opts = {args[i].lstrip('-'): args[i + 1] for i in range(0, len(args) - 1, 2)}\n"
+                "if 'census-out' in opts:\n"
+                "    os.makedirs(opts['census-out'], exist_ok=True)\n"
+                "    with open(os.path.join(opts['census-out'], 'blockers.tsv'), 'w') as out:\n"
+                "        out.write('deck_id\\tcard\\tcopies\\tcommander\\tstatus\\tclass\\tclasses\\treason\\n')\n"
+                "    sys.exit(0)\n"
+                "print('mock dpod: 4-seat pod write failed', file=sys.stderr)\n"
+                "sys.exit(1)\n"
+            )
+        os.chmod(dpod_fail, 0o755)
+        r_pod = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out_pod_only, "--decks", decks,
+            "--cards", cards_dir, "--parity-py", PARITY_PY, "--parity-games", "2",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={dpod_fail}",
+        )
+        self.assertEqual(r_pod.returncode, 3, r_pod.stderr + "\n" + r_pod.stdout)
+        self.assertIn("refused dirac: 0 cards", r_pod.stdout, r_pod.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

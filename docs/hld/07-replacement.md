@@ -166,13 +166,18 @@ B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
 run per "instead" is the common case, so a batch with none costs nothing; more
 than 32 runs is a counted capacity stall.
 
-The batch's staged payload (03: the shuffle orders of its `Shuffle` rows and
-the 8-word records of its `ShieldAdd` rows) follows the runs as `p` u16 words,
-each `Shuffle` row's `c` and each `ShieldAdd` row's `a` rebased to its words
-there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); a
-`ShieldAdd` whose record is not staged is a malformed batch, and more than 256
-words is a counted stall. On resume the payload is copied to the front
-of `Scratch`'s payload staging.
+The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
+8-word records of its `ShieldAdd` rows, the header word and slot ids of its
+`LibraryOrder` rows, and the records and locked sets of its `CeAdd` rows)
+follows the runs as `p` u16 words, each `Shuffle`/`LibraryOrder` row's `c` and
+each `ShieldAdd`/`CeAdd` row's `a` rebased to its words there, so nothing of
+the batch waits in `Scratch` ([D2](00-decisions.md)); a `ShieldAdd`,
+`LibraryOrder` or `CeAdd` whose words are not staged is a malformed batch. A
+row whose words are staged gets its own copy, so rows that name one staged
+slice hold one copy each, and the frame is sized on that count rather than on
+the staged slice: a batch that aliases is never cut short by the smaller
+staging tier. More than 256 words is a counted stall. On resume the payload is
+copied to the front of `Scratch`'s payload staging.
 
 #### Entry numbering ([D17](00-decisions.md))
 
