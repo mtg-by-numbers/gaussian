@@ -20,7 +20,7 @@ gx_alloc::install!();
 
 use gx_bench::real::RealBook;
 use gx_compile::layout::Row;
-use gx_compile::rule::{CANT_ATTACK, CANT_BE_BLOCKED, CANT_BLOCK};
+use gx_compile::rule::{CANT_ATTACK, CANT_BE_BLOCKED, CANT_BLOCK, MUST_ATTACK};
 use gx_compile::statics::Op;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
@@ -266,6 +266,45 @@ fn the_compiles_rule_bits_are_the_views() {
     assert_eq!(CANT_ATTACK, ch_flag::CANT_ATTACK >> s);
     assert_eq!(CANT_BLOCK, ch_flag::CANT_BLOCK >> s);
     assert_eq!(CANT_BE_BLOCKED, ch_flag::CANT_BE_BLOCKED >> s);
+    assert_eq!(MUST_ATTACK, ch_flag::MUST_ATTACK >> s);
+}
+
+/// CR 508.1d, 613.11: a printed "attacks each combat if able" static compiles
+/// to a rule part with `MUST_ATTACK` and `p == 0` (not a goad, which uses
+/// `p == 1`) and sets `Program::has_rules`.
+#[test]
+fn a_must_attack_static_part_writes_p_zero() {
+    use gx_front::ir::ability::Ability;
+    use gx_front::ir::card::Card;
+    use gx_front::ir::change::Change;
+    use gx_front::ir::rule::Rule;
+    use gx_front::ir::statics::{Scope, StaticAbility};
+    let card = Card {
+        types: vec![CardType::Artifact, CardType::Creature],
+        pt: Some((5, 3)),
+        abilities: vec![Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: vec![Change::Rule(Box::new(Rule::MustAttack))],
+            cond: None,
+        })],
+        ..Card::default()
+    };
+    let l = Lowered {
+        oracle_id: String::new(),
+        name: String::new(),
+        kinds: Default::default(),
+        card,
+        ..Default::default()
+    };
+    let book = RealBook::of(&[&l]).expect("the card compiles");
+    assert!(book.has_rules());
+    let statics = book.statics(1, 0);
+    assert_eq!(statics.len(), 1);
+    let part = book.part(statics[0].routine, 0).expect("rule part");
+    assert_eq!(part.op, gx_view::ce::part::Op::Rule);
+    assert_eq!(part.arg, u64::from(MUST_ATTACK));
+    assert_eq!(part.p, 0, "printed attack requirement must write p == 0");
+    assert!(part.filter.self_only);
 }
 
 /// CR 509.1b, 613.11: a creature that can't block is never a block

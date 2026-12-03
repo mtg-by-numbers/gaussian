@@ -26,10 +26,19 @@
 //! though a `Prohibit` of them still refuses by shape (`shape:rule attack
 //! where`) and another `RuleChange` still refuses by name.
 //!
-//! Not in [`KINDS`], so refused by kind name: `RuleChange::RequireCombat`
-//! ("attacks each combat if able", CR 508.1d, 509.1c: the engine has no hook
-//! that refuses the end of a declaration), `ObjectAction::Counter` (no
-//! counterspell is built) and the other `RuleChange`s.
+//! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
+//! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
+//! [`Rule::MustAttack`] ("attacks each combat if able", CR 508.1d). Every
+//! other `RequireCombat` shape (blocking requirements, CR 509.1c, attacking a
+//! specific player, other amounts or unread keys) keeps its
+//! `RuleChange::RequireCombat` refusal. `RuleChange::RequireCombat` and
+//! `RequirementAmount::AtLeast` are in [`KINDS`] for this position alone
+//! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
+//! schema).
+//!
+//! Not in [`KINDS`], so refused by kind name: `RequirementAmount::Each`,
+//! `ObjectAction::Counter` (no counterspell is built) and the other
+//! `RuleChange`s.
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
@@ -48,6 +57,8 @@ pub const KINDS: &[&str] = &[
     "Change::Rule",
     "RuleChange::Prohibit",
     "RuleChange::CombatCost",
+    "RuleChange::RequireCombat",
+    "RequirementAmount::AtLeast",
     "ObjectAction::Attack",
     "AttackDefenders::Any",
     "AttackDefenders::Players",
@@ -58,7 +69,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/3";
+pub const VERSION: &str = "rule/4";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -158,6 +169,35 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// The keys a `RequireCombat` reads; any other non-inert key refuses.
+const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];
+
+/// The rule a `RequireCombat` body `v` lowers to (CR 508.1d): `Attack: Any`
+/// with `AtLeast(Constant 1)` becomes [`Rule::MustAttack`]; every other shape
+/// keeps its `RuleChange::RequireCombat` refusal.
+fn require_combat(v: &Value) -> Result<Rule, Refusal> {
+    let Some(pairs) = v.obj() else {
+        return Err("RuleChange::RequireCombat".into());
+    };
+    for (k, x) in pairs {
+        if !REQUIRE_KEYS.contains(&k.as_str()) && !super::statics::is_inert(x) {
+            return Err("RuleChange::RequireCombat".into());
+        }
+    }
+    let action = v.get("action").unwrap_or(&Value::Null);
+    let amount = v.get("amount").unwrap_or(&Value::Null);
+    let attack_any = matches!(single(action), Some(("Attack", body)) if any(body));
+    let at_least_one = matches!(
+        single(amount),
+        Some(("AtLeast", expr)) if kind(expr) == Some("Constant") && args(expr).int() == Some(1)
+    );
+    if attack_any && at_least_one {
+        Ok(Rule::MustAttack)
+    } else {
+        Err("RuleChange::RequireCombat".into())
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -169,6 +209,9 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         }
         Some([(k, v)]) if k.as_str() == "CombatCost" => {
             combat_cost(v).map(|r| Change::Rule(Box::new(r)))
+        }
+        Some([(k, v)]) if k.as_str() == "RequireCombat" => {
+            require_combat(v).map(|r| Change::Rule(Box::new(r)))
         }
         Some([(k, _)]) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),

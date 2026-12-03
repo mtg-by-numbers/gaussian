@@ -35,6 +35,7 @@ struct Seen {
     attack: u32,
     attack_lethal: u32,
     attack_done: u32,
+    attack_owed: u32,
     block_kill: u32,
     block_kill_with_larger: u32,
     block_chump: u32,
@@ -237,9 +238,23 @@ impl Scan {
                 let Named::Seat(t) = a.target else {
                     panic!("an attack at a seat")
                 };
-                assert!(lows.contains(&t), "the lowest-life opponent");
                 let (_, lethal) = go(t);
                 let at = obj(v, a.subject).expect("an attacker");
+                if !(lows.contains(&t) && (lethal || safe(v, &at, t))) {
+                    // Off the rules, which only a declaration the engine owes
+                    // does (CR 508.1d: a creature attacks each combat if able,
+                    // so `done` is not listed and [`Heuristic`] has no rule for
+                    // it): the first listed, as for an owed block below.
+                    assert!(first_done_missing(p), "an owed attack");
+                    assert!(
+                        lows.iter().any(|&r| !go(r).0),
+                        "an owed attack only when nothing at the lowest life is safe or lethal"
+                    );
+                    assert_eq!(i, 0, "an owed attack: the first listed");
+                    self.seen.attack_owed += 1;
+                    return;
+                }
+                assert!(lows.contains(&t), "the lowest-life opponent");
                 assert!(lethal || safe(v, &at, t), "a safe or lethal attack");
                 self.seen.attack += 1;
                 self.seen.attack_lethal += u32::from(lethal);
