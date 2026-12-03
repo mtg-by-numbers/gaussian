@@ -73,6 +73,10 @@ pub struct Cr2CostsWords {
     pub modes_pick: Option<(u8, u8)>,
     /// `surcharge {G}`: added per mode chosen past the first (CR 702.120a).
     pub surcharge: Option<String>,
+    /// `convoke`: tap untapped creatures to help pay mana (CR 702.51a).
+    pub convoke: bool,
+    /// `improvise`: tap untapped artifacts to help pay generic mana (CR 702.126a).
+    pub improvise: bool,
 }
 
 /// A quoted mana string, checked.
@@ -246,6 +250,16 @@ fn surcharge(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn convoke(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.convoke = true;
+    Ok(())
+}
+
+fn improvise(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.improvise = true;
+    Ok(())
+}
+
 /// The `costs` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -318,6 +332,16 @@ pub const WORDS: &[Word] = &[
         parse: if_kicked_with,
         help: "if-kicked-with 0|1: gates the def's triggered abilities on the source's spell having been kicked with its first or second kicker cost (CR 702.33f, 603.4)",
     },
+    Word {
+        name: "convoke",
+        parse: convoke,
+        help: "convoke: tap untapped creatures to help pay mana pips of this spell (CR 702.51a)",
+    },
+    Word {
+        name: "improvise",
+        parse: improvise,
+        help: "improvise: tap untapped artifacts to help pay generic mana of this spell (CR 702.126a)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
@@ -335,7 +359,9 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + w.kickers.len()
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
-        + w.reduce_by_power.len();
+        + w.reduce_by_power.len()
+        + usize::from(w.convoke)
+        + usize::from(w.improvise);
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }

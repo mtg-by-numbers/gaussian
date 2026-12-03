@@ -76,7 +76,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.42-702.42b | Entwine: pay to choose all modes of a modal spell | `gx-core::control::cast` mode choice 601.2b with an entwine cost | `decision` | follows; gx unbuilt |
 | 702.47-702.47e | Splice: splice onto a subtype: reveal, pay, add the effect; the card stays in hand | `gx-core::control::cast` splice step at 601.2b; spliced routine appended | `frame` | follows; gx unbuilt |
 | 702.48-702.48c | Offering: cast any time you could cast an instant by sacrificing a matching permanent, reducing the cost | `gx-core::control::cast` cast option with a sacrifice cost and a reduction | `op` | follows; gx unbuilt |
-| 702.51-702.51d | Convoke: tap creatures to help pay; convoked creatures are recorded | `gx-core::cost` payment step 601.2h with creature taps; `mana_potential` counts them | `op` | follows; gx unbuilt |
+| 702.51-702.51d | Convoke: tap creatures to help pay; convoked creatures are recorded | `gx-core::control::cast::convoke` (`flag::TAP_PAY` payment actions in `control::pay` and affordability in `cast`) | `op` | follows; gx follows (1 scn) |
 | 702.56-702.56b | Replicate: pay any number of times; copy once per payment | `gx-core::control::cast` counted cast option plus a cast trigger in `trig_index` | `index` | follows; gx unbuilt |
 | 702.66-702.66c | Delve: exile graveyard cards to pay generic mana; not an additional cost | `gx-core::cost` payment step 601.2h | `op` | follows; gx unbuilt |
 | 702.74-702.74a | Evoke: alternative cost; sacrificed on entering when evoked | `gx-core::control::cast` cast option plus an enters trigger | `frame` | follows; gx unbuilt |

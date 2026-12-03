@@ -18,6 +18,37 @@ use crate::mana::{self, Supply};
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
+/// Whether `slot` already contributed a ready cost-free mana ability to
+/// `potential_into` (so tap-pay affordability does not double-count a mana
+/// creature, mana rock, or Treasure token, CR 702.51a, 702.126a).
+pub(crate) fn counted_in_potential<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    let mut want = mana_mask(cx, slot);
+    if want == 0 {
+        return false;
+    }
+    let prog = cx.env.derive.prog;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            break;
+        };
+        if ab.mana && free(&ab) && ready(cx, seat, slot, &ab, true) {
+            return true;
+        }
+    }
+    false
+}
+
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
 pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {

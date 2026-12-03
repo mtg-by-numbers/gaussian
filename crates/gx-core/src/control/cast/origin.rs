@@ -48,7 +48,6 @@ use super::{
 use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::mana;
 
 /// The cast-as mode of a spell cast with flashback: the cast operand's mode
 /// nibble (`operand`), and then the stack object's `cast_as` byte (CR 702.34a).
@@ -188,7 +187,14 @@ fn flashback_castable<
     }
     let admit = super::super::admit::listing(cx, seat, slot, None);
     let red = own_reduction(cx, seat, card, 0)?;
-    Ok(mana::pays(&memo.pot, &locked_total(&spell, &red), admit))
+    super::convoke::pays(
+        cx,
+        seat,
+        (card, 0),
+        &memo.pot,
+        &locked_total(&spell, &red),
+        admit,
+    )
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
@@ -216,7 +222,7 @@ pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     card: u16,
     face: u8,
 ) -> Result<Pips, StepError> {
-    if !cx.env.derive.prog.has_casting() {
+    if !cx.env.has_casting {
         return Ok([0; 8]);
     }
     own_reduction_slow(cx, seat, card, face)

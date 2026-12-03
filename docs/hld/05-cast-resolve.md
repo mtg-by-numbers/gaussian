@@ -675,6 +675,22 @@ from its total (stage 5) to the mana window (stage 9, `control::pay`, the
 cast's stage 6 code), then pays at stage 7; a pool that pays skips it.
 `DONE ABANDON` rolls the activation back to its mark (734.1).
 
+**Convoke and improvise actions (702.51a, 702.51b, 702.126a).** A `Cast`
+frame whose spell face carries a `flag::TAP_PAY` casting record
+(`gx-core::control::cast::convoke`) also opens the payment window whenever an
+untapped, phased-in permanent its controller controls meets the record's
+`per_types` and can pay a nonzero pip of the locked plan (matching colour for
+W–G, or any matching permanent for generic; summoning sickness does not stop
+tapping). The window lists these as `CHOOSE` codes (`pip | (slot << 3)`,
+ascending by slot then pip) between `MANA` abilities and `DONE`/`ABANDON`.
+Answering one taps the permanent through `act` (so tap replacements and
+triggers see it) and lowers that plan pip by one inside the cast's undo mark,
+so an abandoned payment rolls the taps back. Cast listing affordability and
+`pay::stuck` count tap-pay permanents alongside mana potential without
+double-counting ready free mana sources, and generic-only tap-pay permanents
+(colourless creatures for convoke, artifacts for improvise) reduce generic
+demand without ever paying `{C}`.
+
 ```mermaid
 flowchart LR
   L["listing:<br/>pool, else potential"] --> P0["Activate frame<br/>propose, targets"]

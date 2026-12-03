@@ -87,6 +87,28 @@ pub(super) fn row(
             per_types,
         });
     }
+    if w.convoke {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "creature")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [1, 1, 1, 1, 1, 0, 0, 1],
+            per_types,
+        });
+    }
+    if w.improvise {
+        let per_types = crate::dsl::TYPES
+            .iter()
+            .position(|&t| t == "artifact")
+            .map_or(0, |i| 1u16 << i);
+        row.casting.push(Casting {
+            flags: casting::flag::TAP_PAY,
+            pips: [0, 0, 0, 0, 0, 0, 0, 1],
+            per_types,
+        });
+    }
     if let Some((min, max)) = w.modes_pick {
         row.mode_pick = ModePick {
             min,
@@ -192,6 +214,10 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
+        }
+        // CR 702.51a, 702.126a broken: convoke and improvise tap-pay records are dropped.
+        M::ConvokeIgnored => {
+            row.casting.retain(|c| !c.tap_pay());
         }
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {
