@@ -102,6 +102,7 @@ not listed here does not exist.
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
+| | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |

@@ -546,7 +546,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<ObjRef, StepError> {
     let slot = {
         let r = cx.g.regions();
-        (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
+        gx_state::free_scan::first_set_from(r.free, 0, r.slots.len())
     };
     let slot = slot.ok_or(StepError::NoSlot)?;
     let b = cx.batch()?;

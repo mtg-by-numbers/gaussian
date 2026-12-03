@@ -8,6 +8,7 @@
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::{CREATE_TOKEN, face_change};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
@@ -174,8 +175,7 @@ impl Exec<'_> {
         let seat = Self::seat(g, who, pc, op)?;
         let (slot, inc, src_ref, tgts) = {
             let r = g.regions();
-            let slot = (0..r.slots.len())
-                .find(|&i| zone::bit(r.free, i))
+            let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             let s = r.slots.get(src).ok_or(ExecError::Operand { pc, op })?;
@@ -397,12 +397,11 @@ impl Exec<'_> {
         }
         // CR 111.1: each token is a new object. In an open batch the
         // slots its earlier creations staged are still free in the store,
-        // so the search starts past them (REVIEW-main-f7b03ba F7).
-        let floor = self.staged_creations();
+        // so the search starts past them (`create_floor`; REVIEW-main-f7b03ba F7).
+        let floor = if self.open { self.create_floor } else { 0 };
         let (slot, inc, bf) = {
             let r = g.regions();
-            let slot = (floor..r.slots.len())
-                .find(|&i| zone::bit(r.free, i))
+            let slot = free_scan::first_set_from(r.free, floor, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
@@ -417,6 +416,9 @@ impl Exec<'_> {
         .with_flags(CREATE_TOKEN);
         self.kill(a);
         self.stage(ev, pc)?;
+        if self.open {
+            self.create_floor = slot + 1;
+        }
         let o = ObjRef {
             slot: slot as u16,
             incarnation: inc,
@@ -432,21 +434,5 @@ impl Exec<'_> {
         // state in `aux` (`SCRY`, `SURVEIL`) starts clean.
         self.aux = 0;
         Ok(())
-    }
-
-    /// The first slot past every `Cause::Create` zone move staged in the
-    /// open batch (0 with none, or outside a batch): creations take free
-    /// slots in ascending order, so the next one starts there. Cost: a walk
-    /// over the staged rows, only for a creation inside an open batch.
-    fn staged_creations(&self) -> usize {
-        if !self.open {
-            return 0;
-        }
-        let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
-        rows.iter()
-            .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Create as u8)
-            .map(|e| (e.a & 0xFFFF) as usize + 1)
-            .max()
-            .unwrap_or(0)
     }
 }
