@@ -74,6 +74,10 @@ group! {
     /// Phasing a permanent back in early fails to cancel its PHASE_UNTIL
     /// delayed record (CR 610.4a).
     EarlyPhaseInKeepsUntil,
+    /// `UNEARTH` is a no-op, so an unearthed permanent is neither marked for
+    /// leave-battlefield exile replacement nor given its end-step exile trigger
+    /// (CR 702.84a).
+    UnearthOpIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -98,6 +102,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntilPhaseNeverReturns, &["610.4"]),
     (M::UntilPhaseInAtUntap, &["610.4a"]),
     (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
+    (M::UnearthOpIgnored, &["702.84a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -109,6 +114,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 )];
 
 impl super::hooks::Hooks for M {
+    fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
+        (self == M::UnearthOpIgnored && code == Opcode::Unearth).then_some(0)
+    }
+
     fn before<G: Layout>(
         self,
         g: &mut Game<G>,

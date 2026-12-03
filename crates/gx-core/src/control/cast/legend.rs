@@ -4,8 +4,8 @@
 //! A player cannot cast a legendary instant or sorcery spell unless that player
 //! controls a phased-in legendary creature or legendary planeswalker
 //! (CR 205.4e, 702.26b). Shared by the priority listing (`castable_card`),
-//! flashback listing (`origin`), resolution casts (`resolving`), and the
-//! 601.2e legality check (`stage::CHECK`).
+//! flashback listing (`origin`), resolution casts (`exec::sets`, `resolving`),
+//! and the 601.2e legality check (`stage::CHECK`).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -13,16 +13,25 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
 use gx_view::chars;
+use gx_view::derive::View;
 
 use crate::control::{Ctx, GameStore};
 
 /// Card types gated by CR 205.4e (legendary instants and sorceries).
-const LEGENDARY_SPELL: u16 =
+pub(crate) const LEGENDARY_SPELL: u16 =
     gx_prog::subtype_kinds::ty::INSTANT | gx_prog::subtype_kinds::ty::SORCERY;
 
 /// Permanent card types that satisfy CR 205.4e (legendary creature or planeswalker).
 const LEGENDARY_HOLDER: u16 =
     gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::PLANESWALKER;
+
+/// Whether a face's printed card types and supertypes are gated by CR 205.4e
+/// (a legendary instant or sorcery). Tests the supertype bit first so an
+/// ordinary spell branches out in one instruction.
+#[inline(always)]
+pub(crate) fn is_legendary_spell(types: u16, supertypes: u8) -> bool {
+    supertypes & gx_view::sba_cand::ty::LEGENDARY != 0 && types & LEGENDARY_SPELL != 0
+}
 
 /// Whether `seat` satisfies CR 205.4e for a spell of printed card types
 /// `types` and supertypes `supertypes`.
@@ -33,7 +42,7 @@ pub(super) fn legendary_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     types: u16,
     supertypes: u8,
 ) -> bool {
-    if supertypes & gx_view::sba_cand::ty::LEGENDARY != 0 && types & LEGENDARY_SPELL != 0 {
+    if is_legendary_spell(types, supertypes) {
         return controls_legend(cx, seat);
     }
     true
@@ -69,6 +78,34 @@ pub(super) fn slot_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     legendary_allowed(cx, seat, printed.types, printed.supertypes)
 }
 
+/// Scans the battlefield segment against the derived `chars` view `v` for a
+/// phased-in legendary creature or planeswalker controlled by `seat`
+/// (CR 205.4e, 702.26b). Caller must have pulled [`gx_view::derive::ViewId::Chars`].
+#[cold]
+#[inline(never)]
+pub(crate) fn holds_legend<G: GameStore>(g: &mut G, v: &View<'_>, seat: u8) -> bool {
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    for &si in zone::segment(r.order, r.zones, r.index, bf) {
+        let Some(s) = r.slots.get(usize::from(si)) else {
+            continue;
+        };
+        if s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        let Some(e) = chars::get(v, usize::from(si)) else {
+            continue;
+        };
+        if e.controller() == seat
+            && gx_view::sba_cand::supertypes(&e) & gx_view::sba_cand::ty::LEGENDARY != 0
+            && chars::types(&e) & LEGENDARY_HOLDER != 0
+        {
+            return true;
+        }
+    }
+    false
+}
+
 #[cold]
 #[inline(never)]
 fn controls_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -80,24 +117,5 @@ fn controls_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return false;
     }
     let v = cx.d.view();
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    for &si in zone::segment(r.order, r.zones, r.index, bf) {
-        let Some(s) = r.slots.get(usize::from(si)) else {
-            continue;
-        };
-        if s.status & status::PHASED_OUT != 0 {
-            continue;
-        }
-        let Some(e) = chars::get(&v, usize::from(si)) else {
-            continue;
-        };
-        if e.controller() == seat
-            && gx_view::sba_cand::supertypes(&e) & gx_view::sba_cand::ty::LEGENDARY != 0
-            && chars::types(&e) & LEGENDARY_HOLDER != 0
-        {
-            return true;
-        }
-    }
-    false
+    holds_legend(cx.g, &v, seat)
 }

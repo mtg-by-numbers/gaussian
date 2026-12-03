@@ -3,9 +3,11 @@
 Most keyword actions that move objects are one event kind, `ZoneMove`, with a
 `cause` byte (destroy, sacrifice, discard, mill, counter, exile), so
 replacement effects and triggers match one kind and filter on the flag.
-Keyword actions that are bundles (investigate, incubate, recruit, forage) are
-expanded by compile into routines of plain ops. Casting and activating as
-keyword actions push the `Cast` or `Activate` frame. Mechanisms:
+Keyword actions that are bundles (investigate, recruit, forage) are planned to
+be expanded by compile into routines of plain ops; incubate is exercised as raw
+ops plus a double-faced token face without `gx-compile::keyword` lowering or a
+`gx-ir` word yet. Casting and activating as keyword actions push the `Cast` or
+`Activate` frame. Mechanisms:
 [events, journal and determinism](../hld/03-events-journal.md),
 [casting, activating and resolving](../hld/05-cast-resolve.md),
 [store, identity and zones](../hld/01-store-identity-zones.md). Terms:
@@ -63,7 +65,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice (all, single seat, and `Opponents(You)` form conjoining opponent-controls) | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn) |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |
-| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
+| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-core::exec` ops (`CREATE_TOKEN`, `ADD_COUNTERS`, `SET_FACE`) and a double-faced token face | `op` | partial: proven as raw ops plus a double-faced token face; no `gx-compile` routine or `gx-ir` word (counters are added after `CREATE_TOKEN` rather than as an enters-with replacement); gx follows (1 scn) |
 | 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows; gx unbuilt |
 | 701.61-701.61a | Forage: exile three from graveyard or sacrifice a Food | `gx-compile::keyword` routine with a choice | `compile` | follows; gx unbuilt |
 | 701.65-701.65b | Airbend: exile, and the owner may cast it for a fixed cost | `ZoneMove` to exile plus a cast permission record | `event` | follows; gx unbuilt |

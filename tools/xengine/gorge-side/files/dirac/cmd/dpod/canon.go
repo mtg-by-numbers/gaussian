@@ -208,6 +208,19 @@ func (c *canonGame) ownerFlags(o dirac.Obj) uint8 {
 
 func (c *canonGame) emitSync() {
 	p := c.refs.project(&c.s, &c.kp)
+	c.emitSyncProjection(&p)
+}
+
+// emitSyncView writes the S record of the projection the bot view already
+// built, saving a second projection of the same state (grain rule 8: the S
+// bytes are the same either way when the projection's priority seat is the
+// state's).
+func (c *canonGame) emitSyncView() { c.emitSyncProjection(&c.view.Projection) }
+
+// emitSyncProjection writes the S record (and, verbose, its P record) of p at
+// the current k. An S record is a digest line, so the bytes are built even in
+// perf mode.
+func (c *canonGame) emitSyncProjection(p *xcanon.Projection) {
 	c.pbuf = p.AppendBytes(c.pbuf[:0])
 	c.line = xcanon.AppendSync(c.line[:0], xcanon.SyncRec{
 		Game: c.game, K: c.k, ProjectionHash: xcanon.FNV1a64(c.pbuf),
@@ -335,8 +348,10 @@ func (c *canonGame) poseDeclared(kind uint8, purpose uint64, cands []cand, decla
 				c.declFactsErr = ""
 			}
 		}
-		c.vbuf = v.AppendBytes(c.vbuf[:0])
-		viewHash = xcanon.FNV1a64(c.vbuf)
+		if c.sink.w != nil { // B and U never enter the perf-mode digest
+			c.vbuf = v.AppendBytes(c.vbuf[:0])
+			viewHash = xcanon.FNV1a64(c.vbuf)
+		}
 		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
 	} else {
 		cx := c.ctx(seat)
@@ -347,9 +362,13 @@ func (c *canonGame) poseDeclared(kind uint8, purpose uint64, cands []cand, decla
 		return cand{}, false
 	}
 	if kind == xcanon.KindPriority {
-		c.emitSync()
+		if c.heuristic && c.view.Projection.Priority == c.kp.Prio {
+			c.emitSyncView()
+		} else {
+			c.emitSync()
+		}
 	}
-	if c.heuristic {
+	if c.heuristic && c.sink.w != nil {
 		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
 		c.emit()
 	}

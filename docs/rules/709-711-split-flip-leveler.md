@@ -18,7 +18,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice | `frame` | follows |
 | 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates | `view` | follows |
 | 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
-| 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unproven (untested) |
+| 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unbuilt |
 | 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
 | 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`choose::kind::NAME`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-compile::layout` combined row cost | `compile` | partial: off-stack abilities unverified |

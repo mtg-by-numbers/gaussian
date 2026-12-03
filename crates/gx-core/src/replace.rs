@@ -18,18 +18,21 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
-use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
+use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod apnap;
 mod entering;
 mod numbering;
 mod phase1;
 mod protection;
+mod qual;
 mod regen;
 mod shield;
+pub(crate) mod unearth;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
+use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{shield_contested, shield_split_max};
 use shield::{shield_serves, use_shield};
@@ -368,25 +371,6 @@ fn source_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
     let you = you_of(g, ch, e);
     let seat = controller_of(g, ch, src);
     relation_ok(e.source_filter, src == e.source, seat, you)
-}
-
-/// Whether `ev` passes entry `e`'s qualifier row: cause, from-zone and
-/// to-zone masks for a `ZoneMove`, the cause alone otherwise (07
-/// "Algorithms": `qual_test`).
-fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Event) -> bool {
-    if e.qualifier == qual::ANY {
-        return true;
-    }
-    if ev.event_kind() != Some(K::ZoneMove) {
-        let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
-        return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);
-    }
-    let from = slot_of(g, ev.a).map_or(zone::NONE, |si| {
-        g.regions().slots.get(si).map_or(zone::NONE, |s| s.zone)
-    });
-    let n = g.regions().n;
-    let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
-    qual::test(e.qualifier, ev.cause, fk, tk)
 }
 
 /// The zone-move class of a `ZoneMove` row (03 "Bucket keys").

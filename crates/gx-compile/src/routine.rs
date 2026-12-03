@@ -500,6 +500,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
+        Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
         Effect::Pay(x) => pay::line(x, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::AddManaMore(x) => mana::line(x, c, t)?,

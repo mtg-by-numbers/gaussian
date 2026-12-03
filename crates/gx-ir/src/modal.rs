@@ -8,6 +8,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::cost::ManaCost;
 use crate::effect::Effect;
 
 /// Most modes a modal spell lowers with (a mode word names mode `m` as bit
@@ -24,4 +25,18 @@ pub struct Modal {
     /// its first target (its targets run to the next mode's first, the last
     /// to the end of the list), then its effects.
     pub modes: Vec<(u8, Vec<Effect>)>,
+}
+
+/// A modal spell choosing between `min` and `max` modes, optionally with a
+/// per-extra-mode mana surcharge (CR 700.2, 700.2d, 702.120a).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModalPick {
+    /// The modes and their target offsets.
+    pub modal: Modal,
+    /// The fewest modes chosen.
+    pub min: u8,
+    /// The most modes chosen.
+    pub max: u8,
+    /// Mana cost added for each chosen mode past the first (zero when none).
+    pub surcharge: ManaCost,
 }

@@ -47,12 +47,13 @@ mod affinity;
 mod announce;
 pub mod autopay;
 pub mod candidates;
+pub mod convoke;
 mod costmods;
 mod facedown;
 mod faces;
 mod flex;
 mod kick;
-mod legend;
+pub(crate) mod legend;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod targets;
@@ -317,13 +318,12 @@ fn castable_card<
     // answer is its own and is never shared with a copy in hand.
     if command {
         let tax = super::commander::tax(cx.g, slot);
-        return Ok(mana::pays(
-            cells,
-            &total::with_generic(locked_total(&spell, &red), tax),
-            admit,
-        ));
+        let t = total::with_generic(locked_total(&spell, &red), tax);
+        return convoke::pays(cx, seat, (card, face), cells, &t, admit);
     }
-    let ok = mana::pays(cells, &locked_total(&spell, &red), admit);
+    let t = locked_total(&spell, &red);
+    let ok = mana::pays(cells, &t, admit)
+        || (cx.env.has_casting && convoke::pays_slow(cx, seat, (card, face), cells, &t, admit)?);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }
@@ -342,7 +342,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) {
     // Casts by another way or from another zone (CR 601.2b): the casting
     // family's, merged into the printed ones by slot (canonical order).
-    let mut other = cx.env.derive.prog.has_casting().then(Held::new);
+    let mut other = cx.env.has_casting.then(Held::new);
     let merged = other
         .as_mut()
         .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s)));

@@ -17,9 +17,10 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_from, entry_of, put_u16,
-    regen_def, shield_def, stub, u16_at,
+    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, defs, entry_from, entry_of,
+    put_u16, regen_def, shield_def, u16_at,
 };
+use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
 use gx_state::event::emit::shield_flag;
 use gx_state::event::facet::{self, FacetSet};
@@ -159,7 +160,7 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
         zq: 0,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        add_slot(&mut b, facts, ch, commanders, si, slot)?;
+        add_slot(&mut b, r.prog, facts, ch, commanders, si, slot)?;
     }
     finish(b, facts, commanders)
 }
@@ -173,6 +174,7 @@ fn slots(
     old: usize,
 ) -> Result<(), DeriveError> {
     let facts = r.facts;
+    let prog = r.prog;
     let parts = &mut *r.parts;
     let (dr, buf, ch) = (&parts.dr, &mut *parts.repl_index, &*parts.chars);
     let src = sources_at(&lay);
@@ -186,7 +188,7 @@ fn slots(
         let on = facts
             .slots
             .get(si)
-            .is_some_and(|sl| has_entries(facts, ch, commanders, si, sl));
+            .is_some_and(|sl| has_entries(prog, facts, ch, commanders, si, sl));
         put_bit(buf, src, si, on);
         false
     });
@@ -201,7 +203,7 @@ fn slots(
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
         if let Some(slot) = facts.slots.get(si) {
-            add_slot(&mut b, facts, ch, commanders, si, slot)?;
+            add_slot(&mut b, prog, facts, ch, commanders, si, slot)?;
         }
     }
     finish(b, facts, commanders)
@@ -258,7 +260,7 @@ fn shields(
 fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, ch, si)
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(r.prog, f, ch, si)
     })
 }
 
@@ -272,15 +274,23 @@ fn visible(facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
 }
 
 /// Whether a rebuild writes an entry for slot `si`.
-fn has_entries(facts: &Facts<'_>, ch: &[u8], commanders: bool, si: usize, slot: &Slot) -> bool {
+fn has_entries(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    ch: &[u8],
+    commanders: bool,
+    si: usize,
+    slot: &Slot,
+) -> bool {
     (commanders && commander_here(slot, facts.n))
-        || !stub::defs(slot.card).is_empty() && visible(facts, ch, si, slot)
+        || !defs(prog, slot.card, slot.face).is_empty() && visible(facts, ch, si, slot)
 }
 
 /// Adds slot `si`'s entries, then its 903.9b rules entry (one byte test per
 /// slot in a game with commanders), and keeps its source bit.
 fn add_slot(
     b: &mut Build<'_>,
+    prog: &dyn Program,
     facts: &Facts<'_>,
     ch: &[u8],
     commanders: bool,
@@ -294,7 +304,7 @@ fn add_slot(
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for def in stub::defs(slot.card) {
+        for def in defs(prog, slot.card, slot.face) {
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
         }
     }
@@ -443,14 +453,14 @@ const SEEN_FACETS: FacetSet = facet::SHIELDS;
 /// not phased out or face down, not stripped of its abilities (layer 6),
 /// with at least one replacement definition; or a commander outside the
 /// command zone, which carries the 903.9b rules entry.
-fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
+fn lists(prog: &dyn Program, facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     facts.slots.get(si).is_some_and(|slot| {
         commander_here(slot, facts.n)
             || slot.zone == zone::battlefield(facts.n)
                 && slot.status & hidden == 0
                 && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                && !stub::defs(slot.card).is_empty()
+                && !defs(prog, slot.card, slot.face).is_empty()
     })
 }
 
@@ -462,7 +472,7 @@ fn lists(facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
 /// remove sources, so they are skipped). The last build's kind mask then
 /// holds every entry a refresh would write. Costs a walk over the dirty
 /// summary, nothing on a fresh index, and pulls nothing.
-pub fn may_hear<G, D>(g: &G, d: &mut D) -> Option<u128>
+pub fn may_hear<G, D>(g: &G, d: &mut D, prog: &dyn Program) -> Option<u128>
 where
     G: derive::Source + ?Sized,
     D: derive::Buffer + ?Sized,
@@ -481,7 +491,7 @@ where
         let f = facts.get_or_insert_with(|| g.facts());
         let bf = zone::battlefield(f.n);
         f.slots.get(si).is_some_and(|s| {
-            commander_here(s, f.n) || s.zone == bf && !stub::defs(s.card).is_empty()
+            commander_here(s, f.n) || s.zone == bf && !defs(prog, s.card, s.face).is_empty()
         })
     });
     // Defer `read` (layout validation) until the index is actually usable.

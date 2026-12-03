@@ -510,8 +510,8 @@ fn regeneration_shield_incremental_rebuild_matches_full() {
     derive::pull(&*w.g, &mut *full, &PROG, &mut *w.x, ViewId::ReplIndex).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(w.d.repl_index == full.repl_index, "added: inc != full");
-    assert!(replace::numbering_ok(&*w.g, &*w.d));
-    assert!(repl_index::numbering_in_order(&*w.g, &*w.d));
+    assert!(replace::numbering_ok(&*w.g, &*w.d, &PROG));
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &PROG));
 
     // Free the regeneration shield and verify incremental shields rebuild clears zq too.
     let end = Event::new(K::ShieldEnd, 0).with_c(row as u32);

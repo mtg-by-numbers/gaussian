@@ -50,7 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([904-905](904-905-archenemy-conspiracy.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl: conspiracy hidden-agenda keyword absent; gx unbuilt |
-| 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: secret name note and command-zone face-up action absent; gx unproven |
+| 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: secret name note and command-zone face-up action absent; gx unbuilt |
 | 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.124a | Partner abilities modify Commander deck construction before the game | `gx-prog::format` deck check ([903](903-commander.md)) | `check` | follows; gx unproven |
 | 702.124b | Partner: 100 cards including both commanders; both start in the command zone | `gx-prog::format` deck check; `gx-core::control::game` setup | `check` | follows; gx unproven |

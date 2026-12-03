@@ -30,7 +30,6 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, GameStore, StepError, stall};
 use super::Listing;
-use crate::mana;
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
@@ -295,8 +294,7 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<(Pips, Pips), StepError> {
     let (inc, mut red) = battlefield_at_total(cx, o)?;
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
-    let prog = cx.env.derive.prog;
-    if prog.has_casting()
+    if cx.env.has_casting
         && let Some((seat, card, face)) =
             cx.g.regions()
                 .slots
@@ -411,7 +409,7 @@ pub(super) fn pays<
         None => crate::cost::total(&base, &[spell.additional], &[0; 8], &own),
     };
     let admit = super::super::admit::listing(cx, seat, slot, None);
-    let ok = mana::pays(&memo.pot, &total, admit);
+    let ok = super::convoke::pays(cx, seat, (card, face), &memo.pot, &total, admit)?;
     if !command {
         memo.paid = Some((card, face, ok));
     }

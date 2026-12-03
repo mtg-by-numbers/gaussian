@@ -386,6 +386,12 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             [one] => set(one),
             _ => Err(shape("object set union")),
         },
+        // CR 603.2, 608.2c: the object a trigger fired for, read as a set, is
+        // the one-member event group a single-event trigger carries (M1-12a).
+        // Only the bare reference lowers: `obj_ref` still refuses
+        // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
+        // it and an `ObjectMatches` over it keep their kind refusals.
+        Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
         Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
         Some("Targets") => a
             .int()

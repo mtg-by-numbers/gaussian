@@ -32,6 +32,8 @@ mod status;
 mod token_ops;
 #[path = "turns.rs"]
 mod turns;
+#[path = "unearth.rs"]
+mod unearth;
 
 /// The op being run: its routine, instruction and pc (what `step` holds).
 pub(super) struct At<'a, 'r> {
@@ -95,6 +97,7 @@ impl Exec<'_> {
             Opcode::Delay | Opcode::Reflex => {
                 self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
+            Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers

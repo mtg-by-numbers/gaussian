@@ -15,7 +15,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 614 | Group title | none | `definition` | none |
-| 614.1 | Some continuous effects are replacement effects | `gx-core::replace` | `index` | follows |
+| 614.1 | Some continuous effects are replacement effects | `gx-core::replace`; a card's own definitions come from `Program::repl_defs` (scenario word `replacement`, a stub card's from `repl_index::stub`) | `index` | follows |
 | 614.1a | "Instead" effects are replacement effects | `gx-compile::routine` instead routine | `compile` | follows |
 | 614.1b | "Skip" effects are replacement effects | `gx-compile::routine` skip routine on a begin proposal | `compile` | follows |
 | 614.1c | "Enters with", "as enters", "enters as" are replacements | `gx-core::act::entering`: a card's own "enters with counters" (`Program::entry`; scenario word `enters-with KIND N\|x`, X from the cast, 107.3m) adds `AddCounters` rows to its entering batch before any probe; "enters tapped unless ..." (`TAPPED_IF`) tests its conditions on the battlefield before the move (614.12, `trigger::cond::holds`); and other objects' entries by a permanent's grant (`Program::entry_grants`, `gx-core::act::entering::grant`; scenario word `grant-entry "SUBTYPE"\|TYPE\|any N`), which an object entering face down (a move turned face down, a face-down spell) and a token copy of a face-down permanent meet as a 2/2 creature with no subtypes (708.2a, 707.2; scenario `a-face-down-creature-gets-a-creature-entry-grant`), the own entry's and the granted counters of one kind put as one `AddCounters` row (122.6, 616.1); `gx-compile::keyword` ETB replacement entries | `event` | partial: some static bonuses stay abilities |
@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | unknown |
 | 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
-| 615.1 | Some continuous effects are prevention effects | `gx-core::replace` | `index` | follows |
+| 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a card's own prevention comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`) | `index` | follows |
 | 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine; `gx-state::event` `ShieldAdd` | `compile` | follows |
 | 615.2 | Prevention of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
 | 615.3 | No special restriction on casting a prevention source | none: no check exists | `definition` | follows |

@@ -448,6 +448,23 @@ pub trait Program {
     fn choosable_names(&self) -> &[u32] {
         &[]
     }
+    /// Whether any card of the program serves replacement definitions
+    /// ([`repl_defs`](Self::repl_defs)): a fact of the program, so a slot the
+    /// stub table does not know reads none with one flag test when false (07
+    /// "Data"). False by default.
+    fn has_repl_defs(&self) -> bool {
+        false
+    }
+    /// The replacement definitions of face `face` of card `card` (CR 614.1,
+    /// 615.1; `gx-view::repl_index` builds its entries from them, a reserved
+    /// stub id's coming from [`stub::defs`]). Read only when
+    /// [`has_repl_defs`](Self::has_repl_defs) is true. Empty by default.
+    ///
+    /// [`stub::defs`]: crate::repl_index::stub::defs
+    fn repl_defs(&self, card: u16, face: u8) -> &[crate::repl_index::ReplDef] {
+        let _ = (card, face);
+        &[]
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -666,6 +683,12 @@ macro_rules! forward_program {
         }
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()
+        }
+        fn has_repl_defs(&$s) -> bool {
+            $inner.has_repl_defs()
+        }
+        fn repl_defs(&$s, card: u16, face: u8) -> &[$crate::repl_index::ReplDef] {
+            $inner.repl_defs(card, face)
         }
     };
 }

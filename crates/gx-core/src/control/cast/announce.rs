@@ -231,7 +231,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    let cells = super::super::activate::potential(cx, seat);
+    let mut cells = super::super::activate::potential(cx, seat);
+    let gen_only = super::convoke::frame_units(cx, f, seat, &mut cells)?;
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
@@ -243,13 +244,16 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
-    let units = cells.units();
+    let units = cells.units().saturating_add(u32::from(gen_only));
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
-        let t = crate::cost::total(&b, &[spell.additional, kick_sum, more], &inc, &red);
+        let mut t = crate::cost::total(&b, &[spell.additional, kick_sum, more], &inc, &red);
+        if let Some(g) = t.get_mut(GENERIC) {
+            *g = g.saturating_sub(gen_only);
+        }
         mana::pays(&cells, &t, 0)
     };
     // Reductions let X pass the mana the seat can make: the generic one and

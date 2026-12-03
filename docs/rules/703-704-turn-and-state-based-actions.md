@@ -20,7 +20,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 703 | Group title | none | `definition` | none |
 | 703.1 | Turn-based actions happen automatically and do not use the stack | `gx-core::control::step` entry and exit ops | `frame` | follows; gx follows (1 scn) |
-| 703.1a | Abilities that watch for a step are triggers | `gx-view::trig_index` step-begin buckets | `index` | follows; gx unbuilt |
+| 703.1a | Abilities that watch for a step are triggers | `gx-view::trig_index` step-begin buckets | `index` | follows; gx follows (1 scn) |
 | 703.2 | No player controls turn-based actions | `gx-core::control::step` | `frame` | follows; gx unbuilt |
 | 703.3 | Turn-based actions first, then triggers, then priority | `gx-core::control::step` entry order | `frame` | follows; gx unbuilt |
 | 703.4 | The list of turn-based actions | `gx-core::control::step` | `frame` | follows; gx unbuilt |
@@ -76,7 +76,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.6c | Commander: 21 combat damage from one commander | `gx-view::sba_cand` seat SBA check on `CMDR_DAMAGE` | `check` | follows; gx follows (1 scn) |
 | 704.6d | Commander in graveyard or exile may go to the command zone | `gx-view::sba_cand` SBA check on `ZONE`; owner choice | `check` | follows; gx follows (1 scn) |
 | 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
-| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unproven |
+| 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unbuilt |
 | 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list | `frame` | partial: can't-lose losses only; gx unbuilt |
 | 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass | `frame` | follows; gx unbuilt |
 

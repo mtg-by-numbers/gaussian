@@ -374,7 +374,7 @@ fn the_index_follows_the_pinned_numbering() {
         let mut pcx = PullCx::new(&NoProgram, x);
         let armed = gx_alloc::check::arm();
         repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work).unwrap();
-        let ok = replace::numbering_ok(g, &*d);
+        let ok = replace::numbering_ok(g, &*d, &NoProgram);
         assert_eq!(armed.disarm(), 0);
         assert!(ok);
     };

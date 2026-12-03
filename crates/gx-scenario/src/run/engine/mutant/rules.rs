@@ -74,6 +74,9 @@ group! {
     /// A damage trigger's per-recipient bit is ignored: it triggers once per
     /// source and recipient, each with its own amount (CR 603.2, 510.2).
     PerRecipientPerSource,
+    /// A program's replacement definitions are no source: every card real
+    /// cards serve entries for has none (CR 614.1).
+    ProgramReplDefsIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -128,6 +131,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-single-enters-trigger-acts-on-that-creature",
             "a-single-dies-trigger-reads-its-held-image",
         ],
+    ),
+    // Only a scenario whose source is a real card rather than a replacement
+    // stub has a program entry to lose, so the row names its guard rather
+    // than every 614.1 scenario (which serve their entries from stubs).
+    (
+        M::ProgramReplDefsIgnored,
+        &["614.1"],
+        &["a-permanent-prevents-combat-damage-to-itself"],
     ),
 ];
 
