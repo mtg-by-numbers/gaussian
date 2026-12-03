@@ -16,7 +16,7 @@
 //! first layer is dormant.
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
-//! dependencies beyond layers 2 and 4 ([`dep`]); a pull with an entry in one
+//! dependencies beyond layers 2, 4 and 6 ([`dep`]); a pull with an entry in one
 //! of them reports [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
 //! built either; a face's subtypes are the program's ([`subtypes`]), and an
 //! entry holds its own only after a layer-4 change. Nothing allocates.
@@ -648,7 +648,7 @@ fn walk_layers(
         }
         // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
         if dep_mask != 0 && dep::handles(l, dep_mask) {
-            next = dep::order(&mut w, l, r.parts.ce_entries, next, n_entries)?;
+            next = dep::order(&mut w, l, r.parts.ce_entries, next, n_entries, &mut kw_from)?;
         }
         while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {
             let at = CeEntry::SIZE * next;

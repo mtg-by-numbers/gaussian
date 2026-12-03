@@ -55,6 +55,9 @@ group! {
     /// A card's colour indicator gives no colour: `program::face::build` drops
     /// `w.colours` while preserving `cost_colours` (CR 204.2, 202.2e).
     IndicatorIgnored,
+    /// Layer-6 static keyword grants are marked as CDAs so they apply before
+    /// non-CDA ability-removal effects, bypassing CR 613.8a dependency order.
+    AbilityDependencyIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -96,6 +99,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CdaBattlefieldOnly,
         &["604.3"],
         &["a-cda-sets-size-to-a-count"],
+    ),
+    (
+        M::AbilityDependencyIgnored,
+        &["613.8a"],
+        &["a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps"],
     ),
 ];
 

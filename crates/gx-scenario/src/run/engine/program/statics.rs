@@ -140,7 +140,8 @@ pub(super) fn statics(
                     t
                 },
                 from_regs: false,
-                cda: m == Mutation::SetStaticFirst && matches!(s.op, SubOp::Set),
+                cda: (m == Mutation::SetStaticFirst && matches!(s.op, SubOp::Set))
+                    || (m == Mutation::AbilityDependencyIgnored && matches!(s.op, SubOp::Grant(_))),
                 filter: scope_filter(s.scope, m),
             },
         ));

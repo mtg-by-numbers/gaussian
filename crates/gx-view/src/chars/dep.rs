@@ -11,6 +11,7 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Dependency order").
 
+mod abilities;
 mod control;
 pub(super) mod trial;
 mod types;
@@ -41,18 +42,22 @@ pub(super) struct Entry {
 pub(super) type Provider = fn(&Walk<'_, '_>, &Entry, &Entry) -> Result<bool, DeriveError>;
 
 /// Header bits that gate dependency ordering in `walk_layers`.
-pub(super) const MASK: u16 = ce::head::special::CONTROL_REACHED | ce::head::special::TYPES_REACHED;
+pub(super) const MASK: u32 = ce::head::special::CONTROL_REACHED
+    | ce::head::special::TYPES_REACHED
+    | ce::head::special::ABILITY_REACHED;
 
 /// Whether layer `l` enters dependency ordering given `ce`'s special bits.
 #[inline]
-pub(super) const fn handles(l: u8, special: u16) -> bool {
+pub(super) const fn handles(l: u8, special: u32) -> bool {
     (l == layer::L2 && special & ce::head::special::CONTROL_REACHED != 0)
         || (l == layer::L4 && special & ce::head::special::TYPES_REACHED != 0)
+        || (l == layer::L6 && special & ce::head::special::ABILITY_REACHED != 0)
 }
 
 /// Applies the entries of layer `l` starting at `from` in dependency order,
 /// keeping CDAs before non-CDAs (CR 613.3, 613.8a); returns the index after
-/// the run.
+/// the run. In layer 6, `kw_from` advances through each non-CDA entry's own
+/// timestamp for keyword counters (CR 613.7c).
 #[cold]
 #[inline(never)]
 pub(super) fn order(
@@ -61,6 +66,7 @@ pub(super) fn order(
     ents: &[u8],
     from: usize,
     n_entries: usize,
+    kw_from: &mut u32,
 ) -> Result<usize, DeriveError> {
     let mut to = from;
     while to < n_entries && ce::layer_at(ents, to) <= l {
@@ -72,6 +78,7 @@ pub(super) fn order(
     let provider: Provider = match l {
         layer::L2 => control::provides,
         layer::L4 => types::provides,
+        layer::L6 => abilities::provides,
         _ => return Err(DeriveError::NotBuilt(ID)),
     };
     // Entries are sorted with CDAs before non-CDAs (CR 613.3); a CDA and a
@@ -80,19 +87,28 @@ pub(super) fn order(
     while cda_end < to && ce::scope_flags_at(ents, cda_end).1 & ce::flag::CDA != 0 {
         cda_end += 1;
     }
-    layer(w, ents, from, cda_end, provider)?;
-    layer(w, ents, cda_end, to, provider)?;
+    layer(w, ents, from, cda_end, provider, None)?;
+    layer(
+        w,
+        ents,
+        cda_end,
+        to,
+        provider,
+        (l == layer::L6).then_some(kw_from),
+    )?;
     Ok(to)
 }
 
 /// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
-/// 613.8b, 613.8c).
+/// 613.8b, 613.8c). When `kw_from` is `Some`, advances layer-6 keyword
+/// counters up to each applied entry's timestamp (CR 613.7c).
 pub(super) fn layer(
     w: &mut Walk<'_, '_>,
     ents: &[u8],
     from: usize,
     to: usize,
     provider: Provider,
+    mut kw_from: Option<&mut u32>,
 ) -> Result<(), DeriveError> {
     let n = to - from;
     if n == 0 {
@@ -134,6 +150,10 @@ pub(super) fn layer(
         }
         let pick = pick(&waits, applied, n);
         if let Some(ep) = buf.get(pick) {
+            if let Some(kf) = kw_from.as_deref_mut() {
+                w.keyword_counters(*kf, ep.ce.ts);
+                *kf = (*kf).max(ep.ce.ts);
+            }
             w.apply_entry(&ep.ce)?;
         }
         applied |= 1 << pick;
