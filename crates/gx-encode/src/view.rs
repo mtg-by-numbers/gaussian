@@ -174,9 +174,15 @@ pub struct Pending<'a> {
     pub frame: u16,
     /// The legal list, in canonical order (`gx_core::legal`).
     pub codes: &'a [u32],
-    /// The choosable card-name ids (`Program::choosable_names`), when a
+    /// The choosable card-name shortlist (`Program::choosable_names`), when a
     /// `Choose` frame of `kind::NAME` is pending (CR 201.4, 709.4a).
     pub names: &'a [u32],
+    /// The format-legal card-name universe size (`Program::name_count`, ids
+    /// `0..name_count`, CR 201.4). When non-zero on a `kind::NAME` decision,
+    /// [`Options`] emits the shortlist followed by one [`Named::NameRange`]
+    /// option record covering `[S, S + name_count)` instead of enumerating
+    /// every name individually.
+    pub name_count: u32,
 }
 
 impl<'a> Pending<'a> {
@@ -189,13 +195,21 @@ impl<'a> Pending<'a> {
             frame: d.frame,
             codes,
             names: &[],
+            name_count: 0,
         }
     }
 
-    /// Attaches the choosable card-name table (`Program::choosable_names`) for
-    /// a `Choose` frame of `kind::NAME` (CR 201.4, 709.4a).
+    /// Attaches the choosable card-name shortlist (`Program::choosable_names`)
+    /// for a `Choose` frame of `kind::NAME` (CR 201.4, 709.4a).
     pub fn with_names(mut self, names: &'a [u32]) -> Self {
         self.names = names;
+        self
+    }
+
+    /// Attaches the format-legal card-name universe size (`Program::name_count`,
+    /// CR 201.4) for a `Choose` frame of `kind::NAME`.
+    pub fn with_name_count(mut self, name_count: u32) -> Self {
+        self.name_count = name_count;
         self
     }
 }
@@ -263,6 +277,30 @@ pub enum Named {
         /// Which known copy of it.
         nth: u8,
     },
+    /// The format-legal card-name universe of a `kind::NAME` choice (CR 201.4,
+    /// D-AP7): one option record covering `[first, first + count)` in the
+    /// `CHOOSE | idx` action space. Picking name id `id` (`0..count`) submits
+    /// `CHOOSE | (first + id)`.
+    NameRange {
+        /// First action index of the universe range (`S = choosable_names().len()`).
+        first: u32,
+        /// Number of names in the universe (`U = Program::name_count()`).
+        count: u32,
+    },
+}
+
+impl Named {
+    /// For [`Named::NameRange`], builds the `CHOOSE | idx` action code for
+    /// choosing `name_id` (`0..count`), or `None` if `self` is not a range or
+    /// `name_id >= count`.
+    pub const fn pick_name_code(self, name_id: u32) -> Option<u32> {
+        match self {
+            Named::NameRange { first, count } if name_id < count => {
+                Some(gx_core::legal::code(class::CHOOSE, first + name_id))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// One legal action of a pending decision, decoded for the viewer.
@@ -533,6 +571,7 @@ impl<'a> SeatView<'a> {
             v: self,
             codes: p.codes,
             names: p.names,
+            name_count: p.name_count,
             operand: self.operand(p),
         })
     }
@@ -583,7 +622,7 @@ impl<'a> SeatView<'a> {
     }
 
     /// Action `code` decoded with `CHOOSE` operands read as `op`.
-    fn act(&self, code: u32, op: Operand, names: &[u32]) -> Act {
+    fn act(&self, code: u32, op: Operand, names: &[u32], name_count: u32) -> Act {
         let mut a = Act {
             class: class_of(code),
             subject: Named::None,
@@ -645,6 +684,10 @@ impl<'a> SeatView<'a> {
                 Operand::Name => {
                     if let Some(&id) = names.get(n as usize) {
                         a.value = id as i32;
+                    } else if let Some(off) = n.checked_sub(names.len() as u32)
+                        && off < name_count
+                    {
+                        a.value = off as i32;
                     }
                 }
                 Operand::TapPay => {

@@ -267,6 +267,14 @@ fn check_blocks(cx: &Ctx<'_>, b: &Bufs) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Option rows expected for `p` on store `g`: `Options::len()`, which is
+/// `p.names.len() + 1` for a `kind::NAME` universe choice and `p.codes.len()`
+/// otherwise.
+fn option_rows<G: EmitStore + ?Sized>(g: &mut G, p: &Pending<'_>) -> usize {
+    let v = SeatView::new(Board::new(g, None), p.answerer);
+    v.options(p).map_or(p.codes.len(), |o| o.len())
+}
+
 /// Encodes seat `cx.seat`'s input into `b`, checks it, and returns the
 /// output.
 fn encode_into<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -277,7 +285,7 @@ fn encode_into<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     p: Option<&Pending<'_>>,
     b: &mut Bufs,
 ) -> Result<Snap, Failure> {
-    let n_opts = p.map_or(0, |p| p.codes.len());
+    let n_opts = p.map_or(0, |p| option_rows(g, p));
     let (st, op, allocs) = e.run(
         g,
         d,
@@ -325,7 +333,7 @@ fn encode_all_ways<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     p: Option<&Pending<'_>>,
     carried: &mut Bufs,
 ) -> Result<Snap, Failure> {
-    let n = p.map_or(0, |p| p.codes.len());
+    let n = p.map_or(0, |p| option_rows(g, p));
     let a = encode_into(e, cx, g, d, p, &mut Bufs::new(cx.s, n, 0, 0))?;
     for fill in FILL {
         let b = encode_into(e, cx, g, d, p, &mut Bufs::new(cx.s, n, fill, u16::MAX))?;
@@ -377,15 +385,18 @@ fn too_small<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             return Err(cx.fail(format!("row counts one short gave {st:?}")));
         }
     }
-    if let Some(p) = p.filter(|p| !p.codes.is_empty()) {
-        let mut short = vec![0i32; s.option_cells(p.codes.len()).saturating_sub(1)];
-        let mut out = Out {
-            cells: &mut big_cells,
-            rows: &mut big_rows,
-        };
-        let (_, op, _) = e.run(g, d, cx.seat, Some(p), &mut out, &mut short);
-        if !matches!(op, Some(Err(EncodeError::CellsTooSmall { .. }))) {
-            return Err(cx.fail(format!("option cells one short gave {op:?}")));
+    if let Some(p) = p {
+        let n_opts = option_rows(g, p);
+        if n_opts > 0 {
+            let mut short = vec![0i32; s.option_cells(n_opts).saturating_sub(1)];
+            let mut out = Out {
+                cells: &mut big_cells,
+                rows: &mut big_rows,
+            };
+            let (_, op, _) = e.run(g, d, cx.seat, Some(p), &mut out, &mut short);
+            if !matches!(op, Some(Err(EncodeError::CellsTooSmall { .. }))) {
+                return Err(cx.fail(format!("option cells one short gave {op:?}")));
+            }
         }
     }
     Ok(())
@@ -400,7 +411,7 @@ fn refused<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     d: Option<&D>,
     p: &Pending<'_>,
 ) -> Result<(), Failure> {
-    let mut b = Bufs::new(cx.s, p.codes.len(), FILL[0], 0);
+    let mut b = Bufs::new(cx.s, option_rows(g, p), FILL[0], 0);
     let mut out = Out {
         cells: &mut b.cells,
         rows: &mut b.rows,
@@ -489,7 +500,7 @@ fn check_all<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let seed = seed ^ (u64::from(seat) << 40) ^ (k + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
             let u = permute(g, seat, seed);
             let ok = pull(&*g, &mut chars);
-            let mut b = Bufs::new(&s, mine.map_or(0, |p| p.codes.len()), 0, 0);
+            let mut b = Bufs::new(&s, mine.map_or(0, |p| option_rows(g, p)), 0, 0);
             let c = encode_into(e, &cx, g, derived(&chars, ok), mine, &mut b);
             restore(g, &u);
             let c = c?;

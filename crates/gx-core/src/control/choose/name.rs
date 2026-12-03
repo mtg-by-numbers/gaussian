@@ -1,21 +1,25 @@
 //! `gx-core::control::choose::name`: the card-name `Choose` kind
-//! ([`super::kind::NAME`]): choosing a card name for `CHOOSE_VALUE` (CR 201.4
-//! bounded approximation, CR 101.3, CR 608.2d, CR 800.4a).
+//! ([`super::kind::NAME`]): choosing a card name for `CHOOSE_VALUE` (CR 201.4,
+//! CR 101.3, CR 608.2d, CR 800.4a).
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 //!
 //! `CHOOSE_VALUE` (`exec::choice::name`) suspends the `Resolve` frame and
-//! pushes a frame of this kind above it. The legal list is one
-//! `CHOOSE | idx` per entry of `Program::choosable_names()` in ascending index
-//! order, with no `DONE` (`min = max = 1`); candidates need no bitset because
-//! the list is read straight from the program slice. With zero choosable names
-//! the choice is skipped and the destination register stays 0 (CR 101.3).
+//! pushes a frame of this kind above it. The legal list has `S + U` ascending
+//! `CHOOSE | idx` codes with no `DONE` (`min = max = 1`): `S` shortlist entries
+//! from `Program::choosable_names()` (cards present in the game, ascending name
+//! id), followed by `U = Program::name_count()` universe entries, one per name
+//! id `0..U` in release table order. Duplicates between the two ranges are
+//! harmless (two codes, one outcome). Candidates need no bitset and no copy:
+//! the enumerator pushes `0..S + U` lazily through `Sink::push`, so
+//! `Sink::nth(i)` stops at entry `i`. With `S + U == 0` the choice is skipped
+//! and the destination register stays 0 (CR 101.3).
 //!
 //! [`answer`] keeps the chosen index in the frame's pick set; [`deliver_picks`]
-//! delivers `choosable_names()[idx]` as a plain `u32` name id into register
-//! `reg` of the destination `Resolve` frame through `resolve::put_reg` (the
-//! same path `choose::flow` uses). A seat that left before answering delivers
-//! nothing and the register stays 0 (CR 800.4a).
+//! delivers `choosable_names()[idx]` for `idx < S` and `idx - S` otherwise as a
+//! plain `u32` name id into register `reg` of the destination `Resolve` frame
+//! through `resolve::put_reg` (the same path `choose::flow` uses). A seat that
+//! left before answering delivers nothing and the register stays 0 (CR 800.4a).
 //!
 //! Cost: cold; runs only when a routine poses `CHOOSE_VALUE`.
 
@@ -59,31 +63,41 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Err(StepError::Unbuilt(d.kind))
 }
 
-/// The legal list of a `NAME` frame: `CHOOSE | idx` for each entry of
-/// `Program::choosable_names()` in ascending index order, with no `DONE`.
+/// Total legal actions for a `NAME` choice: `S = choosable_names().len()`
+/// shortlist entries followed by `U = name_count()` table entries (capped to
+/// the 24-bit action operand).
+#[cold]
+#[inline(never)]
+pub(crate) fn total(prog: &dyn gx_view::ce::part::Program) -> u32 {
+    let s = u32::try_from(prog.choosable_names().len()).unwrap_or(u32::MAX);
+    s.saturating_add(prog.name_count()).min(0x00ff_ffff)
+}
+
+/// The legal list of a `NAME` frame: `S + U` ascending `CHOOSE | idx` codes
+/// (`0..S` shortlist, `S..S + U` name ids `0..U`), with no `DONE`.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     sink: &mut Sink,
 ) {
-    let len = cx.env.derive.prog.choosable_names().len();
+    let len = total(cx.env.derive.prog);
     for idx in 0..len {
-        if !sink.push(code(class::CHOOSE, idx as u32)) {
+        if !sink.push(code(class::CHOOSE, idx)) {
             return;
         }
     }
 }
 
-/// Answers frame `f` with `action`: `CHOOSE | idx` for an index in
-/// `Program::choosable_names()` records `idx` in the pick set and counts the
-/// pick; anything else (including `DONE`) is out of range.
+/// Answers frame `f` with `action`: `CHOOSE | idx` for `idx < S + U` records
+/// `idx` in the pick set and counts the pick; anything else (including `DONE`)
+/// is out of range.
 pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     action: u32,
 ) -> Result<(), StepError> {
     let idx = arg_of(action);
-    let len = cx.env.derive.prog.choosable_names().len();
-    if class_of(action) != class::CHOOSE || (idx as usize) >= len {
+    let len = total(cx.env.derive.prog);
+    if class_of(action) != class::CHOOSE || idx >= len {
         return Err(StepError::OutOfRange);
     }
     let at = usize::from(f.at);
@@ -91,10 +105,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set(at + PICKED, 1, 1)
 }
 
-/// Delivers `choosable_names()[idx]` into register `reg` of the destination
-/// `Resolve` frame through `resolve::put_reg`. A seat that left before
-/// answering (CR 800.4a) or an empty name list (CR 101.3) delivers nothing and
-/// the register stays 0. Any other destination is `Unbuilt`.
+/// Delivers `choosable_names()[idx]` (for `idx < S`) or `idx - S` (for
+/// `S <= idx < S + U`) into register `reg` of the destination `Resolve` frame
+/// through `resolve::put_reg`. A seat that left before answering (CR 800.4a)
+/// or an empty name space (`S + U == 0`, CR 101.3) delivers nothing and the
+/// register stays 0. Any other destination is `Unbuilt`.
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -110,8 +125,16 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
         return Ok(());
     }
-    let idx = cx.read(at + SET, 4) as usize;
-    let Some(&name_id) = cx.env.derive.prog.choosable_names().get(idx) else {
+    let idx = cx.read(at + SET, 4) as u32;
+    let prog = cx.env.derive.prog;
+    let names = prog.choosable_names();
+    let name_id = if let Some(&id) = names.get(idx as usize) {
+        id
+    } else if let Some(off) = idx.checked_sub(names.len() as u32)
+        && off < prog.name_count()
+    {
+        off
+    } else {
         return Ok(());
     };
     crate::control::resolve::put_reg(cx, dest, reg, name_id)

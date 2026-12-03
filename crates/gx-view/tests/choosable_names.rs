@@ -12,7 +12,7 @@ impl Program for Minimal {
     }
 }
 
-struct WithNames(&'static [u32]);
+struct WithNames(&'static [u32], u32);
 
 impl Program for WithNames {
     fn face(&self, _: u16, _: u8) -> Face {
@@ -20,6 +20,9 @@ impl Program for WithNames {
     }
     fn choosable_names(&self) -> &[u32] {
         self.0
+    }
+    fn name_count(&self) -> u32 {
+        self.1
     }
 }
 
@@ -36,15 +39,21 @@ fn default_program_offers_no_names() {
     assert!(m.choosable_names().is_empty());
     assert!(r.choosable_names().is_empty());
     assert!(NoProgram.choosable_names().is_empty());
+    assert_eq!(m.name_count(), 0);
+    assert_eq!(r.name_count(), 0);
+    assert_eq!(NoProgram.name_count(), 0);
 }
 
 #[test]
 fn overridden_program_returns_choosable_names() {
     const NAMES: &[u32] = &[2, 5, 9];
-    let p = WithNames(NAMES);
+    let p = WithNames(NAMES, 30_000);
     let borrowed: &WithNames = &p;
-    let wrapped = Wrap(WithNames(NAMES));
+    let wrapped = Wrap(WithNames(NAMES, 30_000));
     assert_eq!(p.choosable_names(), NAMES);
     assert_eq!(borrowed.choosable_names(), NAMES);
     assert_eq!(wrapped.choosable_names(), NAMES);
+    assert_eq!(p.name_count(), 30_000);
+    assert_eq!(borrowed.name_count(), 30_000);
+    assert_eq!(wrapped.name_count(), 30_000);
 }

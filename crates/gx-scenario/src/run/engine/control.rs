@@ -199,11 +199,10 @@ impl<G: Layout> Game<G> {
                         .prog
                         .name_id(name)
                         .ok_or_else(|| refused(format!("choose {name:?}: no def")))?;
-                    let idx = gx_view::ce::part::Program::choosable_names(&self.prog)
-                        .iter()
-                        .position(|&x| x == id)
+                    let idx = self
+                        .name_choice_index(id)
                         .ok_or_else(|| refused(format!("choose {name:?}: not choosable")))?;
-                    code(class::CHOOSE, idx as u32)
+                    code(class::CHOOSE, idx)
                 }
                 Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
                 // `choose Goblin` / `choose U`: the answer to an entering
@@ -490,6 +489,18 @@ impl<G: Layout> Game<G> {
         Ok(is_name.then_some(dec))
     }
 
+    /// The `CHOOSE` operand index for choosing card-name `id` in the pending
+    /// `kind::NAME` decision: its shortlist index (`0..S`) if present in the
+    /// game, else its universe index (`S + id`) when `id < Program::name_count()`.
+    fn name_choice_index(&self, id: u32) -> Option<u32> {
+        let shortlist = gx_view::ce::part::Program::choosable_names(&self.prog);
+        if let Some(idx) = shortlist.iter().position(|&x| x == id) {
+            return Some(idx as u32);
+        }
+        let u = gx_view::ce::part::Program::name_count(&self.prog);
+        (id < u).then(|| shortlist.len() as u32 + id)
+    }
+
     /// Whether the pending `kind::NAME` decision offers the card named `name`.
     pub(super) fn name_choice_offered(&mut self, name: &str) -> Result<bool, Refusal> {
         if self.name_choice_pending()?.is_none() {
@@ -498,13 +509,10 @@ impl<G: Layout> Game<G> {
         let Some(id) = self.prog.name_id(name) else {
             return Ok(false);
         };
-        let Some(idx) = gx_view::ce::part::Program::choosable_names(&self.prog)
-            .iter()
-            .position(|&x| x == id)
-        else {
+        let Some(idx) = self.name_choice_index(id) else {
             return Ok(false);
         };
-        self.listed(code(class::CHOOSE, idx as u32))
+        self.listed(code(class::CHOOSE, idx))
     }
 
     /// The pending decision's codes from the list `step` filled when it

@@ -472,13 +472,13 @@ pub trait Program {
     fn has_ascend(&self) -> bool {
         false
     }
-    /// Sorted, distinct name ids of every face or half of every card present
-    /// in the game (all zones of all seats, plus commanders in the command
-    /// zone; CR 201.4 bounded approximation, CR 709.4a). Each face carries
-    /// its own id, never a combined `"A // B"` id. Fixed at setup; empty by
-    /// default.
+    /// Sorted, distinct face/half name ids of cards present in the game (CR 201.4, 709.4a).
     fn choosable_names(&self) -> &[u32] {
         &[]
+    }
+    /// Number of card names legal to name (CR 201.4): ids `0..name_count` of the release table.
+    fn name_count(&self) -> u32 {
+        0
     }
     /// Whether any card of the program serves replacement definitions
     /// ([`repl_defs`](Self::repl_defs)): a fact of the program, so a slot the
@@ -727,6 +727,9 @@ macro_rules! forward_program {
         }
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()
+        }
+        fn name_count(&$s) -> u32 {
+            $inner.name_count()
         }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()

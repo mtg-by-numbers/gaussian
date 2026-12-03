@@ -64,6 +64,47 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
         .options(p)
         .map_err(|err| cx.fail(format!("the answering seat was refused: {err:?}")))?;
     let op = o.operand();
+    if let Some((first, count)) = o.name_range() {
+        let s = first as usize;
+        if o.len() != s + 1 {
+            return Err(cx.fail(format!(
+                "name range options len {} != shortlist {s} + 1",
+                o.len()
+            )));
+        }
+        for (i, &id) in p.names.iter().enumerate() {
+            let Some(a) = o.get(i) else {
+                return Err(cx.fail(format!("missing shortlist name option {i}")));
+            };
+            if a.subject != Named::None || a.target != Named::None || a.value != id as i32 {
+                return Err(cx.fail(format!(
+                    "shortlist name option {i} decoded to {a:?}, expected value {id}"
+                )));
+            }
+        }
+        let Some(range) = o.get(s) else {
+            return Err(cx.fail("missing trailing NAME_RANGE option".into()));
+        };
+        if range.subject != (Named::NameRange { first, count })
+            || range.target != Named::None
+            || range.value != count as i32
+        {
+            return Err(cx.fail(format!(
+                "NAME_RANGE option decoded to {range:?}, expected first={first} count={count}"
+            )));
+        }
+        for &c in p.codes {
+            let a = o.decode_code(c);
+            if let Some(err) = kit_library::check_name_value(c, a.value, p.names, p.name_count) {
+                return Err(cx.fail(err));
+            }
+        }
+        rep.actions += o.len() as u32;
+        if let Some(t) = rep.topics.get_mut(p.topic as usize) {
+            *t += 1;
+        }
+        return Ok(());
+    }
     for ((&c, a), lib) in p.codes.iter().zip(o.iter()).zip(libs) {
         let (subject, target) = refs_of(c, op, k);
         let want = (

@@ -420,6 +420,7 @@ fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
         Named::Object(i) => [2, i32::from(i)],
         Named::Unlisted => [3, -1],
         Named::Card { card, nth } => [4, i32::from(card) | i32::from(nth) << 16],
+        Named::NameRange { first, .. } => [gx_encode::rows::NAME_RANGE, first as i32],
     };
     for (a, row) in o
         .iter()
@@ -515,7 +516,9 @@ fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen, u64) {
             let new_topic = !topics[d.topic as usize];
             if w.turn() >= 2 && (decisions.is_multiple_of(EVERY) || other || new_topic) {
                 topics[d.topic as usize] = true;
-                let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
+                let p = Pending::of(&d, &codes)
+                    .with_names(c.book.choosable_names())
+                    .with_name_count(c.book.name_count());
                 let k = seed ^ decisions;
                 for (r, e) in reports.iter_mut().zip(reg.list()) {
                     let got = kc.check(&mut w, e, &p, k);
@@ -706,7 +709,9 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
     let s = &mut r.slots[slot];
     s.known = 1 << s.owner();
     let codes = w.codes(&d);
-    let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
+    let p = Pending::of(&d, &codes)
+        .with_names(c.book.choosable_names())
+        .with_name_count(c.book.name_count());
     let reg = Registry::builtin();
     let mut kc = KitChars::new();
     let rep = kc

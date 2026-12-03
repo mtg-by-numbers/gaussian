@@ -144,6 +144,11 @@ pub const ROWS_1: Schema = Schema {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rows1;
 
+/// The `subject_kind` cell value for a [`Named::NameRange`] option row
+/// (CR 201.4, D-AP7): `subject` carries `first = S` and `value` carries
+/// `count = U`.
+pub const NAME_RANGE: i32 = 5;
+
 fn named(n: Named) -> (i32, i32) {
     match n {
         Named::None => (0, -1),
@@ -151,6 +156,7 @@ fn named(n: Named) -> (i32, i32) {
         Named::Object(i) => (2, i32::from(i)),
         Named::Unlisted => (3, -1),
         Named::Card { card, nth } => (4, i32::from(card) | i32::from(nth) << 16),
+        Named::NameRange { first, .. } => (NAME_RANGE, first as i32),
     }
 }
 

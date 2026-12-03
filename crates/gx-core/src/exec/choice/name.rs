@@ -1,5 +1,5 @@
-//! `gx-core::exec::choice::name`: `CHOOSE_VALUE` for a card name (CR 201.4
-//! bounded approximation, CR 101.3, CR 608.2d, CR 800.4a).
+//! `gx-core::exec::choice::name`: `CHOOSE_VALUE` for a card name (CR 201.4,
+//! CR 101.3, CR 608.2d, CR 800.4a).
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 //!
@@ -94,7 +94,7 @@ pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    if cx.env.derive.prog.choosable_names().is_empty() {
+    if crate::control::choose::name::total(cx.env.derive.prog) == 0 {
         return Ok(Flow::Continue);
     }
     let spec = crate::control::choose::Spec {
