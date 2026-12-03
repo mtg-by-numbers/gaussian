@@ -83,16 +83,19 @@ pub(super) fn yard_castable<
     let Some(spell) = prog.spell(card, 0) else {
         return Ok(false);
     };
-    let Some(record) = chars::casting_active(prog, card, 0).find(|c| c.yard()) else {
-        return Ok(false);
-    };
-    let id = record.yard_subtype.wrapping_sub(1);
     // CR 118.6: a card with no mana cost cannot be cast at its own cost.
     if prog.face(card, 0).no_cost {
         return Ok(false);
     }
-    if !holds(cx, seat, id)? {
+    let mut held = false;
+    for record in chars::casting_active(prog, card, 0).filter(|c| c.yard()) {
+        if holds(cx, seat, record.yard_subtype.wrapping_sub(1))? {
+            held = true;
+            break;
+        }
+    }
+    if !held {
         return Ok(false);
     }
-    printed_testable(cx, seat, (slot, card), &spell, memo)
+    printed_testable(cx, seat, (slot, card), &spell, memo, true)
 }

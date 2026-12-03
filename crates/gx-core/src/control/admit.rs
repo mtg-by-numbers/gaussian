@@ -26,13 +26,12 @@
 
 use core::mem::offset_of;
 
-use gx_prog::filter::Subtypes;
 use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Program};
 
 use super::{Ctx, FrameKind, FrameRef, GameStore};
 
@@ -69,6 +68,36 @@ pub const fn group(code: u8, types: u16) -> bool {
 /// c is class c; class `64 + k` is the subtype id `list[k]` of the program's
 /// restricted-mana subtypes (`Program::mana_subtypes`).
 pub fn mask(spell: Option<u16>, ability: Option<u16>, subs: &[u16], list: &[u16]) -> u128 {
+    mask_with(spell, ability, subs, list, false, None)
+}
+
+/// [`mask`] with optional changeling (`all_creature`) support via `prog`
+/// (CR 702.73a, 604.3, 106.6).
+fn mask_for(
+    spell: Option<u16>,
+    ability: Option<u16>,
+    subs: &[u16],
+    all_creature: bool,
+    prog: &dyn Program,
+) -> u128 {
+    mask_with(
+        spell,
+        ability,
+        subs,
+        prog.mana_subtypes(),
+        all_creature,
+        Some(prog),
+    )
+}
+
+fn mask_with(
+    spell: Option<u16>,
+    ability: Option<u16>,
+    subs: &[u16],
+    list: &[u16],
+    all_creature: bool,
+    prog: Option<&dyn Program>,
+) -> u128 {
     let mut out = 0u128;
     let mut c = 1u8;
     while c < 64 {
@@ -83,29 +112,16 @@ pub fn mask(spell: Option<u16>, ability: Option<u16>, subs: &[u16], list: &[u16]
         c += 1;
     }
     // A subtype restriction never admits an ability (CR 602.2b): only a
-    // spell whose printed face has the subtype.
+    // spell whose face has the subtype (or every creature type via changeling).
     if spell.is_some() {
         for (k, &id) in list.iter().take(64).enumerate() {
-            if id != 0 && subs.contains(&id) {
+            let creature_all = all_creature && prog.is_some_and(|p| p.is_creature_subtype(id));
+            if id != 0 && (subs.contains(&id) || creature_all) {
                 out |= 1u128 << (64 + k as u32);
             }
         }
     }
     out
-}
-
-/// The printed card types and subtypes of the card in `slot` (the face it is
-/// cast as).
-fn spell_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> Option<(u16, Subtypes)> {
-    let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
-    let prog = cx.env.derive.prog;
-    Some((
-        prog.face(s.card, s.face).types,
-        prog.subtypes(s.card, s.face),
-    ))
 }
 
 /// The card types of the permanent in `slot` now (layer 4).
@@ -117,16 +133,57 @@ fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     gx_view::chars::get(&cx.d.view(), usize::from(slot)).map(|e| gx_view::chars::types(&e))
 }
 
-/// The mask `slot`'s printed card pays as a spell: its face's card types and
-/// subtypes against the program's restricted-mana subtypes.
+/// The mask `slot`'s spell pays on the stack: respects face-down status
+/// (CR 708.2a, 708.4) and layer-4 `ALL_CREATURE_TYPES` / changeling (CR 702.73a).
 fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> u128 {
-    let Some((types, subs)) = spell_face(cx, slot) else {
+    let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
         return 0;
     };
-    mask(Some(types), None, &subs, cx.env.derive.prog.mana_subtypes())
+    let prog = cx.env.derive.prog;
+    if s.status & gx_state::zone::status::FACE_DOWN != 0
+        || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN
+    {
+        return mask_for(Some(prog.face_down(s.down).types), None, &[], false, prog);
+    }
+    let printed = prog.face(s.card, s.face);
+    let subs = prog.subtypes(s.card, s.face);
+    let all_creature = if cx.pull(gx_view::derive::ViewId::Chars).is_ok()
+        && let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot))
+    {
+        e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
+    } else {
+        printed.keywords & gx_view::chars::kw::CHANGELING != 0
+    };
+    mask_for(Some(printed.types), None, &subs, all_creature, prog)
+}
+
+/// The `admit` argument for a cast listing candidate `(card, face)` (or
+/// `Some(profile)` for a face-down cast; CR 708.2a, 712.8c, 716.3a, 702.73a).
+#[inline]
+pub(super) fn listing_spell<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (card, face): (u16, u8),
+    face_down: Option<u8>,
+) -> u128 {
+    if !cx.env.restricted_mana {
+        return 0;
+    }
+    listing_spell_slow(cx.env.derive.prog, (card, face), face_down)
+}
+
+#[cold]
+#[inline(never)]
+fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Option<u8>) -> u128 {
+    if let Some(profile) = face_down {
+        return mask_for(Some(prog.face_down(profile).types), None, &[], false, prog);
+    }
+    let f = prog.face(card, face);
+    let subs = prog.subtypes(card, face);
+    let all_creature = f.keywords & gx_view::chars::kw::CHANGELING != 0;
+    mask_for(Some(f.types), None, &subs, all_creature, prog)
 }
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`
