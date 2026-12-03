@@ -1,9 +1,11 @@
 //! "You may pay [cost]; if you do, [effect]" during a resolution (CR 118.12,
 //! 608.2c, 601.2g, 601.2h, 800.4a; D6): the ask and pay ops of `gx-compile`'s
 //! `routine::pay` as the engine runs them (`exec::pay`, `choose::pay`,
-//! `activate::cost_only`). Invented cards only: "Stub Tollkeeper" (`{0}`:
+//! `activate::cost_only`), and the same pair with `PAY_MUST` on the ask, which
+//! pays without asking. Invented cards only: "Stub Tollkeeper" (`{0}`:
 //! you may pay `{2}`; if you do, draw two cards), "Stub Tomb Picker" (`{0}`:
-//! you may discard a card; if you do, draw a card) and "Stub Field" (`{T}`:
+//! you may discard a card; if you do, draw a card), "Stub Levy Stone" (`{0}`:
+//! pay `{2}`; if you do, draw two cards) and "Stub Field" (`{T}`:
 //! add `{C}`). The routines are the ops `routine::pay` emits. Four seats; every
 //! engine call is armed with zero allocations.
 
@@ -34,6 +36,7 @@ type J = Undo;
 const TOLL: u16 = 2;
 const TOMB: u16 = 3;
 const FIELD: u16 = 4;
+const LEVY: u16 = 5;
 const ROUTINES: u16 = 100;
 const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const DISCARD: [Leg; 1] = [Leg {
@@ -57,6 +60,7 @@ struct Book {
     add: [Op; 3],
     toll: [Op; 8],
     tomb: [Op; 8],
+    levy: [Op; 8],
     ret: [Op; 2],
 }
 
@@ -83,6 +87,11 @@ impl Book {
                 "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
                  DRAW ctx.controller, #1\nRET",
             ),
+            // The must ask (index 32), then the paired pay op.
+            levy: text(
+                "PAY_COST r0, #32, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
+                 DRAW ctx.controller, #2\nRET",
+            ),
             ret,
         }
     }
@@ -102,12 +111,16 @@ impl Book {
                 identity: 0,
                 zone: 0,
             }),
-            (TOLL | TOMB, 0) => Some(Ability {
+            (TOLL | TOMB | LEVY, 0) => Some(Ability {
                 cost: [0; 8],
                 tap: false,
                 mana: false,
                 effect: Spell {
-                    ops: if card == TOLL { &self.toll } else { &self.tomb },
+                    ops: match card {
+                        TOLL => &self.toll,
+                        TOMB => &self.tomb,
+                        _ => &self.levy,
+                    },
                     timing: Timing::Instant,
                     regs: 1,
                     routine: routine(card),
@@ -143,6 +156,7 @@ impl Program for Book {
     fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
         let (cost, costs): (Pips, &'static [Leg]) = match key {
             k if k == routine(TOLL) => (generic(2), &[]),
+            k if k == routine(LEVY) => (generic(2), &[]),
             k if k == routine(TOMB) => ([0; 8], &DISCARD),
             _ => return None,
         };
@@ -390,6 +404,65 @@ fn an_unpayable_cost_is_not_asked() {
     assert_eq!(w.stack_len(), 0);
     assert!(!w.tapped(at(seat, 1)));
     assert_eq!(w.hand(seat), hand);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 118.12: a payment that is not optional is paid without asking: the
+/// run goes straight to the mana window, the sources are tapped, and the
+/// "if you do" effect follows; no yes or no is posed anywhere.
+#[test]
+fn a_mandatory_payment_pays_without_asking() {
+    let mut w = World::new(&[LEVY, FIELD, FIELD]);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let win = w.activate_and_pass(&d, 0);
+    assert_eq!(
+        (win.kind, win.topic),
+        (DecisionKind::Choose, Topic::Mana),
+        "the payment's window, never a yes or no"
+    );
+    assert_eq!(win.count, 2, "both sources");
+    assert_eq!(w.posing(&win), Some(FrameKind::Activate));
+    let mut asked = false;
+    let mut d = decision(w.apply(&win, 0));
+    for _ in 0..50 {
+        if d.kind == DecisionKind::Choose {
+            asked |= d.topic == Topic::YesNo;
+        }
+        if d.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            break;
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    assert!(!asked, "a mandatory payment poses no question");
+    assert!(w.tapped(at(seat, 1)) && w.tapped(at(seat, 2)));
+    assert_eq!(w.pool_units(seat), 0, "the mana paid the {{2}}");
+    assert_eq!(w.hand(seat), hand + 2, "the if-you-do effect followed");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 118.12: a mandatory payment the payer cannot pay is not paid, and the
+/// "if you do" is false: nothing is drawn and the cost's source is
+/// untouched (the `If` takes its "otherwise" branch).
+#[test]
+fn a_mandatory_payment_that_cannot_be_paid_is_not_paid() {
+    let mut w = World::new(&[LEVY, FIELD]);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let end = w.activate_and_pass(&d, 0);
+    assert_eq!(
+        end.kind,
+        DecisionKind::Priority,
+        "no question was asked and no window opened"
+    );
+    assert_eq!(w.stack_len(), 0);
+    assert!(!w.tapped(at(seat, 1)), "the cost was not paid");
+    assert_eq!(w.pool_units(seat), 0);
+    assert_eq!(w.hand(seat), hand, "the otherwise branch: nothing drawn");
     assert_eq!(armed.disarm(), 0);
 }
 

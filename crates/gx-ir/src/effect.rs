@@ -213,6 +213,10 @@ pub enum Effect {
     /// Cast cards from a set during resolution, optionally without paying
     /// their mana costs (CR 608.2g, 118.9; `crate::play`).
     PlayCards(Box<crate::play::PlayCards>),
+    /// A payment that is not optional, made as the resolution runs (CR
+    /// 118.12; `crate::pay`): no yes-or-no is posed, and `Cond::Paid` of this
+    /// payment says whether the cost was paid.
+    PayMust(Box<crate::pay::Pay>),
 }
 
 /// An ability's announced targets and its effects in order.

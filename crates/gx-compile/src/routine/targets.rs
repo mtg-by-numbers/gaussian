@@ -374,6 +374,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 }
             }
             Effect::Pay(p) => cost(&p.cost, seen),
+            Effect::PayMust(p) => cost(&p.cost, seen),
             Effect::ForEachPlayer(x) => {
                 let before = seen.returned;
                 effects(&x.body, seen);
