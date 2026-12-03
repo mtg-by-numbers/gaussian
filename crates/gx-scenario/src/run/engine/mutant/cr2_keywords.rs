@@ -118,9 +118,9 @@ group! {
     ExertUntapsAnyway,
     /// A cycling ability works nowhere: no hand ability is listed (CR 702.29a).
     CyclingHandIgnored,
-    /// Amass creates an Army token even when you already control an Army (CR 701.47b).
+    /// Amass creates an Army token even when you already control an Army (CR 701.47a).
     AmassAlwaysCreates,
-    /// Amass adds no +1/+1 counters to the chosen Army (CR 701.47, 701.47a, 701.47b).
+    /// Amass adds no +1/+1 counters to the chosen Army (CR 701.47, 701.47a).
     AmassNoCounters,
     /// Amass counts an opponent's Army creature as one you control (CR 701.47a).
     AmassCountsOpponentsArmy,
@@ -166,17 +166,26 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
-    (M::AmassAlwaysCreates, &["701.47b"]),
-    (M::AmassNoCounters, &["701.47", "701.47a", "701.47b"]),
+    (M::AmassNoCounters, &["701.47", "701.47a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::AmassCountsOpponentsArmy,
-    &["701.47a"],
-    &["amass-ignores-an-opponents-army"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AmassAlwaysCreates,
+        &["701.47a"],
+        &[
+            "amass-adds-to-an-army-you-already-control",
+            "amass-chooses-among-armies-you-control",
+        ],
+    ),
+    (
+        M::AmassCountsOpponentsArmy,
+        &["701.47a"],
+        &["amass-ignores-an-opponents-army"],
+    ),
+];
 
 impl M {
     /// Puts back (`LethalDamageSurvives`) or sends to exile (`MilledCardLost`)

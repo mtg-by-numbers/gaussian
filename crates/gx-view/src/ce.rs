@@ -21,6 +21,7 @@ mod build;
 mod builtin;
 mod cond;
 mod delta;
+pub(crate) mod head;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
 pub mod part;
 mod quiet;
@@ -84,57 +85,6 @@ pub mod flag {
     pub const WALK_MADE: u8 = 32;
     /// One part of an effect with several parts (613.6 fixed members).
     pub const MULTI: u8 = 64;
-}
-
-/// Header bytes of `ce_orders` this view owns.
-pub(crate) mod head {
-    pub const COUNT: usize = 0;
-    pub const FLAGS: usize = 2;
-    pub const SUM: usize = 4;
-    /// Bits ([`special`]), all written at every build: what makes `chars`
-    /// widen or decode entries, so a refresh tests one u32, never the list.
-    pub const SPECIAL: usize = 8;
-    /// [`SPECIAL`] bits (bytes 8..12 of `ce_orders`, before [`DELTA`]).
-    pub mod special {
-        /// Some entry removes all abilities (CR 613.1f): R is every slot.
-        pub const REMOVE_ALL: u32 = 1;
-        /// Some entry changes control, or some slot's `ctl_base` is away from
-        /// its base (CR 613.1b, [`super::super::controls`]).
-        pub const CONTROLS: u32 = 2;
-        /// Some entry is a layer-1a copy (`chars::copies`, CR 613.2a).
-        pub const COPY: u32 = 4;
-        /// Some layer-2 entry changes control.
-        pub const CONTROL_ENTRY: u32 = 8;
-        /// Some static control entry's source can be reached by another
-        /// control entry (`chars` then walks every layer-2 source, 613.7).
-        pub const CONTROL_REACHED: u32 = 16;
-        /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
-        pub const MONARCH: u32 = 32;
-        /// The program has a dynamic static condition (recorded when
-        /// `prog.has_dynamic_static_conds()`, CR 611.3a): every pull refreshes
-        /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
-        /// In the low byte ([`super::super::dynamic`]).
-        pub const DYNAMIC: u32 = 64;
-        /// Some layer-4 entry's filter reads types or subtypes that another
-        /// layer-4 entry of the same CDA class writes (CR 613.8a: `chars`
-        /// orders layer 4 by dependency).
-        pub const TYPES_REACHED: u32 = 128;
-        /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
-        pub const BLESSING_SHIFT: u32 = 8;
-        /// Some layer-6 `RemoveAll` entry's scope can reach the source of
-        /// another layer-6 static entry of the same CDA class (CR 613.8a,
-        /// 613.1f: `chars` orders layer 6 by dependency).
-        pub const ABILITY_REACHED: u32 = 1 << 16;
-    }
-    /// Header flag: the entry set changed since `chars` last consumed it.
-    pub const CHANGED: u16 = 1;
-    /// Header flag: the change is more than static entries added or gone (a
-    /// record or control entry changed, the set was rebuilt from zero), so
-    /// `chars` walks every slot. Cleared with `CHANGED`.
-    pub const WIDE: u16 = 2;
-    /// First byte of the delta set: S bits, the slots the entries added or
-    /// removed since `chars` last consumed may reach.
-    pub const DELTA: usize = 16;
 }
 
 // ---------------------------------------------------------------- codec
@@ -321,6 +271,33 @@ pub(crate) fn added_src(orders: &[u8], s: usize, si: usize) -> bool {
     orders
         .get(head::DELTA + s / 8 + si / 8)
         .is_some_and(|b| b & (1 << (si % 8)) != 0)
+}
+
+/// The `REACH_SRC` source-slot bitmap as 64-bit little-endian words: bit `si`
+/// is set when some live entry has `scope == NONE` and `flags & flag::CDA == 0`
+/// with source slot `si`.
+#[inline]
+pub(crate) fn reach_src_words(orders: &[u8], s: usize) -> &[[u8; 8]] {
+    let at = head::reach_src_at(s);
+    orders.get(at..at + s / 8).unwrap_or(&[]).as_chunks::<8>().0
+}
+
+/// Rewrites `REACH_SRC` in `orders` from the final `n` entries in `ents`.
+fn write_reach_src(orders: &mut [u8], ents: &[u8], n: usize, s: usize) {
+    let at = head::reach_src_at(s);
+    let Some(dst) = orders.get_mut(at..at + s / 8) else {
+        return;
+    };
+    dst.fill(0);
+    for i in 0..n {
+        let (scope, flags) = scope_flags_at(ents, i);
+        if scope == ce_scope::NONE && flags & flag::CDA == 0 {
+            let si = src_at(ents, i) as u16 as usize;
+            if let Some(b) = dst.get_mut(si / 8) {
+                *b |= 1 << (si % 8);
+            }
+        }
+    }
 }
 
 /// The slots the entries added or removed since `chars` last consumed may
@@ -696,6 +673,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }
+    write_reach_src(o, &*r.parts.ce_entries, n, r.parts.dr.s);
     Ok(n as u32)
 }
 

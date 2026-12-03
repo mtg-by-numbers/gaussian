@@ -136,6 +136,26 @@ pub(crate) fn flags_at(b: &[u8], slot: usize) -> u8 {
         .unwrap_or(0)
 }
 
+/// The layer-2 `controller` nibble of slot `slot`'s entry alone, at its
+/// generated offset (06-ch-entry), without decoding the other 47 bytes:
+/// `control::follow::sync` reads only this field (CR 613.1b). Same `None`
+/// rules as [`get`].
+pub fn controller_at(v: &View<'_>, slot: usize) -> Option<u8> {
+    if slot >= v.s {
+        return None;
+    }
+    let at = ChEntry::SIZE * slot;
+    let b = v
+        .chars
+        .get(at..at + ChEntry::SIZE)
+        .and_then(|x| x.get(core::mem::offset_of!(ChEntry, bits_controller)))
+        .copied()
+        .unwrap_or(0);
+    let mut e = ChEntry::ZERO;
+    e.bits_controller = b;
+    Some(e.controller())
+}
+
 pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
     let Some(x) = b.get(at..at + ChEntry::SIZE) else {
