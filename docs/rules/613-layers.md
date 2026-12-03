@@ -18,7 +18,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows; gx follows (2 scn) |
 | 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap; gx unbuilt |
 | 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
-| 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unproven |
+| 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unbuilt |
 | 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows; gx follows (2 scn) |
 | 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows; gx follows (2 scn) |
 | 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp; gx follows (1 scn) |

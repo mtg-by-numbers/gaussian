@@ -86,12 +86,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard; gx unproven |
 | 903.11a | A card brought in must match name and identity rules | `gx-core::control::choose` filter on identity and name | `check` | not-impl: no check; gx unbuilt |
 | 903.12 | Brawl option title | none | `definition` | none |
-| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | follows |
-| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unproven |
-| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | follows |
-| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | follows |
+| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unbuilt |
+| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.12g | First mulligan free | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.12h | No commander damage loss | `gx-prog::format` Brawl threshold none | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.13-903.13g | Commander Draft | `gx-prog::format` Commander Draft row: deck from the draft pool, commander rules after ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no draft; gx unbuilt |

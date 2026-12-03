@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -349,9 +350,9 @@ def main(argv=None):
     if args.ever and Path(args.ever).is_file():
         try:
             prev_ever = load_ever(args.ever)
-        except (OSError, ValueError, json.JSONDecodeError) as e:
-            print(f"ever: cannot load {args.ever}: {e}", file=sys.stderr)
-            return 1
+        except (OSError, EOFError, zlib.error, ValueError, json.JSONDecodeError) as e:
+            print(f"ever: warning: ignoring unreadable ever file {args.ever}: {e}", file=sys.stderr)
+            prev_ever = None
     parsed = cov.parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
     result = update_ever(parsed, commit=commit, prev_ever=prev_ever, root=root)
     n_bytes = write_ever(args.ever_out, result["doc"])
