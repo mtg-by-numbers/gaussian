@@ -536,7 +536,7 @@ fn abilities<'a>(
             }
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
-            Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
+            Ability::Casting(x) => crate::casting::row_for_face(x, row.cost, st, &mut row.casting)?,
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row)?;
                 ta.push(t);

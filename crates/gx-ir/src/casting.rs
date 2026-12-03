@@ -52,4 +52,9 @@ pub enum Casting {
     /// mana cost while they control a permanent with this subtype, and it is
     /// not exiled when it leaves the stack.
     FromGraveyardWhileControl(String),
+    /// CR 702.51a: each creature tapped while casting this spell pays for {1}
+    /// or one mana of that creature's colour.
+    Convoke,
+    /// CR 702.126a: each artifact tapped while casting this spell pays for {1}.
+    Improvise,
 }
