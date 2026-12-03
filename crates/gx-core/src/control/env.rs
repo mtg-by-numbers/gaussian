@@ -41,9 +41,10 @@ pub struct Env<'a, C> {
     pub stalls: u32,
     /// Mana sources the potential counted by their first ability only (05
     /// "Mana potential"): several abilities of unequal or larger yields, or
-    /// a flexible source past `mana::FLEX`. Reported, never a stall: the
-    /// first ability's mana is truly available, so no listed cast is
-    /// unpayable, but a payable one may go unlisted.
+    /// a flexible source past `mana::FLEX` distinct buckets (or 255 in one
+    /// bucket). Reported, never a stall: the first ability's mana is truly
+    /// available, so no listed cast is unpayable, but a payable one may go
+    /// unlisted.
     pub mana_approx: u32,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
