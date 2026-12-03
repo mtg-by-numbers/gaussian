@@ -30,6 +30,9 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
+mod group;
+use group::{GroupSnap, MAX_GROUP_SNAPS};
+
 mod pending;
 use pending::{
     PendingSnap, emit_pending_snaps, has_pending, pack_pending_lki, pending_awaits_lki,
@@ -231,6 +234,7 @@ impl Snap {
 pub(super) struct Snaps<'a> {
     pub(super) stack: &'a [Snap],
     pub(super) pending: &'a [PendingSnap],
+    pub(super) groups: &'a [GroupSnap],
     /// The innermost `Resolve` frame's object the targets belong to.
     pub(super) target_obj: u32,
     pub(super) targets: &'a [TargetSnap],
@@ -240,12 +244,16 @@ impl Snaps<'_> {
     pub(super) const EMPTY: Self = Self {
         stack: &[],
         pending: &[],
+        groups: &[],
         target_obj: 0,
         targets: &[],
     };
 
     pub(super) fn is_empty(self) -> bool {
-        self.stack.is_empty() && self.pending.is_empty() && self.targets.is_empty()
+        self.stack.is_empty()
+            && self.pending.is_empty()
+            && self.groups.is_empty()
+            && self.targets.is_empty()
     }
 }
 
@@ -310,32 +318,46 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
     false
 }
 
-/// [`watching`]'s source half: a stack ability or live pending trigger whose
-/// source is moved by the batch.
+/// [`watching`]'s source and event-group half: a stack ability or live pending
+/// trigger whose source or live event-group member is moved by the batch.
 fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     let r = g.regions();
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-    let stack_has_ability = !stack.is_empty()
-        && stack.iter().any(|&slot| {
-            r.slots.get(usize::from(slot)).is_some_and(|s| {
-                s.stack_source != 0
-                    && (s.choice_at == 0 || group_only_word(r.choices, s.choice_at).is_some())
-            })
-        });
     let pending_any = has_pending(r.pending.len(), r.pending_free);
-    if !stack_has_ability && !pending_any {
+    if stack.is_empty() && !pending_any {
         return false;
     }
-    rows.iter().any(|ev| {
-        is_object_move(ev)
-            && ((stack_has_ability
-                && stack.iter().any(|&slot| {
-                    r.slots
-                        .get(usize::from(slot))
-                        .is_some_and(|s| awaits_lki(s, r.choices, ev.a))
-                }))
-                || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a)))
-    })
+    let mut stack_has_ability = false;
+    let mut stack_has_group = false;
+    for &slot in stack {
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            continue;
+        };
+        if s.stack_source == 0 {
+            continue;
+        }
+        if s.choice_at == 0 || group_only_word(r.choices, s.choice_at).is_some() {
+            stack_has_ability = true;
+        }
+        if s.choice_at != 0 {
+            stack_has_group = true;
+        }
+    }
+    if (stack_has_ability || pending_any)
+        && rows.iter().any(|ev| {
+            is_object_move(ev)
+                && ((stack_has_ability
+                    && stack.iter().any(|&slot| {
+                        r.slots
+                            .get(usize::from(slot))
+                            .is_some_and(|s| awaits_lki(s, r.choices, ev.a))
+                    }))
+                    || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a)))
+        })
+    {
+        return true;
+    }
+    (stack_has_group || pending_any) && group::group_watching(&r, stack, pending_any, rows)
 }
 
 /// Packs a 48-byte `ChEntry` slice into 12 u32 words (zeroing the derived
@@ -399,10 +421,24 @@ fn record_for(
     Ok(())
 }
 
-/// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability
-/// and live pending trigger whose source is moved by `rows`, then invokes `f`
-/// with the collected slices. Kept `#[cold]` and `#[inline(never)]` so the
-/// normal path pays zero stack space.
+/// Resolved pre-batch `attached` host of `slot`, or `ObjRef::NONE`.
+fn live_host(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+) -> u32 {
+    if slot.attached != ObjRef::NONE.to_u32()
+        && gx_state::store::resolve(slots, ObjRef::from_u32(slot.attached)).is_some()
+    {
+        slot.attached
+    } else {
+        ObjRef::NONE.to_u32()
+    }
+}
+
+/// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability,
+/// live pending trigger, live event-group member, and resolving target whose
+/// object is moved by `rows`, then invokes `f` with the collected slices. Kept
+/// `#[cold]` and `#[inline(never)]` so the normal path pays zero stack space.
 #[cold]
 #[inline(never)]
 pub(super) fn with_snapshots<G: EmitStore + Source>(
@@ -416,19 +452,18 @@ where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let mut snaps = [Snap::ZERO; MAX_SNAPS];
-    let mut n = 0usize;
-    let mut pending_snaps = [PendingSnap::ZERO; MAX_SNAPS];
-    let mut pn = 0usize;
-    let mut target_snaps = [TargetSnap::ZERO; MAX_TARGETS];
-    let mut tn = 0usize;
+    let (mut snaps, mut n) = ([Snap::ZERO; MAX_SNAPS], 0usize);
+    let (mut pending_snaps, mut pn) = ([PendingSnap::ZERO; MAX_SNAPS], 0usize);
+    let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
+    let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
     let tail = target::target_tail(g);
     {
         let v = d.view();
         let r = g.regions();
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         let pending_any = has_pending(r.pending.len(), r.pending_free);
-        let capture_ctl = pending_any || tail.is_some();
+        let group_any = group::has_any_group(&r, stack, pending_any);
+        let capture_ctl = pending_any || tail.is_some() || group_any;
         for ev in rows {
             let is_move = is_object_move(ev);
             if !is_move && !(tail.is_some() && is_target_departure(ev)) {
@@ -440,34 +475,29 @@ where
             let Some(src_slot) = r.slots.get(usize::from(src_si)) else {
                 continue;
             };
-            let kicks = slot_kicks(src_slot);
-            let host = if src_slot.attached != ObjRef::NONE.to_u32()
-                && gx_state::store::resolve(r.slots, ObjRef::from_u32(src_slot.attached)).is_some()
-            {
-                src_slot.attached
-            } else {
-                ObjRef::NONE.to_u32()
-            };
-            let at = 48 * usize::from(src_si);
-            let Some(raw) = v.chars.get(at..at + 48) else {
+            let Some(raw) = v
+                .chars
+                .get(48 * usize::from(src_si)..48 * usize::from(src_si) + 48)
+            else {
                 continue;
             };
+            let host = live_host(r.slots, src_slot);
             let ctl = if capture_ctl {
                 chars::get(&v, usize::from(src_si))
                     .map_or(src_slot.controller(), |ch| ch.controller())
             } else {
                 0
             };
+            let packed = target::Packed {
+                si: src_si,
+                slot: src_slot,
+                raw,
+                host,
+                ctl,
+            };
             if is_move && !stack.is_empty() {
-                record_for(
-                    r.slots,
-                    r.choices,
-                    stack,
-                    ev.a,
-                    pack_entry(raw, kicks, host),
-                    &mut snaps,
-                    &mut n,
-                )?;
+                let words = pack_entry(raw, slot_kicks(src_slot), host);
+                record_for(r.slots, r.choices, stack, ev.a, words, &mut snaps, &mut n)?;
             }
             if is_move && pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
                 let lki_words = pack_pending_lki(ev, src_si, src_slot, raw, host, ctl);
@@ -480,26 +510,26 @@ where
                     &mut pn,
                 )?;
             }
-            if let Some(t) = tail.as_ref() {
-                target::record(
+            if is_move && group_any {
+                group::record_group(
+                    &r,
+                    stack,
+                    pending_any,
                     ev,
-                    target::Packed {
-                        si: src_si,
-                        slot: src_slot,
-                        raw,
-                        host,
-                        ctl,
-                    },
-                    t,
-                    &mut target_snaps,
-                    &mut tn,
-                );
+                    &packed,
+                    &mut group_snaps,
+                    &mut gn,
+                )?;
+            }
+            if let Some(t) = tail.as_ref() {
+                target::record(ev, packed, t, &mut target_snaps, &mut tn);
             }
         }
     }
     let collected = Snaps {
         stack: snaps.get(..n).unwrap_or(&[]),
         pending: pending_snaps.get(..pn).unwrap_or(&[]),
+        groups: group_snaps.get(..gn).unwrap_or(&[]),
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
         targets: target_snaps.get(..tn).unwrap_or(&[]),
     };
@@ -547,5 +577,6 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
         }
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
+    group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)
 }

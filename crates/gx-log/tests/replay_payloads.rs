@@ -576,3 +576,117 @@ fn library_random_bottom_replays_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `GroupLki` (CR 608.2h; #1398 item 18) stages a 32-word `Lki` image for both
+/// a pending trigger (`cause = 0`) and a stack triggered ability (`cause = 1`)
+/// and replays byte-equal through the `Full` log.
+#[test]
+fn group_lki_pending_and_stack_replay() {
+    big(group_lki_pending_and_stack_replay_body);
+}
+
+fn group_lki_pending_and_stack_replay_body() {
+    use gx_state::event::emit::{
+        NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, group_lki_cause, lki_to_bytes,
+        pend, pending_to_bytes, trig_put,
+    };
+    use gx_state::journal::Full;
+    use gx_state::store::d01_store_identity_zones::Lki;
+    use gx_state::store::d08_triggers::Pending;
+
+    let mut live = n4::Store::EMPTY;
+    live.header.seat_fields[0] = 4;
+    live.create(0, 100, 0, 0, zone::battlefield(4), Pos::Bottom)
+        .unwrap();
+    live.create(1, 101, 0, 0, zone::battlefield(4), Pos::Bottom)
+        .unwrap();
+    let a = live.obj(0).unwrap().to_u32();
+    let b = live.obj(1).unwrap().to_u32();
+    let mut d = Box::new(n4::Derived::ZERO);
+
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let mut run = |live: &mut n4::Store, rec: &mut Record<n4::Store>, ev: Event, p: &[u16]| {
+        emit::<Full, Record<n4::Store>, n4::Store>(live, &mut d, rec, &ev, p).unwrap()
+    };
+
+    let p = Pending {
+        source: a,
+        subject: a,
+        ability: 1,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        ..Pending::ZERO
+    };
+    let mut pw = [0u16; TRIG_RECORD_WORDS + 5];
+    assert!(bytes_to_words(&pending_to_bytes(&p), &mut pw));
+    pw[TRIG_RECORD_WORDS..TRIG_RECORD_WORDS + 5].copy_from_slice(&[
+        2,
+        a as u16,
+        (a >> 16) as u16,
+        b as u16,
+        (b >> 16) as u16,
+    ]);
+
+    let id = next_batch(&mut live).unwrap();
+    let tp = Event::new(EventKind::TriggerPend, id)
+        .with_a(0)
+        .with_cause(pend::GROUP);
+    run(&mut live, &mut rec, tp, &pw);
+
+    // Pending `GroupLki` (`cause = 0`) at a non-zero payload offset for member `a`.
+    let mut lki_a_buf = [0u16; 3 + TRIG_LKI_WORDS];
+    let rec_a = Lki {
+        old: a,
+        from: zone::battlefield(4),
+        to: zone::graveyard(0),
+        ..Lki::ZERO
+    };
+    assert!(bytes_to_words(&lki_to_bytes(&rec_a), &mut lki_a_buf[3..]));
+    let id = next_batch(&mut live).unwrap();
+    let gl_pend = Event::new(EventKind::GroupLki, id)
+        .with_a(3)
+        .with_cause(group_lki_cause::PENDING)
+        .with_c(0);
+    run(&mut live, &mut rec, gl_pend, &lki_a_buf);
+
+    // Push triggered ability on stack and transfer the mixed group.
+    let id = next_batch(&mut live).unwrap();
+    let ab = run(
+        &mut live,
+        &mut rec,
+        Event::new(EventKind::PushAbility, id)
+            .with_seat(0)
+            .with_a(10)
+            .with_b(a)
+            .with_c(1),
+        &[],
+    )
+    .to_u32();
+    let put = Event::new(EventKind::TriggerPut, id)
+        .with_a(ab)
+        .with_c(0)
+        .with_cause(trig_put::PUT);
+    run(&mut live, &mut rec, put, &[]);
+
+    // Stack `GroupLki` (`cause = 1`) for remaining live member `b`.
+    let mut lki_b_buf = [0u16; TRIG_LKI_WORDS];
+    let rec_b = Lki {
+        old: b,
+        from: zone::battlefield(4),
+        to: zone::exile(4),
+        ..Lki::ZERO
+    };
+    assert!(bytes_to_words(&lki_to_bytes(&rec_b), &mut lki_b_buf));
+    let id = next_batch(&mut live).unwrap();
+    let gl_stack = Event::new(EventKind::GroupLki, id)
+        .with_a(0)
+        .with_b(ab)
+        .with_cause(group_lki_cause::STACK);
+    run(&mut live, &mut rec, gl_stack, &lki_b_buf);
+
+    let r = verify(&rec, &live).expect("replay GroupLki (pending + stack)");
+    assert_eq!(r.events, 5);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

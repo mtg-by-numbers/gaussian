@@ -470,6 +470,8 @@ ops! {
     Roll = 0x86 "ROLL" Effect [Dst Val Obj] reads [RNG] chars [] emits [Chance];
     Unearth = 0x87 "UNEARTH" Effect [Obj None None] reads [LINK DELAYED] chars []
         emits [LinkSet DelayedAdd];
+    Shield = 0x88 "SHIELD" Effect [Val Val None] reads [SHIELDS INCARNATION] chars []
+        emits [ShieldAdd];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];

@@ -172,7 +172,7 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
             slot,
         )?;
     }
-    finish(b, facts, commanders)
+    finish(b, r.prog, facts, commanders)
 }
 
 /// The slots form: the source-slot set takes the dirty and owed slots,
@@ -225,7 +225,7 @@ fn slots(
             )?;
         }
     }
-    finish(b, facts, commanders)
+    finish(b, prog, facts, commanders)
 }
 
 /// The shields form: entries from `k` (the slot-entry count) are written
@@ -268,7 +268,7 @@ fn shields(
         kinds,
         zq,
     };
-    finish(b, r.facts, commanders)
+    finish(b, r.prog, r.facts, commanders)
 }
 
 /// Whether a slot with a dirty input or owed to the view (another view
@@ -358,16 +358,30 @@ fn add_slot(
 
 /// Adds the live shield rows in row order (CR 615.7), then writes the kind
 /// mask, the zone-move classes and the kept counts.
-fn finish(mut b: Build<'_>, facts: &Facts<'_>, commanders: bool) -> Result<(), DeriveError> {
+fn finish(
+    mut b: Build<'_>,
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    commanders: bool,
+) -> Result<(), DeriveError> {
     let k = b.n;
     for (row, sh) in facts.shields.iter().enumerate() {
         let free = facts
             .shields_free
             .get(row / 32)
             .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if !free && sh.remaining != 0 {
+        if !free && (sh.flags & shield_flag::BODY != 0 || sh.remaining != 0) {
             let def = if sh.flags & shield_flag::REGENERATION != 0 {
                 regen_def()
+            } else if sh.flags & shield_flag::BODY != 0 {
+                let Some(def) = prog
+                    .has_repl_routines()
+                    .then(|| prog.repl_routine(sh.rider))
+                    .flatten()
+                else {
+                    continue;
+                };
+                def
             } else {
                 shield_def()
             };

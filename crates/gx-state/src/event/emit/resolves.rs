@@ -96,6 +96,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::TargetLki => self
                 .target_lki_tail()
                 .is_some_and(|t| t.obj == ev.b && (ev.c() as usize) < t.n),
+            K::GroupLki => self.group_lki_resolves(ev),
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps
@@ -158,6 +159,18 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::SubgameEnd
             | K::MarkerPass
             | K::MarkerDrop => true,
+        }
+    }
+
+    /// Whether a `GroupLki` row's holder (pending row or live stack ability)
+    /// resolves now.
+    fn group_lki_resolves(&self, ev: &Event) -> bool {
+        match ev.cause {
+            triggers::group_lki_cause::PENDING => {
+                ev.b == 0 && used_row(self.pending.len(), self.pending_free, ev)
+            }
+            triggers::group_lki_cause::STACK => ev.c() == 0 && self.live(ev.b).is_ok(),
+            _ => false,
         }
     }
 

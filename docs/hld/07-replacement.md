@@ -241,9 +241,9 @@ per-slot arrays have one element per slot
 The parts sum to 6,758 B at four seats and 13,498 B at eight, the `repl_index`
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
 
-The store's shield table has 32 rows at four seats and 64 at eight, with a
-free mask. Generations and dirty bits for the index sit in `derived`
-([D1](00-decisions.md)).
+The store's shield table has S/16 rows, 40 at four seats and 80 at eight, with
+an S/16-bit free mask (648 B and 1,296 B, 01's ledger row). Generations and
+dirty bits for the index sit in `derived` ([D1](00-decisions.md)).
 
 Bucket keys are 03's (kind, qualifier) pairs ([D5](00-decisions.md)). A
 zone-move replacement names `ZoneMove` and the zone-move classes it can hit
@@ -478,6 +478,18 @@ greedy apply for every non-split candidate), a contested finite shield with
 (counted 8-bit limit). Damage that
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
+
+**Body shield rows** (D-M1S-3; CR 614.1, 615.1): a replacement or prevention
+effect created by a resolving spell or ability is staged by the `SHIELD` op
+(`ShieldAdd`) into a shield row with flags bit 3 (`shield_flag::BODY`) set.
+`rider` holds the creating routine id (the resolving stack object's
+`stack_ability`), `recipient` holds the fixed affected object or seat (or `0`
+when the definition's filter decides), `remaining` holds the prevention amount
+(`0xFFFF` = all) or one bound value for a non-prevention row, and `controller`
+holds the creating seat. `repl_index` builds the entry from
+`Program::repl_routine(rider)` when `Program::has_repl_routines()` is true and
+writes no entry when the routine is not served. Body rows share the shield
+table's existing cleanup and departure lifetimes.
 
 **Regeneration shield** (CR 614.8, 701.19): a shield row with flags bit 0 set
 indexes as routine `REGENERATE` on `ZoneMove` of cause `Destroy`, and its

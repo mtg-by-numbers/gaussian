@@ -240,7 +240,7 @@ macro_rules! rollback_oracle {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
-                    K::TargetLki => {
+                    K::TargetLki | K::GroupLki => {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
@@ -388,6 +388,15 @@ macro_rules! rollback_oracle {
                         .with_a(0)
                         .with_b(objs[5])
                         .with_c(0),
+                    K::GroupLki => {
+                        let _ = payload(K::TriggerPend, w);
+                        let (lo, hi) = (objs[0] as u16, (objs[0] >> 16) as u16);
+                        w[TRIG_RECORD_WORDS..TRIG_RECORD_WORDS + 3].copy_from_slice(&[1, lo, hi]);
+                        pre(g, Event::new(K::TriggerPend, 1).with_cause(8), &w[..TRIG_RECORD_WORDS + 3]);
+                        w[..TRIG_LKI_WORDS].fill(7);
+                        (w[0], w[1]) = (lo, hi);
+                        return Some((Event::new(K::GroupLki, 1).with_c(0), TRIG_LKI_WORDS));
+                    }
                     K::DropTurn => {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
                         Event::new(K::DropTurn, 1).with_seat(1)

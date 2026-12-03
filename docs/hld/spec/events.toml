@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 92
+start = 93
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -770,3 +770,11 @@ group = "zone"
 writes = ["ORDER", "KNOWN", "INCARNATION"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of [count: u16, slot_0..slot_{count-1}] (1 <= count <= MAX_SHUFFLE)" }]
 names = "put cards on the bottom of a library in a random order (401.4, 401.5)"
+
+[[kind]]
+ordinal = 92
+name = "GroupLki"
+group = "effect"
+writes = ["PENDING", "STACK", "LKI"]
+payload = [{ operand = "a", width = 32, means = "payload offset of the staged 32-word Lki image (old is the departing member's live ObjRef with incarnation != 0)" }, { operand = "b", width = 32, means = "stack triggered ability ObjRef when cause == 1, else 0" }, { operand = "c", width = 24, means = "pending row index when cause == 0, else 0" }, { operand = "cause", width = 8, means = "0 = pending trigger (Pending.group_at), 1 = stack triggered ability (ability_group_word_offset)" }]
+names = "608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an Lki row and swaps its targets-pool slot to (lki_row, 0)"

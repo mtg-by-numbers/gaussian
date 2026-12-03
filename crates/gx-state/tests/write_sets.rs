@@ -190,7 +190,7 @@ fn payload(k: K, out: &mut [u16; 64]) -> usize {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
-        K::TargetLki => {
+        K::TargetLki | K::GroupLki => {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
@@ -352,6 +352,22 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             .with_a(0)
             .with_b(objs[4])
             .with_c(0),
+        K::GroupLki => {
+            let _ = payload(K::TriggerPend, w);
+            w[TRIG_RECORD_WORDS] = 1;
+            w[TRIG_RECORD_WORDS + 1] = objs[0] as u16;
+            w[TRIG_RECORD_WORDS + 2] = (objs[0] >> 16) as u16;
+            pre(
+                g,
+                d,
+                Event::new(K::TriggerPend, 1).with_cause(gx_state::event::emit::pend::GROUP),
+                &w[..TRIG_RECORD_WORDS + 3],
+            );
+            w[..TRIG_LKI_WORDS].fill(7);
+            w[0] = objs[0] as u16;
+            w[1] = (objs[0] >> 16) as u16;
+            Event::new(K::GroupLki, 1).with_c(0)
+        }
         K::Unattach => Event::new(K::Unattach, 1).with_a(g.obj(21).unwrap().to_u32()),
         K::AddCounters => Event::new(K::AddCounters, 1)
             .with_a(objs[0])
@@ -542,6 +558,8 @@ fn every_fold_writes_only_its_write_set() {
                     &w[..RECORD_WORDS]
                 } else if k == K::TriggerPend {
                     &w[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3]
+                } else if k == K::GroupLki {
+                    &w[..TRIG_LKI_WORDS]
                 } else {
                     p
                 };

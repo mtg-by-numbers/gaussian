@@ -327,6 +327,7 @@ fn full(need: u32) -> EmitError {
 }
 
 mod group;
+mod group_lki;
 mod lki;
 mod restore;
 mod sweep;
@@ -335,6 +336,7 @@ pub use group::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, ability_group, ability_group_word_offset,
     decode_group, encode_group,
 };
+pub use group_lki::group_lki_cause;
 pub use lki::SUBJECT_SEAT;
 pub(super) use restore::restore;
 pub(super) use sweep::Sweep;

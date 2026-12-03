@@ -13,8 +13,8 @@ use super::{BF, Bench, big};
 use gx_log::replay::{Record, verify};
 use gx_state::event::emit::{
     NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS, TRIG_LKI_WORDS,
-    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, pend,
-    pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, group_lki_cause,
+    lki_to_bytes, pend, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::{Event, EventKind as K, emit, next_batch, open_mark, rollback, tally};
 use gx_state::journal::{Full, NoJournal};
@@ -311,6 +311,58 @@ fn target_lki_replays() {
         );
         b.check(1, ev, &[8u16; TRIG_LKI_WORDS], "LKI image");
         b.check(1, ev.with_c(1), &image, "target index");
+    });
+}
+
+/// `GroupLki` (CR 608.2h; #1398 item 18): snapshots a departing live member of
+/// a pending or stack triggered ability's event group.
+#[test]
+fn group_lki_replays() {
+    big(|| {
+        let mut b = Bench::new();
+        let o = b.obj(BF);
+        let mut pw = pending_words(&[]);
+        pw.extend([1, o as u16, (o >> 16) as u16]);
+        b.emit(
+            |id| {
+                Event::new(K::TriggerPend, id)
+                    .with_a(0)
+                    .with_cause(pend::GROUP)
+            },
+            &pw,
+        );
+        b.emit(
+            |id| {
+                Event::new(K::TriggerPend, id)
+                    .with_a(0)
+                    .with_cause(pend::GROUP)
+            },
+            &pw,
+        );
+        let img = |to: u8| {
+            let mut w = [0u16; TRIG_LKI_WORDS];
+            let rec = Lki {
+                old: o,
+                from: zone::battlefield(4),
+                to,
+                ..Lki::ZERO
+            };
+            assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+            w
+        };
+        let img_gy = img(zone::graveyard(0));
+        let img_ex = img(zone::exile(4));
+        let ev = b.emit(
+            |id| {
+                Event::new(K::GroupLki, id)
+                    .with_a(0)
+                    .with_cause(group_lki_cause::PENDING)
+                    .with_c(0)
+            },
+            &img_gy,
+        );
+        b.check(3, ev, &img_ex, "LKI image");
+        b.check(3, ev.with_c(1), &img_gy, "pending row");
     });
 }
 

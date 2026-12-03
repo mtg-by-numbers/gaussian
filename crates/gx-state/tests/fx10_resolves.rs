@@ -309,6 +309,39 @@ fn a_row_naming_a_source_by_record_resolves_after_the_source_ceased() {
     }
 }
 
+/// `GroupLki` names a live pending row (`cause = 0, b = 0`) or a live stack
+/// triggered ability (`cause = 1, c = 0`); any other cause or nonzero unused
+/// operand resolves false.
+#[test]
+fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
+    use gx_state::event::emit::group_lki_cause;
+
+    let mut w = World::new();
+    let pend = row(K::GroupLki)
+        .with_cause(group_lki_cause::PENDING)
+        .with_c(0);
+    assert!(!w.ok(&pend, None), "free pending row");
+    w.g.pending_free[0] &= !1;
+    assert!(w.ok(&pend, None), "used pending row");
+    assert!(!w.ok(&pend.with_b(1), None), "pending rejects nonzero b");
+    assert!(
+        !w.ok(&pend.with_c(w.g.pending.len() as u32), None),
+        "pending past pool"
+    );
+
+    let ab = w.put_stack();
+    let stk = row(K::GroupLki)
+        .with_cause(group_lki_cause::STACK)
+        .with_b(ab.to_u32());
+    assert!(w.ok(&stk, None), "live stack ability");
+    assert!(!w.ok(&stk.with_c(1), None), "stack rejects nonzero c");
+    w.cease(ab);
+    assert!(!w.ok(&stk, None), "ceased stack ability");
+
+    let bad_cause = row(K::GroupLki).with_cause(2).with_c(0);
+    assert!(!w.ok(&bad_cause, None), "invalid cause");
+}
+
 /// Every kind, walked: a row whose operands name a ceased object (and a free
 /// pool row) resolves false for exactly the kinds that name an object or a
 /// pool row, and true for the rest. A new kind has no entry in `NAMING`
@@ -316,7 +349,7 @@ fn a_row_naming_a_source_by_record_resolves_after_the_source_ceased() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 35] = [
+    const NAMING: [K; 36] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -352,6 +385,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::TriggerPut,
         K::PendingLki,
         K::TargetLki,
+        K::GroupLki,
     ];
     const LKI_RECORD: [K; 4] = [K::PushAbility, K::TriggerPend, K::DelayedAdd, K::CeAdd];
     let mut w = World::new();

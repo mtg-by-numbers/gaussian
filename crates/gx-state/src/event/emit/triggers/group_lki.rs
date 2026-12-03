@@ -1,0 +1,209 @@
+//! `GroupLki` fold (CR 608.2h; D17): snapshots a departing live member of a
+//! pending or stack triggered ability's event group into an `Lki` row and swaps
+//! its `targets`-pool slot to `ObjRef { slot: lki_row, incarnation: 0 }`.
+//!
+//! All validation and journal saves happen before the first store write (F4).
+
+use super::*;
+
+/// `GroupLki.cause` values: which holder owns the event group's `targets` run.
+pub mod group_lki_cause {
+    /// A live pending trigger row (`Pending.group_at`, named by `ev.c`).
+    pub const PENDING: u8 = 0;
+    /// A stack triggered ability (`ability_group_word_offset`, named by `ev.b`).
+    pub const STACK: u8 = 1;
+}
+
+/// Resolved holder of an event group targeted by `GroupLki`.
+#[derive(Clone, Copy)]
+enum GroupHolder {
+    Pending { row: usize, p: Pending },
+    Stack { choice_pos: usize, choice_word: u32 },
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// Validates and resolves the holder and its `targets`-pool `(first, count)`
+    /// run for `GroupLki`.
+    fn group_lki_holder(&self, ev: &Event) -> Result<(GroupHolder, usize, usize), EmitError> {
+        let bad = EmitError::BadOperand(K::GroupLki);
+        match ev.cause {
+            group_lki_cause::PENDING => {
+                if ev.b != 0 {
+                    return Err(bad);
+                }
+                let row = ev.c() as usize;
+                if row >= self.pending.len() || is_free(self.pending_free, row) {
+                    return Err(EmitError::Stale(ev.c()));
+                }
+                let p = self
+                    .pending
+                    .get(row)
+                    .copied()
+                    .ok_or(EmitError::Stale(ev.c()))?;
+                let (first, count) = stack_word::run(p.group_at).ok_or(bad)?;
+                Ok((GroupHolder::Pending { row, p }, first, count))
+            }
+            group_lki_cause::STACK => {
+                if ev.c() != 0 {
+                    return Err(bad);
+                }
+                let si = self.live(ev.b)?;
+                let slot = self
+                    .slots
+                    .get(si)
+                    .filter(|s| s.zone == zone::stack(self.n))
+                    .ok_or(bad)?;
+                let off = ability_group_word_offset(self.slots, self.choices, si).ok_or(bad)?;
+                let (cfirst, _) = stack_word::run(slot.choice_at).ok_or(bad)?;
+                let choice_pos = cfirst + off;
+                let choice_word = *self.choices.get(choice_pos).ok_or(bad)?;
+                let (group_at, _) = decode_group(choice_word).ok_or(bad)?;
+                let (first, count) = stack_word::run(group_at).ok_or(bad)?;
+                Ok((
+                    GroupHolder::Stack {
+                        choice_pos,
+                        choice_word,
+                    },
+                    first,
+                    count,
+                ))
+            }
+            _ => Err(bad),
+        }
+    }
+
+    /// Finds an LKI row for `img` with room for `hits` additional references,
+    /// falling back to a free row when an existing matching row would exceed
+    /// `u8::MAX - 1`.
+    fn group_lki_alloc(
+        &self,
+        img: &[u8; Lki::SIZE],
+        hits: usize,
+    ) -> Result<(usize, bool), EmitError> {
+        match self.lki_find(img, None) {
+            Some((r, false))
+                if self
+                    .lki
+                    .get(r)
+                    .is_some_and(|l| usize::from(l.refs) + hits <= usize::from(u8::MAX - 1)) =>
+            {
+                Ok((r, false))
+            }
+            Some((r, true)) => Ok((r, true)),
+            _ => lowest_free_but(self.lki_free, self.lki.len(), None)
+                .map(|r| (r, true))
+                .ok_or(full(1)),
+        }
+    }
+
+    /// Journals every store byte [`Self::group_lki_write`] modifies (F4).
+    fn group_lki_save(
+        &mut self,
+        holder: GroupHolder,
+        lki_row: usize,
+        fresh: bool,
+        positions: &[usize],
+        batch: u16,
+    ) -> Result<(), EmitError> {
+        self.lki_save(lki_row, fresh, batch)?;
+        for &pos in positions {
+            self.save_word(pool::TARGETS, pos, batch)?;
+        }
+        match holder {
+            GroupHolder::Pending { row, p } if p.flags & pflag::GROUP_LKI == 0 => {
+                self.save_row::<{ region::PENDING }>(
+                    target::PENDING,
+                    Pending::SIZE * row,
+                    &pending_to_bytes(&p),
+                    batch,
+                )
+            }
+            GroupHolder::Stack {
+                choice_pos,
+                choice_word,
+            } if choice_word & GROUP_LKI_BIT == 0 => {
+                self.save_word(pool::CHOICES, choice_pos, batch)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Writes the LKI hold, swapped `targets` slots, and holder LKI flag.
+    fn group_lki_write(
+        &mut self,
+        holder: GroupHolder,
+        lki_row: usize,
+        fresh: bool,
+        img: &[u8; Lki::SIZE],
+        positions: &[usize],
+    ) {
+        self.lki_hold(lki_row, fresh, img, positions.len() as u8);
+        let lki_entry = ObjRef {
+            slot: lki_row as u16,
+            incarnation: 0,
+        };
+        for &pos in positions {
+            if let Some(t) = self.targets.get_mut(pos) {
+                *t = lki_entry;
+            }
+        }
+        match holder {
+            GroupHolder::Pending { row, mut p } if p.flags & pflag::GROUP_LKI == 0 => {
+                p.flags |= pflag::GROUP_LKI;
+                if let Some(x) = self.pending.get_mut(row) {
+                    *x = p;
+                }
+            }
+            GroupHolder::Stack {
+                choice_pos,
+                choice_word,
+            } if choice_word & GROUP_LKI_BIT == 0 => {
+                if let Some(w) = self.choices.get_mut(choice_pos) {
+                    *w = choice_word | GROUP_LKI_BIT;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `GroupLki` (CR 608.2h; D17): see the module doc.
+    pub(in crate::event::emit) fn fold_group_lki(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let bad = EmitError::BadOperand(K::GroupLki);
+        let words = payload.get(ev.a as usize..).ok_or(bad)?;
+        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        let target_obj = ObjRef::from_u32(lki_from_bytes(&img).old);
+        if target_obj.incarnation == 0 {
+            return Err(bad);
+        }
+
+        let (holder, first, count) = self.group_lki_holder(ev)?;
+        let end = first.checked_add(count).ok_or(bad)?;
+        if end > self.targets.len() || count > stack_word::MAX_RUN {
+            return Err(bad);
+        }
+
+        let mut match_pos = [0usize; stack_word::MAX_RUN];
+        let mut hits = 0usize;
+        for pos in first..end {
+            if self.targets.get(pos) == Some(&target_obj) {
+                if let Some(dst) = match_pos.get_mut(hits) {
+                    *dst = pos;
+                }
+                hits += 1;
+            }
+        }
+        if hits == 0 {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
+
+        let (lki_row, fresh) = self.group_lki_alloc(&img, hits)?;
+        let positions = match_pos.get(..hits).unwrap_or(&[]);
+        self.group_lki_save(holder, lki_row, fresh, positions, ev.batch)?;
+        self.group_lki_write(holder, lki_row, fresh, &img, positions);
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+}

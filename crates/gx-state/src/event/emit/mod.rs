@@ -91,8 +91,8 @@ pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
     RECORD_WORDS as TRIG_RECORD_WORDS, SUBJECT_SEAT, ability_group, ability_group_word_offset,
     bytes_to_words, decode_group, delayed_from_bytes, delayed_to_bytes, encode_group,
-    lki_from_bytes, lki_to_bytes, pend, pending_from_bytes, pending_to_bytes, pflag,
-    put as trig_put,
+    group_lki_cause, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes, pending_to_bytes,
+    pflag, put as trig_put,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
@@ -429,6 +429,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TriggerPut => self.fold_trigger_put(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
             K::TargetLki => self.fold_target_lki(ev, payload),
+            K::GroupLki => self.fold_group_lki(ev, payload),
             K::DelayedAdd => self.fold_delayed_add(ev, payload),
             K::DelayedEnd => self.fold_delayed_end(ev),
             K::DeclareAttacker => self.fold_declare_attacker(ev),
@@ -521,6 +522,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::TriggerPut.mask()
     | K::PendingLki.mask()
     | K::TargetLki.mask()
+    | K::GroupLki.mask()
     | K::DelayedAdd.mask()
     | K::DelayedEnd.mask()
     | K::DeclareAttacker.mask()
