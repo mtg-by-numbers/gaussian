@@ -219,6 +219,7 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Card => return Err(atom("card")),
         Filter::Keyword(_) => return Err(atom("keyword")),
         Filter::Spell => return Err(atom("spell")),
+        Filter::Commander => return Err(atom("commander")),
     }
     Ok(())
 }
@@ -269,6 +270,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
                 Err(why)
                     if why == atom("zone")
                         || why == atom("spell")
+                        || why == atom("commander")
                         || why == atom(EMPTY_ANY_OF)
                         || why == atom(CONTRADICTORY) =>
                 {

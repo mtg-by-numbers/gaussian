@@ -207,6 +207,8 @@ pub enum Filter {
     Keyword(Keyword),
     /// A spell: an object on the stack that is not an ability, a card or a copy (CR 112.1, 707.10).
     Spell,
+    /// The object is a commander (CR 903.3); a token or copy never is.
+    Commander,
 }
 
 /// A set of objects (CR 109).

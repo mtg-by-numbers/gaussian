@@ -146,7 +146,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Card
         | Filter::Permanent
         | Filter::Keyword(_)
-        | Filter::Spell => {}
+        | Filter::Spell
+        | Filter::Commander => {}
     }
 }
 
