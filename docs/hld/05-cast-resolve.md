@@ -377,20 +377,24 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   identity (CR 903.4); named mana and equip and fortify costs do. A face
   holds at most 8 abilities; more is refused `engine:ability count`.
 - **Flexible units (bucketed).** A source whose two or more cost-free ready mana
-  abilities each add one unit of the same class and attributes is one
-  unit with a type mask; one with a single such ability adds fixed units
-  as before. Identical `(key, mask)` units merge into one counted bucket
-  (up to 255 units per bucket), and `mana::FLEX` (40, a stack array, no
+  abilities each add one unit is one unit per restriction key it adds them
+  under, with a type mask of the types that key adds: a source whose
+  abilities share a key is one unit whatever its types, and one admitted
+  under two classes (a land adding `{C}` and `{W}`/`{U}`, CR 106.6) is two,
+  because one unit carries one class. A source with a single such ability adds
+  fixed units as before. Identical `(key, mask)` units merge into one counted
+  bucket (up to 255 units per bucket), and `mana::FLEX` (40, a stack array, no
   allocation) bounds distinct `(key, mask)` buckets per seat. A 41st
   distinct bucket, a 256th unit in one bucket, or a source whose
   alternatives add several or unequal amounts counts its first ability
   only and adds one to the environment's `mana_approx` (reported, never
   a stall: that mana is truly there, so no listed cast is unpayable, but
   a payable one may go unlisted; in practice only multi-unit alternatives
-  remain approximated).
+  remain approximated). A source counted under several classes is over the
+  upper bound by its one tap, which `FU-I444d` makes exact.
 - **Multi-unit alternatives (exact counted buckets).** A source whose
   alternatives add several units, unequal amounts, or differently restricted
-  keys (for example `{R}{R}` or `{G}{G}`, `{G}` or `{R}{R}`) cannot be a
+  keys (for example `{R}{R}` or `{G}{G}`, `{G}` or `{R}{R}`) cannot be one
   flexible unit because every unit of the chosen alternative shares one type
   and restriction class. `gx-core::mana::multi::Multi` holds up to
   `mana::MULTI` distinct counted buckets (each up to `mana::ALTS`
@@ -816,8 +820,8 @@ answering the window with those abilities in slot order, less the
   it runs first whether or not the program has any (D-XPAR1).
 - **Flexible fallback.** When `plan::best` returns `None` and the program
   has flexible sources, the pool, every other mechanical source's first
-  ability (fixed) and every flexible mechanical source (a unit) go into one
-  `plan_flex`. If the seat
+  ability (fixed) and every flexible mechanical source (a unit per
+  restriction class it adds units under) go into one `plan_flex`. If the seat
   controls no flexible source, the greedy loop runs unchanged over all
   mechanical sources. When `plan_flex` pays and assigns a unit, the
   lowest-slot such source is activated with the ability adding its assigned

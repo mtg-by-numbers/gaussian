@@ -20,7 +20,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, live};
+use super::{Exec, ExecError, Routine, live_existing};
 
 impl Exec<'_> {
     /// Runs `ATTACH_TO` or `UNATTACH`.
@@ -37,7 +37,10 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, _] = ins.args;
-        let Some(x) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
+        let Some(x) = self
+            .val(routine, a, pc, op)?
+            .and_then(|v| live_existing(g, v))
+        else {
             return Ok(());
         };
         let (xs, bf) = {
@@ -57,7 +60,10 @@ impl Exec<'_> {
             }
             return Ok(());
         }
-        let Some(h) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+        let Some(h) = self
+            .val(routine, b, pc, op)?
+            .and_then(|v| live_existing(g, v))
+        else {
             return Ok(());
         };
         let Some(hs) = g.regions().slots.get(h).copied() else {

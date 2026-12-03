@@ -42,7 +42,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, live};
+use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
     EXERT_LINK, OBJ_EXERT, OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT, RING_TEMPT_STEP,
@@ -116,6 +116,11 @@ impl Exec<'_> {
                     return Err(ExecError::Unsupported(op));
                 }
                 let s = Self::seat(g, x, pc, op)?;
+                // CR 800.4a, 726.4, 101.3: a seat that left the game cannot be
+                // designated, undesignated, or tempted by the Ring.
+                if each::left(g, s) {
+                    return Ok(());
+                }
                 if op == Opcode::Designate && id as u8 == RING_TEMPT_STEP {
                     return self.ring_tempt_level::<J, L, G>(g, d, log, s, v as u16, pc);
                 }
@@ -357,7 +362,7 @@ impl Exec<'_> {
         obj: u32,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let Some(si) = live(g, obj) else {
+        let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
         let target = {
@@ -483,7 +488,7 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let s = Self::seat(g, seat, pc, Opcode::Designate)?;
-        let Some(si) = live(g, obj) else {
+        let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
         let (target, ok, prev) = {

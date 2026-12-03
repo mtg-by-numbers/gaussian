@@ -251,16 +251,30 @@ struct FlexAt {
 }
 
 /// One source's mechanical abilities: the type mask, per type the first
-/// ability adding it, whether every one adds one unit of one shared class
-/// and attributes, that key, the first ability, and whether it has more
-/// than one ready mechanical ability.
+/// ability adding it and the key of the unit it adds, the first ability, and
+/// whether it has more than one ready mechanical ability.
 struct Mech {
     mask: u8,
     abil: [u8; unit::TYPES],
+    keys: [u16; unit::TYPES],
     units: bool,
-    rest: Option<u16>,
     first: Option<u8>,
     multi: bool,
+}
+
+impl Mech {
+    /// One unit per distinct restriction key (class and attributes), masked to
+    /// the types it adds (05 "Mana potential", CR 106.6): a source whose
+    /// abilities share one key is one unit with every type in its mask, one
+    /// admitted under two classes is one unit per class. Writes the buckets
+    /// into `out` and returns how many.
+    fn buckets(&self, out: &mut [(u16, u8); unit::TYPES]) -> usize {
+        if self.units && self.mask.count_ones() >= 2 {
+            act_::buckets(self.mask, &self.keys, out)
+        } else {
+            0
+        }
+    }
 }
 
 fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -273,8 +287,8 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut m = Mech {
         mask: 0,
         abil: [u8::MAX; unit::TYPES],
+        keys: [0; unit::TYPES],
         units: true,
-        rest: None,
         first: None,
         multi: false,
     };
@@ -295,15 +309,18 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             m.first = Some(i);
         }
         match act_::one_unit(&ab) {
-            Some(k) if m.rest.is_none_or(|r| r == k & 0xf0ff) => {
-                m.rest = Some(k & 0xf0ff);
-                let t = unit::ty(k);
-                if let Some(a) = m.abil.get_mut(usize::from(t)).filter(|a| **a == u8::MAX) {
-                    *a = i;
+            Some(k) => {
+                let t = usize::from(unit::ty(k));
+                if m.mask & (1 << t) == 0 {
+                    // The first ability adding a type names that type's unit.
+                    if let (Some(a), Some(key)) = (m.abil.get_mut(t), m.keys.get_mut(t)) {
+                        *a = i;
+                        *key = k;
+                    }
                 }
                 m.mask |= 1 << t;
             }
-            _ => m.units = false,
+            None => m.units = false,
         }
     }
     m
@@ -311,8 +328,9 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The flexible step of the rule (05 "Automatic payment"), run only when
 /// the program has flexible sources: the pool, every other mechanical
-/// source's first ability as fixed units and every flexible source as a
-/// unit go into one exact matching. When the seat controls no flexible
+/// source's first ability as fixed units and every flexible source as one
+/// unit per restriction class it adds units under go into one exact
+/// matching. When the seat controls no flexible
 /// source, returns `(None, flex)` so the greedy step runs unchanged. When
 /// the matching pays and assigns a flexible unit, activate the lowest-slot
 /// such source with the ability adding the type it was assigned: the tapped
@@ -341,11 +359,24 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut untried = false;
     for slot in act_::bits(&mine).filter(|&slot| reserved != Some(slot)) {
         let m = mech(cx, seat, slot, admit);
-        let i = usize::from(s.flex.len);
-        if m.units && m.mask.count_ones() >= 2 && s.flex.push(m.rest.unwrap_or(0), m.mask) {
-            if let (Some(sl), Some(ab)) = (at.slot.get_mut(i), at.abil.get_mut(i)) {
-                *sl = slot;
-                *ab = m.abil;
+        let mut bk = [(0u16, 0u8); unit::TYPES];
+        let mut was = [0u8; unit::TYPES];
+        let n = m.buckets(&mut bk);
+        let pushed = n != 0
+            && bk
+                .get(..n)
+                .is_some_and(|b| s.flex.push_buckets_at(b, &mut was));
+        if pushed {
+            // One flexible unit per restriction key, each naming this source
+            // and, per type, the ability that adds it.
+            for &b in was.iter().take(n) {
+                if let (Some(sl), Some(ab)) = (
+                    at.slot.get_mut(usize::from(b)),
+                    at.abil.get_mut(usize::from(b)),
+                ) {
+                    *sl = slot;
+                    *ab = m.abil;
+                }
             }
             if let Some(w) = flex.get_mut(usize::from(slot) / 32) {
                 *w |= 1 << (slot % 32);

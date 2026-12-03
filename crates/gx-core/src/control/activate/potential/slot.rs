@@ -42,16 +42,18 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((ab, _, n, alt)) = scan_source(cx, seat, slot, None) else {
         return SlotMana::None;
     };
-    let same = alt.units && alt.mask.count_ones() == 1;
-    if n >= 2 && !same && alt.units {
-        let key = alt.rest.unwrap_or(0);
-        return if mana::admits(admit, key) {
-            SlotMana::SingleFlex {
-                key,
-                mask: alt.mask,
-            }
-        } else {
-            SlotMana::None
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    let nb = alt.buckets(&mut bk);
+    let same = nb == 1 && alt.mask.count_ones() == 1;
+    if n >= 2 && !same && nb != 0 {
+        return match bk.get(..nb) {
+            Some(&[unit]) if mana::admits(admit, unit.0) => SlotMana::SingleFlex {
+                key: unit.0,
+                mask: unit.1,
+            },
+            Some(&[_]) => SlotMana::None,
+            // Several classes: no single unit is the whole contribution.
+            _ => SlotMana::Multi,
         };
     }
     let mut cells = [0u32; unit::CELLS];

@@ -9,9 +9,10 @@
 //! makes one residual atom on the commander marker; a "commander you own"
 //! arrives as the conjunction of this leaf and `OwnedBy`, so it needs no
 //! lowering of its own (903.3d). Not lowered, refused by name:
-//! `ManaProduction::CouldProduce` (CR 106.7), and
-//! `PlayerNumber::CommanderColorIdentity`, which the corpus has only as a
-//! life cost, never as a mana amount, so no hook of this family sees it.
+//! `ManaProduction::CouldProduce` (CR 106.7).
+//! `PlayerNumber::CommanderColorIdentity` is the arith family's, which lowers
+//! it as the number of colours an identity life cost pays (`Expr::IdentityColours`,
+//! CR 903.4, 903.4f, `super::arith`).
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
 //! `super::families::key`).
 //!

@@ -46,4 +46,7 @@ pub enum Expr {
     /// CR 603.2, 120.3: the amount of the triggering damage event, summed
     /// over the group ("that much").
     EventAmount,
+    /// The number of colours in a player's commanders' colour identity
+    /// (CR 903.4); undefined with no commander (CR 903.4f).
+    IdentityColours(PlayerRef),
 }

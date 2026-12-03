@@ -198,6 +198,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) => player_ref(*p, seen),
+            // CR 903.4: the activator's identity, which reads no target.
+            Expr::IdentityColours(_) => {}
             Expr::EventAmount => {}
             Expr::Of(_, o) => {
                 obj_ref(*o, seen);

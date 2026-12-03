@@ -15,7 +15,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, derive_err, live};
+use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 
 /// Card types that cannot enter the battlefield face up or be turned to by a
 /// face change (CR 304.4, 307.4, 400.4a, 701.27e, 701.28e, 701.40g):
@@ -65,13 +65,19 @@ impl Exec<'_> {
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
             Opcode::TurnFaceUp => {
-                let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
+                let Some(si) = self
+                    .val(routine, a, pc, op)?
+                    .and_then(|v| live_existing(g, v))
+                else {
                     return Ok(());
                 };
                 self.turn_face_up(g, si, pc)
             }
             Opcode::SetFace => {
-                let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
+                let Some(si) = self
+                    .val(routine, a, pc, op)?
+                    .and_then(|v| live_existing(g, v))
+                else {
                     return Ok(());
                 };
                 // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
@@ -132,6 +138,11 @@ impl Exec<'_> {
             return Ok(());
         };
         let seat = Self::seat(g, who, pc, op)?;
+        // CR 800.4a, 101.3: a seat that left the game creates no stack copy.
+        if super::each::left(g, seat) {
+            self.kill(a);
+            return Ok(());
+        }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
     }
 
@@ -173,6 +184,11 @@ impl Exec<'_> {
             return Ok(());
         };
         let seat = Self::seat(g, who, pc, op)?;
+        // CR 800.4a, 101.3: a seat that left the game creates no stack copy.
+        if super::each::left(g, seat) {
+            self.kill(a);
+            return Ok(());
+        }
         let (slot, inc, src_ref, tgts) = {
             let r = g.regions();
             let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
