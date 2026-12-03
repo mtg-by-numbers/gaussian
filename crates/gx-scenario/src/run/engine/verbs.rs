@@ -86,15 +86,18 @@ fn ability_index(i: u32) -> Result<u8, Refusal> {
 
 impl<G: Layout> Game<G> {
     /// A handle's live slot, or a refusal naming it.
-    /// A handle whose card has moved to the stack (cast) or to exile (an
-    /// Adventure resolved, CR 716.3d) follows it there (16 "Handles").
+    /// A handle whose card has moved to the stack (cast), to exile (an
+    /// Adventure resolved, CR 716.3d) or onto the battlefield (a permanent
+    /// the handle named, a face-down one included) follows it there; a card
+    /// in any other zone is gone (16 "Handles", CR 400.7: the move made a new
+    /// object).
     pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
             self.g.regions().slots.get(i).is_some_and(|s| {
                 s.zone == zone::stack(n)
                     || s.zone == zone::exile(n)
-                    || (s.zone == zone::battlefield(n) && s.status & zone::status::FACE_DOWN != 0)
+                    || s.zone == zone::battlefield(n)
             })
         });
         self.live_slot(h)

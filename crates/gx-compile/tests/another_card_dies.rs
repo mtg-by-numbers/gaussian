@@ -44,6 +44,7 @@ fn source_card_compares_full_identity_against_source_card_ref() {
         source: obj(7, 3),
         attached: 0,
         source_card: obj(7, 4),
+        ..FilterCx::default()
     };
     let moved = Candidate {
         obj: obj(7, 4),
@@ -93,6 +94,7 @@ fn source_card_rejects_different_incarnation_in_same_slot() {
         source: obj(7, 3),
         attached: 0,
         source_card: obj(7, 4),
+        ..FilterCx::default()
     };
     let returned_or_reused = Candidate {
         obj: obj(7, 5),

@@ -231,12 +231,14 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
         source: 0x0001_0007,
         attached: host.obj,
         source_card: 0,
+        ..FilterCx::default()
     };
     let cx_unattached = FilterCx {
         controller: 0,
         source: 0x0001_0007,
         attached: 0,
         source_card: 0,
+        ..FilterCx::default()
     };
     assert!(gx_prog::filter::test(&eq_f, &host, &cx_attached));
     assert!(!gx_prog::filter::test(&eq_f, &other, &cx_attached));

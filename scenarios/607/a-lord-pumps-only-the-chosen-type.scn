@@ -1,0 +1,79 @@
+# An ability that reads "the chosen type" is linked to the choice the permanent
+# made as it entered (CR 607.2, 614.1c): a static "creatures you control of the
+# chosen type get +1/+1" reaches only the creatures of that type, and a
+# creature type added in layer 4 (CR 613.1d) is seen by it, because each
+# layer's scope is decided as the layers stand (CR 613.6).
+scenario a-lord-pumps-only-the-chosen-type
+cites 607.2 613.1d
+source cr-rule 607.2
+seats 2
+format duel
+tag static layers
+def "Stand-in Banner" artifact cost {0} enters-choose-type static pump +1/+1 yours where chosen-type
+def "Cinder Recruit" creature 2/2 subtype Goblin
+def "Tide Recruit" creature 2/2 subtype Merfolk
+def "Mimic Drifter" creature 1/1 cost {0} enters-choose-type static add-chosen-type self
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Banner" as @banner
+card p1 hand "Mimic Drifter" as @mimic
+card p1 battlefield "Cinder Recruit" as @gob
+card p1 battlefield "Tide Recruit" as @elf
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# Before any choice is made no creature is of "the chosen type": the banner
+# has no mark, so its filter matches nothing (CR 607.2, 608.2b).
+[expect]
+power @gob 2
+toughness @gob 2
+power @elf 2
+toughness @elf 2
+
+[actions]
+p1 cast @banner
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+offered choose Merfolk
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @banner battlefield
+chosen-type @banner Goblin
+power @gob 3
+toughness @gob 3
+power @elf 2
+toughness @elf 2
+
+# "This is the chosen type in addition to its other types" adds the subtype in
+# layer 4 (CR 613.1d), so the creature is a Goblin and the banner's static
+# reaches it in layer 7 (CR 613.1, 613.6).
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @mimic battlefield
+chosen-type @mimic Goblin
+subtype @mimic Goblin
+power @mimic 2
+toughness @mimic 2
+power @gob 3
+power @elf 2

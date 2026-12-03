@@ -106,8 +106,8 @@ impl Alts {
 
     /// Reads one ready mana ability into both single-unit and multi-unit
     /// trackers in a single op pass.
-    pub(super) fn note(&mut self, ab: &Ability<'_>) {
-        match single_add(ab) {
+    pub(super) fn note(&mut self, ab: &Ability<'_>, chosen: u8) {
+        match single_add(ab, chosen) {
             SingleAdd::Const(k, amt) => {
                 if amt == 1 && self.units {
                     self.record_unit(k);
@@ -121,7 +121,7 @@ impl Alts {
             SingleAdd::Branched => {
                 self.exact = false;
                 if self.units {
-                    match one_unit_branched(ab) {
+                    match one_unit_branched(ab, chosen) {
                         Some(k) => self.record_unit(k),
                         None => self.units = false,
                     }

@@ -24,6 +24,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef};
@@ -308,6 +309,10 @@ fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepErro
 /// Borrowed store and derived views for inspecting granted ward entries.
 struct WardRead<'a> {
     slots: &'a [Slot],
+    /// The links pool: a chosen-type or chosen-colour filter atom reads the
+    /// source's entry choice from it (CR 607.2).
+    links: &'a [LinkedAbilityRecord],
+    links_free: &'a [u32],
     ce_recs: &'a [CeRecord],
     locked: &'a [u32],
     v: &'a gx_view::derive::View<'a>,
@@ -352,12 +357,21 @@ fn passes_part_filter(
     } else {
         0
     };
-    let fcx = pf::FilterCx {
+    let mut fcx = pf::FilterCx {
         controller: you,
         source: ce_e.src,
         attached,
         source_card: 0,
+        ..pf::FilterCx::default()
     };
+    // CR 607.2: the static's own choice, read only for an atom that asks for
+    // it.
+    if f.reads_chosen() {
+        crate::chosen::set_cx(
+            &mut fcx,
+            crate::chosen::marks_in(rd.links, rd.links_free, ce_e.src),
+        );
+    }
     pf::test(f, &cand, &fcx)
 }
 
@@ -684,6 +698,8 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             {
                 let rd = WardRead {
                     slots: r.slots,
+                    links: r.links,
+                    links_free: r.links_free,
                     ce_recs: r.ce,
                     locked: r.locked,
                     v: &v,

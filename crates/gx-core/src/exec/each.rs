@@ -91,7 +91,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let source = self.ctx_of(Ctx::Source);
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
             source,
             attached: if f.reads_attached() {
@@ -104,7 +104,13 @@ impl Exec<'_> {
             } else {
                 0
             },
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if f.reads_chosen() {
+            crate::chosen::fill_cx(g, &mut cx);
+        }
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
@@ -185,7 +191,7 @@ impl Exec<'_> {
             return true;
         }
         let source = self.ctx_of(Ctx::Source);
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
             source,
             attached: if f.reads_attached() {
@@ -198,7 +204,13 @@ impl Exec<'_> {
             } else {
                 0
             },
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if f.reads_chosen() {
+            crate::chosen::fill_cx(g, &mut cx);
+        }
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();

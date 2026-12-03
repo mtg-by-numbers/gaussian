@@ -384,8 +384,12 @@ pub(super) fn kind_name(k: gx_core::control::DecisionKind) -> &'static str {
 
 impl<G: Layout> Game<G> {
     /// A fact about the live object a handle named; a stale handle differs (CR 400.7).
+    /// A fact about the object a handle named: the setup object while it is
+    /// still live, else the slot that holds the handle's card now (`follow`,
+    /// CR 400.7: a move makes a new object, so the setup reference goes stale,
+    /// as `zone` and `tapped` already read it).
     fn on_live(&mut self, h: &str, f: impl FnOnce(&mut Self, usize) -> Observed) -> Observed {
-        match self.live_slot(h) {
+        match self.live_slot(h).or_else(|| self.follow(h)) {
             Some(si) => f(self, si),
             None => Observed::Differs("no live object".into()),
         }

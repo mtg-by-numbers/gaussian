@@ -97,7 +97,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         0
     };
-    let fcx = FilterCx {
+    let mut fcx = FilterCx {
         controller: ctl,
         source,
         attached,
@@ -106,7 +106,13 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         } else {
             0
         },
+        ..FilterCx::default()
     };
+    // CR 607.2: the ability's source's own choice, read only for an atom that
+    // asks for it.
+    if f.reads_chosen() {
+        crate::chosen::fill_cx(cx.g, &mut fcx);
+    }
     let mut word = 0u64;
     for i in 0..s {
         let hit = {

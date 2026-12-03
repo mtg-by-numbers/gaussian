@@ -16,8 +16,8 @@
 //! Cost: one `val` per operand, one header read for the seat count, then the
 //! same stage the dispatcher used to do here.
 
-use gx_prog::op::{Instr, Opcode};
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_prog::op::{Ctx, Instr, Opcode};
+use gx_state::event::{EmitStore, Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone;
@@ -103,6 +103,19 @@ impl Exec<'_> {
         if (w >> 16) & 0xff == 0 {
             return Ok(());
         }
+        // CR 607.2, 106.1: "one mana of the chosen colour" is the colour the
+        // source chose as it entered; a source with no choice adds nothing
+        // (CR 106.5).
+        let colour = if mana::ty(mana::key_of(w)) == mana::CHOSEN {
+            // `ctx.source` is the object reference of the ability's source
+            // (CR 113.7), whose mark the colour comes from.
+            crate::chosen::marks(g, self.ctx_of(Ctx::Source)).col
+        } else {
+            None
+        };
+        let Some(w) = crate::mana::resolved(w, colour) else {
+            return Ok(());
+        };
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
         Ok(())
     }

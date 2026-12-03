@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` linked-ability id shared across faces | `compile` | unknown: not audited |
 | 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited |
 | 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | unknown: not audited |
-| 607.2 | Kinds of linked abilities | none | `definition` | n/a |
+| 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4) | `table` | n/a |
 | 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record | `table` | follows |
 | 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | unknown: not audited |
 | 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | unknown: not audited |
@@ -93,6 +93,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 7 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | A permanent with two "choose a colour" pairs keeps two separate choices | 607.2d, 607.1 |
@@ -100,3 +103,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Two objects each gain the same exile-and-return pair from one effect: each returns only its own cards | 607.5 |
 | The exiling card leaves and returns: the new object has no exiled cards | 607.2a, 400.7 |
 | Champion a creature, then the champion leaves: that creature returns | 607.2k |
+| A lord pumps only the creature type its own entry choice named, and a creature whose layer-4 static adds that chosen type becomes one | 607.2, 613.1d |
+| "{T}: add one mana of the chosen colour" adds the colour the permanent chose | 607.2, 106.1 |
+
+</details>

@@ -16,6 +16,11 @@ pub mod mana {
     pub const CELLS: usize = 12;
     /// The type nibble of mana of no type: `AddMana` adds nothing (CR 106.5).
     pub const NO_TYPE: u8 = 0x0f;
+    /// A mana word's type nibble meaning "the colour the source chose as it
+    /// entered" (CR 607.2, 106.1). It is never stored in a pool: `ADD_MANA`
+    /// resolves it to the mark's colour when the op runs, and a source with no
+    /// mark adds nothing (CR 106.5).
+    pub const CHOSEN: u8 = 7;
     /// Mana types in pip order: W, U, B, R, G, C (CR 106.1).
     pub const TYPES: usize = 6;
     /// Attribute bit: the unit may pay `{S}` (CR 107.4h, 106.3).

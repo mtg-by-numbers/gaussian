@@ -153,6 +153,13 @@ group! {
     /// "As this enters, choose a creature type or a colour" is dropped: no
     /// choice is posed as it enters and no mark is written (CR 614.1c).
     EntryChoiceSkipped,
+    /// The engine ignores the choice for creature types: a `chosen-type`
+    /// filter atom matches every object, and a layer-4 "is the chosen type"
+    /// part adds nothing (CR 607.2, 613.1d).
+    ChosenAtomIgnoresMark,
+    /// "Add one mana of the chosen colour" adds `{C}` instead, so the colour
+    /// the ability is linked to is never read (CR 607.2, 106.1).
+    ChosenManaColourless,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -242,6 +249,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LifeConditionExclusive,
         &["611.3a"],
         &["a-static-applies-while-your-life-is-high"],
+    ),
+    // Reading a choice: a `607.2` `ALL` row would claim every scenario that
+    // cites 607.2 (a mana link, a layer-4 read), and a `106.1` one the
+    // mana-choice scenarios, which these wrong engines leave alone; each is
+    // claimed by the scenario written for it (SS3).
+    (
+        M::ChosenAtomIgnoresMark,
+        &["607.2", "613.1d"],
+        &["a-lord-pumps-only-the-chosen-type"],
+    ),
+    (
+        M::ChosenManaColourless,
+        &["607.2", "106.1"],
+        &["mana-of-the-chosen-colour"],
     ),
     // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and
     // enters-with-counters scenarios too, which this wrong engine leaves

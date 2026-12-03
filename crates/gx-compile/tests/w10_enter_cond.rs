@@ -75,6 +75,7 @@ fn passes(c: &Cond, k: &Candidate) -> bool {
             source: 0,
             attached: 0,
             source_card: 0,
+            ..FilterCx::default()
         },
     )
 }

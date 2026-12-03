@@ -79,6 +79,7 @@ fn five_colour_disjunction_folds_to_not_colourless() {
         source: 0,
         attached: 0,
         source_card: 0,
+        ..FilterCx::default()
     };
     assert!(!pf::test(
         &compiled,
@@ -131,6 +132,7 @@ fn subsumed_and_duplicate_clauses_collapse_before_clause_limit() {
         source: 0,
         attached: 0,
         source_card: 0,
+        ..FilterCx::default()
     };
 
     // Broad clause last: exercises `keep.retain(|k| !subsumes(&c, k))`.
@@ -253,6 +255,7 @@ fn six_permanent_types_disjunction_folds_to_one_clause() {
         source: 0,
         attached: 0,
         source_card: 0,
+        ..FilterCx::default()
     };
     let soldier = st.id("Soldier").unwrap();
     let with_soldier = |t: u16| {

@@ -14,8 +14,11 @@
 //! filter is tested where no `Resolve` frame runs (target legality, 115.1,
 //! 608.2b), and each atom is what a two-op residual routine (`GET`, a
 //! compare, `RETURN`) would compute (02 "Filter form", decision of
-//! 2026-11-29). Nothing here allocates or panics; a [`Filter`] is `Copy`
-//! and holds no reference, so a target specification carries it inline.
+//! 2026-11-29). An atom that reads the ability rather than the candidate
+//! (the source itself, the object it is attached to, the creature type or
+//! colour it chose, CR 607.2) reads [`FilterCx`] instead. Nothing here
+//! allocates or panics; a [`Filter`] is `Copy` and holds no reference, so a
+//! target specification carries it inline.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -124,7 +127,21 @@ pub mod atom {
     /// [`SOURCE`] is the source object itself. Read against
     /// [`FilterCx::source_card`](super::FilterCx::source_card).
     pub const SOURCE_CARD: u8 = 10;
+    /// Has the creature type the source chose as it entered (CR 607.2,
+    /// 614.1c, 205.3m): `EQ` has it, `NE` lacks it. Read against
+    /// [`FilterCx::chosen_type`](super::FilterCx::chosen_type); a source with
+    /// no choice matches nothing (`EQ` false, `NE` true).
+    pub const CHOSEN_TYPE: u8 = 11;
+    /// Is the colour the source chose as it entered (CR 607.2, 614.1c,
+    /// 105.1): `EQ` is, `NE` is not. Read against
+    /// [`FilterCx::chosen_colour`](super::FilterCx::chosen_colour); a source
+    /// with no choice matches nothing (`EQ` false, `NE` true).
+    pub const CHOSEN_COLOUR: u8 = 12;
 }
+
+/// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
+/// index of its own, since 0 is white (CR 105.1).
+pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
 
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
 /// no card of the pinned release prints more than four; 0 is an empty
@@ -264,12 +281,13 @@ impl Filter {
 
     /// Whether an atom tests a subtype, so the candidate's subtype cells
     /// must be filled ([`Candidate::subtypes`]): a filter with no atom pays
-    /// one compare, and a decoded filter (no read-sets) answers too.
+    /// one compare, and a decoded filter (no read-sets) answers too. The
+    /// chosen-type atom reads them too (CR 607.2).
     pub fn reads_subtypes(&self) -> bool {
         self.atoms
             .iter()
             .take(usize::from(self.atoms_n))
-            .any(|a| a.kind == atom::SUBTYPE)
+            .any(|a| matches!(a.kind, atom::SUBTYPE | atom::CHOSEN_TYPE))
     }
 
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]
@@ -277,6 +295,19 @@ impl Filter {
     /// a decoded filter answers too.
     pub const fn reads_commander(&self) -> bool {
         self.flags & FLAG_COMMANDER != 0
+    }
+
+    /// Whether an atom reads the choice the source's ability is linked to
+    /// (CR 607.2), so [`FilterCx::chosen_type`] and
+    /// [`FilterCx::chosen_colour`] must be filled: a filter with no such atom
+    /// pays one compare per atom, and the store is never asked.
+    pub fn reads_chosen(&self) -> bool {
+        self.atoms_n != 0
+            && self
+                .atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .any(|a| matches!(a.kind, atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR))
     }
 
     /// Whether an atom tests the object the source is attached to now, so
@@ -346,7 +377,10 @@ impl Filter {
             match a.kind {
                 atom::MANA_VALUE => chars |= cf::CHARS_COPY,
                 // The face's cells are read through the copy value.
-                atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
+                atom::SUBTYPE | atom::CHOSEN_TYPE => {
+                    chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY;
+                }
+                atom::CHOSEN_COLOUR => chars |= cf::CHARS_COLORS,
                 atom::SOURCE => ctx |= f::ZONE,
                 // The new object the source became in its public destination zone.
                 atom::SOURCE_CARD => ctx |= f::ZONE,
@@ -402,9 +436,10 @@ pub struct Candidate {
     pub commander: bool,
 }
 
-/// The context a filter's patches and its source atom read: the seat that
-/// controls the ability (CR 109.5: "you") and its source.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+/// The context a filter's patches, its source atoms and its chosen atoms
+/// read: the seat that controls the ability (CR 109.5: "you"), its source and
+/// the choice the source's ability is linked to (CR 607.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
@@ -418,6 +453,33 @@ pub struct FilterCx {
     /// zone (CR 400.7e, 603.6), 0 for none: a filter with no
     /// [`atom::SOURCE_CARD`] atom never reads it.
     pub source_card: u32,
+    /// The creature type the ability's source chose as it entered (a subtype
+    /// id; CR 607.2, 614.1c), 0 for none: a subtype id is never 0, and a
+    /// filter with no [`atom::CHOSEN_TYPE`] atom never reads it.
+    pub chosen_type: u16,
+    /// The colour index the ability's source chose as it entered (CR 607.2,
+    /// 105.1), [`NO_CHOSEN_COLOUR`] for none: a filter with no
+    /// [`atom::CHOSEN_COLOUR`] atom never reads it.
+    pub chosen_colour: u8,
+}
+
+impl FilterCx {
+    /// The context with no controller, no source and no choice: what a filter
+    /// with only signature tests needs.
+    pub const EMPTY: Self = Self {
+        controller: 0,
+        source: 0,
+        attached: 0,
+        source_card: 0,
+        chosen_type: 0,
+        chosen_colour: NO_CHOSEN_COLOUR,
+    };
+}
+
+impl Default for FilterCx {
+    fn default() -> Self {
+        Self::EMPTY
+    }
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {
@@ -469,6 +531,21 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             1,
         ),
         atom::COMMANDER => (i16::from(c.commander), 1),
+        // CR 607.2: the source's choice, read through `cx`; no choice matches
+        // nothing (`EQ` false, `NE` true).
+        atom::CHOSEN_TYPE => (
+            i16::from(cx.chosen_type != 0 && c.subtypes.contains(&cx.chosen_type)),
+            1,
+        ),
+        // A colour index is 0 to 4, W U B R G (CR 105.1), the signature's own
+        // order; `NO_CHOSEN_COLOUR` is past all five.
+        atom::CHOSEN_COLOUR => (
+            i16::from(
+                cx.chosen_colour < 5
+                    && (c.sig >> sig::COLOURS) as u8 & (1u8 << cx.chosen_colour) != 0,
+            ),
+            1,
+        ),
         // Event-group membership is checked by iterating the group run itself;
         // once a member is yielded, this atom trivially passes.
         atom::EVENT_GROUP => (1, 1),

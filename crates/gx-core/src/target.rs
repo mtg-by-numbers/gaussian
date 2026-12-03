@@ -214,7 +214,7 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let c = e.map_or(Candidate::default(), |e| {
         chars::candidate(prog, &e, v, &spec.filter, slot)
     });
-    let fx = FilterCx {
+    let mut fx = FilterCx {
         controller: by,
         source,
         attached: if spec.filter.reads_attached() {
@@ -227,7 +227,13 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             0
         },
+        ..FilterCx::default()
     };
+    // CR 607.2: the ability's source's own choice, read only for an atom that
+    // asks for it.
+    if spec.filter.reads_chosen() {
+        crate::chosen::fill_cx(cx.g, &mut fx);
+    }
     Ok(filter::test(&spec.filter, &c, &fx))
 }
 

@@ -167,7 +167,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         .and_then(|si| slots.get(si))
         .or_else(|| crate::act::lki_card_slot(slots, &ch, obj));
     let c = chars::candidate(prog, &ch, obj, &t.filter, slot);
-    let cx = FilterCx {
+    let mut cx = FilterCx {
         controller: ctl,
         source: e.source,
         attached: if t.filter.reads_attached() {
@@ -176,6 +176,12 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             0
         },
         source_card: 0,
+        ..FilterCx::default()
     };
+    // CR 607.2: the ability's source's own choice, read only for an atom that
+    // asks for it.
+    if t.filter.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
     pf::test(&t.filter, &c, &cx)
 }

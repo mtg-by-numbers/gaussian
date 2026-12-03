@@ -7,6 +7,9 @@
 //! Ordinary mana abilities have no control flow and never enter this
 //! module. For an ability whose ops contain `JUMP`, `JUMP_IF`, `JUMP_IF_NOT`
 //! or a loop op ([`is_flow_op`]; a loop guarantees nothing),
+//! A `mana::CHOSEN` word in a branch resolves to `chosen`, the colour the
+//! source chose (CR 607.2), for the same reason the linear scan does.
+//!
 //! [`branched_guaranteed`] recognizes the forward `if / else`
 //! layout emitted by `gx-compile::routine::flow` and sums unconditional
 //! prefix/suffix `ADD_MANA` ops together with the per-key minimum of both
@@ -18,7 +21,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 
-use super::yield_of;
+use super::yield_chosen;
 use crate::mana;
 
 /// Whether `opcode` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
@@ -94,7 +97,12 @@ pub(super) fn unmerge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) ->
 /// or loops. When `allow_ret` is `true` (suffix), stops at `RET`/`RETURN`;
 /// otherwise an early return rejects the slice so the suffix is never
 /// over-approximated.
-fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit::CELLS]> {
+fn sum_linear(
+    ops: &[Op],
+    consts: &[u32],
+    chosen: u8,
+    allow_ret: bool,
+) -> Option<[u32; unit::CELLS]> {
     let mut out = [0u32; unit::CELLS];
     for &op in ops {
         if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
@@ -106,7 +114,7 @@ fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit:
         if is_flow_op(op.opcode) {
             return None;
         }
-        if let Some(w) = yield_of(op, consts) {
+        if let Some(w) = yield_chosen(op, consts, chosen) {
             mana::merge(&mut out, w);
         }
     }
@@ -152,7 +160,7 @@ fn intersect_into(base: &mut [u32; unit::CELLS], a: &[u32; unit::CELLS], b: &[u3
 
 /// Analyzes a single forward `if / else` starting at `jump_pc`, returning
 /// `None` for any unsupported, nested, backward or out-of-bounds control flow.
-fn analyze_if_else(ab: &Ability<'_>, jump_pc: usize) -> Option<[u32; unit::CELLS]> {
+fn analyze_if_else(ab: &Ability<'_>, chosen: u8, jump_pc: usize) -> Option<[u32; unit::CELLS]> {
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
@@ -164,10 +172,10 @@ fn analyze_if_else(ab: &Ability<'_>, jump_pc: usize) -> Option<[u32; unit::CELLS
         return None;
     }
     let (then_end, end_pc) = branch_join(ops, jump_pc, else_pc)?;
-    let mut base = sum_linear(ops.get(..jump_pc)?, consts, false)?;
-    let a = sum_linear(ops.get(jump_pc + 1..then_end)?, consts, false)?;
-    let b = sum_linear(ops.get(else_pc..end_pc)?, consts, false)?;
-    let tail = sum_linear(ops.get(end_pc..)?, consts, true)?;
+    let mut base = sum_linear(ops.get(..jump_pc)?, consts, chosen, false)?;
+    let a = sum_linear(ops.get(jump_pc + 1..then_end)?, consts, chosen, false)?;
+    let b = sum_linear(ops.get(else_pc..end_pc)?, consts, chosen, false)?;
+    let tail = sum_linear(ops.get(end_pc..)?, consts, chosen, true)?;
     for c in tail {
         merge_units(&mut base, unit::key_of(c), unit::count(c));
     }
@@ -182,12 +190,12 @@ fn analyze_if_else(ab: &Ability<'_>, jump_pc: usize) -> Option<[u32; unit::CELLS
 /// nested, or unrecognised branch conservatively returns empty cells.
 #[cold]
 #[inline(never)]
-pub(super) fn branched_guaranteed(ab: &Ability<'_>) -> ([u32; unit::CELLS], bool) {
+pub(super) fn branched_guaranteed(ab: &Ability<'_>, chosen: u8) -> ([u32; unit::CELLS], bool) {
     let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
         return ([0; unit::CELLS], false);
     };
     (
-        analyze_if_else(ab, jump_pc).unwrap_or([0; unit::CELLS]),
+        analyze_if_else(ab, chosen, jump_pc).unwrap_or([0; unit::CELLS]),
         true,
     )
 }
@@ -195,8 +203,8 @@ pub(super) fn branched_guaranteed(ab: &Ability<'_>) -> ([u32; unit::CELLS], bool
 /// Cold path for [`super::merge_all`] on branched abilities.
 #[cold]
 #[inline(never)]
-pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
-    let (guaranteed, _) = branched_guaranteed(ab);
+pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) {
+    let (guaranteed, _) = branched_guaranteed(ab, chosen);
     for c in guaranteed {
         merge_units(cells, unit::key_of(c), unit::count(c));
     }
@@ -205,8 +213,12 @@ pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
 /// Cold path for [`super::unmerge_all`] on branched abilities.
 #[cold]
 #[inline(never)]
-pub(super) fn unmerge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) -> bool {
-    let (guaranteed, _) = branched_guaranteed(ab);
+pub(super) fn unmerge_branched(
+    cells: &mut [u32; unit::CELLS],
+    ab: &Ability<'_>,
+    chosen: u8,
+) -> bool {
+    let (guaranteed, _) = branched_guaranteed(ab, chosen);
     let mut next = *cells;
     for c in guaranteed {
         if !unmerge_units(&mut next, unit::key_of(c), unit::count(c)) {
@@ -220,8 +232,8 @@ pub(super) fn unmerge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>)
 /// Cold path for [`super::one_unit`] on branched abilities.
 #[cold]
 #[inline(never)]
-pub(super) fn one_unit_branched(ab: &Ability<'_>) -> Option<u16> {
-    let (guaranteed, _) = branched_guaranteed(ab);
+pub(super) fn one_unit_branched(ab: &Ability<'_>, chosen: u8) -> Option<u16> {
+    let (guaranteed, _) = branched_guaranteed(ab, chosen);
     let mut out = None;
     for c in guaranteed {
         let n = unit::count(c);

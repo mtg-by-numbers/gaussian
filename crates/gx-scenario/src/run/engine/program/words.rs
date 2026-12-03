@@ -203,6 +203,14 @@ fn apply_where(
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
+        // CR 607.2: the creature type or colour the source chose as it
+        // entered, which the tester reads from the source's mark
+        // (`ChosenAtomIgnoresMark` drops the atom instead, so it matches every
+        // object).
+        Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
+        Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
+        Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => {}
+        Where::ChosenColour => push_atom(f, atom::CHOSEN_COLOUR, cmp::EQ, 1)?,
     }
     Ok(())
 }

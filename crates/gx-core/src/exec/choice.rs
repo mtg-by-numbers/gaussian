@@ -172,7 +172,7 @@ impl Exec<'_> {
         }
         let slot = |k: Slot| self.ctx.slots.get(k as usize).copied().unwrap_or(0);
         let source = slot(Slot::Source);
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: slot(Slot::Controller) as u8,
             source,
             attached: if f.reads_attached() {
@@ -185,7 +185,13 @@ impl Exec<'_> {
             } else {
                 0
             },
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if f.reads_chosen() {
+            crate::chosen::fill_cx(g, &mut cx);
+        }
         if let Some(si) = live(g, o) {
             if g.regions()
                 .slots
@@ -429,7 +435,7 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(filter) = filter {
-        let fcx = FilterCx {
+        let mut fcx = FilterCx {
             controller: ctl,
             source,
             attached: if filter.reads_attached() {
@@ -442,7 +448,13 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             } else {
                 0
             },
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if filter.reads_chosen() {
+            crate::chosen::fill_cx(cx.g, &mut fcx);
+        }
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;

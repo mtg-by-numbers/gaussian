@@ -58,6 +58,11 @@ pub enum Op {
     /// number of cards in the effect controller's hand, bits 32..48 a subtype
     /// id the counted permanents must have (0 none).
     SetPtCount,
+    /// Layer 4: add the creature type the source chose as it entered to each
+    /// member (`arg` unused; CR 613.1d, 205.3, 607.2). The source's mark is
+    /// read from the store each walk ([`crate::chars::chosen`]); a source with
+    /// no mark adds nothing.
+    AddChosenType,
 }
 
 /// Bit 18 of [`Op::SetPtCount`]'s `arg`: count cards in the effect
@@ -71,7 +76,8 @@ impl Op {
         matches!(self, Self::ModPtCount | Self::SetPtCount)
     }
 
-    /// Whether this op writes card types or subtypes in layer 4 (CR 613.1d).
+    /// Whether this op writes card types or subtypes in layer 4 (CR 613.1d),
+    /// or adds the source's chosen creature type there (CR 607.2).
     pub const fn is_type_op(self) -> bool {
         matches!(
             self,
@@ -82,6 +88,7 @@ impl Op {
                 | Self::RemoveSubtypes
                 | Self::SetSubtypes
                 | Self::SetCreatureSubtypes
+                | Self::AddChosenType
         )
     }
 

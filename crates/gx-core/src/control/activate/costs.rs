@@ -134,7 +134,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &l.filter,
         cx.g.regions().slots.get(si),
     );
-    let fx = FilterCx {
+    let mut fx = FilterCx {
         controller: seat,
         source: src,
         attached: if l.filter.reads_attached() {
@@ -143,7 +143,13 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             0
         },
         source_card: 0,
+        ..FilterCx::default()
     };
+    // CR 607.2: the ability's source's own choice, read only for an atom that
+    // asks for it.
+    if l.filter.reads_chosen() {
+        crate::chosen::fill_cx(cx.g, &mut fx);
+    }
     pf::test(&l.filter, &c, &fx)
 }
 
