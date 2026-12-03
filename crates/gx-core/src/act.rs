@@ -211,27 +211,12 @@ where
     }
     // CR 101.4: the choices of one batch are asked in APNAP order.
     replace::apnap_order(g, d, pcx, rows)?;
-    // CR 614.1c, 614.12, 607.2: "as this enters, choose ..." is answered
-    // before the batch is written, so the choice exists from the moment the
-    // permanent is on the battlefield. The batch waits in the frame's entry
-    // stage, which asks each one and then runs phase 1.
-    if choosing {
-        take_batch(g, batch)?;
-        let frame = control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, p.payload)
-            .map_err(ActError::Frame)?;
-        return Ok(Acted::Suspended { frame, batch });
-    }
-    let at = At {
-        batch,
-        cursor: 0,
-        chosen: None,
-    };
     let run = Run {
         payload: p.payload,
         obs,
         phase1: true,
     };
-    finish_observed::<J, L, G, O>(g, d, log, pcx, rows, at, run)
+    finish_observed::<J, L, G, O>(g, d, log, pcx, rows, (batch, choosing), run)
 }
 
 /// Takes batch id `batch` from the header if it is still the next one (it
@@ -262,15 +247,15 @@ pub struct At {
     pub chosen: Option<replace::Chosen>,
 }
 
-/// Phase 1 from `cursor` (with the decider's `chosen` entry for that row),
-/// then phases 2 to 4, or a suspension at the next choice. Observes nothing.
-pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+/// Phases 2 to 4 on a batch whose phase 1 already finished (resumed from a
+/// `Replace` frame). Observes nothing.
+pub(crate) fn commit_done<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows<'_>,
-    at: At,
+    rows: &Rows<'_>,
+    batch: u16,
     payload: &[u16],
 ) -> Result<Acted, ActError>
 where
@@ -281,7 +266,12 @@ where
         obs: &mut observe::NoObserve,
         phase1: true,
     };
-    finish_observed::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+    commit::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows.rows(), batch, run)?;
+    Ok(Acted::Done {
+        batch,
+        emitted: rows.n as u16,
+        result: rows.result,
+    })
 }
 
 fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
@@ -290,15 +280,14 @@ fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     log: &mut L,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    at: At,
+    (batch, choosing): (u16, bool),
     run: Run<'_, O>,
 ) -> Result<Acted, ActError>
 where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let batch = at.batch;
-    match replace::phase1(g, d, pcx, rows, at.cursor, at.chosen)? {
+    match replace::phase1(g, d, pcx, rows, 0, None)? {
         Phase1::Choose {
             cursor,
             cand,
@@ -316,6 +305,16 @@ where
             Ok(Acted::Suspended { frame, batch })
         }
         Phase1::Done => {
+            // CR 614.1c, 614.12, 614.17c, 607.2: "as this enters, choose ..."
+            // is posed only for moves that survived phase 1 onto the
+            // battlefield, and before phases 2 to 4 write the batch.
+            if choosing && rows.rows().iter().any(entering::chosen::pending) {
+                take_batch(g, batch)?;
+                let frame =
+                    control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, run.payload)
+                        .map_err(ActError::Frame)?;
+                return Ok(Acted::Suspended { frame, batch });
+            }
             commit::<J, L, G, O>(g, d, log, pcx, rows.rows(), batch, run)?;
             Ok(Acted::Done {
                 batch,

@@ -128,10 +128,34 @@ pub(in crate::control) struct Keys {
     held: [u64; HELD_WORDS],
 }
 
+/// Returns the `Replace` frame governed by top frame `f`: `f` itself when `f`
+/// is a `Replace` frame, or the `Replace(ENTRY)` frame directly below `f` when
+/// `f` is an entry-choice `Choose` (`TYPE` or `COLOUR`; CR 800.4a, 614.12).
+pub(in crate::control) fn entry_replace_frame<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<FrameRef> {
+    if f.kind == FrameKind::Replace {
+        return Some(f);
+    }
+    if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
+        return cx
+            .frame(f.below)
+            .filter(|g| g.kind == FrameKind::Replace && g.pc == super::ENTRY);
+    }
+    None
+}
+
 impl Keys {
     /// Keys the top frame's applied sets and live-operand mask when it is a
-    /// `Replace` frame whose choice is pending, else `None` without touching
-    /// `Scratch`. On a departure only.
+    /// `Replace` frame whose choice is pending (or an entry-choice `Choose`
+    /// atop `Replace(ENTRY)`), else `None` without touching `Scratch`. On a
+    /// departure only.
     pub(in crate::control) fn before<
         J: Journal,
         L: FullLog + ?Sized,
@@ -143,10 +167,10 @@ impl Keys {
         let Some(d) = cx.decision()? else {
             return Ok(None);
         };
-        let Some(f) = cx
-            .top()
-            .filter(|t| t.at == d.frame && t.kind == FrameKind::Replace)
-        else {
+        let Some(top) = cx.top().filter(|t| t.at == d.frame) else {
+            return Ok(None);
+        };
+        let Some(f) = entry_replace_frame(cx, top) else {
             return Ok(None);
         };
         let mut rows = repl::take_rows(&mut cx.env.derive.work)
@@ -456,11 +480,51 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             o += 1;
         }
     }
+    if f.pc == super::ENTRY {
+        return rebuilt_entry(cx, f, rows, batch);
+    }
     translate(cx, rows, &keys.entries, &keys.applied_union)?;
     let env = &mut *cx.env;
     let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, cursor, None)
         .map_err(|e| step_error(e.into(), f))?;
     carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
+}
+
+/// Finishes rebuilding a `Replace(ENTRY)` frame after a departure (CR 800.4a,
+/// 614.12): phase 1 already completed before `ENTRY` was entered, so re-suspend
+/// in `ENTRY` if any pending mark remains, else commit the surviving rows (or
+/// `EmptyBatch` when none remain).
+fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &Rows<'_>,
+    batch: u16,
+) -> Result<crate::act::Acted, StepError> {
+    let pending = rows
+        .rows()
+        .iter()
+        .any(crate::act::entering::chosen::pending);
+    super::under_mark(cx, |cx| {
+        cx.pop().map_err(crate::act::ActError::Frame)?;
+        if pending {
+            let frame =
+                super::suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+                    .map_err(crate::act::ActError::Frame)?;
+            Ok(crate::act::Acted::Suspended { frame, batch })
+        } else {
+            let env = &mut *cx.env;
+            crate::act::commit_done::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                &mut env.derive,
+                rows,
+                batch,
+                env.staging,
+            )
+        }
+    })
+    .map_err(|e| step_error(e, f))
 }
 
 impl Keys {

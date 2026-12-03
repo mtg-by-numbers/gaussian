@@ -86,9 +86,14 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         Some(f) if f.kind == FrameKind::TriggerOrder && left => {
             super::super::trigger::withdrawn(cx, f)
         }
-        Some(f) if f.kind == FrameKind::Replace && top => match keys {
-            Some(keys) => super::super::replace::rebuilt(cx, f, keys),
-            None => Ok(()),
+        Some(f) if top => match (super::super::replace::entry_replace_frame(cx, f), keys) {
+            (Some(r), Some(keys)) => {
+                if f.kind == FrameKind::Choose {
+                    cx.pop()?;
+                }
+                super::super::replace::rebuilt(cx, r, keys)
+            }
+            _ => Ok(()),
         },
         _ => Ok(()),
     }

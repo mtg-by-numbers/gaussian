@@ -2,24 +2,23 @@
 //! (CR 614.1c, 614.12, 607.2, 205.3m, 105.1, 800.4a): the "as this enters,
 //! choose a creature type or a colour" questions of a batch.
 //!
-//! The frame holds the batch before phase 1 runs, one staged mark row per
-//! choice (`act::entering::chosen`). [`entry_run`] asks each mark in turn —
-//! a `Choose` frame above the `Replace` frame, of kind `TYPE` or `COLOUR`,
-//! whose answer [`answer`] writes into the row — and, with no mark left,
-//! runs phase 1 on the batch it held: the answer and the move are one batch,
-//! so whatever watches the entry already finds the choice (CR 614.12). A
-//! chooser who left the game (CR 800.4a), or a program with no creature type
-//! to offer, drops the row instead and the permanent enters with no choice.
-//! Run only for a batch that staged a mark.
+//! The frame holds the batch after phase 1 has finished, one staged mark row
+//! per surviving entry choice (`act::entering::chosen`). [`entry_run`] asks
+//! each mark in turn — a `Choose` frame above the `Replace` frame, of kind
+//! `TYPE` or `COLOUR`, whose answer [`answer`] writes into the row — and,
+//! with no mark left, commits phases 2 to 4 on the batch it held: the answer
+//! and the move are one batch, so whatever watches the entry already finds
+//! the choice (CR 614.12). A chooser who left the game (CR 800.4a), or a
+//! program with no creature type to offer, drops the row instead and the
+//! permanent enters with no choice. Run only for a batch with a surviving mark.
 
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::repl_index;
 
 use super::{
-    Ctx, ENTRY, Flow, FrameRef, GameStore, Off, Open, StepError, act, carry_on, check_numbering,
-    choose, load, step_error, suspend_step, under_mark,
+    Ctx, Flow, FrameRef, GameStore, Off, StepError, act, choose, load, step_error, suspend_entry,
+    under_mark,
 };
 use crate::replace::{self as repl, Rows};
 
@@ -89,13 +88,13 @@ const fn mark_kind(link: u16) -> u8 {
 /// controller-to-be of the first staged move whose entry chooses a creature
 /// type or a colour; a chooser who left the game (CR 800.4a), or a program
 /// with nothing to offer, drops that mark row and the permanent enters with
-/// no choice; with no mark left, phase 1 runs.
+/// no choice; with no mark left, phases 2 to 4 commit the batch.
 pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let Some((row, link)) = pending_mark(cx, f) else {
-        return entry_phase1(cx, f);
+        return entry_commit(cx, f);
     };
     let seats = cx.seats();
     let live = cx.live_mask();
@@ -117,13 +116,12 @@ pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(Flow::Continue)
 }
 
-/// Runs phase 1 on an entry-stage frame whose marks are all answered, then
-/// the rest of the batch (07 "Flow").
-fn entry_phase1<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Commits phases 2 to 4 on an entry-stage frame whose marks are all answered
+/// (phase 1 already finished before `ENTRY` was entered; 07 "Flow").
+fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
-    check_numbering(cx).map_err(|e| step_error(e, f))?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
     let out = entry_finish(cx, f, &mut rows);
@@ -137,19 +135,27 @@ fn entry_phase1<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Phase 1 of the entry stage's batch from row 0, with no answer owed.
+/// Pops the entry-stage frame and commits its final batch directly (phases 2 to 4).
 fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     rows: &mut Rows<'_>,
 ) -> Result<act::Acted, StepError> {
     let (batch, _cursor) = load(cx, f, rows)?;
-    {
+    under_mark(cx, |cx| {
+        cx.pop().map_err(act::ActError::Frame)?;
         let env = &mut *cx.env;
-        let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, 0, None)
-            .map_err(|e| step_error(e.into(), f))?;
-        carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
-    }
+        act::commit_done::<J, L, G>(
+            cx.g,
+            cx.d,
+            cx.log,
+            &mut env.derive,
+            rows,
+            batch,
+            env.staging,
+        )
+    })
+    .map_err(|e| step_error(e, f))
 }
 
 /// Drops staged mark `row` of the entry-stage frame `f` and puts the batch
@@ -178,15 +184,9 @@ fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let (batch, _cursor) = load(cx, f, rows)?;
     rows.remove(row);
-    let open = Open {
-        batch,
-        cursor: 0,
-        cand: repl_index::EMPTY,
-        decider: 0,
-    };
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
-        suspend_step::<J, L, G>(ENTRY, cx.g, cx.d, cx.log, rows, &open, cx.env.staging)
+        suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
             .map_err(act::ActError::Frame)?;
         Ok(())
     })

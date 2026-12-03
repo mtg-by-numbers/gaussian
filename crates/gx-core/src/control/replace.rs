@@ -30,7 +30,7 @@ use super::{
     Ask, Ctx, Decision, DecisionKind, Env, Flow, FrameKind, FrameRef, GameStore, StepError, choose,
     push_frame, replace_run, replace_size,
 };
-use crate::act::{self, At};
+use crate::act;
 use crate::legal::{class, class_of, code};
 use crate::replace::{self as repl, Chosen, MAX_ROWS, Phase1, ReplError, Rows};
 
@@ -45,14 +45,15 @@ pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
 use legal::check_entry;
 pub use legal::{choices, enumerate};
-pub(super) use rebuild::{Keys, rebuilt};
+pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
 
 /// The frame's stage: waiting on the decider's choice.
 pub const CHOOSE: u16 = 1;
 
 /// The frame's stage: waiting on the entering permanents' "as this enters,
-/// choose ..." choices (CR 614.1c, 614.12), before phase 1 runs.
+/// choose ..." choices (CR 614.1c, 614.12), after phase 1 has finished and
+/// before phases 2 to 4 commit the batch.
 pub const ENTRY: u16 = 2;
 
 /// What [`suspend`] writes into a new frame besides the rows.
@@ -223,7 +224,8 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// Moves the staged batch `rows` into a new `Replace` frame at its entry
 /// stage (CR 614.1c, 614.12) and returns its offset: the batch waits while
 /// each entering permanent's controller answers its "as this enters, choose
-/// ..." ([`entry_run`]), and phase 1 runs after the last answer.
+/// ..." ([`entry_run`]), and phases 2 to 4 commit the batch after the last
+/// answer.
 pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -256,7 +258,11 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     // for it, not for the widest frame there can be (W6-8).
     let s = g.regions().slots.len();
     let mut runs = [(0u16, 0u16); MAX_RUNS];
-    let m = runs_of(rows, open.cursor, &mut runs)?;
+    let m = if step == ENTRY {
+        0
+    } else {
+        runs_of(rows, open.cursor, &mut runs)?
+    };
     let at = (&runs, m);
     // The frame is sized on the payload it will hold, not on the staging
     // slice the batch indexes: rows may alias one slice (07 "Data").
@@ -302,7 +308,12 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     let p = put_rows(g, &mut body, rows, payload, (o.rows() - 8, o.run(k, m) - 8))?;
     let size = replace_size(s, k, m, p);
     let mut set = [0u8; repl_index::SET_BYTES];
-    repl_index::to_bytes(&rows.applied_of(open.cursor), &mut set);
+    let applied = if step == ENTRY {
+        repl_index::EMPTY
+    } else {
+        rows.applied_of(open.cursor)
+    };
+    repl_index::to_bytes(&applied, &mut set);
     put(&mut body, o.applied() - 8, set.get(..o.sets).unwrap_or(&[]));
     repl_index::to_bytes(&open.cand, &mut set);
     put(&mut body, o.cand() - 8, set.get(..o.sets).unwrap_or(&[]));
@@ -520,13 +531,27 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 Ok(act::Acted::Suspended { frame, batch })
             }
             Phase1::Done => {
-                let at = At {
-                    batch,
-                    cursor: rows.n,
-                    chosen: None,
-                };
+                if cx.env.derive.prog.has_entries()
+                    && rows
+                        .rows()
+                        .iter()
+                        .any(crate::act::entering::chosen::pending)
+                {
+                    let frame =
+                        suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
+                            .map_err(act::ActError::Frame)?;
+                    return Ok(act::Acted::Suspended { frame, batch });
+                }
                 let env = &mut *cx.env;
-                act::finish::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, at, env.staging)
+                act::commit_done::<J, L, G>(
+                    cx.g,
+                    cx.d,
+                    cx.log,
+                    &mut env.derive,
+                    rows,
+                    batch,
+                    env.staging,
+                )
             }
         }
     })
