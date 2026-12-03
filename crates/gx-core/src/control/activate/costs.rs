@@ -26,13 +26,14 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Ability, Leg, leg};
-use gx_state::event::{Event, emit::CYCLED};
+use gx_state::event::{Event, EventKind, emit::CYCLED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, ViewId};
+use gx_view::repl_index;
 
 use super::super::combat::{SlotSet, members};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
@@ -332,6 +333,15 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if life > 0 && have.is_none_or(|h| i64::from(h) < life) {
         return false;
     }
+    // CR 119.8, 118.12, 614.17c: paying life is loss of life, so a player under
+    // a `class::CANT` loss replacement cannot pay a non-zero life cost. A view
+    // that cannot be pulled proves no prohibition, as `convoke::tap_prohibited`
+    // does.
+    if life > 0
+        && life_loss_prohibited(cx, seat, u32::try_from(life).unwrap_or(u32::MAX)).unwrap_or(false)
+    {
+        return false;
+    }
     let who = (seat, slot, sacrifices_self(ab), gone);
     match picks {
         0 => true,
@@ -459,7 +469,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
-/// payable at any life total even a negative one (CR 119.4b).
+/// payable at any life total even a negative one (CR 119.4b). A payment whose
+/// loss a `class::CANT` replacement drops is no payment (CR 119.8, 118.12):
+/// the leg fails, so the activation rolls back rather than marking it paid.
 fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -475,26 +487,60 @@ fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .seats
                 .get(usize::from(seat))
                 .map_or(0, |s| s.life);
-        if life < i32::from(n) {
+        if life < i32::from(n) || life_loss_prohibited(cx, seat, u32::from(n))? {
             return Ok(Paid::Fail);
         }
     }
     cx.set(at + PART, 1, u64::from(nx))?;
     if n > 0 {
+        // A replacement that drops the whole row (or skips it) lost no life, so
+        // the leg it pays did not happen either (CR 119.8, 614.17c).
         let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());
-        emit(cx, f, &ev)?;
+        if !emit(cx, f, &ev)? {
+            return Ok(Paid::Fail);
+        }
     }
     Ok(Paid::On(Flow::Continue))
 }
 
-/// Proposes one event through `act` (D4).
+/// Whether a `class::CANT` replacement would stop `seat` losing `n` life (CR
+/// 119.8, 614.17c), so a life payment of `n` cannot be made at all (CR
+/// 118.12): paying life is loss of life. Expects nothing pulled; modelled on
+/// `cast::convoke::tap_prohibited`, the same "the earliest class is can't"
+/// test over one built event.
+fn life_loss_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u32,
+) -> Result<bool, StepError> {
+    // Paying 0 life is always possible (CR 119.4b): no loss, nothing to stop.
+    if n == 0 {
+        return Ok(false);
+    }
+    cx.pull(ViewId::ReplIndex)?;
+    let Ok(idx) = repl_index::read(&*cx.d) else {
+        return Ok(false);
+    };
+    if idx.kinds() & EventKind::LoseLife.mask() == 0 {
+        return Ok(false);
+    }
+    let ch = cx.d.view();
+    let ev = Event::lose_life(0, seat, n, 0);
+    let cand = crate::replace::probe(cx.g, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
+    Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
+}
+
+/// Proposes one event through `act` (D4). `Ok(false)` when no row was emitted
+/// or every one was skipped (a `class::CANT` replacement, CR 614.17c), so the
+/// event did not happen; a batch waiting in a `Replace` frame reports `true`,
+/// since that frame decides its rows when it resolves.
 fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ev: &Event,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     let env = &mut *cx.env;
-    act::act::<J, L, G>(
+    let acted = act::act::<J, L, G>(
         cx.g,
         cx.d,
         cx.log,
@@ -503,8 +549,13 @@ fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &[],
         &[],
     )
-    .map(|_| ())
-    .map_err(|e| super::super::replace::step_error(e, f))
+    .map_err(|e| super::super::replace::step_error(e, f))?;
+    Ok(match acted {
+        act::Acted::Done {
+            emitted, result, ..
+        } => emitted > 0 && result & crate::replace::result::SKIPPED == 0,
+        act::Acted::Suspended { .. } => true,
+    })
 }
 
 /// CR 701.21a: the object moves to its owner's graveyard, cause sacrifice.
@@ -524,6 +575,7 @@ fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         f,
         &Event::zone_move(0, o.to_u32(), to, Cause::Sacrifice),
     )
+    .map(|_| ())
 }
 
 /// The leg the frame's `part` names, if it is a chosen one.
@@ -589,7 +641,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         // CR 702.29c: a discard paid as a cycling cost is marked.
         let cycled = ab.zone & super::hand::CYCLING != 0;
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
-        return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev });
+        return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev }).map(|_| ());
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
