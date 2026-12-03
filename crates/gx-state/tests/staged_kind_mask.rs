@@ -160,11 +160,11 @@ fn pending() -> Vec<u16> {
     v
 }
 
-/// Ten rounds of 27 rows, every staged kind among them (`Shuffle` from the
-/// generator and from a payload, `LibraryOrder`, `FramePush` with and
-/// without a body, `CeAdd`, `ShieldAdd`, `DelayedAdd`, `TriggerPend`,
-/// `PendingLki`, `TargetLki`) and thirteen rows of eleven kinds that stage
-/// nothing.
+/// Ten rounds of 28 rows, every staged kind among them (`Shuffle` from the
+/// generator and from a payload, `LibraryOrder`, `LibraryRandomBottom`,
+/// `FramePush` with and without a body, `CeAdd`, `ShieldAdd`, `DelayedAdd`,
+/// `TriggerPend`, `PendingLki`, `TargetLki`) and thirteen rows of eleven kinds
+/// that stage nothing.
 fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
     let mut put = |g: &mut St, d: &mut Dv, ev: Event, p: &[u16]| {
         emit::<Full, Rec, St>(g, d, log, &ev, p).expect("emit");
@@ -185,6 +185,14 @@ fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
         let lib = g.zone_slots(zone::library(0));
         let words = [order_head(2, round % 2 == 1), lib[2], lib[0]];
         put(g, d, Event::new(K::LibraryOrder, b).with_seat(0), &words);
+        let lib = g.zone_slots(zone::library(0));
+        let rand_words = [2, lib[1], lib[3]];
+        put(
+            g,
+            d,
+            Event::new(K::LibraryRandomBottom, b).with_seat(0),
+            &rand_words,
+        );
         let push = |a: u32| {
             Event::new(K::FramePush, 0)
                 .with_a(a)
@@ -292,7 +300,7 @@ fn stage_runs_for_exactly_the_staged_kinds() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.rows.len(), 270);
+    assert_eq!(log.rows.len(), 280);
     let mut seen = 0u128;
     for (ev, &staged) in log.rows.iter().zip(&log.staged_row) {
         assert_eq!(staged, stages(ev), "{ev:?}");
@@ -316,11 +324,12 @@ fn a_mixed_stream_records_the_same_bytes() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.staged.len(), 100, "ten staged rows a round");
+    assert_eq!(log.staged.len(), 110, "eleven staged rows a round");
     assert_eq!(checksum(&log), STREAM_SUM);
 }
 
 /// [`checksum`] of the stream: on origin/main before the mask it was
 /// `0x8a6f_c4a3_420e_de9c` over 220 rows, and the mask left it there; the
-/// merge adds main's `TargetLki` rows, so it is re-measured here.
-const STREAM_SUM: u64 = 0xd255_e833_02d0_1f01;
+/// merge added `TargetLki` (`0xd255_e833_02d0_1f01`), and adding
+/// `LibraryRandomBottom` to `STAGED_KINDS` moves it here.
+const STREAM_SUM: u64 = 0x502e_f053_68ff_8837;

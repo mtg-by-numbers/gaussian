@@ -244,7 +244,14 @@ fn a_shield_add_resolves_while_its_row_is_free() {
 #[test]
 fn other_rows_name_nothing() {
     let mut w = World::new();
-    for k in [K::Draw, K::GainLife, K::LoseLife, K::Shuffle, K::AddMana] {
+    for k in [
+        K::Draw,
+        K::GainLife,
+        K::LoseLife,
+        K::Shuffle,
+        K::LibraryRandomBottom,
+        K::AddMana,
+    ] {
         assert!(
             w.ok(&row(k).with_a(0xdead_0001).with_seat(1), None),
             "{k:?}"

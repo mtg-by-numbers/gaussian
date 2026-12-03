@@ -298,7 +298,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 88 | control | `MarkClose` | a marks open before it closes | `CONTROL` | 734.1, 601.2a, 602.2a: the newest undo mark closes (the cast or activation commits, a combat payment ends); logged under Full only, so a replay closes the same mark |
 | 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
 | 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
-| 91 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION` | put cards on the bottom of a library in a random order (401.4, 401.5): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation` |
+| 92 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

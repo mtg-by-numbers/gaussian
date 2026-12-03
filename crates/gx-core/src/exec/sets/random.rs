@@ -4,26 +4,28 @@
 //! of your library in a random order" says).
 //!
 //! The cards already sit in the library, so nothing changes zone (no
-//! `ZoneMove`, no new object, CR 400.7): per library, in seat order, the
-//! members are listed top-down, then each position but the last is drawn from
-//! the game's chance source, one `Chance` row (`Purpose::Pick`, bound the cards
-//! still to place) a position: the drawn card of those left, counted top-down,
-//! goes next. One `LibraryOrder` row then puts the list at the bottom, first
-//! listed highest (`gx-state::event::emit::library_order`). The rows record
-//! every draw, so a replay and a tape give the same order (03 "Randomness").
+//! `ZoneMove`, CR 400.7): per library, in seat order, the members are listed
+//! top-down, then each position but the last is drawn from the game's chance
+//! source, one `Chance` row (`Purpose::Pick`, bound the cards still to place)
+//! a position: the drawn card of those left, counted top-down, goes next. One
+//! `LibraryRandomBottom` row then puts the list at the bottom, first listed
+//! highest (`gx-state::event::emit::library_order`), clears `known` and
+//! `status::REVEALED` (CR 401.4, 401.5), and advances `incarnation` (CR 400.7).
+//! The rows record every draw, so a replay and a tape give the same order
+//! (03 "Randomness").
 //!
 //! A member outside its owner's library (a random bottom from another zone) is
 //! not built: `Unsupported`. The register is left as it was: its members are
 //! still the same objects in the same zone.
 //!
 //! Cost: none when absent (only position `RANDOM` routes here); present, one
-//! `Chance` row per card but the last and one `LibraryOrder` row per library.
+//! `Chance` row per card but the last and one `LibraryRandomBottom` row per
+//! library.
 
 use gx_prog::op::Instr;
-use gx_state::event::emit::library_order::order_head;
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose};
 use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::ChanceSource;
+use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
@@ -99,7 +101,7 @@ impl Exec<'_> {
 
     /// One library's part: the members of the set register at frame byte
     /// `reg` in `seat`'s library, drawn into a random order and put at its
-    /// bottom by one `LibraryOrder` row.
+    /// bottom by one `LibraryRandomBottom` row.
     fn random_library<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
@@ -113,13 +115,18 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let staging = ExecError::Staging(pc);
-        // The list is built at the payload's end, after the head word; a
-        // flush of the draws below leaves those words alone.
-        let at = self.payload;
+        // Flush any prior staged rows before building the list at offset 0:
+        // a mid-loop flush of `Chance` draws below resets `self.staged` and
+        // `self.payload` to 0 without touching `self.work.payload[1..=k]`, so
+        // offset 0 stays valid across any flush.
+        if self.staged > 0 || self.payload > 0 {
+            self.flush::<J, L, G>(g, d, log, pc)?;
+            self.payload = 0;
+        }
         let k = {
             let r = g.regions();
             let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat));
-            let words = self.work.payload.get_mut(at + 1..).ok_or(staging)?;
+            let words = self.work.payload.get_mut(1..).ok_or(staging)?;
             let mut k = 0usize;
             for &s in lib {
                 let si = usize::from(s);
@@ -137,10 +144,14 @@ impl Exec<'_> {
         if k == 0 {
             return Ok(());
         }
-        let count = u8::try_from(k).map_err(|_| staging)?;
+        if k > MAX_SHUFFLE {
+            return Err(staging);
+        }
         for i in 0..k - 1 {
             let bound = (k - i) as u32;
             // A long list's draws go in batches of what the staging holds.
+            // `Chance` carries zero payload words, so flushing them leaves
+            // `self.work.payload[1..=k]` intact at offset 0.
             if self.staged + 2 >= self.work.staged.len() {
                 self.flush::<J, L, G>(g, d, log, pc)?;
             }
@@ -149,19 +160,19 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
             self.commit(0, next);
             // The drawn card goes next; the ones it passes keep their order.
-            let lo = at + 1 + i;
+            let lo = 1 + i;
             self.work
                 .payload
                 .get_mut(lo..=lo + x as usize)
                 .ok_or(staging)?
                 .rotate_right(1);
         }
-        *self.work.payload.get_mut(at).ok_or(staging)? = order_head(count, true);
-        let ev = Event::new(K::LibraryOrder, 0)
+        *self.work.payload.get_mut(0).ok_or(staging)? = k as u16;
+        let ev = Event::new(K::LibraryRandomBottom, 0)
             .with_seat(seat as u8)
-            .with_c(at as u32);
+            .with_c(0);
         self.stage(ev, pc)?;
-        self.payload = at + 1 + k;
-        Ok(())
+        self.payload = 1 + k;
+        self.flush::<J, L, G>(g, d, log, pc)
     }
 }

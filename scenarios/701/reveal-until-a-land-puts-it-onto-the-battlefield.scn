@@ -1,9 +1,11 @@
 # Reveal cards from the top of your library until you reveal a land card, put
 # it onto the battlefield tapped, and put the rest on the bottom of your
-# library in a random order (CR 701.20a, 401.4). Every revealed card is shown
-# to all players; the land enters tapped; the revealed nonland cards go to the
-# bottom in the order the random pick gives. Revealing a library with no land
-# reveals every card and puts them all on the bottom the same way.
+# library in a random order (CR 701.20a, 401.4, 401.5). Every revealed card is
+# shown to all players (`events Reveal`), the land enters tapped, and once the
+# revealed nonland cards go to the bottom in a random order no player knows
+# which card is where (`not-known`, `LibraryRandomBottom`). Revealing a
+# library with no land reveals every card and puts them all on the bottom the
+# same way.
 scenario reveal-until-a-land-puts-it-onto-the-battlefield
 cites 701.20a 401.4
 source cr-rule 701.20a
@@ -46,14 +48,15 @@ p4 pass
 decision p1 priority main1
 zone @land battlefield
 tapped @land
-known @n1 p3
-known @n2 p4
+not-known @n1 p3
+not-known @n2 p4
+not-known @n1 p1
 events Reveal 3
 not-known @n3 p2
 library p1 @n3 @n4 @n2 @n1
 count p1 library 4
 events Chance 1
-events LibraryOrder 1
+events LibraryRandomBottom 1
 
 [actions]
 p1 cast @g2
@@ -64,11 +67,12 @@ p4 pass
 
 [expect]
 decision p1 priority main1
-known @n3 p2
-known @n4 p3
+not-known @n3 p2
+not-known @n4 p3
+not-known @n3 p1
 library p1 @n1 @n3 @n4 @n2
 count p1 library 4
 count p1 battlefield 1
 events Chance 4
-events LibraryOrder 2
+events LibraryRandomBottom 2
 tape-empty

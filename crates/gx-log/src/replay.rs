@@ -339,8 +339,8 @@ impl<St: ReplayStore> Record<St> {
             let order = payload.get(ev.c() as usize..).ok_or(RecordFull)?;
             self.stage_words(ev, order);
         } else {
-            // A `LibraryOrder` reads its payload at `c`, the others at `a`.
-            let at = if ev.event_kind() == Some(EventKind::LibraryOrder) {
+            // `LibraryOrder` and `LibraryRandomBottom` read their payload at `c`.
+            let at = if words::payload_at_c(ev) {
                 ev.c() as usize
             } else {
                 ev.a as usize
@@ -707,10 +707,11 @@ fn apply<St: ReplayStore>(
             | EventKind::TargetLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd
-            | EventKind::LibraryOrder,
+            | EventKind::LibraryOrder
+            | EventKind::LibraryRandomBottom,
         ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
             payload = cx.entry::<St>(index, &ev)?;
-            if ev.event_kind() == Some(EventKind::LibraryOrder) {
+            if words::payload_at_c(&ev) {
                 // The words sit at `c` for `emit`; the logged row keeps its own.
                 ev = ev.with_c(0);
                 own_fc = true;

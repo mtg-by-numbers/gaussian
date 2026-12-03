@@ -504,3 +504,75 @@ fn target_lki_replays_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `LibraryRandomBottom` (CR 401.4, 401.5, 400.7) stages `[count, slots...]`
+/// through the `Full` log at a non-zero offset and replays to the exact live
+/// store: order rotated to bottom, `known` cleared, `status::REVEALED` cleared,
+/// and `incarnation` bumped.
+#[test]
+fn library_random_bottom_replays() {
+    big(library_random_bottom_replays_body);
+}
+
+fn library_random_bottom_replays_body() {
+    use gx_state::journal::Full;
+    use gx_state::zone::status;
+
+    let mut live = n4::Store::EMPTY;
+    for i in 0..16u16 {
+        let seat = (i / 4) as usize;
+        live.create(i, 500 + i, 0, seat as u8, zone::library(seat), Pos::Bottom)
+            .unwrap();
+    }
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut lib = [0u16; 4];
+    lib.copy_from_slice(live.zone_slots(zone::library(1)));
+    // Pre-mark slot lib[0] with `status::REVEALED` before starting the record.
+    live.slots[usize::from(lib[0])].status |= status::REVEALED;
+    let inc0 = live.slots[usize::from(lib[0])].incarnation;
+    let inc2 = live.slots[usize::from(lib[2])].incarnation;
+    let inc1 = live.slots[usize::from(lib[1])].incarnation;
+
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let id = next_batch(&mut live).unwrap();
+    let rev = Event::new(EventKind::Reveal, id)
+        .with_a(live.obj(lib[0]).unwrap().to_u32())
+        .with_b(0b1111);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &rev, &[]).unwrap();
+    let look = Event::new(EventKind::LookAt, id)
+        .with_a(live.obj(lib[2]).unwrap().to_u32())
+        .with_b(0b0010);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &look, &[]).unwrap();
+
+    let id = next_batch(&mut live).unwrap();
+    let payload = [0xdead, 0xbeef, 0, 2, lib[2], lib[0]];
+    let ev = Event::new(EventKind::LibraryRandomBottom, id)
+        .with_seat(1)
+        .with_c(3);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &ev, &payload).unwrap();
+
+    // The version word, then one framed entry (2-word header + 3 payload words).
+    assert_eq!(rec.bodies().len(), 1 + 2 + 3);
+    assert_eq!(&rec.bodies()[3..], &[2, lib[2], lib[0]]);
+    assert_eq!(
+        live.zone_slots(zone::library(1)),
+        &[lib[1], lib[3], lib[2], lib[0]]
+    );
+    for (s, prev) in [(lib[0], inc0), (lib[2], inc2)] {
+        let sl = &live.slots[usize::from(s)];
+        assert_eq!(sl.known, 0);
+        assert_eq!(sl.status & status::REVEALED, 0);
+        assert_eq!(sl.incarnation, zone::next_incarnation(prev));
+    }
+    assert_eq!(live.slots[usize::from(lib[1])].incarnation, inc1);
+
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 3);
+    assert_eq!(
+        r.store.zone_slots(zone::library(1)),
+        &[lib[1], lib[3], lib[2], lib[0]]
+    );
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}
