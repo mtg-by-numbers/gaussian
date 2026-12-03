@@ -144,28 +144,36 @@ fn judge_lowers_and_keeps_duplicate_instances() {
 }
 
 /// CR 702.83a, 702.25a: dynamically granted exalted or flanking (static or
-/// temporary continuous effect) refuses at lowering rather than compiling dead
-/// Layer 6 keyword bits.
+/// temporary continuous effect) lowers: both triggers read the Layer 6
+/// characteristics of the creature that attacks or blocks, so a granted bit
+/// fires like a printed one.
 #[test]
-fn granted_exalted_and_flanking_refuse_in_static_and_effect() {
-    for (kw_name, expected) in [
-        ("Exalted", "engine:granted exalted"),
-        ("Flanking", "engine:granted flanking"),
-    ] {
+fn granted_exalted_and_flanking_lower_in_static_and_effect() {
+    for kw_name in ["Exalted", "Flanking"] {
         let static_ability = format!(
             r#"{{"kind":"Static","args":{{"kind":"Ordinary",
                 "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
                 "changes":[{{"kind":"GrantKeyword","args":{{"kind":"{kw_name}"}}}}]}}}}"#
         );
-        let err = lower::lower(&creature_face(&[&static_ability])).unwrap_err();
-        assert_eq!(err, expected, "static grant of {kw_name} should refuse");
+        let card = lower::lower(&creature_face(&[&static_ability]))
+            .unwrap_or_else(|e| panic!("static grant of {kw_name} should lower: {e}"));
+        assert!(
+            card.abilities.iter().any(|a| matches!(
+                a,
+                Ability::Static(s) if s.changes.iter().any(|c| matches!(
+                    c,
+                    gx_ir::change::Change::GrantKeyword(k) if *k == Keyword::of(kw_name).expect("keyword")
+                ))
+            )),
+            "static grant of {kw_name} lowers to a grant"
+        );
 
         let effect_args = json(&format!(
             r#"{{"duration":"EndOfTurn","evaluation":"Snapshot","source":{{"kind":"Source"}},
                 "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
                 "changes":[{{"kind":"GrantKeyword","args":{{"kind":"{kw_name}"}}}}]}}"#
         ));
-        let err = effects::effect(&effect_args).unwrap_err();
-        assert_eq!(err, expected, "effect grant of {kw_name} should refuse");
+        effects::effect(&effect_args)
+            .unwrap_or_else(|e| panic!("effect grant of {kw_name} should lower: {e}"));
     }
 }

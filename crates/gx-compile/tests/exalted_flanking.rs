@@ -87,20 +87,22 @@ fn two_flanking_instances_refuse() {
 }
 
 /// CR 702.83a, 702.25a: dynamically granting exalted or flanking via a static
-/// ability or continuous effect refuses cleanly instead of emitting dead bits.
+/// ability or continuous effect compiles: both triggers read the Layer 6
+/// characteristics of the creature that attacks or blocks, so a granted bit
+/// fires like a printed one.
 #[test]
-fn granted_exalted_and_flanking_refuse_in_static_and_effect() {
+fn granted_exalted_and_flanking_compile_in_static_and_effect() {
     let st = Subtypes::default();
-    for (kw, expected) in [
-        (Keyword::Exalted, "engine:granted exalted"),
-        (Keyword::Flanking, "engine:granted flanking"),
-    ] {
+    for kw in [Keyword::Exalted, Keyword::Flanking] {
         let static_card = creature_with(vec![Ability::Static(StaticAbility {
             scope: Scope::This,
             changes: vec![Change::GrantKeyword(kw)],
             cond: None,
         })]);
-        assert_eq!(compile(&static_card, &st).unwrap_err(), expected);
+        assert!(
+            compile(&static_card, &st).is_ok(),
+            "a static grant of {kw:?} compiles"
+        );
 
         let effect_card = Card {
             types: vec![CardType::Instant],
@@ -113,6 +115,9 @@ fn granted_exalted_and_flanking_refuse_in_static_and_effect() {
             })],
             ..Card::default()
         };
-        assert_eq!(compile(&effect_card, &st).unwrap_err(), expected);
+        assert!(
+            compile(&effect_card, &st).is_ok(),
+            "an effect grant of {kw:?} compiles"
+        );
     }
 }
