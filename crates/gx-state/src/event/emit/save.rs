@@ -29,6 +29,7 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    #[inline]
     pub(super) fn save_slot(
         &mut self,
         si: usize,

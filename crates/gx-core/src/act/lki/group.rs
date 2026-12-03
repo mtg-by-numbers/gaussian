@@ -16,7 +16,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::zone;
 
-use super::pending::used_pending;
+use super::pending::{LkiWords, used_pending};
 use super::target::Packed;
 use super::{canon_chars, is_object_move, slot_kicks};
 use crate::act::ActError;
@@ -33,20 +33,24 @@ enum GroupHolder {
     Stack(u32),
 }
 
-/// One departing live event-group member paired with its holder and 32-word
-/// staged `Lki` image (CR 608.2h).
+/// One departing live event-group member paired with its holder and staged
+/// `Lki` image words (CR 608.2h; the words carry its facts word with it,
+/// D-ARCH1).
 #[derive(Clone, Copy)]
 pub(in crate::act) struct GroupSnap {
     holder: GroupHolder,
     old: u32,
-    lki_words: [u16; TRIG_LKI_WORDS],
+    lki_words: LkiWords,
+    /// Whether the words carry the member's facts word (D-ARCH1).
+    facts: bool,
 }
 
 impl GroupSnap {
     pub(super) const ZERO: Self = Self {
         holder: GroupHolder::Pending(0),
         old: 0,
-        lki_words: [0; TRIG_LKI_WORDS],
+        lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
+        facts: false,
     };
 }
 
@@ -123,17 +127,19 @@ pub(super) fn group_watching<B: ?Sized>(
     })
 }
 
-/// Builds the 32-word staged `Lki` image of departing event-group member
+/// Builds the staged `Lki` image words of departing event-group member
 /// `src_slot` before `ZoneMove` `ev` runs, with canonical `chars` bytes and
 /// `new_ref = 0` so a forward trigger never tracks the member into its new
-/// public zone (CR 400.7e, 608.2h, 702.33d).
+/// public zone (CR 400.7e, 608.2h, 702.33d), and its facts word when it has one
+/// (D-ARCH1).
 pub(super) fn pack_group_lki(
     ev: &Event,
     src_slot: &Slot,
     raw: &[u8],
     host: u32,
     controller: u8,
-) -> [u16; TRIG_LKI_WORDS] {
+    facts: u64,
+) -> (LkiWords, bool) {
     let mut rec = Lki::ZERO;
     rec.old = ev.a;
     rec.from = src_slot.zone;
@@ -146,9 +152,10 @@ pub(super) fn pack_group_lki(
     rec.chars_copy.copy_from_slice(raw);
     canon_chars(&mut rec.chars_copy, slot_kicks(src_slot));
     rec.set_controller(controller);
-    let mut lki_words = [0u16; TRIG_LKI_WORDS];
-    bytes_to_words(&lki_to_bytes(&rec), &mut lki_words);
-    lki_words
+    let mut words = [0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
+    bytes_to_words(&lki_to_bytes(&rec), &mut words);
+    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(facts));
+    (words, facts != 0)
 }
 
 fn push_snap(
@@ -156,7 +163,8 @@ fn push_snap(
     n: &mut usize,
     holder: GroupHolder,
     old: u32,
-    lki_words: [u16; TRIG_LKI_WORDS],
+    lki_words: LkiWords,
+    facts: bool,
 ) -> Result<(), ReplError> {
     if out
         .get(..*n)
@@ -169,6 +177,7 @@ fn push_snap(
         holder,
         old,
         lki_words,
+        facts,
     };
     *n += 1;
     Ok(())
@@ -187,9 +196,9 @@ pub(super) fn record_group<B: ?Sized>(
     n: &mut usize,
 ) -> Result<(), ReplError> {
     let obj = ObjRef::from_u32(ev.a);
-    let mut packed: Option<[u16; TRIG_LKI_WORDS]> = None;
+    let mut packed: Option<(LkiWords, bool)> = None;
     let mut get_words =
-        || *packed.get_or_insert_with(|| pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl));
+        || *packed.get_or_insert_with(|| pack_group_lki(ev, p.slot, p.raw, p.host, p.ctl, p.facts));
 
     if pending_any {
         for row in used_pending(r.pending_free, r.pending.len()) {
@@ -197,8 +206,8 @@ pub(super) fn record_group<B: ?Sized>(
                 .get(row)
                 .is_some_and(|p| p.group_at != 0 && group_has_live(r.targets, p.group_at, obj))
             {
-                let words = get_words();
-                push_snap(out, n, GroupHolder::Pending(row as u16), ev.a, words)?;
+                let (words, facts) = get_words();
+                push_snap(out, n, GroupHolder::Pending(row as u16), ev.a, words, facts)?;
             }
         }
     }
@@ -218,8 +227,8 @@ pub(super) fn record_group<B: ?Sized>(
             incarnation: ab.incarnation,
         }
         .to_u32();
-        let words = get_words();
-        push_snap(out, n, GroupHolder::Stack(stack_obj), ev.a, words)?;
+        let (words, facts) = get_words();
+        push_snap(out, n, GroupHolder::Stack(stack_obj), ev.a, words, facts)?;
     }
     Ok(())
 }
@@ -235,16 +244,21 @@ pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?
     batch: u16,
 ) -> Result<(), ActError> {
     for gs in groups {
+        let cause = match gs.holder {
+            GroupHolder::Pending(_) => group_lki_cause::PENDING,
+            GroupHolder::Stack(_) => group_lki_cause::STACK,
+        } | if gs.facts { group_lki_cause::FACTS } else { 0 };
         let ev = match gs.holder {
             GroupHolder::Pending(row) => Event::new(K::GroupLki, batch)
-                .with_cause(group_lki_cause::PENDING)
+                .with_cause(cause)
                 .with_c(u32::from(row)),
             GroupHolder::Stack(stack_obj) => Event::new(K::GroupLki, batch)
-                .with_cause(group_lki_cause::STACK)
+                .with_cause(cause)
                 .with_b(stack_obj),
         };
-        emit::<J, L, G>(g, d, log, &ev, &gs.lki_words)
-            .map_err(|err| ActError::Emit { row: 0, err })?;
+        let n = TRIG_LKI_WORDS + if gs.facts { gx_state::facts::WORDS } else { 0 };
+        let words = gs.lki_words.get(..n).unwrap_or(&gs.lki_words);
+        emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
     Ok(())
 }

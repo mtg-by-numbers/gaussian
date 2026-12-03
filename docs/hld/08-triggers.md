@@ -445,9 +445,26 @@ releases nothing. `PopStack` releases them. A drop (`TriggerPut` with `a`
 0) releases them as before. Resolution reads a departed source's card from
 the LKI it holds, never from a slot that may hold a new object. Cost: two
 2-byte slot writes per put and two reference drops per pop, only for
-triggered abilities; a game with no triggers never runs either. Not built:
-an LKI spill chain is not deep-copied into the store's LKI spill pool, and
-a `CeRecord` holds no LKI row.
+triggered abilities; a game with no triggers never runs either.
+
+**The facts word of a departed object** ([D-ARCH1](00-decisions.md);
+CR 400.7, 608.2h). A trigger that resolves after its source left reads the
+word its source had: a permanent cast with the gift promised keeps that bit
+when it later leaves, so "if the gift was promised" holds at resolution. A
+departing object with a nonzero word travels as the kick bits do — beside the
+staged 64-byte `Lki` image, never in it: `TriggerPend` sets `pend::SUBJECT_FACTS`
+or `pend::SOURCE_FACTS` (and `pend::GROUP_FACTS` for each event-group member
+copy), `PendingLki` sets `pending_lki::FACTS`, `GroupLki` sets
+`group_lki_cause::FACTS`, and four u16 words (the word, low first) follow that
+image; a payload without the bit reads as it did. The store keeps the word in
+one entry of the LKI spill pool (kind `FACTS`, [06](06-layers.md)), named by
+the row's copied entry, so every holder of the row shares it and freeing the
+row frees it. A source that was still on the battlefield when its ability went
+on the stack travels instead in that ability's `choices` snapshot, beside the
+pre-batch host word. A live object needs no copy: a reader takes `facts[slot]`
+(`gx-core::facts::of` reads all three in that order). Not built: a `CeRecord`
+holds no LKI row, and the `chars` spill chain is not copied into the store's
+pool (nothing builds one yet).
 
 **Player event subject on the stack** (D-M5, CR 603.2, 120.3). For a non-batch
 trigger firing on a `Draw`, `GainLife`, `LoseLife`, or `DamageDealt`-to-a-player

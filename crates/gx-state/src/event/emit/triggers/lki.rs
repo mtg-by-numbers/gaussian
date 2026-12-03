@@ -4,6 +4,8 @@
 
 use super::*;
 use crate::event::push_ability::{ACTIVATED, LKI_MASK};
+use crate::store::d06_layers::ChEntry;
+use crate::zone::END;
 
 /// Bit 13 of a triggered ability stack object's `cast_flags`: `cast_x` holds
 /// the seat of the player the triggering event was about, not an LKI row
@@ -44,13 +46,33 @@ impl<B: MarkOps> Regions<'_, B> {
         self.lki.get(row).filter(|_| !is_free(self.lki_free, row))
     }
 
-    /// Adds `refs` holders to row `row`: a free row takes image `b`.
+    /// Plans the spill entry a fresh row carrying facts word `facts` takes
+    /// (D-ARCH1), journalled with the row by [`Self::spill_reserve`].
+    pub(in crate::event::emit) fn spills_save(
+        &mut self,
+        s: &mut Spills,
+        plan: Option<(usize, bool)>,
+        facts: Option<u64>,
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        if plan.is_some_and(|(_, fresh)| fresh) && facts.is_some_and(|w| w != 0) {
+            self.spill_reserve(s, 1, ev)?;
+        }
+        Ok(())
+    }
+
+    /// Adds `refs` holders to row `row`: a free row takes image `b` and, with
+    /// a nonzero facts word, one entry of the store's spill pool, which the
+    /// row's copied entry then names (D-ARCH1); [`Self::spills_save`] planned
+    /// it.
     pub(in crate::event::emit) fn lki_hold(
         &mut self,
         row: usize,
         fresh: bool,
         b: &[u8; Lki::SIZE],
         refs: u8,
+        facts: Option<u64>,
+        s: &mut Spills,
     ) {
         if !fresh {
             if let Some(x) = self.lki.get_mut(row) {
@@ -60,6 +82,16 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let mut rec = lki_from_bytes(b);
         rec.refs = refs;
+        // The copied entry's `spill` field names the store's pool, never a
+        // derived id (lki.toml): one entry for a nonzero facts word, else none.
+        let at = core::mem::offset_of!(ChEntry, spill);
+        let id = facts
+            .filter(|&w| w != 0)
+            .map_or(END, |w| self.lki_spill_take(s, w));
+        let head = if id == END { 0 } else { id + 1 };
+        if let Some(dst) = rec.chars_copy.get_mut(at..at + 2) {
+            dst.copy_from_slice(&head.to_le_bytes());
+        }
         self.set_bit(region::LKI, target::LKI_FREE, row, false);
         if let Some(x) = self.lki.get_mut(row) {
             *x = rec;
@@ -78,6 +110,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * k, &lki_to_bytes(&prior), ev)?;
         if prior.refs <= n {
             self.free_word::<{ region::LKI }>(target::LKI_FREE, k / 32, ev)?;
+            self.lki_spill_free_save(k, ev)?;
         }
         Ok(())
     }
@@ -137,6 +170,7 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if prior.refs <= n {
             self.set_bit(region::LKI, target::LKI_FREE, k, true);
+            self.lki_spill_free_put(k);
             if let Some(x) = self.lki.get_mut(k) {
                 *x = Lki::ZERO;
             }
@@ -148,7 +182,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `PendingLki` (CR 603.3, 608.2h, 702.33d): captures a source LKI image
     /// (32-word staged payload at `ev.a`) onto a live pending trigger row
     /// (`ev.c`) whose `source_lki` is `NO_LKI` when its source leaves its zone
-    /// before `TriggerPut`.
+    /// before `TriggerPut`. With cause bit [`pending_lki::FACTS`] the image is
+    /// followed by the source's facts word, 4 words (D-ARCH1).
     pub(in crate::event::emit) fn fold_pending_lki(
         &mut self,
         ev: &Event,
@@ -166,11 +201,19 @@ impl<B: MarkOps> Regions<'_, B> {
         let bad = EmitError::BadOperand(K::PendingLki);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        let facts = if ev.cause & pending_lki::FACTS != 0 {
+            let w = words.get(LKI_WORDS..).ok_or(bad)?;
+            Some(crate::facts::from_words(w).ok_or(bad)?)
+        } else {
+            None
+        };
         if p.source_lki != NO_LKI {
             return Ok((ObjRef::NONE, Touched::default()));
         }
         let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
         // Journal everything first (all or nothing, REVIEW-main F4).
+        let mut spills = Spills::EMPTY;
+        self.spills_save(&mut spills, Some((lki_row, fresh)), facts, ev.batch)?;
         self.lki_save(lki_row, fresh, ev.batch)?;
         self.save_row::<{ region::PENDING }>(
             target::PENDING,
@@ -179,7 +222,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         // Then write.
-        self.lki_hold(lki_row, fresh, &img, 1);
+        self.lki_hold(lki_row, fresh, &img, 1, facts, &mut spills);
         p.source_lki = lki_row as u16;
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;

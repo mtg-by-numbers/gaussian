@@ -174,7 +174,9 @@ impl<G: Layout> Game<G> {
                     let Some((first, count)) = stack_word::run(s.choice_at) else {
                         continue;
                     };
-                    if count != 13 && count != 14 {
+                    // A source-LKI snapshot run: 15 words, 16 with an event
+                    // group (D-ARCH1 adds the two facts words).
+                    if count != 15 && count != 16 {
                         continue;
                     }
                     let Some(words) = r.choices.get_mut(first..first + 4) else {

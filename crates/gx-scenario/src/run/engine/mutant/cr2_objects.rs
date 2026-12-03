@@ -280,7 +280,9 @@ impl super::hooks::Hooks for M {
                 let Some((first, count)) = gx_state::event::stack_word::run(s.choice_at) else {
                     continue;
                 };
-                if (count == 13 || count == 14)
+                // A source-LKI snapshot run: 15 words, 16 with an event group
+                // (D-ARCH1 adds the two facts words after the host word).
+                if (count == 15 || count == 16)
                     && let Some(host_word) = r.choices.get_mut(first + 12)
                 {
                     *host_word = 0;

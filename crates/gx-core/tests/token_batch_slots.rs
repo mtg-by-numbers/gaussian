@@ -31,7 +31,7 @@ const DECK: [u16; 100] = [FILL; 100];
 
 /// Occupied battlefield slots past the 400-card decks (12 mid-game permanents),
 /// spanning the 415/416 32-bit word boundary so 12 creations skip occupied slots
-/// and cross from word 12 into word 13.
+/// and cross from word 12 into word 13 (a slot word, not a `choices` run).
 const BLOCKED_SLOTS: [u32; 12] = [400, 401, 402, 403, 404, 405, 406, 407, 409, 413, 415, 416];
 
 /// Wraps `FullRing` and records every emitted `CREATE_TOKEN` slot in order.

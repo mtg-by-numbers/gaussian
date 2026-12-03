@@ -12,6 +12,18 @@ pub mod group_lki_cause {
     pub const PENDING: u8 = 0;
     /// A stack triggered ability (`ability_group_word_offset`, named by `ev.b`).
     pub const STACK: u8 = 1;
+    /// The image is followed by the departing member's facts word, 4 u16
+    /// words (D-ARCH1); a payload without it reads as today.
+    pub const FACTS: u8 = 2;
+}
+
+/// The LKI write one `GroupLki` makes: the row it holds, whether that row is
+/// free, the departing member's facts word (D-ARCH1) and the fold's spill plan.
+struct Hold {
+    row: usize,
+    fresh: bool,
+    facts: Option<u64>,
+    spills: Spills,
 }
 
 /// Resolved holder of an event group targeted by `GroupLki`.
@@ -26,7 +38,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// run for `GroupLki`.
     fn group_lki_holder(&self, ev: &Event) -> Result<(GroupHolder, usize, usize), EmitError> {
         let bad = EmitError::BadOperand(K::GroupLki);
-        match ev.cause {
+        match ev.cause & !group_lki_cause::FACTS {
             group_lki_cause::PENDING => {
                 if ev.b != 0 {
                     return Err(bad);
@@ -99,13 +111,18 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals every store byte [`Self::group_lki_write`] modifies (F4).
     fn group_lki_save(
         &mut self,
-        holder: GroupHolder,
-        lki_row: usize,
-        fresh: bool,
+        hold: &mut Hold,
         positions: &[usize],
         batch: u16,
+        holder: GroupHolder,
     ) -> Result<(), EmitError> {
-        self.lki_save(lki_row, fresh, batch)?;
+        self.spills_save(
+            &mut hold.spills,
+            Some((hold.row, hold.fresh)),
+            hold.facts,
+            batch,
+        )?;
+        self.lki_save(hold.row, hold.fresh, batch)?;
         for &pos in positions {
             self.save_word(pool::TARGETS, pos, batch)?;
         }
@@ -132,14 +149,20 @@ impl<B: MarkOps> Regions<'_, B> {
     fn group_lki_write(
         &mut self,
         holder: GroupHolder,
-        lki_row: usize,
-        fresh: bool,
         img: &[u8; Lki::SIZE],
         positions: &[usize],
+        hold: &mut Hold,
     ) {
-        self.lki_hold(lki_row, fresh, img, positions.len() as u8);
+        self.lki_hold(
+            hold.row,
+            hold.fresh,
+            img,
+            positions.len() as u8,
+            hold.facts,
+            &mut hold.spills,
+        );
         let lki_entry = ObjRef {
-            slot: lki_row as u16,
+            slot: hold.row as u16,
             incarnation: 0,
         };
         for &pos in positions {
@@ -166,7 +189,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// `GroupLki` (CR 608.2h; D17): see the module doc.
+    /// `GroupLki` (CR 608.2h; D17): see the module doc. With cause bit
+    /// [`group_lki_cause::FACTS`] the image is followed by the member's facts
+    /// word (D-ARCH1).
     pub(in crate::event::emit) fn fold_group_lki(
         &mut self,
         ev: &Event,
@@ -175,6 +200,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let bad = EmitError::BadOperand(K::GroupLki);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        let facts = if ev.cause & group_lki_cause::FACTS != 0 {
+            let w = words.get(LKI_WORDS..).ok_or(bad)?;
+            Some(crate::facts::from_words(w).ok_or(bad)?)
+        } else {
+            None
+        };
         let target_obj = ObjRef::from_u32(lki_from_bytes(&img).old);
         if target_obj.incarnation == 0 {
             return Err(bad);
@@ -200,10 +231,16 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok((ObjRef::NONE, Touched::default()));
         }
 
-        let (lki_row, fresh) = self.group_lki_alloc(&img, hits)?;
+        let (row, fresh) = self.group_lki_alloc(&img, hits)?;
+        let mut hold = Hold {
+            row,
+            fresh,
+            facts,
+            spills: Spills::EMPTY,
+        };
         let positions = match_pos.get(..hits).unwrap_or(&[]);
-        self.group_lki_save(holder, lki_row, fresh, positions, ev.batch)?;
-        self.group_lki_write(holder, lki_row, fresh, &img, positions);
+        self.group_lki_save(&mut hold, positions, ev.batch, holder)?;
+        self.group_lki_write(holder, &img, positions, &mut hold);
         Ok((ObjRef::NONE, Touched::default()))
     }
 }

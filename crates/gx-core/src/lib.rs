@@ -12,6 +12,7 @@ pub mod chosen;
 pub mod control;
 pub mod cost;
 pub mod exec;
+pub mod facts;
 pub mod legal;
 pub mod mana;
 pub mod replace;

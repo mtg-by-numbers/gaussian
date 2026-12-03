@@ -38,6 +38,20 @@ pub mod pend {
     pub const GROUP: u8 = 8;
     /// Each group member is followed by its 32-word LKI image (CR 603.10a).
     pub const GROUP_LKI: u8 = 16;
+    /// The subject's image is followed by its facts word, 4 u16 words
+    /// (D-ARCH1): set only when that word is nonzero.
+    pub const SUBJECT_FACTS: u8 = 32;
+    /// The source's image is followed by its facts word (D-ARCH1).
+    pub const SOURCE_FACTS: u8 = 64;
+    /// With [`GROUP_LKI`], each member image is followed by its facts word
+    /// (D-ARCH1), zero allowed.
+    pub const GROUP_FACTS: u8 = 128;
+}
+
+/// `PendingLki.cause` bits.
+pub mod pending_lki {
+    /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
+    pub const FACTS: u8 = 1;
 }
 
 /// `TriggerPut.cause` values.
@@ -86,6 +100,10 @@ pub mod target {
     pub const LKI: u16 = 0;
     /// LKI free words, under `region::LKI`.
     pub const LKI_FREE: u16 = 1;
+    /// LKI spill entries (everything but their `next`, see
+    /// [`crate::event::emit::triggers::lki`]) at `16 x id`, and the pool
+    /// header's 8 bytes at offset 0, under `region::LKI` (D-ARCH1).
+    pub const LKI_SPILL: u16 = 2;
 }
 
 // ---------------------------------------------------------------- bytes
@@ -283,11 +301,48 @@ fn used_rows(words: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
         .take_while(move |&i| i < rows)
 }
 
-/// Two LKI images of one departure: equal in every field but `refs`.
+/// Two LKI images of one departure: equal in every field but `refs` and the
+/// spill-pool id the row's copied entry names (D-ARCH1: not part of the
+/// object).
 fn same_lki(a: &[u8; Lki::SIZE], b: &[u8; Lki::SIZE]) -> bool {
-    let (x, mut y) = (lki_from_bytes(a), lki_from_bytes(b));
-    y.refs = x.refs;
+    image_eq(&lki_from_bytes(a), &lki_from_bytes(b))
+}
+
+/// Whether `a` and `b` are one image: every field but `refs` and the copied
+/// entry's `spill` id (allocator state, not the object).
+fn image_eq(a: &Lki, b: &Lki) -> bool {
+    let mut x = *a;
+    let mut y = *b;
+    x.refs = 0;
+    y.refs = 0;
+    let at = core::mem::offset_of!(crate::store::d06_layers::ChEntry, spill);
+    for c in [&mut x.chars_copy, &mut y.chars_copy] {
+        if let Some(d) = c.get_mut(at..at + 2) {
+            d.fill(0);
+        }
+    }
     x == y
+}
+
+/// The facts word `mask`'s four words hold at `*next`, which advances past
+/// them; `None` when the payload's cause does not set `mask` (a payload
+/// without the words reads as today).
+fn facts_at(
+    ev: &Event,
+    words: &[u16],
+    next: &mut usize,
+    mask: u8,
+) -> Result<Option<u64>, EmitError> {
+    if ev.cause & mask == 0 {
+        return Ok(None);
+    }
+    let w = words
+        .get(*next..)
+        .ok_or(EmitError::BadOperand(K::TriggerPend))?;
+    *next += crate::facts::WORDS;
+    crate::facts::from_words(w)
+        .map(Some)
+        .ok_or(EmitError::BadOperand(K::TriggerPend))
 }
 
 /// The lowest free row below `rows`: a word at a time, by trailing zeros
@@ -330,6 +385,7 @@ mod group;
 mod group_lki;
 mod lki;
 mod restore;
+mod spill;
 mod sweep;
 pub(in crate::event::emit) use group::LkiDeltas;
 pub use group::{
@@ -339,6 +395,8 @@ pub use group::{
 pub use group_lki::group_lki_cause;
 pub use lki::SUBJECT_SEAT;
 pub(super) use restore::restore;
+pub(in crate::event::emit) use spill::Spills;
+pub use spill::{chain_head, lki_row_facts};
 pub(super) use sweep::Sweep;
 
 // ---------------------------------------------------------------- folds
@@ -411,7 +469,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 l.old == want.old && {
                     let mut w = want;
                     w.refs = l.refs;
-                    l.refs < u8::MAX - 1 && *l == w
+                    l.refs < u8::MAX - 1 && image_eq(l, &w)
                 }
             })
         });
@@ -510,18 +568,21 @@ impl<B: MarkOps> Regions<'_, B> {
         p.flags &= !pflag::GROUP_LKI;
         let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
         let mut next = RECORD_WORDS;
-        let subject = if ev.cause & pend::SUBJECT_LKI != 0 {
+        let (subject, sub_facts) = if ev.cause & pend::SUBJECT_LKI != 0 {
             let img = words.get(next..).ok_or(bad)?;
             next += LKI_WORDS;
-            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+            let w = Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?);
+            (w, facts_at(ev, words, &mut next, pend::SUBJECT_FACTS)?)
         } else {
-            None
+            (None, None)
         };
-        let source = if ev.cause & pend::SOURCE_LKI != 0 {
+        let (source, src_facts) = if ev.cause & pend::SOURCE_LKI != 0 {
             let img = words.get(next..).ok_or(bad)?;
-            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+            next += LKI_WORDS;
+            let w = Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?);
+            (w, facts_at(ev, words, &mut next, pend::SOURCE_FACTS)?)
         } else {
-            None
+            (None, None)
         };
         let source = if both { subject } else { source };
         let need_lki = u32::from(subject.is_some()) + u32::from(source.is_some());
@@ -538,6 +599,12 @@ impl<B: MarkOps> Regions<'_, B> {
             None => None,
         };
         let one_row = sub_plan.is_some() && sub_plan.map(|p| p.0) == src_plan.map(|p| p.0);
+        // The facts words a fresh row takes (D-ARCH1): one spill entry each.
+        let mut spills = Spills::EMPTY;
+        self.spills_save(&mut spills, sub_plan, sub_facts, ev.batch)?;
+        if !one_row {
+            self.spills_save(&mut spills, src_plan, src_facts, ev.batch)?;
+        }
         // Journal everything first.
         if let Some((r, fresh)) = sub_plan {
             self.lki_save(r, fresh, ev.batch)?;
@@ -563,12 +630,12 @@ impl<B: MarkOps> Regions<'_, B> {
         p.subject_lki = NO_LKI;
         p.source_lki = NO_LKI;
         if let (Some((r, fresh)), Some(img)) = (sub_plan, subject.as_ref()) {
-            self.lki_hold(r, fresh, img, 1 + u8::from(one_row));
+            self.lki_hold(r, fresh, img, 1 + u8::from(one_row), sub_facts, &mut spills);
             p.subject_lki = r as u16;
         }
         if let (Some((r, fresh)), Some(img)) = (src_plan, source.as_ref()) {
             if !one_row {
-                self.lki_hold(r, fresh, img, 1);
+                self.lki_hold(r, fresh, img, 1, src_facts, &mut spills);
             }
             p.source_lki = r as u16;
         }

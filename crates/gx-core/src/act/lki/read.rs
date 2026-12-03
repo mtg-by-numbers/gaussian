@@ -431,3 +431,45 @@ pub(crate) fn held_live_lki_host<G: EmitStore + ?Sized>(
         .or_else(|| group_lki_row(g, group?, obj))?;
     Some(resolve_phased_in_host(g, l.attached))
 }
+
+/// The facts word a departed ability source, delayed named subject, or
+/// event-group member holds in its `Lki` row (D-ARCH1), in the order
+/// [`held_lki`] reads the rows: its spill-pool entry of kind
+/// `lki_spill_kind::FACTS` (`layouts/06-lki-spill.toml`).
+pub(crate) fn held_lki_facts<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u64> {
+    if obj == 0 {
+        return None;
+    }
+    let l = top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))
+        .or_else(|| target::held_target_lki(g, obj))?;
+    let r = g.regions();
+    gx_state::event::emit::lki_row_facts(&l, r.lki_spill)
+}
+
+/// The facts word held in the resolving stack ability's source-LKI `choices`
+/// snapshot, at words `WORDS + 1` (low) and `WORDS + 2` (high) of a
+/// `SNAP_WORDS` or `SNAP_WORDS + 1` run (D-ARCH1; CR 113.7a, 608.2h).
+pub(crate) fn top_source_snap_facts<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u64> {
+    if src == 0 {
+        return None;
+    }
+    let top = resolving_stack_slot(g)?;
+    let r = g.regions();
+    let obj = r.slots.get(top)?;
+    if obj.stack_source != src {
+        return None;
+    }
+    let (first, count) = stack_word::run(obj.choice_at)?;
+    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
+        return None;
+    }
+    let lo = *r.choices.get(first + WORDS + 1)?;
+    let hi = *r.choices.get(first + WORDS + 2)?;
+    Some(u64::from(lo) | u64::from(hi) << 32)
+}

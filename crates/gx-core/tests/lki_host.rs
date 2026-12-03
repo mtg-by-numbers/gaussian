@@ -670,7 +670,7 @@ fn setup_halo(
 
 /// CR 113.7a, 608.2h, 400.7, 702.26b: an activated ability whose source is
 /// sacrificed in response (or as an activation cost) snapshots its pre-batch
-/// host in word 12 of its 13-word `choices` run and reads that host at
+/// host in word 12 of its 15-word `choices` run and reads that host at
 /// resolution only while the host still resolves and is phased in.
 #[test]
 fn activated_ability_source_sacrificed_reads_snapshot_host() {
@@ -684,7 +684,7 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     assert_eq!(w.stack_len(), 1);
     w.sacrifice(halo);
     let (first, count) = w.stack_top_choice_run();
-    assert_eq!((count, w.g.choices[first + 12]), (13, host.to_u32()));
+    assert_eq!((count, w.g.choices[first + 12]), (15, host.to_u32()));
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
@@ -700,7 +700,7 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     let armed = gx_alloc::check::arm();
     let dec = w.activate_in_main1(halo);
     let (first, count) = w.stack_top_choice_run();
-    assert_eq!((count, w.g.choices[first + 12]), (13, host.to_u32()));
+    assert_eq!((count, w.g.choices[first + 12]), (15, host.to_u32()));
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
@@ -736,7 +736,7 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     let (first, count) = w.stack_top_choice_run();
     assert_eq!(
         (count, w.g.choices[first + 12]),
-        (13, ObjRef::NONE.to_u32())
+        (15, ObjRef::NONE.to_u32())
     );
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);

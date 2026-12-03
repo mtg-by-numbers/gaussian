@@ -23,12 +23,19 @@ fn is_free(w: &[u32], i: usize) -> bool {
     w.get(i / 32).is_none_or(|x| x >> (i % 32) & 1 == 1)
 }
 
-/// The reference: every row, free ones included, in order.
+/// The reference: every row, free ones included, in order. The copied entry's
+/// `spill` field is allocator state (it names the store's LKI spill pool,
+/// D-ARCH1), not part of the image: both sides read 0 there.
 fn full_scan(lki: &[Lki], free: &[u32], img: &Lki, skip: Option<usize>) -> Option<(usize, bool)> {
+    let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
+    let mut want = *img;
+    want.chars_copy[at..at + 2].fill(0);
     for (i, l) in lki.iter().enumerate() {
-        let mut w = *img;
+        let mut w = want;
         w.refs = l.refs;
-        if !is_free(free, i) && l.refs < u8::MAX - 1 && *l == w {
+        let mut held = *l;
+        held.chars_copy[at..at + 2].fill(0);
+        if !is_free(free, i) && l.refs < u8::MAX - 1 && held == w {
             return Some((i, false));
         }
     }

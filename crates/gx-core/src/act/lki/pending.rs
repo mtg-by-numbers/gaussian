@@ -1,7 +1,7 @@
 //! Pre-batch source-LKI snapshots for live pending triggers whose source
 //! leaves its zone before `TriggerPut` runs (CR 603.3, 608.2h, 702.33d).
 
-use gx_state::event::emit::{NO_LKI, TRIG_LKI_WORDS, bytes_to_words, lki_to_bytes};
+use gx_state::event::emit::{NO_LKI, TRIG_LKI_WORDS, bytes_to_words, lki_to_bytes, pending_lki};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -13,19 +13,26 @@ use super::{MAX_SNAPS, canon_chars, slot_kicks};
 use crate::act::ActError;
 use crate::replace::ReplError;
 
+/// The staged words of a source image: the 32-word `Lki` image, then the
+/// departing object's facts word when it has one (D-ARCH1).
+pub(super) type LkiWords = [u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
+
 /// One pending trigger row whose source is about to leave its zone before
-/// `TriggerPut`, paired with its 32-word staged `Lki` image (CR 603.3, 608.2h,
+/// `TriggerPut`, paired with its staged `Lki` image words (CR 603.3, 608.2h,
 /// 702.33d).
 #[derive(Clone, Copy)]
 pub(in crate::act) struct PendingSnap {
     row: u16,
-    lki_words: [u16; TRIG_LKI_WORDS],
+    lki_words: LkiWords,
+    /// Whether the words carry the source's facts word (D-ARCH1).
+    facts: bool,
 }
 
 impl PendingSnap {
     pub(super) const ZERO: Self = Self {
         row: 0,
-        lki_words: [0; TRIG_LKI_WORDS],
+        lki_words: [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
+        facts: false,
     };
 }
 
@@ -74,10 +81,11 @@ pub(super) fn pending_awaits_lki(pending: &[Pending], pending_free: &[u32], src:
     })
 }
 
-/// Builds the 32-word staged `Lki` image of departing slot `src_si` before
+/// Builds the staged 32-word `Lki` image of departing slot `src_si` before
 /// `ZoneMove` `ev` runs, with canonical `chars` bytes (CR 603.3, 608.2h,
-/// 702.33d).
-pub(super) fn pack_pending_lki(
+/// 702.33d). The image is 64 bytes: a facts word travels beside it, never in
+/// it (D-ARCH1).
+pub(super) fn pack_image(
     ev: &Event,
     src_si: u16,
     src_slot: &Slot,
@@ -109,6 +117,25 @@ pub(super) fn pack_pending_lki(
     lki_words
 }
 
+/// [`pack_image`] followed by the departing object's facts word when it has
+/// one (D-ARCH1): reports whether the words carry it, so the row's cause bit
+/// says so.
+pub(super) fn pack_pending_lki(
+    ev: &Event,
+    src_si: u16,
+    src_slot: &Slot,
+    raw: &[u8],
+    host: u32,
+    controller: u8,
+    facts: u64,
+) -> (LkiWords, bool) {
+    let mut words = [0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
+    words[..TRIG_LKI_WORDS]
+        .copy_from_slice(&pack_image(ev, src_si, src_slot, raw, host, controller));
+    words[TRIG_LKI_WORDS..].copy_from_slice(&gx_state::facts::to_words(facts));
+    (words, facts != 0)
+}
+
 /// Appends pending-trigger snapshots for every live pending row awaiting
 /// source LKI for moving object `src`; past `MAX_SNAPS` it is a capacity
 /// stall ([`ReplError::Staging`]), never a silent drop.
@@ -116,7 +143,8 @@ pub(super) fn record_pending(
     pending: &[Pending],
     pending_free: &[u32],
     src: u32,
-    lki_words: [u16; TRIG_LKI_WORDS],
+    lki_words: LkiWords,
+    facts: bool,
     out: &mut [PendingSnap; MAX_SNAPS],
     n: &mut usize,
 ) -> Result<(), ReplError> {
@@ -138,6 +166,7 @@ pub(super) fn record_pending(
         *dst = PendingSnap {
             row: row_u16,
             lki_words,
+            facts,
         };
         *n += 1;
     }
@@ -154,9 +183,12 @@ pub(super) fn emit_pending_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore +
     batch: u16,
 ) -> Result<(), ActError> {
     for ps in pending {
-        let ev = Event::new(K::PendingLki, batch).with_c(u32::from(ps.row));
-        emit::<J, L, G>(g, d, log, &ev, &ps.lki_words)
-            .map_err(|err| ActError::Emit { row: 0, err })?;
+        let ev = Event::new(K::PendingLki, batch)
+            .with_c(u32::from(ps.row))
+            .with_cause(if ps.facts { pending_lki::FACTS } else { 0 });
+        let n = TRIG_LKI_WORDS + if ps.facts { gx_state::facts::WORDS } else { 0 };
+        let words = ps.lki_words.get(..n).unwrap_or(&ps.lki_words);
+        emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
     Ok(())
 }

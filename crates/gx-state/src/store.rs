@@ -382,6 +382,18 @@ macro_rules! layout {
                         counter_spill[c].next = END;
                         c += 1;
                     }
+                    // The LKI spill pool starts with every entry free, in
+                    // order (D17, D-ARCH1).
+                    let mut lki_spill = [LkiSpill::ZERO; S / 8];
+                    let mut k = 0;
+                    while k < S / 8 {
+                        lki_spill[k].next = if k + 1 < S / 8 {
+                            k as u16 + 1
+                        } else {
+                            END
+                        };
+                        k += 1;
+                    }
                     Self {
                         header: Header::ZERO,
                         seats,
@@ -396,8 +408,13 @@ macro_rules! layout {
                         zones: [ZoneHeader::ZERO; ZONES],
                         lki: [Lki::ZERO; LKI_ROWS],
                         lki_free: free_mask(LKI_ROWS),
-                        lki_spill_pool: LkiSpillPool::ZERO,
-                        lki_spill: [LkiSpill::ZERO; S / 8],
+                        lki_spill_pool: LkiSpillPool {
+                            free: 0,
+                            used: 0,
+                            high: 0,
+                            reserve: 0,
+                        },
+                        lki_spill,
                         pad_control: [0; PAD_CONTROL],
                         control: Control::ZERO,
                         turn_plan: TurnPlan::ZERO,

@@ -25,7 +25,6 @@ use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::zone;
 
-use super::pending::pack_pending_lki;
 use crate::act::ActError;
 
 /// The most target LKI entries a `Resolve` frame holds (`lki_n`, at most 8).
@@ -167,6 +166,8 @@ pub(super) struct Packed<'a> {
     pub(super) raw: &'a [u8],
     pub(super) host: u32,
     pub(super) ctl: u8,
+    /// The object's pre-batch facts word (D-ARCH1).
+    pub(super) facts: u64,
 }
 
 /// Appends the tail capture of moving object `ev` when it is an unwritten
@@ -190,7 +191,7 @@ pub(super) fn record(
     };
     *dst = TargetSnap {
         i,
-        lki_words: pack_pending_lki(ev, p.si, p.slot, p.raw, p.host, p.ctl),
+        lki_words: super::pending::pack_image(ev, p.si, p.slot, p.raw, p.host, p.ctl),
     };
     *n += 1;
 }

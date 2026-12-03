@@ -54,6 +54,42 @@ pub const fn put(w: u64, f: Field, v: u64) -> u64 {
     (w & !f.mask()) | ((v << f.shift) & f.mask())
 }
 
+/// Kinds of the store's LKI spill pool (`layouts/06-lki-spill.toml`), which
+/// shares `ChSpill`'s numbering (06-layers "LKI spill pool"): a kind appends
+/// after the last `ChSpill` kind. No `ChSpill` kind is built yet, so `FACTS`
+/// is the first code.
+pub mod lki_spill_kind {
+    /// The facts word of an object that left with one: `count` 4 and
+    /// `items` the word's four little-endian u16 words (`Lki.chars_copy`
+    /// names the entry through its `spill` field, `id + 1`).
+    pub const FACTS: u8 = 0;
+}
+
+/// u16 words a staged payload carries a facts word in: the word
+/// little-endian, low word first.
+pub const WORDS: usize = 4;
+
+/// The four u16 words of `w` ([`WORDS`]).
+pub const fn to_words(w: u64) -> [u16; WORDS] {
+    let b = w.to_le_bytes();
+    [
+        u16::from_le_bytes([b[0], b[1]]),
+        u16::from_le_bytes([b[2], b[3]]),
+        u16::from_le_bytes([b[4], b[5]]),
+        u16::from_le_bytes([b[6], b[7]]),
+    ]
+}
+
+/// The word [`to_words`] wrote, from the four words at the start of `w`.
+pub fn from_words(w: &[u16]) -> Option<u64> {
+    let mut b = [0u8; 8];
+    let src = w.get(..WORDS)?;
+    for (pair, x) in b.as_chunks_mut::<2>().0.iter_mut().zip(src) {
+        *pair = x.to_le_bytes();
+    }
+    Some(u64::from_le_bytes(b))
+}
+
 // The containers tile bits 0 to 63 (`tests/facts_registry.rs`).
 
 /// Bits 0-4: alternative cost id, 0 none.

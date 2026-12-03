@@ -163,6 +163,9 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
     g.header.damaged = damaged_of(&g.slots, n4::N);
     g.slots[21].attached = objs[0];
     g.slots[20].attach_head = 22;
+    // The ability on the stack has a facts word: a copy of it takes bits 0 to
+    // 27 (CR 707.10, D-ARCH1), the board's DESIGNATION change for CopyStack.
+    g.facts[usize::from(ObjRef::from_u32(objs[5]).slot)] = 1 << 8;
     g.seats[1].poison = 2;
     g.seats[1].designations = 1;
     (g, d, objs)
@@ -446,7 +449,6 @@ const UNREACHED: &[(K, &[&str])] = &[
             "LKI",
             "CONTROL_SINCE",
             "ATTACH",
-            "DESIGNATION",
             "PILE",
             "TALLY",
             "COMBAT",
@@ -491,7 +493,6 @@ const UNREACHED: &[(K, &[&str])] = &[
             "LKI",
             "CONTROL_SINCE",
             "ATTACH",
-            "DESIGNATION",
             "PILE",
             "TALLY",
             "COMBAT",

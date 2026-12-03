@@ -90,9 +90,9 @@ pub use shields::{SHIELD_WORDS, shield_flag, shield_from_words, shield_to_words}
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
     RECORD_WORDS as TRIG_RECORD_WORDS, SUBJECT_SEAT, ability_group, ability_group_word_offset,
-    bytes_to_words, decode_group, delayed_from_bytes, delayed_to_bytes, encode_group,
-    group_lki_cause, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes, pending_to_bytes,
-    pflag, put as trig_put,
+    bytes_to_words, chain_head, decode_group, delayed_from_bytes, delayed_to_bytes, encode_group,
+    group_lki_cause, lki_from_bytes, lki_row_facts, lki_to_bytes, pend, pending_from_bytes,
+    pending_lki, pending_to_bytes, pflag, put as trig_put,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
@@ -205,6 +205,11 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub lki: &'a mut [crate::store::d01_store_identity_zones::Lki],
     /// The LKI free mask (set = free).
     pub lki_free: &'a mut [u32],
+    /// The LKI spill pool header (06, D17, D-ARCH1).
+    pub lki_spill_pool: &'a mut crate::store::d06_layers::LkiSpillPool,
+    /// The LKI spill entries: the store's copy of a departed object's facts
+    /// word and its free list (06, D-ARCH1).
+    pub lki_spill: &'a mut [crate::store::d06_layers::LkiSpill],
     /// The targets pool: what stack objects target (05, `StackWord`).
     pub targets: &'a mut [ObjRef],
     /// The targets pool free mask (set = free).

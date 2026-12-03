@@ -20,9 +20,10 @@ use super::{Matches, slot_of};
 /// pre-batch host slice (`&[]` when no moving object in the batch was attached).
 pub(super) type Before<'a> = (&'a Matches, &'a [Event], &'a [u32]);
 
-/// The staged `TriggerPend` payload: the record, then LKI images.
+/// The staged `TriggerPend` payload: the record, then LKI images and their
+/// facts words (D-ARCH1).
 pub(super) struct Staged {
-    pub(super) w: [u16; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS],
+    pub(super) w: [u16; TRIG_RECORD_WORDS + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)],
     pub(super) cause: u8,
 }
 
@@ -38,8 +39,9 @@ fn host_before(rows: &[Event], hosts: &[u32], obj: u32) -> u32 {
 }
 
 /// The LKI image of slot `si` as the batch found it: its pre-batch `chars`
-/// entry, still in `derived` during phase 3 (D17), its zones, and its pre-batch
-/// attached host (CR 603.10c, 608.2h).
+/// entry, still in `derived` during phase 3 (D17), its zones and its pre-batch
+/// attached host (CR 603.10c, 608.2h). A facts word travels beside the image,
+/// never in it (D-ARCH1; [`facts_before`]).
 pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -61,14 +63,15 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         rec.to = s.zone;
         rec.bits_owner = s.bits_owner;
         // A slot that ceased to exist is wiped: its owner is phase 2's (F10).
-        // Only scan `before` when the slot ceased or a row in the batch was kicked.
+        // Only scan `before` when the slot ceased or a row in the batch was
+        // kicked (a facts word rides beside the image, `facts_before`).
         if (s.zone == zone::NONE || before.0.any_kicks)
             && let Some(b) = crate::act::lki::BeforeRow::find(&before.0.before, before.1, old)
         {
             if s.zone == zone::NONE {
-                rec.bits_owner = b.owner;
+                rec.bits_owner = b.owner();
             }
-            kicks = b.kicks;
+            kicks = b.kicks();
         }
     }
     if !before.2.is_empty() {
@@ -88,6 +91,43 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     gx_state::event::emit::lki_to_bytes(&rec)
 }
 
+/// Copies an `Lki` image and, when it has one, its facts word into `w` at
+/// `at`; returns the cause bit that says the word is there (`0` when it is
+/// not).
+#[inline]
+pub(super) fn put_image(w: &mut [u16], at: usize, img: [u8; Lki::SIZE], facts: u64, bit: u8) -> u8 {
+    if let Some(dst) = w.get_mut(at..at + TRIG_LKI_WORDS) {
+        bytes_to_words(&img, dst);
+    }
+    if facts == 0 {
+        return 0;
+    }
+    if let Some(dst) = w.get_mut(at + TRIG_LKI_WORDS..at + TRIG_LKI_WORDS + gx_state::facts::WORDS)
+    {
+        dst.copy_from_slice(&gx_state::facts::to_words(facts));
+    }
+    bit
+}
+
+/// The pre-batch facts word of object `old` (D-ARCH1): phase 2's record when
+/// the batch moved it (the move clears the word, CR 400.7), else the slot's.
+#[inline(always)]
+pub(super) fn facts_before<G: EmitStore + ?Sized>(g: &mut G, old: u32, before: Before<'_>) -> u64 {
+    let si = ObjRef::from_u32(old).slot as usize;
+    {
+        let r = g.regions();
+        if gx_state::store::resolve(r.slots, ObjRef::from_u32(old)).is_some() {
+            return r.facts.get(si).copied().unwrap_or(0);
+        }
+    }
+    // A departed object: its word is phase 2's when the batch carried any, else
+    // zero (the move cleared it, CR 400.7).
+    if !before.0.any_facts {
+        return 0;
+    }
+    crate::act::lki::BeforeRow::find(&before.0.before, before.1, old).map_or(0, |b| b.facts())
+}
+
 pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -96,19 +136,19 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     before: Before<'_>,
 ) -> Staged {
     let mut s = Staged {
-        w: [0; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS],
+        w: [0; TRIG_RECORD_WORDS + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)],
         cause: 0,
     };
     bytes_to_words(&pending_to_bytes(p), &mut s.w);
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
     let mut at = TRIG_RECORD_WORDS;
     if p.subject == event_subject && (moved(g, p.subject) || live_unattach) {
+        let facts = facts_before(g, p.subject, before);
         let img = lki_image(g, d, p.subject, from, before);
-        if let Some(dst) = s.w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
-        at += TRIG_LKI_WORDS;
         s.cause |= pbit::SUBJECT_LKI;
+        let bit = put_image(&mut s.w, at, img, facts, pbit::SUBJECT_FACTS);
+        s.cause |= bit;
+        at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };
         if p.source == p.subject {
             s.cause |= pbit::SOURCE_IS_SUBJECT;
             return s;
@@ -116,11 +156,11 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     }
     if p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
         let bf = zone::battlefield(g.regions().n);
+        let facts = facts_before(g, p.source, before);
         let img = lki_image(g, d, p.source, bf, before);
-        if let Some(dst) = s.w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
         s.cause |= pbit::SOURCE_LKI;
+        let bit = put_image(&mut s.w, at, img, facts, pbit::SOURCE_FACTS);
+        s.cause |= bit;
     }
     s
 }

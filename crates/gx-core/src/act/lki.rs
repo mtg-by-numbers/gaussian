@@ -11,10 +11,10 @@
 //! the stack—has no `Lki` row yet; when a `ZoneMove` moves its `stack_source`
 //! (whether as an activation cost such as `Sacrifice this` or by removal in
 //! response), [`commit_watching`] pulls pre-batch `chars` and stores the
-//! 48-byte `ChEntry` plus the source's pre-batch `attached` host word in the
-//! stack ability's unused `choices` pool run (13 u32 words via `StackWord`, or
-//! 14 with a trailing event-group word, freed automatically by `PopStack` and
-//! copied by `CopyStack`).
+//! 48-byte `ChEntry`, the source's pre-batch `attached` host word and its facts
+//! word (D-ARCH1) in the stack ability's unused `choices` pool run (15 u32
+//! words via `StackWord`, or 16 with a trailing event-group word, freed
+//! automatically by `PopStack` and copied by `CopyStack`).
 //!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
@@ -56,14 +56,15 @@ use crate::replace::ReplError;
 /// u32 words of a 48-byte `ChEntry` snapshot stored in `choices`.
 const WORDS: usize = 12;
 
-/// u32 words of one source-LKI snapshot in `choices`: the 12 `ChEntry` words
-/// followed by the source's pre-batch `attached` host (`ObjRef::NONE` when
-/// unattached; CR 113.7a, 608.2h). With an event-group word appended last, the
-/// run is `SNAP_WORDS + 1` (`WORDS + 2`) words.
-const SNAP_WORDS: usize = WORDS + 1;
+/// u32 words of one source-LKI snapshot in `choices`: the 12 `ChEntry` words,
+/// the source's pre-batch `attached` host (`ObjRef::NONE` when unattached;
+/// CR 113.7a, 608.2h) and its facts word as two u32 words (low, high;
+/// D-ARCH1). With an event-group word appended last, the run is
+/// `SNAP_WORDS + 1` (`WORDS + 4`) words.
+const SNAP_WORDS: usize = WORDS + 3;
 
 /// Maximum stack abilities snapshotted in one batch (the largest layout's
-/// `choices` pool holds `256 / 13 = 19` runs).
+/// `choices` pool holds `256 / 15 = 17` runs).
 const MAX_SNAPS: usize = 24;
 
 /// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
@@ -107,38 +108,66 @@ pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
 }
 
 /// Pre-batch slot state recorded in phase 2 for one batch row: zone, owner
-/// byte (F10: a cease-to-exist move wipes the slot) and kick bits (CR 702.33d:
-/// `ZoneMove` resets `cast_flags`).
+/// byte (F10: a cease-to-exist move wipes the slot), kick bits (CR 702.33d:
+/// `ZoneMove` resets `cast_flags`) and facts word (D-ARCH1: `ZoneMove` clears
+/// it, CR 400.7). Twelve bytes a row: the batch keeps one a row, so the whole
+/// match list stays under the copy the compiler inlines.
 #[derive(Clone, Copy)]
 pub(crate) struct BeforeRow {
-    pub(crate) zone: u8,
-    pub(crate) owner: u8,
-    pub(crate) kicks: u16,
+    /// The zone byte, the owner byte and the kick bits.
+    meta: u32,
+    /// The facts word, low then high.
+    lo: u32,
+    hi: u32,
 }
 
 impl BeforeRow {
     pub(crate) const NONE: Self = Self {
-        zone: zone::NONE,
-        owner: 0,
-        kicks: 0,
+        meta: zone::NONE as u32,
+        lo: 0,
+        hi: 0,
     };
 
-    /// Captures the pre-batch zone, owner byte and kick bits of `ev`'s subject
-    /// from one slot lookup, and reports whether that slot has an attachment
-    /// link (`attached != ObjRef::NONE`).
+    const fn of(zone: u8, owner: u8, kicks: u16, facts: u64) -> Self {
+        Self {
+            meta: zone as u32 | (owner as u32) << 8 | (kicks as u32) << 16,
+            lo: facts as u32,
+            hi: (facts >> 32) as u32,
+        }
+    }
+
+    /// The zone before the batch.
+    pub(crate) const fn zone(self) -> u8 {
+        self.meta as u8
+    }
+    /// The owner byte before the batch.
+    pub(crate) const fn owner(self) -> u8 {
+        (self.meta >> 8) as u8
+    }
+    /// The kick bits before the batch (`cast_flags & kick::MASK`).
+    pub(crate) const fn kicks(self) -> u16 {
+        (self.meta >> 16) as u16
+    }
+    /// The facts word before the batch (D-ARCH1).
+    pub(crate) const fn facts(self) -> u64 {
+        self.lo as u64 | (self.hi as u64) << 32
+    }
+
+    /// Captures the pre-batch zone, owner byte, kick bits and facts word of
+    /// `ev`'s subject from one slot lookup, and reports whether that slot has
+    /// an attachment link (`attached != ObjRef::NONE`).
     pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
         match ev.event_kind() {
             Some(K::ZoneMove) => {
                 let r = g.regions();
                 gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
-                    .and_then(|si| r.slots.get(usize::from(si)))
-                    .map_or((Self::NONE, false), |s| {
+                    .and_then(|si| {
+                        let facts = r.facts.get(usize::from(si)).copied().unwrap_or(0);
+                        r.slots.get(usize::from(si)).map(|s| (s, facts))
+                    })
+                    .map_or((Self::NONE, false), |(s, facts)| {
                         (
-                            Self {
-                                zone: s.zone,
-                                owner: s.bits_owner,
-                                kicks: slot_kicks(s),
-                            },
+                            Self::of(s.zone, s.bits_owner, slot_kicks(s), facts),
                             s.attached != ObjRef::NONE.to_u32(),
                         )
                     })
@@ -364,8 +393,9 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
 /// dirty counters `gen`, `changed` so LKI bytes are canonical, then writing the
 /// departing slot's `kicks` into `changed`; CR 702.33d) followed by the
 /// pre-batch `attached` `host` word (`ObjRef::NONE` when unattached; CR 113.7a,
-/// 608.2h).
-fn pack_entry(raw: &[u8], kicks: u16, host: u32) -> [u32; SNAP_WORDS] {
+/// 608.2h) and the departing slot's `facts` word as two u32 words (D-ARCH1;
+/// the second is 0 for every fact this brief places).
+fn pack_entry(raw: &[u8], kicks: u16, host: u32, facts: u64) -> [u32; SNAP_WORDS] {
     let mut bytes = [0u8; 48];
     bytes.copy_from_slice(raw);
     canon_chars(&mut bytes, kicks);
@@ -375,6 +405,8 @@ fn pack_entry(raw: &[u8], kicks: u16, host: u32) -> [u32; SNAP_WORDS] {
         *w = u32::from_le_bytes(chunk);
     }
     words[WORDS] = host;
+    words[WORDS + 1] = facts as u32;
+    words[WORDS + 2] = (facts >> 32) as u32;
     words
 }
 
@@ -494,18 +526,21 @@ where
                 raw,
                 host,
                 ctl,
+                facts: r.facts.get(usize::from(src_si)).copied().unwrap_or(0),
             };
             if is_move && !stack.is_empty() {
-                let words = pack_entry(raw, slot_kicks(src_slot), host);
+                let words = pack_entry(raw, slot_kicks(src_slot), host, packed.facts);
                 record_for(r.slots, r.choices, stack, ev.a, words, &mut snaps, &mut n)?;
             }
             if is_move && pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
-                let lki_words = pack_pending_lki(ev, src_si, src_slot, raw, host, ctl);
+                let (lki_words, facts) =
+                    pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts);
                 record_pending(
                     r.pending,
                     r.pending_free,
                     ev.a,
                     lki_words,
+                    facts,
                     &mut pending_snaps,
                     &mut pn,
                 )?;

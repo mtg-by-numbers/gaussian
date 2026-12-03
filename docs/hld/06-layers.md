@@ -182,8 +182,17 @@ Store records for last known information (D17): an LKI record copies the
 48-byte `chars` entry, and the departing object's spill chain is copied into
 the store's own LKI spill pool, so no store record points into `derived`,
 which `verify` may renumber. The copied entry's `spill` field then names an
-`LkiSpill` id. Freeing the LKI record (its reference count reaches zero)
-returns its chain to the pool's free list.
+`LkiSpill` id (0 none). Freeing the LKI record (its reference count reaches
+zero) returns its chain to the pool's free list.
+
+The pool's first kind is `FACTS` ([D-ARCH1](00-decisions.md)): an object that
+leaves with a nonzero facts word ([01](01-store-identity-zones.md#facts-word))
+takes one entry holding it — `count` 4, `items` the word's four little-endian
+u16 words — and the row's copied `spill` field names it, so a trigger that
+resolves after its source left reads the word its source had (CR 608.2h).
+Holders of one departed object share its LKI row, so the word is stored once;
+a row freed takes its entries with it. The kinds share `ChSpill`'s
+numbering, and a later kind appends after `FACTS`.
 
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 

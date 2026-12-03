@@ -34,7 +34,8 @@ fn record_pending_past_capacity_stalls() {
         &pending,
         &free,
         SRC.to_u32(),
-        [0; TRIG_LKI_WORDS],
+        [0; TRIG_LKI_WORDS + gx_state::facts::WORDS],
+        false,
         &mut out,
         &mut n,
     );
