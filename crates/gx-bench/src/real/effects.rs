@@ -33,6 +33,8 @@ fn part_of(e: EffectPart) -> Part {
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
+        // A counted base size is a CDA's (`effect_op` answers `None` for one).
+        COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
     };
     Part {
         layer,
