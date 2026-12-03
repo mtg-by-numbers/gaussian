@@ -25,6 +25,7 @@
 
 use crate::event::Event;
 
+mod marks;
 mod ops;
 mod wire;
 pub use ops::MarkOps;
@@ -551,31 +552,6 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         Ok(())
     }
 
-    /// Opens a mark recording `state` (04's control header and decision record
-    /// as they stand); records pushed after it belong to it (CR 601.2a, 602.2a).
-    pub fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
-        let n = self.open_marks();
-        if n >= MAX_MARKS {
-            return Err(CapacityExceeded {
-                what: Capacity::Marks,
-                need: 1,
-                free: 0,
-            });
-        }
-        let at = self.head() as u32;
-        self.marks[n] = Mark {
-            buffer_at: at,
-            top: state.top,
-            used: state.used,
-            depth: state.depth,
-            cflags: state.cflags,
-            decision: state.decision,
-            reserve: [0; 6],
-        };
-        self.bytes[OPEN_AT] = n as u8 + 1;
-        Ok(MarkHandle::new(n, at))
-    }
-
     fn reserve(&mut self, need: usize) -> Result<usize, CapacityExceeded> {
         let free = self.free();
         if need > free {
@@ -768,14 +744,6 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         (reg <= region::LAST && at + size <= end).then_some(size)
     }
 
-    fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
-        let i = h.index();
-        if i >= self.open_marks() || self.marks[i].buffer_at != h.at() {
-            return Err(MarkError::NoMark);
-        }
-        Ok(i)
-    }
-
     /// The live keep events and kept order words between `start` and `end`
     /// for a rollback to mark `i` ([`Self::keep_live`]); a malformed record fails.
     fn count_keeps(&self, i: usize, start: usize, end: usize) -> Result<(usize, usize), MarkError> {
@@ -870,29 +838,6 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             .take(open)
             .skip(i)
             .any(|(j, m)| MarkHandle::new(j, m.buffer_at).0 == owner)
-    }
-
-    /// Zeroes records from `from` to the head and sets the head to `from`.
-    fn truncate(&mut self, from: usize) {
-        let head = self.head();
-        self.rec_mut()[from..head].fill(0);
-        self.set_head(from);
-    }
-
-    /// Closes the newest mark (`CastCommitted`): its records stay while an
-    /// older mark is open, and are dropped when none is. Its keep records
-    /// stay as bytes but no rollback re-emits them ([`Self::rollback_kept`]).
-    pub fn close(&mut self, h: MarkHandle) -> Result<(), MarkError> {
-        let i = self.resolve(h)?;
-        if i + 1 != self.open_marks() {
-            return Err(MarkError::NotNewest);
-        }
-        self.marks[i] = Mark::ZERO;
-        self.bytes[OPEN_AT] = i as u8;
-        if i == 0 {
-            self.truncate(0);
-        }
-        Ok(())
     }
 
     /// Rolls back to mark `h` (CR 734.1): restores every record's prior bytes
