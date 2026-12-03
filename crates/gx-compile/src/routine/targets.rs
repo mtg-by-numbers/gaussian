@@ -19,8 +19,23 @@ use gx_ir::value::Value;
 #[derive(Default)]
 struct Seen {
     hi: u8,
+    mask: u8,
     info: u8,
     moved: u8,
+}
+
+/// Bit mask of target indexes `0..8` referenced anywhere in `list`.
+pub(crate) fn mask(list: &[Effect]) -> u8 {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.mask
+}
+
+/// Bit mask of target indexes `0..8` referenced anywhere in `c`.
+pub(crate) fn cond_mask(c: &Cond) -> u8 {
+    let mut seen = Seen::default();
+    cond(c, &mut seen);
+    seen.mask
 }
 
 /// One past the highest target index read by `b`'s own effects (CR 115.1).
@@ -68,6 +83,9 @@ fn note_moved(s: &ObjSet, seen: &mut Seen) {
 
 fn note(i: u8, seen: &mut Seen) {
     seen.hi = seen.hi.max(i.saturating_add(1));
+    if i < 8 {
+        seen.mask |= 1 << i;
+    }
 }
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {

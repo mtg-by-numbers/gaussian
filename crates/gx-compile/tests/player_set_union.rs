@@ -337,3 +337,173 @@ fn player_target_and_you_skip_each_other() {
         );
     }
 }
+
+/// Wraps `arms` in the IR simultaneous union-batch sentinel (CR 608.2f).
+fn union_batch(arms: Vec<gx_ir::effect::Effect>) -> gx_ir::effect::Effect {
+    gx_ir::effect::Effect::If {
+        cond: gx_ir::flow::Cond::OnEvent(Box::new(gx_ir::flow::Cond::All(Vec::new()))),
+        then: arms,
+        otherwise: Vec::new(),
+    }
+}
+
+/// CR 608.2f: every overlapping multi-seat player union (non-damage life,
+/// discard, sacrifice, single+multi damage, multi+multi damage, nested union
+/// batch, and `DamageFrom`) refuses with `compile:player set union`.
+#[test]
+fn generalized_player_set_unions_refuse() {
+    use gx_ir::discard::Discard;
+    use gx_ir::effect::{Body, Effect, Recipient};
+    use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+    use gx_ir::value::Value as IrValue;
+
+    let player_target = Target {
+        kind: TargetKind::Player,
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let creature_target = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let you = PlayerSet::One(PlayerRef::You);
+    let target0 = PlayerSet::One(PlayerRef::Target(0));
+    let opp = PlayerSet::Opponents(PlayerRef::You);
+    let all = PlayerSet::All;
+    let two = IrValue::Fixed(2);
+    let bf_any = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Any,
+    };
+
+    let cases: [(&str, Vec<Target>, Effect); 9] = [
+        (
+            "lose life: you + all",
+            Vec::new(),
+            union_batch(vec![
+                Effect::LoseLife(you, two.clone()),
+                Effect::LoseLife(all, two.clone()),
+            ]),
+        ),
+        (
+            "gain life: target player + opponents",
+            vec![player_target.clone()],
+            union_batch(vec![
+                Effect::GainLife(target0, two.clone()),
+                Effect::GainLife(opp, two.clone()),
+            ]),
+        ),
+        (
+            "lose life: all + opponents",
+            Vec::new(),
+            union_batch(vec![
+                Effect::LoseLife(all, two.clone()),
+                Effect::LoseLife(opp, two.clone()),
+            ]),
+        ),
+        (
+            "discard: you + all",
+            Vec::new(),
+            union_batch(vec![
+                Effect::Discard(Box::new(Discard::Cards {
+                    players: you,
+                    count: two.clone(),
+                    random: false,
+                })),
+                Effect::Discard(Box::new(Discard::Cards {
+                    players: all,
+                    count: two.clone(),
+                    random: false,
+                })),
+            ]),
+        ),
+        (
+            "sacrifice: you + all",
+            Vec::new(),
+            union_batch(vec![
+                Effect::Sacrifice {
+                    players: you,
+                    set: bf_any.clone(),
+                    one: false,
+                },
+                Effect::Sacrifice {
+                    players: all,
+                    set: bf_any,
+                    one: false,
+                },
+            ]),
+        ),
+        (
+            "damage: Players(One(You)) + Players(All)",
+            Vec::new(),
+            union_batch(vec![
+                Effect::Damage {
+                    to: Recipient::Players(you),
+                    amount: two.clone(),
+                },
+                Effect::Damage {
+                    to: Recipient::Players(all),
+                    amount: two.clone(),
+                },
+            ]),
+        ),
+        (
+            "damage: Players(All) + Players(Opponents(You))",
+            Vec::new(),
+            union_batch(vec![
+                Effect::Damage {
+                    to: Recipient::Players(all),
+                    amount: two.clone(),
+                },
+                Effect::Damage {
+                    to: Recipient::Players(opp),
+                    amount: two.clone(),
+                },
+            ]),
+        ),
+        (
+            "nested union batch: target player + Players(All)",
+            vec![player_target.clone()],
+            union_batch(vec![union_batch(vec![
+                Effect::Damage {
+                    to: Recipient::Target(0),
+                    amount: two.clone(),
+                },
+                Effect::Damage {
+                    to: Recipient::Players(all),
+                    amount: two.clone(),
+                },
+            ])]),
+        ),
+        (
+            "DamageFrom: target player + Players(All)",
+            vec![player_target, creature_target],
+            union_batch(vec![
+                Effect::DamageFrom {
+                    source: ObjRef::Target(1),
+                    to: Recipient::Target(0),
+                    amount: two.clone(),
+                },
+                Effect::DamageFrom {
+                    source: ObjRef::Target(1),
+                    to: Recipient::Players(all),
+                    amount: two,
+                },
+            ]),
+        ),
+    ];
+
+    for (label, targets, eff) in cases {
+        let body = Body {
+            targets,
+            effects: vec![eff],
+        };
+        assert_eq!(
+            compile(&body, &Subtypes::default()).unwrap_err(),
+            "compile:player set union",
+            "{label}"
+        );
+    }
+}

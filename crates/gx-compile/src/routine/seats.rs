@@ -1,7 +1,10 @@
 //! Per-seat routine loop helper (`FOR_EACH_SEAT`) for [`super`].
 
+use gx_ir::discard::Discard;
 use gx_ir::effect::{Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::library::Library;
 use gx_prog::filter::seats;
 
 use super::{Text, one_obj, patch_skips, player};
@@ -14,23 +17,69 @@ fn names_player(i: u8, targets: &[Target]) -> bool {
         .is_some_and(|x| matches!(x.kind, TargetKind::Player | TargetKind::Any))
 }
 
-/// Refuses a union batch with a multi-seat damage arm beside a target arm
-/// that may name a player: the seat loop cannot skip the targeted seat, so
-/// that player would be dealt damage twice (CR 608.2f). Emits nothing.
-pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Refusal> {
-    let target = arms.iter().any(|x| {
-        matches!(x, Effect::Damage { to: Recipient::Target(i), .. } if names_player(*i, targets))
-    });
-    let multi = arms.iter().any(|x| {
-        matches!(
-            x,
-            Effect::Damage {
-                to: Recipient::Players(PlayerSet::All | PlayerSet::Opponents(_)),
-                ..
+/// Classifies a player-set operand into multi-seat and total player-arm counts.
+fn classify_player_set(p: &PlayerSet, multi: &mut usize, player_arms: &mut usize) {
+    match p {
+        PlayerSet::One(_) => *player_arms += 1,
+        PlayerSet::All | PlayerSet::Opponents(_) => {
+            *multi += 1;
+            *player_arms += 1;
+        }
+    }
+}
+
+/// Recursively counts multi-seat and player-affecting arms in a union batch,
+/// descending through nested union-batch sentinels (CR 608.2f).
+fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arms: &mut usize) {
+    for e in arms {
+        match e {
+            Effect::If {
+                cond: Cond::OnEvent(inner),
+                then,
+                otherwise,
+            } if otherwise.is_empty() && matches!(&**inner, Cond::All(v) if v.is_empty()) => {
+                scan_union(then, targets, multi, player_arms);
             }
-        )
-    });
-    if target && multi {
+            Effect::Damage { to, .. } | Effect::DamageFrom { to, .. } => match to {
+                Recipient::Target(i) if names_player(*i, targets) => *player_arms += 1,
+                Recipient::Players(p) => classify_player_set(p, multi, player_arms),
+                Recipient::Target(_) | Recipient::Objects(_) => {}
+            },
+            Effect::GainLife(p, _)
+            | Effect::LoseLife(p, _)
+            | Effect::Draw(p, _)
+            | Effect::Mill(p, _)
+            | Effect::Sacrifice { players: p, .. } => {
+                classify_player_set(p, multi, player_arms);
+            }
+            Effect::Discard(d) => match &**d {
+                Discard::Cards { players, .. } => {
+                    classify_player_set(players, multi, player_arms);
+                }
+            },
+            Effect::ForEachPlayer(_) => {
+                *multi += 1;
+                *player_arms += 1;
+            }
+            Effect::BecomeMonarch(_) => *player_arms += 1,
+            Effect::Library(lib) => {
+                if let Library::Shuffle(p) = &**lib {
+                    classify_player_set(p, multi, player_arms);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Refuses a union batch that mixes a multi-seat arm with any other
+/// player-affecting arm: the seat loop cannot skip a seat already handled by
+/// another arm, so overlapping players would be affected twice (CR 608.2f).
+/// Emits nothing.
+pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Refusal> {
+    let (mut multi, mut player_arms) = (0, 0);
+    scan_union(arms, targets, &mut multi, &mut player_arms);
+    if multi >= 1 && player_arms >= 2 {
         return Err("compile:player set union".into());
     }
     Ok(())
