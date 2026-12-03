@@ -436,7 +436,7 @@ Copying a mid-game state for a search node. Callgrind counts each iteration of a
 | gorge | search fork: CloneInto a spare + Release mid-game (heap-linked state); not reproducible from this repository | 390,470 | 309,199 | 10,776 allocated | 36 |
 | gorge | plain Engine.Clone mid-game: 758,768 B allocated; not reproducible from this repository | 419,700 | 332,680 | 758,768 allocated | 83 |
 
-State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 127,680 B and `derived` 99,816 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
+State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 122,496 B and `derived` 99,816 B (`Scratch`, 137,720 B, is never copied); gorge's state is heap-linked and has no fixed size.
 
 ### Search inner loop
 
