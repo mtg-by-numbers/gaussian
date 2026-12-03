@@ -107,6 +107,23 @@ def _require_int(text, name):
         fail("oracle_grammar: cannot parse `pub const {}: i64` from crates/gx-front/src/ogram.rs".format(name))
     return val
 
+def _require_abs(var, val):
+    """Fails unless `val` is an absolute directory.
+
+    In a repository rule a relative `repository_ctx.path(...)` resolves against
+    the external repository's directory, not the workspace root or the
+    caller's cwd, so a relative release directory finds nothing
+    (PRESENT = False) or emits broken relative symlinks.
+    """
+    if val and not val.startswith("/"):
+        fail(
+            (
+                "oracle_grammar: {} must be an absolute path (got {}); a relative path " +
+                "resolves against the external repository directory, not the workspace root."
+            ).format(var, val),
+        )
+    return val
+
 def _sums_line(sums_text, filename):
     for line in sums_text.splitlines():
         parts = line.split("  ", 1)
@@ -148,6 +165,11 @@ def _oracle_grammar_impl(repository_ctx):
     env_dir = repository_ctx.getenv("GX_ORACLE_DIR", "")
     card_data = repository_ctx.getenv("GX_CARD_DATA", "")
     home = repository_ctx.getenv("HOME", "")
+    # Both are used as release directories as they are read, so a relative one
+    # must fail here, before any release file is resolved (the symlinks below
+    # and the presence check both resolve them).
+    _require_abs("GX_ORACLE_DIR", env_dir)
+    _require_abs("GX_CARD_DATA", card_data)
     if env_dir:
         release_dir = env_dir
     elif card_data:

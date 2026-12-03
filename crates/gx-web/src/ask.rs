@@ -412,6 +412,13 @@ fn label_of(
         "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
         "choose" if ask == "start" => ("player", cx.seat(int(o, "n"))),
         "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
+        "choose" if ask == "pay" => (
+            "convoke",
+            format!(
+                "Tap {name} to pay {}",
+                gx_server::wire::pip_text(int(o, "pip"))
+            ),
+        ),
         "choose" => choose_label(cx, o),
         other => ("choose", other.to_owned()),
     }
