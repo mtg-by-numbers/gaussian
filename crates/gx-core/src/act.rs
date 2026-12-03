@@ -204,13 +204,23 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
+    let choosing = entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), rows, p.own)?;
     }
     // CR 101.4: the choices of one batch are asked in APNAP order.
     replace::apnap_order(g, d, pcx, rows)?;
+    // CR 614.1c, 614.12, 607.2: "as this enters, choose ..." is answered
+    // before the batch is written, so the choice exists from the moment the
+    // permanent is on the battlefield. The batch waits in the frame's entry
+    // stage, which asks each one and then runs phase 1.
+    if choosing {
+        take_batch(g, batch)?;
+        let frame = control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, p.payload)
+            .map_err(ActError::Frame)?;
+        return Ok(Acted::Suspended { frame, batch });
+    }
     let at = At {
         batch,
         cursor: 0,

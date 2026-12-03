@@ -297,6 +297,11 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
                 }
                 // `choose done`: the choice may stop here (CR 701.23b).
                 Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
+                // `choose Goblin` / `choose U`: a subtype or a colour word of
+                // an entering permanent's choice (CR 614.1c, 205.3m, 105.1).
+                Some(w) if super::parse_seat(w).is_none() => {
+                    vec![Arg::Word(c.word("a subtype or a colour")?.to_string())]
+                }
                 _ => vec![Arg::Seat(c.seat()?)],
             }
         };
@@ -411,6 +416,11 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         w @ ("subtype" | "not-subtype") => {
             Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
         }
+        // `chosen-type @h NAME`: the creature type it chose as it entered
+        // (CR 614.1c, 614.12, 205.3m).
+        "chosen-type" => Expect::ChosenType(c.handle()?, c.word("a subtype")?.into()),
+        // `chosen-colour @h W|U|B|R|G`: the colour it chose (CR 105.1).
+        "chosen-colour" => Expect::ChosenColour(c.handle()?, c.word("a colour")?.into()),
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
         "mode" => {

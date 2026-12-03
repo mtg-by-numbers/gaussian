@@ -566,6 +566,10 @@ impl<'a> SeatView<'a> {
                 Some(choose::kind::DAMAGE) => Operand::Number,
                 // A card name (`control/choose/name.rs`, CR 201.4, 709.4a).
                 Some(choose::kind::NAME) => Operand::Name,
+                // A creature type or a colour chosen as a permanent enters
+                // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1):
+                // a subtype id or a colour index, a plain number.
+                Some(choose::kind::TYPE | choose::kind::COLOUR) => Operand::Number,
                 _ => Operand::Unknown,
             },
             _ => Operand::Unknown,

@@ -326,7 +326,7 @@ impl<'a> Cur<'a> {
     }
 }
 
-fn parse_seat(w: &str) -> Option<Seat> {
+pub(crate) fn parse_seat(w: &str) -> Option<Seat> {
     let n: u8 = w.strip_prefix('p')?.parse().ok()?;
     (1..=8).contains(&n).then_some(Seat(n - 1))
 }

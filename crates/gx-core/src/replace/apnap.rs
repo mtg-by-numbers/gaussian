@@ -6,13 +6,16 @@ use gx_state::event::EmitStore;
 use gx_view::derive::{Buffer, PullCx, Source};
 
 /// Whether row `ev` belongs to the move right before it: an `Attach`, an
-/// entering `TurnFaceDown`, or an object `AddCounters` names the object that
-/// move makes (CR 614.12, 122.6, 701.58f), so the two stay together.
+/// entering `TurnFaceDown`, or an object row of the move (`AddCounters`, or
+/// one of the chosen-type and chosen-colour marks of
+/// `act::entering::chosen`) names the object that move makes (CR 614.12,
+/// 122.6, 701.58f, 614.1c), so the two stay together.
 fn names_made_row<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     match ev.event_kind() {
         Some(K::Attach) => true,
         Some(K::TurnFaceDown) => super::slot_of(g, ev.a).is_none(),
         Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
+        Some(K::LinkSet) => crate::act::entering::names_moved(ev),
         _ => false,
     }
 }

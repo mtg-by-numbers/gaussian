@@ -101,6 +101,12 @@ impl Facts {
         self.kinds.get(usize::from(id)).copied().unwrap_or(0)
     }
 
+    /// One past the highest subtype id the program numbers, ids from 1
+    /// (a choice over creature types walks `1..end`, CR 205.3m).
+    pub fn subtype_id_end(&self) -> u16 {
+        u16::try_from(self.kinds.len()).unwrap_or(u16::MAX)
+    }
+
     /// Whether some face has landwalk.
     pub fn landwalk(&self) -> bool {
         self.landwalk

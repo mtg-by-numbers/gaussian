@@ -136,6 +136,9 @@ group! {
     /// have checked, so blessing-gated continuous effects are not reapplied
     /// before trigger checks (CR 702.131d).
     AscendAfterTriggers,
+    /// "As this enters, choose a creature type or a colour" is dropped: no
+    /// choice is posed as it enters and no mark is written (CR 614.1c).
+    EntryChoiceSkipped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -205,6 +208,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ControlsCountOffByOne,
         &["611.3a", "604.1"],
         &["a-static-applies-only-while-you-control-enough-artifacts"],
+    ),
+    // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and
+    // enters-with-counters scenarios too, which this wrong engine leaves
+    // alone, so it is claimed by the entry-choice scenarios (SS3).
+    (
+        M::EntryChoiceSkipped,
+        &["614.1c", "614.12"],
+        &[
+            "as-it-enters-choose-a-creature-type",
+            "as-it-enters-choose-a-colour",
+        ],
     ),
 ];
 

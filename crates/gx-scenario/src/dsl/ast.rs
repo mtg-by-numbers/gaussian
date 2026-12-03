@@ -211,6 +211,12 @@ pub enum Expect {
     /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
     /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
     Subtype(String, String, bool),
+    /// `chosen-type @h NAME`: the creature type the permanent chose as it
+    /// entered (CR 614.1c, 614.12, 205.3m).
+    ChosenType(String, String),
+    /// `chosen-colour @h W|U|B|R|G`: the colour it chose as it entered
+    /// (CR 614.1c, 614.12, 105.1).
+    ChosenColour(String, String),
     /// A wave-2 lane's expectation (`dsl::ext`).
     Ext(ExtFact),
 }

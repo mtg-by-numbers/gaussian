@@ -42,6 +42,12 @@ impl Ids {
             .find_map(|(k, &v)| (v == id).then_some(k.as_str()))
     }
 
+    /// One past the highest subtype id numbered, ids from 1 (a choice over
+    /// creature types walks `1..end`, CR 205.3m).
+    pub(super) fn end(&self) -> u16 {
+        u16::try_from(self.0.len() + 1).unwrap_or(u16::MAX)
+    }
+
     /// Whether subtype `id` is a creature subtype (CR 205.3m).
     pub(super) fn is_creature_subtype(&self, id: u16) -> bool {
         const NON_CREATURE: &[&str] = &[
