@@ -627,10 +627,17 @@ impl DerivedRegions<'_> {
     pub fn bump_ce_records(&mut self) {
         self.bump_view(CE_RECORDS);
     }
-    /// The fresh mask ([`FRESH_WORD`]).
+    /// The whole fresh word ([`FRESH_WORD`]): the eight view bits [`Self::fresh`]
+    /// returns, the rebuild-owed bits and [`Self::DYN`], which `gx-view`'s
+    /// `is_fresh` and `fresh_by_mask` both read.
+    #[inline]
+    pub fn fresh_mask(&self) -> u32 {
+        self.generation(64 + FRESH_WORD)
+    }
+    /// The fresh mask ([`FRESH_WORD`]): one bit per view.
     #[inline]
     pub fn fresh(&self) -> u32 {
-        self.generation(64 + FRESH_WORD) & 0xFF
+        self.fresh_mask() & 0xFF
     }
     /// True if view `v`'s last refresh failed, so its next pull rebuilds it
     /// in full (D4, D11).

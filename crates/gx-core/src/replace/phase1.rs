@@ -8,12 +8,12 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, Phase1, PullCx, ReplError, Rows, advance, answer_row, apply_entry, decider, narrow,
-    owner_of, probe, protection, result, unearth,
+    Chosen, DECLINE, Phase1, PullCx, ReplError, Rows, advance, apply_entry, decider, narrow,
+    owner_of, probe, protection, result, shield_answer_ok, unearth,
 };
 use gx_state::event::{EmitStore, EventKind as K};
-use gx_view::derive::{Buffer, Source};
-use gx_view::repl_index::{self, flags};
+use gx_view::derive::{Buffer, Source, View};
+use gx_view::repl_index::{self, Bits, ReplIndex, flags};
 
 /// Phase 1 from row `cursor` (07 "Flow"): each member replaced to
 /// completion; `chosen` is an entry the decider picked for row `cursor`, or
@@ -90,4 +90,30 @@ where
         });
     }
     Ok(Phase1::Done)
+}
+
+/// The decider's answer `c` for row `at` among candidates `cand`: apply
+/// the entry (with split amount for a contested finite shield), or decline an
+/// optional entry or declinable contested shield (it joins the applied set).
+fn answer_row<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    cand: &Bits,
+    c: Chosen,
+) -> Result<(), ReplError> {
+    let (sub, _) = narrow(idx, cand);
+    let i = usize::from(c.entry & !DECLINE);
+    if !repl_index::has(&sub, i) || !shield_answer_ok(g, idx, ch, rows, at, i, c) {
+        return Err(ReplError::NotCandidate(c.entry));
+    }
+    if c.entry & DECLINE != 0 {
+        if let Some(a) = rows.applied.get_mut(at) {
+            repl_index::insert(a, i);
+        }
+        return Ok(());
+    }
+    apply_entry(g, idx, ch, rows, at, i, c.amount)
 }

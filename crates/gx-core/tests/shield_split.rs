@@ -1,8 +1,9 @@
 //! Contested finite prevention shield amount split (CR 615.7; 07 "Shields",
 //! "Replace frame step"; issue #569):
 //! - A contested finite (non-"next time", non-`SHIELD_ALL`) shield with
-//!   `m = min(left, row_amount)` in `1..=255` lists `DECLINE | i` followed by
-//!   `i | a << 16` for `a in 1..=m`, in strictly ascending canonical order.
+//!   `max_a = min(left, row_amount)` in `1..=255` lists `DECLINE | i` only when
+//!   later applicable rows can absorb `left`, followed by `i | a << 16` for
+//!   `a in max(1, left - later_total)..=max_a`, in strictly ascending order.
 //! - Out-of-range amounts (`0`, `> m`), decline with amount bits, and any
 //!   non-zero amount on a non-contested, `ONCE`, or `> 255` candidate are
 //!   rejected with nothing written.
@@ -459,10 +460,189 @@ fn three_sources_and_row_cap() {
         vec![(a.to_u32(), 1), (b.to_u32(), 1), (c.to_u32(), 1)]
     );
 
-    // Shield of 3 against rows of 2 and 2: m = min(3, 2) = 2.
+    // Shield of 3 against rows of 2 and 2: later_total = 2 < 3 so DECLINE is
+    // forbidden and mandatory split bounds are 1..=2 (CR 615.7).
     let mut t = Game::new();
     let (a, b) = (t.bf(0), t.bf(0));
     t.shield(0, 1, 3, 0);
+    assert!(matches!(
+        t.act(&[dmg_seat(a, 1, 2), dmg_seat(b, 1, 2)]),
+        Acted::Suspended { .. }
+    ));
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![code(class::CHOOSE, 1 << 16), code(class::CHOOSE, 2 << 16)]
+    );
+    assert!(
+        t.answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        })
+        .is_err()
+    );
+    assert!(
+        t.answer_chosen(Chosen {
+            entry: 0,
+            amount: 3
+        })
+        .is_err()
+    );
+}
+
+/// Three sources whose total exceeds a finite shield contend even when every
+/// pair fits in the shield (CR 615.7; #1374 item 1).
+#[test]
+fn three_sources_exceeding_shield_suspend_even_when_each_pair_fits() {
+    // Shield of 4 against (A: 2, B: 2, C: 2): total 6 > 4, each pair 2 + 2 <= 4.
+    let mut t = Game::new();
+    let (a, b, c) = (t.bf(0), t.bf(0), t.bf(0));
+    t.shield(0, 1, 4, 0);
+    assert!(
+        matches!(
+            t.act(&[dmg_seat(a, 1, 2), dmg_seat(b, 1, 2), dmg_seat(c, 1, 2)]),
+            Acted::Suspended { .. }
+        ),
+        "3 sources totaling 6 > 4 must suspend on row 0"
+    );
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![
+            code(class::CHOOSE, u32::from(DECLINE)),
+            code(class::CHOOSE, 1 << 16),
+            code(class::CHOOSE, 2 << 16),
+        ]
+    );
+    let acted = t
+        .answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        })
+        .expect("decline accepted when later_total == left");
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(uses, vec![(b.to_u32(), 2), (c.to_u32(), 2)]);
+    let dealt: Vec<(u32, u32)> = t.log.of(K::DamageDealt).map(|e| (e.a, e.c())).collect();
+    assert_eq!(dealt, vec![(a.to_u32(), 2)]);
+    assert!(t.shield_free(0));
+
+    // Shield of 5 against [A: 2, A: 2, B: 2]: total 6 > 5, each pair <= 5,
+    // later_total = 4 < 5 so DECLINE is forbidden and splits are 1..=2.
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 5, 0);
+    assert!(
+        matches!(
+            t.act(&[dmg_seat(a, 1, 2), dmg_seat(a, 1, 2), dmg_seat(b, 1, 2)]),
+            Acted::Suspended { .. }
+        ),
+        "[A:2, A:2, B:2] totaling 6 > 5 must suspend on row 0"
+    );
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![code(class::CHOOSE, 1 << 16), code(class::CHOOSE, 2 << 16)]
+    );
+    assert!(
+        t.answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        })
+        .is_err()
+    );
+    let acted = t
+        .answer_chosen(Chosen {
+            entry: 0,
+            amount: 1,
+        })
+        .expect("amount 1 accepted");
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(
+        uses,
+        vec![(a.to_u32(), 1), (a.to_u32(), 2), (b.to_u32(), 2)]
+    );
+    assert!(t.shield_free(0));
+}
+
+/// A mandatory finite prevention shield cannot be declined or under-spent
+/// when later applicable damage cannot absorb the remaining shield (CR 615.7;
+/// #1374 item 2).
+#[test]
+fn mandatory_finite_shield_enforces_min_floor_and_rejects_under_spend() {
+    // Shield 3 vs (2, 2): later_total = 2 < 3, so DECLINE is forbidden; only 1..=2.
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 3, 0);
+    assert!(matches!(
+        t.act(&[dmg_seat(a, 1, 2), dmg_seat(b, 1, 2)]),
+        Acted::Suspended { .. }
+    ));
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![code(class::CHOOSE, 1 << 16), code(class::CHOOSE, 2 << 16)]
+    );
+    let snap = *t.g;
+    assert_eq!(
+        t.answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        }),
+        Err(ActError::Replace(ReplError::NotCandidate(DECLINE)))
+    );
+    assert!(*t.g == snap, "decline wrote to store");
+
+    // Shield 4 vs (3, 2): min_floor = 4 - 2 = 2, so only 2..=3 (no DECLINE, no 1).
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 4, 0);
+    assert!(matches!(
+        t.act(&[dmg_seat(a, 1, 3), dmg_seat(b, 1, 2)]),
+        Acted::Suspended { .. }
+    ));
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![code(class::CHOOSE, 2 << 16), code(class::CHOOSE, 3 << 16)]
+    );
+    let snap = *t.g;
+    assert_eq!(
+        t.answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        }),
+        Err(ActError::Replace(ReplError::NotCandidate(DECLINE)))
+    );
+    assert_eq!(
+        t.answer_chosen(Chosen {
+            entry: 0,
+            amount: 1,
+        }),
+        Err(ActError::Replace(ReplError::NotCandidate(0)))
+    );
+    assert!(*t.g == snap, "under-spend wrote to store");
+    let acted = t
+        .answer_chosen(Chosen {
+            entry: 0,
+            amount: 2,
+        })
+        .expect("amount 2 meets floor");
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(uses, vec![(a.to_u32(), 2), (b.to_u32(), 2)]);
+    assert!(t.shield_free(0));
+
+    // Shield 2 vs (2, 2): later_total = 2 >= 2, so DECLINE is still offered alongside 1..=2.
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 2, 0);
     assert!(matches!(
         t.act(&[dmg_seat(a, 1, 2), dmg_seat(b, 1, 2)]),
         Acted::Suspended { .. }
@@ -477,11 +657,52 @@ fn three_sources_and_row_cap() {
             code(class::CHOOSE, 2 << 16),
         ]
     );
-    assert!(
+
+    // Greedy > 255 fallback: shield 300 vs (260, 200) rejects DECLINE (later_total 200 < 300).
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 300, 0);
+    assert!(matches!(
+        t.act(&[dmg_seat(a, 1, 260), dmg_seat(b, 1, 200)]),
+        Acted::Suspended { .. }
+    ));
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(listed, vec![code(class::CHOOSE, 0)]);
+    let snap = *t.g;
+    assert_eq!(
         t.answer_chosen(Chosen {
-            entry: 0,
-            amount: 3
-        })
-        .is_err()
+            entry: DECLINE,
+            amount: 0,
+        }),
+        Err(ActError::Replace(ReplError::NotCandidate(DECLINE)))
     );
+    assert!(*t.g == snap, "greedy decline wrote to store");
+
+    // Greedy > 255 fallback: shield 300 vs (260, 300) allows DECLINE (later_total 300 >= 300).
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 300, 0);
+    assert!(matches!(
+        t.act(&[dmg_seat(a, 1, 260), dmg_seat(b, 1, 300)]),
+        Acted::Suspended { .. }
+    ));
+    let (listed, disorder) = t.legal_list();
+    assert_eq!(disorder, 0);
+    assert_eq!(
+        listed,
+        vec![
+            code(class::CHOOSE, 0),
+            code(class::CHOOSE, u32::from(DECLINE)),
+        ]
+    );
+    let acted = t
+        .answer_chosen(Chosen {
+            entry: DECLINE,
+            amount: 0,
+        })
+        .expect("greedy decline accepted when later_total >= left");
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(uses, vec![(b.to_u32(), 300)]);
 }

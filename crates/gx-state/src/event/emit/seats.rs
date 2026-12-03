@@ -267,6 +267,15 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let life = i32::try_from(ev.b).map_err(|_| EmitError::BadOperand(k))?;
+        // The seat count the header held before this write: every seat it
+        // covered loses the game fields below, so each is dirty (rollback
+        // unions both counts, `marks.rs`).
+        let prev = self
+            .header
+            .seat_fields
+            .get(header_at::N_SEATS)
+            .copied()
+            .unwrap_or(0);
         self.save_header(header_at::N_SEATS, 2, ev.batch)?;
         self.save_header(header_at::FORMAT, 2, ev.batch)?;
         if life != 0 {
@@ -292,9 +301,11 @@ impl<B: MarkOps> Regions<'_, B> {
             *fl = *fl & !verify::AUTOPAY | autopay;
         }
         // Every seat in the game is dirty: the format (`GAME`) is a seat
-        // input of 704.6c even when no life is set (09; REVIEW-main F15).
+        // input of 704.6c even when no life is set (09; REVIEW-main F15), and
+        // so is every seat the prior count covered, which this setup drops
+        // (`setup_seats` reads 0 as all N, CR 103.1).
         let touched = Touched {
-            seats: setup_seats(seats as u8, self.n),
+            seats: setup_seats(prev, self.n) | setup_seats(seats as u8, self.n),
             ..Touched::default()
         };
         if life != 0 {
