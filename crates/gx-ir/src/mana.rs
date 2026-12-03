@@ -6,8 +6,11 @@
 //! cases the corpus prints most, by card type), so a program needs no table
 //! of restrictions: the unit's restriction class is the pair of uses coded
 //! in six bits ([`ManaMore::class`]), and the engine decodes the class the
-//! same way (`gx-core` `control::admit`). A restriction outside the set is
-//! refused by name at lowering, never approximated.
+//! same way (`gx-core` `control::admit`). A lone spell subtype ("only to
+//! cast an Angel spell") is [`ManaMore::spell_subtype`]: the compile gives
+//! it class `64 + k`, its place in the program's subtype list, the class
+//! byte holding 0 to 255. A restriction outside the set is refused by name
+//! at lowering, never approximated.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -60,13 +63,22 @@ pub struct ManaMore {
     pub spell: Use,
     /// The abilities it may pay for (CR 602.2b).
     pub ability: Use,
+    /// The one creature subtype whose spells it may pay for (CR 205.3,
+    /// 106.6): "spend this mana only to cast an Angel spell". A unit it
+    /// restricts is any spell of that subtype, `spell` being [`Use::Any`].
+    /// Its class is not the coded pair: the compile numbers the subtype
+    /// `64 + k` in the program's `Program::mana_subtypes` list, as
+    /// `gx-compile` `routine::mana` writes it.
+    pub spell_subtype: Option<String>,
 }
 
 impl ManaMore {
     /// The restriction class its units carry, 1 to 63 (the unit key's class
     /// byte, `gx_state::event::mana::key`): the spell use in bits 3 to 5,
     /// the ability use in bits 0 to 2. 0, unrestricted, is never made: a
-    /// restriction that allows nothing is refused at lowering.
+    /// restriction that allows nothing is refused at lowering. A subtype
+    /// restriction (`spell_subtype`) has no class here: the compile gives
+    /// it `64 + k`, its place in the program's subtype list.
     pub const fn class(&self) -> u8 {
         self.spell.code() << 3 | self.ability.code()
     }
@@ -83,6 +95,7 @@ mod tests {
             mana: vec![(Mana::C, 2)],
             spell,
             ability,
+            spell_subtype: None,
         };
         assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
         assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);

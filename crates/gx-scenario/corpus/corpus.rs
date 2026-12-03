@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use gx_scenario::{ledger, run};
 
+mod entry_choice;
 mod scoped;
 
 #[test]

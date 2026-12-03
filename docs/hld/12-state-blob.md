@@ -192,16 +192,19 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 
 </details>
 
-The hard bound is 122,700 B at four seats and 244,332 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 77,092 B at four seats and 153,604 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). An `ability` byte
+The hard bound is 127,908 B at four seats and 254,724 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 82,300 B at four seats and 163,996 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 
 ObjectRec status bits (u16): tapped, flipped, face down, phased out,
-transformed, summoning sick (CR 302.6), attacking, blocking, monstrous,
-renowned, suspected, saddled, token, copy, LKI. The commander marker is not a
-status bit: it is the record's own `cmdr` field, exported from the slot's
-physical marker ([D20](00-decisions.md), [13](13-multiplayer.md)), so an import
-knows which card is a commander in any zone (CR 903.3d).
+transformed, summoning sick (CR 302.6), attacking, blocking, renowned,
+suspected, saddled, token, copy, LKI. Monstrous is not a status bit: it lives in
+the facts word's `desig` bit 32 ([01](01-store-identity-zones.md#facts-word),
+CR 701.37b), and the canonical export does not carry the facts word yet. The
+commander marker is not a status bit: it is the record's own `cmdr` field,
+exported from the slot's physical marker ([D20](00-decisions.md),
+[13](13-multiplayer.md)), so an import knows which card is a commander in any
+zone (CR 903.3d).
 
 ### Algorithms
 
@@ -458,6 +461,13 @@ differential runs, so it never touches the play budget.
   runs after every transition in scenario runs.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.
+- **The open mark replays**: a mark open in the store is canonical state
+  (L1 carries it), so the `Full` log records its open and close (`MarkOpen`,
+  `MarkClose`) and each change of the guard savepoint line (`SaveLine`) while
+  a mark is open ([03](03-events-journal.md) "Undo marks", "Savepoints"). A
+  record started from a blob taken mid-cast therefore replays both the close
+  and the records journalled under the savepoint. The rows are `Full`-only:
+  a search run logs nothing and pays nothing for them.
 
 ### Failure modes
 

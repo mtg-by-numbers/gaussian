@@ -10,11 +10,34 @@
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
+use core::cell::Cell;
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
+
+std::thread_local! {
+    /// The zone a self zone-change trigger's source moved to, while that
+    /// trigger's announcement and body are lowered (CR 400.7e, 603.6).
+    static SELF_MOVED_TO: Cell<Option<Zone>> = const { Cell::new(None) };
+}
+
+/// Restores the previous [`SELF_MOVED_TO`] when dropped, so an early `?`
+/// return cannot leave a zone set for the next trigger.
+pub struct SelfMovedTo(Option<Zone>);
+
+impl Drop for SelfMovedTo {
+    fn drop(&mut self) {
+        SELF_MOVED_TO.with(|c| c.set(self.0));
+    }
+}
+
+/// Sets [`SELF_MOVED_TO`] for the rest of the caller's scope, returning it to
+/// what it was after ([`SelfMovedTo`]).
+pub fn self_moved_to(zone: Option<Zone>) -> SelfMovedTo {
+    SelfMovedTo(SELF_MOVED_TO.with(|c| c.replace(zone)))
+}
 
 fn refuse<T>(ty: &str, v: &Value) -> Result<T, Refusal> {
     Err(format!(
@@ -124,6 +147,43 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("AttachedTo") => Err(shape("attached to another object")),
         _ => refuse("ObjectRef", v),
     }
+}
+
+/// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
+/// became in the zone it moved to (CR 400.7: "not the card this became in the
+/// graveyard", 400.7e, 603.6). The second only lowers inside a trigger on the
+/// source's own zone change, [`SELF_MOVED_TO`]; anywhere else the query keeps
+/// [`obj_ref`]'s refusal.
+fn same_object(v: &Value) -> Result<Filter, Refusal> {
+    match source_card_zone(v) {
+        Some(z) if SELF_MOVED_TO.with(Cell::get) == Some(z) => {
+            Ok(Filter::SameObject(ObjRef::SourceCard))
+        }
+        _ => Ok(Filter::SameObject(obj_ref(v)?)),
+    }
+}
+
+/// The zone of "the one object the triggering event's subject became here",
+/// when `v` is exactly that query: `Query{index: 0, objects: InZone{objects:
+/// One(EventDestination), zone: Z}}`. Anything else is `None`.
+fn source_card_zone(v: &Value) -> Option<Zone> {
+    if kind(v) != Some("Query") {
+        return None;
+    }
+    let a = args(v);
+    if a.get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
+    let set = a.get("objects")?;
+    if kind(set) != Some("InZone") {
+        return None;
+    }
+    let sa = args(set);
+    let one = sa.get("objects")?;
+    if kind(one) != Some("One") || kind(args(one)) != Some("EventDestination") {
+        return None;
+    }
+    zone(sa.get("zone").and_then(Value::str)).ok()
 }
 
 /// The register of `Target { slot, index }`: the slot's target, index 0
@@ -276,7 +336,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
             _ => return Err(shape("relation")),
         },
-        Some("SameObject") => Filter::SameObject(obj_ref(a)?),
+        Some("SameObject") => same_object(a)?,
         Some("Property") => {
             let p = prop(a.get("property").unwrap_or(&Value::Null))?;
             let t = a.get("test").unwrap_or(&Value::Null);
@@ -386,6 +446,12 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             [one] => set(one),
             _ => Err(shape("object set union")),
         },
+        // CR 603.2, 608.2c: the object a trigger fired for, read as a set, is
+        // the one-member event group a single-event trigger carries (M1-12a).
+        // Only the bare reference lowers: `obj_ref` still refuses
+        // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
+        // it and an `ObjectMatches` over it keep their kind refusals.
+        Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
         Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
         Some("Targets") => a
             .int()

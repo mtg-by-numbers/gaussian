@@ -26,7 +26,7 @@ use crate::zone;
 #[inline]
 pub(super) fn rng_before<B: ?Sized>(r: &Regions<'_, B>, kind: K, ev: &Event) -> Option<Xoshiro256> {
     (kind == K::Shuffle && ev.flags() == SourceFlag::Rng as u8)
-        .then(|| Xoshiro256::from_bytes(r.rng))
+        .then(|| Xoshiro256::from_bytes(&r.header.rng))
         .flatten()
 }
 
@@ -81,6 +81,7 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
             n
         }
         K::PendingLki => TRIG_LKI_WORDS,
+        K::TargetLki => TRIG_LKI_WORDS,
         K::DelayedAdd => TRIG_RECORD_WORDS,
         K::ShieldAdd => super::shields::SHIELD_WORDS,
         _ => return,

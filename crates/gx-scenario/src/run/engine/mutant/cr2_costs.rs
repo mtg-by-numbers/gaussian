@@ -55,6 +55,9 @@ group! {
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
     FlashbackStaysInGraveyard,
+    /// A graveyard cast permission ignores the subtype its condition names:
+    /// a permanent of any subtype its controller controls satisfies it (CR 601.3).
+    YardCastIgnoresCondition,
     /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
     AffinityCountsNothing,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
@@ -64,6 +67,18 @@ group! {
     /// "Activate only if you control ..." is dropped from an activated
     /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
     RequiresControlIgnored,
+    /// An "if it was kicked with its Nth kicker" intervening trigger condition
+    /// holds for any kick (CR 702.33f, 603.4).
+    KickedWithAnyKick,
+    /// A modal spell's routine stops after the first chosen mode: the later
+    /// chosen modes do nothing (CR 700.2a).
+    ModesRunFirstOnly,
+    /// A mode chosen past the first costs nothing more: escalate's
+    /// surcharge is dropped from the total (CR 702.120a).
+    SurchargeFree,
+    /// Convoke and improvise tap-pay records are dropped from card tables
+    /// (CR 702.51a, 702.126a).
+    ConvokeIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -95,6 +110,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StackXForgotten, &["202.3e"]),
     (M::FlashbackStaysInGraveyard, &["702.34a"]),
     (M::AffinityCountsNothing, &["702.41a"]),
+    (M::ModesRunFirstOnly, &["700.2a"]),
+    (M::SurchargeFree, &["702.120a"]),
+    (M::ConvokeIgnored, &["702.51a", "702.126a"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
@@ -124,13 +142,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RequiresControlIgnored,
         &["602.1b", "602.5"],
         &[
+            "a-restricted-mana-ability-pays-while-its-condition-holds",
             "an-ability-activated-only-if-you-control-a-big-creature",
             "an-ability-activated-only-if-you-control-five-gates",
         ],
     ),
+    (
+        M::KickedWithAnyKick,
+        &["702.33f", "603.4"],
+        &["kicked-with-the-second-kicker-only-reads-the-second"],
+    ),
+    (
+        M::YardCastIgnoresCondition,
+        &["601.3"],
+        &["a-creature-cast-from-the-graveyard-while-you-control-a-subtype"],
+    ),
 ];
 
 impl super::hooks::Hooks for M {
+    fn text(self, t: &str) -> Option<String> {
+        (self == M::ModesRunFirstOnly && t.trim_start().starts_with("MODE "))
+            .then(|| first_mode_only(t))
+    }
+
     fn after<G: crate::run::engine::Layout>(
         self,
         g: &mut crate::run::engine::Game<G>,
@@ -187,10 +221,7 @@ impl super::hooks::Hooks for M {
                     };
                     if old.zone == stack && now.zone == exile && old.cast_as == 8 {
                         let to = gx_state::zone::graveyard(usize::from(now.owner()));
-                        g.g.regions()
-                            .parts()
-                            .move_slot(i as u16, now.zone, to, gx_state::zone::Pos::Top)
-                            .map_err(|e| crate::run::engine::refused(format!("{e:?}")))?;
+                        g.move_slot_dirty(i, now.zone, to, gx_state::zone::Pos::Top)?;
                     }
                 }
             }
@@ -198,4 +229,29 @@ impl super::hooks::Hooks for M {
         }
         Ok(())
     }
+}
+
+/// A modal routine as a compiler that ends after the first chosen mode
+/// writes it (CR 700.2a broken): a `RET` after each mode's effects, before
+/// the op its mode test (`NE`, then `JUMP_IF_NOT`) skips to, and every jump
+/// target moved past the inserted ops.
+fn first_mode_only(t: &str) -> String {
+    let ops: Vec<&str> = t.split(';').map(str::trim).collect();
+    let target = |op: &str| -> Option<usize> { op.rsplit_once('#')?.1.trim().parse().ok() };
+    let mut at: Vec<usize> = ops
+        .windows(2)
+        .filter(|w| w[0].starts_with("NE ") && w[1].starts_with("JUMP_IF_NOT "))
+        .filter_map(|w| target(w[1]))
+        .collect();
+    at.sort_unstable();
+    let moved = |p: usize| p + at.iter().filter(|&&q| q <= p).count();
+    let mut out = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        out.extend(at.iter().filter(|&&q| q == i).map(|_| "RET".to_string()));
+        match (op.starts_with("JUMP"), target(op), op.rsplit_once('#')) {
+            (true, Some(p), Some((head, _))) => out.push(format!("{head}#{}", moved(p))),
+            _ => out.push((*op).to_string()),
+        }
+    }
+    out.join("; ")
 }

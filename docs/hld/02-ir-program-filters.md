@@ -279,6 +279,16 @@ compare. Three readings of the design above:
   (`NE`, value 1) read against `FilterCx::source`, the ability's source as an
   `ObjRef` (CR 109.2, 115.1 family). An ability's candidates exclude only the
   ability itself (115.5); its source is excluded only by this atom.
+- **The card the source became** (`Not(SameObject(SourceCard))`, "return another
+  target artifact card from your graveyard to your hand"): an ability that
+  refers to "the card this became" names the same card through a zone change,
+  where "this" is a new object (CR 400.7e, 603.6). It is a `SOURCE_CARD` atom
+  (`NE`, value 1) beside `SOURCE`, comparing slots and not incarnations, and
+  `gx-front::lower::filter` lowers it only from the query
+  `Query{index: 0, objects: InZone{objects: One(EventDestination), zone: Z}}`
+  inside a trigger on the source's own zone change to `Z` (a thread-local the
+  trigger's lowering holds), so the same query anywhere else keeps its kind
+  refusal.
 - **Player or object** (`TargetKind::Any` with a filter, "target player or
   planeswalker"): players, or a battlefield creature, planeswalker or battle
   that passes the filter (CR 115.4, 115.1).
@@ -289,12 +299,22 @@ compare. Three readings of the design above:
   `target::legal` and the candidate listing test and the card-type test ignores.
 
 - **Event group** (`ObjSet::EventGroup`, `Filter::EVENT_GROUP`, `atom::EVENT_GROUP`;
-  CR 603.2c, 603.10a): valid only inside a "one or more" batch trigger
-  (`TriggerEvent::Batch`). Rather than scanning slots or using `set[0]`,
+  CR 603.2, 603.2c, 603.10a): valid in a triggered ability whose event names an
+  object, a "one or more" batch trigger (`TriggerEvent::Batch`) or a trigger
+  with no batch word, whose group holds the one member the event names. Rather
+  than scanning slots or using `set[0]`,
   `FOR_EACH_OBJ`, `NEXT` and `COUNT` iterate the resolving ability's event-group
   run in `store.targets` (carried from `Pending.group_at` through `Slot.choice_at`
   to `Exec.group`, [08](08-triggers.md)), yielding exact pre-move `ObjRef`s so
   `GET` reads held LKI even after tokens cease and slots are reused.
+- **A commander** (`ObjSet::Commander`, `atom::COMMANDER`; CR 903.3): reads the
+  slot's `cmdr` marker, which is store state and never a characteristic, so the
+  atom adds no `chars` field or store facet to the read-set. The candidate
+  carries one `commander` bit, filled where the candidate is built and only for
+  a filter that holds the atom (`Filter::reads_commander`); a token or a copy
+  never passes (CR 903.3a, 707.2), and a last-known-information entry (no live
+  slot) reads false. A card's filter text reaches the atom through the compile
+  side ([903](../rules/903-commander.md)).
 
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 
@@ -391,7 +411,11 @@ row's object relation, compiles the rest at `Site::Other`, maps the
 player set to a relation (you, an opponent, any) and compiles the body as
 a routine. Its targets compile like an activated ability's (`Site::Other`)
 and are chosen as it is put on the stack (08 "Compiled triggered
-abilities"). A triggered mana ability `engine:triggered mana ability`, a zone change the
+abilities"). A trigger whose routine adds mana is an ordinary triggered
+ability, not a mana ability, because the front lowers no trigger event that
+is a mana-ability event (CR 605.1b, 605.5; `tests/trigger_adds_mana.rs`); it
+reads its `ADD_MANA` constants from the row's `adds`, whose words the program
+puts before `words` as it does for an activated ability. A zone change the
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 
@@ -555,7 +579,12 @@ flowchart LR
   the cost is `Row::mech.ward`, served by `Program::ward_cost`, and a cost the
   compact ward code cannot hold is in `Program::ward_costs`; a cost other than
   one mana part refuses `shape:ward cost`, a second ward on a face
-  `engine:ward twice`).
+  `engine:ward twice`), exalted (702.83a: `Ability::Mechanic` `"Exalted"` with
+  null cost, amount and filter lowers to `Keyword::Exalted` and sets bit
+  `EXALTED`), and flanking (702.25a: `Keyword::Flanking` lowers to
+  `Keyword::Flanking` and sets bit `FLANKING`; a second printed instance of
+  either on one face refuses `engine:keyword instances` because one bit cannot
+  count two triggers, 702.83b, 702.25b).
 - **(b)** outlast (702.107a): `{cost}, {T}`, sorcery speed, a +1/+1 counter on
   the source.
 - **(c)** every other `Ability::Mechanic` name refuses the card as
@@ -811,7 +840,7 @@ xychart-beta
 |---|---|---|---|
 | where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
 | bytes, worst case at four seats | 488 (6 live sets of any size) | a pool of 5,120 (two sets of S members), stalls beyond | 2,560 (one u32 per slot) |
-| new store bytes against D17's 8,576 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
+| new store bytes against D17's 3,392 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
 | membership test | 1 load, shift, and: about 3 instructions | a scan: about 2n | 1 compare of the slot's batch id |
 | iterate m members | S/64 word loads plus 4 per member: 58 for m = 12 | 3 per member: 36 | a scan of every slot: about 1,280 |
 | stale objects (400.7) | the incarnation fold clears the bit, as for locked sets (06) | native: the ObjRef's incarnation fails to resolve | native for moved-this-way; nothing for chosen sets |
@@ -898,7 +927,7 @@ its prior word and rollback restores it ([04](04-control-stack.md#decisions), D6
 An L1 blob writes each object set as a CIx bitset, which a fresh store with slots
 in CIx order reads unchanged ([12](12-state-blob.md)).
 
-**Budget.** No store bytes move, so D17's 122,496 B and its 8,576 B margin stand.
+**Budget.** No store bytes move, so D17's four-seat total and its margin stand.
 The tail uses control-stack capacity: at k = 2 a resolution's frame is 216 B,
 and the staged batch that fits beside it at a replacement choice falls from 223
 events to 213 at four seats.
@@ -1055,7 +1084,7 @@ stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 <details>
-<summary>Every op with its operands, reads and events: 122 rows</summary>
+<summary>Every op with its operands, reads and events: 123 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1167,6 +1196,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NOTE` | 0x84 | `index` action id | `obj` | `obj` | none | `Act` | [03](03-events-journal.md) | new |
 | `FLIP` | 0x85 | `dst` | `obj` seat | - | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
 | `ROLL` | 0x86 | `dst` | `val` sides | `obj` seat | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
+| `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1189,10 +1219,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 7, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 8, 12, 2]
 ```
 
-122 ops, against the 120 target of the vocabulary chart below. Every op that
+123 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1647,7 +1677,7 @@ or adds nothing, a defaulted `Program` method, and an engine hook that is false,
 | `cycling` | `cycling::ability`, at the `Scoped` arm | `Ability::Scoped` | `cycling::row`; `AbilityRow.zone` | `Ability.zone`, `has_hand_abilities`, `hand_abilities`; `activate/hand.rs` |
 | `cda` | `cda::change`, before a change refuses | `Change::Cda` | `cda::part` | `has_cda`, `cda`; `chars/cda.rs` at layers 4, 5, 7a |
 | `pay` | `pay::takes`, `effect`, `cond` | `Effect::Pay`, `Cond::Paid` | `routine/pay.rs`; `Row.cost_rows` | `cost_ability`; `exec/pay.rs`, Choose kind `PAY`, `COST_ONLY` |
-| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs` |
+| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` (its `Casting` variants since appended: `Kicker`, `ReduceByPower`, `Multikicker`, `FromGraveyardWhileControl`, `Convoke`, `Improvise`; `Kicker`, `Multikicker`, `Convoke` and `Improvise` lowered by `mech.rs`) | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs`, `cast/convoke.rs` |
 | `players` | `players::instruction`, `player` | `Effect::ForEachPlayer`, `PlayerRef::Bound` | `routine/players.rs` | none |
 | `mana` | `mana::production`, `restriction` | `Effect::AddManaMore` | `routine/mana.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
 | `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |
@@ -1765,16 +1795,30 @@ slice). Build time: `front.parse`, `front.lower`, `compile.card` and
 - No program offset points outside its section; checked once at load.
 
 The tests that read the pinned release (the census floors, the real-card games
-and sessions) find it through `gx_front::ogram::default_dir`: `GX_ORACLE_DIR`
-when set, else `.cards/oracle-grammar/` at the workspace root. Under Bazel only
-the variable works, since a test runs far from the source tree, so `tools/gate.sh`
-passes `--test_env=GX_ORACLE_DIR=<the linked release> --test_env=GX_ORACLE_REQUIRE=1`
-whenever `.cards/oracle-grammar` is linked (a bare `bazelisk test` needs the same
-two flags). With `GX_ORACLE_REQUIRE=1` a missing release fails the test instead of
-skipping it. Without the link (a fresh clone) the tests skip and the gate says so;
-under `CI=true` the gate fails instead. The lowered-faces cache in the
-release directory is read when present; a read-only directory, as in the Bazel
-sandbox, only means it is computed in memory.
+and sessions) find it through `gx_front::ogram::default_dir` in order:
+`GX_ORACLE_DIR` when set (Cargo, developer shells and tools; never masked by
+later fallbacks), else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or
+`RUNFILES_DIR`) and taken as its parent directory, else `.cards/oracle-grammar/`
+at the workspace root. Under Bazel, the `oracle_grammar` repository rule
+(`tools/build/oracle.bzl`, instantiated as `@oracle_grammar` in `MODULE.bazel`)
+reads the pins directly from `crates/gx-front/src/ogram.rs`, looks up the
+release in order (`GX_ORACLE_DIR` via `--repo_env=GX_ORACLE_DIR=<abs>`, else
+`GX_CARD_DATA`, else `$HOME/.cache/gaussian/oracle-grammar/<TAG>`), verifies
+every pinned file's SHA-256 and the manifest/schema pins at fetch time (a
+mismatch is a build error), and symlinks the release files into
+`@oracle_grammar//:release` so a test's cache key holds the data. Tests declared
+with `gx_tests(..., card_data = [...])` receive `@oracle_grammar//:release`,
+`GX_ORACLE_RUNFILE` and the `card-data` tag, so `--test_tag_filters=-card-data`
+drops them at test-selection time. With `GX_ORACLE_REQUIRE` set to anything but
+empty or `0` (via `--repo_env` in Bazel or in the test environment under Cargo),
+a missing release fails with `ogram::ABSENT` instead of skipping; without it,
+`@oracle_grammar//:release` is empty and card-data tests skip and say so.
+Derived caches (`lowered-*.jsonl`, `lowered-*.idx`, `verdicts-*.tsv`) stay
+beside the release for `GX_ORACLE_DIR` and the Cargo workspace path; when the
+release comes from `GX_ORACLE_RUNFILE` (a read-only Bazel runfiles tree) and
+`TEST_TMPDIR` is set, they are routed to `TEST_TMPDIR` for that test binary's
+run. (Crates not yet migrated to `card_data` and `tools/gate.sh` still use
+`--test_env=GX_ORACLE_DIR=...` until the follow-up migration lands.)
 
 ### Failure modes
 
@@ -1791,7 +1835,7 @@ sandbox, only means it is computed in memory.
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
 | an object carries more than 4 subtypes | 205.3 | a face with more refuses its card at compile (`engine:subtypes past four`); a layer-4 change past four is a capacity stall, counted, until the `chars` spill pool ([06](06-layers.md)) is built |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
-| a batch trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
+| a trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |
 
 </details>

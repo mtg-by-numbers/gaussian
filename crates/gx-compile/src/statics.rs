@@ -116,6 +116,13 @@ pub enum Op {
     /// Layer 4: the creature types become these ids, 16 bits each; the
     /// other subtypes stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
+    /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): base
+    /// power and toughness each become `n`, the count `arg` names: low 16
+    /// bits card types (0 any), bits 16..18 controller relation (0 any, 1
+    /// you, 2 opponent), bit 18 (`COUNT_HAND`) counts the cards in the
+    /// controller's hand instead, bits 32..48 a subtype id the counted
+    /// permanents must have (0 none).
+    SetPtCount(u64),
 }
 
 /// One layer part of a static.
@@ -212,6 +219,7 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Card => return Err(atom("card")),
         Filter::Keyword(_) => return Err(atom("keyword")),
         Filter::Spell => return Err(atom("spell")),
+        Filter::Commander => return Err(atom("commander")),
     }
     Ok(())
 }
@@ -262,6 +270,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
                 Err(why)
                     if why == atom("zone")
                         || why == atom("spell")
+                        || why == atom("commander")
                         || why == atom(EMPTY_ANY_OF)
                         || why == atom(CONTRADICTORY) =>
                 {
@@ -323,7 +332,7 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
                     return Err("engine:static amount".to_owned());
                 }
                 // A characteristic-defining or rule change: its family's part.
-                Change::Cda(ref x) => return crate::cda::part(x, &sc),
+                Change::Cda(ref x) => return crate::cda::part(x, &sc, st),
                 Change::Rule(ref x) => return crate::rule::part(x, &sc),
             };
             Ok(PartRow { op, scope: sc })

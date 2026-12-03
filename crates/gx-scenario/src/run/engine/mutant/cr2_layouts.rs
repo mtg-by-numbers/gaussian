@@ -113,6 +113,18 @@ group! {
     FaceDownFromAnyCard,
     /// A transforming back face reads its own mana value instead of its front face's (CR 202.3b).
     BackCostOwn,
+    /// A split or two-face card adds a combined two-face entry to the choosable
+    /// card-name set (CR 709.4a, 710.5, 712.16, 716.5).
+    NameListsCombinedFaces,
+    /// A split or two-face card contributes only its front/first face name to
+    /// the choosable card-name set (CR 709.4a, 710.5, 712.16, 716.5).
+    NameDropsBackFace,
+    /// A double-faced spell cast transformed is put on the stack front face up
+    /// (CR 712.8a).
+    TransformedCastShowsFront,
+    /// A token copy of a prototyped permanent takes the card's normal values
+    /// instead of its prototype characteristics (CR 719.2a).
+    PrototypeNotCopiable,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -159,6 +171,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownResolvesUp, &["708.4"]),
     (M::FaceDownFromAnyCard, &["702.37a"]),
     (M::BackCostOwn, &["202.3b"]),
+    (M::NameListsCombinedFaces, &["709.4a", "710.5", "712.16", "716.5"]),
+    (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
+    (M::TransformedCastShowsFront, &["712.8a"]),
+    (M::PrototypeNotCopiable, &["719.2a"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -198,6 +214,12 @@ impl super::hooks::Hooks for M {
         }
         if self == M::PrototypeIgnoredOnBattlefield {
             return reset_prototype_on_battlefield(g, b);
+        }
+        if self == M::TransformedCastShowsFront {
+            return reset_transformed_cast_on_stack(g, b);
+        }
+        if self == M::PrototypeNotCopiable {
+            return reset_prototype_token_copy(g, b);
         }
         if self != M::StaleTransformRuns {
             return Ok(());
@@ -358,6 +380,70 @@ fn face_down_resolves_up<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), R
                 s.down = 0;
             });
         }
+    }
+    Ok(())
+}
+
+/// The `TransformedCastShowsFront` fixture: any spell that just entered the
+/// stack cast transformed (CR 712.8a) is put front face up.
+fn reset_transformed_cast_on_stack<G: Layout>(
+    g: &mut Game<G>,
+    b: &Before,
+) -> Result<(), Refusal> {
+    let stack = zone::stack(g.n());
+    let reset: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .enumerate()
+            .take(r.slots.len())
+            .filter_map(|(i, was)| {
+                let now = r.slots[i];
+                (was.zone != stack
+                    && now.zone == stack
+                    && now.cast_as == cast_as::TRANSFORMED)
+                    .then_some(i)
+            })
+            .collect()
+    };
+    for i in reset {
+        g.write_slot(i, |s| {
+            s.face = 0;
+            s.cast_as = 0;
+        });
+    }
+    Ok(())
+}
+
+/// The `PrototypeNotCopiable` fixture: any token copy of a prototype card that
+/// just entered the battlefield showing its prototype face (CR 719.2a) is
+/// reset to the normal card's face.
+fn reset_prototype_token_copy<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    use gx_view::ce::part::{Program, copy_val, layout};
+    let bf = zone::battlefield(g.n());
+    let reset: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .enumerate()
+            .take(r.slots.len())
+            .filter_map(|(i, was)| {
+                let now = r.slots[i];
+                (was.zone != bf
+                    && now.zone == bf
+                    && now.status & status::TOKEN != 0
+                    && now.face != 0
+                    && g.prog.layout(now.card) == layout::PROTOTYPE)
+                    .then_some(i)
+            })
+            .collect()
+    };
+    for i in reset {
+        g.write_slot(i, |s| {
+            s.face = 0;
+            let patch = copy_val::patch(s.base);
+            s.base = copy_val::pack(s.card, 0, patch);
+        });
     }
     Ok(())
 }

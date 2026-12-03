@@ -361,7 +361,7 @@ impl W {
     }
 
     fn left(&mut self) -> u8 {
-        self.g.regions().seat_fields[4]
+        self.g.regions().header.seat_fields[4]
     }
 
     /// Objects on the stack.

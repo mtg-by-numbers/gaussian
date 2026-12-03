@@ -17,6 +17,10 @@ fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
 }
 
+fn count(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Int(i64::from(c.uint("a name choice count")?))])
+}
+
 fn face_cast(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     let line = c.line;
     let h = c.handle()?;
@@ -63,12 +67,17 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "castable-face",
         parse: face_cast,
-        help: "castable-face @h N [half|inset|prototype]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 709.3, 712.8b, 716.3, 718.3)",
+        help: "castable-face @h N [half|inset|prototype]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 709.3, 712.8b, 716.3, 719.3)",
     },
     ExtWord {
         name: "not-castable-face",
         parse: face_cast,
         help: "not-castable-face @h N [half|inset|prototype]: the pending decision does not list casting the card as face N in that mode",
+    },
+    ExtWord {
+        name: "name-choices",
+        parse: count,
+        help: "name-choices N: the pending card-name choice offers exactly N names (CR 201.4, 709.4a)",
     },
 ];
 

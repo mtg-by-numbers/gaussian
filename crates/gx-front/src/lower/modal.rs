@@ -1,31 +1,42 @@
-//! `gx-front::lower::modal`: the modal lowering family: a spell that says
-//! "choose one", its mode chosen as the spell is cast (CR 700.2, 700.2a,
-//! 601.2b), and each mode's own targets (CR 700.2c, 601.2c).
+//! `gx-front::lower::modal`: the modal lowering family: a modal spell or
+//! "choose one" triggered ability, its mode(s) chosen as it is cast or put on
+//! the stack (CR 700.2, 700.2a, 700.2d, 702.120a, 601.2b, 603.3c), and each
+//! mode's own targets (CR 700.2c, 601.2c, 603.3d).
 //!
-//! A spell ability whose `modes` asks exactly one (the minimum and the
-//! maximum the constant 1), its chooser the controller, availability any,
-//! repetition once each, acceptance required, lowers to a body of one
-//! [`Effect::Modal`]. The modes' targets are concatenated in mode order
-//! into the body's one target list, and each mode's `Target(i)` is renumbered
-//! by the number of targets before it, so the compiled routine reads a mode's
-//! targets from the same registers whichever mode is chosen.
+//! A spell or triggered ability whose `modes` asks exactly one (minimum and
+//! maximum both constant 1, no surcharge), its chooser the controller,
+//! availability any, repetition once each, acceptance required, lowers to a
+//! body of one [`Effect::Modal`]. A spell with constant `1 <= min <= max <=
+//! modes` where `max > 1` or `min != 1`, repetition once each, lowers to one
+//! [`Effect::ModalPick`], carrying an optional single-mana-part per-extra-mode
+//! surcharge (CR 702.120a escalate, when `min == 1`). The modes' targets are
+//! concatenated in mode order into the body's one target list, and each mode's
+//! `Target(i)` is renumbered by the number of targets before it, so the
+//! compiled routine reads a mode's targets from the same registers whichever
+//! modes are chosen. A mode's targets are its announcement, not its body, so
+//! they lower outside the trigger's body: `EventAmount` in a mode target filter
+//! refuses by its kind (`Expr::EventAmount`) while a mode body still reads it
+//! (CR 603.2, 700.2c).
 //!
-//! Refused by name: any other count (`shape:modes count`: choose two, one or
-//! more, a conditional count), another shape (`shape:modes rules`,
-//! `shape:modes budget`, `shape:modes outer`, `shape:mode requires`), more
-//! than [`MAX_MODES`] modes (`engine:modes`) and more than [`MAX_TARGETS`]
-//! targets in all (`engine:mode targets`). A triggered or activated modal
-//! ability keeps today's `ModeSelection` (its mode stage is in the trigger
-//! and activate frames).
+//! Refused by name: invalid or non-constant counts (`shape:modes count`:
+//! `min < 1`, `min > max`, `max > modes`, conditional count, or triggered
+//! count other than 1), an unsupported surcharge (`shape:modes surcharge`:
+//! non-mana or multi-part surcharge, `{X}`/flex pips, or surcharge with
+//! `min != 1`), another shape (`shape:modes rules`, `shape:modes budget`,
+//! `shape:modes outer`, `shape:mode requires`), more than [`MAX_MODES`] modes
+//! (`engine:modes`) and more than [`MAX_TARGETS`] targets in all
+//! (`engine:mode targets`). An activated modal ability keeps today's
+//! `ModeSelection`.
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::ability::{announcement, body};
+use super::ability::{announcement, body, mana_cost};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::effect::Body;
-use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal};
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -39,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/1";
+pub const VERSION: &str = "modal/3";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -50,7 +61,18 @@ pub fn spell(x: &Value) -> Option<Result<Ability, Refusal>> {
     if modes.is_null() {
         return None;
     }
-    Some(lower(x, modes).map(Ability::Spell))
+    Some(lower(x, modes, true).map(Ability::Spell))
+}
+
+/// The body a `Triggered` ability's arguments `x` whose announcement has
+/// "choose one" modes lower to (CR 603.3c), or `None` when the announcement
+/// has no modes (`super::ability::triggered`).
+pub fn trigger(x: &Value) -> Option<Result<Body, Refusal>> {
+    let modes = x.get("announcement")?.get("modes")?;
+    if modes.is_null() {
+        return None;
+    }
+    Some(lower(x, modes, false))
 }
 
 /// The constant `v` names, if it is one.
@@ -67,11 +89,36 @@ fn is(v: &Value, k: &str, want: &str) -> bool {
     v.get(k).and_then(Value::str) == Some(want)
 }
 
-/// One "choose one" spell: its `modes` checked and each mode lowered.
-fn lower(x: &Value, modes: &Value) -> Result<Body, Refusal> {
+/// A per-extra-mode surcharge of one plain mana part (CR 702.120a escalate);
+/// any other cost part, `{X}`, or hybrid/Phyrexian pip refuses by shape.
+fn surcharge(v: Option<&Value>) -> Result<Option<ManaCost>, Refusal> {
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let Some([part]) = v.get("parts").and_then(Value::arr) else {
+        return Err(shape("modes surcharge"));
+    };
+    let Some(syms) = part.get("Mana") else {
+        return Err(shape("modes surcharge"));
+    };
+    let m = mana_cost(syms)?;
+    if m.x > 0 || !m.flex.is_empty() {
+        return Err(shape("modes surcharge"));
+    }
+    Ok(Some(m))
+}
+
+/// One modal spell (`allow_pick: true`) or "choose one" triggered ability
+/// (`allow_pick: false`): its `modes` checked and each mode lowered.
+fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     let count = modes.get("count");
-    let one = |k| constant(count.and_then(|c| c.get(k))) == Some(1);
-    if !one("minimum") || !one("maximum") {
+    let (Some(min), Some(max)) = (
+        constant(count.and_then(|c| c.get("minimum"))).and_then(|n| u8::try_from(n).ok()),
+        constant(count.and_then(|c| c.get("maximum"))).and_then(|n| u8::try_from(n).ok()),
+    ) else {
+        return Err(shape("modes count"));
+    };
+    if min < 1 || min > max || (!allow_pick && (min != 1 || max != 1)) {
         return Err(shape("modes count"));
     }
     let announced = modes
@@ -85,14 +132,17 @@ fn lower(x: &Value, modes: &Value) -> Result<Body, Refusal> {
         || !rule("availability", "Any")
         || !rule("repetition", "OnceEach")
         || !rule("targets", "MayShare")
-        || !null(rules.and_then(|r| r.get("surcharge")))
     {
         return Err(shape("modes rules"));
+    }
+    let surcharge = surcharge(rules.and_then(|r| r.get("surcharge")))?;
+    if surcharge.is_some() && (!allow_pick || min != 1 || max == 1) {
+        return Err(shape("modes surcharge"));
     }
     if !null(modes.get("budget")) {
         return Err(shape("modes budget"));
     }
-    // The spell's own targets and instructions are the modes' alone.
+    // The ability's own targets and instructions are the modes' alone.
     let outer = x
         .get("body")
         .and_then(|b| b.get("instructions"))
@@ -113,7 +163,7 @@ fn lower(x: &Value, modes: &Value) -> Result<Body, Refusal> {
         if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
             return Err(shape("mode requires"));
         }
-        let own = announcement(o.get("announcement"))?;
+        let own = super::dmgtrig::outside(|| announcement(o.get("announcement")))?;
         let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
         if targets.len() + own.len() > MAX_TARGETS {
             return Err("engine:mode targets".into());
@@ -123,14 +173,23 @@ fn lower(x: &Value, modes: &Value) -> Result<Body, Refusal> {
         targets.extend(own);
         list.push((first, effects));
     }
-    if list.len() < 2 {
+    if list.len() < 2 || usize::from(max) > list.len() {
         return Err(shape("modes count"));
     }
+    let modal = Modal { modes: list };
+    let effect = if min == 1 && max == 1 {
+        Effect::Modal(Box::new(modal))
+    } else {
+        Effect::ModalPick(Box::new(ModalPick {
+            modal,
+            min,
+            max,
+            surcharge: surcharge.unwrap_or_default(),
+        }))
+    };
     Ok(Body {
         targets,
-        effects: vec![gx_ir::effect::Effect::Modal(Box::new(Modal {
-            modes: list,
-        }))],
+        effects: vec![effect],
     })
 }
 

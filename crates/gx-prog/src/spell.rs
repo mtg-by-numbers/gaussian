@@ -257,6 +257,37 @@ impl Spell<'_> {
     };
 }
 
+/// How many of a modal spell's modes are chosen at 601.2b, and what each
+/// one past the first adds to its total cost (CR 700.2, 700.2d, 702.120a;
+/// `Program::mode_pick`). A program fact, so `Spell` carries no copy of it:
+/// a "choose one" spell reads [`ModePick::ONE`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ModePick {
+    /// The fewest modes chosen (at least 1).
+    pub min: u8,
+    /// The most modes chosen; a mode is chosen at most once (CR 700.2d).
+    pub max: u8,
+    /// Added to the total once for each chosen mode past the first (CR
+    /// 702.120a escalate, 601.2f); zero when there is none. Only with `min`
+    /// 1: the cast listing's total holds no surcharge (one mode pays none).
+    pub surcharge: Pips,
+}
+
+impl ModePick {
+    /// "Choose one": exactly one mode, no surcharge (CR 700.2a).
+    pub const ONE: ModePick = ModePick {
+        min: 1,
+        max: 1,
+        surcharge: [0; 8],
+    };
+}
+
+impl Default for ModePick {
+    fn default() -> Self {
+        Self::ONE
+    }
+}
+
 /// Whether an activated ability is a mana ability (CR 605.1a): it has no
 /// target, it could add mana, it is not a loyalty ability, and neither its
 /// cost nor its effect moves a card to or from a library. The compiler sets
@@ -413,7 +444,9 @@ pub mod cond {
     pub const RING_BEARER: u8 = 3;
     /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
     pub const ATTACHED: u8 = 4;
-    /// The source is a live object whose spell was kicked at least once (CR 702.33d).
+    /// The source is a live object whose spell was kicked at least once (CR
+    /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
+    /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
     pub const KICKED: u8 = 6;
 }
 

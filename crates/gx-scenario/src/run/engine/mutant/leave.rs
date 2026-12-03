@@ -9,7 +9,7 @@
 //! fixture, never a game.
 
 use super::super::verbs::{Answer, Kind};
-use super::super::{Counts, Game, Layout, ScenarioTape, refused};
+use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
 use crate::dsl::{Action, Seat, Verb};
 use crate::run::Refusal;
@@ -164,7 +164,8 @@ impl<G: Layout> Game<G> {
 
     fn left_mask(&mut self) -> u8 {
         let r = self.g.regions();
-        r.seat_fields
+        r.header
+            .seat_fields
             .get(offset_of!(SeatHeader, left))
             .copied()
             .unwrap_or(0)
@@ -225,11 +226,14 @@ impl<G: Layout> Game<G> {
     fn put_back(&mut self, lent: &[usize]) -> Result<(), Refusal> {
         let n = self.n();
         for &i in lent {
-            let mut r = self.g.regions();
-            if r.slots.get(i).is_some_and(|s| s.zone == zone::exile(n)) {
-                r.parts()
-                    .move_slot(i as u16, zone::exile(n), zone::battlefield(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+            if self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == zone::exile(n))
+            {
+                self.move_slot_dirty(i, zone::exile(n), zone::battlefield(n), Pos::Top)?;
             }
         }
         Ok(())
@@ -277,10 +281,10 @@ impl<G: Layout> Game<G> {
         let r = self.g.regions();
         let active = r.turn_plan.active;
         let over = r
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, flags))
             .is_some_and(|f| f & ctl::GAME_OVER_FLAG != 0);
-        let Some(w) = r.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
+        let Some(w) = r.header.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
             return;
         };
         if over && *w == 0 {
@@ -294,7 +298,7 @@ impl<G: Layout> Game<G> {
         let left = self
             .g
             .regions()
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, left))
             .copied()
             .unwrap_or(0);

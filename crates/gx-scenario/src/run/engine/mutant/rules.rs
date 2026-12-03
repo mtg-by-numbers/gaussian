@@ -14,6 +14,9 @@ group! {
     Rules;
     /// A "one or more" trigger triggers once per object (CR 603.2c).
     BatchTriggerPerObject,
+    /// A single-event trigger reads an event group of no members, as if the
+    /// group needed a batch word (CR 603.2).
+    SingleEventGroupDropped,
     /// An op over several objects emits one batch per object, so a leaving
     /// watcher no longer looks back at the others (CR 603.10a).
     BatchSplit,
@@ -49,9 +52,9 @@ group! {
     /// A compiled trigger's "this" test is dropped: "when this creature
     /// enters" triggers on any object's move (CR 603.6a).
     TriggerSourceIgnored,
-    /// A trigger matches the wrong event: a dies trigger reads as an
-    /// enters trigger, a per-recipient damage word as a blocks trigger
-    /// (CR 603.2).
+    /// A trigger matches the wrong event: an enters trigger reads as a dies
+    /// trigger and the other way round, and a per-recipient damage word as a
+    /// blocks trigger (CR 603.2).
     TriggerEventMisread,
     /// A leaves-the-battlefield trigger does not trigger; other triggers do (CR 603.6c).
     LeaveTriggersIgnored,
@@ -71,6 +74,9 @@ group! {
     /// A damage trigger's per-recipient bit is ignored: it triggers once per
     /// source and recipient, each with its own amount (CR 603.2, 510.2).
     PerRecipientPerSource,
+    /// A program's replacement definitions are no source: every card real
+    /// cards serve entries for has none (CR 614.1).
+    ProgramReplDefsIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -104,15 +110,38 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact: other scenarios
-/// citing 603.2 have no per-recipient damage trigger to break.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::PerRecipientPerSource,
-    &["603.2"],
-    &[
-        "dealt-damage-by-two-sources-triggers-once",
-        "a-creature-dealt-lethal-damage-by-two-blockers-triggers-once",
-    ],
-)];
+/// citing 603.2 have neither a per-recipient damage trigger to break nor a
+/// group read that has no batch word.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PerRecipientPerSource,
+        &["603.2"],
+        &[
+            "dealt-damage-by-two-sources-triggers-once",
+            "a-creature-dealt-lethal-damage-by-two-blockers-triggers-once",
+        ],
+    ),
+    // Only a scenario whose trigger reads a single-event group reads the
+    // empty one, so the row names its three guards rather than every 603.2
+    // scenario (16-scenarios.md, "A mutant").
+    (
+        M::SingleEventGroupDropped,
+        &["603.2"],
+        &[
+            "a-single-enters-trigger-acts-on-that-creature",
+            "a-single-dies-trigger-reads-its-held-image",
+            "a-trigger-reads-the-entering-creatures-toughness",
+        ],
+    ),
+    // Only a scenario whose source is a real card rather than a replacement
+    // stub has a program entry to lose, so the row names its guard rather
+    // than every 614.1 scenario (which serve their entries from stubs).
+    (
+        M::ProgramReplDefsIgnored,
+        &["614.1"],
+        &["a-permanent-prevents-combat-damage-to-itself"],
+    ),
+];
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
 const UNTAP: u8 = 0;
@@ -178,7 +207,7 @@ impl<G: Layout> Game<G> {
                 // The verb's seat is the priority holder: a pass by the
                 // active seat gives priority to another seat, unchecked.
                 let r = self.g.regions();
-                if r.seat_fields[3] == r.turn_plan.active {
+                if r.header.seat_fields[3] == r.turn_plan.active {
                     self.hide_lives(&mut h);
                 }
                 return h;
@@ -256,9 +285,9 @@ impl<G: Layout> Game<G> {
 
     /// Writes the departed-seat mask, marking the turn facets; returns the old one.
     fn set_left(&mut self, mask: u8) -> u8 {
-        let old = self.g.regions().seat_fields[4];
+        let old = self.g.regions().header.seat_fields[4];
         if old != mask {
-            self.g.regions().seat_fields[4] = mask;
+            self.g.regions().header.seat_fields[4] = mask;
             self.touched(
                 None,
                 None,
@@ -271,7 +300,7 @@ impl<G: Layout> Game<G> {
     /// Restores what [`Game::hide`] hid, where the object is still there.
     pub(in crate::run::engine) fn unhide(&mut self, h: &Hidden) {
         if h.left != 0 {
-            let now = self.g.regions().seat_fields[4];
+            let now = self.g.regions().header.seat_fields[4];
             self.set_left(now | h.left);
         }
         for &(si, d, b) in &h.slots {

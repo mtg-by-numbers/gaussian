@@ -198,22 +198,22 @@ fn a_lose_game_that_overflows_the_staged_rows_is_finished_by_the_sba_hook() {
     // one `apply` that resolves it.
     let armed = gx_alloc::check::arm();
     for _ in 0..8 {
-        let before = w.g.regions().seat_fields[4];
+        let before = w.g.regions().header.seat_fields[4];
         let o = w.apply(&d, 0);
         d = decision(o);
-        if w.g.regions().seat_fields[4] != before {
+        if w.g.regions().header.seat_fields[4] != before {
             break;
         }
     }
     assert_eq!(armed.disarm(), 0, "no allocation in the departure");
-    assert_eq!(w.g.regions().seat_fields[4], 1 << 2, "seat 2 left");
+    assert_eq!(w.g.regions().header.seat_fields[4], 1 << 2, "seat 2 left");
     assert_eq!(
         w.owned_by(2),
         0,
         "13 Invariants: nothing a leaver owns is left"
     );
     assert_eq!(
-        w.g.regions().seat_fields[7] & gx_state::event::verify::GAME_OVER,
+        w.g.regions().header.seat_fields[7] & gx_state::event::verify::GAME_OVER,
         0,
         "three seats play on"
     );

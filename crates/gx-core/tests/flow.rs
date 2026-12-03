@@ -248,7 +248,7 @@ impl W {
             .unwrap()
     }
     fn active(&mut self) -> u8 {
-        self.g.regions().seat_fields[offset_of!(SeatHeader, active)]
+        self.g.regions().header.seat_fields[offset_of!(SeatHeader, active)]
     }
     fn life(&mut self, s: u8) -> i32 {
         self.g.regions().seats[usize::from(s)].life

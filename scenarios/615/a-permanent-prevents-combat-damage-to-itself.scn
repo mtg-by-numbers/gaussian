@@ -1,0 +1,70 @@
+# "Prevent all combat damage that would be dealt to this permanent": the
+# creature the card's own replacement definition names is the source, so the
+# blocked attacker survives its blocker's combat damage with nothing marked
+# (CR 615.1, 614.1). The prevention is combat damage only, so a spell's
+# damage to the same permanent still kills it, and prevented damage never
+# happens: no `DamageDealt` and no `MarkDamage` row for it (CR 615.6). The
+# definition comes from the program, not the stub table.
+scenario a-permanent-prevents-combat-damage-to-itself
+cites 615.1 614.1 615.6
+source cr-rule 615.1
+seats 4
+format duel
+tag replace damage multiplayer
+def "Filler Wall" creature 3/3 replacement prevent-combat-damage-to-self
+def "Filler Cleric" creature 1/1 replacement gain-life-plus-one
+def "Filler Brute" creature 5/5
+def "Ash Dart" instant cost {0} target any does "DEAL_DAMAGE ctx.self, r0, #3; RET"
+
+[setup]
+card p1 battlefield "Filler Wall" as @wall
+card p1 battlefield "Filler Cleric" as @cleric
+card p1 hand "Ash Dart" as @dart
+card p2 battlefield "Filler Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @wall p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @brute @wall
+p1 pass-to p1 main2
+
+[expect]
+# The blocker's 5 combat damage to the wall is prevented: no `DamageDealt` row
+# for it and nothing marked. The wall's own 3 to the 5/5 is dealt.
+zone @wall battlefield
+zone @cleric battlefield
+damage @wall 0
+damage @brute 3
+events DamageDealt 1
+events MarkDamage 1
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+# The cleric's definition: "if you would gain life, you gain that much plus 1".
+life p1 22
+
+[actions]
+p1 cast @dart target @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Not combat damage, so nothing prevents it: 3 damage to a 3/3 is lethal.
+zone @wall graveyard

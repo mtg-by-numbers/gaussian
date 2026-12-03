@@ -30,7 +30,6 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, GameStore, StepError, stall};
 use super::Listing;
-use crate::mana;
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
@@ -56,6 +55,9 @@ pub(super) struct Active {
     rows: [Row; MAX_ACTIVE],
     /// Some kept filter tests a subtype, so candidates fill them.
     subtypes: bool,
+    /// Some kept filter tests the commander marker (CR 903.3), so candidates
+    /// read it.
+    commanders: bool,
 }
 
 impl Active {
@@ -68,6 +70,7 @@ impl Active {
             ctl: 0,
         }; MAX_ACTIVE],
         subtypes: false,
+        commanders: false,
     };
 
     /// The modifiers that change what `caster` pays (CR 601.2f): those of
@@ -140,6 +143,7 @@ impl Active {
                 };
                 a.n += 1;
                 a.subtypes |= m.filter.reads_subtypes();
+                a.commanders |= m.filter.reads_commander();
             }
         }
         Ok(())
@@ -203,16 +207,27 @@ impl Active {
     }
 
     /// The candidate of a spell not yet cast: face `face` of card `card`
-    /// as `caster` would cast it, with the printed characteristics of the
-    /// face (a card in hand has no others, CR 601.2f) and the signature of
-    /// a card spell on the stack under `caster`'s control.
+    /// as `caster` would cast it (or face-down profile `face_down`, CR 708.2a),
+    /// with derived all-zone CDA power/toughness `chars_pt` when available
+    /// (CR 604.3, 613.4a, 601.2f), and the signature of a card spell on the
+    /// stack under `caster`'s control. A printed face is no object, so it
+    /// carries no commander marker (CR 903.3).
     pub(super) fn face_candidate(
         &self,
         prog: &dyn Program,
         caster: u8,
         (card, face): (u16, u8),
+        face_down: Option<u8>,
+        chars_pt: Option<(i16, i16)>,
     ) -> Candidate {
-        let f = prog.face(card, face);
+        let f = match face_down {
+            Some(profile) => prog.face_down(profile),
+            None => prog.face(card, face),
+        };
+        let (power, toughness) = match (face_down, chars_pt) {
+            (None, Some(pt)) => pt,
+            _ => (f.power, f.toughness),
+        };
         let at = |v: u64, lo: u32| u128::from(v) << lo;
         let seat = u64::from(seat_bit(usize::from(caster)));
         let signature = at(u64::from(f.types), sig::TYPES)
@@ -225,15 +240,16 @@ impl Active {
             | at(f.keywords, sig::KEYWORDS);
         Candidate {
             sig: signature,
-            power: f.power,
-            toughness: f.toughness,
+            power,
+            toughness,
             mana_value: f.mana_value,
-            subtypes: if self.subtypes {
+            subtypes: if self.subtypes && face_down.is_none() {
                 prog.subtypes(card, face)
             } else {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: 0,
+            commander: false,
         }
     }
 
@@ -266,6 +282,14 @@ impl Active {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: o.to_u32(),
+            // CR 903.3: the spell's slot keeps the marker on the stack.
+            commander: self.commanders
+                && cx
+                    .g
+                    .regions()
+                    .slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(chars::is_commander),
         };
         Ok((cand, Some(e)))
     }
@@ -280,8 +304,7 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<(Pips, Pips), StepError> {
     let (inc, mut red) = battlefield_at_total(cx, o)?;
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
-    let prog = cx.env.derive.prog;
-    if prog.has_casting()
+    if cx.env.has_casting
         && let Some((seat, card, face)) =
             cx.g.regions()
                 .slots
@@ -319,6 +342,41 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(active.apply(prog, &c, e.as_ref()))
 }
 
+/// Options describing the candidate cast [`pays`] evaluates.
+#[derive(Clone, Copy)]
+pub(super) struct PayOpt {
+    /// Commander cast from the command zone (adds commander tax, CR 903.8).
+    pub command: bool,
+    /// Face-down profile if casting face down (CR 708.2a, 708.4).
+    pub face_down: Option<u8>,
+    /// Whether the spell's cost is its printed mana cost (so printed `flex_pips` apply).
+    pub printed_cost: bool,
+}
+
+/// Derived `(power, toughness)` from `chars` (already pulled by
+/// [`Active::collect`]) for a face-up card evaluated on its current face
+/// (`s.face == face`), so all-zone counted P/T CDAs agree with `stage::TOTAL`
+/// (CR 604.3, 613.4a, 601.2f).
+fn chars_pt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    face: u8,
+    face_down: Option<u8>,
+) -> Option<(i16, i16)> {
+    if face_down.is_some() {
+        return None;
+    }
+    let same_face =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.face == face);
+    if !same_face {
+        return None;
+    }
+    chars::get(&cx.d.view(), usize::from(slot)).map(|e| (e.power, e.toughness))
+}
+
 /// Whether `seat` can pay for the card in `slot` (card `card`, face
 /// `face`) under the battlefield's cost modifiers (CR 601.2f, 601.2g,
 /// 118.7), as the tail of `castable_card` answers it for a program with
@@ -339,7 +397,7 @@ pub(super) fn pays<
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
-    command: bool,
+    opt: PayOpt,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     if !memo.has_pot {
@@ -349,55 +407,57 @@ pub(super) fn pays<
     }
     // 903.8, 601.2f: the commander tax is an additional cost, in the total
     // before reductions.
-    let tax = if command {
+    let tax = if opt.command {
         super::super::commander::tax(cx.g, slot)
     } else {
         0
     };
     let base = super::total::with_generic(spell.cost, tax);
-    // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
-    let own = super::origin::own_reduction(cx, seat, card, face)?;
-    if FLEX {
-        let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
-            Some(active) => {
-                let c = active.face_candidate(prog, seat, (card, face));
-                let (inc, mut red) = active.apply(prog, &c, None);
-                for (r, p) in red.iter_mut().zip(own) {
-                    *r = r.saturating_add(p);
-                }
-                (inc, red)
+    // 601.2f, 708.2a: the spell's own "costs {N} less" joins the battlefield's
+    // (absent on a face-down cast).
+    let own = if opt.face_down.is_some() {
+        [0; 8]
+    } else {
+        super::origin::own_reduction(cx, seat, card, face)?
+    };
+    let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+        Some(active) => {
+            let pt = chars_pt(cx, slot, face, opt.face_down);
+            let c = active.face_candidate(prog, seat, (card, face), opt.face_down, pt);
+            let (inc, mut red) = active.apply(prog, &c, None);
+            for (r, p) in red.iter_mut().zip(own) {
+                *r = r.saturating_add(p);
             }
-            None => ([0; 8], own),
-        };
-        if let Some(ok) = super::flex::listing_pays(
+            (inc, red)
+        }
+        None => ([0; 8], own),
+    };
+    if FLEX
+        && opt.face_down.is_none()
+        && opt.printed_cost
+        && let Some(ok) = super::flex::listing_pays(
             cx,
             seat,
             (slot, card, face),
             spell,
             &memo.pot,
             (&inc, &red),
-            command,
-        ) {
-            if !command {
-                memo.paid = Some((card, face, ok));
-            }
-            return Ok(ok);
+            opt.command,
+        )
+    {
+        if !opt.command {
+            memo.paid = Some((card, face, ok));
         }
+        return Ok(ok);
     }
-    let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
-        Some(active) => {
-            let c = active.face_candidate(prog, seat, (card, face));
-            let (inc, mut red) = active.apply(prog, &c, None);
-            for (r, p) in red.iter_mut().zip(own) {
-                *r = r.saturating_add(p);
-            }
-            crate::cost::total(&base, &[spell.additional], &inc, &red)
-        }
-        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &own),
+    let total = crate::cost::total(&base, &[spell.additional], &inc, &red);
+    let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
+    let ok = if opt.face_down.is_some() {
+        crate::mana::pays(&memo.pot, &total, admit)
+    } else {
+        super::convoke::pays(cx, seat, (card, face), &memo.pot, &total, admit)?
     };
-    let admit = super::super::admit::listing(cx, seat, slot, None);
-    let ok = mana::pays(&memo.pot, &total, admit);
-    if !command {
+    if !opt.command {
         memo.paid = Some((card, face, ok));
     }
     Ok(ok)

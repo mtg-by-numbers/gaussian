@@ -1,0 +1,56 @@
+# An older lord's static grants flying to other creatures you control; a newer
+# Aura removes all abilities from the lord. Under CR 613.8a, the lord's static
+# depends on the Aura because removing all abilities from the lord changes the
+# static's existence. The removal therefore applies first whatever the
+# timestamps, so the other creature does not have flying.
+scenario a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps
+cites 613.8a 613.1f
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer ability attach
+def "Banner Captain" creature 2/2 static grant flying others-yours
+def "Silencing Charm" enchantment aura cost {0} target creature lose-abilities attached
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Banner Captain" as @captain
+card p1 hand "Silencing Charm" as @charm
+card p1 battlefield "Banner Captain" as @captain2 face-down
+card p1 hand "Silencing Charm" as @charm2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Before the charm enchants the captain, the bear flies.
+[expect]
+has-keyword @bear flying
+not-keyword @captain flying
+
+# Half 1: Silencing Charm is NEWER than Banner Captain (CR 613.8a).
+# The removal applies first by dependency, so Banner Captain never grants flying.
+[actions]
+p1 cast @charm target @captain
+p1 pass
+p2 pass
+
+[expect]
+attached @charm @captain
+not-keyword @bear flying
+
+# Half 2: Silencing Charm is OLDER than Banner Captain (attached while face down,
+# then Banner Captain turns face up and gets a fresh timestamp, CR 613.7f).
+# Timestamp order and dependency order agree: the bear still has no flying.
+[actions]
+p1 op MOVE @captain graveyard
+p1 cast @charm2 target @captain2
+p1 pass
+p2 pass
+p1 op TURN_FACE_UP @captain2
+
+[expect]
+attached @charm2 @captain2
+face-up @captain2
+not-keyword @bear flying

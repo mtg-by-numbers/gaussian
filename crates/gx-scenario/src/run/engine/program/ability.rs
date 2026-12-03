@@ -107,7 +107,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
-        if !(t.batch && carries_group(raw_on)) {
+        if !carries_group(raw_on) {
             return Err(format!(
                 "not-impl: event-group requires a batch trigger with an object subject, not {:?} (CR 603.2c)",
                 t.on
@@ -116,7 +116,9 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     }
     let on = mutation.cr61_on(on);
     let batch = t.batch && mutation != Mutation::BatchTriggerPerObject;
-    let reads_group = batch && has_group;
+    // CR 603.2: a single-event trigger reads a group of one member, so only
+    // `SingleEventGroupDropped` takes that read away.
+    let reads_group = has_group && (batch || mutation != Mutation::SingleEventGroupDropped);
     let this = if mutation == Mutation::TriggerSourceIgnored {
         this::ANY
     } else {
@@ -226,10 +228,16 @@ fn mana_ability_of(ops: &[Op], targets: bool, loyalty: bool, mutation: Mutation)
 
 fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
     let ops = routine(Some(&words::text(&a.does, mutation)))?;
+    // Under `RestrictionIgnored` every restricted unit carries class 0, so it
+    // pays any spell (CR 106.6 broken).
+    let class = match mutation {
+        Mutation::RestrictionIgnored => 0,
+        _ => a.class,
+    };
     let adds = a
         .adds
         .iter()
-        .map(|m| mana_word_with(m, a.class))
+        .map(|m| mana_word_with(m, class))
         .collect::<Result<_, _>>()?;
     let targets = if mutation == Mutation::AbilityTargetsDropped {
         Vec::new()

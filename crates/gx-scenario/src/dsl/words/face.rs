@@ -19,6 +19,8 @@ pub struct FaceWords {
     pub landwalk: u8,
     /// `ward MANA`: printed ward mana cost (CR 702.21a).
     pub ward: Option<String>,
+    /// `ward-life N`: printed "ward - pay N life" (CR 702.21a, 119.4), 0 none.
+    pub ward_life: u8,
     /// `hexproof-from ...`: colours mask (CR 702.11d).
     pub hexproof_from_colours: u8,
     /// `hexproof-from ...`: card-type bits mask (CR 702.11d).
@@ -89,6 +91,17 @@ fn ward(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, format!("ward: bad mana cost {m:?}"));
     }
     d.face.ward = Some(m.to_string());
+    d.face.keywords |= keyword("ward").unwrap_or(0);
+    Ok(())
+}
+
+fn ward_life(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a ward life amount (1..=15)")?;
+    let Some(n) = u8::try_from(n).ok().filter(|&v| (1..=15).contains(&v)) else {
+        return err(line, format!("ward-life {n}: expected 1..=15"));
+    };
+    d.face.ward_life = n;
     d.face.keywords |= keyword("ward").unwrap_or(0);
     Ok(())
 }
@@ -173,6 +186,11 @@ pub const WORDS: &[Word] = &[
         name: "ward",
         parse: ward,
         help: "ward MANA: ward mana cost (CR 702.21a)",
+    },
+    Word {
+        name: "ward-life",
+        parse: ward_life,
+        help: "ward-life N: ward - pay N life (CR 702.21a, 119.4)",
     },
     Word {
         name: "hexproof-from",

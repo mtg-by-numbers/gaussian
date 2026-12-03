@@ -2,8 +2,9 @@
 //! the front end and compiled, reaches the engine through `RealBook`: the
 //! face carries `kw::WARD`, `Program::ward_cost` answers the printed cost,
 //! and a cost the compact ward code cannot hold is in `Program::ward_costs`,
-//! so the engine's ward code round-trips it. An invented two-card pool built
-//! from hand-written ability JSON (no card names, no release needed).
+//! so the engine's ward code round-trips it; a "ward - pay N life" face answers
+//! `Program::ward_life` (CR 119.4). An invented pool built from hand-written
+//! ability JSON (no card names, no release needed).
 
 gx_alloc::install!();
 
@@ -59,6 +60,43 @@ fn real_ward_costs_reach_the_engine() {
     }
     assert_eq!(book.ward_costs(), &[blue], "only the non-compact cost");
     assert_eq!(book.ward_cost(3, 0), [0; 8], "no such card");
+}
+
+/// A 2/2 creature whose one ability is the release's `Keyword::Ward` node with
+/// a constant `Life` cost `n`, lowered (CR 702.21a, 119.4).
+fn ward_life_creature(id: &str, n: i64) -> Lowered {
+    let node = format!(
+        r#"{{"kind":"Keyword","args":{{"kind":"Ward","args":{{"parts":[{{"Life":{{"kind":"Constant","args":{n}}}}}]}}}}}}"#
+    );
+    let v = json::parse(node.as_bytes()).expect("ward life JSON parses");
+    let ability = lower::ability::ability(&v).expect("ward life lowers");
+    Lowered {
+        oracle_id: id.to_owned(),
+        name: String::new(),
+        kinds: Default::default(),
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((2, 2)),
+            abilities: vec![ability],
+            ..Card::default()
+        },
+        layout: Default::default(),
+        levels: Vec::new(),
+    }
+}
+
+/// CR 702.21a, 119.4: a printed "ward - pay 3 life" face carries the ward bit
+/// and answers `Program::ward_life` with 3, and no face without it does.
+#[test]
+fn real_life_ward_reaches_the_engine() {
+    let a = ward_life_creature("00000000-0000-0000-0000-000000021003", 3);
+    let b = ward_creature("00000000-0000-0000-0000-000000021004", r#"[{"Generic":2}]"#);
+    let book = RealBook::of(&[&a, &b]).expect("ward pool compiles");
+    assert_ne!(book.face(1, 0).keywords & kw::WARD, 0, "card 1");
+    assert_eq!(book.ward_life(1, 0), 3, "card 1 pays 3 life");
+    assert_eq!(book.ward_life(2, 0), 0, "a mana ward has no life cost");
+    assert_eq!(book.ward_cost(1, 0), [0; 8], "a life ward holds no mana");
+    assert_eq!(book.ward_life(3, 0), 0, "no such card");
 }
 
 #[test]

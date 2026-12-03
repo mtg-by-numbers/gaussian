@@ -83,9 +83,18 @@ func loadStartFile(path string) (*startFile, error) {
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("%s: empty start file", path)
 	}
+	var firstData []byte
+	for _, line := range bytes.Split(trimmed, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		firstData = line
+		break
+	}
 	var entries []startEntryJSON
 	var canon *canonStartFile
-	if first, _, _ := bytes.Cut(trimmed, []byte("\n")); xcanon.IsStartLine(first) {
+	if xcanon.IsStartLine(firstData) {
 		if canon, err = parseCanonStartFile(path, raw); err != nil {
 			return nil, err
 		}

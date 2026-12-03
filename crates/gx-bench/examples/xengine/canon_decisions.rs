@@ -1,7 +1,10 @@
-//! Non-priority decision handlers for `CanonSession`: attackers, blockers,
-//! trigger order, and `Choose` topics (mana windows live in `canon_mana.rs`).
+//! Non-priority decision handlers for `CanonSession`: attackers (in
+//! `canon_attackers.rs`), blockers, trigger order, and `Choose` topics (mana
+//! windows live in `canon_mana.rs`).
 
-use std::collections::BTreeMap;
+#[path = "canon_attackers.rs"]
+mod canon_attackers;
+
 use std::mem::offset_of;
 
 use gx_core::control::{
@@ -25,132 +28,10 @@ use gx_view::sba_cand::obj as sba_obj;
 
 use super::{Cand, CanonKind, CanonSession};
 
-type AttackTarget = (u16, u32, Ref);
-type BlockOption = (u16, u32, u32);
-type BlockerGroup = (u16, u16, Vec<BlockOption>, bool);
+/// One posed blocker: `(ref, slot, native index, native code, attacker row)`.
+type BlockerRow = (u16, u16, u16, u32, u32);
 
 impl<P: Program> CanonSession<'_, P> {
-    pub(super) fn handle_attackers(&mut self, d: Decision) -> Result<Outcome, StepError> {
-        let mut buf = [0u32; 1024];
-        let n = self.list_codes(&d, &mut buf);
-        let codes = &buf[..n];
-        let has_done = codes.iter().any(|&c| matches!(decode(c), Action::Done));
-        let mut by_ref: BTreeMap<(u16, u16), Vec<AttackTarget>> = BTreeMap::new();
-        for (i, &c) in codes.iter().enumerate() {
-            if let Action::Attack { slot, target } = decode(c) {
-                let Some(r) = self.refs.ref_of(self.g, slot) else {
-                    self.stop_with(ExceptionClass::Unencodable, "attacker has no ref");
-                    return Ok(Outcome::Decision(d));
-                };
-                by_ref
-                    .entry((r, slot))
-                    .or_default()
-                    .push((i as u16, c, target));
-            }
-        }
-        let max_slot = by_ref.keys().map(|&(_, sl)| sl).max();
-        let mut chosen: Vec<(u16, u32)> = Vec::new();
-        self.views.begin_declaration();
-        for ((cr_ref, slot), targets) in by_ref {
-            let Some(cands) = self.attacker_cands(cr_ref, slot, &targets, has_done, max_slot)
-            else {
-                self.views.end_declaration();
-                return Ok(Outcome::Decision(d));
-            };
-            let Some(ch) = self.pose_canon(d.answerer, kind::ATTACK, 0, cands) else {
-                self.views.end_declaration();
-                return Ok(Outcome::Decision(d));
-            };
-            let u = unpack(ch.code);
-            if u.act == act::ATTACK {
-                self.views.push_declared(Pick {
-                    creature: u.a,
-                    other: u.b,
-                });
-            }
-            if ch.native_idx != u16::MAX {
-                chosen.push((slot, ch.native_code));
-            }
-        }
-        self.views.end_declaration();
-        chosen.sort_unstable_by_key(|&(sl, _)| sl);
-        self.apply_chosen_attacks(d, &chosen, &mut buf)
-    }
-
-    fn apply_chosen_attacks(
-        &mut self,
-        mut d: Decision,
-        chosen: &[(u16, u32)],
-        buf: &mut [u32; 1024],
-    ) -> Result<Outcome, StepError> {
-        let mut o = Outcome::Decision(d);
-        for &(_, nc) in chosen {
-            let Outcome::Decision(cur) = o else {
-                return Ok(o);
-            };
-            if cur.kind != DecisionKind::DeclareAttackers {
-                return Ok(o);
-            }
-            d = cur;
-            let m = self.list_codes(&d, buf);
-            if let Some(idx) = buf[..m].iter().position(|&c| c == nc) {
-                self.attackers += 1;
-                o = self.apply_native(&d, idx as u16)?;
-            }
-        }
-        if let Outcome::Decision(cur) = o
-            && cur.kind == DecisionKind::DeclareAttackers
-        {
-            let m = self.list_codes(&cur, buf);
-            if let Some(done_idx) = buf[..m]
-                .iter()
-                .position(|&c| matches!(decode(c), Action::Done))
-            {
-                return self.apply_native(&cur, done_idx as u16);
-            }
-            if chosen.is_empty() {
-                self.stop_with(ExceptionClass::Unencodable, "attackers ended without DONE");
-            }
-        }
-        Ok(o)
-    }
-
-    fn attacker_cands(
-        &mut self,
-        cr_ref: u16,
-        slot: u16,
-        targets: &[(u16, u32, Ref)],
-        has_done: bool,
-        max_slot: Option<u16>,
-    ) -> Option<Vec<Cand>> {
-        let mut cands = Vec::with_capacity(targets.len() + 1);
-        for &(ni, nc, tgt) in targets {
-            let (def_ref, flags) = match tgt {
-                Ref::Seat(s) => (seat_ref(s), 0u8),
-                Ref::Object(os) => {
-                    let Some(or) = self.refs.ref_of(self.g, os) else {
-                        self.stop_with(ExceptionClass::Unencodable, "defender has no ref");
-                        return None;
-                    };
-                    (or, owner_flag(self.owner_of(os)))
-                }
-            };
-            cands.push(Cand {
-                code: pack(act::ATTACK, cr_ref, def_ref, 0, flags),
-                native_idx: ni,
-                native_code: nc,
-            });
-        }
-        if has_done || Some(slot) != max_slot {
-            cands.push(Cand {
-                code: pack(act::NO_ATTACK, cr_ref, 0, 0, 0),
-                native_idx: u16::MAX,
-                native_code: 0,
-            });
-        }
-        Some(cands)
-    }
-
     fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
         let r = EmitStore::regions(self.g);
         let rows = combat::rows(&*r.combat);
@@ -168,16 +49,48 @@ impl<P: Program> CanonSession<'_, P> {
         res
     }
 
-    fn handle_blockers_inner(&mut self, mut d: Decision) -> Result<Outcome, StepError> {
+    fn handle_blockers_inner(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut rows = std::mem::take(&mut self.blk_rows);
+        let mut asked = std::mem::take(&mut self.asked);
+        asked.clear();
+        let res = self.blockers_loop(d, &mut rows, &mut asked);
+        self.blk_rows = rows;
+        self.asked = asked;
+        res
+    }
+
+    /// Poses one blocker at a time, in the listing's order, until `DONE`.
+    /// `rows` and `asked` are the session's scratch lists.
+    fn blockers_loop(
+        &mut self,
+        mut d: Decision,
+        rows: &mut Vec<BlockerRow>,
+        asked: &mut Vec<u16>,
+    ) -> Result<Outcome, StepError> {
         let seat = d.answerer;
-        let mut asked: Vec<u16> = Vec::new();
         let mut buf = [0u32; 1024];
         loop {
             let n = self.list_codes(&d, &mut buf);
-            let codes = &buf[..n];
-            let has_done = codes.iter().any(|&c| matches!(decode(c), Action::Done));
-            let Some(next) = self.next_blocker_group(codes, &asked) else {
-                if let Some(done_idx) = codes
+            let has_done = buf[..n].iter().any(|&c| matches!(decode(c), Action::Done));
+            rows.clear();
+            for (i, &c) in buf[..n].iter().enumerate() {
+                if let Action::Block { slot, attacker_row } = decode(c) {
+                    let Some(r) = self.refs.ref_of(self.g, slot) else {
+                        self.stop_with(ExceptionClass::Unencodable, "blocker has no ref");
+                        return Ok(Outcome::Decision(d));
+                    };
+                    rows.push((r, slot, i as u16, c, attacker_row));
+                }
+            }
+            rows.sort_unstable_by_key(|&(r, slot, ..)| (r, slot));
+            // The first group whose creature has not been asked yet, and
+            // whether it is the last such group.
+            let mut i = 0;
+            while i < rows.len() && asked.contains(&rows[i].0) {
+                i += 1;
+            }
+            if i == rows.len() {
+                if let Some(done_idx) = buf[..n]
                     .iter()
                     .position(|&c| matches!(decode(c), Action::Done))
                 {
@@ -185,14 +98,32 @@ impl<P: Program> CanonSession<'_, P> {
                 }
                 self.stop_with(ExceptionClass::Unencodable, "blockers ended without DONE");
                 return Ok(Outcome::Decision(d));
-            };
-            let (cr_ref, slot, blocks, last_unasked) = next;
-            let Some(cands) = self.blocker_cands(cr_ref, slot, &blocks, has_done || !last_unasked)
-            else {
+            }
+            let (cr_ref, slot) = (rows[i].0, rows[i].1);
+            let mut j = i + 1;
+            while j < rows.len() && rows[j].0 == cr_ref && rows[j].1 == slot {
+                j += 1;
+            }
+            let mut unasked_groups = 0u16;
+            let mut prev: Option<u16> = None;
+            for &(r, ..) in &rows[i..] {
+                if prev != Some(r) {
+                    if !asked.contains(&r) {
+                        unasked_groups += 1;
+                    }
+                    prev = Some(r);
+                }
+            }
+            let last_unasked = unasked_groups == 1;
+            let allow_none = has_done || !last_unasked;
+            if self
+                .blocker_cands(cr_ref, slot, &rows[i..j], allow_none)
+                .is_none()
+            {
                 return Ok(Outcome::Decision(d));
-            };
+            }
             asked.push(cr_ref);
-            let Some(ch) = self.pose_canon(seat, kind::BLOCK, 0, cands) else {
+            let Some(ch) = self.pose_canon(seat, kind::BLOCK, 0) else {
                 return Ok(Outcome::Decision(d));
             };
             let u = unpack(ch.code);
@@ -222,39 +153,16 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    fn next_blocker_group(&mut self, codes: &[u32], asked: &[u16]) -> Option<BlockerGroup> {
-        let mut by_ref: BTreeMap<(u16, u16), Vec<BlockOption>> = BTreeMap::new();
-        for (i, &c) in codes.iter().enumerate() {
-            if let Action::Block { slot, attacker_row } = decode(c) {
-                let Some(r) = self.refs.ref_of(self.g, slot) else {
-                    self.stop_with(ExceptionClass::Unencodable, "blocker has no ref");
-                    return None;
-                };
-                if !asked.contains(&r) {
-                    by_ref
-                        .entry((r, slot))
-                        .or_default()
-                        .push((i as u16, c, attacker_row));
-                }
-            }
-        }
-        let last = by_ref.len() == 1;
-        by_ref
-            .into_iter()
-            .next()
-            .map(|((r, sl), v)| (r, sl, v, last))
-    }
-
     fn blocker_cands(
         &mut self,
         cr_ref: u16,
         slot: u16,
-        blocks: &[(u16, u32, u32)],
+        rows: &[BlockerRow],
         allow_none: bool,
-    ) -> Option<Vec<Cand>> {
+    ) -> Option<()> {
         let flags = owner_flag(self.owner_of(slot));
-        let mut cands = Vec::with_capacity(blocks.len() + 1);
-        for &(ni, nc, arow) in blocks {
+        self.cands.clear();
+        for &(_, _, ni, nc, arow) in rows {
             let Some(atk_slot) = self.attacker_slot_of_row(arow) else {
                 self.stop_with(ExceptionClass::Unencodable, "attacker row unresolved");
                 return None;
@@ -263,27 +171,40 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "attacker has no ref");
                 return None;
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code: pack(act::BLOCK, cr_ref, atk_ref, 0, flags),
                 native_idx: ni,
                 native_code: nc,
             });
         }
         if allow_none {
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code: pack(act::NO_BLOCK, cr_ref, 0, 0, flags),
                 native_idx: u16::MAX,
                 native_code: 0,
             });
         }
-        Some(cands)
+        Some(())
     }
 
     pub(super) fn handle_trigger_order(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut occ = std::mem::take(&mut self.src_occ);
+        occ.clear();
+        let res = self.trigger_order_loop(d, &mut occ);
+        self.src_occ = occ;
+        res
+    }
+
+    /// Poses the trigger order, numbering each source's rows from 0 (`occ` is
+    /// the session's scratch source list).
+    fn trigger_order_loop(
+        &mut self,
+        d: Decision,
+        occ: &mut Vec<(u16, u16)>,
+    ) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
-        let mut occ_by_src: BTreeMap<u16, u16> = BTreeMap::new();
-        let mut cands = Vec::with_capacity(n);
+        self.cands.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             let Action::Order { row } = decode(c) else {
                 self.stop_with(ExceptionClass::Unencodable, "non-order in TriggerOrder");
@@ -297,15 +218,24 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
-            let occ = occ_by_src.entry(src_ref).or_insert(0);
-            cands.push(Cand {
-                code: pack(act::ORDER, src_ref, 0, *occ, owner_flag(owner)),
+            let occ_n = match occ.iter_mut().find(|(r, _)| *r == src_ref) {
+                Some((_, k)) => {
+                    let got = *k;
+                    *k += 1;
+                    got
+                }
+                None => {
+                    occ.push((src_ref, 1));
+                    0
+                }
+            };
+            self.cands.push(Cand {
+                code: pack(act::ORDER, src_ref, 0, occ_n, owner_flag(owner)),
                 native_idx: i as u16,
                 native_code: c,
             });
-            *occ += 1;
         }
-        let Some(ch) = self.pose_canon(d.answerer, kind::ORDER, 0, cands) else {
+        let Some(ch) = self.pose_canon(d.answerer, kind::ORDER, 0) else {
             return Ok(Outcome::Decision(d));
         };
         self.apply_native(&d, ch.native_idx)
@@ -366,16 +296,18 @@ impl<P: Program> CanonSession<'_, P> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let purpose = self.purpose_of(&d);
-        let Some(cands) = self.encode_choose_options(&d, &buf[..n]) else {
+        if self.encode_choose_options(&d, &buf[..n]).is_none() {
             return Ok(Outcome::Decision(d));
-        };
-        let Some(ch) = self.pose_canon(d.answerer, kind::CHOOSE, purpose, cands) else {
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::CHOOSE, purpose) else {
             return Ok(Outcome::Decision(d));
         };
         self.apply_native(&d, ch.native_idx)
     }
 
-    fn encode_choose_options(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+    /// Fills the session's candidate scratch from the listing (the caller
+    /// poses it). `None` once the listing stopped the game.
+    fn encode_choose_options(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         match d.topic {
             Topic::Target => self.encode_targets(codes),
             Topic::YesNo => self.encode_yes_no(codes),
@@ -394,8 +326,8 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    fn encode_targets(&mut self, codes: &[u32]) -> Option<Vec<Cand>> {
-        let mut cands = Vec::with_capacity(codes.len());
+    fn encode_targets(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let Action::Choose { n } = decode(c) else {
                 self.stop_with(ExceptionClass::Unencodable, "non-choose in target");
@@ -411,17 +343,17 @@ impl<P: Program> CanonSession<'_, P> {
                     pack(act::TARGET, 0, r, 0, owner_flag(self.owner_of(sl)))
                 }
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code,
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        Some(cands)
+        Some(())
     }
 
-    fn encode_yes_no(&mut self, codes: &[u32]) -> Option<Vec<Cand>> {
-        let mut cands = Vec::with_capacity(codes.len());
+    fn encode_yes_no(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let code = match decode(c) {
                 Action::Choose { n: 0 } => pack(act::NO, 0, 0, 0, 0),
@@ -431,17 +363,17 @@ impl<P: Program> CanonSession<'_, P> {
                     return None;
                 }
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code,
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        Some(cands)
+        Some(())
     }
 
-    fn encode_picks(&mut self, codes: &[u32], base: u32) -> Option<Vec<Cand>> {
-        let mut cands = Vec::with_capacity(codes.len());
+    fn encode_picks(&mut self, codes: &[u32], base: u32) -> Option<()> {
+        self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let code = match decode(c) {
                 Action::Done => pack(act::DONE, 0, 0, 0, 0),
@@ -461,17 +393,17 @@ impl<P: Program> CanonSession<'_, P> {
                     return None;
                 }
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code,
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        Some(cands)
+        Some(())
     }
 
-    fn encode_numbers(&mut self, codes: &[u32], act_byte: u8) -> Option<Vec<Cand>> {
-        let mut cands = Vec::with_capacity(codes.len());
+    fn encode_numbers(&mut self, codes: &[u32], act_byte: u8) -> Option<()> {
+        self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let Action::Choose { n } = decode(c) else {
                 self.stop_with(ExceptionClass::Unencodable, "non-choose in number/mode");
@@ -481,16 +413,42 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "number/mode exceeds u16");
                 return None;
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code: pack(act_byte, 0, 0, v, 0),
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        Some(cands)
+        Some(())
     }
 
-    fn encode_announce(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+    fn encode_modes(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Done => pack(act::DONE, 0, 0, 0, 0),
+                Action::Choose { n } => {
+                    let Ok(v) = u16::try_from(n) else {
+                        self.stop_with(ExceptionClass::Unencodable, "number/mode exceeds u16");
+                        return None;
+                    };
+                    pack(act::MODE, 0, 0, v, 0)
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "non-choose in number/mode");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
+    }
+
+    fn encode_announce(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let Some(f) = self.frame_ref(d.frame) else {
             self.stop_with(ExceptionClass::Unencodable, "missing announce frame");
             return None;
@@ -523,7 +481,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(sp) = self.book.spell(card, face) {
             if sp.modes > 0 && part < 2 {
-                return self.encode_numbers(codes, act::MODE);
+                return self.encode_modes(codes);
             }
             if sp.x && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
@@ -533,7 +491,7 @@ impl<P: Program> CanonSession<'_, P> {
         None
     }
 
-    fn encode_sba(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+    fn encode_sba(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let choice = {
             let r = EmitStore::regions(self.g);
             let f = frame_at(r.frames, r.control.used, d.frame)?;
@@ -555,7 +513,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
-    fn encode_replacement(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+    fn encode_replacement(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let entry = self
             .frame_ref(d.frame)
             .filter(|f| f.kind == FrameKind::Replace)
@@ -574,7 +532,7 @@ impl<P: Program> CanonSession<'_, P> {
         };
         let apply_n = u32::from(entry);
         let decline_n = u32::from(DECLINE | entry);
-        let mut cands = Vec::with_capacity(codes.len());
+        self.cands.clear();
         for (i, &c) in codes.iter().enumerate() {
             let code = match decode(c) {
                 Action::Choose { n } if n == apply_n => pack(act::YES, 0, 0, 0, 0),
@@ -584,16 +542,16 @@ impl<P: Program> CanonSession<'_, P> {
                     return None;
                 }
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code,
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        Some(cands)
+        Some(())
     }
 
-    fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+    fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let ckind = {
             let r = EmitStore::regions(self.g);
             let f = frame_at(r.frames, r.control.used, d.frame)?;

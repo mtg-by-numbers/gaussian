@@ -1,0 +1,129 @@
+//! Priority and mulligan action encoding for `CanonSession` (`canon_adapter.rs`).
+
+use gx_core::control::{Decision, Outcome, StepError};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{act, kind, owner_flag, pack, unpack};
+use gx_oracle::trace::ExceptionClass;
+use gx_state::event::EmitStore;
+use gx_view::ce::part::Program;
+
+use super::{Cand, CanonSession};
+
+impl<P: Program> CanonSession<'_, P> {
+    fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
+        let (card, face) = EmitStore::regions(self.g)
+            .slots
+            .get(usize::from(slot))
+            .map_or((0, 0), |s| (s.card, s.face));
+        (0..ab_idx)
+            .filter(|&i| self.book.ability(card, face, i).is_some_and(|a| !a.mana))
+            .count() as u16
+    }
+
+    pub(super) fn encode_priority_code(&mut self, c: u32) -> Result<Option<u64>, String> {
+        match decode(c) {
+            Action::Mana { .. } => Ok(None),
+            Action::Pass => Ok(Some(pack(act::PASS, 0, 0, 0, 0))),
+            Action::PlayLand { slot, face } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("land has no ref")?;
+                Ok(Some(pack(
+                    act::PLAY_LAND,
+                    r,
+                    0,
+                    u16::from(face),
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            Action::Cast { slot, face, mode } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
+                // Flashback (`cast::origin::FLASHBACK == 8`) and yard casts
+                // (`cast::origin::YARD == 9`) are casts permitted from another
+                // zone, not alternative costs: their `x` is the face (`0` for
+                // a front face).
+                let eff_mode = if matches!(mode, 8 | 9) { 0 } else { mode };
+                let x = match (face, eff_mode) {
+                    (f, 0) => u16::from(f),
+                    (0, m) => u16::from(m),
+                    (f, m) => (u16::from(m) << 4) | u16::from(f),
+                };
+                Ok(Some(pack(
+                    act::CAST,
+                    r,
+                    0,
+                    x,
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            Action::Activate { slot, ability } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("ability has no ref")?;
+                let x = self.ability_ordinal(slot, ability);
+                Ok(Some(pack(
+                    act::ACTIVATE,
+                    r,
+                    0,
+                    x,
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            other => Err(format!("priority action {other:?}")),
+        }
+    }
+
+    pub(super) fn handle_priority(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        self.cands.clear();
+        for (i, &c) in buf[..n].iter().enumerate() {
+            match self.encode_priority_code(c) {
+                Ok(Some(code)) => self.cands.push(Cand {
+                    code,
+                    native_idx: i as u16,
+                    native_code: c,
+                }),
+                Ok(None) => {}
+                Err(msg) => {
+                    self.stop_with(ExceptionClass::Unencodable, &msg);
+                    return Ok(Outcome::Decision(d));
+                }
+            }
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0) else {
+            return Ok(Outcome::Decision(d));
+        };
+        match unpack(ch.code).act {
+            act::PLAY_LAND => self.lands += 1,
+            act::CAST => self.casts += 1,
+            _ => {}
+        }
+        self.apply_native(&d, ch.native_idx)
+    }
+
+    pub(super) fn handle_mulligan(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        self.cands.clear();
+        for (i, &c) in buf[..n].iter().enumerate() {
+            let code = match decode(c) {
+                Action::Keep => pack(act::KEEP, 0, 0, 0, 0),
+                Action::Mulligan => pack(act::MULLIGAN, 0, 0, 0, 0),
+                other => {
+                    self.stop_with(ExceptionClass::Unencodable, &format!("mulligan {other:?}"));
+                    return Ok(Outcome::Decision(d));
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::MULLIGAN, 0) else {
+            return Ok(Outcome::Decision(d));
+        };
+        if unpack(ch.code).act == act::MULLIGAN {
+            let s = usize::from(d.answerer);
+            self.mulligans[s] = self.mulligans[s].saturating_add(1);
+        }
+        self.apply_native(&d, ch.native_idx)
+    }
+}

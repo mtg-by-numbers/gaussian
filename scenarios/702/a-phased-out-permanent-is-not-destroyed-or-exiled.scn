@@ -1,0 +1,42 @@
+# A phased-out permanent is treated as though it does not exist and cannot be
+# affected (CR 702.26b): a destroy and an exile both skip it, while the same
+# destroy still sends a live permanent to its owner's graveyard.
+scenario a-phased-out-permanent-is-not-destroyed-or-exiled
+cites 702.26b
+source cr-rule 702.26b
+seats 2
+format duel
+tag phasing
+def "Plain Bear" creature 2/2
+def "Field Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Field Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @bear
+p1 op DESTROY @bear
+
+[expect]
+zone @bear battlefield
+events ZoneMove 0
+phased-out @bear
+
+[actions]
+p1 op EXILE @bear
+
+[expect]
+zone @bear battlefield
+events ZoneMove 0
+phased-out @bear
+
+[actions]
+p1 op DESTROY @ox
+
+[expect]
+zone @ox graveyard

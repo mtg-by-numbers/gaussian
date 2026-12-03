@@ -223,7 +223,7 @@ impl W {
     }
 
     fn flags(&mut self) -> u8 {
-        self.g.regions().seat_fields[FLAGS]
+        self.g.regions().header.seat_fields[FLAGS]
     }
 
     fn rows(&self, from: usize, kind: K) -> Vec<Event> {

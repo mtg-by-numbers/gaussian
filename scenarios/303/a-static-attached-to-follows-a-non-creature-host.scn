@@ -1,0 +1,37 @@
+# CR 303.4m: an ability of a permanent that refers to the "enchanted [object
+# or player]" refers to whatever object or player that permanent is attached
+# to, even if the permanent with the ability isn't an Aura: a non-Aura
+# artifact whose static grants the enchanted permanent indestructible gives it
+# to the land it is attached to.
+scenario a-static-attached-to-follows-a-non-creature-host
+cites 303.4m
+source cr-rule 303.4m
+seats 2
+format duel
+tag static layers attach
+def "Stone Brand" artifact static grant indestructible attached
+def "Old Mill" land
+
+[setup]
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @other
+card p1 battlefield "Stone Brand" attached @mill as @brand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @brand @mill
+has-keyword @mill indestructible
+not-keyword @other indestructible
+not-keyword @brand indestructible
+
+[actions]
+p1 op MOVE @brand graveyard
+
+[expect]
+stale @brand
+zone @brand graveyard
+not-keyword @mill indestructible
+not-keyword @other indestructible

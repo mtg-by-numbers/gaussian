@@ -190,12 +190,12 @@ Triage never uses majority vote. Every rules-class divergence (`sequence`, `opti
 
 ## The portable heuristic
 
-A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot on all four engines, every adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)).
+A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot across engines, each participating adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)). Today gaussian, gorge and dirac accept `canon-heuristic`; the third-party adapter accepts `canon-fixed` and `canon-random` and is skipped for `canon-heuristic` until it has a bot view.
 
 ```mermaid
 flowchart LR
   GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
-  TP["third-party engine"]:::engine --> AD
+  TP["third-party engine<br/>(no bot view yet)"]:::engine -.-> AD
   FF[("facts file")] -.-> AD
   AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
   PR & HA & CA & PM & DC --> BV["bot view"]:::key
@@ -237,6 +237,10 @@ Three adapter obligations (grain rules 7 to 9) extend the canonical contract:
 - **Grain rule 8 (`B` and `U` trace records):** emit one `B` record (`view-hash`) before each `D` answered by `canon-heuristic`, after any `S` at that `k`, plus a verbose `U` record with the raw hex bytes; neither enters the perf-mode `rolling` digest (letters are clear of `gx-policy::obs` records `A V Q K W R H T`).
 - **Grain rule 9 (missing facts):** a dealt ref with no row in `facts.tsv` stops the game with `X ... unencodable facts`.
 
+One sync-point rule completes them, so every driver's stream indexes the same way:
+
+- **`S` records:** one after the starting player is chosen, one before every Priority `D` (`k = 0` included), one at game end; two `S` at one `k` are expected (the opening one and the first priority one), and `parity.py` indexes a `P` by stream position, so the repeat is harmless.
+
 ### Decision rules
 
 `canon_heuristic(view, options, kind, purpose, seed) -> u16` is stateless, integer-only, allocation-free, never panics, and breaks ties by lowest canonical option index. Combat checks define `pw` as power, `rt` as toughness minus damage, `survives(x, y)` as `pw(y) <= 0` or (`y` lacks deathtouch and `pw(y) < rt(x)`), and `kills(x, y)` as `pw(x) > 0` and (`x` has deathtouch or `pw(x) >= rt(y)`).
@@ -261,7 +265,7 @@ Three adapter obligations (grain rules 7 to 9) extend the canonical contract:
 
 Two implementations run the same contract and are pinned against shared golden files so any divergence separates engine rules bugs from adapter or policy drift:
 
-- **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian and the third-party engine) and the Go copy in `xcanon` (run by gorge and dirac).
+- **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian today; the third-party adapter does not yet wire `canon-heuristic`) and the Go copy in `xcanon` (run by gorge and dirac).
 - **Two golden files:** [`botview.tsv`](../../tools/xengine/parity/golden/botview.tsv) (`name view_json view_hex view_hash`) and [`heuristic.tsv`](../../tools/xengine/parity/golden/heuristic.tsv) (`name seed kind purpose options view_hash expected view_json`) under `tools/xengine/parity/golden/`. Rewriting either with `GX_WRITE_GOLDEN=1` from Rust is an owner-visible contract change.
 - **Readers:** Rust [`botview_golden.rs`](../../crates/gx-oracle/tests/botview_golden.rs) and [`heuristic_golden.rs`](../../crates/gx-oracle/tests/heuristic_golden.rs); Go `internal/xcanon/heuristic_test.go` (`TestGoldenBotView` and `TestGoldenHeuristic` under `GX_GOLDEN_DIR`); Python [`test_parity.py`](../../tools/xengine/parity/test_parity.py), which decodes every `view_hex` in `botview.tsv` back to its JSON and verifies `botview` and `policy` divergence fixtures.
 - **Divergence classes (`parity.py`):** [`parity.py`](../../tools/xengine/parity/parity.py) walks each game's `D`, `S`, `B`, `E` and `X` records in file order with `O`, `P` and `U` as side data. A differing `S` is `projection` (or `start` at `k = 0`, or `payment` when only tapped flags or mana pools differ). A differing `B` before `D` is `botview`, with differing field names decoded from `U` bytes (a facts-join or `declared` difference is an adapter bug; a `perm.*` difference is rules triage). Matching `B` with differing `D` options is `options`. Matching `B` and `D` options with a differing `chosen` index is `policy`, which now strictly means the two bot copies disagree on identical input; when `O` and `U` are present at `k`, `parity.py` emits `detail.repro` with the exact inputs of the missing `heuristic.tsv` golden row.

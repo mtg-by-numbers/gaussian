@@ -361,7 +361,13 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let n = seats(g);
-        let left = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
+        let left = g
+            .regions()
+            .header
+            .seat_fields
+            .get(LEFT_AT)
+            .copied()
+            .unwrap_or(0);
         let defending =
             |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
         if t < SEAT_LIMIT {

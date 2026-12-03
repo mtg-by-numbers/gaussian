@@ -4,6 +4,7 @@
 """
 import io
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -625,6 +626,70 @@ fields = [
         self.assertIn("flying", joined)
         self.assertIn("80", joined)
         self.assertIn("82", joined)
+
+    def assert_enum_breach(self, extra_kinds, *names):
+        """Lock EVENTS_BASE, append `extra_kinds`; problems() names each of `names`, and --write refuses."""
+        root = self.make_tree(specs={"events.toml": EVENTS_BASE})
+        fc.write(root)
+        before = self.read_lock(root)
+        self.write_spec(root, "events.toml", EVENTS_BASE + extra_kinds)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("event_kind", joined)
+        for name in names:
+            self.assertIn(name, joined)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = fc.main(["--root", root, "--write"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.read_lock(root), before)
+        return joined
+
+    def test_duplicate_name_beside_a_locked_entry_fails(self):
+        joined = self.assert_enum_breach(
+            '\n[[kind]]\nordinal = 66\nname = "Draw"\ngroup = "zone"\n', "Draw"
+        )
+        self.assertIn("66", joined)
+
+    def test_two_new_entries_on_one_ordinal_fail(self):
+        joined = self.assert_enum_breach(
+            '\n[[kind]]\nordinal = 3\nname = "NewAlpha"\ngroup = "zone"\n'
+            '\n[[kind]]\nordinal = 3\nname = "NewBeta"\ngroup = "zone"\n',
+            "NewAlpha",
+            "NewBeta",
+        )
+        self.assertIn("3", joined)
+
+    def test_one_new_name_on_two_ordinals_fails(self):
+        joined = self.assert_enum_breach(
+            '\n[[kind]]\nordinal = 3\nname = "NewGamma"\ngroup = "zone"\n'
+            '\n[[kind]]\nordinal = 4\nname = "NewGamma"\ngroup = "zone"\n',
+            "NewGamma",
+        )
+        self.assertIn("3", joined)
+        self.assertIn("4", joined)
+
+    def test_negative_ordinal_fails(self):
+        joined = self.assert_enum_breach(
+            '\n[[kind]]\nordinal = -1\nname = "NewDelta"\ngroup = "zone"\n', "NewDelta"
+        )
+        self.assertIn("-1", joined)
+
+    def test_write_is_idempotent_on_the_committed_lock(self):
+        tmp = tempfile.TemporaryDirectory(dir=spike_dir())
+        self.addCleanup(tmp.cleanup)
+        root = tmp.name
+        shutil.copytree(os.path.join(ROOT, fc.LAYOUTS_DIR), os.path.join(root, fc.LAYOUTS_DIR))
+        shutil.copytree(os.path.join(ROOT, fc.SPEC_DIR), os.path.join(root, fc.SPEC_DIR))
+        committed = self.read_lock(ROOT)
+        self.assertEqual(fc.problems(root), [])
+        fc.write(root)
+        first = self.read_lock(root)
+        fc.write(root)
+        self.assertEqual(self.read_lock(root), first)
+        self.assertEqual(first, committed)
+        self.assertEqual(fc.problems(root), [])
 
     def test_committed_lock_passes_and_write_is_idempotent(self):
         self.assertEqual(fc.problems(ROOT), [])

@@ -41,6 +41,7 @@ rust_test(
     name = "corpus",
     srcs = [
         "corpus/corpus.rs",
+        "corpus/entry_choice.rs",
         "corpus/scoped.rs",
     ],
     crate_root = "corpus/corpus.rs",
@@ -106,8 +107,11 @@ gx_tests(
         "//:cr_ids",
     ],
     data = {
+        "choosable_names": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "ledger": LEDGER_DATA,
+        "modes_mutants": LEDGER_DATA,
+        "mutant_moves_dirty": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
     },
     deps = [

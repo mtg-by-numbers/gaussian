@@ -141,7 +141,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        self.commander_start_mutation();
+        self.commander_start_mutation().map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
@@ -189,7 +189,28 @@ impl<G: Layout> Game<G> {
                         .ok_or_else(|| refused(format!("@{h} is gone")))?;
                     code(class::CHOOSE, OBJECT_BASE + slot as u32)
                 }
+                Some(Arg::Name(name)) if a.args.len() == 1 => {
+                    if self.name_choice_pending()?.is_none() {
+                        return Err(refused(format!(
+                            "choose {name:?}: no card-name choice is pending"
+                        )));
+                    }
+                    let id = self
+                        .prog
+                        .name_id(name)
+                        .ok_or_else(|| refused(format!("choose {name:?}: no def")))?;
+                    let idx = gx_view::ce::part::Program::choosable_names(&self.prog)
+                        .iter()
+                        .position(|&x| x == id)
+                        .ok_or_else(|| refused(format!("choose {name:?}: not choosable")))?;
+                    code(class::CHOOSE, idx as u32)
+                }
                 Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
+                // `choose Goblin` / `choose U`: the answer to an entering
+                // permanent's "as this enters, choose ..." (CR 614.1c, 614.12).
+                Some(Arg::Word(w)) if self.entry_choice_pending()?.is_some() => {
+                    self.entry_choice_code(w)?
+                }
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
                 Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
@@ -199,6 +220,21 @@ impl<G: Layout> Game<G> {
                 other => return Err(refused(format!("choose {other:?}"))),
             },
             Verb::Attack | Verb::Block => self.combat_code(a)?,
+            Verb::Convoke => match a.args.as_slice() {
+                [Arg::Handle(h), Arg::Word(w)] => {
+                    let slot = self
+                        .live_slot(h)
+                        .ok_or_else(|| refused(format!("@{h} is gone")))?
+                        as u16;
+                    let pip =
+                        convoke_pip(w).ok_or_else(|| refused(format!("convoke pip {w:?}")))?;
+                    code(
+                        class::CHOOSE,
+                        gx_core::control::cast::convoke::encode(slot, pip),
+                    )
+                }
+                other => return Err(refused(format!("convoke {other:?}"))),
+            },
             other => {
                 return Err(not_impl(format!(
                     "the {other:?} verb needs gx-core::control frames"
@@ -381,6 +417,96 @@ impl<G: Layout> Game<G> {
         })
     }
 
+    /// The pending decision when it is a `Choose` frame of an entry-choice
+    /// kind (`kind::TYPE`, `kind::COLOUR`), else `None` (CR 614.1c, 614.12).
+    pub(super) fn entry_choice_pending(&mut self) -> Result<Option<u8>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != ctl::DecisionKind::Choose {
+            return Ok(None);
+        }
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame) else {
+            return Ok(None);
+        };
+        if f.kind != FrameKind::Choose {
+            return Ok(None);
+        }
+        let ckind_off =
+            core::mem::offset_of!(gx_state::store::d04_control_stack::FrameChoose, ckind);
+        let ck = r.frames.get(usize::from(f.at) + ckind_off).copied();
+        Ok(ck
+            .filter(|&c| {
+                matches!(
+                    c & 0x0f,
+                    ctl::choose::kind::TYPE | ctl::choose::kind::COLOUR
+                )
+            })
+            .map(|c| c & 0x0f))
+    }
+
+    /// The `CHOOSE` code of the word `w` in the pending entry choice: a
+    /// subtype id (CR 205.3m) or a colour index (CR 105.1).
+    fn entry_choice_code(&mut self, w: &str) -> Result<u32, Refusal> {
+        match self.entry_choice_pending()? {
+            Some(ctl::choose::kind::COLOUR) => {
+                let i = gx_core::chosen::colour::index(w)
+                    .ok_or_else(|| refused(format!("choose {w:?}: W, U, B, R or G")))?;
+                Ok(code(class::CHOOSE, u32::from(i)))
+            }
+            Some(_) => {
+                let id = self
+                    .prog
+                    .subtype_id(w)
+                    .ok_or_else(|| refused(format!("choose {w:?}: no def names that subtype")))?;
+                Ok(code(class::CHOOSE, u32::from(id)))
+            }
+            None => Err(refused(format!("choose {w:?}: no entry choice is pending"))),
+        }
+    }
+
+    /// The pending decision when it is a `Choose` frame of `kind::NAME`, else `None`.
+    pub(super) fn name_choice_pending(&mut self) -> Result<Option<ctl::Decision>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != ctl::DecisionKind::Choose {
+            return Ok(None);
+        }
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame) else {
+            return Ok(None);
+        };
+        if f.kind != FrameKind::Choose {
+            return Ok(None);
+        }
+        let ckind_off =
+            core::mem::offset_of!(gx_state::store::d04_control_stack::FrameChoose, ckind);
+        let is_name = r
+            .frames
+            .get(usize::from(f.at) + ckind_off)
+            .is_some_and(|&c| c & 0x0f == ctl::choose::kind::NAME);
+        Ok(is_name.then_some(dec))
+    }
+
+    /// Whether the pending `kind::NAME` decision offers the card named `name`.
+    pub(super) fn name_choice_offered(&mut self, name: &str) -> Result<bool, Refusal> {
+        if self.name_choice_pending()?.is_none() {
+            return Ok(false);
+        }
+        let Some(id) = self.prog.name_id(name) else {
+            return Ok(false);
+        };
+        let Some(idx) = gx_view::ce::part::Program::choosable_names(&self.prog)
+            .iter()
+            .position(|&x| x == id)
+        else {
+            return Ok(false);
+        };
+        self.listed(code(class::CHOOSE, idx as u32))
+    }
+
     /// The pending decision's codes from the list `step` filled when it
     /// posed `dec` (`legal::posed`), read once instead of listed again
     /// entry by entry; `None` when the list did not fit the scratch.
@@ -516,6 +642,19 @@ impl<G: Layout> Game<G> {
             ctl::choose::push(&mut cx, &spec).map(|_| ())
         })
     }
+}
+
+/// Pip index for `convoke @obj PIP` (W U B R G generic).
+pub(super) fn convoke_pip(w: &str) -> Option<u8> {
+    Some(match w {
+        "W" => 0,
+        "U" => 1,
+        "B" => 2,
+        "R" => 3,
+        "G" => 4,
+        "generic" => 7,
+        _ => return None,
+    })
 }
 
 /// The candidate entry of the open `Replace` frame `f` whose source is the

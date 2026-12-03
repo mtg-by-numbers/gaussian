@@ -1,9 +1,9 @@
 # When you control more than one Army creature, amass creates no token and lets
 # you choose which Army creature you control receives the +1/+1 counters
-# (CR 701.47, 701.47a, 701.47b); an opponent's Army is not offered.
+# (CR 701.47, 701.47a); an opponent's Army is not offered.
 scenario amass-chooses-among-armies-you-control
-cites 701.47 701.47a 701.47b
-source cr-rule 701.47b
+cites 701.47 701.47a
+source cr-rule 701.47a
 seats 2
 format duel
 tag counters token

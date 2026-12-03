@@ -15,6 +15,10 @@
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
 //!
+//! [`n4::copy_store`] and [`n8::copy_store`] are that copy for the store
+//! alone (no `derived`): a restore, a checkpoint image or any other copy of
+//! one store into another pays for the live bytes, not the capacity.
+//!
 //! The slot-sized regions are copied up to a slot high-water mark only (01
 //! "Slot high-water mark"; 14 "Capacity fixed, cost follows use"): the
 //! store's slots up to the larger of both stores' marks, and `derived`'s
@@ -36,7 +40,7 @@ macro_rules! eq {
 macro_rules! store_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            header, seats, cmd_damage, pad_slots, free, pad_order, order,
+            header, seats, seat_facts, cmd_damage, pad_slots, free, pad_order, order,
             zones, lki, lki_free, lki_spill_pool, lki_spill, pad_control, control,
             turn_plan, pending, pending_free, delayed, delayed_free, trig_records,
             trig_free, shields, shields_free, ce, ce_free, locked, locked_free,
@@ -81,6 +85,7 @@ macro_rules! layout {
             const _: () = assert!(
                 store_fields!(sum!(Store;))
                     + size(|x: &Store| &x.slots)
+                    + size(|x: &Store| &x.facts)
                     + size(|x: &Store| &x.frames)
                     + size(|x: &Store| &x.mark_buffer)
                     == core::mem::size_of::<Store>()
@@ -96,12 +101,18 @@ macro_rules! layout {
                     == core::mem::size_of::<Derived>()
             );
 
-            /// Makes (`dg`, `dd`) a fork of (`g`, `d`): after it, any sequence
-            /// of events gives the same live bytes as on a whole copy. `dg`
-            /// and `dd` must be a valid store and `derived` (bytes above
-            /// `used` zero, unbuilt views zero), as every buffer that held a
-            /// game or `ZERO` is.
-            pub fn fork(g: &Store, d: &Derived, dg: &mut Store, dd: &mut Derived) {
+            /// Copies `g`'s live store bytes into `dg`: the frames below
+            /// both `used` lines, the mark buffer below its head, the slots
+            /// and facts words up to both slot marks, and every other region
+            /// whole. The bytes it leaves are dead in both buffers (each
+            /// buffer keeps them as in `ZERO`), so afterwards `dg` equals a
+            /// whole copy of `g` byte for byte. Both must be valid stores, as
+            /// every buffer that held a game or `ZERO` is.
+            ///
+            /// This is a store's live copy on its own (14 "Store slab
+            /// fork": a restore or a checkpoint image pays for its live
+            /// bytes, not its capacity).
+            pub fn copy_store(g: &Store, dg: &mut Store) {
                 let used = usize::from(g.control.used.max(dg.control.used));
                 if let (Some(to), Some(from)) = (dg.frames.get_mut(..used), g.frames.get(..used)) {
                     to.copy_from_slice(from);
@@ -112,7 +123,20 @@ macro_rules! layout {
                 if let (Some(to), Some(from)) = (dg.slots.get_mut(..hi), g.slots.get(..hi)) {
                     to.copy_from_slice(from);
                 }
+                // The facts words with them: zero past the mark in both.
+                if let (Some(to), Some(from)) = (dg.facts.get_mut(..hi), g.facts.get(..hi)) {
+                    to.copy_from_slice(from);
+                }
                 store_fields!(copy!(dg, g;));
+            }
+
+            /// Makes (`dg`, `dd`) a fork of (`g`, `d`): after it, any sequence
+            /// of events gives the same live bytes as on a whole copy. `dg`
+            /// and `dd` must be a valid store and `derived` (bytes above
+            /// `used` zero, unbuilt views zero), as every buffer that held a
+            /// game or `ZERO` is.
+            pub fn fork(g: &Store, d: &Derived, dg: &mut Store, dd: &mut Derived) {
+                copy_store(g, dg);
                 // `derived`'s slot regions up to both of its marks.
                 let dh = derived_high(d).max(derived_high(dd)).min(S);
                 copy_to(&mut dd.chars, &d.chars, 0, 48 * dh);
@@ -152,6 +176,7 @@ macro_rules! layout {
             pub fn live_eq(a: &Store, b: &Store) -> bool {
                 store_fields!(eq!(a, b;))
                     && a.slots == b.slots
+                    && a.facts == b.facts
                     && a.frames == b.frames
                     && a.mark_buffer.live_eq(&b.mark_buffer)
             }

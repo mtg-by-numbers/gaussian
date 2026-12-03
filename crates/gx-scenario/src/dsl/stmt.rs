@@ -246,6 +246,9 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
             matches!(args.as_slice(), [Arg::Seat(_), Arg::Word(s)] if STEPS.contains(&s.as_str()))
         }
         Verb::Op => matches!(args.first(), Some(Arg::Word(w)) if is_op_name(w)),
+        Verb::Convoke => {
+            matches!(args.as_slice(), [Arg::Handle(_), Arg::Word(w)] if is_convoke_pip(w))
+        }
     };
     if !shape_ok {
         return err(
@@ -261,6 +264,12 @@ fn is_done(args: &[Arg]) -> bool {
     matches!(args, [Arg::Word(w)] if w == "done")
 }
 
+/// Pip names accepted by `convoke @obj PIP` and `offered convoke @obj PIP`
+/// (CR 702.51a, 702.126a).
+fn is_convoke_pip(w: &str) -> bool {
+    matches!(w, "W" | "U" | "B" | "R" | "G" | "generic")
+}
+
 /// An op name of gx-prog's op set (16: `op NAME`, NAME from `gx-prog::op`).
 pub fn is_op_name(w: &str) -> bool {
     gx_prog::op::Opcode::from_name(w).is_some()
@@ -274,18 +283,37 @@ pub fn is_event_name(w: &str) -> bool {
 }
 
 /// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
-/// `cast @h [as face-down]`, `choose SEAT|@h`, `target @h`.
+/// `cast @h [as face-down]`, `choose SEAT|@h|done`, `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
-    let verb = c.word("attack, block, activate, cast, choose or target")?;
+    let verb = c.word("attack, block, activate, cast, choose, mode or target")?;
     if verb == "choose" {
-        let args = match c.peek_word() {
-            Some(w) if w.starts_with('@') => {
-                vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+        let args = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+            vec![Arg::Name(c.string("a card name")?)]
+        } else {
+            match c.peek_word() {
+                Some(w) if w.starts_with('@') => {
+                    vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+                }
+                // `choose done`: the choice may stop here (CR 701.23b).
+                Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
+                // `choose Goblin` / `choose U`: a subtype or a colour word of
+                // an entering permanent's choice (CR 614.1c, 205.3m, 105.1).
+                Some(w) if super::parse_seat(w).is_none() => {
+                    vec![Arg::Word(c.word("a subtype or a colour")?.to_string())]
+                }
+                _ => vec![Arg::Seat(c.seat()?)],
             }
-            _ => vec![Arg::Seat(c.seat()?)],
         };
         return Ok(Expect::Offered(want, Verb::Choose, args));
+    }
+    // `mode N` or `mode done`: the pending mode decision's entry (CR 601.2b).
+    if verb == "mode" {
+        let arg = match c.peek_word() {
+            Some("done") => Arg::Word(c.word("done")?.into()),
+            _ => Arg::Int(i64::from(c.uint("a mode index")?)),
+        };
+        return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
     }
     let h = c.handle()?;
     let (verb, rest) = match verb {
@@ -306,10 +334,17 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
         // The pending target decision's candidates (CR 115.1, 115.5).
         "target" => return Ok(Expect::Offered(want, Verb::Choose, vec![Arg::Handle(h)])),
+        "convoke" => {
+            let pip = c.word("W, U, B, R, G or generic")?;
+            if !is_convoke_pip(pip) {
+                return err(line, format!("offered convoke pip {pip:?}"));
+            }
+            (Verb::Convoke, Arg::Word(pip.to_string()))
+        }
         v => {
             return err(
                 line,
-                format!("offered {v:?}: attack, block, activate, cast or target"),
+                format!("offered {v:?}: attack, block, activate, cast, convoke or target"),
             );
         }
     };
@@ -381,9 +416,23 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         w @ ("subtype" | "not-subtype") => {
             Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
         }
+        // `chosen-type @h NAME`: the creature type it chose as it entered
+        // (CR 614.1c, 614.12, 205.3m).
+        "chosen-type" => Expect::ChosenType(c.handle()?, c.word("a subtype")?.into()),
+        // `chosen-colour @h W|U|B|R|G`: the colour it chose (CR 105.1).
+        "chosen-colour" => Expect::ChosenColour(c.handle()?, c.word("a colour")?.into()),
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
-        "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
+        "mode" => {
+            let h = c.handle()?;
+            let mut mask = 0u32;
+            loop {
+                mask |= 1u32.checked_shl(c.uint("a mode index")?).unwrap_or(0);
+                if c.done() {
+                    break Expect::Mode(h, mask);
+                }
+            }
+        }
         "library" => {
             let s = c.seat()?;
             let mut hs = vec![c.handle()?];

@@ -171,7 +171,7 @@ groups! {
     statics::Statics + HOMES,
     tokens::Tokens,
     effects::Effects,
-    mana::Mana,
+    mana::Mana + SCOPED,
     flow::Flow,
     cr_1a::Cr1a,
     cr_1b::Cr1b + HOMES,
@@ -196,7 +196,7 @@ groups! {
     cr_401_order::Cr401Order,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns,
-    cr2_combat::Cr2Combat + HOMES,
+    cr2_combat::Cr2Combat + HOMES + SCOPED,
     cr2_pwbattle::Cr2Pwbattle + SCOPED,
     cr2_status::Cr2Status + SCOPED,
     cr2_choose::Cr2Choose,
@@ -298,6 +298,10 @@ impl HookPlan {
     /// declare its snapshot needs.
     pub(super) const fn of(m: Mutation) -> Self {
         match m {
+            Mutation::Cr60(cr_60::M::SpellIsManaAbility)
+            | Mutation::TrigFaces(trig_faces::M::AdventureCopyUsesCreature) => {
+                Self::w1(false, false, false)
+            }
             // Program-, setup-, op- or choice-only groups: no before/after hooks.
             Mutation::None
             | Mutation::Start(_)
@@ -314,7 +318,11 @@ impl HookPlan {
             | Mutation::Cr609Impossible(_)
             | Mutation::Cr701Scry(_)
             | Mutation::Cr701Surveil(_)
-            | Mutation::Cr701Search(_)
+            | Mutation::Cr701Search(
+                cr_701_search::M::SearchIgnored
+                | cr_701_search::M::SearchFilterIgnored
+                | cr_701_search::M::SearchMustFind,
+            )
             | Mutation::Cr401Order(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Life(life::M::DepartedLifeReadsZero)
@@ -328,6 +336,11 @@ impl HookPlan {
             ) => Self::NONE,
 
             // Wave-1 groups with before/after hooks, by snapshot need.
+            Mutation::Replace(
+                replace::M::RegenStaysUntapped
+                | replace::M::RegenKeepsDamage
+                | replace::M::RegenStaysInCombat,
+            ) => Self::w1(true, false, false),
             Mutation::Rules(_)
             | Mutation::Replace(_)
             | Mutation::Leave(_)
@@ -370,7 +383,10 @@ impl HookPlan {
             | Mutation::Cr2Pwbattle(_)
             | Mutation::Cr2Costs(_)
             | Mutation::Cr2Tokens(_)
-            | Mutation::Cr2Layouts(_) => Self::ext(true, false, false),
+            | Mutation::Cr2Layouts(_)
+            | Mutation::Cr701Search(cr_701_search::M::SearchLooksAtMatchesOnly) => {
+                Self::ext(true, false, false)
+            }
             Mutation::Cr2Status(_) | Mutation::Cr2Objects(_) => Self::ext(true, false, true),
             Mutation::Cr2Keywords(_) => Self::ext(true, true, true),
         }
@@ -390,6 +406,8 @@ pub(super) struct Before {
     hidden: Hidden,
     /// Turns begun before the action.
     turns: u32,
+    /// `ShieldUse` events logged before the action (CR 701.19a mutants).
+    shield_uses: u32,
     /// The turn's step (`dsl::STEPS` index) before the action.
     cursor: u8,
     /// The turn plan's step counter (`turn_plan.step_no`) before the action.
@@ -460,6 +478,7 @@ impl<G: Layout> Game<G> {
         let mut b = Before {
             decided,
             turns: self.log.of(gx_state::event::EventKind::TurnBegin as u8),
+            shield_uses: self.log.of(gx_state::event::EventKind::ShieldUse as u8),
             ..Before::default()
         };
         let seat = regs[0] as usize;
@@ -495,6 +514,7 @@ impl<G: Layout> Game<G> {
         b: &mut Before,
     ) -> Option<()> {
         match self.mutation {
+            Mutation::Replace(replace::M::RegenTapsTapped) => self.regen_untap_tapped(),
             Mutation::Replace(_) if decided => {
                 // A refusal here shows as the verb's own refusal.
                 self.skip_restart().ok()?;
@@ -560,8 +580,10 @@ impl<G: Layout> Game<G> {
             Mutation::Effects(_) => self.effects_after(),
             Mutation::Mana(_) => self.mana_after(b),
             Mutation::Cr1a(_) => self.cr_1a_after(b)?,
-            Mutation::Cr1b(_) => self.cr_1b_after(b),
+            Mutation::Cr1b(_) => self.cr_1b_after(b)?,
             Mutation::Cr45(_) => self.cr45_after(b),
+            Mutation::Cr60(_) => self.cr_60_after()?,
+            Mutation::TrigFaces(_) => self.trig_faces_after(),
             Mutation::Cr701(_) => self.cr_701_after(b)?,
             Mutation::Cr702a(_) => self.cr_702a_after(b)?,
             Mutation::Cr702b(_) => self.cr_702b_after(b)?,

@@ -597,21 +597,27 @@ raised). The subgame store references main-game cards only by the integer
 `Subgame` frame's seed, seat mask and result. A fork copies all D buffers; the
 blob nests the subgame's L1 blob as a `NEST` section.
 
-**Freeze test** (`gx-state` test `layout_freeze`):
+**Freeze test** (`tools/spike/freeze_check.py`, one of `check.py`'s steps, so the
+gate's static group runs it):
 
 ```text
-lock = read("layouts.lock")            ; record, field, offset, width, kind; enums by name and ordinal
-now  = describe every store record, frame, event kind, ZoneMove cause, Act id, zone number,
-       facet bit, signature bit, opcode, refusal kind and blob section tag
-for each entry e in lock:
-    n = now[e.key]                     ; missing = fail
-    if n.offset != e.offset or n.width != e.width: fail unless e.kind == reserve
-    if e.kind == reserve and n.kind != reserve: n must sit inside e's bytes (a carve)
-for each enum: ordinals in lock are a prefix of ordinals now; reserved ordinals keep their group
-write nothing; a landing adds its new lines to layouts.lock in the same change
+lock = read("layouts.lock")            ; R/F lines: record, size, field, offset, width, kind
+                                       ; E lines: enum, name, ordinal; X lines: reserved ordinal ranges
+now  = describe every [record] in docs/hld/layouts/*.toml, and every machine-readable enum
+       in docs/hld/spec/ and layouts/ (event_kind, facet_bit, chars_field, signature_bit)
+for each record or field in lock:
+    n = now[key]                       ; missing, resized or renamed = fail
+    if n.offset != e.offset or n.width != e.width or n.kind != e.kind: fail unless e.kind == reserve
+    if e.kind == reserve and n.kind != reserve: n must sit inside e's bit span (a carve)
+for each enum: every locked (name, ordinal) is still there; no used ordinal sits in a reserved range
+`--write` appends new entries and applies carves; it never rewrites a locked line
 ```
 
-Cost: linear in records, a few milliseconds; it runs in every precheck.
+The lock covers the TOML specs, which the Rust layouts are generated from; Rust-only
+tables (causes, `Act` ids, opcodes, refusal kinds, blob section tags) are guarded by their own
+ordinal tests.
+
+Cost: linear in records, a few milliseconds; it runs in every precheck (`check.py`).
 
 ### Read-sets and write-sets
 
@@ -651,7 +657,7 @@ from `alloc_scope!(nest)`, listed in the sign-off file, from a buffer pool.
 - Assert `team(team(s)) == team(s)`; a team's cell seat is its lowest seat.
 - Assert no slot of the subgame store has `origin` outside the outer store's slots.
 - Assert a zone number in a reserved block is used only once its group's format row is live.
-- `layout_freeze` and the ordinal test pass; golden replays of unchanged games are bit-identical.
+- `freeze_check.py` and the ordinal test pass; golden replays of unchanged games are bit-identical.
 
 ### Failure modes
 
@@ -890,7 +896,7 @@ gantt
 
 G0 (2026-11-29) lands every hook this page names: the reserved bytes as carved
 fields with identity defaults, the zone blocks, the kind ordinals, the
-`layout_freeze` test and the `deferred` refusal kind. Dates after 2026-12-31 are
+`freeze_check.py` check and the `deferred` refusal kind. Dates after 2026-12-31 are
 targets set by the order, not commitments.
 
 ## No band-aids: the additive-only invariant
@@ -900,9 +906,9 @@ targets set by the order, not commitments.
 
 | Invariant | Checked by | Fails when |
 |---|---|---|
-| No existing record field moves or changes width | `layout_freeze` over every TOML spec and its Rust layout | a field's offset or width differs from `layouts.lock` |
-| Reserve bytes are only carved | `layout_freeze` | a new field crosses a reserve boundary |
-| Event kinds, causes, `Act` ids, zone numbers, facet bits, frame kinds, opcodes and blob tags are append-only | the ordinal test in 03 and `layout_freeze` enums | an ordinal is renumbered or a reserved one is used by a group not named here |
+| No existing record field moves or changes width | `freeze_check.py` over every TOML spec | a field's offset or width differs from `layouts.lock` |
+| Reserve bytes are only carved | `freeze_check.py` | a new field crosses a reserve boundary |
+| Event kinds, causes, `Act` ids, zone numbers, facet bits, frame kinds, opcodes and blob tags are append-only | the ordinal test in 03 and `freeze_check.py` for the enums under `spec/` | an ordinal is renumbered or a reserved one is used by a group not named here |
 | No special case by format | `gx-core` lint: no match on a format id in `gx-core` or `gx-view` | behaviour keyed on a format instead of a row column or option bit |
 | Old games replay unchanged | golden replays and chain heads | any hash differs on a game that does not use the group |
 | Every deferred id has a plan | `check.py` | a `deferred` row's id is missing from this page's groups |

@@ -1,0 +1,72 @@
+# A face-down permanent is a 2/2 creature with no subtypes (CR 708.2a), so a
+# permanent's replacement that adds counters to other creatures (or to any
+# other permanent) entering under its controller's control applies to a card
+# put onto the battlefield face down, to a face-down spell as it resolves, and
+# to a token copy of a face-down permanent (which copies the face-down values,
+# CR 707.2), while one that names a subtype does not (CR 614.1c, 614.12).
+scenario a-face-down-creature-gets-a-creature-entry-grant
+cites 614.1c 708.2a 707.2
+source cr-rule 614.1c
+seats 2
+format duel
+tag entry faces token copy
+def "Banner Warden" creature 1/1 grant-entry creature 1
+def "Open Font" artifact grant-entry any 1
+def "Seraph Lantern" artifact grant-entry "Angel" 1
+def "Veiled Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; RET"
+def "Hidden Seraph" creature 4/4 subtype Angel cost {5}
+def "Hollow Brute" creature 6/6 subtype Angel cost {4}{G}{G} morph {2}{G}
+def "Mirror Rite" sorcery cost {0} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Banner Warden" as @warden
+card p1 battlefield "Open Font" as @font
+card p1 battlefield "Seraph Lantern" as @lantern
+card p1 hand "Veiled Omen" as @omen
+card p1 hand "Hollow Brute" as @brute
+card p1 hand "Mirror Rite" as @rite
+mana p1 {B}{3}
+card p1 library "Hidden Seraph" as @seer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p1 battlefield "Hidden Seraph" as @veiled face-down
+await-copy @twin @veiled
+turn p1 main1
+priority p1
+
+# A manifested Angel card enters as a face-down 2/2 creature: the creature and
+# the untyped grants each add a +1/+1 counter, the Angel grant adds none.
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @seer battlefield
+face-down @seer
+now-counter @seer +1/+1 2
+stats @seer 4 4
+
+# A face-down spell resolves into a face-down 2/2 creature: the same two grants.
+[actions]
+p1 cast @brute as face-down
+p1 pass
+p2 pass
+
+[expect]
+zone @brute battlefield
+face-down @brute
+now-counter @brute +1/+1 2
+stats @brute 4 4
+
+# A token copy of a face-down permanent is a 2/2 creature with no subtypes
+# (CR 707.2, 708.2a): the same two grants.
+[actions]
+p1 cast @rite target @veiled
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+counter @twin +1/+1 2
+stats @twin 4 4

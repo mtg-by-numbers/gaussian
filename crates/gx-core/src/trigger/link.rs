@@ -127,12 +127,14 @@ pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source 
     d: &mut G::Derived,
     log: &mut L,
     (p, named, batch): (&Pending, u32, u16),
-    (from, event_subject, before): (u8, u32, Before<'_>),
+    (from, event_subject, live_unattach, before): (u8, u32, bool, Before<'_>),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
 {
-    let s = stage(g, &*d, p, (from, event_subject, false), before);
+    // CR 603.10c, 608.2h: a named object still on the battlefield after an
+    // `Unattach` holds its LKI with the pre-batch host, as on the plain path.
+    let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
         + usize::from(s.cause & pbit::SOURCE_LKI != 0);
     let mut w = [0u16; MAX_GROUP_WORDS];

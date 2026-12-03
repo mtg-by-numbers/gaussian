@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod act;
+pub mod chosen;
 pub mod control;
 pub mod cost;
 pub mod exec;

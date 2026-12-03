@@ -85,6 +85,7 @@ pub mod kind;
 pub use kind::{FrameKind, Topic};
 
 pub mod size;
+pub use size::resolve_size;
 pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
 
 // ---------------------------------------------------------------- stalls
@@ -373,7 +374,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     /// layout's N (REVIEW-224 F2: a two-seat game on the four-seat layout).
     pub fn seats(&mut self) -> usize {
         let r = self.g.regions();
-        let n = r.seat_fields.first().copied().unwrap_or(0) as usize;
+        let n = r.header.seat_fields.first().copied().unwrap_or(0) as usize;
         if (1..=r.n).contains(&n) { n } else { r.n }
     }
 
@@ -521,6 +522,7 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let r = self.g.regions();
         let all = ((1u16 << n) - 1) as u8;
         all & !r
+            .header
             .seat_fields
             .get(core::mem::offset_of!(SeatHeader, left))
             .copied()
@@ -535,7 +537,8 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     pub fn game_over(&mut self) -> bool {
         let flags = {
             let r = self.g.regions();
-            r.seat_fields
+            r.header
+                .seat_fields
                 .get(core::mem::offset_of!(SeatHeader, flags))
                 .copied()
                 .unwrap_or(0)

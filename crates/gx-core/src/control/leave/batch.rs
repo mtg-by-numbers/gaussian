@@ -36,7 +36,7 @@ pub(super) fn push_leaves(rows: &mut Rows<'_>, mask: u8, cause: u8) -> Result<()
 pub(super) fn tail_state<G: GameStore>(g: &mut G) -> (bool, u8) {
     use gx_state::store::d13_multiplayer::SeatHeader;
     let r = g.regions();
-    let byte = |at: usize| r.seat_fields.get(at).copied().unwrap_or(0);
+    let byte = |at: usize| r.header.seat_fields.get(at).copied().unwrap_or(0);
     (
         byte(offset_of!(SeatHeader, flags)) & TAIL_OWED != 0,
         byte(offset_of!(SeatHeader, left)),
@@ -48,7 +48,8 @@ pub(super) fn header_flags<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> u8 {
     let r = cx.g.regions();
-    r.seat_fields
+    r.header
+        .seat_fields
         .get(offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
             flags

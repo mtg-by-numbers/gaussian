@@ -317,12 +317,14 @@ cite = "CR {number}"
 
 #[test]
 fn a_cr_cite_must_be_a_well_formed_rule_number() {
-    for good in ["100", "603", "603.2", "603.2c", "702.19", "999.1a"] {
+    for good in [
+        "100", "603", "603.2", "603.2c", "702.19", "999.1a", "704.5aa",
+    ] {
         assert!(parse_cr(good).is_ok(), "CR {good} must parse");
     }
     let accepted: Vec<&str> = [
-        "0", "1", "60", "099", "1000", "603a", "603.", "603.2cc", "603.c", "603.2C", "603.2c1",
-        "603..2", "",
+        "0", "1", "60", "099", "1000", "603a", "603.", "603.2ccc", "603.c", "603.2C", "603.2c1",
+        "704.5aaa", "704.5A", "603..2", "",
     ]
     .into_iter()
     .filter(|bad| !matches!(parse_cr(bad), Err(Error::NoCite { .. })))

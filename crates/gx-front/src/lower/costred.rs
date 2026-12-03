@@ -163,6 +163,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let changes = x.get("changes").and_then(Value::arr)?;
     let rules = changes.iter().map(spell_cost).collect::<Option<Vec<_>>>()?;
     let affected = x.get("affected").and_then(|a| a.get("Players"))?;
+    // The static is this family's: a key it does not read refuses, never
+    // drops (TC1-I363). Its own list, so a key `statics` learns to read
+    // still refuses here until this family lowers it too.
+    if let Err(e) = super::statics::check_keys(x, &["kind", "affected", "changes"]) {
+        return Some(Err(e));
+    }
     Some(match rules.as_slice() {
         [rule] => lower(rule, affected),
         _ => Err(shape("cost changes")),

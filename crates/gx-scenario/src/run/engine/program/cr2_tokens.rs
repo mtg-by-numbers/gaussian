@@ -69,6 +69,24 @@ fn mutate_kind(kind: &str, d: &Def, mutation: Mutation, row: &mut Row) -> Result
                 ))?;
             }
         }
+        ("Lander", M::LanderAtSorcerySpeed) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10u broken: the ability is activated only as a sorcery.
+                a.timing = gx_prog::spell::Timing::Sorcery;
+            }
+        }
+        ("Incubator", M::IncubatorTransformLost) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10i, 701.53b broken: the transform ability does nothing.
+                a.ops = super::routine(Some("RET"))?;
+            }
+        }
+        ("Incubator", M::IncubatorAtSorcerySpeed) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10i, 701.53b broken: the ability is activated only as a sorcery.
+                a.timing = gx_prog::spell::Timing::Sorcery;
+            }
+        }
         ("Map", M::ExploreCounterOnLand) => {
             if let (Some(a), Some(def_a)) = (row.abilities.first_mut(), d.activated.first()) {
                 // CR 111.10s broken: a land on top wrongly puts a +1/+1 counter
@@ -243,8 +261,47 @@ fn mutate_roles(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
     }
 }
 
+/// Compiles every def's `incubate N "NAME"` word and binds its token face id
+/// (CR 701.53a).
+fn link_incubate(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    mutation: Mutation,
+) -> Result<(), (usize, String)> {
+    use gx_view::sba_cand::counter::PLUS_ONE;
+    for (i, d) in defs.iter().enumerate() {
+        let Some(inc) = &d.cr2_tokens.incubate else {
+            continue;
+        };
+        let face = p
+            .def_of(&inc.name)
+            .ok_or_else(|| (i, format!("incubate {:?} has no def", inc.name)))?;
+        let card = p
+            .token_face(&inc.name)
+            .ok_or_else(|| (i, "too many defs for incubate token faces".to_owned()))?;
+        p.bind(card, face).map_err(|e| (i, e))?;
+        let text = if mutation == Mutation::Cr2Tokens(M::IncubateNoCounters) {
+            format!("CREATE_TOKEN r2, #{card}, ctx.controller\nRET")
+        } else {
+            format!(
+                "CREATE_TOKEN r2, #{card}, ctx.controller\nADD_COUNTERS r2, #{PLUS_ONE}, #{}\nRET",
+                inc.n
+            )
+        };
+        let ops = super::routine(Some(&text)).map_err(|e| (i, e))?;
+        if let Some(r) = p.rows.get_mut(i) {
+            r.ops = ops;
+            r.regs = r.regs.max(3);
+            r.spell = true;
+        }
+    }
+    Ok(())
+}
+
 /// The `tokens` lane's links between rows, after every row is built: each
-/// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2).
+/// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2), and
+/// each `incubate N "NAME"` spell creates an Incubator token with N +1/+1
+/// counters (CR 701.53a).
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
@@ -270,6 +327,7 @@ pub(super) fn link(
     }
     link_role_conds(p, defs)?;
     mutate_roles(p, defs, mutation);
+    link_incubate(p, defs, mutation)?;
     for (i, d) in defs.iter().enumerate() {
         let Some(name) = &d.cr2_tokens.emblem else {
             continue;

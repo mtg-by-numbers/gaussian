@@ -303,4 +303,141 @@ mod tests {
             );
         }
     }
+
+    /// `SingleEventGroupDropped` kills the three single-event group reads at
+    /// the fact the group feeds (CR 603.2): no counter on the entering
+    /// creature, no life for the departed one, no life for the entering one.
+    #[test]
+    fn single_event_group_dropped_kills_the_one_member_read() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let cases: &[(&str, &str)] = &[
+            (
+                "scenarios/603/a-single-enters-trigger-acts-on-that-creature.scn",
+                "engine has 0 +1/+1",
+            ),
+            (
+                "scenarios/603/a-single-dies-trigger-reads-its-held-image.scn",
+                "Life(Seat(0), 25)",
+            ),
+            (
+                "scenarios/608/a-trigger-reads-the-entering-creatures-toughness.scn",
+                "Life(Seat(0), 44)",
+            ),
+        ];
+        for &(rel, needle) in cases {
+            let path = root.join(rel);
+            let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+            assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+            let (bad, why) = run::run_file_traced(
+                &root,
+                &path,
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(M::SingleEventGroupDropped),
+            );
+            assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad:?}");
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
+
+    /// The three "can't attack or block unless ..." wrong engines each kill
+    /// the scenario written for them at its `[expect]` fact (CR 508.1c,
+    /// 509.1b): the dropped condition leaves a plain restriction, the raised
+    /// threshold never lifts, and the flag turned off leaves nothing that
+    /// restricts at all.
+    #[test]
+    fn unless_mutants_kill_at_expected_facts() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let cases: &[(&str, &str, &str)] = &[
+            (
+                "scenarios/508/a-restriction-with-an-unless-lifts-with-a-big-creature.scn",
+                "UnlessDropped",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-lifts-with-a-big-creature.scn",
+                "UnlessThresholdOffByOne",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-reads-current-power.scn",
+                "UnlessThresholdOffByOne",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-holds-without-a-big-creature.scn",
+                "UnlessFlagOff",
+                "offered true",
+            ),
+            (
+                "scenarios/509/a-block-restriction-with-an-unless-reads-current-power.scn",
+                "UnlessFlagOff",
+                "offered true",
+            ),
+        ];
+        for &(rel, name, needle) in cases {
+            let m = M::by_name(name).unwrap_or_else(|| panic!("unknown mutant {name}"));
+            let path = root.join(rel);
+            let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+            assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+            let (bad, why) =
+                run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+            assert_eq!(
+                why,
+                Some(run::Failure::Expectation),
+                "{rel} on {m}: {bad:?}"
+            );
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel} on {m}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn incubate_mutants_kill_at_expected_facts() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let rel = "scenarios/701/incubate-creates-an-incubator-with-counters.scn";
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+        let cases: &[(&str, &str)] = &[
+            ("KindTypesLost", "tokens"),
+            ("KindEffectsLost", "back-face-up"),
+            ("IncubateNoCounters", "Counter(\"egg\""),
+            ("IncubatorTransformLost", "back-face-up"),
+            ("IncubatorAtSorcerySpeed", "Offered"),
+        ];
+        for &(name, needle) in cases {
+            let m = M::by_name(name).unwrap_or_else(|| panic!("unknown mutant {name}"));
+            let (bad, why) =
+                run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+            assert_eq!(
+                why,
+                Some(run::Failure::Expectation),
+                "{rel} on {m}: {bad:?}"
+            );
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel} on {m}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
 }

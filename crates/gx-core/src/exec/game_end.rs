@@ -19,7 +19,7 @@ use gx_state::event::{Event, EventKind as K, verify};
 
 use gx_view::repl_index;
 
-use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT};
+use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, each};
 use super::At;
 use crate::replace;
 
@@ -46,6 +46,7 @@ impl Exec<'_> {
         let op = ins.op;
         let flags = g
             .regions()
+            .header
             .seat_fields
             .get(super::super::FLAGS_AT)
             .copied()
@@ -66,6 +67,7 @@ impl Exec<'_> {
                 let s = Self::seat(g, w, pc, op)?;
                 let left = g
                     .regions()
+                    .header
                     .seat_fields
                     .get(super::super::LEFT_AT)
                     .copied()
@@ -81,10 +83,40 @@ impl Exec<'_> {
         }
     }
 
+    /// `SET_LIFE` (CR 119.5): one loss or one gain of the difference, never a
+    /// "set" event. A seat that left the game neither gains nor loses life
+    /// (CR 800.4i): its last known total stays.
+    pub(in crate::exec) fn set_life<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        s: u8,
+        total: u32,
+        source: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if each::left(g, s) {
+            return Ok(());
+        }
+        // A life total is signed (CR 107.1b allows a negative total); the
+        // difference is taken wide, so it never wraps.
+        let total = i64::from(total as i32);
+        let (op, seat) = (Opcode::SetLife, g.regions().seats.get(usize::from(s)));
+        let life = i64::from(seat.ok_or(ExecError::Operand { pc, op })?.life);
+        let diff = total - life;
+        let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
+        if diff > 0 {
+            self.stage(Event::gain_life(0, s, n, source), pc)?;
+        } else if diff < 0 {
+            self.stage(Event::lose_life(0, s, n, source), pc)?;
+        }
+        Ok(())
+    }
+
     /// `EXCHANGE_LIFE` (CR 701.12a, 119.5): the lower total gains and the
     /// higher loses the difference, at once. CR 119.7 and 119.8: when a
     /// "can't gain life" or "can't lose life" effect stops either half, the
-    /// exchange does not happen at all, neither total changes.
+    /// exchange does not happen at all, neither total changes. CR 800.4i: a
+    /// seat that left the game has no life to exchange, so nothing happens.
     pub(in crate::exec) fn exchange_life<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -96,6 +128,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if each::left(g, x) || each::left(g, y) {
+            return Ok(());
+        }
         let (lx, ly) = {
             let r = g.regions();
             let at = |s: u8| r.seats.get(usize::from(s)).map_or(0, |t| t.life);
@@ -110,10 +145,10 @@ impl Exec<'_> {
             Event::gain_life(0, lo, n, source),
             Event::lose_life(0, hi, n, source),
         );
-        let bad = ExecError::Staging(pc);
+        // A view stall is a counted `Capacity::View` stall (D5, #481).
         let pcx = &mut self.work.derive;
-        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(|_| bad)?;
-        let idx = repl_index::read(&*d).map_err(|_| bad)?;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
+        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
         let ch = d.view();
         for ev in [&gain, &lose] {
             let cand = replace::probe(g, &idx, &ch, ev, &repl_index::EMPTY, &[]);
@@ -130,13 +165,15 @@ impl Exec<'_> {
     /// (`control::leave::stage_first`), and nothing of the departure:
     /// `control::step` runs it once the op's batch is done, for the seats
     /// whose left flag is then set, and `GameOver` follows its last batch
-    /// when one seat or none is left (CR 104.2a, 104.4a). A `SeatLeaves` a
-    /// "can't lose" entry drops ceases nothing. A seat already gone, or
-    /// already leaving in this batch, or a game already over, is nothing.
+    /// when one seat or none is left (CR 104.2a, 104.4a). A seat a "can't
+    /// lose the game" effect protects does not lose, so nothing of the
+    /// departure is staged (CR 101.2, 104.3e, 614.17c), and a `SeatLeaves` a
+    /// replacement drops ceases nothing. A seat already gone, or already
+    /// leaving in this batch, or a game already over, is nothing.
     pub(in crate::exec) fn lose_game<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
-        _d: &mut G::Derived,
+        d: &mut G::Derived,
         s: u8,
         pc: u16,
     ) -> Result<(), ExecError>
@@ -145,7 +182,7 @@ impl Exec<'_> {
     {
         let (left, flags) = {
             let r = g.regions();
-            let at = |i: usize| r.seat_fields.get(i).copied().unwrap_or(0);
+            let at = |i: usize| r.header.seat_fields.get(i).copied().unwrap_or(0);
             (u32::from(at(LEFT_AT)), at(FLAGS_AT))
         };
         let me = 1u32 << s;
@@ -156,6 +193,31 @@ impl Exec<'_> {
         let leaving = |e: &Event| e.event_kind() == Some(K::SeatLeaves) && e.b & me != 0;
         if flags & verify::GAME_OVER != 0 || left & me != 0 || done.iter().any(leaving) {
             return Ok(());
+        }
+        // The `SeatLeaves` row `stage_first` stages, probed before it: a
+        // replacement that drops it would leave the tail-owed bit set beside
+        // nothing to owe.
+        let pcx = &mut self.work.derive;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
+        // `stage_first` reads nothing; `chars` is pulled here so a view stall
+        // is counted as one (D5, #481).
+        pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let leaves = Event::new(K::SeatLeaves, 0)
+            .with_b(me)
+            .with_cause(gx_state::event::emit::leave_cause::LOSE);
+        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
+        let cand = replace::probe(g, &idx, &d.view(), &leaves, &repl_index::EMPTY, &[]);
+        if !repl_index::is_empty(&cand) {
+            if replace::narrow(&idx, &cand).1 {
+                // CR 101.2, 614.17c: the seat can't lose; nothing happens.
+                return Ok(());
+            }
+            // An "instead" replacement of a loss would need the departure
+            // to wait for its choice; none exists today (only "can't"
+            // entries carry `qual::LOST`), so it fails loudly here rather
+            // than commit half a departure.
+            return Err(ExecError::Unsupported(Opcode::LoseGame));
         }
         // One `TailOwed` 1 per batch: an earlier `LOSE_GAME` of it may have
         // staged it.

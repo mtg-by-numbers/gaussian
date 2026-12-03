@@ -180,7 +180,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let b = plan_to_bytes(self.turn_plan);
-        self.save(region::CONTROL, target::TURN_PLAN, 0, &b, ev)
+        self.save::<{ region::CONTROL }>(target::TURN_PLAN, 0, &b, ev)
     }
 
     fn frames_full(&self, need: usize) -> EmitError {
@@ -323,9 +323,9 @@ impl<B: MarkOps> Regions<'_, B> {
 
     pub(super) fn fold_priority_to(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let s = self.seat(ev, K::PriorityTo)?;
-        let old = self.seat_fields[Self::PRIORITY] as u16;
+        let old = self.header.seat_fields[Self::PRIORITY] as u16;
         self.save_header(Self::PRIORITY, 1, ev.batch)?;
-        self.seat_fields[Self::PRIORITY] = s as u8;
+        self.header.seat_fields[Self::PRIORITY] = s as u8;
         Ok((
             ObjRef::NONE,
             Touched {
@@ -348,7 +348,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if extra {
             dequeue(&mut p, s, k)?;
         }
-        let old = self.seat_fields[Self::ACTIVE] as usize;
+        let old = self.header.seat_fields[Self::ACTIVE] as usize;
         // Every save comes before the first store write, so a refused save
         // leaves the store as it was (D4; REVIEW-main-c078104 F8).
         self.save_header(Self::ACTIVE, 2, ev.batch)?;
@@ -364,8 +364,8 @@ impl<B: MarkOps> Regions<'_, B> {
         // This-turn tallies and the seats attacked this turn start again
         // (REVIEW-main-c078104 F19).
         let fresh = self.this_turn_save(ev.batch)?;
-        self.seat_fields[Self::ACTIVE] = s as u8;
-        self.seat_fields[Self::PRIORITY] = s as u8;
+        self.header.seat_fields[Self::ACTIVE] = s as u8;
+        self.header.seat_fields[Self::PRIORITY] = s as u8;
         p.turn_no = p.turn_no.wrapping_add(1);
         p.active = s as u8;
         p.cursor = 0;

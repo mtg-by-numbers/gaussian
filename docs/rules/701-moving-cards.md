@@ -3,9 +3,11 @@
 Most keyword actions that move objects are one event kind, `ZoneMove`, with a
 `cause` byte (destroy, sacrifice, discard, mill, counter, exile), so
 replacement effects and triggers match one kind and filter on the flag.
-Keyword actions that are bundles (investigate, incubate, recruit, forage) are
-expanded by compile into routines of plain ops. Casting and activating as
-keyword actions push the `Cast` or `Activate` frame. Mechanisms:
+Keyword actions that are bundles (investigate, recruit, forage) are planned to
+be expanded by compile into routines of plain ops; incubate is exercised as raw
+ops plus a double-faced token face without `gx-compile::keyword` lowering or a
+`gx-ir` word yet. Casting and activating as keyword actions push the `Cast` or
+`Activate` frame. Mechanisms:
 [events, journal and determinism](../hld/03-events-journal.md),
 [casting, activating and resolving](../hld/05-cast-resolve.md),
 [store, identity and zones](../hld/01-store-identity-zones.md). Terms:
@@ -59,11 +61,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows; gx follows (1 scn) |
 | 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1; gx follows (2 scn) |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3; gx follows (2 scn) |
-| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `Shield` flags bit 0); `Tap`, `ClearDamage`, `RemoveFromCombat`, `ShieldUse` | `index` | follows 2, unknown 1; gx partial: the shield row exists (flags bit 0); no compile route creates one, no can't-be-regenerated (701.19c), no static regeneration (701.19b) |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `Shield` flags bit 0); `Tap`, `ClearDamage`, `RemoveFromCombat`, `ShieldUse`; a shield stages no second `Tap` for an already-tapped permanent and no second `RemoveFromCombat` in one batch | `index` | follows 2, unknown 1; gx partial (5 scn): 701.19a proven via `regen` setup shields; no `gx-compile` route creates a regeneration shield from card text, no static regeneration (701.19b), no can't-be-regenerated (701.19c) |
 | 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice (all, single seat, and `Opponents(You)` form conjoining opponent-controls) | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn) |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |
-| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
+| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-core::exec` ops (`CREATE_TOKEN`, `ADD_COUNTERS`, `SET_FACE`) and a double-faced token face | `op` | partial: proven as raw ops plus a double-faced token face; no `gx-compile` routine or `gx-ir` word (counters are added after `CREATE_TOKEN` rather than as an enters-with replacement); gx follows (1 scn) |
 | 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows; gx unbuilt |
 | 701.61-701.61a | Forage: exile three from graveyard or sacrifice a Food | `gx-compile::keyword` routine with a choice | `compile` | follows; gx unbuilt |
 | 701.65-701.65b | Airbend: exile, and the owner may cast it for a fixed cost | `ZoneMove` to exile plus a cast permission record | `event` | follows; gx unbuilt |
@@ -84,12 +86,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Populate with two different creature tokens: the seat chooses which | 701.36a |
 | Destroy a regenerating creature: tapped, removed from combat, damage cleared | 701.19, 701.8 |
+| Regenerating a tapped creature: no second tap, so no "becomes tapped" trigger | 701.19a, 701.26a |
 | "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
 | Each opponent sacrifices a creature in four-seat Commander (`scenarios/701/each-opponent-sacrifices-a-creature.scn`) | 701.21a, 101.4, 102.3, 109.5 |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |

@@ -176,8 +176,8 @@ impl<B: MarkOps> Regions<'_, B> {
     fn stamp(&mut self, si: usize, ev: &Event) -> Result<u32, EmitError> {
         self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
         self.save_slot(si, slot_at::TIMESTAMP, 4, ev.batch)?;
-        let ts = *self.next_ts;
-        *self.next_ts = ts.wrapping_add(1);
+        let ts = self.header.next_ts;
+        self.header.next_ts = ts.wrapping_add(1);
         Ok(ts)
     }
 }

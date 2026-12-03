@@ -15,11 +15,16 @@
 
 use super::control::frame;
 use super::*;
+use crate::store::d01_store_identity_zones::Lki;
 use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
 
 /// The `Resolve` frame's kind byte: its index in 04's frame table
 /// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
 pub const RESOLVE_KIND: u8 = 6;
+
+/// The `Resolve` frame's `obj` field byte offset (04-frame-resolve.toml):
+/// the resolving stack object a `TargetLki` fold names in `b` (CR 608.2h).
+pub const RESOLVE_OBJ: usize = core::mem::offset_of!(FrameResolve, obj);
 
 /// The tail's `collect` byte when no op collects (04-frame-resolve-sets.toml).
 pub const COLLECT_NONE: u8 = 0xFF;
@@ -31,6 +36,8 @@ pub mod tail {
     pub const K: usize = core::mem::offset_of!(T, k);
     /// `collect`: the register the running op collects into.
     pub const COLLECT: usize = core::mem::offset_of!(T, collect);
+    /// `lki_n`: target LKI entries after the sets, 0 to 8 (04-frame-resolve-lki.toml).
+    pub const LKI_N: usize = core::mem::offset_of!(T, lki_n);
     /// `batch`: the event batch the collect register accepts (u32).
     pub const BATCH: usize = core::mem::offset_of!(T, batch);
     /// The first set register.
@@ -39,6 +46,19 @@ pub mod tail {
 
 /// The most set registers a tail holds (02: 0 to 6).
 pub const MAX_SETS: usize = 6;
+
+/// The innermost `Resolve` frame's target LKI tail (04 "Data"; CR 608.2h).
+#[derive(Clone, Copy)]
+pub struct LkiTail {
+    /// Byte offset of the frame's header in `frames`.
+    pub frame: usize,
+    /// The frame's `obj` field: the resolving stack object.
+    pub obj: u32,
+    /// Byte offset of entry 0 in `frames`.
+    pub at: usize,
+    /// `lki_n`: target LKI entries after the sets, 0 to 8.
+    pub n: usize,
+}
 
 /// Which slots an event gives a new incarnation, read before its fold.
 #[derive(Clone, Copy)]
@@ -72,6 +92,51 @@ impl<B: MarkOps> Regions<'_, B> {
                     return None;
                 }
                 return Some((t, k));
+            }
+            if below == frame::NONE_BELOW {
+                return None;
+            }
+            at = below as usize;
+        }
+        None
+    }
+
+    /// The innermost `Resolve` frame's target LKI tail, whether or not the
+    /// frame has a set tail (CR 608.2h). `None` when there is no `Resolve`
+    /// frame, when its size is `FrameResolve::SIZE` (no tail at all), when
+    /// `lki_n` is 0, or when the entries would run past the frame's end.
+    pub fn target_lki_tail(&self) -> Option<LkiTail> {
+        let used = self.control.used as usize;
+        if self.control.depth == 0 || used > self.frames.len() {
+            return None;
+        }
+        let mut at = self.control.top as usize;
+        for _ in 0..self.control.depth {
+            let h = self.frames.get(at..at + frame::HEADER)?;
+            let size = u16::from_le_bytes([*h.get(frame::SIZE)?, *h.get(frame::SIZE + 1)?]);
+            let below = u16::from_le_bytes([*h.get(frame::BELOW)?, *h.get(frame::BELOW + 1)?]);
+            if *h.first()? == RESOLVE_KIND {
+                if size as usize <= FrameResolve::SIZE {
+                    return None;
+                }
+                let t = at + FrameResolve::SIZE;
+                let n = *self.frames.get(t + tail::LKI_N)? as usize;
+                if n == 0 {
+                    return None;
+                }
+                let k = (*self.frames.get(t + tail::K)? as usize).min(MAX_SETS);
+                let obj = self.frames.get(at + RESOLVE_OBJ..at + RESOLVE_OBJ + 4)?;
+                let entry = t + 8 + k * (self.slots.len() / 8);
+                let end = at + size as usize;
+                if end > self.frames.len() || entry + Lki::SIZE * n > end {
+                    return None;
+                }
+                return Some(LkiTail {
+                    frame: at,
+                    obj: u32::from_le_bytes(obj.try_into().ok()?),
+                    at: entry,
+                    n,
+                });
             }
             if below == frame::NONE_BELOW {
                 return None;

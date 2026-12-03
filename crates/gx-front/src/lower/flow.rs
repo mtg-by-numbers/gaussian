@@ -16,10 +16,12 @@ use super::filter::{and, comparison, filter, number, obj_ref};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::TriggerEvent;
+use gx_ir::casting::Pips;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
+use std::cell::RefCell;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -34,40 +36,88 @@ pub const KINDS: &[&str] = &[
     "EventSpec::Filtered",
     "ObjectFilter::State",
     "ObjectState::Kicked",
+    "ObjectFilter::KickedWith",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/2";
+pub const VERSION: &str = "flow/3";
+
+std::thread_local! {
+    /// The kicker costs of the face being lowered, in card order (CR
+    /// 702.33b); set by [`with_kickers`], read by [`kicked_with`].
+    static KICKERS: RefCell<Vec<Pips>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` with `kickers` as the kicker costs of the face it lowers, so a
+/// "kicked with its {cost} kicker" condition names its kicker's index (CR
+/// 702.33f); the previous costs come back afterwards.
+pub(crate) fn with_kickers<R>(kickers: Vec<Pips>, f: impl FnOnce() -> R) -> R {
+    struct Restore(Vec<Pips>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let old = std::mem::take(&mut self.0);
+            KICKERS.with(|k| *k.borrow_mut() = old);
+        }
+    }
+    let _restore = Restore(KICKERS.with(|k| k.replace(kickers)));
+    f()
+}
+
+/// The index of the face's kicker whose cost the `KickedWith` filter `f`
+/// names (CR 702.33b, 702.33f: 0 for the first kicker cost, 1 for the
+/// second); a cost no single kicker of the first two has, or a symbol that
+/// is not a fixed W, U, B, R, G, C or generic pip, refuses by its kind.
+fn kicked_with(f: &Value) -> Result<u8, Refusal> {
+    const FORMS: [&str; 6] = [
+        "ManaCostW",
+        "ManaCostU",
+        "ManaCostB",
+        "ManaCostR",
+        "ManaCostG",
+        "ManaCostC",
+    ];
+    let refuse = || "ObjectFilter::KickedWith".to_owned();
+    let (mut pips, mut generic) = ([0u8; 6], 0u8);
+    for t in args(f).arr().ok_or_else(refuse)? {
+        let a = args(t);
+        if kind(t) != Some("Term") || field(a, "family").str() != Some("ManaSymbol") {
+            return Err(refuse());
+        }
+        let ops = field(a, "operands").arr().unwrap_or(&[]);
+        let form = field(a, "form").str().ok_or_else(refuse)?;
+        match (form, ops) {
+            ("ManaCostGeneric", [n]) if kind(n) == Some("Integer") => {
+                let n = args(n).int().and_then(|n| u8::try_from(n).ok());
+                generic = generic.saturating_add(n.ok_or_else(refuse)?);
+            }
+            (_, []) => {
+                let i = FORMS.iter().position(|x| *x == form).ok_or_else(refuse)?;
+                pips[i] = pips[i].saturating_add(1);
+            }
+            _ => return Err(refuse()),
+        }
+    }
+    let want = super::mech::pips(&pips, generic);
+    KICKERS.with(|k| {
+        let k = k.borrow();
+        let mut hits = k.iter().enumerate().filter(|(_, p)| **p == want);
+        match (hits.next(), hits.next()) {
+            (Some((i, _)), None) if i < 2 => u8::try_from(i).map_err(|_| refuse()),
+            _ => Err(refuse()),
+        }
+    })
+}
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
 /// The effects of a nested `Program` (`{"instructions": [...]}`): each an
-/// `Effect` instruction through `super::ability::effect`, or a flow
+/// `Effect` instruction through `super::ability::instructions`, or a flow
 /// instruction through [`instruction`]. Empty is allowed: "if X, Y" has no
 /// `otherwise`.
 fn effects(b: &Value) -> Result<Vec<Effect>, Refusal> {
-    let ins = field(b, "instructions").arr().unwrap_or(&[]);
-    let mut out = Vec::with_capacity(ins.len());
-    for i in ins {
-        if kind(i) == Some("Effect") {
-            let a = args(i);
-            let op = field(a, "operation");
-            if kind(op) == Some("BindValue") {
-                out.push(super::arith::bind_value(a)?);
-            } else {
-                out.extend(super::ability::effects_of(op)?);
-            }
-        } else {
-            let e = match instruction(i) {
-                Some(r) => r?,
-                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
-            };
-            out.push(e);
-        }
-    }
-    Ok(out)
+    super::ability::instructions(field(b, "instructions").arr().unwrap_or(&[]))
 }
 
 /// The effect a body instruction `i` that is not an `Effect` lowers to (an
@@ -142,7 +192,7 @@ pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refus
 fn tests_source(e: &Effect) -> bool {
     fn cond(c: &Cond) -> bool {
         match c {
-            Cond::Is(ObjRef::Source, _) | Cond::Kicked => true,
+            Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
             Cond::Is(..) | Cond::Compare(..) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
@@ -159,6 +209,12 @@ fn tests_source(e: &Effect) -> bool {
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
         Effect::May(v) => v.iter().any(tests_source),
         Effect::Intervening(c) => cond(c),
+        Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
+        Effect::ModalPick(p) => p
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| v.iter().any(tests_source)),
         _ => false,
     }
 }
@@ -212,10 +268,17 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
                 if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
                     return Ok(Cond::Kicked);
                 }
+                // CR 702.33f: kicked with one named kicker cost.
+                if kind(f) == Some("KickedWith") {
+                    return Ok(Cond::KickedWith(kicked_with(f)?));
+                }
                 if kind(f) == Some("Not") {
                     let inner = args(f);
                     if kind(inner) == Some("State") && args(inner).str() == Some("Kicked") {
                         return Ok(Cond::Not(Box::new(Cond::Kicked)));
+                    }
+                    if kind(inner) == Some("KickedWith") {
+                        return Ok(Cond::Not(Box::new(Cond::KickedWith(kicked_with(inner)?))));
                     }
                 }
             }

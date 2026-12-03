@@ -246,11 +246,11 @@ impl W {
     }
 
     fn live(&mut self, s: u8) -> bool {
-        self.g.regions().seat_fields[LEFT] & 1 << s == 0
+        self.g.regions().header.seat_fields[LEFT] & 1 << s == 0
     }
 
     fn flags(&mut self) -> u8 {
-        self.g.regions().seat_fields[FLAGS]
+        self.g.regions().header.seat_fields[FLAGS]
     }
 
     fn rows(&self, from: usize, kind: K) -> Vec<Event> {

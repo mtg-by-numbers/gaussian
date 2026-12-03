@@ -30,7 +30,8 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
-use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, rollback, stack_word};
+use gx_state::event::emit::close_mark_logged;
+use gx_state::event::{EmitStore, Event, EventKind as K, rollback, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -40,19 +41,21 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
-use crate::legal::{Held, Sink, arg_of, class, class_of, code};
+use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
 mod affinity;
 mod announce;
 pub mod autopay;
-pub(super) mod candidates;
+pub mod candidates;
+pub mod convoke;
 mod costmods;
 mod facedown;
 mod faces;
 mod flex;
 mod kick;
-mod legend;
+pub(crate) mod legend;
+mod list_help;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod targets;
@@ -62,6 +65,7 @@ use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
 pub use faces::{arg as operand, split};
+pub use list_help::list;
 pub use targets::targets_of;
 mod begin;
 mod resolving;
@@ -138,7 +142,8 @@ fn controller<G: EmitStore>(g: &mut G, o: ObjRef) -> u8 {
 }
 
 fn header_byte<G: EmitStore>(g: &mut G, off: usize) -> u8 {
-    g.regions().seat_fields.get(off).copied().unwrap_or(0)
+    let seat_fields = g.regions().header.seat_fields;
+    seat_fields.get(off).copied().unwrap_or(0)
 }
 
 fn stack_empty<G: EmitStore>(g: &mut G) -> bool {
@@ -274,7 +279,7 @@ fn castable_card<
     if printed.types & UNCASTABLE != 0 {
         return Ok(false);
     }
-    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
     if spell.timing == Timing::Sorcery
@@ -292,7 +297,18 @@ fn castable_card<
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
-        return costmods::pays(cx, memo, seat, (slot, card, face), &spell, command);
+        return costmods::pays(
+            cx,
+            memo,
+            seat,
+            (slot, card, face),
+            &spell,
+            costmods::PayOpt {
+                command,
+                face_down: None,
+                printed_cost: true,
+            },
+        );
     }
     // The pool and the mana abilities it could still activate (601.2g).
     // By reference: the supply is read in place, never copied per card.
@@ -310,126 +326,20 @@ fn castable_card<
     }
     // Single flag-gated admission mask read (returns 0 when no restricted mana
     // is in the program) so the listing avoids splitting `mana::pays` (#791).
-    let admit = super::admit::listing(cx, seat, slot, None);
+    let admit = super::admit::listing_spell(cx, (card, face), None);
     let cells = &memo.pot;
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
         let tax = super::commander::tax(cx.g, slot);
-        return Ok(mana::pays(
-            cells,
-            &total::with_generic(locked_total(&spell, &red), tax),
-            admit,
-        ));
+        let t = total::with_generic(locked_total(&spell, &red), tax);
+        return convoke::pays(cx, seat, (card, face), cells, &t, admit);
     }
-    let ok = mana::pays(cells, &locked_total(&spell, &red), admit);
+    let t = locked_total(&spell, &red);
+    let ok = mana::pays(cells, &t, admit)
+        || (cx.env.has_casting && convoke::pays_slow(cx, seat, (card, face), cells, &t, admit)?);
     memo.paid = Some((card, face, ok));
     Ok(ok)
-}
-
-/// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
-/// ascending, to a priority decision's list (05: `legal` lists from
-/// `cast_cand`; this direct scan stands in until it is built). One walk in
-/// slot order over the hand, the seat's commanders in the command zone
-/// (903.8) and, with faces, its cards on an adventure in exile (716.3d):
-/// the codes ascend across zones (B-F17), every card is offered however
-/// large the hand (audit W4B-12), and each slot is visited once (B-F52).
-pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    sink: &mut Sink,
-) {
-    // Casts by another way or from another zone (CR 601.2b): the casting
-    // family's, merged into the printed ones by slot (canonical order).
-    let mut other = cx.env.derive.prog.has_casting().then(Held::new);
-    let merged = other
-        .as_mut()
-        .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s)));
-    let held = other.as_mut().filter(|_| merged);
-    // 601.2f, 118.7: one copy of the listing for a program with cost
-    // modifiers, one for a program with none (one program read).
-    // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
-    let prog = cx.env.derive.prog;
-    let more = if cx.env.flex_pips {
-        list_flex(cx, seat, sink, held)
-    } else if prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false>(cx, seat, sink, held)
-    } else {
-        list_with::<_, _, _, _, false, false>(cx, seat, sink, held)
-    };
-    match other {
-        Some(mut h) if merged => {
-            if more {
-                h.flush(u32::MAX, sink);
-            }
-        }
-        Some(_) => origin::list(cx, seat, sink),
-        None => {}
-    }
-}
-
-/// [`list`] for a program with hybrid or Phyrexian pips: out of line, so the
-/// ordinary listing is the code it was before they existed.
-#[cold]
-#[inline(never)]
-fn list_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    sink: &mut Sink,
-    held: Option<&mut Held>,
-) -> bool {
-    if cx.env.derive.prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, true>(cx, seat, sink, held)
-    } else {
-        list_with::<_, _, _, _, false, true>(cx, seat, sink, held)
-    }
-}
-
-/// [`list`] over a fresh [`Listing`].
-#[inline(never)]
-fn list_with<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const MODS: bool,
-    const FLEX: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    sink: &mut Sink,
-    mut held: Option<&mut Held>,
-) -> bool {
-    let mut memo = Listing::<MODS, FLEX>::new();
-    // A program with no multi-faced card lists exactly as before faces
-    // existed: one read of the program fact per listing (11, third build).
-    let faced = cx.env.derive.prog.has_faces();
-    let mut walk = SlotWalk::hand(cx.g, seat);
-    let mut command = super::commander::next_in_command(cx.g, seat, None);
-    while let Some(c) = command {
-        walk.insert(c);
-        command = super::commander::next_in_command(cx.g, seat, Some(c));
-    }
-    if faced {
-        faces::adventures(cx.g, seat, &mut walk);
-    }
-    while let Some(slot) = walk.pop() {
-        if let Some(h) = held.as_deref_mut()
-            && !h.flush(code(class::CAST, operand(slot, 0, 0)), sink)
-        {
-            return false;
-        }
-        let more = if faced {
-            faces::list_card(cx, seat, slot, sink, &mut memo)
-        } else {
-            !castable_in(cx, seat, slot, 0, &mut memo).unwrap_or(false)
-                || sink.push(code(class::CAST, operand(slot, 0, 0)))
-        };
-        if !more {
-            return false;
-        }
-    }
-    true
 }
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -492,20 +402,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             cx.set_pc(f.at, stage::CHECK).map(|()| Flow::Continue)
         }
-        stage::TARGETS => {
-            let i = cx.read(at + CURSOR, 1) as usize;
-            if i >= modes::range(cx.g, prog, &spell, o).end {
-                // 601.2d follows the targets when the spell divides.
-                if spell.divide > 0 {
-                    cx.set(at + CURSOR, 1, 0)?;
-                    cx.set_pc(f.at, stage::DIVIDE)?;
-                } else {
-                    cx.set_pc(f.at, stage::CHECK)?;
-                }
-                return Ok(Flow::Continue);
-            }
-            Ok(ask(seat))
-        }
+        stage::TARGETS => modes::targets_stage(cx, f, o, &spell, seat),
         stage::CHECK => {
             if !modes::targets_legal(cx, o, &spell)? {
                 return abandon(cx, f);
@@ -513,7 +410,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
                 return resolving::new_targets_chosen(cx, f);
             }
-            if !legend::slot_allowed(cx, o.slot, seat) {
+            if !legend::slot_allowed(cx, o.slot, seat)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
@@ -614,7 +511,8 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
     crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
@@ -661,10 +559,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     if let Some(spec) = spell.targets.get(i) {
         let by = controller(cx.g, o);
-        let _ = candidates(cx, spec, o.slot, (by, 0), |c| {
+        // A view-pool stall reaches `step` counted, never a 0-option list (D5).
+        candidates(cx, spec, o.slot, (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
-        });
+        })?;
     }
     Ok(())
 }
@@ -735,7 +634,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 use super::pay;
 pub use super::pay::ABANDON;
 mod asked;
-pub use asked::{Asked, asked};
+pub use asked::{Asked, asked, asked_admit};
 
 /// A `Choose`-class decision for the caster, posed by this frame.
 fn ask(seat: u8) -> Flow {

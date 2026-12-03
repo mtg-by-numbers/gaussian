@@ -30,6 +30,7 @@ p2 pass
 decision p1 choose
 offered choose @hound
 not-offered choose @idol
+offered choose done
 
 [actions]
 p1 choose done

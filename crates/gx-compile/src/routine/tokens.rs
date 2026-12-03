@@ -51,7 +51,16 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     };
     let j = made(t);
     let who = player(&k.who, t)?;
-    let d = t.reg()?;
+    // No compiled routine reads this destination: every creation shares one
+    // register, so an unrolled investigate fits (CR 701.16a).
+    let d = match t.token_dest {
+        Some(d) => d,
+        None => {
+            let d = t.reg()?;
+            t.token_dest = Some(d);
+            d
+        }
+    };
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
     match fixed {
         Some(1) => t.lines.push(op),

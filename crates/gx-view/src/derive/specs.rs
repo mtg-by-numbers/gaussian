@@ -171,9 +171,10 @@ pub(super) fn own_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
     g != 0 && g == sealed(stamp(dr, v.spec()))
 }
 
-/// Whether a read of `v` now is current: `v` and every view it depends on are
-/// fresh, so [`pull`] of `v` would do nothing (F8).
-pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+/// Whether `v` and every view it depends on were built in this epoch and
+/// match their current input stamps (the postcondition of [`pull`], even
+/// when [`DYN`] is set so [`is_fresh`] conservatively returns `false`).
+pub fn stamps_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
     let need = closure(v);
     if dr.fresh() & u32::from(need) == u32::from(need) {
         return true;
@@ -181,6 +182,18 @@ pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
     ViewId::ALL
         .iter()
         .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
+}
+
+/// Whether a read of `v` now is current: `v` and every view it depends on are
+/// fresh, so [`pull`] of `v` would do nothing (F8). A `ce` build that recorded
+/// a dynamic static condition ([`DYN`], CR 611.3a) never takes the fast path,
+/// since its condition reads a facet no stamp carries: neither does this.
+pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+    let need = closure(v);
+    if need & ViewId::Ce.bit() != 0 && dr.fresh_mask() & DYN != 0 {
+        return false;
+    }
+    stamps_fresh(dr, v)
 }
 
 /// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty

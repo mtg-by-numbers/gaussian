@@ -15,6 +15,7 @@
 pub mod ability;
 pub mod cache;
 pub mod class;
+pub mod dedup;
 pub mod effects;
 pub mod families;
 pub mod filter;
@@ -46,18 +47,20 @@ pub mod pay;
 pub mod players;
 pub mod rule;
 pub mod sacrifice;
+// Wave 12.
+pub mod yard_cast;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::{cache_path, verdicts_cache_path};
 pub use class::ClassLevel;
+pub(crate) use dedup::{keyword_redundant, push_ability};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
-use gx_ir::keyword::Keyword;
 pub use index::cached_shared;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -123,6 +126,8 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Hexproof",
     "Keyword::Shroud",
     "Keyword::Ward",
+    "Keyword::Exalted",
+    "Keyword::Flanking",
     "ActivationOrigin::Ordinary",
     "Instruction::Effect",
     // Costs (CR 118, 602.1a).
@@ -156,6 +161,15 @@ pub const LOWERED: &[&str] = &[
     "ObjectRef::Source",
     "ObjectRef::Target",
     "ObjectRef::AttachedTo",
+    // Lowered only as a set (`ObjectSet::One(EventSubject)` is the one-member
+    // event group); `obj_ref` still refuses the bare reference (CR 603.2).
+    "ObjectRef::EventSubject",
+    // Lowered only inside the query "the card the source became": the self
+    // zone-change trigger's target filter reads them as its source-card atom
+    // (CR 400.7e, 603.6), and any other arrangement keeps its own refusal.
+    "ObjectRef::Query",
+    "ObjectRef::EventDestination",
+    "ObjectSet::InZone",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
@@ -283,7 +297,7 @@ pub(crate) fn shape(why: &str) -> Refusal {
     format!("shape:{why}")
 }
 
-fn characteristics(c: &Value, printed_pt: &str) -> Result<Card, Refusal> {
+fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, Refusal> {
     let ch = c.get("characteristics").unwrap_or(&Value::Null);
     let mut card = Card::default();
     for t in ch.get("card_types").and_then(Value::arr).unwrap_or(&[]) {
@@ -304,17 +318,28 @@ fn characteristics(c: &Value, printed_pt: &str) -> Result<Card, Refusal> {
         Some(m) => Some(ability::mana_cost(m)?),
     };
     if card.is(CardType::Creature) {
-        if printed_pt != "Known" {
-            return Err(format!("PrintedPowerToughness::{printed_pt}"));
+        let sides = ch.get("power_toughness").and_then(Value::arr);
+        match printed_pt {
+            "Known" => {
+                let n = |x: &Value| x.int().and_then(|x| i16::try_from(x).ok());
+                card.pt = match sides {
+                    Some([p, t]) => Some((
+                        n(p).ok_or_else(|| shape("power"))?,
+                        n(t).ok_or_else(|| shape("toughness"))?,
+                    )),
+                    _ => return Err(shape("power and toughness")),
+                };
+            }
+            // CR 208.2a, 604.3, 613.4a: base 0/0 until the counted CDA applies.
+            "Variable"
+                if cda_size
+                    && sides
+                        .is_some_and(|s| matches!(s, [p, t] if cda::star(p) && cda::star(t))) =>
+            {
+                card.pt = Some((0, 0));
+            }
+            other => return Err(format!("PrintedPowerToughness::{other}")),
         }
-        let n = |x: &Value| x.int().and_then(|x| i16::try_from(x).ok());
-        card.pt = match ch.get("power_toughness").and_then(Value::arr) {
-            Some([p, t]) => Some((
-                n(p).ok_or_else(|| shape("power"))?,
-                n(t).ok_or_else(|| shape("toughness"))?,
-            )),
-            _ => return Err(shape("power and toughness")),
-        };
     }
     Ok(card)
 }
@@ -349,36 +374,14 @@ fn intrinsic(card: &mut Card) {
     }
 }
 
-pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
-    // A family that splits one printed ability into several (CR 603.2).
-    if let Some(abs) = anyof::abilities(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
-    match &ab {
-        Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
-        Ability::Spell(_)
-            if card
-                .abilities
-                .iter()
-                .any(|a| matches!(a, Ability::Spell(_))) =>
-        {
-            return Err(shape("two spell abilities"));
-        }
-        // CR 702.21b: each ward triggers, so a second one is not redundant.
-        Ability::Keyword(k) if !matches!(k, Keyword::Ward(_)) && card.abilities.contains(&ab) => {
-            // CR 702.9b and the like: a second instance is redundant.
-            return Ok(());
-        }
-        _ => {}
-    }
-    card.abilities.push(ab);
-    Ok(())
+fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
+    let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
+    flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
 }
 
-fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
-    let mut card = characteristics(&f.card, &f.printed_pt)?;
+/// [`lower_face`] with the face's kicker costs known to the flow family.
+fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
+    let mut card = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let (layout, levels) = if f.layout == "class" {
@@ -646,14 +649,22 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
-        for k in &akinds {
+        let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
+            && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
+        {
+            let mut sk = BTreeSet::new();
+            schema.ability(&scrubbed, &mut sk);
+            for flt in filters {
+                schema.filter(flt, &mut sk);
+            }
+            Some(sk)
+        } else {
+            None
+        };
+        for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
-                && !(grant_ok
-                    && matches!(
-                        k.as_str(),
-                        "ReplacementActive::Battlefield" | "ObjectRef::EventSubject"
-                    ))
+                && !(grant_ok && k == "ReplacementActive::Battlefield")
             {
                 missing_set.insert(k.clone());
             }
@@ -663,7 +674,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     let mut missing: Vec<Refusal> = missing_set.into_iter().collect();
     missing.extend(mech::missing(&kinds));
     // Characteristics refuse by their own kind names, beside the abilities'.
-    if let Err(r) = characteristics(&f.card, &f.printed_pt)
+    if let Err(r) = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))
         && !r.starts_with("shape:")
     {
         missing.push(r);

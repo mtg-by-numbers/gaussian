@@ -86,7 +86,7 @@ pub(super) fn cond_reserve(
 /// (CR 726.5, 702.131d).
 #[cold]
 #[inline(never)]
-fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
+fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
     (sp & head::special::MONARCH != 0) != any_monarch(f)
         || ((sp >> head::special::BLESSING_SHIFT) as u8) != blessing_mask(f)
 }
@@ -97,14 +97,19 @@ fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
 const DYNAMIC_INPUTS: facet::FacetSet = SLOT_INPUTS | facet::TAPPED;
 
 /// Whether some slot is dirty in what a dynamic static condition reads
-/// ([`DYNAMIC_INPUTS`]), so the build reruns (CR 611.3a); asked only when the
-/// last build recorded one ([`head::special::DYNAMIC`]). `TAPPED` bits are
-/// taken only by `chars`, which `derive` refreshes after `ce` (`derive`'s
-/// pull refreshes `ce` on every pull while the bit is set).
+/// ([`DYNAMIC_INPUTS`]), or some seat in `LIFE` (`LIFE_AT_LEAST`, CR 119.1),
+/// so the build reruns (CR 611.3a); asked only when the last build recorded
+/// one ([`head::special::DYNAMIC`]). `TAPPED` bits are taken only by
+/// `chars`, and seat `LIFE` bits only by `sba_cand`, which `derive`
+/// refreshes after `ce` (`derive`'s pull refreshes `ce` on every pull while
+/// the bit is set; a `LIFE` write leaves `ce`'s fresh bit clear, gx-state's
+/// `CE_FRESH_ALSO`, so the next pull comes here).
 #[cold]
 #[inline(never)]
 fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
-    derive::any_dirty(&r.parts.dr, DYNAMIC_INPUTS, |_| true)
+    let dr = &r.parts.dr;
+    derive::any_dirty(dr, DYNAMIC_INPUTS, |_| true)
+        || (0..r.facts.n).any(|seat| dr.dirty_seat(seat) & facet::LIFE != 0)
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
@@ -134,14 +139,16 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     }
     let ctl = sp & head::special::CONTROLS != 0;
     let entry = sp & head::special::CONTROL_ENTRY != 0;
-    let reached = sp & head::special::CONTROL_REACHED != 0;
+    let remove_all = sp & head::special::REMOVE_ALL != 0;
+    let reached = sp & (head::special::CONTROL_REACHED | head::special::ABILITY_REACHED) != 0;
     let base = SLOT_INPUTS & !facet::ATTACH;
     let mut locked = false;
     for i in 0..count_raw(r.parts.ce_orders) {
         let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
         let dirty = dr.dirty_slot(e.src as u16 as usize);
         if (e.record == NO_RECORD && dirty & base != 0)
-            || (entry && e.layer == part::layer::L2 && dirty & facet::ATTACH != 0)
+            || ((entry && e.layer == part::layer::L2 || remove_all && e.layer == part::layer::L6)
+                && dirty & facet::ATTACH != 0)
         {
             return false;
         }

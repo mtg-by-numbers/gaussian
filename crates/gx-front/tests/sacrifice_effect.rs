@@ -145,6 +145,11 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::May(v) => effects_have_sacrifice_one(v),
         Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),
+        Effect::ModalPick(p) => p
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| effects_have_sacrifice_one(v)),
         Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
             k.face.abilities.iter().any(ability_has_sacrifice_one)
         }

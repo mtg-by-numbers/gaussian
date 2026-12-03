@@ -1,0 +1,76 @@
+# "As this enters, choose a colour" is a replacement effect (CR 614.1c)
+# applied before the permanent enters (CR 614.12), so the choice exists from
+# the moment it is on the battlefield and the abilities that read the chosen
+# colour find it (CR 607.2). A colour is one of the five (CR 105.1), so the
+# offer is exactly five actions, W U B R G, ascending, and the permanent that
+# comes back is a new object that chooses again (CR 400.7).
+scenario as-it-enters-choose-a-colour
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag entry choice
+def "Stand-in Colour Flag" artifact cost {0} enters-choose-colour
+def "Stand-in Recall" sorcery cost {0} target permanent does "MOVE r0, #3, #0; MOVE r0, #2, #0; RET"
+def "Cinder Recruit" creature 1/1 subtype Goblin
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 library "Chalk Flat" x 20
+card p2 library "Chalk Flat" x 20
+card p3 library "Chalk Flat" x 20
+card p4 library "Chalk Flat" x 20
+card p1 hand "Stand-in Colour Flag" as @tint
+card p1 hand "Stand-in Recall" as @recall
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @tint
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose W
+offered choose U
+offered choose B
+offered choose R
+offered choose G
+not-offered choose done
+
+[actions]
+p1 choose U
+
+[expect]
+zone @tint battlefield
+chosen-colour @tint U
+new-object @tint
+
+# The permanent leaves and comes back: a new object chooses again (CR 400.7).
+[actions]
+p1 cast @recall target @tint
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose R
+
+[actions]
+p1 choose R
+
+[expect]
+zone @tint battlefield
+chosen-colour @tint R

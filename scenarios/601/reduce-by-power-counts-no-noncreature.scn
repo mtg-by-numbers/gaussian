@@ -1,0 +1,45 @@
+# A spell's own reduction counted by the total power of matching permanents
+# counts a noncreature permanent as power 0, even with a printed power: it has
+# no power until it is a creature. A matching artifact creature counts its
+# power (CR 601.2f, 208.3).
+scenario reduce-by-power-counts-no-noncreature
+cites 601.2f 208.3
+source cr-rule 208.3
+seats 4
+format commander
+tag cast cost reduce
+def "Scrap Titan" creature 4/4 cost {5}{G} reduce-by-power "artifact"
+def "Rolling Cart" artifact 5/5
+def "Plain Golem" artifact creature 5/5 cost {0}
+def "Green Glade" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 hand "Scrap Titan" as @titan
+card p1 hand "Plain Golem" as @golem
+card p1 battlefield "Rolling Cart" as @cart
+card p1 battlefield "Green Glade" as @land1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case (a): p1 controls the noncreature cart (printed 5/5) and one land ->
+# total power 0 -> {5}{G} left -> not castable.
+[expect]
+power @cart 0
+not-castable @titan
+
+# Case (b): p1 casts an artifact creature 5/5 -> total power 5 -> {G} left,
+# paid by the one land -> castable.
+[actions]
+p1 cast @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem battlefield
+castable @titan

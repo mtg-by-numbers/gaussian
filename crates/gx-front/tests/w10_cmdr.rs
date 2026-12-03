@@ -1,12 +1,13 @@
 //! The cmdr family (`gx_front::lower::cmdr`): commander-identity mana (CR 903.4f)
-//! lowers; the commander as an object state refuses as before. The cmdr family
-//! edits this file alone.
+//! and the commander as an object state (CR 903.3) lower; another state keeps
+//! its refusal. The cmdr family edits this file alone.
 
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, cmdr, families, filter};
 use gx_ir::effect::{Effect, Mana};
+use gx_ir::filter::Filter;
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -21,8 +22,14 @@ const ADD: &str = r#"{"kind":"AddMana","args":{"players":{"kind":"One","args":{"
 
 #[test]
 fn cmdr_registers_its_kind() {
-    assert_eq!(cmdr::KINDS, ["ManaProduction::CommanderIdentity"]);
-    assert_eq!(cmdr::VERSION, "cmdr/1");
+    assert_eq!(
+        cmdr::KINDS,
+        [
+            "ManaProduction::CommanderIdentity",
+            "ObjectState::Commander"
+        ]
+    );
+    assert_eq!(cmdr::VERSION, "cmdr/2");
     assert!(families::lowered("ManaProduction::CommanderIdentity"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
 }
@@ -52,8 +59,11 @@ fn other_productions_keep_their_refusals() {
 }
 
 #[test]
-fn the_state_hook_stays_a_stub() {
-    assert!(cmdr::state(&json(r#"{"kind":"State","args":"Commander"}"#)).is_none());
-    let f = json(r#"{"kind":"State","args":"Commander"}"#);
-    assert_eq!(refusal(filter::filter(&f)), "ObjectFilter::State");
+fn the_state_hook_lowers_the_commander_only() {
+    let c = json(r#"{"kind":"State","args":"Commander"}"#);
+    assert_eq!(cmdr::state(&c), Some(Ok(Filter::Commander)));
+    assert_eq!(filter::filter(&c), Ok(Filter::Commander));
+    let t = json(r#"{"kind":"State","args":"Tapped"}"#);
+    assert!(cmdr::state(&t).is_none());
+    assert_eq!(refusal(filter::filter(&t)), "ObjectFilter::State");
 }

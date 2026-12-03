@@ -1,0 +1,42 @@
+//! `gx-scenario::run::engine::program::repl`: a def's replacement
+//! definitions (`Program::repl_defs`, `Program::has_repl_defs`) and the wrong
+//! engines that serve them wrongly (07 "Data"; CR 614.1, 615.1).
+
+use super::super::mutant::Mutation;
+use super::ScenarioProgram;
+use crate::dsl::Def;
+use gx_view::repl_index::{ReplDef, flags, routine};
+
+/// The replacement definitions of def `d` as the mutation leaves them: no
+/// replacement at all under `NoReplacements` (no card is a source) and
+/// `ProgramReplDefsIgnored` (a program's definitions are dropped), none that
+/// prevent under `PreventionIgnored` (CR 615.1) and none that modify an
+/// amount under `ModifyIgnored` (CR 614.1a). A fixture, never a game.
+pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
+    match m {
+        Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored => Vec::new(),
+        Mutation::PreventionIgnored => d
+            .repl
+            .defs
+            .iter()
+            .copied()
+            .filter(|x| x.flags & flags::PREVENTION == 0)
+            .collect(),
+        Mutation::ModifyIgnored => d
+            .repl
+            .defs
+            .iter()
+            .copied()
+            .filter(|x| !matches!(routine::form(x.routine), routine::ADD | routine::MULTIPLY))
+            .collect(),
+        _ => d.repl.defs.clone(),
+    }
+}
+
+/// The replacement definitions of face `face` of card `card`: its own row's
+/// for face 0, else the def its `back` or `half` names.
+pub(super) fn serve(p: &ScenarioProgram, card: u16, face: u8) -> &[ReplDef] {
+    p.face_row(card, face)
+        .and_then(|r| p.rows.get(r))
+        .map_or(&[], |r| &r.repl_defs)
+}

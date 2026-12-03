@@ -415,13 +415,23 @@ fn layer6_timestamps_strip_earlier_ward_before_later_grant() {
 }
 
 #[test]
-fn role_ward_survives_later_remove_all_on_role_without_phantom_zero() {
+fn role_ward_suppressed_by_later_remove_all_on_role_under_613_8a() {
+    // CR 613.8a: a newer RemoveAll on the Role removes the Role's static before
+    // it grants ward {1}, leaving a plain creature with no ward trigger and a
+    // printed-ward creature with only its own printed ward {2}.
     let mut w = WardWorld::new();
     let cat = w.put_bf(PLAIN_CREATURE, 0);
     let role = w.put_bf(ROYAL_ROLE, 0);
     w.attach(role, cat);
     w.put_bf(REMOVE_ALL_ENCHANTMENTS, 0);
-    assert_eq!(w.trigger_ward_on(cat), vec![cost(&[(GENERIC, 1)])]);
+    assert_eq!(w.trigger_ward_on(cat), Vec::<Pips>::new());
+
+    let mut w2 = WardWorld::new();
+    let warden = w2.put_bf(WARD2_CREATURE, 0);
+    let role2 = w2.put_bf(ROYAL_ROLE, 0);
+    w2.attach(role2, warden);
+    w2.put_bf(REMOVE_ALL_ENCHANTMENTS, 0);
+    assert_eq!(w2.trigger_ward_on(warden), vec![cost(&[(GENERIC, 2)])]);
 }
 
 #[test]

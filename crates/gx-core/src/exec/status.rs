@@ -31,6 +31,7 @@
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::emit::{act_kind, attached_to};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
+use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
@@ -389,8 +390,7 @@ impl Exec<'_> {
             None => {
                 let (slot, cmd) = {
                     let r = g.regions();
-                    let slot = (0..r.slots.len())
-                        .find(|&i| zone::bit(r.free, i))
+                    let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
                         .ok_or(ExecError::Staging(pc))?;
                     (slot, zone::command(r.n))
                 };

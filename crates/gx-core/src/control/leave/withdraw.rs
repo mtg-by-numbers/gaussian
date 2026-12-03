@@ -73,7 +73,7 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// of its own) is left for its turn, never popped from under another.
 pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    keys: Option<&mut super::super::replace::Keys>,
+    keys: Option<&super::super::replace::Keys>,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
         return Ok(());

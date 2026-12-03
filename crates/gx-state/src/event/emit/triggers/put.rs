@@ -22,24 +22,29 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let p = self.pending.get(row).copied().ok_or(bad)?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
             &pending_to_bytes(&p),
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
         // A put that names its new stack object (`a`) hands the row's LKI
         // references to it (D17, CR 608.2h); `PopStack` releases them.
         let held = if ev.cause == PUT && ev.a != 0 {
             let si = self.live(ev.a)?;
             // An activated ability's object holds no LKI references (D17).
+            // One that already holds LKI, or names a player (`SUBJECT_SEAT`,
+            // its `cast_x` a seat, D-M5), or that a first put already filled
+            // from a batch trigger (`choice_at`, CR 603.2c) or an amount-only
+            // one (`counters_1`, "Event words", 08) was put once.
             if self.ability_lki(si) != [NO_LKI; 2]
-                || self
-                    .slots
-                    .get(si)
-                    .is_none_or(|x| x.stack_source == 0 || x.cast_flags & ACTIVATED != 0)
+                || self.slots.get(si).is_none_or(|x| {
+                    x.stack_source == 0
+                        || x.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0
+                        || x.choice_at != 0
+                        || x.counters_1 != 0
+                })
             {
                 return Err(bad);
             }
@@ -74,7 +79,8 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if let Some(x) = held.and_then(|si| self.slots.get_mut(si)) {
             x.cast_x = lki_ref(p.subject_lki);
-            x.cast_flags = (x.cast_flags & !LKI_MASK) | (lki_ref(p.source_lki) & LKI_MASK);
+            x.cast_flags =
+                (x.cast_flags & !(LKI_MASK | SUBJECT_SEAT)) | (lki_ref(p.source_lki) & LKI_MASK);
             if p.subject_lki == NO_LKI && p.reserve & 0xFF != 0 {
                 x.cast_x = (p.reserve & 0xFF) - 1;
                 x.cast_flags |= SUBJECT_SEAT;

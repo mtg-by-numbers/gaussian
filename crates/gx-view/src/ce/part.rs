@@ -12,6 +12,8 @@ pub use codes::{attach, case_gate, layout, static_cond, zone_bit};
 
 mod face;
 pub use face::{Face, copy_val, face_down};
+mod no_program;
+pub use no_program::NoProgram;
 
 mod op;
 pub use op::{COUNT_HAND, Filter, Op, Part, Rel, Static};
@@ -126,6 +128,13 @@ pub trait Program {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         [0; 5]
     }
+    /// One past the highest subtype id the program numbers, ids being
+    /// numbered from 1 (02 "Subtypes in faces and filters"), so a choice
+    /// over creature types walks `1..subtype_id_end()` (CR 205.3m, 614.1c).
+    /// 0 by default: a program with no subtype list offers no creature type.
+    fn subtype_id_end(&self) -> u16 {
+        0
+    }
     /// The program's subtype id (02 "Subtypes in faces and filters") of
     /// `Siege` (CR 310.12), or `0` when the program names no Siege subtype.
     fn siege_subtype(&self) -> u16 {
@@ -230,6 +239,16 @@ pub trait Program {
         let _ = routine;
         &[]
     }
+    /// For the modal spell whose effect routine is `routine`, how many modes
+    /// are chosen and the surcharge per mode past the first (CR 700.2,
+    /// 700.2d, 702.120a). Read only by a modal spell's mode stage and its
+    /// total. [`ModePick::ONE`] ("choose one") by default.
+    ///
+    /// [`ModePick::ONE`]: gx_prog::spell::ModePick::ONE
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
+        let _ = routine;
+        gx_prog::spell::ModePick::ONE
+    }
     /// The intervening "if" of the triggered ability whose effect routine
     /// is `routine` (the routine of [`trigger`](Self::trigger)'s
     /// `effect`), tested when its event occurs (CR 603.4). A program fact,
@@ -299,10 +318,25 @@ pub trait Program {
     fn has_restricted_mana(&self) -> bool {
         false
     }
+    /// The program's restricted-mana spell subtypes (CR 106.6, 205.3), in
+    /// class order: a unit of class `64 + k` may pay only a spell whose
+    /// printed face has subtype `mana_subtypes()[k]` (`gx-core`
+    /// `control::admit`'s mask). At most 64 ids, each the subtype of one
+    /// class; empty by default, so a program whose restricted mana names
+    /// only card types pays nothing more.
+    fn mana_subtypes(&self) -> &[u16] {
+        &[]
+    }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
     /// parts): a fact of the program, so the layer walk runs no rules sweep
     /// and combat reads no rule bit when false (CR 613.11). False by default.
     fn has_rules(&self) -> bool {
+        false
+    }
+    /// Whether any static carries [`static_cond::UNLESS_OTHER_POWER`]: combat
+    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b).
+    /// False by default.
+    fn has_unless_rules(&self) -> bool {
         false
     }
     /// Whether any face carries a combat requirement or cost check
@@ -390,6 +424,13 @@ pub trait Program {
         let _ = (card, face);
         [0; 8]
     }
+    /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
+    /// (1 to 15), or `0` when the face has no life ward. The ward code's low
+    /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
+    fn ward_life(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
+    }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         let _ = (card, face);
@@ -413,9 +454,10 @@ pub trait Program {
         static_cond::NONE
     }
     /// Whether any face carries a dynamic static condition (a
-    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`], CR 611.3a):
-    /// then `ce` rebuilds whenever any slot is dirty, and is refreshed on
-    /// every pull that refreshes `chars`. Implies [`Self::has_static_conds`].
+    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`] other than
+    /// [`static_cond::UNLESS_OTHER_POWER`], CR 611.3a): then `ce` rebuilds
+    /// whenever any slot is dirty, and is refreshed on every pull that
+    /// refreshes `chars`. Implies [`Self::has_static_conds`].
     fn has_dynamic_static_conds(&self) -> bool {
         false
     }
@@ -436,6 +478,23 @@ pub trait Program {
     /// its own id, never a combined `"A // B"` id. Fixed at setup; empty by
     /// default.
     fn choosable_names(&self) -> &[u32] {
+        &[]
+    }
+    /// Whether any card of the program serves replacement definitions
+    /// ([`repl_defs`](Self::repl_defs)): a fact of the program, so a slot the
+    /// stub table does not know reads none with one flag test when false (07
+    /// "Data"). False by default.
+    fn has_repl_defs(&self) -> bool {
+        false
+    }
+    /// The replacement definitions of face `face` of card `card` (CR 614.1,
+    /// 615.1; `gx-view::repl_index` builds its entries from them, a reserved
+    /// stub id's coming from [`stub::defs`]). Read only when
+    /// [`has_repl_defs`](Self::has_repl_defs) is true. Empty by default.
+    ///
+    /// [`stub::defs`]: crate::repl_index::stub::defs
+    fn repl_defs(&self, card: u16, face: u8) -> &[crate::repl_index::ReplDef] {
+        let _ = (card, face);
         &[]
     }
 }
@@ -467,6 +526,9 @@ macro_rules! forward_program {
         }
         fn subtype_types(&$s, id: u16) -> u16 {
             $inner.subtype_types(id)
+        }
+        fn subtype_id_end(&$s) -> u16 {
+            $inner.subtype_id_end()
         }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
@@ -552,6 +614,9 @@ macro_rules! forward_program {
         fn mode_targets(&$s, routine: u16) -> &[u8] {
             $inner.mode_targets(routine)
         }
+        fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
+            $inner.mode_pick(routine)
+        }
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)
         }
@@ -582,8 +647,14 @@ macro_rules! forward_program {
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
         }
+        fn mana_subtypes(&$s) -> &[u16] {
+            $inner.mana_subtypes()
+        }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
+        }
+        fn has_unless_rules(&$s) -> bool {
+            $inner.has_unless_rules()
         }
         fn has_combat_checks(&$s) -> bool {
             $inner.has_combat_checks()
@@ -630,6 +701,9 @@ macro_rules! forward_program {
         fn ward_cost(&$s, card: u16, face: u8) -> gx_prog::spell::Pips {
             $inner.ward_cost(card, face)
         }
+        fn ward_life(&$s, card: u16, face: u8) -> u8 {
+            $inner.ward_life(card, face)
+        }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
         }
@@ -654,6 +728,12 @@ macro_rules! forward_program {
         fn choosable_names(&$s) -> &[u32] {
             $inner.choosable_names()
         }
+        fn has_repl_defs(&$s) -> bool {
+            $inner.has_repl_defs()
+        }
+        fn repl_defs(&$s, card: u16, face: u8) -> &[$crate::repl_index::ReplDef] {
+            $inner.repl_defs(card, face)
+        }
     };
 }
 
@@ -661,20 +741,4 @@ macro_rules! forward_program {
 /// `&dyn Program` (`derive::PullCx`).
 impl<T: Program + ?Sized> Program for &T {
     crate::forward_program!(self => (**self));
-}
-
-/// A program with no cards: every face is blank and has no statics. Views
-/// that read no characteristics (`sba_cand` today) are pulled with it.
-pub struct NoProgram;
-
-impl Program for NoProgram {
-    fn face(&self, _: u16, _: u8) -> Face {
-        Face::default()
-    }
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
-    }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
-    }
 }

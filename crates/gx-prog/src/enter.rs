@@ -7,7 +7,11 @@
 //! amount or the X its spell was cast with ([`flags::X0`], [`flags::X1`];
 //! CR 107.3m). A counter pair with amount 0 and no X flag is none. With
 //! [`flags::TAPPED_IF`] it enters tapped when both [`Entry::conds`] hold
-//! ("enters tapped unless you control ...", CR 614.1c, 614.12).
+//! ("enters tapped unless you control ...", CR 614.1c, 614.12). With
+//! [`flags::CHOOSE_TYPE`] or [`flags::CHOOSE_COLOUR`] its controller chooses
+//! a creature type (CR 205.3m) or a colour (CR 105.1) as it enters
+//! (CR 614.1c, 614.12), written as a mark on the object the move makes
+//! (`gx_core::chosen`).
 
 use crate::spell::Cond;
 
@@ -22,6 +26,14 @@ pub mod flags {
     /// It enters tapped when both of the entry's conditions hold (CR
     /// 614.1c, 614.12), read as the permanent would enter.
     pub const TAPPED_IF: u8 = 8;
+    /// As it enters, its controller chooses a creature type (CR 614.1c,
+    /// 614.12, 205.3m): the choice is a mark on the object the move makes
+    /// (`gx_core::chosen::chosen_type`), which every ability that reads "the
+    /// chosen type" reads (CR 607.2).
+    pub const CHOOSE_TYPE: u8 = 16;
+    /// As it enters, its controller chooses a colour (CR 614.1c, 614.12,
+    /// 105.1), written as `gx_core::chosen::chosen_colour`.
+    pub const CHOOSE_COLOUR: u8 = 32;
 }
 
 /// One face's entry: what its own replacement effects change as it enters.

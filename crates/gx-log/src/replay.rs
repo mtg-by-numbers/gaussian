@@ -36,16 +36,24 @@
 //! row, or replay ends behind it and `verify` refuses the store. Frame rows
 //! (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`, `ChoiceMade`) are the
 //! control stack's bookkeeping, which `gx-core` emits at batch 0 without
-//! `next_batch`: they open no batch whatever `batch_next` is. The chain hash is
-//! refolded over the rows `emit` accepted and logged under `Full`, with the
-//! fields replay rewrites (a random row's source, a shuffle's and a body's
-//! payload offset) put back to their recorded values.
+//! `next_batch`: they open no batch whatever `batch_next` is. Mark rows
+//! (`MarkOpen`, `MarkClose`, `SaveLine`; also batch 0) are the undo mark's
+//! own state and `emit` refuses them under every journal: [`marks`] applies
+//! them to the replay store instead, so a record whose rows sit under an open
+//! mark replays to a store holding the same mark and savepoint line (#437).
+//! The chain hash is refolded over the rows `emit` accepted and logged under
+//! `Full`, with the fields replay rewrites (a random row's source, a shuffle's
+//! and a body's payload offset) put back to their recorded values.
+
+mod marks;
+mod words;
+
+use marks::{is_mark_row, mark_row};
+pub use words::payload_words;
+use words::{Cursor, frame_row};
 
 use crate::log::{self, FullRing};
-use gx_state::event::emit::{
-    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    ce_scope, frame, pend, record_from_words,
-};
+use gx_state::event::emit::NO_BODY;
 use gx_state::event::{
     EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
 };
@@ -493,7 +501,12 @@ pub fn replay_into<St: ReplayStore>(
     let mut hash = log::SEED;
     let mut index = 0u32;
     for r in rec.log.rows() {
-        let logged = apply(st, d, &mut cx, index, &Event::from_bytes(r))?;
+        let ev = Event::from_bytes(r);
+        let logged = if is_mark_row(&ev) {
+            mark_row(st, index, u64::from(index), hash, &ev)?
+        } else {
+            apply(st, d, &mut cx, index, &ev)?
+        };
         row(&logged);
         hash = log::step(hash, &logged.to_bytes());
         index += 1;
@@ -546,76 +559,14 @@ pub fn verify_into<St: ReplayStore>(
             replayed: f.hash,
         });
     }
-    let replayed = *st.regions().rng;
-    *st.regions().rng = expected.generator();
+    let replayed = st.regions().header.rng;
+    st.regions().header.rng = expected.generator();
     let same = *st == *expected;
-    *st.regions().rng = replayed;
+    st.regions().header.rng = replayed;
     if !same {
         return Err(ReplayError::Store);
     }
     Ok(f)
-}
-
-/// Replay's read positions: the tape, the unread body words and the
-/// shuffle buffer.
-struct Cursor<'a> {
-    tape: Tape<'a>,
-    bodies: &'a [u16],
-    order: [u16; MAX_SHUFFLE],
-}
-
-/// Body words of a `FramePush` row (`c`'s size field, in 8-byte units, less
-/// the frame header), as `emit` reads them.
-fn body_words(ev: &Event) -> usize {
-    (((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2
-}
-
-/// The staged payload words a row reads at its offset `a`, as `emit` reads
-/// them, or `None` for a row with none: a `FramePush` body; a `CeAdd`
-/// record, and its locked set when its scope names one (`staged` is the
-/// payload from `a`); a `TriggerPend` record and its LKI images; a
-/// `DelayedAdd` record (REVIEW-main F15).
-pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usize> {
-    match ev.event_kind()? {
-        EventKind::FramePush if ev.a != NO_BODY => Some(body_words(ev)),
-        EventKind::CeAdd => {
-            let locked = record_from_words(staged)
-                .and_then(|r| ce_scope::set(r.scope))
-                .is_some();
-            Some(CE_RECORD_WORDS + if locked { 2 * St::SET_WORDS } else { 0 })
-        }
-        EventKind::TriggerPend => {
-            let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
-                + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
-            if ev.cause & pend::GROUP != 0 {
-                let count = usize::from(*staged.get(n)?);
-                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
-                n += 1 + count * per;
-            }
-            Some(n)
-        }
-        EventKind::PendingLki => Some(TRIG_LKI_WORDS),
-        EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
-        EventKind::ShieldAdd => Some(SHIELD_WORDS),
-        // The header word and the slot ids it counts (`staged` starts at it).
-        EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
-        _ => None,
-    }
-}
-
-/// A control-stack row, emitted without `next_batch` (module doc).
-fn frame_row(ev: &Event) -> bool {
-    matches!(
-        ev.event_kind(),
-        Some(
-            EventKind::FramePush
-                | EventKind::FramePop
-                | EventKind::FrameSet
-                | EventKind::SetDecision
-                | EventKind::ChoiceMade
-        )
-    )
 }
 
 /// The `Full` log replay emits into: it keeps the last row `emit` logged.
@@ -648,7 +599,7 @@ fn apply<St: ReplayStore>(
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
     // The row names the id it opens; replay takes exactly that one (#486).
-    if !frame_row(row) && row.batch == *st.regions().batch_next {
+    if !frame_row(row) && row.batch == st.regions().header.batch_next {
         next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
     }
     // A random row's source flag is rewritten below: check the logged one
@@ -696,6 +647,7 @@ fn apply<St: ReplayStore>(
             | EventKind::CeAdd
             | EventKind::TriggerPend
             | EventKind::PendingLki
+            | EventKind::TargetLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd
             | EventKind::LibraryOrder,

@@ -5,7 +5,8 @@
 //! two facts the block check reads, whether any face has landwalk and the
 //! subtype ids of the five basic land types (CR 301.5, 303.4, 702.5a,
 //! 702.14c, 702.16a); each face's printed ward cost and the program's ward
-//! table, the costs the compact ward code cannot hold (CR 702.21a).
+//! table, the costs the compact ward code cannot hold, and each face's printed
+//! "ward - pay N life" (CR 702.21a, 119.4).
 //!
 //! Cost: built once with the program; `Program::face` stays one copy of a
 //! prebuilt face, and the facts are field reads (a ward cost is one row
@@ -74,14 +75,23 @@ pub(super) fn ward_cost(rows: &[Row], card: u16) -> Pips {
         .unwrap_or([0; 8])
 }
 
+/// The printed "ward - pay N life" of card id `card` (row `card - 1`), 0 when
+/// it has none (`Program::ward_life`, CR 702.21a, 119.4).
+pub(super) fn ward_life(rows: &[Row], card: u16) -> u8 {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map_or(0, |r| r.mech.ward_life)
+}
+
 impl Facts {
     /// The facts of `rows`, compiled with the subtype table `st` (the one
     /// table the program's faces and filters share). A basic land type no
-    /// card names gets an id no land has, which matches nothing.
+    /// card names has id 0, which no land has.
     pub fn of(rows: &[Row], st: &Subtypes) -> Result<Self, String> {
         let mut basics = [0u16; 5];
         for (b, name) in basics.iter_mut().zip(BASICS) {
-            *b = st.id(name)?;
+            *b = st.lookup(name);
         }
         let mut kinds = Vec::new();
         for (name, id) in st.names() {
@@ -99,6 +109,12 @@ impl Facts {
     /// The card types subtype id `id` belongs to (CR 205.3g to 205.3q).
     pub fn subtype_types(&self, id: u16) -> u16 {
         self.kinds.get(usize::from(id)).copied().unwrap_or(0)
+    }
+
+    /// One past the highest subtype id the program numbers, ids from 1
+    /// (a choice over creature types walks `1..end`, CR 205.3m).
+    pub fn subtype_id_end(&self) -> u16 {
+        u16::try_from(self.kinds.len()).unwrap_or(u16::MAX)
     }
 
     /// Whether some face has landwalk.

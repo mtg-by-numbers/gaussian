@@ -107,6 +107,9 @@ pub enum Verb {
     PassTo,
     /// Run one op directly, as from a resolving effect this seat controls.
     Op,
+    /// Tap an untapped permanent in the mana window for convoke or improvise
+    /// (CR 702.51a, 702.126a).
+    Convoke,
     /// A verb no lane builds, so the engine always answers it not-impl: the
     /// guard that a path with no frame reads not-impl, never pass, keeps
     /// something to check whatever the lanes build (`engine_core.rs`).
@@ -129,6 +132,7 @@ impl Verb {
             "concede" => Verb::Concede,
             "pass-to" => Verb::PassTo,
             "op" => Verb::Op,
+            "convoke" => Verb::Convoke,
             "unbuilt" => Verb::Unbuilt,
             _ => return None,
         })
@@ -166,7 +170,8 @@ pub enum Expect {
     Toughness(String, i64),
     /// `tape-empty`: every recorded random result was consumed.
     TapeEmpty,
-    /// `mode @h N`: the mode the spell the handle's card became announced (CR 601.2b).
+    /// `mode @h N...`: the modes the spell the handle's card became
+    /// announced, as a mask with bit N for each (CR 601.2b, 700.2).
     Mode(String, u32),
     /// `share @h I N`: that spell's share for target I, from 0 (CR 601.2d).
     Share(String, u32, u32),
@@ -206,6 +211,12 @@ pub enum Expect {
     /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
     /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
     Subtype(String, String, bool),
+    /// `chosen-type @h NAME`: the creature type the permanent chose as it
+    /// entered (CR 614.1c, 614.12, 205.3m).
+    ChosenType(String, String),
+    /// `chosen-colour @h W|U|B|R|G`: the colour it chose as it entered
+    /// (CR 614.1c, 614.12, 105.1).
+    ChosenColour(String, String),
     /// A wave-2 lane's expectation (`dsl::ext`).
     Ext(ExtFact),
 }

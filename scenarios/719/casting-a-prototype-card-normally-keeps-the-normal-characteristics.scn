@@ -1,0 +1,49 @@
+# A prototype card cast normally has its normal power, toughness, mana value
+# and colour on the stack and the battlefield (CR 719.4); a second card of the
+# same name cast prototyped has the prototype's (719.3b).
+scenario casting-a-prototype-card-normally-keeps-the-normal-characteristics
+cites 719.4 719.3b
+source cr-rule 719.4
+seats 2
+format duel
+tag faces cast
+def "Hulking Drake" creature 6/6 cost {4}{U}{U} colour U back "Hulking Drake Proto" layout prototype
+def "Hulking Drake Proto" creature 3/3 cost {2}{R} colour R
+
+[setup]
+card p1 hand "Hulking Drake" as @d
+card p1 hand "Hulking Drake" as @e
+mana p1 {4}{U}{U}{2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+
+[expect]
+zone @d stack
+mana-value @d 6
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @d battlefield
+stats @d 6 6
+mana-value @d 6
+colour @d U
+
+# The same card cast prototyped beside it is smaller (719.3b).
+[actions]
+p1 cast @e face 1 as prototype
+p1 pass
+p2 pass
+
+[expect]
+zone @e battlefield
+stats @e 3 3
+mana-value @e 3
+stats @d 6 6

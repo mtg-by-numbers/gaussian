@@ -407,7 +407,7 @@ fn a_losses_rows_are_pinned() {
     let from = w.log.n;
     w.em(Event::lose_life(0, 1, 40, 0));
     let armed = gx_alloc::check::arm();
-    w.to(|w, d| d.kind == DecisionKind::Priority && w.g.regions().seat_fields[4] != 0);
+    w.to(|w, d| d.kind == DecisionKind::Priority && w.g.regions().header.seat_fields[4] != 0);
     assert_eq!(armed.disarm(), 0);
     let got = w.digest(from);
     assert_eq!(got, LOSS);

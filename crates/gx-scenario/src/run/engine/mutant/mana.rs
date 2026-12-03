@@ -21,6 +21,9 @@ group! {
     AbilityWithoutStack,
     /// Unspent mana stays in each seat's pool when a step ends (CR 106.4, 500.4).
     PoolKeptBetweenSteps,
+    /// A unit of subtype-restricted mana carries no restriction, so it pays
+    /// any spell (CR 106.6).
+    SubtypeManaPaysAnything,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -32,6 +35,16 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlexPaysTwice, &["106.1"]),
     (M::PoolKeptBetweenSteps, &["106.4", "500.4"]),
 ];
+
+/// This group's claim-scoped wrong engines: only a scenario whose stem is
+/// named is run on the mutation, because the ids it names are also claimed by
+/// scenarios that do not use the word it breaks (the powerstone token's
+/// card-type restriction).
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::SubtypeManaPaysAnything,
+    &["106.6"],
+    &["mana-spent-only-on-a-subtype-spell"],
+)];
 
 impl<G: Layout> Game<G> {
     /// Snapshots each seat's `mana_pool` before an action, only under

@@ -185,7 +185,7 @@ fn priority_and_turn_compose_in_any_order() {
     let (o, mut e) = go("priority p2\nturn p1 main1", "[expect]\nlife p1 20\n");
     assert_eq!(o, Outcome::Pass);
     assert_eq!(
-        e.inspect(|r, _| (r.seat_fields[1], r.seat_fields[3])),
+        e.inspect(|r, _| (r.header.seat_fields[1], r.header.seat_fields[3])),
         Some((0, 1))
     );
 }
@@ -695,4 +695,51 @@ fn protector_is_controller_proves_only_310_12a() {
         ps[0].msg.contains("protector") && ps[0].msg.contains("Some(0)"),
         "unexpected failure: {ps:?}"
     );
+}
+
+/// #1086, #1374: CR 701.19a/701.26a regeneration scenarios pass clean and fail
+/// at their `[expect]` facts under `RegenIgnored`, `RegenNeverOnce`,
+/// `RegenStaysUntapped`, `RegenKeepsDamage`, `RegenStaysInCombat` and
+/// `RegenTapsTapped`.
+#[test]
+fn regeneration_scenarios_and_mutants_fail_at_expect() {
+    use gx_scenario::ledger;
+    use gx_scenario::run::{Failure, engine::Mutation as M};
+
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+    let tap = "scenarios/701/regeneration-replaces-destruction-with-tap.scn";
+    let dmg = "scenarios/701/regeneration-removes-all-damage.scn";
+    let atk = "scenarios/701/regeneration-removes-an-attacker-from-combat.scn";
+    let once = "scenarios/701/regeneration-shield-is-used-up-by-the-first-destruction.scn";
+    let tapped = "scenarios/701/regenerating-a-tapped-creature-does-not-tap-it-again.scn";
+    for rel in [tap, dmg, atk, once, tapped] {
+        let clean = run::run_file(&root, &root.join(rel), &pin, &mut CoreEngine::new());
+        assert_eq!(clean.outcome, Outcome::Pass, "{rel} clean");
+    }
+    let cases: [(&str, M, &str); 11] = [
+        (tap, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (dmg, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (atk, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (once, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (tap, M::RegenStaysUntapped, "Tapped(\"bear\")"),
+        (dmg, M::RegenStaysUntapped, "Tapped(\"bear\")"),
+        (dmg, M::RegenKeepsDamage, "Damage(\"bear\", 0)"),
+        (atk, M::RegenStaysInCombat, "Combat(\"bear\", OutOfCombat)"),
+        (once, M::RegenNeverOnce, "Zone(\"bear\", Graveyard)"),
+        (tapped, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (tapped, M::RegenTapsTapped, "Life(Seat(0), 20)"),
+    ];
+    for (rel, m, needle) in cases {
+        let (bad, why) =
+            run::run_file_traced(&root, &root.join(rel), &pin, &mut CoreEngine::mutant(m));
+        assert_eq!(why, Some(Failure::Expectation), "{rel} on {m}: {bad:?}");
+        let Outcome::Fail(ps) = &bad.outcome else {
+            panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+        };
+        assert!(
+            ps.iter().any(|p| p.msg.contains(needle)),
+            "{rel} on {m}: expected {needle:?} in {ps:?}"
+        );
+    }
 }

@@ -334,6 +334,31 @@ pub struct ViewAtArgs<'a> {
     pub opts: &'a [u64],
 }
 
+/// Overwrites every battlefield entry's `controller` in `proj` with the
+/// layer-2 `chars` controller (CR 613.1b, D12): a slot's own controller is the
+/// last folded control change, and a continuous effect that has not been folded
+/// in yet is only in the layer walk. Both the bot view and the `S` records read
+/// it, so the two never disagree.
+pub fn overlay_controllers<P: Program>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &P,
+    proj: &mut ProjBuffers,
+) -> Result<(), ViewError> {
+    chars::pull(&*g, &mut *d, book, &mut *x).map_err(|_| ViewError::Derive)?;
+    let ch_view = d.view();
+    for idx in 0..proj.bf_slots.len() {
+        let si = usize::from(proj.bf_slots[idx]);
+        if let Some(e) = chars::get(&ch_view, si)
+            && let Some(bf) = proj.battlefield.get_mut(idx)
+        {
+            bf.controller = e.controller();
+        }
+    }
+    Ok(())
+}
+
 /// Captures the store's current state into `buf` as an XB-1 [`BotView`].
 pub fn view_at<P: Program>(
     g: &mut St,
@@ -347,7 +372,7 @@ pub fn view_at<P: Program>(
     buf.proj.capture(g, refs, args.n_seats, Some(args.seat));
     buf.seat = args.seat;
     buf.mulligans = args.mulligans;
-    chars::pull(&*g, &mut *d, book, &mut *x).map_err(|_| ViewError::Derive)?;
+    overlay_controllers(g, d, x, book, &mut buf.proj)?;
 
     buf.hand_slots.clear();
     buf.bf_status.clear();
@@ -436,20 +461,9 @@ pub fn view_at<P: Program>(
 
     buf.perm.clear();
     let ch_view = d.view();
-    for (idx, (&slot, &slot_status)) in buf
-        .proj
-        .bf_slots
-        .iter()
-        .zip(buf.bf_status.iter())
-        .enumerate()
-    {
+    for (&slot, &slot_status) in buf.proj.bf_slots.iter().zip(buf.bf_status.iter()) {
         let si = usize::from(slot);
         let ch = chars::get(&ch_view, si);
-        if let Some(e) = ch
-            && let Some(bf) = buf.proj.battlefield.get_mut(idx)
-        {
-            bf.controller = e.controller();
-        }
         let types = ch.map_or(0, |e| map_types(chars::types(&e)));
         let keywords = ch.map_or(0, |e| map_keywords(chars::keywords(&e)));
         let power = chars::power(&ch_view, si).unwrap_or(0);

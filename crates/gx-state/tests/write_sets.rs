@@ -14,12 +14,12 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, SHIELD_WORDS, TRIG_LKI_WORDS,
-    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana,
-    pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set,
+    mana, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::facet;
-use gx_state::event::verify::StoreFacets;
+use gx_state::event::verify::{StoreFacets, damaged_of};
 use gx_state::event::{
     EmitError, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, WRITES, counter,
     designation, emit,
@@ -96,11 +96,12 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
     em(
         &mut g,
         &mut d,
-        push(FrameResolve::SIZE + 8 + 2 * (s / 8), RESOLVE_KIND),
+        push(FrameResolve::SIZE + 8 + 2 * (s / 8) + 64, RESOLVE_KIND),
         &[],
     )
     .unwrap();
     let t = 16 + FrameResolve::SIZE;
+    set(&mut g, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
     set(&mut g, &mut d, t + set_tail::K, 1, 2);
     set(
         &mut g,
@@ -109,6 +110,7 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
         1,
         u64::from(COLLECT_NONE),
     );
+    set(&mut g, &mut d, t + set_tail::LKI_N, 1, 1);
     for at in (t + set_tail::SETS..t + set_tail::SETS + 2 * (s / 8)).step_by(8) {
         set(&mut g, &mut d, at, 8, u64::MAX);
     }
@@ -156,6 +158,9 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
         g.slots[i].known = 0b1111;
     }
     g.slots[22].status |= status::DEATHTOUCHED;
+    // The damage written above outside a fold: the header's count follows
+    // it, as the damage folds keep it (D-P3).
+    g.header.damaged = damaged_of(&g.slots, n4::N);
     g.slots[21].attached = objs[0];
     g.slots[20].attach_head = 22;
     g.seats[1].poison = 2;
@@ -182,6 +187,10 @@ fn payload(k: K, out: &mut [u16; 64]) -> usize {
             TRIG_RECORD_WORDS + TRIG_LKI_WORDS
         }
         K::PendingLki => {
+            out[..TRIG_LKI_WORDS].fill(7);
+            TRIG_LKI_WORDS
+        }
+        K::TargetLki => {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
@@ -339,6 +348,10 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             pre(g, d, Event::new(K::TriggerPend, 1), &w[..n]);
             Event::new(K::PendingLki, 1).with_c(0)
         }
+        K::TargetLki => Event::new(K::TargetLki, 1)
+            .with_a(0)
+            .with_b(objs[4])
+            .with_c(0),
         K::Unattach => Event::new(K::Unattach, 1).with_a(g.obj(21).unwrap().to_u32()),
         K::AddCounters => Event::new(K::AddCounters, 1)
             .with_a(objs[0])
@@ -404,7 +417,6 @@ const UNREACHED: &[(K, &[&str])] = &[
         &[
             "LKI",
             "CONTROL_SINCE",
-            "DEATHTOUCHED",
             "ATTACH",
             "DESIGNATION",
             "PILE",
@@ -444,15 +456,12 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::TurnFaceDown, &["CHARS_BASE"]),
     (K::SetFace, &["DESIGNATION", "PILE"]),
     (K::ControlChange, &["TIMESTAMP", "CONTROL_SINCE", "COMBAT"]),
-    (K::MarkDamage, &["DEATHTOUCHED"]),
-    (K::ClearDamage, &["DEATHTOUCHED"]),
     (K::DamageDealt, &["TALLY", "CMDR_DAMAGE"]),
     (
         K::PushSpell,
         &[
             "LKI",
             "CONTROL_SINCE",
-            "DEATHTOUCHED",
             "ATTACH",
             "DESIGNATION",
             "PILE",

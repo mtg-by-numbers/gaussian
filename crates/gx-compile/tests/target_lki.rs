@@ -1,0 +1,199 @@
+//! Target last known information through compiled routines (D-LKI1/TLKI-c;
+//! CR 608.2h): the compiler copies a target's original reference into a
+//! register at the routine's first op, and every property, controller or
+//! owner read of that target goes through the copy. A read after the target
+//! moved then uses the `Resolve` frame's target LKI, and a read inside a
+//! `May` or `If` block that did not run never happens.
+//!
+//! Each test compiles a body and compares its ops with `assemble_text`, as
+//! `object_property.rs` does.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{assemble_text, compile};
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::modal::Modal;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::prop;
+
+fn creature() -> Target {
+    Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Creature),
+        players: Players::All,
+    }
+}
+
+fn power_of(i: u8) -> Value {
+    Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(i))))
+}
+
+fn assert_ops(b: &Body, expect: &str) {
+    let c = compile(b, &Subtypes::default()).expect("compiles");
+    let want = assemble_text(&format!("{expect}\nRET")).expect("expected text assembles");
+    assert_eq!(format!("{:?}", c.ops), format!("{want:?}"), "{expect}");
+}
+
+/// (a) CR 608.2h, 700.2a: a mode exiles the target and reads its power, so
+/// the copy is taken at pc 0 and the read uses it, not the followed register.
+#[test]
+fn modal_move_then_read_uses_the_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![Effect::Modal(Box::new(Modal {
+            modes: vec![(
+                0,
+                vec![
+                    Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+                    Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
+                ],
+            )],
+        }))],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nMODE r2\nDIV r3, r2, #2\nMUL r3, r3, #2\nNE r3, r2, r3\n\
+             JUMP_IF_NOT r3, #9\nEXILE r0\nGET r4, r1, #{}\nGAIN_LIFE ctx.controller, r4",
+            prop::POWER
+        ),
+    );
+}
+
+/// (b) CR 608.2d, 608.2h: a declined `May` moves nothing. The copy is still
+/// taken before the block and the read after it uses the copy.
+#[test]
+fn may_move_then_read_uses_the_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::May(vec![Effect::Move(
+                ObjSet::One(ObjRef::Target(0)),
+                Destination::Exile,
+            )]),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
+        ],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nCHOOSE_MAY r2, ctx.controller\nJUMP_IF_NOT r2, #4\nEXILE r0\n\
+             GET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
+            prop::POWER
+        ),
+    );
+}
+
+/// (c) CR 608.2c, 608.2h: a false `If` skips the move, and the read after it
+/// uses the copy.
+#[test]
+fn if_move_then_read_uses_the_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::If {
+                cond: Cond::Compare(Value::Fixed(1), Cmp::Eq, Value::Fixed(1)),
+                then: vec![Effect::Move(
+                    ObjSet::One(ObjRef::Target(0)),
+                    Destination::Exile,
+                )],
+                otherwise: Vec::new(),
+            },
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
+        ],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nEQ r2, #1, #1\nJUMP_IF_NOT r2, #4\nEXILE r0\n\
+             GET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
+            prop::POWER
+        ),
+    );
+}
+
+/// (d) CR 608.2h: a destroyed target's controller and power both read the
+/// copy, so the read after `DESTROY` is the stale reference, not the
+/// followed register.
+#[test]
+fn destroy_then_read_controller_and_power_uses_the_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+            Effect::GainLife(
+                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Target(0))),
+                power_of(0),
+            ),
+        ],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nDESTROY r0\nGET r2, r1, #{}\nGET r3, r1, #{}\nGAIN_LIFE r3, r2",
+            prop::POWER,
+            prop::CONTROLLER
+        ),
+    );
+}
+
+/// (e) CR 608.2h: a target moved to a hand, then its owner read, goes
+/// through the copy.
+#[test]
+fn move_to_hand_then_owner_uses_the_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Hand),
+            Effect::GainLife(
+                PlayerSet::One(PlayerRef::OwnerOf(ObjRef::Target(0))),
+                Value::Fixed(2),
+            ),
+        ],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nMOVE r0, #1, #0\nGET r2, r1, #{}\nGAIN_LIFE r2, #2",
+            prop::OWNER
+        ),
+    );
+}
+
+/// (f) CR 608.2h: a body with no property, controller or owner read of a
+/// target emits no `LOAD`; its text is the same as before the copy existed.
+#[test]
+fn body_without_info_read_emits_no_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
+        ],
+    };
+    assert_ops(&b, "EXILE r0\nGAIN_LIFE ctx.controller, #3");
+}
+
+/// (g) CR 603.4, 608.2h: a leading intervening "if" that reads the target's
+/// power still compiles as the first effect past the copies at pc 0.
+#[test]
+fn intervening_read_uses_the_copy_and_stays_first() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Intervening(Cond::Compare(power_of(0), Cmp::Gt, Value::Fixed(0))),
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+        ],
+    };
+    assert_ops(
+        &b,
+        &format!(
+            "LOAD r1, r0\nGET r2, r1, #{}\nLT r2, #0, r2\nJUMP_IF r2, #5\nRET\nEXILE r0",
+            prop::POWER
+        ),
+    );
+}

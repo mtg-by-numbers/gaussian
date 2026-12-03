@@ -426,13 +426,13 @@ pub fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// top popped.
 fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    mut keys: Option<super::replace::Keys>,
+    keys: Option<super::replace::Keys>,
     done: bool,
 ) -> Result<(), StepError> {
     if done {
         rest(cx)?;
     }
-    withdraw(cx, keys.as_mut())?;
+    withdraw(cx, keys.as_ref())?;
     super::step::departed(cx)?;
     if done {
         drop_mana_abilities(cx)?;

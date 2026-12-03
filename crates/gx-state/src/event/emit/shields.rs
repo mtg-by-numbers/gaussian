@@ -59,13 +59,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_word(pool::SHIELD_FREE, k / 32, ev.batch)?;
         if self.mb.is_open() {
             let bytes = row_bytes(&prior);
-            self.save(
-                region::POOLS,
-                pool::SHIELD_ROW,
-                Shield::SIZE * k,
-                &bytes,
-                ev.batch,
-            )?;
+            self.save::<{ region::POOLS }>(pool::SHIELD_ROW, Shield::SIZE * k, &bytes, ev.batch)?;
         }
         if let Some(row) = self.shields.get_mut(k) {
             *row = sh;
@@ -101,8 +95,7 @@ impl<B: MarkOps> Regions<'_, B> {
             before.saturating_sub(used)
         };
         if self.mb.is_open() {
-            self.save(
-                region::POOLS,
+            self.save::<{ region::POOLS }>(
                 pool::SHIELD_REMAINING,
                 2 * k,
                 &before.to_le_bytes(),
@@ -141,13 +134,7 @@ impl<B: MarkOps> Regions<'_, B> {
             && let Some(sh) = self.shields.get(k)
         {
             let prior = row_bytes(sh);
-            self.save(
-                region::POOLS,
-                pool::SHIELD_ROW,
-                Shield::SIZE * k,
-                &prior,
-                batch,
-            )?;
+            self.save::<{ region::POOLS }>(pool::SHIELD_ROW, Shield::SIZE * k, &prior, batch)?;
         }
         if let Some(w) = self.shields_free.get_mut(k / 32) {
             *w |= 1 << (k % 32);

@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.5c | An Equipment creature cannot equip (unless reconfigure); an illegal one becomes unattached | `gx-core::exec` attach check; `gx-core::control::sba` | `check` | partial: Equipment creature not detached |
 | 301.5d | Equipment controller is separate from the creature's | `gx-state::store` `CONTROLLER` per object | `table` | unknown: not reached |
 | 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | unknown |
-| 301.5f | "Equipped creature" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 301.5f | "Equipped creature" means whatever creature it is attached to | `gx-compile::filter` atom attached-to; a non-Equipment source on a creature host (`scenarios/301/a-static-attached-to-follows-a-non-equipment.scn`) | `filter` | follows |
 | 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.7 | Vehicles and crew | `gx-compile::keyword` crew row (702.122) | `compile` | follows |
 | 301.7a | Vehicle P/T only while a creature | `gx-view::chars` P/T gated by the creature bit | `view` | follows |
@@ -94,7 +94,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4i | An Aura put onto the battlefield attached illegally stays put | `gx-core::exec` move op | `op` | follows |
 | 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | follows |
 | 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
-| 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
+| 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to; a non-Aura source on a creature or a land host (`scenarios/303/a-static-attached-to-follows-a-non-aura.scn`, `a-static-attached-to-follows-a-non-creature-host.scn`) | `filter` | follows |
 | 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | n/a |
 | 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | n/a |
 | 303.7 | Role subtype | `gx-prog::table` | `table` | n/a |

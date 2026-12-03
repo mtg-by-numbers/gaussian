@@ -16,7 +16,7 @@ use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
-use gx_view::repl_index::stub;
+use gx_view::repl_index::{self, stub};
 
 group! {
     Replace;
@@ -56,6 +56,18 @@ group! {
     /// The choices of one batch are asked from the wrong seat first, as if
     /// the active player were another (CR 101.4).
     AskedFromWrongSeat,
+    /// A regeneration shield is ignored: destruction is not replaced (CR 701.19, 701.19a).
+    RegenIgnored,
+    /// A regeneration shield is not consumed on its first use (CR 701.19a).
+    RegenNeverOnce,
+    /// Regenerating a permanent does not tap it (CR 701.19a).
+    RegenStaysUntapped,
+    /// Regenerating a permanent does not remove damage marked on it (CR 701.19a).
+    RegenKeepsDamage,
+    /// Regenerating an attacking or blocking creature does not remove it from combat (CR 701.19a).
+    RegenStaysInCombat,
+    /// Regenerating a permanent taps it even when it is already tapped (CR 701.26a).
+    RegenTapsTapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -74,16 +86,49 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ShieldChoiceIgnored, &["615.7"]),
     (M::ShieldNeverOnce, &["615.8"]),
     (M::AskedFromWrongSeat, &["101.4"]),
+    (M::RegenIgnored, &["701.19", "701.19a"]),
 ];
 
 /// Claim-scoped wrong engines of this group: `ShieldAmountIgnored` targets
 /// only scenarios that pass a non-greedy split amount (the `owner624` "next
-/// time" shield scenarios never pass an amount and must stay unaffected).
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ShieldAmountIgnored,
-    &["615.7"],
-    &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
-)];
+/// time" shield scenarios never pass an amount and must stay unaffected), and
+/// each per-effect regeneration mutant targets the scenarios exercising its
+/// specific part of CR 701.19a.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ShieldAmountIgnored,
+        &["615.7"],
+        &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
+    ),
+    (
+        M::RegenNeverOnce,
+        &["701.19a"],
+        &["regeneration-shield-is-used-up-by-the-first-destruction"],
+    ),
+    (
+        M::RegenStaysUntapped,
+        &["701.19a"],
+        &[
+            "regeneration-replaces-destruction-with-tap",
+            "regeneration-removes-all-damage",
+        ],
+    ),
+    (
+        M::RegenKeepsDamage,
+        &["701.19a"],
+        &["regeneration-removes-all-damage"],
+    ),
+    (
+        M::RegenStaysInCombat,
+        &["701.19a"],
+        &["regeneration-removes-an-attacker-from-combat"],
+    ),
+    (
+        M::RegenTapsTapped,
+        &["701.26a"],
+        &["regenerating-a-tapped-creature-does-not-tap-it-again"],
+    ),
+];
 
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
 const fn rel(field: usize) -> usize {
@@ -156,17 +201,92 @@ impl<G: Layout> Game<G> {
             let r = self.g.regions();
             let next = (r.turn_plan.active + 1) % seats;
             r.turn_plan.active = next;
-            r.seat_fields[2] = next;
+            r.header.seat_fields[2] = next;
         }
     }
 
-    /// After a decision verb, under `AppliedSetsDropped`, the waiting rows
-    /// lose their applied sets.
+    /// After an action, applies the active `replace` group's post-action
+    /// mutation (`AppliedSetsDropped` or one of the regeneration mutants).
     pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
         if self.mutation == Mutation::AppliedSetsDropped && b.decided {
             self.drop_applied()?;
         }
+        self.regen_after(b);
         Ok(())
+    }
+
+    /// Undoes one of regeneration's three replacement actions on any permanent
+    /// that regenerated during the action (CR 701.19a).
+    fn regen_after(&mut self, b: &Before) {
+        use gx_state::event::EventKind;
+        use gx_state::zone::status;
+        const IN_COMBAT: u16 = status::ATTACKING | status::BLOCKING;
+        if !matches!(
+            self.mutation,
+            Mutation::RegenStaysUntapped
+                | Mutation::RegenKeepsDamage
+                | Mutation::RegenStaysInCombat
+        ) || self.log.of(EventKind::ShieldUse as u8) <= b.shield_uses
+        {
+            return;
+        }
+        let edits: Vec<(usize, u16, u16)> = self
+            .g
+            .regions()
+            .slots
+            .iter()
+            .zip(&b.slots)
+            .enumerate()
+            .filter_map(|(si, (s, o))| {
+                if s.zone != o.zone || s.incarnation != o.incarnation {
+                    return None;
+                }
+                match self.mutation {
+                    Mutation::RegenStaysUntapped
+                        if o.status & status::TAPPED == 0 && s.status & status::TAPPED != 0 =>
+                    {
+                        Some((si, s.status & !status::TAPPED, s.damage))
+                    }
+                    Mutation::RegenKeepsDamage if o.damage > 0 && s.damage == 0 => {
+                        Some((si, s.status, o.damage))
+                    }
+                    Mutation::RegenStaysInCombat
+                        if o.status & IN_COMBAT != 0 && s.status & IN_COMBAT == 0 =>
+                    {
+                        Some((si, s.status | (o.status & IN_COMBAT), s.damage))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        for (si, st, dmg) in edits {
+            self.write_slot(si, |s| {
+                s.status = st;
+                s.damage = dmg;
+            });
+        }
+    }
+
+    /// The wrong engine stages regeneration's `Tap` for a permanent that is
+    /// already tapped: it reads the permanent as untapped first, so the shield
+    /// taps it again and "whenever this becomes tapped" triggers fire for a
+    /// permanent that never becomes tapped (CR 701.26a).
+    pub(in crate::run::engine) fn regen_untap_tapped(&mut self) {
+        use gx_state::zone::status;
+        let bf = zone::battlefield(self.g.regions().n);
+        let live: Vec<usize> = {
+            let r = self.g.regions();
+            (0..r.slots.len())
+                .filter(|&i| {
+                    !zone::bit(r.free, i)
+                        && r.slots[i].zone == bf
+                        && r.slots[i].status & status::TAPPED != 0
+                })
+                .collect()
+        };
+        for si in live {
+            self.write_slot(si, |s| s.status &= !status::TAPPED);
+        }
     }
 
     /// Clears every waiting run's applied set in the top `Replace` frame.
@@ -262,9 +382,9 @@ impl<G: Layout> Game<G> {
                 let r = self.g.regions();
                 !(0..r.slots.len()).any(|i| {
                     !zone::bit(r.free, i)
-                        && r.slots
-                            .get(i)
-                            .is_some_and(|s| !stub::defs(s.card).is_empty())
+                        && r.slots.get(i).is_some_and(|s| {
+                            !repl_index::defs(&self.prog, s.card, s.face).is_empty()
+                        })
                 })
             }
             _ => true,

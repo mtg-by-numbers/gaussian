@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Join cargo-mutants survivors (missed.txt) to corpus line coverage (all.lcov).
+"""Join cargo-mutants survivors (mutants-survivors.tsv or missed.txt) to corpus line coverage (all.lcov).
 
-Each survivor line from cargo-mutants has the format:
-    <path>:<line>:<col>: <description>
+Supported survivor inputs:
+  - `.tsv` (`target/static-report/mutants-survivors.tsv` from `25-coverage.md`):
+    header row (`file`, `line`, `operator`, `shard`) followed by tab-separated rows
+  - any other filename (`missed.txt`):
+    `<path>:<line>:<col>: <description>`
 
 Joining against the all-inputs LCOV splits survivors into three classes:
   - unreached: file is in LCOV and line has 0 hits (needs a scenario that reaches it)
@@ -45,7 +48,11 @@ def _load_cov_mod():
 
 
 def normalize_path(raw_path, root=ROOT):
-    """Normalize a survivor path to a repo-relative POSIX path when under root."""
+    """Normalize a survivor path to a repo-relative POSIX path when under root or a top-level repo dir."""
+    cov = _load_cov_mod()
+    repo_rel = cov.normalize_repo_path(raw_path, root=root)
+    if repo_rel is not None:
+        return repo_rel
     norm = raw_path.strip().replace("\\", "/")
     root_str = str(root).replace("\\", "/").rstrip("/") + "/"
     if norm.startswith(root_str):
@@ -107,6 +114,57 @@ def parse_missed(text, root=ROOT):
                     "line": 0,
                     "col": None,
                     "description": " ".join(line.split()),
+                }
+            )
+    return survivors
+
+
+def parse_survivors_tsv(text, root=ROOT):
+    """Parse mutants-survivors.tsv (file, line, operator[, shard]) into survivor dicts.
+
+    Skips the header row and blank lines.
+    """
+    non_empty = [raw for raw in text.splitlines() if raw.strip()]
+    if not non_empty:
+        return []
+    header = [c.strip().lower() for c in non_empty[0].split("\t")]
+    if "file" in header:
+        file_idx = header.index("file")
+    elif "path" in header:
+        file_idx = header.index("path")
+    else:
+        file_idx = 0
+    line_idx = header.index("line") if "line" in header else 1
+    desc_idx = None
+    for name in ("operator", "description", "mutant"):
+        if name in header:
+            desc_idx = header.index(name)
+            break
+    if desc_idx is None:
+        desc_idx = 2
+
+    survivors = []
+    for raw in non_empty[1:]:
+        cols = raw.split("\t")
+        raw_path = cols[file_idx].strip() if file_idx < len(cols) else ""
+        raw_line = cols[line_idx].strip() if line_idx < len(cols) else ""
+        raw_desc = cols[desc_idx] if desc_idx < len(cols) else ""
+        if raw_path and raw_line.isdigit() and int(raw_line) > 0:
+            survivors.append(
+                {
+                    "path": normalize_path(raw_path, root=root),
+                    "line": int(raw_line),
+                    "col": None,
+                    "description": " ".join(raw_desc.split()),
+                }
+            )
+        else:
+            survivors.append(
+                {
+                    "path": "",
+                    "line": 0,
+                    "col": None,
+                    "description": " ".join(raw.split()),
                 }
             )
     return survivors
@@ -210,12 +268,17 @@ def join_and_write(missed_path, lcov_path=None, root=ROOT):
             )
 
     lcov_text = resolved_lcov.read_text(encoding="utf-8", errors="replace")
-    parsed_lcov = cov.parse_lcov(lcov_text, root=root)
+    lcov_stats = {}
+    parsed_lcov = cov.parse_lcov(lcov_text, root=root, stats=lcov_stats)
     missed_text = missed_path.read_text(encoding="utf-8", errors="replace")
-    survivors = parse_missed(missed_text, root=root)
+    if missed_path.suffix.lower() == ".tsv":
+        survivors = parse_survivors_tsv(missed_text, root=root)
+    else:
+        survivors = parse_missed(missed_text, root=root)
     result = classify_survivors(survivors, parsed_lcov)
     result["lcov"] = _rel_or_str(resolved_lcov, root)
     result["missed"] = _rel_or_str(missed_path, root)
+    result["skipped_lcov_paths"] = lcov_stats["skipped"]
 
     out_json = resolved_lcov.parent / OUT_JSON_NAME
     out_json.write_text(dump_json(result), encoding="utf-8")
@@ -225,9 +288,13 @@ def join_and_write(missed_path, lcov_path=None, root=ROOT):
 def build_parser():
     p = argparse.ArgumentParser(
         prog="mutants.py",
-        description="Join cargo-mutants survivors (missed.txt) to corpus line coverage.",
+        description="Join cargo-mutants survivors (mutants-survivors.tsv or missed.txt) to corpus line coverage.",
     )
-    p.add_argument("--missed", required=True, help="Path to cargo-mutants missed.txt.")
+    p.add_argument(
+        "--missed",
+        required=True,
+        help="Path to mutants-survivors.tsv or cargo-mutants missed.txt.",
+    )
     p.add_argument(
         "--lcov",
         help="Path to all-inputs LCOV (default: newest target/coverage/*/all.lcov).",

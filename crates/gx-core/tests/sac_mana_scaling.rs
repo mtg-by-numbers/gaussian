@@ -607,15 +607,14 @@ fn unmerge_all_fallbacks_preserve_exact_offers() {
     );
 }
 
-/// Flex overflow (`> mana::FLEX`) increments `env.mana_approx` and marks
-/// `SlotPot.overflowed`, forcing `without_slot` to fall back to
-/// `potential_into_without`. With 1 `GEM` (slot 300) and `FLEX` (40) `{B}/{R}`
-/// duals (slots 301..341) paying `{R}` x 40 + `{B}`, removing the `GEM` frees
-/// a flex slot so the 40th dual is admitted into `flex` and can pay `{R}`,
-/// keeping `GEM` `{B}` (ab 2) legal alongside `{R}` (ab 3) while withholding
+/// With bucketing (#444), 1 `GEM` (slot 300) and `FLEX` (40) `{B}/{R}` duals
+/// (slots 301..341) occupy only 2 distinct buckets (`mana_approx == 0`) instead
+/// of overflowing `mana::FLEX`. Paying `{R}` x 40 + `{B}`, `SlotPot::without_slot`
+/// removes `GEM`'s count-1 bucket (swap-removing the 40-count `{B}/{R}` bucket),
+/// keeping `GEM` `{B}` (ab 2) and `{R}` (ab 3) legal while withholding
 /// `{W}/{U}/{G}` (ab 0, 1, 4).
 #[test]
-fn flex_overflow_sets_mana_approx_and_falls_back_to_exact_offers() {
+fn forty_one_flex_sources_bucket_without_overflow_and_keep_exact_offers() {
     let mut cards = [DUAL_BR; FLEX + 1];
     cards[0] = GEM;
     let mut cost = [0u8; 8];
@@ -624,16 +623,18 @@ fn flex_overflow_sets_mana_approx_and_falls_back_to_exact_offers() {
 
     let mut w = World::new(&cards, cost, false, true);
     let p = w.priority();
-    let cast = w.find(&p, class::CAST).expect("castable via flex + 1st ab");
+    let cast = w
+        .find(&p, class::CAST)
+        .expect("castable via 2 flex buckets");
     let win = decision(w.apply(&p, cast));
 
     let armed = gx_alloc::check::arm();
     let (n, approx) = w.enumerate_window(&win);
     assert_eq!(armed.disarm(), 0);
 
-    assert!(approx > 0, "expected mana_approx > 0 on flex overflow");
+    assert_eq!(approx, 0, "expected no mana_approx with 2 distinct buckets");
     let mut expected = Vec::with_capacity(2 + 2 * FLEX);
-    expected.push(mana_code(BASE_SLOT, 2)); // Gem: {B} (requires fallback admitting 40th dual)
+    expected.push(mana_code(BASE_SLOT, 2)); // Gem: {B}
     expected.push(mana_code(BASE_SLOT, 3)); // Gem: {R}
     for k in 1..=FLEX as u16 {
         expected.push(mana_code(BASE_SLOT + k, 0));

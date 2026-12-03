@@ -22,7 +22,9 @@ F 01-header nest_depth off=408 bits=8 kind=control
 F 01-header markers off=416 bits=16 kind=seats
 F 01-header marker_drop off=432 bits=16 kind=seats
 F 01-header slot_high off=448 bits=16 kind=objects
-F 01-header reserve off=464 bits=48 kind=reserve
+F 01-header ce_clock off=464 bits=16 kind=status
+F 01-header ce_watch off=480 bits=16 kind=status
+F 01-header damaged off=496 bits=16 kind=counters
 R 01-seat size=96
 F 01-seat mana_pool off=0 bits=512 kind=counters
 F 01-seat commander off=512 bits=96 kind=identity
@@ -215,7 +217,8 @@ F 04-frame-priority reserve2 off=112 bits=16 kind=reserve
 R 04-frame-resolve-sets size=88
 F 04-frame-resolve-sets k off=0 bits=8 kind=stack
 F 04-frame-resolve-sets collect off=8 bits=8 kind=control
-F 04-frame-resolve-sets pad off=16 bits=16 kind=reserve
+F 04-frame-resolve-sets lki_n off=16 bits=8 kind=stack
+F 04-frame-resolve-sets pad off=24 bits=8 kind=reserve
 F 04-frame-resolve-sets batch off=32 bits=32 kind=control
 F 04-frame-resolve-sets set[0] off=64 bits=640 kind=link
 R 04-frame-resolve size=56
@@ -954,3 +957,27 @@ E signature_bit madness 124
 E signature_bit foretell 125
 E signature_bit cascade 126
 E signature_bit flashback 127
+R 04-frame-resolve-lki size=64
+F 04-frame-resolve-lki entry off=0 bits=512 kind=chars
+E event_kind TargetLki 89
+R 01-seat-facts size=16
+F 01-seat-facts turns_taken off=0 bits=16 kind=counters
+F 01-seat-facts ring_bearer off=16 bits=16 kind=link
+F 01-seat-facts ring_level off=32 bits=8 kind=counters
+F 01-seat-facts room off=40 bits=8 kind=counters
+F 01-seat-facts dungeon off=48 bits=16 kind=identity
+F 01-seat-facts dungeons_done off=64 bits=8 kind=counters
+F 01-seat-facts reserve0 off=72 bits=8 kind=status
+F 01-seat-facts experience off=80 bits=16 kind=counters
+F 01-seat-facts tickets off=96 bits=16 kind=counters
+F 01-seat-facts reserve off=112 bits=16 kind=status
+R 01-slot-facts size=8
+F 01-slot-facts alt off=0 bits=5 kind=status
+F 01-slot-facts zone off=5 bits=3 kind=status
+F 01-slot-facts opt off=8 bits=8 kind=status
+F 01-slot-facts spent off=16 bits=6 kind=status
+F 01-slot-facts reserve_spent off=22 bits=2 kind=status
+F 01-slot-facts ref_seat off=24 bits=4 kind=seats
+F 01-slot-facts echo_seat off=28 bits=4 kind=seats
+F 01-slot-facts desig off=32 bits=16 kind=status
+F 01-slot-facts reserve off=48 bits=16 kind=status

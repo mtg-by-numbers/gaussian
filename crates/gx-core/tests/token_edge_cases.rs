@@ -115,7 +115,7 @@ struct Rig {
 impl Rig {
     fn new() -> Self {
         let mut g = Box::new(n4::Store::EMPTY);
-        g.regions().seat_fields[0] = 2;
+        g.regions().header.seat_fields[0] = 2;
         g.seats[0].life = 20;
         g.seats[1].life = 20;
         Self {
@@ -133,7 +133,7 @@ impl Rig {
                 .find(|&i| zone::bit(r.free, i))
                 .expect("free slot")
         };
-        let b = *self.g.regions().batch_next;
+        let b = self.g.regions().header.batch_next;
         let ev = Event::zone_move(
             b,
             slot as u32 | u32::from(card) << 16,
@@ -359,7 +359,7 @@ fn cr_111_13_resolving_permanent_spell_copy_is_not_created() {
     t.put(stub::MAY_EXILE_ENTERING, 1, bf, 0);
     let armed = gx_alloc::check::arm();
     repl_index::refresh_only(&*t.g, &mut *t.d, &PROG, &mut *t.x).expect("pull repl");
-    assert!(gx_core::replace::numbering_ok(&*t.g, &*t.d));
+    assert!(gx_core::replace::numbering_ok(&*t.g, &*t.d, &PROG));
     let idx = repl_index::read(&*t.d).expect("read repl");
     let ch = t.d.view();
     let resolve_ev = Event::zone_move(0, copy.to_u32(), pack_dest(bf, Pos::Top), Cause::Resolve);

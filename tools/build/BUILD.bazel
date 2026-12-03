@@ -1,1 +1,23 @@
 # Starlark helpers shared by the crates' BUILD files.
+
+load(":py_test.bzl", "gx_py_test")
+
+exports_files([
+    "oracle.bzl",
+])
+
+gx_py_test(
+    name = "oracle_pins_test",
+    src = "tests/oracle_pins_test.py",
+    data = [
+        ":oracle.bzl",
+        "//:tools/cards/fetch.sh",
+        "//crates/gx-front:src/ogram.rs",
+    ],
+)
+
+gx_py_test(
+    name = "oracle_path_test",
+    src = "tests/oracle_path_test.py",
+    data = [":oracle.bzl"],
+)
