@@ -569,7 +569,7 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 ## Event kinds
 
-The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 62), 63 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
+The catalogue in [03](hld/03-events-journal.md), by event group: 79 kinds below ordinal 96 (measured at 1adaba39), ordinals 66 to 69, 71 to 75, 77 to 79 and 91 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
 <details>
 <summary>Event kinds by group: 16 rows</summary>
@@ -584,7 +584,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | mana | `AddMana`, `SpendMana`, `EmptyPool` |
 | stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted` |
 | choice | `ChoiceMade`, `SetDecision` |
-| control | `FramePush`, `FramePop`, `FrameSet` |
+| control | `FramePush`, `FramePop`, `FrameSet`, `MarkOpen`, `MarkClose`, `SaveLine` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
 | effect | `CeAdd`, `CeEnd`, `ShieldAdd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `TargetLki`, `LinkSet`, `LinkClear` |

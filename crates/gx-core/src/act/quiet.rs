@@ -49,7 +49,8 @@ pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
     }
-    commit_guard(g, m).map_err(|e| ActError::Batch(gx_state::event::EmitError::Mark(e)))
+    commit_guard::<J, L, G>(g, log, m)
+        .map_err(|e| ActError::Batch(gx_state::event::EmitError::Mark(e)))
 }
 
 /// Phase 3: takes the batch id, then emits every row in order.

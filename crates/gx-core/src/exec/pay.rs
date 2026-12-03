@@ -42,7 +42,8 @@ use crate::control::choose::{self, kind};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
 
 use gx_prog::op::{Arg, Ctx as Slot, Instr};
-use gx_state::event::{EmitStore, open_mark, rollback};
+use gx_state::event::emit::open_mark_logged;
+use gx_state::event::{EmitStore, rollback};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
@@ -227,7 +228,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         offset_of!(CastFrame, flags),
         &[flag::NO_STACK | flag::MARKED | flag::COST_ONLY],
     );
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
     let at = f.at as usize + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
     // Inside the mark: a rollback puts 0 back (the "otherwise" branch).

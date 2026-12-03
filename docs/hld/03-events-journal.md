@@ -294,9 +294,11 @@ effect, type loss (the combat check), phasing and regeneration.
 | 84 | damage | `DeathtouchSeen` | a obj | `DEATHTOUCHED` | 704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark, whether or not the destroy happens, so a later check never destroys on a mark it already read; the marked damage stays |
 | 85 | effect | `PendingLki` | c pending record | `PENDING`, `LKI` | 603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose `source_lki` is `NO_LKI` when its source leaves its zone before `TriggerPut` |
 | 86 | effect | `ShieldAdd` | c shield record, a payload offset of the staged record | `SHIELDS` | 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record |
-| 87 to 88 | none | free | | | ordinary growth; claimed by queued brief I437 (`MarkOpen`, `MarkClose`) |
+| 87 | control | `MarkOpen` | a marks open after it opens | `CONTROL` | 734.1, 601.2a, 602.2a: an undo mark opens (cast, activation, combat payment); logged under Full only, so a replay holds the same open mark |
+| 88 | control | `MarkClose` | a marks open before it closes | `CONTROL` | 734.1, 601.2a, 602.2a: the newest undo mark closes (the cast or activation commits, a combat payment ends); logged under Full only, so a replay closes the same mark |
 | 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
-| 90 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
+| 91 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -579,6 +581,14 @@ dirty bits for the restored facets and bumps their generations again.
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal (D17); an open mark saves prior bytes for them only below its `used`.
 
+A mark's open and close are canonical state (`docs/hld/12-state-blob.md`
+"Replication"), so under `Full` they are logged too: `MarkOpen` when the mark
+opens and `MarkClose` when it closes, one bare row each, with no batch id. A
+replay opens the same mark with the `Full` journal mark the live log handed it
+and closes it at the same row, so a decision posed mid-cast replays from its
+own log. The rows are written only when the journal records events, so
+`NoJournal` and `Undo` (search) pay nothing for them.
+
 #### Undo record walk and dirty marking (P10)
 
 - Rollback is linear in the records: one forward walk validates every record (so a
@@ -632,6 +642,13 @@ A savepoint holds, on the caller's stack, the buffer head, the control header an
 Releasing it keeps its records for the newest mark and puts the enclosing frame line back. Undoing back to it restores its records newest first, truncates the buffer to its head, zeroes frame bytes above its `used`, restores the control header and decision record and, under `Full`, the log; keep records pushed since it are dropped, since the batch they came with is undone whole.
 
 A savepoint lives within one batch and never across a decision, so `save_used` is zero at every decision and the blob and hash see the same bytes.
+
+Under `Full`, while a mark is open, each change of `save_used` is logged as a
+`SaveLine` row carrying the line after it (`a`): the line a guard's savepoint
+set when it opened, and the enclosing line it puts back when it is released.
+A replay holds the same line and so journals the same frame bytes as the live
+game, which is what makes the records of a batch under a savepoint match
+record for record.
 
 #### Bare savepoints
 

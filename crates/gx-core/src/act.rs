@@ -573,7 +573,7 @@ where
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
     }
-    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
+    commit_guard::<J, L, G>(g, log, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
 /// The most results one damage row stages (CR 120.3): counters, a

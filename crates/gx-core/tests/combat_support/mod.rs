@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+use core::marker::PhantomData;
+
 use gx_compile::layout::types as ty;
 use gx_core::control::combat::operand;
 pub use gx_core::control::game::{self, Setup};
@@ -14,8 +16,8 @@ use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, mana_bit};
-pub use gx_state::event::{Event, mana as emana};
-pub use gx_state::journal::Undo;
+pub use gx_state::event::{Event, EventKind, mana as emana};
+pub use gx_state::journal::{Full, FullLog, Journal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 pub use gx_state::store::{ObjRef, n4};
@@ -26,6 +28,23 @@ use gx_view::chars::{ch_flag, kw};
 pub type St = n4::Store;
 pub type Dv = n4::Derived;
 pub type J = Undo;
+pub type Rec = gx_log::replay::Record<St>;
+
+/// A `Full` log a game can start into: `()` records nothing, a record starts
+/// from the store the game seeds (#437).
+pub trait StartLog {
+    fn start(g: &St) -> Self;
+}
+
+impl StartLog for () {
+    fn start(_g: &St) {}
+}
+
+impl StartLog for Rec {
+    fn start(g: &St) -> Self {
+        Rec::new(*g)
+    }
+}
 
 // Card ids (no card-type words in identifiers).
 pub const BEAR: u16 = 101;
@@ -259,30 +278,97 @@ impl Program for Book {
 
 const DECK: [u16; 12] = [1; 12];
 
-pub struct W {
+pub struct W<J = Undo, L = ()> {
     pub g: Box<St>,
     pub d: Box<Dv>,
     pub x: Box<Scratch>,
     pub book: Book,
+    /// The `Full` log: `()` under `Undo`, a replayable record under `Full`.
+    pub log: L,
     next: u16,
+    j: PhantomData<J>,
 }
 
 impl W {
     pub fn new(seed: u64) -> Self {
+        Self::start(seed)
+    }
+}
+
+/// The ATTACK code for `o` against `target` (a seat or an object).
+pub fn attack_code(o: ObjRef, target: u32) -> u32 {
+    code(class::ATTACK, operand(o.slot, target))
+}
+
+/// The BLOCK code for `blocker` on `attacker`'s combatant row.
+pub fn block_code(g: &St, blocker: ObjRef, attacker: ObjRef) -> u32 {
+    let n = u16::from_le_bytes([g.combat[4], g.combat[5]]) as usize;
+    let row = (0..n)
+        .find(|&i| g.combatants[i].obj == attacker.to_u32())
+        .expect("attacker row");
+    code(class::BLOCK, operand(blocker.slot, row as u32))
+}
+
+impl W {
+    /// The ATTACK code for `o` against `target` (a seat or an object).
+    pub fn attack_code(o: ObjRef, target: u32) -> u32 {
+        attack_code(o, target)
+    }
+
+    /// The BLOCK code for `blocker` on `attacker`'s combatant row.
+    pub fn block_code(&self, blocker: ObjRef, attacker: ObjRef) -> u32 {
+        block_code(&self.g, blocker, attacker)
+    }
+}
+
+impl W<Full, Rec> {
+    /// A game whose `Full` log is a `gx-log` record, so every step replays
+    /// (#437): the record starts from the store `game::start` seeds.
+    pub fn logged(seed: u64) -> Self {
+        Self::start(seed)
+    }
+
+    /// The next free slot the harness hands out (a logged game puts a card
+    /// in it through a `ZoneMove` row, never a bare store write).
+    pub fn next_slot(&mut self) -> u16 {
+        let s = self.next;
+        self.next += 1;
+        s
+    }
+
+    /// Replays the record and compares it with the live store (#437).
+    pub fn verify(&self) -> Result<u32, gx_log::replay::ReplayError> {
+        gx_log::replay::verify(&self.log, &self.g).map(|r| r.events)
+    }
+
+    /// The rows of the record holding kind `k`.
+    pub fn count(&self, k: EventKind) -> usize {
+        (0..self.log.log.len())
+            .filter(|&i| self.log.log.event(i).and_then(|e| e.event_kind()) == Some(k))
+            .count()
+    }
+}
+
+impl<J: Journal, L: FullLog + StartLog> W<J, L> {
+    /// Seeds the store, starts the four-seat game into `log` (`Rec::new` for
+    /// the logged games, `()` otherwise) and steps to the first priority.
+    pub fn start(seed: u64) -> Self {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(seed));
+        let log = L::start(&g);
         let mut w = Self {
             g,
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
             book: Book::new(),
+            log,
             next: 400,
+            j: PhantomData,
         };
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &w.book, &mut *w.x);
-        let mut log = ();
-        let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
         game::start(
             &mut cx,
             &Setup {
@@ -305,7 +391,8 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let r = step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap();
+        let r =
+            step::<J, L, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap();
         assert_eq!(armed.disarm(), 0, "step allocated");
         r
     }
@@ -314,7 +401,14 @@ impl W {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let r = apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i);
+        let r = apply::<J, L, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut env,
+            d.tag,
+            i,
+        );
         assert_eq!(armed.disarm(), 0, "apply allocated");
         r
     }
@@ -326,7 +420,7 @@ impl W {
     pub fn until(
         &mut self,
         mut o: Outcome,
-        mut stop: impl FnMut(&mut W, &Decision) -> bool,
+        mut stop: impl FnMut(&mut Self, &Decision) -> bool,
     ) -> Outcome {
         for _ in 0..2000 {
             let Outcome::Decision(d) = o else {
@@ -358,8 +452,9 @@ impl W {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(owner) << 24);
-        let r = gx_state::event::emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[])
-            .unwrap();
+        let r =
+            gx_state::event::emit::<J, L, St>(&mut self.g, &mut self.d, &mut self.log, &ev, &[])
+                .unwrap();
         self.g.slots[r.slot as usize].set_controller(owner);
         self.g.slots[r.slot as usize].status &= !status::SICK;
         r
@@ -368,8 +463,8 @@ impl W {
     pub fn codes(&mut self, d: &Decision) -> Vec<u32> {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut log = ();
-        let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut log, &mut env);
+        let mut cx =
+            Ctx::<J, L, St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
         let f = cx.frame(d.frame).unwrap();
         (0..d.count)
             .map(|i| gx_core::legal::nth(&mut cx, f, d.kind, u32::from(i)).unwrap())
@@ -385,22 +480,10 @@ impl W {
         self.apply(d, i as u16)
     }
 
-    pub fn attack_code(o: ObjRef, target: u32) -> u32 {
-        code(class::ATTACK, operand(o.slot, target))
-    }
-
-    pub fn block_code(&self, blocker: ObjRef, attacker: ObjRef) -> u32 {
-        let n = u16::from_le_bytes([self.g.combat[4], self.g.combat[5]]) as usize;
-        let row = (0..n)
-            .find(|&i| self.g.combatants[i].obj == attacker.to_u32())
-            .expect("attacker row");
-        code(class::BLOCK, operand(blocker.slot, row as u32))
-    }
-
     pub fn declare_attackers(&mut self, pairs: &[(ObjRef, u8)]) -> Outcome {
         let mut d = self.to(DecisionKind::DeclareAttackers);
         for &(o, t) in pairs {
-            match self.pick(&d, Self::attack_code(o, u32::from(t))) {
+            match self.pick(&d, attack_code(o, u32::from(t))) {
                 Outcome::Decision(next) if next.kind == DecisionKind::DeclareAttackers => d = next,
                 other => return other,
             }

@@ -3,6 +3,9 @@
 use super::*;
 use crate::store::d07_replacement::Shield;
 
+mod rows;
+pub use rows::{close_mark_logged, open_mark_logged};
+
 // ---------------------------------------------------------------- marks
 
 /// The mark state of a control header (04): `top`, `used`, `depth`, flags and the decision record.
@@ -53,7 +56,8 @@ pub fn open_mark<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(h)
 }
 
-/// Closes the newest mark (`CastCommitted`).
+/// Closes the newest mark (`CastCommitted`). The store half only: a game
+/// path closes through [`close_mark_logged`].
 pub fn close_mark<G: EmitStore + ?Sized>(g: &mut G, h: MarkHandle) -> Result<(), MarkError> {
     g.regions().mb.close(h)
 }
@@ -588,7 +592,7 @@ fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if keeps.is_empty() {
         return Ok(());
     }
-    let tmp = open_mark::<J, L, G>(g, log)?;
+    let tmp = open_mark_logged::<J, L, G>(g, log)?;
     for slot in keeps.iter_mut() {
         if matches!(slot.event_kind(), Some(K::Shuffle | K::Chance)) {
             *slot = slot.with_flags(SourceFlag::Tape as u8);
@@ -599,7 +603,7 @@ fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             return Err(e);
         }
     }
-    close_mark(g, tmp).map_err(EmitError::Mark)
+    close_mark_logged::<J, L, G>(g, log, tmp).map_err(EmitError::Mark)
 }
 
 /// An event batch's all-or-nothing guard (03 "Savepoints"): a savepoint
@@ -622,31 +626,49 @@ pub enum Guard {
 }
 
 /// Opens a batch guard ([`Guard`]): a savepoint when a mark is open, else a
-/// mark ([`open_mark`]).
+/// mark ([`open_mark`]). Under `Full`, with a mark open, the savepoint's line
+/// is logged as a `SaveLine` row (#437): while a savepoint is open a frame
+/// write saves the bytes below the higher of the mark's `used` and the line
+/// (03 "Savepoints"), so a replay must hold the same line to keep the same
+/// records. The row follows the guard's `Full` mark, so undoing the guard
+/// drops it with the writes.
 pub fn guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
-    log: &L,
+    log: &mut L,
 ) -> Result<Guard, CapacityExceeded> {
     let r = g.regions();
     let state = mark_state(r.control);
     // A savepoint under the newest mark, or a bare one with none open: no
     // mark level is taken either way (03 "Savepoints").
+    let marked = J::RECORDS_EVENTS && r.mb.open_marks() > 0;
     let sp = r.mb.bare(state.used);
     let full = if J::RECORDS_EVENTS {
         log.mark()
     } else {
         FullMark::ZERO
     };
+    if marked {
+        rows::save_line::<J, L>(log, state.used);
+    }
     Ok(Guard::Save { sp, state, full })
 }
 
 /// Commits a batch guard: closes its mark, or releases its savepoint (its
-/// records stay with the enclosing mark).
-pub fn commit_guard<G: EmitStore + ?Sized>(g: &mut G, guard: Guard) -> Result<(), MarkError> {
+/// records stay with the enclosing mark). A released savepoint under a mark
+/// logs a `SaveLine` row for the line it puts back ([`guard`]).
+pub fn commit_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    log: &mut L,
+    guard: Guard,
+) -> Result<(), MarkError> {
     match guard {
         Guard::Mark(h) => close_mark(g, h),
         Guard::Save { sp, .. } => {
+            let marked = J::RECORDS_EVENTS && g.regions().mb.open_marks() > 0;
             g.regions().mb.release(sp);
+            if marked {
+                rows::save_line::<J, L>(log, sp.prev_used);
+            }
             Ok(())
         }
     }
