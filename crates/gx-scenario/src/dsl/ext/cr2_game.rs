@@ -16,6 +16,11 @@ pub(super) const SETUPS: &[ExtWord] = &[
         help: "shield SEAT all|N [once]: a prevention shield on a seat's damage, ending at its first use when once (CR 615.7, 615.8)",
     },
     ExtWord {
+        name: "regen",
+        parse: regen,
+        help: "regen @obj: a regeneration shield on a permanent: its next destruction is replaced (CR 701.19a)",
+    },
+    ExtWord {
         name: "sideboard",
         parse: sideboard,
         help: "sideboard SEAT \"Name\" [N]: N copies (default 1) of a card in the seat's sideboard, read by the deck check only (CR 100.4, 903.5f)",
@@ -45,4 +50,9 @@ fn shield(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         args.push(Arg::Word("once".into()));
     }
     Ok(args)
+}
+
+/// `@obj`: the permanent to give a regeneration shield (CR 701.19a).
+fn regen(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Handle(c.handle()?)])
 }

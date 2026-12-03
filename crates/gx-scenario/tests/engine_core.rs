@@ -696,3 +696,46 @@ fn protector_is_controller_proves_only_310_12a() {
         "unexpected failure: {ps:?}"
     );
 }
+
+/// #1086: CR 701.19a regeneration scenarios pass clean and fail at their
+/// `[expect]` facts under `RegenIgnored`, `RegenNeverOnce`,
+/// `RegenStaysUntapped`, `RegenKeepsDamage` and `RegenStaysInCombat`.
+#[test]
+fn regeneration_scenarios_and_mutants_fail_at_expect() {
+    use gx_scenario::ledger;
+    use gx_scenario::run::{Failure, engine::Mutation as M};
+
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+    let tap = "scenarios/701/regeneration-replaces-destruction-with-tap.scn";
+    let dmg = "scenarios/701/regeneration-removes-all-damage.scn";
+    let atk = "scenarios/701/regeneration-removes-an-attacker-from-combat.scn";
+    let once = "scenarios/701/regeneration-shield-is-used-up-by-the-first-destruction.scn";
+    for rel in [tap, dmg, atk, once] {
+        let clean = run::run_file(&root, &root.join(rel), &pin, &mut CoreEngine::new());
+        assert_eq!(clean.outcome, Outcome::Pass, "{rel} clean");
+    }
+    let cases: [(&str, M, &str); 9] = [
+        (tap, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (dmg, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (atk, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (once, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (tap, M::RegenStaysUntapped, "Tapped(\"bear\")"),
+        (dmg, M::RegenStaysUntapped, "Tapped(\"bear\")"),
+        (dmg, M::RegenKeepsDamage, "Damage(\"bear\", 0)"),
+        (atk, M::RegenStaysInCombat, "Combat(\"bear\", OutOfCombat)"),
+        (once, M::RegenNeverOnce, "Zone(\"bear\", Graveyard)"),
+    ];
+    for (rel, m, needle) in cases {
+        let (bad, why) =
+            run::run_file_traced(&root, &root.join(rel), &pin, &mut CoreEngine::mutant(m));
+        assert_eq!(why, Some(Failure::Expectation), "{rel} on {m}: {bad:?}");
+        let Outcome::Fail(ps) = &bad.outcome else {
+            panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+        };
+        assert!(
+            ps.iter().any(|p| p.msg.contains(needle)),
+            "{rel} on {m}: expected {needle:?} in {ps:?}"
+        );
+    }
+}

@@ -23,6 +23,10 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
             };
             g.add_shield(s.0, amount, !rest.is_empty())
         }
+        ("regen", [Arg::Handle(h)]) => {
+            let obj = g.handle(h)?;
+            g.add_regen_shield(obj)
+        }
         _ => Err(refused(format!("no game setup word {:?} yet", f.word))),
     }
 }

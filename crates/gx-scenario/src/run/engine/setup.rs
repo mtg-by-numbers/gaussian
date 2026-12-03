@@ -281,6 +281,38 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
+    /// A regeneration shield on `obj` written into the first free shield row:
+    /// its next destruction is replaced with tap, clear damage and remove from
+    /// combat (CR 701.19a).
+    pub(super) fn add_regen_shield(&mut self, obj: ObjRef) -> Result<(), Refusal> {
+        use gx_state::event::emit::shield_flag;
+        use gx_state::store::d07_replacement::Shield;
+        let r = self.g.regions();
+        let row = (0..r.shields.len())
+            .find(|&k| {
+                r.shields_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0)
+            })
+            .ok_or_else(|| refused("no free shield row"))?;
+        let id = obj.to_u32();
+        let (remaining, flags) = match self.mutation {
+            Mutation::RegenIgnored => (0, 0),
+            Mutation::RegenNeverOnce => (0xFFFF, shield_flag::REGENERATION),
+            _ => (1, shield_flag::REGENERATION | shield_flag::ONCE),
+        };
+        r.shields[row] = Shield {
+            recipient: id,
+            source: id,
+            remaining,
+            flags,
+            ..Shield::ZERO
+        };
+        r.shields_free[row / 32] &= !(1 << (row % 32));
+        self.touched(None, None, facet::SHIELDS);
+        Ok(())
+    }
+
     pub(super) fn turn(&mut self, seat: u8, step: &str, number: u32) {
         let cursor = dsl::STEPS.iter().position(|s| *s == step).unwrap_or(0);
         let r = self.g.regions();
