@@ -342,8 +342,9 @@ flowchart LR
   S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
   K -->|one| F["fixed units<br/>into the cells"]
   K -->|"several, one unit each"| X["bucketed flexible unit<br/>(key, type mask) + count"]
-  K -->|"other, or past 40 buckets"| A["first ability only<br/>mana_approx + 1"]
-  F & X --> M["exact matching:<br/>cells + buckets vs pips"]
+  K -->|"multi-unit / unequal (FU-I444d)"| U["counted multi-unit bucket<br/>mana::Multi (exact)"]
+  K -->|"overflow / other"| A["first ability only<br/>mana_approx + 1"]
+  F & X & U --> M["exact matching:<br/>cells + flex + multi vs pips"]
 ```
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
@@ -387,6 +388,23 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   a stall: that mana is truly there, so no listed cast is unpayable, but
   a payable one may go unlisted; in practice only multi-unit alternatives
   remain approximated).
+- **Multi-unit alternatives (exact counted buckets).** A source whose
+  alternatives add several units, unequal amounts, or differently restricted
+  keys (for example `{R}{R}` or `{G}{G}`, `{G}` or `{R}{R}`) cannot be a
+  flexible unit because every unit of the chosen alternative shares one type
+  and restriction class. `gx-core::mana::multi::Multi` holds up to
+  `mana::MULTI` distinct counted buckets (each up to `mana::ALTS`
+  `(key, amount)` alternatives and `u8::MAX` identical sources). When
+  `s.multi.len != 0`, `mana::pays` calls `mana::multi::pays_multi`, which
+  checks the upper bound `s.units()` against the pips' total and then
+  enumerates every split of each bucket's count across its alternatives
+  in lexicographic order (fixed stack cursors, no allocation), merging the
+  chosen yields into a copy of `s.cells` and testing fixed plus flexible
+  payability; when `s.multi.len == 0` it costs one byte test. `plan_flex`
+  ignores `multi` (`debug_assert!(s.multi.len == 0)`): automatic payment
+  activates real abilities and never builds a `Multi`. `FU-I444d` wires
+  `control::activate::potential` to populate `Supply::multi` instead of
+  falling back to the first ability with `mana_approx + 1`.
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by
@@ -403,11 +421,11 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   choice of ability with the product as each ability's amount; "add two
   mana in any combination" (a choice for each unit) would need one ability per
   combination, past a face's 8, and is refused `shape:mana each unit`.
-  A count that is not a constant is refused `shape:mana repeat amount`. A source
-  whose alternatives add several units is the approximate case above (its
-  first ability only, counted), so such a cast is listed once the source has
-  been tapped for the chosen type, and a unit group cannot be one flexible
-  unit: the units are tied to one type.
+  A count that is not a constant is refused `shape:mana repeat amount`. A
+  unit group cannot be one flexible unit because its units are tied to one
+  type; `gx-core::mana::multi` solves such sources exactly as counted
+  multi-unit buckets (until `FU-I444d` fills `Supply::multi` from
+  `potential`, they still take the first-ability approximation above).
 - **Restricted mana.** A unit added with a restriction on how it is spent
   carries a restriction class in its key (CR 106.6, 106.6a). Classes 1 to 63
   are structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the

@@ -207,6 +207,7 @@ impl SlotPot {
     ) {
         self.full.cells = mana::pool(cx.g, seat);
         self.full.flex.len = 0;
+        self.full.multi.len = 0;
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
@@ -363,6 +364,49 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     potential_into_except(cx, seat, None, s);
 }
 
+/// Fast cells-only potential for programs without flexible mana sources: fills
+/// `cells` without zeroing a [`Supply`], returning `false` if the program has
+/// flexible sources or a ready legged mana source is encountered (in which
+/// case the caller falls back to [`potential_into`]).
+pub(crate) fn potential_cells_only<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cells: &mut [u32; unit::CELLS],
+) -> bool {
+    if cx.env.derive.prog.has_flex_mana() {
+        return false;
+    }
+    *cells = mana::pool(cx.g, seat);
+    let mut ok = true;
+    each(cx, seat, true, |cx, slot| {
+        let prog = cx.env.derive.prog;
+        let mut want = mana_mask(cx, slot);
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            if !free(&ab) || !ready(cx, seat, slot, &ab, true) {
+                continue;
+            }
+            if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                merge_all(cells, &ab);
+                break;
+            }
+            ok = false;
+            return false;
+        }
+        true
+    });
+    ok
+}
+
 /// [`potential_into`] less the source in slot `skip`: what `seat` could pay
 /// with when that permanent cannot tap for mana because its own `{T}` cost
 /// is still to be paid (CR 601.2h, 602.5a).
@@ -408,6 +452,7 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 ) {
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
+    s.multi.len = 0;
     if !cx.env.derive.prog.has_flex_mana() {
         // `ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their

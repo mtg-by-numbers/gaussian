@@ -184,28 +184,88 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing<const MODS: bool, const FLEX: bool> {
-    /// The potential, once `has_pot` is set: filled in place, never copied.
-    pot: mana::Supply,
-    has_pot: bool,
+    /// Cells-only potential when `!has_flex_mana()` and no sacrificing source
+    /// is present: keeps `Flex` and `Multi` unzeroed on the hot path.
+    cells: Option<[u32; gx_state::event::mana::CELLS]>,
+    /// Full potential when flexible/multi sources or `supply()` need it.
+    full: Option<mana::Supply>,
     paid: Option<(u16, u8, bool)>,
     /// The battlefield's cost modifiers for the seat, once a card needs them.
     active: Option<costmods::Active>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
-    /// Nothing computed yet: a literal, zeroed in place.
+    /// Nothing computed yet: writes only `None` tags, zeroing no `Supply`.
     #[inline]
     fn new() -> Self {
         Self {
-            pot: mana::Supply::of([0; gx_state::event::mana::CELLS]),
-            has_pot: false,
+            cells: None,
+            full: None,
             paid: None,
             active: None,
         }
+    }
+
+    #[inline]
+    pub(super) fn has_pot(&self) -> bool {
+        self.cells.is_some() || self.full.is_some()
+    }
+
+    #[inline]
+    pub(super) fn fill_pot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) {
+        let mut cells = [0u32; gx_state::event::mana::CELLS];
+        if super::activate::potential_cells_only(cx, seat, &mut cells) {
+            self.cells = Some(cells);
+        } else {
+            self.fill_pot_full(cx, seat);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn fill_pot_full<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) {
+        let s = self
+            .full
+            .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
+        super::activate::potential_into(cx, seat, s);
+    }
+
+    #[inline]
+    pub(super) fn pays(&self, pips: &Pips, admit: u128) -> bool {
+        if let Some(c) = &self.cells {
+            mana::pays_cells(c, pips, admit)
+        } else if let Some(s) = &self.full {
+            mana::pays(s, pips, admit)
+        } else {
+            false
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn supply(&mut self) -> &mana::Supply {
+        if self.full.is_none() {
+            let c = self
+                .cells
+                .take()
+                .unwrap_or([0; gx_state::event::mana::CELLS]);
+            self.full = Some(mana::Supply::of(c));
+        }
+        self.full.as_ref().unwrap_or(&EMPTY_SUPPLY)
     }
 }
 
@@ -312,10 +372,9 @@ fn castable_card<
     }
     // The pool and the mana abilities it could still activate (601.2g).
     // By reference: the supply is read in place, never copied per card.
-    if !memo.has_pot {
+    if !memo.has_pot() {
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
-        super::activate::potential_into(cx, seat, &mut memo.pot);
-        memo.has_pot = true;
+        memo.fill_pot(cx, seat);
     }
     let red = origin::own_reduction(cx, seat, card, face)?;
     if FLEX
@@ -327,17 +386,17 @@ fn castable_card<
     // Single flag-gated admission mask read (returns 0 when no restricted mana
     // is in the program) so the listing avoids splitting `mana::pays` (#791).
     let admit = super::admit::listing_spell(cx, (card, face), None);
-    let cells = &memo.pot;
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
         let tax = super::commander::tax(cx.g, slot);
         let t = total::with_generic(locked_total(&spell, &red), tax);
-        return convoke::pays(cx, seat, (card, face), cells, &t, admit);
+        return convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     let t = locked_total(&spell, &red);
-    let ok = mana::pays(cells, &t, admit)
-        || (cx.env.has_casting && convoke::pays_slow(cx, seat, (card, face), cells, &t, admit)?);
+    let ok = memo.pays(&t, admit)
+        || (cx.env.has_casting
+            && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }

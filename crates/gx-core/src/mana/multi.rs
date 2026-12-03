@@ -1,0 +1,277 @@
+//! `gx-core::mana::multi`: counted multi-unit mana alternative buckets and
+//! exact payment solver (CR 601.2g, 106.1, 106.6).
+//!
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Mana potential".
+//!
+//! A source with two or more cost-free mana abilities whose yields are not all
+//! one unit of the same restriction class and attributes (for example `{R}{R}`
+//! or `{G}{G}`, `{G}` or `{R}{R}`, or differently restricted alternatives)
+//! cannot be modeled as a flexible unit: all units of the chosen alternative
+//! share one type and restriction class. Identical sources share one counted
+//! bucket in [`Multi`]; [`pays_multi`] enumerates every split of each bucket's
+//! count across its alternatives and checks the fixed-plus-flex matching.
+
+use gx_prog::spell::Pips;
+use gx_state::event::mana;
+
+use super::Supply;
+
+/// Distinct multi-unit alternative buckets a seat's potential holds.
+pub const MULTI: usize = 8;
+/// Maximum alternatives per multi-unit bucket.
+pub const ALTS: usize = 4;
+
+/// A seat's multi-unit alternative sources, grouped into counted buckets: each
+/// bucket holds `count[b]` identical sources, each of which picks one
+/// alternative `j < n_alts[b]` and adds `alt_amt[b][j]` units of mana key
+/// `alt_key[b][j]`. Fixed arrays, no allocation (D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Multi {
+    /// Buckets held.
+    pub len: u8,
+    /// Identical sources in each bucket.
+    pub count: [u8; MULTI],
+    /// Alternatives in each bucket (`<= ALTS`).
+    pub n_alts: [u8; MULTI],
+    /// Mana key (restriction class, type, attributes) of each alternative.
+    pub alt_key: [[u16; ALTS]; MULTI],
+    /// Units added by each alternative.
+    pub alt_amt: [[u8; ALTS]; MULTI],
+}
+
+impl Multi {
+    /// No multi-unit bucket.
+    pub const NONE: Self = Self {
+        len: 0,
+        count: [0; MULTI],
+        n_alts: [0; MULTI],
+        alt_key: [[0; ALTS]; MULTI],
+        alt_amt: [[0; ALTS]; MULTI],
+    };
+
+    /// Zeroed literal for [`Supply::of`]: zeroed in place, never copied from a
+    /// `.rodata` constant.
+    #[inline(always)]
+    pub(crate) const fn zeroed() -> Self {
+        Self {
+            len: 0,
+            count: [0; MULTI],
+            n_alts: [0; MULTI],
+            alt_key: [[0; ALTS]; MULTI],
+            alt_amt: [[0; ALTS]; MULTI],
+        }
+    }
+
+    /// Adds one source with alternatives `(keys[j], amts[j])`. Merges into an
+    /// equal bucket (`count + 1`, `false` at `u8::MAX`) or opens a new bucket
+    /// (`false` when [`MULTI`] buckets exist, `keys.len() > ALTS`, the slice
+    /// lengths differ, or `keys` is empty). Alternatives with amount 0 are
+    /// dropped.
+    pub fn push(&mut self, keys: &[u16], amts: &[u8]) -> bool {
+        if keys.is_empty() || keys.len() != amts.len() || keys.len() > ALTS {
+            return false;
+        }
+        let mut k_buf = [0u16; ALTS];
+        let mut a_buf = [0u8; ALTS];
+        let mut n = 0usize;
+        for (&k, &a) in keys.iter().zip(amts) {
+            if a == 0 {
+                continue;
+            }
+            if let (Some(dk), Some(da)) = (k_buf.get_mut(n), a_buf.get_mut(n)) {
+                *dk = k;
+                *da = a;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            return true;
+        }
+        let nb = usize::from(self.len).min(MULTI);
+        for b in 0..nb {
+            if self.bucket_eq(b, n, &k_buf, &a_buf) {
+                let Some(c) = self.count.get_mut(b) else {
+                    return false;
+                };
+                let Some(next) = c.checked_add(1) else {
+                    return false;
+                };
+                *c = next;
+                return true;
+            }
+        }
+        if nb >= MULTI {
+            return false;
+        }
+        if let (Some(c), Some(na), Some(ak), Some(aa)) = (
+            self.count.get_mut(nb),
+            self.n_alts.get_mut(nb),
+            self.alt_key.get_mut(nb),
+            self.alt_amt.get_mut(nb),
+        ) {
+            *c = 1;
+            *na = n as u8;
+            *ak = k_buf;
+            *aa = a_buf;
+            self.len = (nb + 1) as u8;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn bucket_eq(&self, b: usize, n: usize, keys: &[u16; ALTS], amts: &[u8; ALTS]) -> bool {
+        self.n_alts.get(b) == Some(&(n as u8))
+            && self.alt_key.get(b).and_then(|s| s.get(..n)) == keys.get(..n)
+            && self.alt_amt.get(b).and_then(|s| s.get(..n)) == amts.get(..n)
+    }
+
+    /// Upper bound on total units across all multi-unit buckets:
+    /// sum over buckets of `count[b] * max(alt_amt[b][..n_alts[b]])`.
+    pub(crate) fn units_upper(&self) -> u32 {
+        let nb = usize::from(self.len).min(MULTI);
+        let mut total = 0u32;
+        for b in 0..nb {
+            let cnt = u32::from(self.count.get(b).copied().unwrap_or(0));
+            let m = usize::from(self.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
+            let max_amt = self
+                .alt_amt
+                .get(b)
+                .and_then(|a| a.get(..m))
+                .and_then(|s| s.iter().copied().max())
+                .unwrap_or(0);
+            total = total.saturating_add(cnt.saturating_mul(u32::from(max_amt)));
+        }
+        total
+    }
+}
+
+/// First split of `count` sources across `m` alternatives in lexicographic
+/// order: `[0, ..., 0, count]` (or all zeros when `m == 0`).
+fn init_split(split: &mut [usize; ALTS], m: usize, count: usize) {
+    *split = [0; ALTS];
+    if let Some(last) = m.checked_sub(1).and_then(|i| split.get_mut(i)) {
+        *last = count;
+    }
+}
+
+/// Advances `split[..m]` to the next composition of the same sum in
+/// lexicographic order; returns `false` after the last composition.
+fn next_split(split: &mut [usize; ALTS], m: usize) -> bool {
+    if m <= 1 {
+        return false;
+    }
+    let last = m - 1;
+    let mut rem = split.get(last).copied().unwrap_or(0);
+    if let Some(slot) = split.get_mut(last) {
+        *slot = 0;
+    }
+    for i in (0..last).rev() {
+        if rem > 0 {
+            if let Some(slot) = split.get_mut(i) {
+                *slot += 1;
+            }
+            if let Some(slot) = split.get_mut(last) {
+                *slot = rem - 1;
+            }
+            return true;
+        }
+        if let Some(slot) = split.get_mut(i) {
+            rem += *slot;
+            *slot = 0;
+        }
+    }
+    false
+}
+
+/// Merges `amount` units of `key` into `cells`, splitting amounts over 255
+/// across [`super::merge`] calls.
+fn merge_amount(cells: &mut [u32; mana::CELLS], key: u16, mut amount: u32) {
+    while amount > 0 {
+        let chunk = amount.min(255);
+        super::merge(cells, mana::word(key, chunk as u8));
+        amount -= chunk;
+    }
+}
+
+/// Tests whether one complete assignment `splits[..nb]` pays `pips` under
+/// `admit`, using `s.cells` plus the chosen multi yields and `s.flex`.
+fn choice_pays(
+    s: &Supply,
+    splits: &[[usize; ALTS]; MULTI],
+    nb: usize,
+    pips: &Pips,
+    admit: u128,
+) -> bool {
+    let mut cells = s.cells;
+    for b in 0..nb {
+        let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
+        let (Some(split), Some(keys), Some(amts)) = (
+            splits.get(b),
+            s.multi.alt_key.get(b),
+            s.multi.alt_amt.get(b),
+        ) else {
+            continue;
+        };
+        for j in 0..m {
+            let k = split.get(j).copied().unwrap_or(0);
+            let amt = amts.get(j).copied().unwrap_or(0);
+            if k != 0 && amt != 0 {
+                let key = keys.get(j).copied().unwrap_or(0);
+                merge_amount(&mut cells, key, (k as u32).saturating_mul(u32::from(amt)));
+            }
+        }
+    }
+    if s.flex.len == 0 {
+        super::pays_cells(&cells, pips, admit)
+    } else {
+        let mut sup = Supply::of(cells);
+        sup.flex = s.flex;
+        super::plan_flex(&sup, pips, admit).is_some()
+    }
+}
+
+/// Exact payment test for a supply that holds multi-unit alternative buckets
+/// (CR 601.2g, 106.1): enumerates every split of each bucket's count over its
+/// alternatives in lexicographic order and returns `true` at the first full
+/// choice whose merged cells plus `s.flex` pay `pips` under `admit`.
+#[cold]
+#[inline(never)]
+pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
+    let pips_total: u32 = pips.iter().map(|&p| u32::from(p)).sum();
+    if pips_total == 0 {
+        return true;
+    }
+    if s.units() < pips_total {
+        return false;
+    }
+    let nb = usize::from(s.multi.len).min(MULTI);
+    let mut splits = [[0usize; ALTS]; MULTI];
+    for b in 0..nb {
+        let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
+        let c = usize::from(s.multi.count.get(b).copied().unwrap_or(0));
+        if let Some(sp) = splits.get_mut(b) {
+            init_split(sp, m, c);
+        }
+    }
+    loop {
+        if choice_pays(s, &splits, nb, pips, admit) {
+            return true;
+        }
+        let mut advanced = false;
+        for b in (0..nb).rev() {
+            let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
+            let c = usize::from(s.multi.count.get(b).copied().unwrap_or(0));
+            if let Some(sp) = splits.get_mut(b) {
+                if next_split(sp, m) {
+                    advanced = true;
+                    break;
+                }
+                init_split(sp, m, c);
+            }
+        }
+        if !advanced {
+            return false;
+        }
+    }
+}

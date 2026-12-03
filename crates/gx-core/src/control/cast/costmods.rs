@@ -403,9 +403,8 @@ pub(super) fn pays<
     opt: PayOpt,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if !memo.has_pot {
-        super::super::activate::potential_into(cx, seat, &mut memo.pot);
-        memo.has_pot = true;
+    if !memo.has_pot() {
+        memo.fill_pot(cx, seat);
         Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
     }
     // 903.8, 601.2f: the commander tax is an additional cost, in the total
@@ -453,7 +452,7 @@ pub(super) fn pays<
             seat,
             (slot, card, face),
             spell,
-            &memo.pot,
+            memo.supply(),
             (&inc, &red),
             opt.command,
         )
@@ -466,9 +465,11 @@ pub(super) fn pays<
     let total = crate::cost::total(&base, &[spell.additional], &inc, &red);
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
     let ok = if opt.face_down.is_some() {
-        crate::mana::pays(&memo.pot, &total, admit)
+        memo.pays(&total, admit)
     } else {
-        super::convoke::pays(cx, seat, (card, face), &memo.pot, &total, admit)?
+        memo.pays(&total, admit)
+            || (cx.env.has_casting
+                && super::convoke::pays_slow(cx, seat, (card, face), memo.supply(), &total, admit)?)
     };
     if !skip_memo {
         memo.paid = Some((card, face, ok));
