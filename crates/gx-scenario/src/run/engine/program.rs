@@ -191,6 +191,8 @@ pub struct ScenarioProgram {
     rows: Vec<Row>,
     /// Layer-4 parts of `static` words, by routine.
     parts: BTreeMap<u16, Part>,
+    /// Program filters of `static ... where ...` parts, by routine (`Program::part_filter`).
+    part_filters: BTreeMap<u16, gx_prog::filter::Filter>,
     /// Parts of `effect` words, by (routine, part).
     effects: BTreeMap<(u16, u8), Part>,
     /// Subtype ids by name (`program::words::Ids`).
@@ -259,11 +261,12 @@ impl ScenarioProgram {
             if let Some(c) = row.statics.first() {
                 p.parts.insert(c.routine, attach::control_part(mutation));
             }
-            let (st, parts) =
+            let (st, parts, filters) =
                 statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation)
                     .map_err(|e| (i, e))?;
             row.statics.extend(st);
             p.parts.extend(parts);
+            p.part_filters.extend(filters);
             if let Some((st, part)) = face::landwalk_always(&d.face, i, row.statics.len(), mutation)
                 .map_err(|e| (i, e))?
             {
@@ -535,6 +538,14 @@ impl Program for ScenarioProgram {
             .then(|| self.parts.get(&routine).copied())
             .flatten()
             .or_else(|| self.effects.get(&(routine, i)).copied())
+    }
+    fn has_part_filters(&self) -> bool {
+        !self.part_filters.is_empty()
+    }
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+        (part == 0)
+            .then(|| self.part_filters.get(&routine))
+            .flatten()
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
         self.spell_row(self.face_row(card, face)?)

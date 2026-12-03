@@ -16,7 +16,7 @@
 //! first layer is dormant.
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
-//! dependencies beyond layers 2, 4 and 6 ([`dep`]); a pull with an entry in one
+//! dependencies beyond layers 2, 4, 6 and 7 ([`dep`]); a pull with an entry in one
 //! of them reports [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
 //! built either; a face's subtypes are the program's ([`subtypes`]), and an
 //! entry holds its own only after a layer-4 change. Nothing allocates.
@@ -96,7 +96,10 @@ pub use copy::{ability_face, copies, face_of, printed_face};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::trial_count;
-pub(crate) use dep::{reads_types as dep_reads_types, writes_types as dep_writes_types};
+pub(crate) use dep::{
+    reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_pt as dep_writes_pt,
+    writes_types as dep_writes_types,
+};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
@@ -659,6 +662,11 @@ fn walk_layers(
         w.apply_entry(&e)?;
     }
     let dep_mask = ce::special(r.parts.ce_orders) & dep::MASK;
+    let dep_layers = if dep_mask == 0 {
+        0
+    } else {
+        dep::layers(dep_mask)
+    };
     for l in layer::WALK {
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.
@@ -669,7 +677,7 @@ fn walk_layers(
             cda::apply(&mut w, l);
         }
         // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
-        if dep_mask != 0 && dep::handles(l, dep_mask) {
+        if dep_layers != 0 && dep_layers & (1u16 << l) != 0 {
             next = dep::order(&mut w, l, r.parts.ce_entries, next, n_entries, &mut kw_from)?;
         }
         while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {

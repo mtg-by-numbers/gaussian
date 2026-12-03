@@ -141,7 +141,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        self.commander_start_mutation();
+        self.commander_start_mutation().map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())

@@ -146,13 +146,8 @@ impl Hooks for M {
                 .collect()
         };
         for (slot, owner) in moves {
-            let mut r = g.g.regions();
-            let _ = r.parts().move_slot(
-                slot,
-                zone::command(n),
-                zone::library(owner),
-                zone::Pos::Bottom,
-            );
+            let to = zone::library(owner);
+            g.move_slot_dirty(slot as usize, zone::command(n), to, zone::Pos::Bottom)?;
         }
         Ok(())
     }
@@ -270,19 +265,20 @@ const MAIN1: u8 = 3;
 /// library (`down`), or its top library card into its hand's place when
 /// the hand already holds eight (the draw undone).
 fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refusal> {
-    let mut r = g.g.regions();
     let (hand, lib) = (zone::hand(s), zone::library(s));
-    let seg = zone::segment(r.order, r.zones, r.index, hand);
-    if !down && seg.len() != 8 {
-        return Ok(());
-    }
-    let Some(&slot) = seg.last() else {
-        return Ok(());
+    let slot = {
+        let r = g.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, hand);
+        if down || seg.len() == 8 {
+            seg.last().copied()
+        } else {
+            None
+        }
     };
-    r.parts()
-        .move_slot(slot, hand, lib, zone::Pos::Bottom)
-        .map(|_| ())
-        .map_err(|e| crate::run::engine::refused(format!("{e:?}")))
+    match slot {
+        Some(slot) => g.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom),
+        None => Ok(()),
+    }
 }
 
 /// The header's left seat mask (13-seat-header.toml).

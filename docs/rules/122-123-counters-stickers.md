@@ -51,13 +51,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
-| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built) | `index` | not-impl: no shield-counter replacement entry in `gx-view::repl_index` (only CR 615.7 prevention-shield rows exist) |
-| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun-counter entry (not built) | `index` | not-impl: no stun-counter replacement entry in `gx-view::repl_index` |
+| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built: no shield-counter replacement entry exists, only the CR 615.7 prevention-shield rows) | `index` | follows; gx unbuilt |
+| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun-counter entry (not built: no stun-counter replacement entry exists) | `index` | follows; gx unbuilt |
 | 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
 | 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
-| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality-counter entry (not built) | `index` | not-impl: no finality-counter replacement entry in `gx-view::repl_index` |
-| 122.1i | Rad counters trigger at the precombat main phase | `gx-state::event::counter::RAD` (seat counter storage); `gx-view::trig_index` rule-defined rad trigger (not built) | `index` | partial: seat rad counter stored (`gx-state::event::counter::RAD`, read in `gx-core::exec`), precombat main-phase rad trigger absent; gx unproven |
+| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality-counter entry (not built: no finality-counter replacement entry exists) | `index` | follows; gx unbuilt |
+| 122.1i | Rad counters trigger at the precombat main phase | `gx-state::event::counter::RAD` (seat counter storage, read in `gx-core::exec`); `gx-view::trig_index` rule-defined rad trigger (not built: no precombat main-phase rad trigger) | `index` | follows; gx unproven |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
 | 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |

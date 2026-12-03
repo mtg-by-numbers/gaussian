@@ -9,7 +9,7 @@
 //! fixture, never a game.
 
 use super::super::verbs::{Answer, Kind};
-use super::super::{Counts, Game, Layout, ScenarioTape, refused};
+use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
 use crate::dsl::{Action, Seat, Verb};
 use crate::run::Refusal;
@@ -166,11 +166,14 @@ impl<G: Layout> Game<G> {
     fn put_back(&mut self, lent: &[usize]) -> Result<(), Refusal> {
         let n = self.n();
         for &i in lent {
-            let mut r = self.g.regions();
-            if r.slots.get(i).is_some_and(|s| s.zone == zone::exile(n)) {
-                r.parts()
-                    .move_slot(i as u16, zone::exile(n), zone::battlefield(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+            if self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == zone::exile(n))
+            {
+                self.move_slot_dirty(i, zone::exile(n), zone::battlefield(n), Pos::Top)?;
             }
         }
         Ok(())

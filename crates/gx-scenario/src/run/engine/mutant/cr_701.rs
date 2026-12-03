@@ -3,7 +3,7 @@
 //! moving cards back or elsewhere, or flipping the tapped status, outside
 //! `emit`.
 
-use super::super::{Game, Layout, refused};
+use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -125,15 +125,13 @@ impl<G: Layout> Game<G> {
         };
         let mut ctx = Moves { milled: 0, empties };
         for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(now) = r.slots.get(i).copied() else {
+            let now = self.g.regions().slots.get(i).copied();
+            let Some(now) = now else {
                 continue;
             };
             let to = destination(self.mutation, n, old, &now, &mut ctx);
             if to != now.zone {
-                r.parts()
-                    .move_slot(i as u16, now.zone, to, Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+                self.move_slot_dirty(i, now.zone, to, Pos::Top)?;
             }
             let (was, is) = (old.status & status::TAPPED != 0, now.status & status::TAPPED != 0);
             let flip = match self.mutation {

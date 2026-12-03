@@ -211,16 +211,24 @@ impl Walk<'_, '_> {
         n
     }
 
+    /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
+    /// `Op::SetPtCount`).
+    pub(super) fn pt_count_delta(&self, p: &Part, ctl: u8) -> (i16, i16) {
+        let n = self.pt_count(p, ctl);
+        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        (
+            clamp(i32::from(p.p).saturating_mul(n)),
+            clamp(i32::from(p.t).saturating_mul(n)),
+        )
+    }
+
     /// Dynamic counted P/T (`Op::ModPtCount` in 7c, `Op::SetPtCount` in 7a):
     /// multiplies `(p.p, p.t)` by [`Self::pt_count`] and adds to (7c) or sets
     /// (7a) every member in `mem`.
     #[cold]
     #[inline(never)]
     pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
-        let n = self.pt_count(p, ctl);
-        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-        let dp = clamp(i32::from(p.p).saturating_mul(n));
-        let dt = clamp(i32::from(p.t).saturating_mul(n));
+        let (dp, dt) = self.pt_count_delta(p, ctl);
         let set = p.op == Op::SetPtCount;
         for o in derive::members(mem) {
             if let Some(x) = self.walk.get_mut(o) {

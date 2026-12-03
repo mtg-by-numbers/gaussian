@@ -611,6 +611,9 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveE
     {
         special |= head::special::ABILITY_REACHED;
     }
+    if b.n >= 2 && r.prog.has_part_filters() && delta::pt_reached(r.prog, b.out, b.n) {
+        special |= head::special::PT_REACHED;
+    }
     Ok((b.n, special))
 }
 

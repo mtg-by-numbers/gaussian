@@ -9,8 +9,9 @@ use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::zone;
 
-use super::{MAX_SNAPS, slot_kicks, write_copy_kicks};
+use super::{MAX_SNAPS, canon_chars, slot_kicks};
 use crate::act::ActError;
+use crate::replace::ReplError;
 
 /// One pending trigger row whose source is about to leave its zone before
 /// `TriggerPut`, paired with its 32-word staged `Lki` image (CR 603.3, 608.2h,
@@ -74,7 +75,8 @@ pub(super) fn pending_awaits_lki(pending: &[Pending], pending_free: &[u32], src:
 }
 
 /// Builds the 32-word staged `Lki` image of departing slot `src_si` before
-/// `ZoneMove` `ev` runs (CR 603.3, 608.2h, 702.33d).
+/// `ZoneMove` `ev` runs, with canonical `chars` bytes (CR 603.3, 608.2h,
+/// 702.33d).
 pub(super) fn pack_pending_lki(
     ev: &Event,
     src_si: u16,
@@ -95,7 +97,7 @@ pub(super) fn pack_pending_lki(
     rec.bits_owner = src_slot.bits_owner;
     rec.attached = host;
     rec.chars_copy.copy_from_slice(raw);
-    write_copy_kicks(&mut rec.chars_copy, slot_kicks(src_slot));
+    canon_chars(&mut rec.chars_copy, slot_kicks(src_slot));
     rec.set_controller(controller);
     let mut lki_words = [0u16; TRIG_LKI_WORDS];
     bytes_to_words(&lki_to_bytes(&rec), &mut lki_words);
@@ -103,7 +105,8 @@ pub(super) fn pack_pending_lki(
 }
 
 /// Appends pending-trigger snapshots for every live pending row awaiting
-/// source LKI for moving object `src`.
+/// source LKI for moving object `src`; past `MAX_SNAPS` it is a capacity
+/// stall ([`ReplError::Staging`]), never a silent drop.
 pub(super) fn record_pending(
     pending: &[Pending],
     pending_free: &[u32],
@@ -111,7 +114,7 @@ pub(super) fn record_pending(
     lki_words: [u16; TRIG_LKI_WORDS],
     out: &mut [PendingSnap; MAX_SNAPS],
     n: &mut usize,
-) {
+) -> Result<(), ReplError> {
     for row in used_pending(pending_free, pending.len()) {
         if !pending
             .get(row)
@@ -126,15 +129,14 @@ pub(super) fn record_pending(
         {
             continue;
         }
-        let Some(dst) = out.get_mut(*n) else {
-            break;
-        };
+        let dst = out.get_mut(*n).ok_or(ReplError::Staging)?;
         *dst = PendingSnap {
             row: row_u16,
             lki_words,
         };
         *n += 1;
     }
+    Ok(())
 }
 
 /// Emits `PendingLki` for every captured pending-trigger snapshot inside the

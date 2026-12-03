@@ -120,13 +120,16 @@ impl<G: Layout> Game<G> {
             Mutation::StartCommanderTwenty => self.life_map(40, 20),
             Mutation::FirstDrawKept | Mutation::FirstDrawSkippedMulti => self.first_draw()?,
             Mutation::NonactiveDraws if b.cursor < DRAW && self.g.regions().turn_plan.cursor >= DRAW => {
-                let mut r = self.g.regions();
-                let a = r.turn_plan.active as usize;
-                let (from, to) = (zone::hand(a), zone::hand((a + 1) % self.seats as usize));
-                if let Some(&slot) = zone::segment(r.order, r.zones, r.index, from).last() {
-                    r.parts()
-                        .move_slot(slot, from, to, zone::Pos::Top)
-                        .map_err(|e| super::super::refused(format!("{e:?}")))?;
+                let slot = {
+                    let r = self.g.regions();
+                    let a = r.turn_plan.active as usize;
+                    let from = zone::hand(a);
+                    zone::segment(r.order, r.zones, r.index, from)
+                        .last()
+                        .map(|&slot| (slot, from, zone::hand((a + 1) % self.seats as usize)))
+                };
+                if let Some((slot, from, to)) = slot {
+                    self.move_slot_dirty(slot as usize, from, to, zone::Pos::Top)?;
                 }
             }
             Mutation::FreeMulliganCounted if b.turns == 0 => self.free_mulligan_counted()?,
@@ -141,12 +144,13 @@ impl<G: Layout> Game<G> {
         if self.seats <= 2 || self.log.of(gx_state::event::EventKind::TurnBegin as u8) != 1 {
             return Ok(());
         }
-        let mut r = self.g.regions();
         let (hand, lib) = (zone::hand(0), zone::library(0));
-        if let Some(&slot) = zone::segment(r.order, r.zones, r.index, hand).last() {
-            r.parts()
-                .move_slot(slot, hand, lib, zone::Pos::Bottom)
-                .map_err(|e| super::super::refused(format!("{e:?}")))?;
+        let slot = {
+            let r = self.g.regions();
+            zone::segment(r.order, r.zones, r.index, hand).last().copied()
+        };
+        if let Some(slot) = slot {
+            self.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom)?;
         }
         Ok(())
     }
@@ -261,13 +265,13 @@ impl<G: Layout> Game<G> {
         if !go {
             return Ok(());
         }
-        let mut r = self.g.regions();
-        let Some(&slot) = zone::segment(r.order, r.zones, r.index, from).first() else {
+        let slot = {
+            let r = self.g.regions();
+            zone::segment(r.order, r.zones, r.index, from).first().copied()
+        };
+        let Some(slot) = slot else {
             return Ok(());
         };
-        r.parts()
-            .move_slot(slot, from, to, zone::Pos::Top)
-            .map(|_| ())
-            .map_err(|e| super::super::refused(format!("{e:?}")))
+        self.move_slot_dirty(slot as usize, from, to, zone::Pos::Top)
     }
 }

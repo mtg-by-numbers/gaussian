@@ -362,3 +362,48 @@ pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
     }
     false
 }
+
+/// Whether some layer-7 entry's filter reads power or toughness and another
+/// entry of the same sublayer (`L7A..=L7D`) and CDA class writes them (CR
+/// 613.8a, 613.4): gates `head::special::PT_REACHED` so games with no such
+/// pair stay on the plain timestamp loop.
+#[cold]
+#[inline(never)]
+pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L7A)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) <= layer::L7D)
+            .count();
+    if end - start < 2 {
+        return false;
+    }
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, px)) = decode(i) else {
+            continue;
+        };
+        let r = crate::chars::dep_reads_pt(prog, &ex, &px);
+        if r == 0 {
+            continue;
+        }
+        for j in start..end {
+            if j == i || super::layer_at(ents, j) != ex.layer {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
+                && crate::chars::dep_writes_pt(py.op) & r != 0
+            {
+                return true;
+            }
+        }
+    }
+    false
+}

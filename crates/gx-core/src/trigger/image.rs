@@ -79,7 +79,7 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     if let Some(src) = v.chars.get(at..at + 48) {
         rec.chars_copy.copy_from_slice(src);
     }
-    crate::act::lki::write_copy_kicks(&mut rec.chars_copy, kicks);
+    crate::act::lki::canon_chars(&mut rec.chars_copy, kicks);
     // The controller as the object last existed (CR 603.10a, 608.2h): the
     // pre-batch `chars` entry's, not the owner the move reset it to (F14).
     if let Some(ch) = chars::get(&v, si) {

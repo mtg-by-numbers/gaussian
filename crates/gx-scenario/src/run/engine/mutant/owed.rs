@@ -12,7 +12,7 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, DREW_EMPTY, status};
+use gx_state::zone::{self, DREW_EMPTY, Pos, status};
 use gx_view::ce::part::{Program, attach};
 use gx_view::chars::kw;
 
@@ -315,7 +315,7 @@ impl<G: Layout> Game<G> {
                 }
                 _ => continue,
             };
-            self.move_slot_dirty(i, now.zone, to)?;
+            self.move_slot_dirty(i, now.zone, to, Pos::Top)?;
         }
         Ok(())
     }

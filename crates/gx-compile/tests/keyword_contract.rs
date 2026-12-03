@@ -10,34 +10,85 @@ use gx_compile::keyword::CONTRACT;
 use gx_compile::layout::keyword_bit;
 use gx_ir::keyword::Keyword;
 
-const FRONT_END_KEYWORDS: [&str; 26] = [
-    "Flying",
-    "Reach",
-    "FirstStrike",
-    "DoubleStrike",
-    "Deathtouch",
-    "Lifelink",
-    "Trample",
-    "Vigilance",
-    "Haste",
-    "Menace",
-    "Defender",
-    "Indestructible",
-    "Infect",
-    "Wither",
-    "Fear",
-    "Intimidate",
-    "Shadow",
-    "Horsemanship",
-    "Skulk",
-    "Flash",
-    "Hexproof",
-    "Shroud",
-    "Devoid",
-    "TrampleOverPlaneswalkers",
-    "Exalted",
-    "Flanking",
+/// Every keyword the front end accepts, once: the unit variants of
+/// `gx_ir::keyword::Keyword` (`front_name` names each).
+const ALL_UNIT: [Keyword; 26] = [
+    Keyword::Flying,
+    Keyword::Reach,
+    Keyword::FirstStrike,
+    Keyword::DoubleStrike,
+    Keyword::Deathtouch,
+    Keyword::Lifelink,
+    Keyword::Trample,
+    Keyword::Vigilance,
+    Keyword::Haste,
+    Keyword::Menace,
+    Keyword::Defender,
+    Keyword::Indestructible,
+    Keyword::Infect,
+    Keyword::Wither,
+    Keyword::Fear,
+    Keyword::Intimidate,
+    Keyword::Shadow,
+    Keyword::Horsemanship,
+    Keyword::Skulk,
+    Keyword::Flash,
+    Keyword::Hexproof,
+    Keyword::Shroud,
+    Keyword::Devoid,
+    Keyword::TrampleOverPlaneswalkers,
+    Keyword::Exalted,
+    Keyword::Flanking,
 ];
+
+/// The oracle-grammar `Keyword::<name>` kind of `k`, or `None` when `k` carries
+/// a parameter and so has no `Keyword::<name>` kind.
+///
+/// The match is exhaustive on purpose (no `_` arm): a new `Keyword` variant
+/// fails to compile here until it is placed, so the contract below cannot drift
+/// from the enum behind a copied list.
+fn front_name(k: &Keyword) -> Option<&'static str> {
+    use Keyword as K;
+    match k {
+        K::Flying => Some("Flying"),
+        K::Reach => Some("Reach"),
+        K::FirstStrike => Some("FirstStrike"),
+        K::DoubleStrike => Some("DoubleStrike"),
+        K::Deathtouch => Some("Deathtouch"),
+        K::Lifelink => Some("Lifelink"),
+        K::Trample => Some("Trample"),
+        K::Vigilance => Some("Vigilance"),
+        K::Haste => Some("Haste"),
+        K::Menace => Some("Menace"),
+        K::Defender => Some("Defender"),
+        K::Indestructible => Some("Indestructible"),
+        K::Infect => Some("Infect"),
+        K::Wither => Some("Wither"),
+        K::Fear => Some("Fear"),
+        K::Intimidate => Some("Intimidate"),
+        K::Shadow => Some("Shadow"),
+        K::Horsemanship => Some("Horsemanship"),
+        K::Skulk => Some("Skulk"),
+        K::Flash => Some("Flash"),
+        K::Hexproof => Some("Hexproof"),
+        K::Shroud => Some("Shroud"),
+        K::Devoid => Some("Devoid"),
+        K::TrampleOverPlaneswalkers => Some("TrampleOverPlaneswalkers"),
+        K::Exalted => Some("Exalted"),
+        K::Flanking => Some("Flanking"),
+        // The rest take a parameter, so the front end writes the argument after
+        // the kind instead of naming a `Keyword::<name>` kind.
+        K::Protection(_) => None, // 702.16a: the colours of a protection mask
+        K::Landwalk(_) => None,   // 702.14a: the basic land types walked
+        K::Enchant(_) => None,    // 702.5a: the hosts the Aura may enchant
+        K::Equip(_) => None,      // 702.6a: the equip mana cost
+        K::Fortify(_) => None,    // 702.67a: the fortify mana cost
+        K::Morph(_) => None,      // 702.37a: the turn-face-up mana cost
+        K::Disguise(_) => None,   // 702.168a: the turn-face-up mana cost
+        K::Ward(_) => None,       // 702.21a: the ward mana cost
+        K::Toxic(_) => None,      // 702.164a: the N of toxic N
+    }
+}
 
 fn scenarios_702() -> PathBuf {
     let mut cands: Vec<PathBuf> = Vec::new();
@@ -65,15 +116,46 @@ fn has_702_shape(cr: &str) -> bool {
 
 #[test]
 fn every_keyword_the_front_end_accepts_has_a_row() {
-    for kind in FRONT_END_KEYWORDS {
-        assert!(
-            Keyword::of(kind).is_some(),
-            "Keyword::of({kind:?}) must be Some"
+    for k in ALL_UNIT {
+        let name = front_name(&k).unwrap_or_else(|| panic!("{k:?} has no front-end name"));
+        assert_eq!(
+            Keyword::of(name),
+            Some(k),
+            "Keyword::of({name:?}) must round-trip to {k:?}"
         );
-        let count = CONTRACT.iter().filter(|row| row.kind == kind).count();
-        assert_eq!(count, 1, "CONTRACT must have exactly one row for {kind}");
+        let count = CONTRACT.iter().filter(|row| row.kind == name).count();
+        assert_eq!(count, 1, "CONTRACT must have exactly one row for {name}");
     }
-    assert_eq!(CONTRACT.len(), FRONT_END_KEYWORDS.len());
+    assert_eq!(
+        CONTRACT.len(),
+        ALL_UNIT.len(),
+        "CONTRACT holds exactly one row per unit keyword"
+    );
+}
+
+#[test]
+fn a_parameterised_keyword_has_no_front_name_and_no_row() {
+    let parameterised = [
+        Keyword::Protection(0),
+        Keyword::Landwalk(0),
+        Keyword::Enchant(gx_ir::keyword::Hosts {
+            types: 0,
+            controller: None,
+        }),
+        Keyword::Equip(gx_ir::cost::ManaCost::default()),
+        Keyword::Fortify(gx_ir::cost::ManaCost::default()),
+        Keyword::Morph(gx_ir::cost::ManaCost::default()),
+        Keyword::Disguise(gx_ir::cost::ManaCost::default()),
+        Keyword::Ward(gx_ir::cost::ManaCost::default()),
+        Keyword::Toxic(1),
+    ];
+    for k in parameterised {
+        assert_eq!(front_name(&k), None, "{k:?} takes a parameter");
+        assert!(
+            !CONTRACT.iter().any(|row| Keyword::of(row.kind) == Some(k)),
+            "CONTRACT must have no row for the parameterised {k:?}"
+        );
+    }
 }
 
 #[test]

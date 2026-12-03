@@ -13,6 +13,7 @@
 
 mod abilities;
 mod control;
+mod pt;
 pub(super) mod trial;
 mod types;
 
@@ -22,6 +23,7 @@ use crate::ce::part::{Part, layer};
 use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
+pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
 pub(crate) use types::{reads as reads_types, writes as writes_types};
@@ -44,14 +46,17 @@ pub(super) type Provider = fn(&Walk<'_, '_>, &Entry, &Entry) -> Result<bool, Der
 /// Header bits that gate dependency ordering in `walk_layers`.
 pub(super) const MASK: u32 = ce::head::special::CONTROL_REACHED
     | ce::head::special::TYPES_REACHED
-    | ce::head::special::ABILITY_REACHED;
+    | ce::head::special::ABILITY_REACHED
+    | ce::head::special::PT_REACHED;
 
-/// Whether layer `l` enters dependency ordering given `ce`'s special bits.
+/// Bitmask of layer codes (`1 << l`) that enter dependency ordering given
+/// `ce`'s special bits (computed once before `walk_layers`'s loop).
 #[inline]
-pub(super) const fn handles(l: u8, special: u32) -> bool {
-    (l == layer::L2 && special & ce::head::special::CONTROL_REACHED != 0)
-        || (l == layer::L4 && special & ce::head::special::TYPES_REACHED != 0)
-        || (l == layer::L6 && special & ce::head::special::ABILITY_REACHED != 0)
+pub(super) const fn layers(special: u32) -> u16 {
+    ((special & ce::head::special::CONTROL_REACHED != 0) as u16) << layer::L2
+        | ((special & ce::head::special::TYPES_REACHED != 0) as u16) << layer::L4
+        | ((special & ce::head::special::ABILITY_REACHED != 0) as u16) << layer::L6
+        | (((special & ce::head::special::PT_REACHED != 0) as u16) * 0xF) << layer::L7A
 }
 
 /// Applies the entries of layer `l` starting at `from` in dependency order,
@@ -79,6 +84,7 @@ pub(super) fn order(
         layer::L2 => control::provides,
         layer::L4 => types::provides,
         layer::L6 => abilities::provides,
+        layer::L7A..=layer::L7D => pt::provides,
         _ => return Err(DeriveError::NotBuilt(ID)),
     };
     // Entries are sorted with CDAs before non-CDAs (CR 613.3); a CDA and a
