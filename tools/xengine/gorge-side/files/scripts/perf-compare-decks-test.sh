@@ -277,4 +277,97 @@ assert (deck, card, eng) == ("pod", "-", "dirac"), rows[0]
 assert "pod write refused" in why, why
 PY
 
-printf 'perf-compare-decks-test: PASS (7/7 checks)\n'
+# 8. When census blockers leave fewer than 4 clean decks, 4-seat dpod -write is skipped:
+# no synthetic pod/- refusal row is emitted and pod_check_failed stays false.
+mock_dpod_census_drop="$out_abs/mock-dpod-census-drop"
+cat > "$mock_dpod_census_drop" <<'SH'
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+opts = {}
+for i in range(0, len(args) - 1, 2):
+    opts[args[i].lstrip("-")] = args[i + 1]
+if "census-out" in opts:
+    os.makedirs(opts["census-out"], exist_ok=True)
+    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
+        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
+        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
+    sys.exit(0)
+print("mock dpod: -write must not run when fewer than 4 census-clean decks remain", file=sys.stderr)
+sys.exit(1)
+SH
+chmod +x "$mock_dpod_census_drop"
+t8_rc=0
+"$SCRIPT" --out "$out_abs/census-skip-write" --seats 4 --decks "$pool4" --dpod "$mock_dpod_census_drop" \
+	>"$out_abs/t8.out" 2>"$out_abs/t8.err" || t8_rc=$?
+[[ "$t8_rc" -ne 3 ]] || die "t8 must not exit 3 (dpod_failed=1) when <4 clean decks remain: $(cat "$out_abs/t8.err")"
+[[ -f "$out_abs/census-skip-write/report.json" ]] || die "t8 wrote no report.json: $(cat "$out_abs/t8.err")"
+python3 -I - "$out_abs/census-skip-write/report.json" "$out_abs/census-skip-write/work/refusals/dirac.tsv" <<'PY'
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["pod_check_failed"] is False, f"t8 pod_check_failed must be False: {rep}"
+rows = [ln.split("\t") for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
+assert len(rows) == 1, f"t8 unexpected dirac.tsv rows: {rows}"
+assert rows[0][0] == "deck-1" and rows[0][1] == "Standin Card 1-01", rows[0]
+assert not any(r[0] == "pod" and r[1] == "-" for r in rows), f"t8 emitted synthetic pod/- row: {rows}"
+PY
+
+# 9. When >= 4 census-clean decks remain in a 5-deck pool, only the clean decks are handed
+# to 4-seat dpod -write (census-blocked decks are excluded).
+pool5="$out_abs/pool5-in"
+mkdir -p "$pool5"
+python3 -I - "$pool5" <<'PY'
+import json, os, sys
+
+dst = sys.argv[1]
+for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub", "005-sub"), 1):
+    cmd = f"Standin Leader {idx}"
+    cards = [{"count": 1, "name": cmd}] + [
+        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
+    ]
+    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
+        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
+    ]
+    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
+        fh.writelines(txt_lines)
+    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
+    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
+        json.dump(doc, fh, indent=2)
+        fh.write("\n")
+PY
+t9_seen="$out_abs/t9-write-decks.txt"
+mock_dpod_clean_only="$out_abs/mock-dpod-clean-only"
+cat > "$mock_dpod_clean_only" <<'SH'
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+opts = {}
+for i in range(0, len(args) - 1, 2):
+    opts[args[i].lstrip("-")] = args[i + 1]
+if "census-out" in opts:
+    os.makedirs(opts["census-out"], exist_ok=True)
+    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
+        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
+        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
+    sys.exit(0)
+seen = sorted(f for f in os.listdir(opts["decks"]) if f.endswith(".json"))
+with open(os.environ["T9_SEEN"], "w") as fh:
+    fh.write("\n".join(seen) + "\n")
+os.makedirs(opts["write"], exist_ok=True)
+with open(os.path.join(opts["write"], "substitutions.tsv"), "w") as fh:
+    fh.write("deck\tcard\tcopies\treplacement\twhy\n")
+sys.exit(0)
+SH
+chmod +x "$mock_dpod_clean_only"
+T9_SEEN="$t9_seen" "$SCRIPT" --out "$out_abs/census-clean-write" --seats 4 --decks "$pool5" --dpod "$mock_dpod_clean_only" \
+	>"$out_abs/t9.out" 2>"$out_abs/t9.err" || true
+[[ -f "$t9_seen" ]] || die "t9 dpod -write did not run on 4 clean decks: $(cat "$out_abs/t9.err")"
+python3 -I - "$t9_seen" "$out_abs/census-clean-write/report.json" <<'PY'
+import json, sys
+seen = [ln for ln in open(sys.argv[1]).read().splitlines() if ln.strip()]
+assert seen == ["deck-2.json", "deck-3.json", "deck-4.json", "deck-5.json"], f"t9 handed wrong decks: {seen}"
+rep = json.load(open(sys.argv[2]))
+assert rep["pod_check_failed"] is False, f"t9 pod_check_failed must be False: {rep}"
+PY
+
+printf 'perf-compare-decks-test: PASS (9/9 checks)\n'
