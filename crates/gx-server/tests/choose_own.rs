@@ -297,11 +297,15 @@ fn a_target_option_still_carries_the_targets_owner() {
 }
 
 /// Server (`view::write_option`'s `"own"`) and encoder (`SeatView::options`'s
-/// `Act::subject`) name the same slot for a hand choice, a permanent choice,
-/// and an activation cost choice (issues #642, #771).
+/// `Act::subject`) name the same slot for a hand choice, a permanent choice, an
+/// object choice (`CHOOSE_OBJ`), and an activation cost choice (issues #642,
+/// #771; CR 701.21).
 #[test]
 fn server_and_encoder_agree_on_object_operand_slots() {
-    use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, frame_size};
+    use gx_core::control::kind::topic_of;
+    use gx_core::control::{
+        Decision, DecisionKind, FrameKind, Topic, activate, choose, frame_size,
+    };
     use gx_core::legal::operand::{CHOOSE_BASE, OBJECT_BASE};
     use gx_core::legal::{class, code};
     use gx_encode::view::{Board, Named, Pending, SeatView};
@@ -319,24 +323,29 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         assert!(emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).is_ok());
     };
 
-    let pose_top = |g: &mut St, kind: FrameKind, pc: u16, sba_choice: Option<u8>| -> u16 {
-        let r = g.regions();
-        let size = frame_size(kind, r.slots.len(), 0);
-        let at = 0usize;
-        let f = r.frames.get_mut(at..at + size).expect("room for a frame");
-        f.fill(0);
-        f[frame::KIND] = kind as u8;
-        f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
-        f[frame::PC..frame::PC + 2].copy_from_slice(&pc.to_le_bytes());
-        f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
-        if let Some(c) = sba_choice {
-            f[core::mem::offset_of!(gx_state::store::d09_sba::SbaFrame, choice)] = c;
-        }
-        r.control.depth = 1;
-        r.control.top = at as u16;
-        r.control.used = (at + size) as u16;
-        at as u16
-    };
+    let pose_top =
+        |g: &mut St, kind: FrameKind, pc: u16, ckind: Option<u8>, sba_choice: Option<u8>| -> u16 {
+            let r = g.regions();
+            let size = frame_size(kind, r.slots.len(), 0);
+            let at = 0usize;
+            let f = r.frames.get_mut(at..at + size).expect("room for a frame");
+            f.fill(0);
+            f[frame::KIND] = kind as u8;
+            f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
+            f[frame::PC..frame::PC + 2].copy_from_slice(&pc.to_le_bytes());
+            f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
+            if let Some(c) = ckind {
+                f[core::mem::offset_of!(gx_state::store::d04_control_stack::FrameChoose, ckind)] =
+                    c;
+            }
+            if let Some(c) = sba_choice {
+                f[core::mem::offset_of!(gx_state::store::d09_sba::SbaFrame, choice)] = c;
+            }
+            r.control.depth = 1;
+            r.control.top = at as u16;
+            r.control.used = (at + size) as u16;
+            at as u16
+        };
 
     let prog = book();
 
@@ -363,6 +372,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         label: &'static str,
         kind: FrameKind,
         pc: u16,
+        ckind: Option<u8>,
         sba_choice: Option<u8>,
         topic: Topic,
         slot: u32,
@@ -375,6 +385,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             label: "hand choice",
             kind: FrameKind::Choose,
             pc: 0,
+            ckind: Some(choose::kind::HAND),
             sba_choice: None,
             topic: Topic::Hand,
             slot: 20,
@@ -385,16 +396,31 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             label: "permanent choice",
             kind: FrameKind::Choose,
             pc: 0,
+            ckind: Some(choose::kind::PERMANENT),
             sba_choice: None,
             topic: Topic::Permanent,
             slot: 37,
             base: CHOOSE_BASE,
             expected_owner: ((37 / 16 + 37) % 4) as u8,
         },
+        // `CHOOSE_OBJ` (CR 701.21, 101.4): the topic the frame poses is the
+        // permanent one, so the option names the permanent it picks.
+        Case {
+            label: "object choice",
+            kind: FrameKind::Choose,
+            pc: 0,
+            ckind: Some(choose::kind::OBJECT),
+            sba_choice: None,
+            topic: topic_of(FrameKind::Choose, 0, choose::kind::OBJECT),
+            slot: 37,
+            base: OBJECT_BASE,
+            expected_owner: ((37 / 16 + 37) % 4) as u8,
+        },
         Case {
             label: "activation cost choice",
             kind: FrameKind::Activate,
             pc: activate::stage::COSTS,
+            ckind: None,
             sba_choice: None,
             topic: Topic::Permanent,
             slot: 37,
@@ -405,6 +431,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             label: "legend choice",
             kind: FrameKind::Sba,
             pc: 0,
+            ckind: None,
             sba_choice: Some(gx_view::sba_cand::obj::LEGEND as u8),
             topic: Topic::StateBased,
             slot: 37,
@@ -417,6 +444,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         label,
         kind,
         pc,
+        ckind,
         sba_choice,
         topic,
         slot,
@@ -437,7 +465,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             "{label}: slot + 16 must differ in owner"
         );
 
-        let at = pose_top(&mut g, kind, pc, sba_choice);
+        let at = pose_top(&mut g, kind, pc, ckind, sba_choice);
         let c = code(class::CHOOSE, slot + base);
 
         let mut out = Out::new();
