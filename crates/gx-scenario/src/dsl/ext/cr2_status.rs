@@ -3,9 +3,9 @@
 //! engine reads the parsed word in `run::engine::ext::cr2_status`.
 //!
 //! Expectations: `phased-out @h`, `phased-in @h`, `monarch SEAT`,
-//! `designated SEAT NAME`, `not-designated SEAT NAME`. Setup: `monarch SEAT`,
-//! `designate SEAT NAME`. NAME is `monarch`, `initiative` or
-//! `citys-blessing`.
+//! `designated SEAT NAME`, `not-designated SEAT NAME`, `monstrous @h`,
+//! `not-monstrous @h`. Setup: `monarch SEAT`, `designate SEAT NAME`. NAME is
+//! `monarch`, `initiative` or `citys-blessing`.
 
 use super::ExtWord;
 use crate::dsl::{Arg, Cur, Problem, err};
@@ -75,6 +75,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-suspected",
         parse: handle,
         help: "not-suspected @h: the permanent does not have the suspected designation (CR 701.60a)",
+    },
+    ExtWord {
+        name: "monstrous",
+        parse: handle,
+        help: "monstrous @h: the permanent has the monstrous designation (CR 701.37b)",
+    },
+    ExtWord {
+        name: "not-monstrous",
+        parse: handle,
+        help: "not-monstrous @h: the permanent does not have the monstrous designation (CR 701.37a)",
     },
     ExtWord {
         name: "ring-bearer",

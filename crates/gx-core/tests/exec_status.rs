@@ -289,6 +289,77 @@ fn designating_an_object_is_unsupported() {
     );
 }
 
+/// CR 701.37a, 701.37b: `DESIGNATE obj, OBJ_MONSTROUS, #0` sets the monstrous
+/// bit of a live battlefield permanent's facts word and never touches
+/// `status`; a stale reference, a card off the battlefield or a phased-out
+/// permanent is a no-op (CR 702.26b, and the store refuses a designation
+/// outside its zone); `UNDESIGNATE` clears it.
+#[test]
+fn designate_monstrous_marks_the_facts_word() {
+    use gx_core::control::combat::require::OBJ_MONSTROUS;
+    use gx_state::facts;
+
+    let mut t = Game::new();
+    let a = t.bf(0);
+    let hand = t.card(0, zone::hand(0));
+    let out = t.bf(0);
+    t.run("PHASE_OUT r0\nRET", &[out.to_u32()]).unwrap();
+    let status = t.g.slots[a.slot as usize].status;
+
+    t.run(
+        &format!("DESIGNATE r0, #{OBJ_MONSTROUS}, #0\nRET"),
+        &[a.to_u32()],
+    )
+    .unwrap();
+    assert_eq!(facts::get(t.g.facts[a.slot as usize], facts::MONSTROUS), 1);
+    assert_eq!(
+        t.g.slots[a.slot as usize].status, status,
+        "status untouched"
+    );
+    assert_eq!(t.log.0[K::Designate as usize], 1);
+
+    // A card that is not on the battlefield, or a reference to a past
+    // incarnation of it: no bit and no event.
+    let stale = ObjRef {
+        slot: a.slot,
+        incarnation: a.incarnation.wrapping_add(1),
+    };
+    for o in [hand, stale] {
+        t.run(
+            &format!("DESIGNATE r0, #{OBJ_MONSTROUS}, #0\nRET"),
+            &[o.to_u32()],
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        facts::get(t.g.facts[hand.slot as usize], facts::MONSTROUS),
+        0
+    );
+    assert_eq!(t.log.0[K::Designate as usize], 1);
+
+    // A phased-out permanent is treated as though it does not exist (CR
+    // 702.26b): no bit, no event.
+    t.run(
+        &format!("DESIGNATE r0, #{OBJ_MONSTROUS}, #1\nRET"),
+        &[out.to_u32()],
+    )
+    .unwrap();
+    assert_eq!(
+        facts::get(t.g.facts[out.slot as usize], facts::MONSTROUS),
+        0
+    );
+    assert_eq!(t.log.0[K::Designate as usize], 1);
+
+    // UNDESIGNATE clears it.
+    t.run(
+        &format!("UNDESIGNATE r0, #{OBJ_MONSTROUS}\nRET"),
+        &[a.to_u32()],
+    )
+    .unwrap();
+    assert_eq!(facts::get(t.g.facts[a.slot as usize], facts::MONSTROUS), 0);
+    assert_eq!(t.log.0[K::Undesignate as usize], 1);
+}
+
 /// CR 701.43, 701.43a: `DESIGNATE obj, OBJ_EXERT, seat` marks a live, phased-in
 /// battlefield permanent via `EXERT_LINK`, merges distinct exerting seats into
 /// one bitmask, is idempotent for the same seat, and ignores non-battlefield,

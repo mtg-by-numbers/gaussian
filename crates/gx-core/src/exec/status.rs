@@ -22,8 +22,12 @@
 //!   initiative again is not a second designation (727.5).
 //! - `UNDESIGNATE who, id`: the seat loses it.
 //!
-//! An object operand for `DESIGNATE`/`UNDESIGNATE` (goaded, suspected: the
-//! store has no byte for them) ends the routine [`ExecError::Unsupported`].
+//! An object operand for `DESIGNATE`/`UNDESIGNATE` names an object
+//! designation: `OBJ_EXERT` the exerted bitmask (701.43a), `OBJ_MONSTROUS`
+//! the monstrous flag of the object's facts word (701.37b, D-ARCH1), or, for
+//! `UNDESIGNATE`, `OBJ_SUSPECT` the end of suspect (701.60a). Any other id
+//! (goaded, detained: nothing stores them) ends the routine
+//! [`ExecError::Unsupported`].
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is
 //! `route` and `super::super` is `exec`.
@@ -45,7 +49,8 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_EXERT, OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT, RING_TEMPT_STEP,
+    EXERT_LINK, OBJ_EXERT, OBJ_MONSTROUS, OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT,
+    RING_TEMPT_STEP,
 };
 
 impl Exec<'_> {
@@ -112,6 +117,9 @@ impl Exec<'_> {
                     }
                     if op == Opcode::Designate && id as u8 == OBJ_EXERT {
                         return self.exert(g, x, v, pc);
+                    }
+                    if id as u8 == OBJ_MONSTROUS {
+                        return self.monstrous(g, x, op == Opcode::Designate, pc);
                     }
                     return Err(ExecError::Unsupported(op));
                 }
@@ -475,6 +483,46 @@ impl Exec<'_> {
             .with_a(emblem)
             .with_b(u32::from(RING_LEVEL_LINK) | u32::from(next) << 16);
         self.stage(ev, pc)
+    }
+
+    /// `DESIGNATE obj, OBJ_MONSTROUS, value` / `UNDESIGNATE obj, OBJ_MONSTROUS`
+    /// (CR 701.37a, 701.37b): sets or clears the monstrous flag of a live
+    /// battlefield permanent in its facts word (`gx_state::facts::MONSTROUS`,
+    /// D-ARCH1). The value operand is ignored: the entry is a flag. A
+    /// permanent that is gone, phased out (CR 702.26b) or not on the
+    /// battlefield is a no-op, as the store refuses a designation outside its
+    /// zone.
+    fn monstrous<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        on: bool,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some(si) = live_existing(g, obj) else {
+            return Ok(());
+        };
+        let target = {
+            let r = g.regions();
+            let Some(sl) = r.slots.get(si) else {
+                return Ok(());
+            };
+            if sl.zone != zone::battlefield(r.n) {
+                return Ok(());
+            }
+            ObjRef {
+                slot: si as u16,
+                incarnation: sl.incarnation,
+            }
+            .to_u32()
+        };
+        let k = if on { K::Designate } else { K::Undesignate };
+        self.stage(
+            Event::new(k, 0)
+                .with_a(target)
+                .with_c(u32::from(designation::MONSTROUS)),
+            pc,
+        )
     }
 
     /// `DESIGNATE obj, OBJ_EXERT, seat` (CR 701.43, 701.43a): marks a live,
