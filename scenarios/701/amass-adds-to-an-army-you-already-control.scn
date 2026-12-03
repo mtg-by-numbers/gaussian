@@ -1,9 +1,9 @@
 # Amass N when you already control an Army creature creates no token and puts
-# N +1/+1 counters on the Army you control (CR 701.47, 701.47a, 701.47b).
+# N +1/+1 counters on the Army you control (CR 701.47, 701.47a).
 # Amass 0 with an existing Army creates no token and leaves its counters alone.
 scenario amass-adds-to-an-army-you-already-control
-cites 701.47 701.47a 701.47b
-source cr-rule 701.47b
+cites 701.47 701.47a
+source cr-rule 701.47a
 seats 2
 format duel
 tag counters token

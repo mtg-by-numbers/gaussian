@@ -1,0 +1,96 @@
+//! A damage trigger's target filter is lowered outside the body, so it cannot
+//! read the damage amount (CR 603.2, 120.3). "That much" in a target filter
+//! refuses by its kind (`Expr::EventAmount`) exactly as it does in a trigger
+//! whose event deals no damage, instead of lowering to a `Filter::Compare` over
+//! a non-constant that only `gx-compile` refuses (`engine:filter number`).
+//!
+//! The samples are written by hand in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, filter};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// A filter comparing a permanent's power to `that much`.
+const FILTER: &str = r#"{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{
+    "comparison":"LessOrEqual","value":{"kind":"EventAmount"}}}}}"#;
+
+/// A battlefield permanent target with [`FILTER`].
+fn target() -> String {
+    format!(
+        r#"{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},
+        "distribute":null,"filter":{FILTER},
+        "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},
+        "players":null,"slot":0}}"#
+    )
+}
+
+/// "Whenever this deals damage, draw a card": the body reads nothing of the event.
+const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw",
+    "args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+    "amount":{"kind":"Constant","args":1}}}}}]}"#;
+
+/// "Whenever this is dealt damage, you gain that much life".
+const THAT_MUCH: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife",
+    "args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+    "amount":{"kind":"EventAmount"}}}}}]}"#;
+
+const DAMAGE_EVENT: &str = r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any",
+    "recipients":{"Players":{"kind":"All"}},
+    "source_kind":"Permanent","sources":{"kind":"SameObject","args":{"kind":"Source"}},
+    "subject":"Source"}}"#;
+
+const UPKEEP_EVENT: &str = r#"{"Turn":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+    "point":"UpkeepBegins"}}"#;
+
+fn triggered(event: &str, body: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+        "announcement":{{"modes":null,"targets":[{}]}},"body":{body},"event":{event}}}}}"#,
+        target()
+    ))
+}
+
+/// The same trigger with no targets, so only the body is lowered.
+fn untargeted(event: &str, body: &str) -> Value {
+    let s = r#"{"kind":"Triggered","args":{"intervening_if":null,"limits":{},
+        "announcement":{"modes":null,"targets":[]},"body":BODY,"event":EVENT}}"#;
+    json(&s.replace("BODY", body).replace("EVENT", event))
+}
+
+/// CR 603.2, 120.3: a target filter's "that much" is not the damage amount.
+#[test]
+fn a_damage_triggers_target_filter_does_not_read_the_damage_amount() {
+    let damage = ability::ability(&triggered(DAMAGE_EVENT, BODY)).err();
+    let upkeep = ability::ability(&triggered(UPKEEP_EVENT, BODY)).err();
+    assert_eq!(damage, Some("Expr::EventAmount".to_owned()), "damage");
+    assert_eq!(damage, upkeep, "the same refusal a non-damage trigger gets");
+}
+
+/// The same filter on its own lowers a number: the refusal the two share.
+#[test]
+fn the_filter_refuses_the_number_by_its_kind() {
+    assert_eq!(
+        filter::filter(&json(FILTER)).err(),
+        Some("Expr::EventAmount".to_owned())
+    );
+}
+
+/// Guard: the body of a damage trigger still reads the amount (CR 603.2).
+#[test]
+fn a_damage_triggers_body_still_reads_the_amount() {
+    let lowered = format!(
+        "{:?}",
+        ability::ability(&untargeted(DAMAGE_EVENT, THAT_MUCH)).expect("the body lowers")
+    );
+    assert!(lowered.contains("EventAmount"), "{lowered}");
+    assert_eq!(
+        ability::ability(&untargeted(UPKEEP_EVENT, THAT_MUCH)).err(),
+        Some("Expr::EventAmount".to_owned()),
+        "outside a damage trigger's body it still refuses"
+    );
+}
