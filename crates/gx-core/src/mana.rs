@@ -26,7 +26,11 @@ pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
     out
 }
 
-fn admits(admit: u128, key: u16) -> bool {
+/// Whether a mana unit with `key` is admitted by restriction mask `admit`
+/// (CR 106.6): class 0 (unrestricted) always is; class `c` (`1..=127`) when
+/// bit `c` of `admit` is set.
+#[inline]
+pub fn admits(admit: u128, key: u16) -> bool {
     let c = mana::class(key);
     c == 0 || (admit != 0 && c < 128 && admit & (1 << c) != 0)
 }

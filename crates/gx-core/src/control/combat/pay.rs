@@ -97,7 +97,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     if autopay::autopay_on(cx.g) {
         let t = load_plan(cx, f, lay);
-        match autopay::next_except(cx, seat, &t, activate::Bar::NONE) {
+        match autopay::next_except(cx, seat, &t, activate::Bar::NONE, 0) {
             autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
             autopay::Auto::Activate(slot, i) => {
                 return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
@@ -125,7 +125,7 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
-    activate::list_paying_for(cx, seat, activate::Bar::NONE, &t, sink);
+    activate::list_paying_for(cx, seat, activate::Bar::NONE, &t, 0, sink);
     if pool_pays(cx, seat, &t) {
         sink.push(code(class::DONE, 0));
     } else if stuck(cx, seat, &t) {

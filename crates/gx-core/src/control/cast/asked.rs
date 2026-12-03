@@ -83,3 +83,73 @@ pub fn asked<G: EmitStore>(
         _ => Asked::Other,
     })
 }
+
+/// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at
+/// byte `at` of the control stack (CR 106.6, 106.6a; read-only, for a
+/// session's `"owed"` readout). Returns `0` when `!prog.has_restricted_mana()`
+/// or when no `Cast` or `Activate` frame sits at `at`.
+pub fn asked_admit<G: EmitStore>(
+    g: &mut G,
+    ch: Option<&gx_view::derive::View<'_>>,
+    prog: &dyn gx_view::derive::Program,
+    at: u16,
+) -> u128 {
+    if !prog.has_restricted_mana() {
+        return 0;
+    }
+    let (kind, slot, s) = {
+        let r = g.regions();
+        let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
+            return 0;
+        };
+        let Some(ob) = r
+            .frames
+            .get(usize::from(at) + OBJ..usize::from(at) + OBJ + 4)
+        else {
+            return 0;
+        };
+        let mut buf = [0u8; 4];
+        buf.copy_from_slice(ob);
+        let o = ObjRef::from_u32(u32::from_le_bytes(buf));
+        let Some(s) = r.slots.get(usize::from(o.slot)).copied() else {
+            return 0;
+        };
+        (f.kind, o.slot, s)
+    };
+    let list = prog.mana_subtypes();
+    match kind {
+        FrameKind::Cast => {
+            let face_down = s.status & gx_state::zone::status::FACE_DOWN != 0
+                || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN;
+            if face_down {
+                let types = prog.face_down(s.down).types;
+                return crate::control::admit::mask(Some(types), None, &[], list);
+            }
+            let face = prog.face(s.card, s.face);
+            let subs = prog.subtypes(s.card, s.face);
+            let mut m = crate::control::admit::mask(Some(face.types), None, &subs, list);
+            let changeling = match ch.and_then(|v| gx_view::chars::get(v, usize::from(slot))) {
+                Some(e) => e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
+                None => face.keywords & gx_view::chars::kw::CHANGELING != 0,
+            };
+            if changeling {
+                for (k, &id) in list.iter().take(64).enumerate() {
+                    if id != 0 && prog.is_creature_subtype(id) {
+                        m |= 1u128 << (64 + k as u32);
+                    }
+                }
+            }
+            m
+        }
+        FrameKind::Activate => {
+            let t = ch
+                .and_then(|v| gx_view::chars::get(v, usize::from(slot)))
+                .map_or_else(
+                    || prog.face(s.card, s.face).types,
+                    |e| gx_view::chars::types(&e),
+                );
+            crate::control::admit::mask(None, Some(t), &[], list)
+        }
+        _ => 0,
+    }
+}
