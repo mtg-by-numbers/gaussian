@@ -74,6 +74,7 @@ fn each_opponent_sacrifices_one_compiles_with_opponent_controller_filter() {
         controller: 0,
         source: 0,
         attached: 0,
+        source_card: 0,
     };
     let creature_of = |seat: u32| Candidate {
         sig: (1u128 << (sig::TYPES + filter::type_bit(CardType::Creature)))

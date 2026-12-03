@@ -180,6 +180,11 @@ impl Exec<'_> {
             } else {
                 0
             },
+            source_card: if f.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(g, source)
+            } else {
+                0
+            },
         };
         if let Some(si) = live(g, o) {
             if g.regions()
@@ -429,6 +434,11 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             source,
             attached: if filter.reads_attached() {
                 crate::trigger::attached_of(cx.g.regions().slots, source)
+            } else {
+                0
+            },
+            source_card: if filter.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(cx.g, source)
             } else {
                 0
             },

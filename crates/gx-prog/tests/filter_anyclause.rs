@@ -57,6 +57,7 @@ const CX: FilterCx = FilterCx {
     controller: 0,
     source: 0,
     attached: 0,
+    source_card: 0,
 };
 
 #[test]

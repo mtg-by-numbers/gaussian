@@ -141,6 +141,7 @@ impl Walk<'_, '_> {
             } else {
                 0
             },
+            source_card: 0,
         };
         pf::test(f, &c, &cx)
     }

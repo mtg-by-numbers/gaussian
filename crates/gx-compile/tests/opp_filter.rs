@@ -24,6 +24,7 @@ fn passing(f: &Filter, you: u8, by: impl Fn(u32) -> Candidate) -> Vec<u32> {
         controller: you,
         source: 0,
         attached: 0,
+        source_card: 0,
     };
     (0..4).filter(|&s| filter::test(&f, &by(s), &cx)).collect()
 }

@@ -9,13 +9,14 @@ use gx_ir::effect::{Effect, Recipient, TargetKind};
 use gx_ir::filter::ObjRef;
 
 use super::seats;
-use super::{Compiled, Text, amount, each_obj, each_seat, one_obj, resolve_obj};
+use super::{Compiled, Text, amount, each_obj, each_seat, one_obj};
 use crate::filter::Refusal;
 
 /// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
 /// `t`: the source operand is the ability itself (`ctx.self`), or the target
-/// object's register, which the `Resolve` frame leaves dead when that target
-/// is illegal, so the op skips and no damage is dealt (CR 120.2, 608.2b).
+/// object's snapshot copy register (`t.copy(s)`, CR 608.2h), which the
+/// `Resolve` frame leaves dead when that target is illegal, so the op skips
+/// and no damage is dealt (CR 120.2, 608.2b).
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let alone = t.batched;
     let (src, to, n) = match e {
@@ -33,7 +34,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             ) {
                 return Err("compile:damage source".into());
             }
-            (resolve_obj(ObjRef::Target(*s), t)?, to, n)
+            // CR 608.2h: read the source target through its pc-0 copy register
+            // when the body also moves it, so a moved source uses its LKI
+            // instead of the followed register.
+            (format!("r{}", t.copy(*s)), to, n)
         }
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),

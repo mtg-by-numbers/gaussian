@@ -150,3 +150,73 @@ fn an_attached_source_stays_refused() {
         Some("shape:damage source")
     );
 }
+
+/// Issue #1460 item 44 (CR 400.2, 400.7e, 406.2): a self zone-change trigger
+/// whose destination is a hidden zone (`Library` or `Hand`) must not enable
+/// `SELF_MOVED_TO`, so an `EventDestination` query in its filter keeps its
+/// `ObjectRef::Query` refusal instead of lowering to `ObjRef::SourceCard`.
+#[test]
+fn hidden_zone_self_move_trigger_does_not_lower_source_card() {
+    for dest in ["Library", "Hand"] {
+        let card = format!(
+            r#"{{
+                "characteristics": {{
+                    "card_types": ["Artifact"],
+                    "supertypes": [],
+                    "subtypes": [],
+                    "mana_cost": [{{"Generic": 2}}]
+                }},
+                "abilities": [{{
+                    "kind": "Triggered",
+                    "args": {{
+                        "intervening_if": null,
+                        "limits": {{}},
+                        "announcement": {{
+                            "modes": null,
+                            "targets": [{{
+                                "chooser": null,
+                                "constraints": [],
+                                "count": {{"Exactly": {{"args": 1, "kind": "Constant"}}}},
+                                "distribute": null,
+                                "filter": {{"kind": "AllOf", "args": [
+                                    {{"kind": "CardType", "args": "Artifact"}},
+                                    {{"kind": "Not", "args": {{"kind": "SameObject", "args": {{"kind": "Query", "args": {{
+                                        "index": 0,
+                                        "objects": {{"kind": "InZone", "args": {{
+                                            "objects": {{"kind": "One", "args": {{"kind": "EventDestination"}}}},
+                                            "zone": "{dest}"
+                                        }}}}
+                                    }}}}}}}}
+                                ]}},
+                                "kind": {{"Object": {{"kind": "Card", "zones": ["{dest}"]}}}},
+                                "players": null,
+                                "slot": 0
+                            }}]
+                        }},
+                        "body": {{"instructions": [{{
+                            "kind": "Effect",
+                            "args": {{
+                                "result": 4294967295,
+                                "operation": {{"kind": "Move", "args": {{
+                                    "destination": {{"OwnersHand": {{"counters": [], "states": []}}}},
+                                    "objects": {{"kind": "One", "args": {{"kind": "Target", "args": {{"index": 0, "slot": 0}}}}}},
+                                    "qualifiers": []
+                                }}}}
+                            }}
+                        }}]}},
+                        "event": {{"ZoneChange": {{
+                            "from": "Battlefield",
+                            "objects": {{"kind": "SameObject", "args": {{"kind": "Source"}}}},
+                            "to": "{dest}"
+                        }}}}
+                    }}
+                }}]
+            }}"#
+        );
+        assert_eq!(
+            lower::lower(&face_rec(&card)).err().as_deref(),
+            Some("ObjectRef::Query"),
+            "hidden destination {dest} must not lower EventDestination to SourceCard"
+        );
+    }
+}

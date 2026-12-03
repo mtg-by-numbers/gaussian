@@ -486,15 +486,16 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
-    // A trigger on the source's own move holds the zone it moved to while the
-    // announcement and the body lower, so "not the card this became" there
-    // names the source's card (CR 400.7e, 603.6).
+    // A trigger on the source's own move to a public zone holds that zone
+    // while the announcement and the body lower, so "not the card this became"
+    // there names the source's card (CR 400.2, 400.7e, 406.2, 603.6). Moves to
+    // hidden zones (hand, library) cannot track the moved card.
     let _moved_to = super::filter::self_moved_to(match &event {
         TriggerEvent::ZoneChange {
             to,
             objects: Filter::SameObject(ObjRef::Source),
             ..
-        } => Some(*to),
+        } if is_public_zone(*to) => Some(*to),
         _ => None,
     });
     // The announcement's targets are not the body's: a target filter that reads
@@ -513,6 +514,17 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     }
     super::flow::check_event(&event, &b.effects)?;
     Ok(Ability::Triggered { event, body: b })
+}
+
+/// Whether `z` is a public zone (CR 400.2): a zone-change trigger can track
+/// the new object its source became only when it moved to a public zone
+/// (CR 400.7e).
+fn is_public_zone(z: gx_ir::filter::Zone) -> bool {
+    use gx_ir::filter::Zone;
+    match z {
+        Zone::Battlefield | Zone::Graveyard | Zone::Stack | Zone::Exile | Zone::Command => true,
+        Zone::Hand | Zone::Library => false,
+    }
 }
 
 pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {

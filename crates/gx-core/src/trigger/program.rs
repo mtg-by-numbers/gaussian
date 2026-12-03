@@ -147,6 +147,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             } else {
                 0
             },
+            source_card: 0,
         };
         pf::test(&t.filter, &c, &cx)
     }

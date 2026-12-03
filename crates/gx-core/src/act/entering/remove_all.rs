@@ -256,6 +256,7 @@ fn part_filter_ok(
         controller: you,
         source: e.src,
         attached,
+        source_card: 0,
     };
     pf::test(f, &cand, &cx)
 }

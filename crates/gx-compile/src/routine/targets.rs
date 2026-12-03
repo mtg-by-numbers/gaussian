@@ -48,9 +48,10 @@ pub(super) fn used(b: &Body) -> u8 {
 }
 
 /// Bit mask of target indexes `i` whose information the body reads: an
-/// `Expr::Of(_, ObjRef::Target(i))`, a `Cond::Is(ObjRef::Target(i), _)`, or a
-/// `PlayerRef::ControllerOf` or `OwnerOf` of `ObjRef::Target(i)`, anywhere in
-/// `b`'s own effects, including a `Modal`'s modes (CR 608.2h).
+/// `Expr::Of(_, ObjRef::Target(i))`, a `Cond::Is(ObjRef::Target(i), _)`, a
+/// `PlayerRef::ControllerOf` or `OwnerOf` of `ObjRef::Target(i)`, or an
+/// `Effect::DamageFrom { source: ObjRef::Target(i), .. }`, anywhere in `b`'s
+/// own effects, including a `Modal`'s modes (CR 608.2h).
 pub(super) fn info_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
@@ -306,6 +307,9 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             }
             Effect::DamageFrom { source, to, amount } => {
                 obj_ref(*source, seen);
+                if let ObjRef::Target(i) = *source {
+                    note_info(i, seen);
+                }
                 recipient(to, seen);
                 value(amount, seen);
             }
