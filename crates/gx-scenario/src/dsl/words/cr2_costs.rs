@@ -10,6 +10,9 @@
 //! - `alt-cost "{2}"`: the card may be cast from its owner's graveyard for
 //!   that cost instead of its mana cost, as a spell cast with an alternative
 //!   cost (CR 118.9, 702.34a). The cast verb is `cast @h as flashback`.
+//! - `yard-cast-while "Subtype"`: the card may be cast from its owner's
+//!   graveyard at its own mana cost while its controller controls a permanent
+//!   with that subtype (CR 601.3, 113.6). The cast verb is `cast @h as yard`.
 //! - `modes-pick MIN MAX`: a modal spell chooses MIN to MAX of its modes, each
 //!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
 //! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
@@ -53,6 +56,10 @@ pub struct Cr2CostsWords {
     pub self_reduce: Option<String>,
     /// `alt-cost "{2}"`: a cost the card may be cast for from its owner's graveyard (CR 118.9).
     pub alt: Option<String>,
+    /// `yard-cast-while "Subtype"`: a subtype its controller must control a
+    /// permanent of for the card to be cast from the graveyard at its own
+    /// cost (CR 601.3, 113.6).
+    pub yard_cast_while: Option<String>,
     /// `kicker "{1}{R}"`: optional additional kicker costs in card order (CR 702.33a-b).
     pub kickers: Vec<String>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
@@ -101,6 +108,16 @@ fn self_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn alt_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.alt = Some(mana(c, "an alternative mana cost")?);
+    Ok(())
+}
+
+fn yard_cast_while(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let s = c.string("a subtype name")?;
+    if s.is_empty() {
+        return err(line, "yard-cast-while: an empty subtype name");
+    }
+    d.cr2_costs.yard_cast_while = Some(s);
     Ok(())
 }
 
@@ -288,6 +305,11 @@ pub const WORDS: &[Word] = &[
         help: "alt-cost \"{2}\": cast from the graveyard for this cost (CR 118.9, 702.34a)",
     },
     Word {
+        name: "yard-cast-while",
+        parse: yard_cast_while,
+        help: "yard-cast-while \"Subtype\": cast from the graveyard at its own cost while you control a Subtype permanent (CR 601.3, 113.6)",
+    },
+    Word {
         name: "kicker",
         parse: kicker,
         help: "kicker \"{1}{R}\": an optional additional kicker cost (CR 702.33a-b, 118.8b)",
@@ -356,6 +378,7 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     }
     let records = usize::from(w.self_reduce.is_some())
         + usize::from(w.alt.is_some())
+        + usize::from(w.yard_cast_while.is_some())
         + w.kickers.len()
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()

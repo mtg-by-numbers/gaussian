@@ -4,7 +4,9 @@
 //! One [`Casting`] is one permission of the face: flashback (CR 702.34a),
 //! the card may be cast from its owner's graveyard for [`Casting::pips`], or
 //! for its own mana cost with [`flag::PRINTED`], and is exiled when it
-//! leaves the stack.
+//! leaves the stack; or a permission to cast it from its owner's graveyard
+//! at its own mana cost while its controller controls a permanent with a
+//! subtype (CR 601.3, 113.6), [`Casting::yard_subtype`].
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -80,6 +82,10 @@ pub struct Casting {
     /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`],
     /// [`flag::PER_POWER`], or [`flag::TAP_PAY`] is set.
     pub per_types: u16,
+    /// A graveyard cast permission at the card's own mana cost, held while
+    /// its owner controls a permanent with the program subtype id
+    /// `yard_subtype - 1` (CR 601.3, 113.6); 0 for none.
+    pub yard_subtype: u16,
 }
 
 impl Casting {
@@ -88,11 +94,19 @@ impl Casting {
         flags: 0,
         pips: [0; 8],
         per_types: 0,
+        yard_subtype: 0,
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
     pub const fn flashback(&self) -> bool {
         self.flags & flag::FLASHBACK != 0
+    }
+
+    /// Whether this record is a permission to cast the card from its owner's
+    /// graveyard at its own cost while its controller controls a permanent
+    /// with subtype `yard_subtype - 1` (CR 601.3, 113.6).
+    pub const fn yard(&self) -> bool {
+        self.yard_subtype != 0
     }
 
     /// Whether this record is a reduction of the spell's own cost.

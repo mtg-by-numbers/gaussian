@@ -592,6 +592,18 @@ when the program has no casting record (one program read per listing); a
 per-seat bit "the graveyard holds a card with a record", kept by the
 `ZoneMove` fold, would also skip it when the graveyard holds none.
 
+A second graveyard permission holds on a board fact (CR 601.3, 604.1): a
+card whose casting record carries a subtype (`Casting::yard_subtype`, set by
+the scenario card table) is offered from its owner's graveyard at its own
+mana cost while its controller controls a phased-in permanent with that
+subtype (`cast::origin::yard::holds`, layer 4 read through `chars`), as mode 9
+in the operand and in `cast_as`. It names no cost to replace, so
+`origin::base` locks the printed cost and a face with none is unpayable
+(118.6); `leave_to` names no zone for it, so the spell resolves onto the
+battlefield (608.3) and a countered one goes to its owner's graveyard. A
+listing whose graveyard holds such a card pulls `chars` once and walks the
+battlefield once per card with a yard record.
+
 ```mermaid
 flowchart LR
   L["cast::list"] --> H["hand: printed casts"]
@@ -601,9 +613,12 @@ flowchart LR
   G -->|yes| W["walk the graveyard"]:::key
   W --> T["timing, targets,<br/>permission cost payable"]
   T --> C["CAST code, mode 8"]
-  C --> F["Cast frame: PushSpell<br/>sets cast_as = 8"]
+  T --> Y["yard::holds: the<br/>named subtype permanent"]
+  Y --> D["CAST code, mode 9"]
+  C --> F["PushSpell sets cast_as"]
+  D --> F
   F --> R["resolve::finish"]
-  R --> E["origin::leave_to: exile"]
+  R --> E["exile: flashback only"]
 ```
 
 

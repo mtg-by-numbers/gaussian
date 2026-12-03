@@ -87,6 +87,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 flags: flag::REDUCE | flag::PER_TYPE,
                 pips,
                 per_types: 1u16 << crate::filter::type_bit(*t),
+                ..Default::default()
             }
         }
         Casting::Kicker(m) => {
@@ -120,6 +121,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 flags: flag::REDUCE | flag::PER_POWER,
                 pips,
                 per_types: 1u16 << crate::filter::type_bit(*t),
+                ..Default::default()
             }
         }
     };
