@@ -53,19 +53,20 @@ fn players_registers_its_kinds() {
     for k in [
         "Instruction::ForEachPlayer",
         "PlayerRef::Bound",
+        "PlayerRef::EventSubject",
         "PlayerSet::OthersThan",
         "PlayerSet::Union",
         "PlayerSet::Intersection",
     ] {
         assert!(players::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(players::VERSION, "players/2");
+    assert_eq!(players::VERSION, "players/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "players")
         .expect("the family is registered");
     assert_eq!(f.kinds, players::KINDS);
-    assert_eq!(f.version, "players/2");
+    assert_eq!(f.version, "players/3");
 }
 
 /// CR 608.2c: the body's bound player is the loop's, and the loop visits every player.

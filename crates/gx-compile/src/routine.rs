@@ -110,6 +110,9 @@ pub(crate) struct Text<'s> {
     bound_values: Vec<(u8, u8)>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
+    /// The body is a triggered ability's (CR 603.1): its "that player" reads
+    /// the trigger event's subject seat from `ctx.event_a` (D-M5, 603.2).
+    trigger: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -194,6 +197,11 @@ pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             Some(&(_, r)) => format!("r{r}"),
             None => return Err("engine:players".into()),
         },
+        // The player the triggering event names (D-M5, CR 603.2, 603.7c):
+        // the resolving trigger's subject seat, which `control::resolve`
+        // puts in `ctx.event_a`. No other ability has an event.
+        PlayerRef::EventSubject if t.trigger => "ctx.event_a".into(),
+        PlayerRef::EventSubject => return Err("engine:event subject outside a trigger".into()),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER
@@ -612,6 +620,17 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// Compiles a body's effects (its targets are the caller's); registers past
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+    compile_at(b, st, false)
+}
+
+/// Compiles a triggered ability's body: "that player" names the player the
+/// trigger event does, `ctx.event_a` (D-M5; CR 603.2, 603.7c).
+pub fn compile_trigger(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
+    compile_at(b, st, true)
+}
+
+/// Compiles `b` into a routine: `trigger` marks a triggered ability's body.
+fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
         targets: targets::used(b),
         ..Compiled::default()
@@ -623,6 +642,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         bound: Vec::new(),
         bound_values: Vec::new(),
         targets: &b.targets,
+        trigger,
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
