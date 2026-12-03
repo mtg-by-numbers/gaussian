@@ -351,12 +351,17 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage") => {
-            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
+            let source = obj_ref(field(a, "source"))?;
+            if is_false(a.get("preventable")) {
                 return Err(shape("damage source"));
             }
-            Effect::Damage {
-                to: recipient(field(a, "recipients"))?,
-                amount: n("amount")?,
+            let to = recipient(field(a, "recipients"))?;
+            let amount = n("amount")?;
+            match source {
+                ObjRef::Source => Effect::Damage { to, amount },
+                // CR 120.2, 120.3: the object itself deals the damage.
+                source @ ObjRef::Target(_) => Effect::DamageFrom { source, to, amount },
+                ObjRef::AttachedToSource => return Err(shape("damage source")),
             }
         }
         Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),

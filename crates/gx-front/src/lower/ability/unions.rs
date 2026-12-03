@@ -105,6 +105,31 @@ fn expand_players(v: &Value) -> Result<Vec<PlayerSet>, Refusal> {
     Ok(sets)
 }
 
+/// A `DealDamage` operation: one `Effect::Damage` per recipient arm of a
+/// recipients union (CR 608.2f). A source that is not the ability itself is
+/// that object dealing the damage (CR 120.2), which [`super::effect`] lowers.
+fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
+    if obj_ref(field(a, "source"))? != ObjRef::Source {
+        if kind(field(a, "recipients")) == Some("Union") {
+            return Err(shape("damage source"));
+        }
+        return super::effect(op).map(|e| vec![e]);
+    }
+    if is_false(a.get("preventable")) {
+        return Err(shape("damage source"));
+    }
+    let amount = number(field(a, "amount"))?;
+    let tos = expand_recipients(field(a, "recipients"))?;
+    Ok(batch(
+        tos.into_iter()
+            .map(|to| Effect::Damage {
+                to,
+                amount: amount.clone(),
+            })
+            .collect(),
+    ))
+}
+
 /// One `Operation` whose object set or recipients may be a union, lowered as
 /// one simultaneous batch when it expands to multiple arms (CR 608.2f); any
 /// other operation goes to [`super::effect`].
@@ -155,21 +180,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 sets.into_iter().map(|s| Effect::Move(s, dest)).collect(),
             ))
         }
-        Some("DealDamage") => {
-            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
-                return Err(shape("damage source"));
-            }
-            let amount = number(field(a, "amount"))?;
-            let tos = expand_recipients(field(a, "recipients"))?;
-            Ok(batch(
-                tos.into_iter()
-                    .map(|to| Effect::Damage {
-                        to,
-                        amount: amount.clone(),
-                    })
-                    .collect(),
-            ))
-        }
+        Some("DealDamage") => deal_damage(op, a),
         Some("PutCounters") => {
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
                 return Err(shape("placements"));
