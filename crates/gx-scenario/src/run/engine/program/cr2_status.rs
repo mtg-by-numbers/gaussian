@@ -34,6 +34,22 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 ];
 
 /// The `status` lane's part of def `i`'s row.
+/// The entry flags the `status` lane's words set: "as this enters, choose a
+/// creature type or a colour" (CR 614.1c, 614.12, 607.2). The flag alone
+/// makes `act::entering` stage the mark and the `Replace` frame's entry
+/// stage pose the choice.
+fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
+    if mutation == Mutation::Cr2Status(M::EntryChoiceSkipped) {
+        return;
+    }
+    if d.cr2_status.enters_choose_type {
+        row.entry.flags |= gx_prog::enter::flags::CHOOSE_TYPE;
+    }
+    if d.cr2_status.enters_choose_colour {
+        row.entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+    }
+}
+
 pub(super) fn row(
     d: &Def,
     _i: usize,
@@ -42,6 +58,7 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     row.rules |= d.cr2_status.suspect || d.cr2_status.ring_tempts;
+    entry_flags(d, mutation, row);
     row.ascend = d.cr2_status.ascend;
     if !d.cr2_status.monarch_statics.is_empty()
         && mutation != Mutation::Cr2Status(M::MonarchStaticIgnored)
@@ -112,11 +129,17 @@ pub(super) fn row(
 }
 
 /// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
-/// (`SOURCE_UNTAPPED`) and `while-controls-at-least` (`CONTROLS_AT_LEAST`
-/// with its `(type_mask, n)` argument), as `mutation` reads them.
+/// (`SOURCE_UNTAPPED`), `while-controls-at-least` (`CONTROLS_AT_LEAST`
+/// with its `(type_mask, n)` argument), `while-controls-commander`
+/// (`CONTROLS_COMMANDER`) and `while-life-at-least` (`LIFE_AT_LEAST` with
+/// its `(0, n)` argument, CR 119.1), as `mutation` reads them.
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     let w = &d.cr2_status;
-    if w.untapped_statics.is_empty() && w.controls_statics.is_empty() {
+    if w.untapped_statics.is_empty()
+        && w.controls_statics.is_empty()
+        && w.commander_statics.is_empty()
+        && w.life_statics.is_empty()
+    {
         return;
     }
     let off = usize::from(d.attach.control);
@@ -143,6 +166,27 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         ) {
             *cell = static_cond::CONTROLS_AT_LEAST;
             *arg = (mask, n.saturating_add(extra));
+        }
+    }
+    // The mutant reads "any creature you control" for "your commander".
+    let commander = if mutation == Mutation::Cr2Status(M::CommanderConditionAnyCreature) {
+        (static_cond::CONTROLS_AT_LEAST, (CREATURE, 1))
+    } else {
+        (static_cond::CONTROLS_COMMANDER, (0, 0))
+    };
+    let life = u8::from(mutation == Mutation::Cr2Status(M::LifeConditionExclusive));
+    let all = w.commander_statics.iter().map(|&idx| (idx, commander));
+    let lives = w.life_statics.iter().map(|&(idx, n)| {
+        let cond = (static_cond::LIFE_AT_LEAST, (0, n.saturating_add(life)));
+        (idx, cond)
+    });
+    for (idx, (code, a)) in all.chain(lives) {
+        if let (Some(cell), Some(arg)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_args.get_mut(off + idx),
+        ) {
+            *cell = code;
+            *arg = a;
         }
     }
 }

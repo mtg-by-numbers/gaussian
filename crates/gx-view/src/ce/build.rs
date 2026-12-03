@@ -55,6 +55,9 @@ impl Builder<'_> {
             .get_mut(at..at + CeEntry::SIZE)
             .ok_or(DeriveError::Capacity(ID))?;
         dst.copy_from_slice(&entry_to_bytes(&e));
+        if e.flags & flag::FULL_WALK != 0 {
+            self.special |= head::special::FULL_WALK_ANY;
+        }
         self.n += 1;
         Ok(())
     }

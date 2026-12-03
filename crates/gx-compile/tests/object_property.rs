@@ -1,6 +1,7 @@
 //! Routine compilation for `Expr::Of` (CR 608.2h, 208.1, 202.3):
-//! one object's power, toughness or mana value, read before a moving op when
-//! the routine moves that target, or in place otherwise.
+//! one object's power, toughness or mana value. A target read goes through
+//! the copy register the routine takes at pc 0, so a read after the target
+//! moved is its last known information.
 
 gx_alloc::install!();
 
@@ -20,10 +21,9 @@ fn target_creature() -> Target {
 }
 
 /// (a) CR 608.2h: exiling a target creature then gaining life equal to its
-/// power snapshots the target's power/toughness/mana value before `EXILE` and
-/// feeds the snapshot register to `GAIN_LIFE`.
+/// power takes the copy before `EXILE` and reads the copy afterwards.
 #[test]
-fn moved_target_snapshots_before_exile() {
+fn moved_target_reads_the_copy_after_exile() {
     let b = Body {
         targets: vec![target_creature()],
         effects: vec![
@@ -36,14 +36,14 @@ fn moved_target_snapshots_before_exile() {
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = assemble_text(
-        "GET r1, r0, #1\nGET r2, r0, #2\nGET r3, r0, #3\nEXILE r0\nGET r4, r0, #4\nGAIN_LIFE r4, r1\nRET",
+        "LOAD r1, r0\nEXILE r0\nGET r2, r1, #1\nGET r3, r1, #4\nGAIN_LIFE r3, r2\nRET",
     )
     .expect("expected ops assemble");
     assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
 }
 
-/// (b) CR 608.2h, 208.1: a target creature not moved by the routine reads
-/// `GET` in place before `ADD_COUNTERS`.
+/// (b) CR 608.2h, 208.1: a target creature the routine never moves keeps its
+/// followed register and reads `GET` in place before `ADD_COUNTERS`.
 #[test]
 fn unmoved_target_reads_in_place() {
     let b = Body {
@@ -92,22 +92,19 @@ fn source_reads_ctx_self_and_attached_refuses() {
     );
 }
 
-/// (d) A body with no `Expr::Of` compiles to the exact ops it compiled to on
-/// origin/main (no snapshot emitted around `EXILE`).
+/// (d) A body that reads no target information compiles to the exact ops it
+/// compiled to on origin/main (no copy, no snapshot around `EXILE`).
 #[test]
-fn body_without_of_is_unchanged() {
+fn body_without_info_read_is_unchanged() {
     let b = Body {
         targets: vec![target_creature()],
         effects: vec![
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
-            Effect::GainLife(
-                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Target(0))),
-                Value::Fixed(3),
-            ),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
         ],
     };
     let c = compile(&b, &Subtypes::default()).expect("compiles");
-    let want = assemble_text("EXILE r0\nGET r1, r0, #4\nGAIN_LIFE r1, #3\nRET")
+    let want = assemble_text("EXILE r0\nGAIN_LIFE ctx.controller, #3\nRET")
         .expect("expected ops assemble");
     assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
 }

@@ -148,7 +148,7 @@ the mana part (601.2h).
 | Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
-| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
+| Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); Hall runs over four attribute bins, about 3,000 operations, and over one bin, 900, when the seat has no attributed units | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
 | Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
 | Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
@@ -403,13 +403,16 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   been tapped for the chosen type, and a unit group cannot be one flexible
   unit: the units are tied to one type.
 - **Restricted mana.** A unit added with a restriction on how it is spent
-  carries a restriction class in its key (CR 106.6, 106.6a). The class is
-  structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
+  carries a restriction class in its key (CR 106.6, 106.6a). Classes 1 to 63
+  are structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
   mana may cast in bits 3 to 5 and the abilities it may activate in bits 0 to
   2, each one of eight card-type groups (none, any, creature, artifact,
-  planeswalker, instant or sorcery, non-creature, land). A payment's
-  `admit` mask (`control/admit.rs`) holds the classes whose group admits the
-  spell's printed card types or the ability source's current ones; the
+  planeswalker, instant or sorcery, non-creature, land). Class `64 + k` is the
+  spell subtype at index `k` of `Program::mana_subtypes` (at most 64, a lone
+  "spend this mana only to cast an Angel spell"), never an ability. A
+  payment's `admit` mask (`control/admit.rs`, a `u128`) holds the classes
+  whose group admits the spell's printed card types or the ability source's
+  current ones, and the subtype classes of the spell's printed face; the
   matching already refuses a unit whose class bit is clear, so the listing
   (`admit::listing`) and the frame (`admit::admit`) agree. With
   `Program::has_restricted_mana` false the mask is 0 after one flag. Mana
@@ -592,6 +595,18 @@ when the program has no casting record (one program read per listing); a
 per-seat bit "the graveyard holds a card with a record", kept by the
 `ZoneMove` fold, would also skip it when the graveyard holds none.
 
+A second graveyard permission holds on a board fact (CR 601.3, 604.1): a
+card whose casting record carries a subtype (`Casting::yard_subtype`, set by
+the scenario card table) is offered from its owner's graveyard at its own
+mana cost while its controller controls a phased-in permanent with that
+subtype (`cast::origin::yard::holds`, layer 4 read through `chars`), as mode 9
+in the operand and in `cast_as`. It names no cost to replace, so
+`origin::base` locks the printed cost and a face with none is unpayable
+(118.6); `leave_to` names no zone for it, so the spell resolves onto the
+battlefield (608.3) and a countered one goes to its owner's graveyard. A
+listing whose graveyard holds such a card pulls `chars` once and walks the
+battlefield once per card with a yard record.
+
 ```mermaid
 flowchart LR
   L["cast::list"] --> H["hand: printed casts"]
@@ -601,9 +616,12 @@ flowchart LR
   G -->|yes| W["walk the graveyard"]:::key
   W --> T["timing, targets,<br/>permission cost payable"]
   T --> C["CAST code, mode 8"]
-  C --> F["Cast frame: PushSpell<br/>sets cast_as = 8"]
+  T --> Y["yard::holds: the<br/>named subtype permanent"]
+  Y --> D["CAST code, mode 9"]
+  C --> F["PushSpell sets cast_as"]
+  D --> F
   F --> R["resolve::finish"]
-  R --> E["origin::leave_to: exile"]
+  R --> E["exile: flashback only"]
 ```
 
 

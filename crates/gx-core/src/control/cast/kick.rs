@@ -228,7 +228,7 @@ struct Pay {
     red: Pips,
     cells: mana::Supply,
     gen_only: u8,
-    admit: u64,
+    admit: u128,
 }
 
 impl Pay {

@@ -10,8 +10,13 @@
 //! entering batch is written so neither the entering object nor anything
 //! entering with it is counted (CR 614.12). An object entering face down
 //! (or a token copying a face-down profile) meets grants as a 2/2 creature
-//! with no subtypes (CR 708.2a, 707.2). Its own entry's and the granted
-//! counters accumulate per kind ([`Counters`], CR 122.6).
+//! with no subtypes (CR 708.2a, 707.2), while a face-up changeling is every
+//! creature type (CR 702.73a). Grants are read for the seat the entering
+//! object will be controlled by (CR 614.12): the resolving spell's controller
+//! from the stack, the card's owner otherwise, exactly as
+//! `gx_state::zone::reset_transient` writes it (CR 110.2a, 608.3). Its own
+//! entry's and the granted counters accumulate per kind ([`Counters`], CR
+//! 122.6).
 
 use gx_prog::enter::Grant;
 use gx_prog::filter::Subtypes;
@@ -19,7 +24,7 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce::part::{Program, copy_val};
-use gx_view::chars::{self, ch_flag, has_subtype};
+use gx_view::chars::{self, ch_flag, has_subtype, kw};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
 use crate::replace::ReplError;
@@ -63,35 +68,44 @@ pub(super) struct Entering {
     types: u16,
     /// Subtype ids (empty cells 0).
     subtypes: Subtypes,
+    /// Whether the face has changeling (CR 702.73a): every creature type.
+    changeling: bool,
     /// The seat that will control it.
     ctl: u8,
 }
 
 impl Entering {
     /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
-    /// creature with no subtypes.
+    /// creature with no subtypes and no abilities, changeling included.
     fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
         Self {
             types: prog.face_down(profile).types,
             subtypes: [0; 4],
+            changeling: false,
             ctl,
         }
     }
 
     /// Printed face `face` of `card` under `ctl`.
     fn face(prog: &dyn Program, (card, face): (u16, u8), ctl: u8) -> Self {
+        let printed = prog.face(card, face);
         Self {
-            types: prog.face(card, face).types,
+            types: printed.types,
             subtypes: prog.subtypes(card, face),
+            changeling: printed.keywords & kw::CHANGELING != 0,
             ctl,
         }
     }
 }
 
-/// Whether entering characteristics `e` meet grant `gr`.
-fn matches_entering(e: &Entering, gr: &Grant) -> bool {
+/// Whether entering characteristics `e` meet grant `gr`: a bare subtype
+/// grant also meets a face-up changeling entering, which is every creature
+/// type (CR 702.73a), exactly as [`has_subtype`] counts one.
+fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant) -> bool {
     (gr.types_any == 0 || e.types & gr.types_any != 0)
-        && (gr.subtype == 0 || e.subtypes.contains(&gr.subtype))
+        && (gr.subtype == 0
+            || e.subtypes.contains(&gr.subtype)
+            || (gr.subtype != 0 && e.changeling && prog.is_creature_subtype(gr.subtype)))
 }
 
 /// What the object slot `si` enters as for `ZoneMove` `ev` (CR 614.12):
@@ -116,14 +130,23 @@ pub(super) fn entering_info<G: EmitStore + ?Sized>(
     }
     let r = g.regions();
     let slot = r.slots.get(si)?;
+    // CR 110.2a, 608.3: the seat the move makes the controller is the one
+    // `zone::reset_transient` writes — the resolving spell's controller from
+    // the stack, the card's owner for every other move. Grants are tested
+    // against it (CR 614.12: as it would exist on the battlefield).
+    let ctl = if slot.zone == zone::stack(r.n) {
+        slot.controller()
+    } else {
+        slot.owner()
+    };
     if slot.status & status::FACE_DOWN != 0 && slot.zone == zone::stack(r.n) {
-        return Some(Entering::face_down(prog, slot.down, slot.controller()));
+        return Some(Entering::face_down(prog, slot.down, ctl));
     }
     if let Some(profile) = down {
-        return Some(Entering::face_down(prog, profile, slot.controller()));
+        return Some(Entering::face_down(prog, profile, ctl));
     }
     let face = super::enter_face_of(ev, slot);
-    Some(Entering::face(prog, (slot.card, face), slot.controller()))
+    Some(Entering::face(prog, (slot.card, face), ctl))
 }
 
 /// Counts phased-in battlefield permanents controlled by `ctl` (excluding
@@ -212,7 +235,7 @@ where
         let src_card = copy_val::card(e.copy);
         let grants = prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
         for gr in grants {
-            if gr.n == 0 || !matches_entering(ent, gr) {
+            if gr.n == 0 || !matches_entering(ent, prog, gr) {
                 continue;
             }
             let amount = if gr.per() {

@@ -1,0 +1,90 @@
+# A static ability of a card in a graveyard can grant a permission to cast it
+# from there (CR 113.6, 604.1): the permission is offered at the card's own
+# mana cost (CR 601.3), and only while its controller controls a permanent with
+# the subtype it names, in the phase a creature spell may be cast. The spell is
+# not exiled when it leaves the stack: it resolves onto the battlefield, and
+# goes to its owner's graveyard when it is countered.
+scenario a-creature-cast-from-the-graveyard-while-you-control-a-subtype
+cites 601.3 113.6
+source cr-rule 601.3
+seats 2
+format duel
+tag cast
+def "Grave Shambler" creature 2/1 cost {B} yard-cast-while "Zombie"
+def "Old Soldier" creature 2/2 subtype Soldier
+def "Old Zombie" creature 2/2 subtype Zombie
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Pale Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+
+[setup]
+card p1 graveyard "Grave Shambler" as @shambler
+card p1 graveyard "Grave Shambler" as @shambler2
+card p1 battlefield "Old Zombie" as @zombie
+card p1 battlefield "Old Soldier" as @soldier
+card p1 battlefield "Old Mill" as @mill1
+card p1 battlefield "Old Mill" as @mill2
+card p1 battlefield "Old Mill" as @mill3
+card p1 battlefield "Old Mill" as @mill4
+card p2 hand "Hush Snare" as @snare
+card p2 battlefield "Pale Mill" as @pmill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Case: a creature spell is not cast in the upkeep, though the subtype and the
+# mana are both there (CR 601.3, 307.5).
+[actions]
+p1 activate @mill1
+
+[expect]
+not-castable-yard @shambler
+not-castable-yard @shambler2
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill2
+p1 activate @mill3
+
+[expect]
+castable-yard @shambler
+castable-yard @shambler2
+
+# Case 1: the card is cast from its owner's graveyard at its own cost and
+# resolves onto the battlefield, not into exile.
+[actions]
+p1 cast @shambler as yard
+p1 pass
+p2 pass
+
+[expect]
+zone @shambler battlefield
+count p1 battlefield 7
+zone @shambler2 graveyard
+
+# Case 3: a second copy is cast the same way and countered: it goes to its
+# owner's graveyard, not exile.
+[actions]
+p1 cast @shambler2 as yard
+p1 pass
+p2 activate @pmill
+p2 cast @snare target @shambler2
+p2 pass
+p1 pass
+
+[expect]
+zone @shambler2 graveyard
+zone @snare graveyard
+zone @shambler battlefield
+
+# Case 2: the Zombie leaves the battlefield, so the permission no longer
+# holds even with the mana to pay for it.
+[actions]
+p1 op DESTROY @zombie
+p1 activate @mill4
+
+[expect]
+zone @zombie graveyard
+decision p1 priority main1
+not-castable-yard @shambler2

@@ -126,6 +126,13 @@ pub trait Program {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         [0; 5]
     }
+    /// One past the highest subtype id the program numbers, ids being
+    /// numbered from 1 (02 "Subtypes in faces and filters"), so a choice
+    /// over creature types walks `1..subtype_id_end()` (CR 205.3m, 614.1c).
+    /// 0 by default: a program with no subtype list offers no creature type.
+    fn subtype_id_end(&self) -> u16 {
+        0
+    }
     /// The program's subtype id (02 "Subtypes in faces and filters") of
     /// `Siege` (CR 310.12), or `0` when the program names no Siege subtype.
     fn siege_subtype(&self) -> u16 {
@@ -308,6 +315,15 @@ pub trait Program {
     /// default.
     fn has_restricted_mana(&self) -> bool {
         false
+    }
+    /// The program's restricted-mana spell subtypes (CR 106.6, 205.3), in
+    /// class order: a unit of class `64 + k` may pay only a spell whose
+    /// printed face has subtype `mana_subtypes()[k]` (`gx-core`
+    /// `control::admit`'s mask). At most 64 ids, each the subtype of one
+    /// class; empty by default, so a program whose restricted mana names
+    /// only card types pays nothing more.
+    fn mana_subtypes(&self) -> &[u16] {
+        &[]
     }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
     /// parts): a fact of the program, so the layer walk runs no rules sweep
@@ -495,6 +511,9 @@ macro_rules! forward_program {
         fn subtype_types(&$s, id: u16) -> u16 {
             $inner.subtype_types(id)
         }
+        fn subtype_id_end(&$s) -> u16 {
+            $inner.subtype_id_end()
+        }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
         }
@@ -611,6 +630,9 @@ macro_rules! forward_program {
         }
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
+        }
+        fn mana_subtypes(&$s) -> &[u16] {
+            $inner.mana_subtypes()
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()

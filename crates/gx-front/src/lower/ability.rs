@@ -477,11 +477,15 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
+    // The announcement's targets are not the body's: a target filter that reads
+    // the damage amount ("that much") is refused like any other number outside a
+    // damage trigger's body (CR 603.2), so it lowers before the flag is set.
+    let ann = announcement(x.get("announcement"));
     let mut b = super::dmgtrig::body(&event, || {
         if !null(field(x, "announcement").get("modes")) {
             super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
         } else {
-            body(x.get("body"), announcement(x.get("announcement"))?)
+            body(x.get("body"), ann?)
         }
     })?;
     if let Some(e) = lead {
@@ -658,9 +662,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
-        Some("Scoped") => {
-            super::cycling::ability(x).unwrap_or_else(|| Err("Ability::Scoped".into()))
-        }
+        Some("Scoped") => super::yard_cast::ability(x)
+            .or_else(|| super::cycling::ability(x))
+            .unwrap_or_else(|| Err("Ability::Scoped".into())),
         Some(k @ ("Casting" | "CostBranch")) => {
             super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }

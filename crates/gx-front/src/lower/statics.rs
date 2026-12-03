@@ -7,8 +7,12 @@
 //! ([`set`], CR 611.3a), and whose changes are power and toughness by fixed
 //! numbers (layer 7c, CR 613.4c), grants of the keywords `gx-ir` has
 //! (layer 6, CR 613.1f) and control by the static's controller (layer 2,
-//! CR 613.1b). Everything else refuses by its kind name: another
-//! static kind (`StaticKind::*`), players or rules as the subject
+//! CR 613.1b). A `CharacteristicDefining` static whose subject is its own
+//! source and whose only change is a base size lowers in `lower::cda`:
+//! a counted size becomes a `CdaChange::SetBasePtCount` there (CR 604.3a,
+//! 613.4a) and every other shape of that kind keeps its own refusal.
+//! Everything else refuses by its kind name:
+//! another static kind (`StaticKind::*`), players or rules as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
 //! not a constant (`Expr::*`), any other object reference
 //! (`ObjectRef::*`, `ObjectSet::*`), and any unread key on the static
@@ -45,8 +49,15 @@ fn tag(v: &Value) -> &str {
         .map_or_else(|| v.str().unwrap_or("?"), |(k, _)| k.as_str())
 }
 
+/// The variant name of a tagged value (a `Change`, a `StaticKind`): its `kind`
+/// field, a bare string for a unit variant and the one key of an object for a
+/// variant that carries fields.
+pub(super) fn variant(x: &Value) -> &str {
+    tag(x.get("kind").unwrap_or(&Value::Null))
+}
+
 /// The subject: `EffectSubjects::Objects` of one reference or a set.
-fn scope(affected: &Value) -> Result<Scope, Refusal> {
+pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
     };
@@ -142,8 +153,12 @@ pub(super) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
 
 /// The arguments of one `Ability::Static`.
 pub fn ability(x: &Value) -> Result<Ability, Refusal> {
+    // A characteristic-defining ability whose size is a count (CR 604.3a).
+    if let Some(a) = super::cda::size_count(x) {
+        return a;
+    }
     if kind(x) != Some("Ordinary") {
-        return Err(format!("StaticKind::{}", kind(x).unwrap_or("?")));
+        return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
     let scope = scope(x.get("affected").unwrap_or(&Value::Null))?;

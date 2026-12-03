@@ -220,9 +220,10 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
         }
         // CR 603.2: a trigger event's condition is the row's alone.
-        Effect::Intervening(C::OnEvent(_)) if t.pc() == 0 => {}
-        // CR 603.4: false on resolution, the ability does nothing.
-        Effect::Intervening(k) if t.pc() == 0 => {
+        Effect::Intervening(C::OnEvent(_)) if t.pc() == t.prologue => {}
+        // CR 603.4: false on resolution, the ability does nothing. The target
+        // copies precede it but are not effects (CR 608.2h).
+        Effect::Intervening(k) if t.pc() == t.prologue => {
             let d = test(k, c, t)?;
             let next = t.pc() + 2;
             t.lines.push(format!("JUMP_IF {d}, #{next}"));

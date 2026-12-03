@@ -114,6 +114,13 @@ group! {
     /// An "as long as you control N or more" static needs one more permanent
     /// than it says (CR 611.3a).
     ControlsCountOffByOne,
+    /// An "as long as you control your commander" static is satisfied by any
+    /// creature its controller controls, not only a commander it owns
+    /// (CR 611.3a).
+    CommanderConditionAnyCreature,
+    /// An "as long as you have N or more life" static needs `N + 1` life
+    /// (CR 611.3a).
+    LifeConditionExclusive,
     /// A continuous effect on a phased-out permanent does not expire while it
     /// is phased out (CR 702.26f).
     PhasedOutEffectsWait,
@@ -136,6 +143,9 @@ group! {
     /// have checked, so blessing-gated continuous effects are not reapplied
     /// before trigger checks (CR 702.131d).
     AscendAfterTriggers,
+    /// "As this enters, choose a creature type or a colour" is dropped: no
+    /// choice is posed as it enters and no mark is written (CR 614.1c).
+    EntryChoiceSkipped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -205,6 +215,27 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ControlsCountOffByOne,
         &["611.3a", "604.1"],
         &["a-static-applies-only-while-you-control-enough-artifacts"],
+    ),
+    (
+        M::CommanderConditionAnyCreature,
+        &["611.3a"],
+        &["a-static-applies-while-you-control-your-commander"],
+    ),
+    (
+        M::LifeConditionExclusive,
+        &["611.3a"],
+        &["a-static-applies-while-your-life-is-high"],
+    ),
+    // Entry choices: a `614.1c` `ALL` row would claim the enters-tapped and
+    // enters-with-counters scenarios too, which this wrong engine leaves
+    // alone, so it is claimed by the entry-choice scenarios (SS3).
+    (
+        M::EntryChoiceSkipped,
+        &["614.1c", "614.12"],
+        &[
+            "as-it-enters-choose-a-creature-type",
+            "as-it-enters-choose-a-colour",
+        ],
     ),
 ];
 

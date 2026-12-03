@@ -122,12 +122,12 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // (REVIEW-main-c078104 F27 (c)): a stall between them under an open mark
     // would leave this stage reading the ability below. Rare path, so the
     // savepoint is taken always.
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::super::stall)?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
     if let Err(e) = remove(cx, f, o) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
-    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))?;
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))?;
     Ok(Stage::Removed)
 }
 

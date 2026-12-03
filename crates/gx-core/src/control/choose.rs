@@ -51,6 +51,7 @@ use gx_view::derive::{Buffer, View, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
 // `DAMAGE`).
+mod chosen;
 mod damage;
 mod flow;
 pub(crate) mod library;
@@ -92,6 +93,14 @@ macro_rules! family {
             }
             kind::NAME => {
                 use self::name as $m;
+                $e
+            }
+            kind::TYPE => {
+                use self::chosen as $m;
+                $e
+            }
+            kind::COLOUR => {
+                use self::chosen as $m;
                 $e
             }
             _ => $other,
@@ -148,8 +157,17 @@ pub mod kind {
     /// delivered as the name id into a `Resolve` register. Handled in
     /// `choose/name.rs`.
     pub const NAME: u8 = 9;
+    /// A creature type as an entering permanent's controller chooses it
+    /// (CR 614.1c, 614.12, 205.3m): one `CHOOSE | id` per creature-type
+    /// subtype id of the program, ascending. Posed by the `Replace` frame's
+    /// entry stage; handled in `choose/chosen.rs`.
+    pub const TYPE: u8 = 10;
+    /// A colour as an entering permanent's controller chooses it (CR 614.1c,
+    /// 614.12, 105.1): `CHOOSE | 0..4` for W U B R G. Handled in
+    /// `choose/chosen.rs`.
+    pub const COLOUR: u8 = 11;
     /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = NAME;
+    pub const LAST: u8 = COLOUR;
 }
 
 /// The seat operand of `CHOOSE_OBJ` that names every live seat, the active
@@ -347,6 +365,12 @@ pub(crate) fn ckind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     byte(cx.g, f.at as usize + CKIND)
 }
 
+/// Whether a program has anything to offer in the entry choice of `link`:
+/// a creature-type subtype (CR 205.3m) or any colour (CR 105.1).
+pub fn any_candidate(prog: &dyn gx_view::derive::Program, link: u16) -> bool {
+    chosen::any_candidate(prog, link)
+}
+
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
 /// done (its picks made, or no candidate left) and the next APNAP seat
 /// chooses, or every pick is delivered and the frame pops.
@@ -356,6 +380,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let ck = byte(cx.g, at + CKIND);
+    // CR 614.1c, 614.12: an entering permanent's "as this enters, choose
+    // ..." answers itself, then hands the answer to the `Replace` frame
+    // below it (`choose/chosen.rs`).
+    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR) {
+        return chosen::run(cx, f);
+    }
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
@@ -594,6 +624,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::NAME {
         return name::answer(cx, f, action);
     }
+    if matches!(k, kind::TYPE | kind::COLOUR) {
+        return chosen::answer(cx, f, action);
+    }
     pull_chars(cx)?;
     match class_of(action) {
         // `DONE` is legal only once `min` picks are made or nothing is left
@@ -655,6 +688,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     if ckind(cx, f) & 0x0f == kind::NAME {
         return name::list(cx, sink);
+    }
+    if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR) {
+        return chosen::list(cx, f, sink);
     }
     let v = cx.d.view();
     let g = &mut *cx.g;

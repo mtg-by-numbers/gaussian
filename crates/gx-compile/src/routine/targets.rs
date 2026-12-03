@@ -1,6 +1,6 @@
 //! `gx-compile::routine::targets`: structural count of target registers read by
-//! a routine body (CR 115.1) and the mask of target indexes whose properties
-//! `Expr::Of` reads (CR 608.2h).
+//! a routine body (CR 115.1) and the mask of target indexes whose properties,
+//! controller or owner the body reads (CR 608.2h).
 //!
 //! Walks the body's own effects, values, filters, and conditions — never
 //! descending into a created token's `TokenFace::abilities`, whose targets
@@ -19,7 +19,8 @@ use gx_ir::value::Value;
 #[derive(Default)]
 struct Seen {
     hi: u8,
-    of: u8,
+    info: u8,
+    moved: u8,
 }
 
 /// One past the highest target index read by `b`'s own effects (CR 115.1).
@@ -29,12 +30,40 @@ pub(super) fn used(b: &Body) -> u8 {
     seen.hi
 }
 
-/// Bit mask of target indexes `i` that appear as `Expr::Of(_, ObjRef::Target(i))`
-/// anywhere in `b`'s own effects (CR 608.2h).
-pub(super) fn read_of(b: &Body) -> u8 {
+/// Bit mask of target indexes `i` whose information the body reads: an
+/// `Expr::Of(_, ObjRef::Target(i))`, or a `PlayerRef::ControllerOf` or
+/// `OwnerOf` of `ObjRef::Target(i)`, anywhere in `b`'s own effects,
+/// including a `Modal`'s modes (CR 608.2h).
+pub(super) fn info_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
-    seen.of
+    seen.info
+}
+
+/// Sets bit `i` of the information mask.
+fn note_info(i: u8, seen: &mut Seen) {
+    if i < 8 {
+        seen.info |= 1 << i;
+    }
+}
+
+/// Bit mask of target indexes `i` the body can move with a zone op of its
+/// own (`Destroy`, `Counter` or `Move` of `ObjSet::One(ObjRef::Target(i))`).
+/// Only those targets need the copy taken at pc 0: a target the body never
+/// moves keeps its followed register current (CR 608.2h).
+pub(super) fn moved_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.moved
+}
+
+/// Sets bit `i` of the moved mask.
+fn note_moved(s: &ObjSet, seen: &mut Seen) {
+    if let ObjSet::One(ObjRef::Target(i)) = *s
+        && i < 8
+    {
+        seen.moved |= 1 << i;
+    }
 }
 
 fn note(i: u8, seen: &mut Seen) {
@@ -50,7 +79,12 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
 fn player_ref(p: PlayerRef, seen: &mut Seen) {
     match p {
         PlayerRef::Target(i) => note(i, seen),
-        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => obj_ref(o, seen),
+        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
+            obj_ref(o, seen);
+            if let ObjRef::Target(i) = o {
+                note_info(i, seen);
+            }
+        }
         PlayerRef::You | PlayerRef::Bound(_) => {}
     }
 }
@@ -112,7 +146,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Card
         | Filter::Permanent
         | Filter::Keyword(_)
-        | Filter::Spell => {}
+        | Filter::Spell
+        | Filter::Commander => {}
     }
 }
 
@@ -131,10 +166,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::EventAmount => {}
             Expr::Of(_, o) => {
                 obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o
-                    && i < 8
-                {
-                    seen.of |= 1 << i;
+                if let ObjRef::Target(i) = *o {
+                    note_info(i, seen);
                 }
             }
         },
@@ -222,11 +255,11 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 recipient(to, seen);
                 value(amount, seen);
             }
-            Effect::Destroy(s)
-            | Effect::Counter(s)
-            | Effect::Tap(s)
-            | Effect::Untap(s)
-            | Effect::Move(s, _) => {
+            Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => {
+                note_moved(s, seen);
+                obj_set(s, seen);
+            }
+            Effect::Tap(s) | Effect::Untap(s) => {
                 obj_set(s, seen);
             }
             Effect::AddCounters { on, count, .. } => {

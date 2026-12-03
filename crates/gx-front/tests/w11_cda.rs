@@ -30,8 +30,8 @@ fn konst(n: i64) -> String {
 }
 
 #[test]
-fn registered_at_version_two() {
-    assert_eq!(cda::VERSION, "cda/2");
+fn registered_at_version_three() {
+    assert_eq!(cda::VERSION, "cda/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cda")
@@ -40,6 +40,7 @@ fn registered_at_version_two() {
     assert!(families::lowered("Change::Colors"));
     assert!(families::lowered("Change::ReplaceCardTypes"));
     assert!(families::lowered("CreatureTypeSet::All"));
+    assert!(families::lowered("StaticKind::CharacteristicDefining"));
 }
 
 #[test]

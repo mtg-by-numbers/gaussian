@@ -141,7 +141,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        self.commander_start_mutation();
+        self.commander_start_mutation().map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
@@ -206,6 +206,11 @@ impl<G: Layout> Game<G> {
                     code(class::CHOOSE, idx as u32)
                 }
                 Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
+                // `choose Goblin` / `choose U`: the answer to an entering
+                // permanent's "as this enters, choose ..." (CR 614.1c, 614.12).
+                Some(Arg::Word(w)) if self.entry_choice_pending()?.is_some() => {
+                    self.entry_choice_code(w)?
+                }
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
                 Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
@@ -407,6 +412,55 @@ impl<G: Layout> Game<G> {
             Ok((0..u32::from(dec.count))
                 .any(|i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
         })
+    }
+
+    /// The pending decision when it is a `Choose` frame of an entry-choice
+    /// kind (`kind::TYPE`, `kind::COLOUR`), else `None` (CR 614.1c, 614.12).
+    pub(super) fn entry_choice_pending(&mut self) -> Result<Option<u8>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != ctl::DecisionKind::Choose {
+            return Ok(None);
+        }
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame) else {
+            return Ok(None);
+        };
+        if f.kind != FrameKind::Choose {
+            return Ok(None);
+        }
+        let ckind_off =
+            core::mem::offset_of!(gx_state::store::d04_control_stack::FrameChoose, ckind);
+        let ck = r.frames.get(usize::from(f.at) + ckind_off).copied();
+        Ok(ck
+            .filter(|&c| {
+                matches!(
+                    c & 0x0f,
+                    ctl::choose::kind::TYPE | ctl::choose::kind::COLOUR
+                )
+            })
+            .map(|c| c & 0x0f))
+    }
+
+    /// The `CHOOSE` code of the word `w` in the pending entry choice: a
+    /// subtype id (CR 205.3m) or a colour index (CR 105.1).
+    fn entry_choice_code(&mut self, w: &str) -> Result<u32, Refusal> {
+        match self.entry_choice_pending()? {
+            Some(ctl::choose::kind::COLOUR) => {
+                let i = gx_core::chosen::colour::index(w)
+                    .ok_or_else(|| refused(format!("choose {w:?}: W, U, B, R or G")))?;
+                Ok(code(class::CHOOSE, u32::from(i)))
+            }
+            Some(_) => {
+                let id = self
+                    .prog
+                    .subtype_id(w)
+                    .ok_or_else(|| refused(format!("choose {w:?}: no def names that subtype")))?;
+                Ok(code(class::CHOOSE, u32::from(id)))
+            }
+            None => Err(refused(format!("choose {w:?}: no entry choice is pending"))),
+        }
     }
 
     /// The pending decision when it is a `Choose` frame of `kind::NAME`, else `None`.

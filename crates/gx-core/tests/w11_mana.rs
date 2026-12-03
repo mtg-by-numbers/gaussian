@@ -38,6 +38,9 @@ const RITE: u16 = 5;
 const GADGET: u16 = 6;
 const GIZMO: u16 = 7;
 const TOTEM: u16 = 8;
+const ANGEL_WELL: u16 = 11;
+const ANGEL: u16 = 12;
+const MORTAL: u16 = 13;
 const TRIPLE: u16 = 9;
 const TWIN: u16 = 10;
 const ROUTINES: u16 = 100;
@@ -51,12 +54,18 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT};
 /// artifact 3).
 const WELL_KIND: u8 = 2 << 3;
 const GEAR_KIND: u8 = 3 << 3 | 3;
+/// The first subtype class (CR 106.6, 205.3): the subtype at index 0 of the
+/// program's `mana_subtypes` list, the Angel id below.
+const ANGEL_KIND: u8 = 64;
+/// The program's one restricted-mana subtype: Angel's id.
+const ANGEL_SUB: u16 = 1;
 
 const fn word(class: u8, ty: u8, n: u8) -> u32 {
     mana::word(mana::key(class, ty, mana::GENERIC), n)
 }
 const WELL_W: [u32; 1] = [word(WELL_KIND, 5, 2)];
 const GEAR_W: [u32; 1] = [word(GEAR_KIND, 5, 2)];
+const ANGEL_W: [u32; 1] = [word(ANGEL_KIND, 0, 1)];
 const TOTEM_W: [[u32; 1]; 5] = [
     [word(0, 0, 3)],
     [word(0, 1, 3)],
@@ -125,6 +134,7 @@ impl Book {
         match (card, i) {
             (WELL, 0) => Some(self.mana(card, 0, &WELL_W)),
             (GEAR_WELL, 0) => Some(self.mana(card, 0, &GEAR_W)),
+            (ANGEL_WELL, 0) => Some(self.mana(card, 0, &ANGEL_W)),
             (GADGET | GIZMO, 0) => Some(self.draw(card)),
             (TOTEM, 0..=4) => Some(self.mana(card, i, &TOTEM_W[usize::from(i)])),
             _ => None,
@@ -133,6 +143,7 @@ impl Book {
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
         let cost = match card {
             BEAST | RITE => pips(|p| p[GENERIC] = 2),
+            ANGEL | MORTAL => pips(|p| p[GENERIC] = 1),
             TRIPLE => pips(|p| p[4] = 3),
             TWIN => pips(|p| {
                 p[4] = 1;
@@ -153,7 +164,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
-            BEAST | GIZMO => CREATURE,
+            BEAST | GIZMO | ANGEL | MORTAL => CREATURE,
             RITE | TRIPLE | TWIN => INSTANT,
             GADGET => ARTIFACT,
             _ => 0,
@@ -187,6 +198,15 @@ impl Program for Book {
     }
     fn has_restricted_mana(&self) -> bool {
         true
+    }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        match card {
+            ANGEL => [ANGEL_SUB, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
+        }
+    }
+    fn mana_subtypes(&self) -> &[u16] {
+        &[ANGEL_SUB]
     }
 }
 
@@ -370,6 +390,30 @@ fn restricted_mana_pays_its_own_spells_only() {
         "the well taps"
     );
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 106.6, 205.3: a unit restricted to one creature subtype pays an Angel
+/// creature spell and not another creature spell of the same cost, nor an
+/// instant.
+#[test]
+fn subtype_restricted_mana_pays_its_own_subtype_only() {
+    let mut w = World::new(&[ANGEL_WELL], &[ANGEL]);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    assert_eq!(w.casts(&d), 1, "the well's unit pays an Angel spell");
+    assert_eq!(armed.disarm(), 0);
+
+    for other in [MORTAL, RITE] {
+        let mut w = World::new(&[ANGEL_WELL], &[other]);
+        let armed = gx_alloc::check::arm();
+        let d = w.priority();
+        assert_eq!(w.casts(&d), 0, "the well's unit is not for another spell");
+        assert!(
+            w.index(&d, tap(at(d.seat, 0), 0)).is_some(),
+            "the well still taps"
+        );
+        assert_eq!(armed.disarm(), 0);
+    }
 }
 
 /// CR 106.6: restricted units already in the pool pay a creature spell with

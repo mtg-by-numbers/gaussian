@@ -3,7 +3,8 @@
 //! 613.1f).
 
 use super::Word;
-use crate::dsl::{Cur, Def, Problem, err};
+use super::ability::where_word;
+use crate::dsl::{Cur, Def, Problem, Where, err};
 
 /// A def's subtypes and static abilities.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -49,13 +50,16 @@ pub enum Scope {
     Opponents,
 }
 
-/// `static add-subtype|remove-subtype|set-subtype NAME SCOPE`: a static
-/// ability with one layer-4 part.
+/// `static add-subtype|remove-subtype|set-subtype NAME SCOPE` (or `set-pt`,
+/// `pump`, `grant`), optionally followed by `where ...` scope filters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubStatic {
     pub op: SubOp,
     pub name: String,
     pub scope: Scope,
+    /// Optional residual/clause filters (`where power>=3`, ...) compiled as
+    /// the part's [`Program::part_filter`](gx_view::ce::part::Program::part_filter).
+    pub wheres: Vec<Where>,
 }
 
 /// `+P/+T` (either sign) as a power and toughness change.
@@ -105,7 +109,17 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
             "opponents" => Scope::Opponents,
             w => return err(line, format!("static scope {w:?}")),
         };
-    Ok(SubStatic { op, name, scope })
+    let mut wheres = Vec::new();
+    while c.peek_word() == Some("where") {
+        c.i += 1;
+        wheres.push(where_word(c)?);
+    }
+    Ok(SubStatic {
+        op,
+        name,
+        scope,
+        wheres,
+    })
 }
 
 fn subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {

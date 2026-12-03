@@ -37,6 +37,8 @@ use pending::{
 };
 
 mod target;
+#[cfg(test)]
+mod tests;
 use target::{MAX_TARGETS, TargetSnap, target_watching};
 
 use super::ActError;
@@ -78,10 +80,21 @@ pub(crate) fn slot_kicks(s: &gx_state::store::d01_store_identity_zones::Slot) ->
 /// Writes `kicks` (`cast_flags & kick::MASK`) into the `changed` bytes of a
 /// 48-byte `ChEntry` LKI copy (`lki.toml`, CR 702.33d).
 #[inline]
-pub(crate) fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
+fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
     if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
         dst.copy_from_slice(&(kicks & gx_prog::casting::kick::MASK).to_le_bytes());
     }
+}
+
+/// Makes a 48-byte `ChEntry` LKI copy canonical: zeroes the derived dirty
+/// counters `gen` and `changed`, then writes `kicks` into `changed`
+/// (CR 608.2h, 702.33d).
+#[inline]
+pub(crate) fn canon_chars(copy: &mut [u8], kicks: u16) {
+    if let Some(dirty) = copy.get_mut(DIRTY_START..DIRTY_END) {
+        dirty.fill(0);
+    }
+    write_copy_kicks(copy, kicks);
 }
 
 /// Pre-batch slot state recorded in phase 2 for one batch row: zone, owner
@@ -305,10 +318,7 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
 fn pack_entry(raw: &[u8], kicks: u16, host: u32) -> [u32; SNAP_WORDS] {
     let mut bytes = [0u8; 48];
     bytes.copy_from_slice(raw);
-    if let Some(dirty) = bytes.get_mut(DIRTY_START..DIRTY_END) {
-        dirty.fill(0);
-    }
-    write_copy_kicks(&mut bytes, kicks);
+    canon_chars(&mut bytes, kicks);
     let mut words = [0u32; SNAP_WORDS];
     let (chunks, _) = bytes.as_chunks::<4>();
     for (w, &chunk) in words.iter_mut().zip(chunks) {
@@ -320,6 +330,8 @@ fn pack_entry(raw: &[u8], kicks: u16, host: u32) -> [u32; SNAP_WORDS] {
 
 /// Appends snapshots for every stack ability awaiting LKI for moving object
 /// `src` with packed characteristics and host word `words`.
+/// Past `MAX_SNAPS` it is a capacity stall ([`ReplError::Staging`]), never a
+/// silent drop of the rest.
 fn record_for(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     choices: &[u32],
@@ -328,7 +340,7 @@ fn record_for(
     words: [u32; SNAP_WORDS],
     snaps: &mut [Snap; MAX_SNAPS],
     n: &mut usize,
-) {
+) -> Result<(), ReplError> {
     for &ab_slot in stack {
         let Some(ab) = slots
             .get(usize::from(ab_slot))
@@ -347,9 +359,7 @@ fn record_for(
         {
             continue;
         }
-        let Some(dst) = snaps.get_mut(*n) else {
-            break;
-        };
+        let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
         let group_word = group_only_word(choices, ab.choice_at).unwrap_or(0);
         *dst = Snap {
             stack_obj,
@@ -358,6 +368,7 @@ fn record_for(
         };
         *n += 1;
     }
+    Ok(())
 }
 
 /// Captures pre-batch `ChEntry` and `Lki` snapshots for every stack ability
@@ -427,7 +438,7 @@ where
                     pack_entry(raw, kicks, host),
                     &mut snaps,
                     &mut n,
-                );
+                )?;
             }
             if pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
                 let lki_words = pack_pending_lki(ev, src_si, src_slot, raw, host, ctl);
@@ -438,7 +449,7 @@ where
                     lki_words,
                     &mut pending_snaps,
                     &mut pn,
-                );
+                )?;
             }
             if let Some(t) = tail.as_ref() {
                 target::record(
@@ -712,19 +723,20 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
     resolve_phased_in_host(g, host)
 }
 
-/// Pre-batch attached host held on the top stack ability's `Lki` row for a
-/// still-live source `obj` (a resolving `On::Unattached` trigger from
-/// `Unattach` or host-change `Attach`; CR 603.10c, 608.2h). Returns `None`
-/// when the top stack ability holds no LKI row for `obj` (caller reads live
+/// Pre-batch attached host held on the top stack ability's `Lki` row or its
+/// event group's row, for a still-live source or group member `obj` (a
+/// resolving `On::Unattached` trigger from `Unattach` or host-change `Attach`;
+/// CR 603.10c, 608.2h). `None` when no row is held (caller reads live
 /// `attached_of`), `Some(Some(host))` when the captured host still resolves
-/// and is phased in, and `Some(None)` when the captured host is gone or phased
-/// out so a re-attached permanent does not fall back to its new host.
+/// and is phased in, `Some(None)` when it is gone or phased out, so a
+/// re-attached permanent never falls back to its new host.
 #[cold]
 #[inline(never)]
 pub(crate) fn held_live_lki_host<G: EmitStore + ?Sized>(
     g: &mut G,
+    group: Option<u16>,
     obj: u32,
 ) -> Option<Option<u32>> {
-    let l = top_source_lki_row(g, obj)?;
+    let l = top_source_lki_row(g, obj).or_else(|| group_lki_row(g, group?, obj))?;
     Some(resolve_phased_in_host(g, l.attached))
 }

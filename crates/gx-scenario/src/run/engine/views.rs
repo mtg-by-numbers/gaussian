@@ -1,0 +1,114 @@
+//! `gx-scenario::run::engine::views`: every change-driven view against a
+//! rebuild from a zeroed `derived` (03 "Incremental behaviour", 06, 07, 08, 09;
+//! D4, D6, D11).
+//!
+//! A mutant hook moves a slot outside `emit` ([`super::Game::move_slot_dirty`]).
+//! A move that misses a dirty mark leaves a view stale, so a mutant can survive
+//! or die for the wrong reason. [`off_rebuild`] is test support
+//! ([`super::CoreEngine::views_off_rebuild`]): the run itself never calls it, so
+//! nothing here is on a transition's path.
+
+use super::{Game, Layout};
+use gx_state::store::d06_layers::ChEntry;
+use gx_view::chars;
+use gx_view::derive::{self, Buffer, View, ViewId};
+
+/// The views a pull refreshes, in dependency order (`derive::pull` closes over
+/// the views below it, so one pass leaves all five current).
+const VIEWS: [ViewId; 5] = [
+    ViewId::Ce,
+    ViewId::Chars,
+    ViewId::TrigIndex,
+    ViewId::ReplIndex,
+    ViewId::SbaCand,
+];
+
+/// Pulls every view of `VIEWS` into `g.d`.
+fn pull_all<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
+    for v in VIEWS {
+        derive::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk, v)
+            .map_err(|e| format!("pulling {v:?} failed: {e:?}"))?;
+    }
+    Ok(())
+}
+
+/// A `chars` entry with its history counters cleared: `gen` and `changed`
+/// count one buffer's own past, so an incremental read and a rebuild differ
+/// there and nowhere else (06 "Data").
+fn steady(e: ChEntry) -> ChEntry {
+    ChEntry {
+        r#gen: 0,
+        changed: 0,
+        ..e
+    }
+}
+
+/// What a read of `derived` holds, copied out so a rebuild can be compared
+/// against it.
+struct Snapshot {
+    chars: Vec<ChEntry>,
+    ce_entries: Vec<u8>,
+    ce_orders: Vec<u8>,
+    trig_index: Vec<u8>,
+    repl_index: Vec<u8>,
+    sba_cand: Vec<u8>,
+}
+
+impl Snapshot {
+    /// The views as `v` holds them, `chars` history counters cleared.
+    fn of(v: &View<'_>) -> Snapshot {
+        Snapshot {
+            chars: (0..v.s)
+                .map(|s| steady(chars::get(v, s).unwrap_or(ChEntry::ZERO)))
+                .collect(),
+            ce_entries: v.ce_entries.to_vec(),
+            ce_orders: v.ce_orders.to_vec(),
+            trig_index: v.trig_index.to_vec(),
+            repl_index: v.repl_index.to_vec(),
+            sba_cand: v.sba_cand.to_vec(),
+        }
+    }
+
+    /// The regions where `v` differs, named for the failure message.
+    fn differs_from(&self, v: &View<'_>) -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = Vec::new();
+        let slots = self.chars.len().min(v.s);
+        if (0..slots).any(|s| self.chars[s] != steady(chars::get(v, s).unwrap_or(ChEntry::ZERO))) {
+            names.push("chars");
+        }
+        for (name, x, y) in [
+            ("ce entries", &self.ce_entries, v.ce_entries),
+            ("ce orders", &self.ce_orders, v.ce_orders),
+            ("trig_index", &self.trig_index, v.trig_index),
+            ("repl_index", &self.repl_index, v.repl_index),
+            ("sba_cand", &self.sba_cand, v.sba_cand),
+        ] {
+            if x.as_slice() != y {
+                names.push(name);
+            }
+        }
+        if names.is_empty() && self.chars.len() != v.s {
+            names.push("no view (the slot counts differ)");
+        }
+        names
+    }
+}
+
+/// Pulls the views incrementally, then again from a zeroed `derived`, and
+/// compares them: `Err(regions)` names the views a missing dirty mark left
+/// stale.
+pub(super) fn off_rebuild<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
+    pull_all(g)?;
+    let stale = Snapshot::of(&g.d.view());
+    *g.d = *G::fresh_derived();
+    pull_all(g)?;
+    let differs = stale.differs_from(&g.d.view());
+    if differs.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the incremental views differ from a rebuild in: {}",
+            differs.join(", ")
+        ))
+    }
+}

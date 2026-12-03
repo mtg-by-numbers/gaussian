@@ -154,7 +154,8 @@ fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Calls `f` with each slot that may pay leg `l` for `seat`, ascending,
-/// until it returns false.
+/// until it returns false. Every caller pulls `chars` first (the cost stage
+/// and its listing do), so a pull error here is a caller bug, not a stall.
 fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -162,6 +163,7 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mut f: impl FnMut(u16) -> bool,
 ) {
     if cx.pull(ViewId::Chars).is_err() {
+        debug_assert!(false, "costs::each: Chars not pulled by the caller");
         return;
     }
     let set = pool(cx, l, who.0);
@@ -493,20 +495,23 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// The cost decision's list: each candidate for the leg in `part`, as
 /// `CHOOSE | slot + 16`, ascending; never the source for a sacrifice it
-/// also pays as "this".
+/// also pays as "this". A view-pool capacity stall is returned, so `step`
+/// counts it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
     let Some((l, _)) = chosen_leg(cx, f, ab) else {
-        return;
+        return Ok(());
     };
     let seat = who(cx, f, ab);
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
+    Ok(())
 }
 
 /// Answers a cost decision: the chosen object is checked and paid at once

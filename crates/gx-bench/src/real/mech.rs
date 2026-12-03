@@ -77,11 +77,11 @@ pub(super) fn ward_cost(rows: &[Row], card: u16) -> Pips {
 impl Facts {
     /// The facts of `rows`, compiled with the subtype table `st` (the one
     /// table the program's faces and filters share). A basic land type no
-    /// card names gets an id no land has, which matches nothing.
+    /// card names has id 0, which no land has.
     pub fn of(rows: &[Row], st: &Subtypes) -> Result<Self, String> {
         let mut basics = [0u16; 5];
         for (b, name) in basics.iter_mut().zip(BASICS) {
-            *b = st.id(name)?;
+            *b = st.lookup(name);
         }
         let mut kinds = Vec::new();
         for (name, id) in st.names() {
@@ -99,6 +99,12 @@ impl Facts {
     /// The card types subtype id `id` belongs to (CR 205.3g to 205.3q).
     pub fn subtype_types(&self, id: u16) -> u16 {
         self.kinds.get(usize::from(id)).copied().unwrap_or(0)
+    }
+
+    /// One past the highest subtype id the program numbers, ids from 1
+    /// (a choice over creature types walks `1..end`, CR 205.3m).
+    pub fn subtype_id_end(&self) -> u16 {
+        u16::try_from(self.kinds.len()).unwrap_or(u16::MAX)
     }
 
     /// Whether some face has landwalk.

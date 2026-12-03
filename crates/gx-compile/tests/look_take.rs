@@ -122,9 +122,9 @@ fn a_look_at_zero_or_fewer_cards_has_no_ops() {
 
 #[test]
 fn a_reveal_until_compiles_to_the_scenario_ops() {
-    let text = "LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
-        TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #11; REVEAL r1, #255; \
-        SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #2; SET_ADD s1, r1, #1; \
+    let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
+        TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
+        SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
         PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #0; RET";
     assert_eq!(ops_of(&body(vec![until()])), want(text));
 }

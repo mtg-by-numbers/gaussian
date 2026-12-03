@@ -22,6 +22,9 @@ group! {
     DepartedLifeMoves,
     /// A departed seat's life total reads 0 instead of last-known life (CR 800.4i).
     DepartedLifeReadsZero,
+    /// A departed seat's life total is still set, or exchanged with a live
+    /// seat's (CR 800.4i).
+    DepartedLifeSetOrExchanged,
     /// `LOSE_GAME` on a seat a "can't lose" effect protects still ends the
     /// game, every other live seat winning: the half-departure the op once
     /// committed (CR 101.2).
@@ -54,6 +57,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DepartedLifeReadsZero,
         &["800.4i"],
         &["a-departed-seat-reports-last-known-life"],
+    ),
+    (
+        M::DepartedLifeSetOrExchanged,
+        &["800.4i"],
+        &["a-departed-seat-life-is-not-set-or-exchanged"],
     ),
     (
         M::PreventedLossStillEnds,
@@ -95,6 +103,9 @@ impl<G: Layout> Game<G> {
                 let life = regs[1] as i32;
                 self.set_life(seat, life);
                 Some(1)
+            }
+            (Mutation::DepartedLifeSetOrExchanged, Opcode::SetLife | Opcode::ExchangeLife) => {
+                self.departed_life_op(code, regs)
             }
             (Mutation::DepartedLifeMoves, Opcode::GainLife | Opcode::LoseLife) => {
                 let s = u8::try_from(regs[0]).ok()?;
@@ -187,6 +198,25 @@ impl<G: Layout> Game<G> {
             }
             _ => None,
         }
+    }
+
+    /// CR 800.4i broken: a departed seat's life is set, or exchanged with a
+    /// live seat's, like any live seat's.
+    fn departed_life_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        if code == Opcode::SetLife {
+            let s = self.seat_operand(regs[0]).filter(|&s| self.departed(s))?;
+            self.set_life(usize::from(s), regs[1] as i32);
+            return Some(1);
+        }
+        let (x, y) = (self.seat_operand(regs[0])?, self.seat_operand(regs[1])?);
+        if !self.departed(x) && !self.departed(y) {
+            return None;
+        }
+        let life = |g: &mut Self, s: u8| g.g.regions().seats.get(usize::from(s)).map(|t| t.life);
+        let (lx, ly) = (life(self, x)?, life(self, y)?);
+        self.set_life(usize::from(x), ly);
+        self.set_life(usize::from(y), lx);
+        Some(1)
     }
 
     /// `regs[0]` as the departed-seat mutations read it: a seat operand of

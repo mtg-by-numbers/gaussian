@@ -31,21 +31,31 @@ use gx_state::zone;
 use gx_view::repl_index::{self, Bits};
 
 use super::{
-    Ask, Ctx, Decision, DecisionKind, Env, Flow, FrameKind, FrameRef, GameStore, StepError,
+    Ask, Ctx, Decision, DecisionKind, Env, Flow, FrameKind, FrameRef, GameStore, StepError, choose,
     push_frame, replace_run, replace_size,
 };
 use crate::act::{self, At};
 use crate::legal::{class, class_of, code};
 use crate::replace::{self as repl, Chosen, MAX_ROWS, Phase1, ReplError, Rows};
 
+mod decode;
+mod entry;
 mod legal;
 mod rebuild;
+use decode::Frame;
+pub use decode::load;
+pub(super) use entry::answer as entry_answer;
+use entry::entry_run;
 use legal::check_entry;
 pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, rebuilt};
 
 /// The frame's stage: waiting on the decider's choice.
 pub const CHOOSE: u16 = 1;
+
+/// The frame's stage: waiting on the entering permanents' "as this enters,
+/// choose ..." choices (CR 614.1c, 614.12), before phase 1 runs.
+pub const ENTRY: u16 = 2;
 
 /// What [`suspend`] writes into a new frame besides the rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,6 +165,10 @@ fn stall(need: usize, free: usize) -> StepError {
         free: free as u32,
     })
 }
+
+/// The run table `suspend` builds once: the runs after the cursor and how
+/// many there are (07 "Data").
+type Stage<'a> = (&'a [(u16, u16); MAX_RUNS], usize);
 
 /// The applied-set runs of the rows after `cursor`, as (first row, rows):
 /// each maximal stretch of rows holding one non-empty set (CR 614.5). A row
@@ -276,6 +290,40 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     open: &Open,
     payload: &[u16],
 ) -> Result<u16, StepError> {
+    suspend_step::<J, L, G>(CHOOSE, g, d, log, rows, open, payload)
+}
+
+/// Moves the staged batch `rows` into a new `Replace` frame at its entry
+/// stage (CR 614.1c, 614.12) and returns its offset: the batch waits while
+/// each entering permanent's controller answers its "as this enters, choose
+/// ..." ([`entry_run`]), and phase 1 runs after the last answer.
+pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &Rows<'_>,
+    batch: u16,
+    payload: &[u16],
+) -> Result<u16, StepError> {
+    let open = Open {
+        batch,
+        cursor: 0,
+        cand: repl_index::EMPTY,
+        decider: 0,
+    };
+    suspend_step::<J, L, G>(ENTRY, g, d, log, rows, &open, payload)
+}
+
+/// [`suspend`] at stage `step`.
+fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    step: u16,
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &Rows<'_>,
+    open: &Open,
+    payload: &[u16],
+) -> Result<u16, StepError> {
     // The staging buffers are zeroed on entry, so a frame that fits the
     // small tier (the frames of every bench and of play at this size) pays
     // for it, not for the widest frame there can be (W6-8).
@@ -284,15 +332,29 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let m = runs_of(rows, open.cursor, &mut runs)?;
     let at = (&runs, m);
     if replace_size(s, rows.n, m, payload.len().min(MAX_PAY)) <= SMALL_BODY {
-        suspend_in::<SMALL_BODY, { SMALL_BODY / 2 }, J, L, G>(g, d, log, rows, open, payload, at)
+        suspend_in::<SMALL_BODY, { SMALL_BODY / 2 }, J, L, G>(
+            g,
+            d,
+            log,
+            rows,
+            open,
+            payload,
+            (step, at),
+        )
     } else {
         suspend_in::<MAX_BODY, { MAX_BODY.div_ceil(2) }, J, L, G>(
-            g, d, log, rows, open, payload, at,
+            g,
+            d,
+            log,
+            rows,
+            open,
+            payload,
+            (step, at),
         )
     }
 }
 
-/// [`suspend`] with a body of at most `B` bytes and `W` staging words.
+/// [`suspend_step`] with a body of at most `B` bytes and `W` staging words.
 fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -300,8 +362,9 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     rows: &Rows<'_>,
     open: &Open,
     payload: &[u16],
-    (runs, m): (&[(u16, u16); MAX_RUNS], usize),
+    (step, runs): (u16, Stage<'_>),
 ) -> Result<u16, StepError> {
+    let (runs, m) = runs;
     let s = g.regions().slots.len();
     let o = Off::at(s);
     let k = rows.n;
@@ -314,7 +377,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     repl_index::to_bytes(&open.cand, &mut set);
     put(&mut body, o.cand() - 8, set.get(..o.sets).unwrap_or(&[]));
     put(&mut body, o.decider() - 8, &[open.decider]);
-    put(&mut body, o.step() - 8, &[CHOOSE as u8]);
+    put(&mut body, o.step() - 8, &[step as u8]);
     put(&mut body, o.runs() - 8, &[m as u8]);
     put(&mut body, o.result() - 8, &[rows.result]);
     put(&mut body, o.batch() - 8, &open.batch.to_le_bytes());
@@ -333,18 +396,22 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     let p = super::Push {
         kind: FrameKind::Replace,
         size,
-        pc: CHOOSE,
+        pc: step,
         flags: 0,
     };
     push_frame::<J, L, G>(g, d, log, &mut words, p, b)
 }
 
-/// The `Replace` frame's handler: it poses the decider's choice.
+/// The `Replace` frame's handler: it poses the decider's choice, or, at the
+/// entry stage, the next "as this enters, choose ..." (CR 614.1c, 614.12).
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let o = Off::at(cx.g.regions().slots.len());
+    if cx.read(f.at as usize + o.step(), 1) as u16 == ENTRY {
+        return entry_run(cx, f);
+    }
     let seat = cx.read(f.at as usize + o.decider(), 1) as u8;
     // CR 800.4h: a decider who left the game: the next live seat in turn
     // order chooses (13 "Leave"); one mask test. After a departure the
@@ -361,104 +428,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         answerer,
         kind: DecisionKind::Choose,
     }))
-}
-
-/// The E-bit set at byte `at` of the stack.
-fn set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-    sets: usize,
-) -> repl_index::Bits {
-    let mut set = [0u8; repl_index::SET_BYTES];
-    for (j, x) in set.iter_mut().enumerate().take(sets) {
-        *x = cx.read(at + j, 1) as u8;
-    }
-    repl_index::from_bytes(&set)
-}
-
-/// Reads the frame's runs back into `rows`: each must lie after the cursor,
-/// inside the rows, ascending and disjoint, or the frame is bad.
-fn load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    rows: &mut Rows<'_>,
-    cursor: usize,
-) -> Result<(), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let m = cx.read(base + o.runs(), 1) as usize;
-    let p = cx.read(base + o.pay(), 2) as usize;
-    let k = rows.n;
-    if f.size as usize != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
-        return Err(StepError::BadFrame(f.at));
-    }
-    load_payload(cx, base + o.run(k, m), p)?;
-    let mut next = cursor + 1;
-    for j in 0..m {
-        let at = base + o.run(k, j);
-        let first = cx.read(at, 2) as usize;
-        let len = cx.read(at + RUN_LEN, 2) as usize;
-        if first < next || len == 0 || first + len > k {
-            return Err(StepError::BadFrame(f.at));
-        }
-        let set = set_at(cx, at + RUN_SET, o.sets);
-        for i in first..first + len {
-            rows.set_applied(i, set)
-                .map_err(|_| StepError::BadFrame(f.at))?;
-        }
-        next = first + len;
-    }
-    Ok(())
-}
-
-/// Copies the frame's `p` payload words at `at` (each `Shuffle` order and
-/// each `ShieldAdd` record) to the front of `Scratch`'s payload staging,
-/// where its `Shuffle` rows' rebased `c` and `ShieldAdd` rows' rebased `a`
-/// find them.
-fn load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-    p: usize,
-) -> Result<(), StepError> {
-    if cx.env.staging.len() < p {
-        return Err(stall(p, cx.env.staging.len()));
-    }
-    for j in 0..p {
-        let w = cx.read(at + 2 * j, 2) as u16;
-        if let Some(x) = cx.env.staging.get_mut(j) {
-            *x = w;
-        }
-    }
-    Ok(())
-}
-
-/// The frame's rows and state, read back into a staged batch: every row,
-/// the cursor row's applied set and the runs after it (CR 614.5, 616.1f).
-fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    rows: &mut Rows<'_>,
-) -> Result<(u16, usize), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let k = cx.read(base + o.count(), 2) as usize;
-    let cursor = cx.read(base + o.cursor(), 2) as usize;
-    let batch = cx.read(base + o.batch(), 2) as u16;
-    if cursor >= k {
-        return Err(StepError::BadFrame(f.at));
-    }
-    for i in 0..k {
-        let at = base + o.rows() + 16 * i;
-        let (lo, hi) = (cx.read(at, 8) as u128, cx.read(at + 8, 8) as u128);
-        rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
-            .map_err(|_| StepError::BadFrame(f.at))?;
-    }
-    let applied = set_at(cx, base + o.applied(), o.sets);
-    rows.set_applied(cursor, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
-    load_runs(cx, f, rows, cursor)?;
-    rows.result = cx.read(base + o.result(), 1) as u8;
-    Ok((batch, cursor))
 }
 
 /// Answers the choice with `action`'s operand (`entry` in bits 0..15, optional
@@ -542,10 +511,11 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
 ) -> Result<T, act::ActError> {
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
     match body(cx) {
         Ok(t) => {
-            commit_guard(cx.g, m).map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
+            commit_guard::<J, L, G>(cx.g, cx.log, m)
+                .map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
             Ok(t)
         }
         Err(e) => {

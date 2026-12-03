@@ -38,13 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 87
-end = 88
-reserved = false
-note = "ordinary growth; claimed by queued brief I437 (MarkOpen, MarkClose)"
-
-[[free]]
-start = 90
+start = 91
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -738,9 +732,33 @@ payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "
 names = "615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
 
 [[kind]]
+ordinal = 87
+name = "MarkOpen"
+group = "control"
+writes = ["CONTROL"]
+payload = [{ operand = "a", width = 32, means = "marks open after it opens" }]
+names = "734.1, 601.2a, 602.2a: an undo mark opens (cast, activation, combat payment); logged under Full only, so a replay holds the same open mark"
+
+[[kind]]
+ordinal = 88
+name = "MarkClose"
+group = "control"
+writes = ["CONTROL"]
+payload = [{ operand = "a", width = 32, means = "marks open before it closes" }]
+names = "734.1, 601.2a, 602.2a: the newest undo mark closes (the cast or activation commits, a combat payment ends); logged under Full only, so a replay closes the same mark"
+
+[[kind]]
 ordinal = 89
 name = "TargetLki"
 group = "effect"
 writes = ["CONTROL"]
 payload = [{ operand = "a", width = 32, means = "payload offset of the staged image" }, { operand = "b", width = 32, means = "the resolving object" }, { operand = "c", width = 24, means = "target index i" }]
 names = "608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail"
+
+[[kind]]
+ordinal = 90
+name = "SaveLine"
+group = "control"
+writes = ["CONTROL"]
+payload = [{ operand = "a", width = 32, means = "the savepoint's frame line after it" }]
+names = "734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line"

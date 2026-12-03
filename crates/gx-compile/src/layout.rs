@@ -94,6 +94,9 @@ pub struct TriggerRow {
     pub filter: gx_prog::filter::Filter,
     /// Its routine.
     pub ops: Vec<Op>,
+    /// One `ADD_MANA` constant per entry: (mana type WUBRG C as 0 to 5, amount);
+    /// the program puts their words before `words`, as for an activated ability.
+    pub adds: Vec<(u8, u8)>,
     /// Its routine's constant words (encoded filters).
     pub words: Vec<u32>,
     /// Target specifications, chosen as it is put on the stack (CR 603.3d).
@@ -122,6 +125,7 @@ impl Default for TriggerRow {
             this: this::ANY,
             filter: gx_prog::filter::Filter::ANY,
             ops: Vec::new(),
+            adds: Vec::new(),
             words: Vec::new(),
             targets: Vec::new(),
             regs: 0,
@@ -374,7 +378,9 @@ fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
 }
 
 /// Compiles one triggered ability (CR 603.1): event, relations, filter and
-/// routine. Refuses mana abilities (CR 605.1b) and stray event-group reads.
+/// routine. A trigger never reaches here from a mana-ability event (the front
+/// lowers none), so a routine that adds mana is an ordinary triggered ability
+/// (CR 605.1b, 605.5); stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
@@ -419,9 +425,6 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
     }
-    if !c.adds.is_empty() {
-        return Err("engine:triggered mana ability".into());
-    }
     this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
     if let T::Damage(x) = ev {
         this |= crate::dmgtrig::this_bits(x);
@@ -432,6 +435,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         this,
         filter,
         ops: c.ops,
+        adds: c.adds,
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
@@ -674,6 +678,10 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
                         colours.clone()
                     }
+                    // A restricted production still prints its symbol (CR
+                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
+                    // spells" puts W in its commander's identity.
+                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     _ => continue,
                 };
                 out |= types

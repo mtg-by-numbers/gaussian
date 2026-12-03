@@ -76,6 +76,7 @@ pub(super) fn row(
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE,
             pips: p,
             per_types,
+            ..Default::default()
         });
     }
     for &per_types in &w.reduce_by_power {
@@ -85,6 +86,7 @@ pub(super) fn row(
             flags: casting::flag::REDUCE | casting::flag::PER_POWER,
             pips: p,
             per_types,
+            ..Default::default()
         });
     }
     if w.convoke {
@@ -96,6 +98,7 @@ pub(super) fn row(
             flags: casting::flag::TAP_PAY,
             pips: [1, 1, 1, 1, 1, 0, 0, 1],
             per_types,
+            ..Default::default()
         });
     }
     if w.improvise {
@@ -107,6 +110,7 @@ pub(super) fn row(
             flags: casting::flag::TAP_PAY,
             pips: [0, 0, 0, 0, 0, 0, 0, 1],
             per_types,
+            ..Default::default()
         });
     }
     if let Some((min, max)) = w.modes_pick {
@@ -132,15 +136,32 @@ pub(super) fn mode_pick(p: &ScenarioProgram, routine: u16) -> ModePick {
         .map_or(ModePick::ONE, |r| r.mode_pick)
 }
 
-/// The `costs` lane's links between rows, after every row is built.
+/// The `costs` lane's links between rows, after every row is built: the
+/// permission at the card's own cost (CR 601.3), whose subtype id the whole
+/// card table must have numbered first, and the wrong engines of the lane's
+/// mutant group that read the table itself.
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
         let w = &d.cr2_costs;
+        if let Some(name) = &w.yard_cast_while {
+            // CR 601.3, 113.6: a permission at the card's own cost, held while
+            // its controller controls a permanent with subtype `id`;
+            // `yard_subtype` holds `id + 1` so 0 names no permission.
+            let id = ids.id(name);
+            let row = p
+                .rows
+                .get_mut(i)
+                .ok_or_else(|| (i, "no row for the def".to_string()))?;
+            row.casting.push(Casting {
+                yard_subtype: id.saturating_add(1),
+                ..Default::default()
+            });
+        }
         if (w.if_kicked || w.if_kicked_with.is_some())
             && !matches!(
                 mutation,
@@ -168,7 +189,28 @@ pub(super) fn link(
             }
         }
     }
+    if mutation == Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
+        ignore_yard_condition(p);
+    }
     Ok(())
+}
+
+/// CR 601.3 broken: the permission ignores the subtype its word names. The
+/// wrong engine reads the card table's first subtype for every yard cast
+/// instead, so a permanent of any subtype its controller controls satisfies
+/// the condition.
+fn ignore_yard_condition(p: &mut ScenarioProgram) {
+    let first = p
+        .rows
+        .iter()
+        .flat_map(|r| r.subtypes.iter().copied())
+        .find(|&id| id != 0);
+    let Some(id) = first else { return };
+    for row in p.rows.iter_mut() {
+        for c in row.casting.iter_mut().filter(|c| c.yard()) {
+            c.yard_subtype = id.saturating_add(1);
+        }
+    }
 }
 
 /// Mutates every cost-reduction modifier on `row` with `f`.
@@ -259,7 +301,8 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::PendingLkiDropped
         | M::StackXForgotten
         | M::ModesRunFirstOnly
-        | M::FlashbackStaysInGraveyard => {}
+        | M::FlashbackStaysInGraveyard
+        | M::YardCastIgnoresCondition => {}
     }
     Ok(())
 }

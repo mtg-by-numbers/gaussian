@@ -371,9 +371,9 @@ flowchart TB
 ```
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
-control effects, layer 4's type and subtype effects, and layer 6's ability
-removal vs. unstarted static effects in `chars::dep`; layer 7 still applies
-in CDA-then-timestamp order — see [Approximations](#approximations)). A pair is a candidate only when both or
+control effects, layer 4's type and subtype effects, layer 6's ability
+removal vs. unstarted static effects, and layer 7's per-sublayer P/T effects
+in `chars::dep` — see [Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
 reads, or B removes or rewrites A's ability. The trial applies B to the layer
 input of A's scope and asks whether A's members, text, existence or output
@@ -496,6 +496,9 @@ size, or removes all abilities is one `gx_ir::cda::Cda` (`CdaChange` and a
 `cda` flag), lowered by `gx-front::lower::cda` from a static ability or a
 continuous effect. Each is one part of an existing walk `Op`:
 
+<details>
+<summary>cda changes and the walk op each lowers to: 6 rows</summary>
+
 | Change | Layer | Walk `Op` |
 |---|---|---|
 | add or set card types (613.1d) | 4 | `AddTypes`, `SetTypes` |
@@ -503,21 +506,28 @@ continuous effect. Each is one part of an existing walk `Op`:
 | colours, set or add (613.1e) | 5 | `SetColors`, `AddColors` |
 | lose all abilities (613.1f) | 6 | `RemoveAll` |
 | base size (613.4a, 613.4b) | 7a for a CDA, else 7b | `SetPt` |
+| base size from a count (604.3a, 613.4a) | 7a | `SetPtCount` |
+
+</details>
 
 A characteristic-defining ability (604.3) is a part whose scope is its own
-source and whose `cda` flag sorts it first within its layer (613.3); a size
-that counts something refuses `shape:variable cda` in the front end. The engine
-already reads one: a counted size is a pair of walk ops that multiply a `(p, t)`
-pair by a count of the effect controller's permanents or hand. `Op::SetPtCount` sets
+source and whose `cda` flag sorts it first within its layer (613.3). The
+front end lowers a counted size of its own source (`gx-front::lower::cda::size_count`)
+when the printed size is a count; any other counted size there refuses
+`shape:variable cda`, and the printed `*` base is 0/0 until the ability applies
+(208.2a). The engine reads a counted size as a pair of walk ops that multiply a `(p, t)`
+pair by a count of the effect controller's permanents or hand: `Op::SetPtCount` sets
 power and toughness at layer 7a (a counted CDA, 604.3, 613.4a), `Op::ModPtCount`
 adds them at 7c ("gets +1/+0 for each ..."). The count is `n` in `arg`: low 16 bits the card
 types the counted permanents must have (0 any), bits 16 to 17 the controller relation (0 any, 1 you,
 2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
 cards in the controller's hand instead. Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
-depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) refuses by part (`engine:cda types`,
-`creature types`, `colours`, `size`, `abilities`) until `statics::Op` has a
-variant for each and `part` is given the subtype table.
+depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) lowers
+that one part (`Op::SetPtCount`, the card types, the relation and the subtype packed from the
+counted set, or `COUNT_HAND` for a hand) and refuses the rest by part (`engine:cda types`,
+`engine:cda creature types`, `engine:cda colours`, `engine:cda size`, `engine:cda count` for
+a count of any other shape, `engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 
@@ -706,25 +716,38 @@ flowchart TD
 
 A **narrow** diff covers statics that were added, or removed statics (no record) that change
 no control, remove no abilities, copy nothing and carry no `full_walk`
-(`narrow_gone`). For each, the **delta set** (S bits in the header) gains the
-slots the entry reaches: the host of an attached part, the source of a self or
-characteristic-defining part, else every battlefield slot. A second set
-records sources whose every entry is new, which `chars` has never walked with:
-the seed skips its controller comparison for them (CR 613.1b). The seed adds
-the delta set to R as extra members. A change in the checksum of the live
-records' bytes also makes the diff wide, and a full refresh is always wide.
-`chars` clears the flags and both sets when it consumes them.
+(`narrow_gone`). For each, the **delta set** (S bits in `ce_orders` at byte
+offset 16) gains the slots the entry reaches: the host of an attached part, the
+source of a self or characteristic-defining part, else every battlefield slot. A
+second set (**added**, S bits at offset `16 + S / 8`) records sources whose
+every entry is new, which `chars` has never walked with: the seed skips its
+controller comparison for them (CR 613.1b). The seed adds the delta set to R as
+extra members. A change in the checksum of the live records' bytes also makes
+the diff wide, and a full refresh is always wide. `chars` clears the flags and
+both sets (`16..16 + S / 4`) when it consumes them. A third S-bit set,
+**`REACH_SRC`** (at offset `16 + S / 4`), is rewritten from the final entry list
+at every build and preserved by `take_changed`: bit `si` is set when some live
+entry has `scope == NONE` and is not a CDA with source slot `si`. When no
+layer-2 control entry is live, the seed's widening test intersects the dirty
+summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
 
-<a id="header-bits"></a>**Header bits.** The `SPECIAL` word is written at every
-build, so a refresh tests one u16 and never decodes the list.
+<a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
+8 of `ce_orders`) is written at every build, so a refresh tests one word and
+never decodes the list.
+
+<details>
+<summary>Full numbers: header bits, 6 rows</summary>
 
 | Bit | Value | Set when | Read by |
 |---|---|---|---|
 | `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot, whatever is dirty |
 | `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test of `ce` (a dirty slot whose `ctl_base` flips it) |
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
-| `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (it decodes only layer-2 entries when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
+| `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
+| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is every slot without scanning the entry list |
+
+</details>
 
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
@@ -828,23 +851,25 @@ within one store.
 
 ### Approximations
 
-- **Layers 2, 4 and 6 are ordered by dependency (built); layer 7 is not
-  (CR 613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries
-  when `CONTROL_REACHED` is set (a static control entry waits for a control
-  entry that reaches its source and would give it another controller), layer
-  4's type and subtype entries when `TYPES_REACHED` is set (a type- or
-  subtype-filtered entry waits for a same-CDA-class entry whose scratch trial
-  application changes its scope membership), and layer 6's ability entries
-  when `ABILITY_REACHED` is set (an unstarted static entry waits for a
-  same-CDA-class `RemoveAll` entry that reaches its source and sets
-  `LOST_ALL` on a scratch copy of that source, CR 613.8a, 613.6;
-  `RemoveKeywords` is never a provider because `Program` carries no
-  static-to-keyword link, and keyword counters still advance through each
-  applied entry's own timestamp, CR 613.7c); loops fall back to timestamp
-  order (613.8b), and waits are decided again after each application (613.8c);
-  more than 32 entries in a run or 32 scratch copies in a trial is a capacity
-  stall. Layer 7 still walks in CDA-then-timestamp order; the follow-up
-  FU-I568d builds it.
+- **613.8 is built for layers 2, 4, 6 and 7 (CR 613.8, 613.3, 613.7).**
+  `chars::dep` orders layer 2's control entries when `CONTROL_REACHED` is set
+  (a static control entry waits for a control entry that reaches its source
+  and would give it another controller), layer 4's type and subtype entries
+  when `TYPES_REACHED` is set (a type- or subtype-filtered entry waits for a
+  same-CDA-class entry whose scratch trial application changes its scope
+  membership), layer 6's ability entries when `ABILITY_REACHED` is set (an
+  unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
+  reaches its source and sets `LOST_ALL` on a scratch copy of that source, CR
+  613.8a, 613.6; `RemoveKeywords` is never a provider because `Program`
+  carries no static-to-keyword link, and keyword counters still advance
+  through each applied entry's own timestamp, CR 613.7c), and layer 7's
+  sublayers 7a–7d when `PT_REACHED` is set (a P/T-filtered entry waits for a
+  same-sublayer, same-CDA-class P/T-writing entry whose scratch trial
+  application changes its scope membership, CR 613.8a, 613.4; `+1/+1` and
+  `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
+  loops fall back to timestamp order (613.8b), and waits are decided again
+  after each application (613.8c); more than 32 entries in a run or 32
+  scratch copies in a trial is a capacity stall.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares and layer-6
   keyword filters on keyword grants (see [Static scopes](#static-scopes)) —

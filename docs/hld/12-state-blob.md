@@ -458,6 +458,13 @@ differential runs, so it never touches the play budget.
   runs after every transition in scenario runs.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.
+- **The open mark replays**: a mark open in the store is canonical state
+  (L1 carries it), so the `Full` log records its open and close (`MarkOpen`,
+  `MarkClose`) and each change of the guard savepoint line (`SaveLine`) while
+  a mark is open ([03](03-events-journal.md) "Undo marks", "Savepoints"). A
+  record started from a blob taken mid-cast therefore replays both the close
+  and the records journalled under the savepoint. The rows are `Full`-only:
+  a search run logs nothing and pays nothing for them.
 
 ### Failure modes
 

@@ -129,6 +129,7 @@ fn role_kind(name: &str) -> Option<Kind> {
         op: SubOp::Pump(1, 1),
         name: String::new(),
         scope: Scope::Attached,
+        wheres: Vec::new(),
     };
     let (statics, triggers) = match name {
         // CR 111.10k (alphabetical guess): Monster Role, "+1/+1 and trample."
@@ -139,6 +140,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                     op: SubOp::Grant(keyword("trample").unwrap_or(0)),
                     name: "trample".to_string(),
                     scope: Scope::Attached,
+                    wheres: Vec::new(),
                 },
             ],
             Vec::new(),
@@ -149,6 +151,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 op: SubOp::SetPt(1, 1),
                 name: String::new(),
                 scope: Scope::Attached,
+                wheres: Vec::new(),
             }],
             Vec::new(),
         ),
@@ -162,6 +165,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                     ),
                     name: "ward".to_string(),
                     scope: Scope::Attached,
+                    wheres: Vec::new(),
                 },
             ],
             Vec::new(),
@@ -181,6 +185,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 op: SubOp::PumpPer(1, 1, ENCHANTMENT, 1),
                 name: String::new(),
                 scope: Scope::Attached,
+                wheres: Vec::new(),
             }],
             Vec::new(),
         ),

@@ -30,7 +30,8 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
-use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, rollback, stack_word};
+use gx_state::event::emit::close_mark_logged;
+use gx_state::event::{EmitStore, Event, EventKind as K, rollback, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -602,7 +603,8 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
     crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
@@ -649,10 +651,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     if let Some(spec) = spell.targets.get(i) {
         let by = controller(cx.g, o);
-        let _ = candidates(cx, spec, o.slot, (by, 0), |c| {
+        // A view-pool stall reaches `step` counted, never a 0-option list (D5).
+        candidates(cx, spec, o.slot, (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
-        });
+        })?;
     }
     Ok(())
 }

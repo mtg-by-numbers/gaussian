@@ -147,3 +147,70 @@ fn suite_registers_real_cmdr_whole_at_four_seats() {
     assert!(!b8.waiting.is_empty(), "8-seat row is marked waiting");
     assert!((b8.run)(1).is_err(), "8-seat row errors as four-seat-only");
 }
+
+/// The derived Commander deck-list cache key changes whenever the lowering
+/// key, any `gx-compile` source file, or the picker source changes, and is
+/// independent of source-table order. Needs no card data.
+#[test]
+fn lists_cache_key_tracks_front_compile_and_picker_sources() {
+    let front = gx_front::lower::cache::key();
+    let picker = "picker-v1";
+    let real = "real-v1";
+    let base = real_cmdr::lists_cache_key_for(&front, gx_compile::COMPILE_SOURCES, picker, real);
+    assert_eq!(base.len(), 16);
+    assert_eq!(
+        base,
+        real_cmdr::lists_cache_key_for(&front, gx_compile::COMPILE_SOURCES, picker, real)
+    );
+
+    let mut reversed = gx_compile::COMPILE_SOURCES.to_vec();
+    reversed.reverse();
+    assert_eq!(
+        base,
+        real_cmdr::lists_cache_key_for(&front, &reversed, picker, real)
+    );
+
+    for target in ["layout.rs", "family.rs", "routine/mana.rs"] {
+        let mut mutated = gx_compile::COMPILE_SOURCES.to_vec();
+        let entry = mutated
+            .iter_mut()
+            .find(|(name, _)| *name == target)
+            .expect("target in COMPILE_SOURCES");
+        let edited = format!("{}\n// edit", entry.1);
+        entry.1 = &edited;
+        assert_ne!(
+            base,
+            real_cmdr::lists_cache_key_for(&front, &mutated, picker, real),
+            "editing {target} must change deck-list cache key"
+        );
+    }
+
+    assert_ne!(
+        base,
+        real_cmdr::lists_cache_key_for(
+            "0000000000000000",
+            gx_compile::COMPILE_SOURCES,
+            picker,
+            real
+        )
+    );
+    assert_ne!(
+        base,
+        real_cmdr::lists_cache_key_for(&front, gx_compile::COMPILE_SOURCES, "picker-v2", real)
+    );
+    assert_ne!(
+        base,
+        real_cmdr::lists_cache_key_for(&front, gx_compile::COMPILE_SOURCES, picker, "real-v2")
+    );
+
+    let key = real_cmdr::lists_cache_key();
+    assert_ne!(key, front, "deck-list cache key mixes in compiler sources");
+    let path = real_cmdr::lists_cache_path(std::path::Path::new("/tmp/release"));
+    assert_eq!(
+        path,
+        std::path::PathBuf::from(format!(
+            "/tmp/release/cmdr-decks-v{}-{key}.tsv",
+            real_cmdr::PICKER_VERSION
+        ))
+    );
+}

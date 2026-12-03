@@ -168,7 +168,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
-        let damaged = self.leave_damaged(si, create, ev.batch)?;
+        let damaged = self.leave_damaged(si, create, K::ZoneMove, ev.batch)?;
         // A spell leaving the stack frees its targets run: saved here with
         // the move, written after the move itself (all or nothing).
         let release = if from == zone::stack(self.n) {
@@ -265,10 +265,12 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The header's `damaged` after slot `si` moves: the new object has no
     /// damage and no mark (CR 400.7, 514.2), so a damaged permanent leaving
-    /// takes one off, journalled first ([`Self::damaged_after`]).
-    fn leave_damaged(&mut self, si: usize, create: bool, ev: u16) -> Result<u16, EmitError> {
+    /// takes one off, journalled first ([`Self::damaged_after`]) under the
+    /// moving fold `k` (`ZoneMove`, or `PushSpell` for a battlefield card
+    /// cast as a spell).
+    fn leave_damaged(&mut self, si: usize, create: bool, k: K, ev: u16) -> Result<u16, EmitError> {
         let hurt = !create && self.slots.get(si).is_some_and(|s| is_damaged(s, self.n));
-        self.damaged_after(hurt, false, K::ZoneMove, ev)
+        self.damaged_after(hurt, false, k, ev)
     }
 
     /// CR 305.2: the seat a land played counts toward (`lands_played`,
@@ -359,9 +361,11 @@ impl<B: MarkOps> Regions<'_, B> {
     ///
     /// As every zone move (CR 400.7), the move carries the card's faces (a
     /// card cast from its adventure in exile leaves it, 716.3d: its owner's
-    /// `adventures` count drops) and frees the trigger records naming the
-    /// card (B-F24). The face carry returns at once off the stack, the
-    /// battlefield and exile; the sweep is the one a `ZoneMove` pays.
+    /// `adventures` count drops), frees the trigger records naming the
+    /// card (B-F24) and drops the header's damaged-permanent count when the
+    /// card leaves the battlefield damaged. The face carry returns at once
+    /// off the stack, the battlefield and exile; the sweep and the count are
+    /// the ones a `ZoneMove` pays.
     pub(super) fn fold_push_spell(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::PushSpell;
         let si = self.live(ev.a)?;
@@ -374,6 +378,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
+        let damaged = self.leave_damaged(si, false, K::PushSpell, ev.batch)?;
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
         let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
@@ -381,6 +386,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().push_spell(si as u16)?;
+        self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);

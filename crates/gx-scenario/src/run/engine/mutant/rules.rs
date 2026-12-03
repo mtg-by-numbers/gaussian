@@ -122,7 +122,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     // Only a scenario whose trigger reads a single-event group reads the
-    // empty one, so the row names its two guards rather than every 603.2
+    // empty one, so the row names its three guards rather than every 603.2
     // scenario (16-scenarios.md, "A mutant").
     (
         M::SingleEventGroupDropped,
@@ -130,6 +130,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-single-enters-trigger-acts-on-that-creature",
             "a-single-dies-trigger-reads-its-held-image",
+            "a-trigger-reads-the-entering-creatures-toughness",
         ],
     ),
     // Only a scenario whose source is a real card rather than a replacement

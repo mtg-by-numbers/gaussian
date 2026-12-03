@@ -238,12 +238,12 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // REVIEW-main-c078104 F27 (c): the rows and the stage write are all or
     // nothing (D4): a stall on the second leaves no `TriggerPut` behind.
     // One savepoint (or mark) per trigger put, never per event.
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(super::stall)?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::stall)?;
     if let Err(e) = put_rows(cx, f, row, obj, &p, program) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         return Err(e);
     }
-    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
 }
 
 /// [`put`]'s rows, in order: `PushAbility`, `TriggerPut`, then the target

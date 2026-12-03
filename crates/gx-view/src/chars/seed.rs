@@ -26,32 +26,25 @@ fn scope_dirty(
     scope != ce_scope::NONE && f.resolve(scope).is_some_and(dirty)
 }
 
-/// Whether the entries' reach can have moved objects outside the dirty slots
-/// (06 "Incremental behaviour"), so R is every slot.
-///
-/// A removal of abilities, a layer-2 control change near a dirty object and a
-/// full-walk entry always widen it. An entry that reaches other objects by
-/// filter widens it when its source's controller (the "you" of its filter)
-/// may differ from the one `chars` last walked with: the source's committed
-/// controller against the store's, and any control effect in play. A source
-/// that is dirty only because other views have not yet consumed a facet
-/// (`takeable`) keeps its controller, so it widens nothing.
-fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
+/// `SPECIAL` header bits that always widen R to every slot: a live removal of
+/// abilities (CR 613.1f), a layer-4 or layer-7 dependency pair (CR 613.8a), or
+/// any full-walk entry (`flag::FULL_WALK`).
+const WIDEN_ALWAYS: u32 = ce::head::special::REMOVE_ALL
+    | ce::head::special::TYPES_REACHED
+    | ce::head::special::PT_REACHED
+    | ce::head::special::FULL_WALK_ANY;
+
+/// Slow path of [`widen`] when a layer-2 control entry is live (rare):
+/// checks seat status and walks entries for layer-2 control and dirty reach.
+#[cold]
+#[inline(never)]
+fn widen_control(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     let orders: &[u8] = &*r.parts.ce_orders;
     let ents: &[u8] = &*r.parts.ce_entries;
-    let special = ce::special(orders);
-    // A live removal of abilities (613.6) or a layer-4 dependency pair (613.8a:
-    // the trial must see every object a provider reaches, not only dirty slots)
-    // widens R whatever is dirty.
-    if special & (ce::head::special::REMOVE_ALL | ce::head::special::TYPES_REACHED) != 0 {
-        return true;
-    }
-    let control_any = special & ce::head::special::CONTROL_ENTRY != 0;
     // CR 800.4a, 800.4b: a seat's left-mask change (departure or rollback)
     // can toggle any layer-2 control entry's effect on its members.
-    if control_any
-        && (0..r.facts.n)
-            .any(|seat| r.parts.dr.dirty_seat(seat) & gx_state::event::facet::SEAT_STATUS != 0)
+    if (0..r.facts.n)
+        .any(|seat| r.parts.dr.dirty_seat(seat) & gx_state::event::facet::SEAT_STATUS != 0)
     {
         return true;
     }
@@ -61,7 +54,7 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
         let src_dirty = r.parts.dr.dirty_slot(src) & SLOT_INPUTS != 0;
         let (scope, flags) = ce::scope_flags_at(ents, i);
         // Only a layer-2 entry can change control, so only those decode.
-        if control_any && ce::layer_at(ents, i) == layer::L2 {
+        if ce::layer_at(ents, i) == layer::L2 {
             let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
             // A layer-2 control change moves its members between
             // controllers, which every "you control" filter reads: a dirty
@@ -83,7 +76,55 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
             dirty_reach = true;
         }
     }
-    dirty_reach && control_any
+    dirty_reach
+}
+
+/// Common path of [`widen`] with entries and no layer-2 control entry:
+/// intersects the dirty summary with `REACH_SRC` a 64-bit word at a time.
+#[cold]
+#[inline(never)]
+fn widen_reach(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
+    let orders: &[u8] = &*r.parts.ce_orders;
+    let dr = &r.parts.dr;
+    let reach = ce::reach_src_words(orders, s);
+    for k in 0..dr.slot_words() {
+        let rw = reach.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        let mut m = dr.summary_word(k) & rw;
+        while m != 0 {
+            let si = 64 * k + m.trailing_zeros() as usize;
+            m &= m - 1;
+            if dr.dirty_slot(si) & SLOT_INPUTS != 0
+                && !ce::added_src(orders, s, si)
+                && controller_moved(r, si)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether the entries' reach can have moved objects outside the dirty slots
+/// (06 "Incremental behaviour"), so R is every slot.
+///
+/// A removal of abilities, a layer-2 control change near a dirty object and a
+/// full-walk entry always widen it. An entry that reaches other objects by
+/// filter widens it when its source's controller (the "you" of its filter)
+/// may differ from the one `chars` last walked with: the source's committed
+/// controller against the store's, and any control effect in play. A source
+/// that is dirty only because other views have not yet consumed a facet
+/// (`takeable`) keeps its controller, so it widens nothing.
+#[inline]
+fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
+    let orders: &[u8] = &*r.parts.ce_orders;
+    let special = ce::special(orders);
+    if special & (WIDEN_ALWAYS | ce::head::special::CONTROL_ENTRY) != 0 {
+        return special & WIDEN_ALWAYS != 0 || widen_control(r, s);
+    }
+    if ce::count_raw(orders) == 0 {
+        return false;
+    }
+    widen_reach(r, s)
 }
 
 /// The controller layer 0 seeds for `slot` (CR 110.2, 613.1b): its base,

@@ -3,9 +3,9 @@
 //! (layer 4 subtypes, 7c pumps, 6 keyword grants; CR 205.3a, 604, 613).
 
 use super::super::mutant::Mutation;
-use super::words::{CREATURE, Ids};
+use super::words::{self, CREATURE, Ids};
 use crate::dsl::{Scope, StaticWords, SubOp};
-use gx_prog::filter::Subtypes;
+use gx_prog::filter::{Filter, Subtypes};
 use gx_view::ce::part::{self, Op, Part, Rel, Static, layer};
 
 /// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, one
@@ -55,8 +55,8 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     }
 }
 
-/// A row's statics and their parts by routine.
-type Statics = (Vec<Static>, Vec<(u16, Part)>);
+/// A row's statics, their parts by routine, and any program filters by routine.
+type Statics = (Vec<Static>, Vec<(u16, Part)>, Vec<(u16, Filter)>);
 
 /// A def's `static` words as statics of row `row`, with their parts by
 /// routine: layer 4 for subtypes (none under `SubtypeEffectsDropped`),
@@ -70,6 +70,7 @@ pub(super) fn statics(
 ) -> Result<Statics, String> {
     let mut st = Vec::new();
     let mut parts = Vec::new();
+    let mut filters = Vec::new();
     for (i, s) in d.list.iter().enumerate() {
         let subtype = matches!(s.op, SubOp::Add | SubOp::Remove | SubOp::Set);
         if (subtype && m == Mutation::SubtypeEffectsDropped)
@@ -145,6 +146,14 @@ pub(super) fn statics(
                 filter: scope_filter(s.scope, m),
             },
         ));
+        if !s.wheres.is_empty() {
+            let ws: Vec<&_> = s.wheres.iter().collect();
+            let mut pf = words::filter(0, &ws, 0, ids, m)?;
+            if m == Mutation::PtDependencyIgnored {
+                pf.chars_reads &= !gx_state::event::chars_field::CHARS_PT;
+            }
+            filters.push((routine, pf));
+        }
     }
-    Ok((st, parts))
+    Ok((st, parts, filters))
 }

@@ -139,6 +139,9 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::GameSetup
             | K::SbaChecked
             | K::EmptyBatch
+            | K::MarkOpen
+            | K::MarkClose
+            | K::SaveLine
             | K::StickerPut
             | K::StickerRemove
             | K::OwnerChange

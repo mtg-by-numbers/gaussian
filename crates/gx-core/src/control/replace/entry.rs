@@ -1,0 +1,199 @@
+//! `gx-core::control::replace::entry`: the `Replace` frame's entry stage
+//! (CR 614.1c, 614.12, 607.2, 205.3m, 105.1, 800.4a): the "as this enters,
+//! choose a creature type or a colour" questions of a batch.
+//!
+//! The frame holds the batch before phase 1 runs, one staged mark row per
+//! choice (`act::entering::chosen`). [`entry_run`] asks each mark in turn —
+//! a `Choose` frame above the `Replace` frame, of kind `TYPE` or `COLOUR`,
+//! whose answer [`answer`] writes into the row — and, with no mark left,
+//! runs phase 1 on the batch it held: the answer and the move are one batch,
+//! so whatever watches the entry already finds the choice (CR 614.12). A
+//! chooser who left the game (CR 800.4a), or a program with no creature type
+//! to offer, drops the row instead and the permanent enters with no choice.
+//! Run only for a batch that staged a mark.
+
+use gx_state::event::Event;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::repl_index;
+
+use super::{
+    Ctx, ENTRY, Flow, FrameRef, GameStore, Off, Open, StepError, act, carry_on, check_numbering,
+    choose, load, step_error, suspend_step, under_mark,
+};
+use crate::replace::{self as repl, Rows};
+
+/// The staged mark row of `f` still waiting for its controller's answer: its
+/// row index and the link it names (CR 614.1c, 614.12).
+pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(usize, u16)> {
+    let o = Off::at(cx.g.regions().slots.len());
+    let base = f.at as usize;
+    let k = cx.read(base + o.count(), 2) as usize;
+    for i in 0..k {
+        let at = base + o.rows() + 16 * i;
+        let (lo, hi) = (cx.read(at, 8), cx.read(at + 8, 8));
+        let row = (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes();
+        let ev = Event::from_bytes(&row);
+        if let Some(link) = crate::act::entering::chosen::link_of(&ev)
+            && crate::act::entering::chosen::pending(&ev)
+        {
+            return Some((i, link));
+        }
+    }
+    None
+}
+
+/// The seat that chooses for staged mark `row` of `f`: the entering
+/// permanent's controller-to-be (CR 614.1c, 614.12, 110.2a).
+fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Option<u8> {
+    let o = Off::at(cx.g.regions().slots.len());
+    // `a` is the object the move makes (03: `kind`, `cause`, `batch`, `a`).
+    let at = f.at as usize + o.rows() + 16 * row + 4;
+    let owner = cx.read(at, 4) as u32;
+    crate::act::entering::chosen::chooser(cx.g, owner)
+}
+
+/// The `Choose` kind a mark link asks for.
+const fn mark_kind(link: u16) -> u8 {
+    if link == crate::chosen::CHOSEN_TYPE_LINK {
+        choose::kind::TYPE
+    } else {
+        choose::kind::COLOUR
+    }
+}
+
+/// The `Replace` frame's entry stage (CR 614.1c, 614.12, 607.2): asks the
+/// controller-to-be of the first staged move whose entry chooses a creature
+/// type or a colour; a chooser who left the game (CR 800.4a), or a program
+/// with nothing to offer, drops that mark row and the permanent enters with
+/// no choice; with no mark left, phase 1 runs.
+pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    let Some((row, link)) = pending_mark(cx, f) else {
+        return entry_phase1(cx, f);
+    };
+    let seats = cx.seats();
+    let live = cx.live_mask();
+    let seat = mark_seat(cx, f, row).filter(|&s| choose::has(live, s) && usize::from(s) < seats);
+    let askable = seat.is_some() && choose::any_candidate(cx.env.derive.prog, link);
+    let Some(seat) = seat.filter(|_| askable) else {
+        return entry_drop(cx, f, row);
+    };
+    let spec = choose::Spec {
+        kind: mark_kind(link),
+        seat,
+        min: 1,
+        max: 1,
+        apnap: false,
+        dest: f.at,
+        reg: 0,
+    };
+    choose::push(cx, &spec)?;
+    Ok(Flow::Continue)
+}
+
+/// Runs phase 1 on an entry-stage frame whose marks are all answered, then
+/// the rest of the batch (07 "Flow").
+fn entry_phase1<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    check_numbering(cx).map_err(|e| step_error(e, f))?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
+    let out = entry_finish(cx, f, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    match out {
+        Ok(acted) => {
+            crate::control::sba::resumed(cx, acted)?;
+            Ok(Flow::Continue)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Phase 1 of the entry stage's batch from row 0, with no answer owed.
+fn entry_finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<act::Acted, StepError> {
+    let (batch, _cursor) = load(cx, f, rows)?;
+    {
+        let env = &mut *cx.env;
+        let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, 0, None)
+            .map_err(|e| step_error(e.into(), f))?;
+        carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
+    }
+}
+
+/// Drops staged mark `row` of the entry-stage frame `f` and puts the batch
+/// back in its entry stage (CR 800.4a: no choice is made, and the permanent
+/// still enters). The frame is popped and pushed again, since a row cannot
+/// be removed from a frame in place.
+#[cold]
+#[inline(never)]
+fn entry_drop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Result<Flow, StepError> {
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
+    let out = entry_drop_with(cx, f, row, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out.map(|()| Flow::Continue)
+}
+
+fn entry_drop_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let (batch, _cursor) = load(cx, f, rows)?;
+    rows.remove(row);
+    let open = Open {
+        batch,
+        cursor: 0,
+        cand: repl_index::EMPTY,
+        decider: 0,
+    };
+    under_mark(cx, |cx| {
+        cx.pop().map_err(act::ActError::Frame)?;
+        suspend_step::<J, L, G>(ENTRY, cx.g, cx.d, cx.log, rows, &open, cx.env.staging)
+            .map_err(act::ActError::Frame)?;
+        Ok(())
+    })
+    .map_err(|e| step_error(e, f))
+}
+
+/// Answers the entry choice the `Choose` frame above `f` posed: writes
+/// `value` into the first staged mark row still waiting (CR 614.1c, 614.12),
+/// or, when the controller made no choice (it left the game, CR 800.4a),
+/// drops that row.
+pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    value: Option<u16>,
+) -> Result<(), StepError> {
+    let Some((row, link)) = pending_mark(cx, f) else {
+        return Ok(());
+    };
+    let Some(value) = value else {
+        entry_drop(cx, f, row)?;
+        return Ok(());
+    };
+    let o = Off::at(cx.g.regions().slots.len());
+    let at = f.at as usize + o.rows() + 16 * row + 8;
+    cx.set(at, 4, u64::from(link) | u64::from(value) << 16)
+}

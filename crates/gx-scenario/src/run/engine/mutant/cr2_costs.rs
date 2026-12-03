@@ -55,6 +55,9 @@ group! {
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
     FlashbackStaysInGraveyard,
+    /// A graveyard cast permission ignores the subtype its condition names:
+    /// a permanent of any subtype its controller controls satisfies it (CR 601.3).
+    YardCastIgnoresCondition,
     /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
     AffinityCountsNothing,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
@@ -149,6 +152,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.33f", "603.4"],
         &["kicked-with-the-second-kicker-only-reads-the-second"],
     ),
+    (
+        M::YardCastIgnoresCondition,
+        &["601.3"],
+        &["a-creature-cast-from-the-graveyard-while-you-control-a-subtype"],
+    ),
 ];
 
 impl super::hooks::Hooks for M {
@@ -213,10 +221,7 @@ impl super::hooks::Hooks for M {
                     };
                     if old.zone == stack && now.zone == exile && old.cast_as == 8 {
                         let to = gx_state::zone::graveyard(usize::from(now.owner()));
-                        g.g.regions()
-                            .parts()
-                            .move_slot(i as u16, now.zone, to, gx_state::zone::Pos::Top)
-                            .map_err(|e| crate::run::engine::refused(format!("{e:?}")))?;
+                        g.move_slot_dirty(i, now.zone, to, gx_state::zone::Pos::Top)?;
                     }
                 }
             }

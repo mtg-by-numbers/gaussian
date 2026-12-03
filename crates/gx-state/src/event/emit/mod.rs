@@ -79,7 +79,8 @@ pub use derived::{
     VIEW_READS, VIEWS, stale_of,
 };
 pub use marks::{
-    Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
+    Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
+    open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
@@ -655,7 +656,7 @@ pub fn emit_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let m = guard::<J, L, G>(g, log).map_err(|e| (0, e.into()))?;
     let res = batch_rows::<J, L, G>(g, d, log, rows, payload, out);
     match res {
-        Ok(id) => commit_guard(g, m)
+        Ok(id) => commit_guard::<J, L, G>(g, log, m)
             .map(|()| id)
             .map_err(|e| (0, EmitError::Mark(e))),
         Err((i, e)) => {

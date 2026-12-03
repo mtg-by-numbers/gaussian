@@ -229,6 +229,8 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
+
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -355,6 +357,9 @@ impl Program for NonDefault {
     fn has_restricted_mana(&self) -> bool {
         true
     }
+    fn mana_subtypes(&self) -> &[u16] {
+        &SAMPLE_MANA_SUBTYPES
+    }
     fn has_rules(&self) -> bool {
         true
     }
@@ -452,6 +457,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_cda());
     assert!(p.has_casting());
     assert!(p.has_restricted_mana());
+    assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
     assert!(p.has_rules());
     assert!(p.has_combat_checks());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);

@@ -124,7 +124,7 @@ impl CostAbilities {
                     .checked_mul(8)
                     .and_then(|c| c.checked_add(super::TRIGGERS + i as u16));
                 if let Some(id) = id {
-                    routine(&mut entries, id, &t.ops, 0, &t.words);
+                    routine(&mut entries, id, &t.ops, t.adds.len(), &t.words);
                 }
             }
         }

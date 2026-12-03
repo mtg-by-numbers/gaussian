@@ -7,7 +7,8 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
-use gx_state::event::{close_mark, rollback};
+use gx_state::event::emit::close_mark_logged;
+use gx_state::event::rollback;
 use gx_state::journal::MarkHandle;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -196,7 +197,8 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let o = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
     let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
     crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     Ok(Flow::Continue)

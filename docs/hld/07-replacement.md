@@ -381,6 +381,47 @@ replacement reads (each refused by name in the lowering). The full
 projection replaces the staged copy with candidates in the index, and the
 rewrite becomes the first entries those candidates apply.
 
+**Entry choices** (CR 614.1c, 614.12, 607.2, 205.3m, 105.1): "as this
+enters, choose a creature type" and "... a colour" are the entry's own
+replacement effects that need a decision. `Entry::flags` carries
+`CHOOSE_TYPE` and `CHOOSE_COLOUR`; staging inserts one staged mark row per
+flag after the move (and after any `Attach` or `TurnFaceDown` of it, before
+the counter rows), a `LinkSet` naming the object the move makes and holding
+the pending value `MARK_PENDING`, and reports the batch as one that owes a
+choice. `act` then holds the whole batch in a `Replace` frame at its entry
+stage (`step` `ENTRY`) instead of running phase 1: nothing of the batch is
+written, so the permanent is not yet on the battlefield (CR 614.12). The
+frame's handler asks each staged mark in turn — one `Choose` frame per
+answer, of kind `TYPE` (one action per creature-type subtype id of the
+program, ascending) or `COLOUR` (W U B R G) — of the entering permanent's
+controller-to-be (the stack or battlefield controller, else the owner) and
+writes the answer into that row; a chooser who left the game (CR 800.4a), or
+a program with no creature type, drops the row and the permanent enters with
+no choice made. With no mark left the frame runs phase 1 on the batch it
+held, so the answer and the move are one batch: a trigger that looks at the
+entering permanent already finds the mark (607.2). The mark is a
+links-pool row (`gx_core::chosen`: `CHOSEN_TYPE_LINK` holding a subtype id,
+`CHOSEN_COLOUR_LINK` holding a colour index), so it goes with the object: a
+new object is a new permanent with no choice (CR 400.7), and the links sweep
+frees the row when the object leaves.
+
+```mermaid
+flowchart LR
+  P["proposed batch"] --> M{"a move of a card<br/>with an entry?"}
+  M -->|no| C["no-listener test"]
+  M -->|yes| S["stage the batch,<br/>mark rows per flag"]:::key
+  S -->{"a mark that awaits<br/>an answer?"}
+  S -->|yes| F["Replace frame, step ENTRY:<br/>Choose TYPE / COLOUR"]:::key
+  F --> A["answer into the mark row"]
+  A --> F
+  S -->|no| O["own_first, then phase 1"]
+  F -->|no mark left| O
+  O --> W["emit: move, mark, counters"]
+```
+
+Cost: an entry without the flags pays one flag test in the entry rewrite,
+and a batch with no staged mark never sees the entry stage.
+
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `ShieldAdd` (kind 86): a prevention effect is a continuous

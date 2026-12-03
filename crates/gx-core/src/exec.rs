@@ -36,6 +36,7 @@ use gx_view::derive::{Buffer, PullCx, Source};
 mod attach;
 pub(crate) mod choice;
 mod codes;
+mod counters;
 mod discard;
 pub(crate) mod each;
 mod effect;
@@ -50,6 +51,7 @@ mod seat_ops;
 mod sets;
 use codes::zone_of;
 pub use codes::{position, zone_code};
+use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
 pub use sets::{cast_flag, set_op};
@@ -209,31 +211,6 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
         return None;
     }
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
-fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
-    let r = g.regions();
-    let Some(s) = r.slots.get(si) else {
-        return 0;
-    };
-    for c in [s.counters_0, s.counters_1, s.counters_2] {
-        if c != 0 && c & 0xff == id as u32 {
-            return c >> 8;
-        }
-    }
-    let (mut cell, mut steps) = (s.spill, 0);
-    while cell != zone::END && steps < r.counter_spill.len() {
-        let Some(&c) = r.counter_spill.get(cell as usize) else {
-            break;
-        };
-        if c.cell != 0 && c.cell & 0xff == id as u32 {
-            return c.cell >> 8;
-        }
-        cell = c.next;
-        steps += 1;
-    }
-    0
 }
 
 impl<'w> Exec<'w> {
@@ -1008,19 +985,9 @@ impl<'w> Exec<'w> {
                 self.stage(ev, pc)?;
             }
             Opcode::SetLife => {
-                // CR 119.5: one loss or one gain of the difference, never a "set" event.
+                // CR 119.5, 800.4i (`exec/game_end.rs`).
                 let s = Self::seat(g, get!(a), pc, op)?;
-                // A life total is signed (CR 107.1b allows a negative total);
-                // the difference is taken wide, so it never wraps.
-                let total = i64::from(get!(b) as i32);
-                let life = i64::from(g.regions().seats.get(s as usize).ok_or(bad)?.life);
-                let diff = total - life;
-                let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
-                if diff > 0 {
-                    self.stage(Event::gain_life(0, s, n, source), pc)?;
-                } else if diff < 0 {
-                    self.stage(Event::lose_life(0, s, n, source), pc)?;
-                }
+                self.set_life(g, s, get!(b), source, pc)?;
             }
             Opcode::ExchangeLife => {
                 // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).

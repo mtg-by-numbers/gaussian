@@ -151,6 +151,8 @@ pub const BASE_EXPECTS: &[&str] = &[
     "unattached",
     "subtype",
     "not-subtype",
+    "chosen-type",
+    "chosen-colour",
     "deck",
     "controller",
     "mode",

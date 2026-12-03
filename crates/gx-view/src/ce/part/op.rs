@@ -84,6 +84,20 @@ impl Op {
                 | Self::SetCreatureSubtypes
         )
     }
+
+    /// Whether this op writes power or toughness in layer 7 (CR 613.4).
+    pub const fn is_pt_op(self) -> bool {
+        matches!(
+            self,
+            Self::SetPt
+                | Self::SetPower
+                | Self::SetToughness
+                | Self::ModPt
+                | Self::ModPtCount
+                | Self::SetPtCount
+                | Self::Switch
+        )
+    }
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).

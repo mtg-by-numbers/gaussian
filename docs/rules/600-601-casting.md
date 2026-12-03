@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.2g | Mana abilities may be activated | `control::cast` stage 6 mana window | `decision` | partial: window gated, no manual mana |
 | 601.2h | Total cost paid, random and library parts last | `control::cast` stage 7, `PAY_COST` | `op` | partial: object choice order |
 | 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `CastCommitted` event | `event` | follows |
-| 601.3 | Casting needs permission and no prohibition | `gx-view::cast_cand` permission and prohibition bits | `view` | partial: two registration routes |
+| 601.3 | Casting needs permission and no prohibition; a static ability of a card in a graveyard may grant one there (CR 113.6) | `gx-front::lower::yard_cast` lowers the card's own static to `gx-ir::casting::Casting::FromGraveyardWhileControl` and `gx-compile::casting` writes the record's `yard_subtype`; `gx-view::cast_cand` permission and prohibition bits; `gx-core::control::cast::origin::yard` offers and `holds` the permission a graveyard card's static grants, at the card's own mana cost, while its controller controls a permanent of the subtype it names (CR 604.1) | `view` | partial: two registration routes |
 | 601.3a | Look-ahead past a prohibition through proposal choices | `gx-view::cast_cand` per-option feasibility | `view` | follows |
 | 601.3b | Look-ahead for "as though it had flash" with qualities | `gx-view::cast_cand` timing per option | `view` | unknown |
 | 601.3c | Flash only with an alternative or additional cost | `gx-view::cast_cand` timing tied to the cost plan | `view` | follows |

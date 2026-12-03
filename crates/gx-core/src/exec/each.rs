@@ -472,7 +472,7 @@ impl Exec<'_> {
         // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
         // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.
         if p == prop::ATTACHED {
-            if let Some(host) = crate::act::lki::held_live_lki_host(g, v) {
+            if let Some(host) = crate::act::lki::held_live_lki_host(g, self.group, v) {
                 return Ok(host);
             }
             let host = crate::trigger::attached_of(g.regions().slots, v);

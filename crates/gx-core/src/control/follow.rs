@@ -18,8 +18,8 @@
 //! Cost: one `ce` pull (the `sba_cand` pull right after needs it anyway) and
 //! one header bit ([`gx_view::ce::controls`]) per check; with no control
 //! effect in the entry list that is all, no walk. With one, a walk of the
-//! used slots: a zone compare per slot and a `chars` controller read per
-//! permanent, plus one `ControlChange` per permanent that changes hands.
+//! battlefield segment: one `chars` controller byte read per permanent, plus
+//! one `ControlChange` per permanent that changes hands.
 
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -65,7 +65,7 @@ pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Fills `rows` with (object, layer-2 controller) for permanents whose
-/// store controller differs; returns how many.
+/// store controller differs, in ascending slot order; returns how many.
 fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     rows: &mut [(u32, u8); ROWS],
@@ -73,27 +73,51 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bf = zone::battlefield(cx.layout_seats());
     let view = cx.d.view();
     let r = cx.g.regions();
-    let hi = usize::from(r.header.slot_high);
     let mut n = 0;
-    for (si, s) in r.slots.iter().enumerate().take(hi) {
-        if s.zone != bf {
+    for &slot in zone::segment(r.order, r.zones, r.index, bf) {
+        let si = usize::from(slot);
+        let Some(s) = r.slots.get(si) else {
             continue;
-        }
-        let Some(ctl) = gx_view::chars::get(&view, si).map(|e| e.controller()) else {
+        };
+        let Some(ctl) = gx_view::chars::controller_at(&view, si) else {
             continue;
         };
         if ctl == s.controller() {
             continue;
         }
         let obj = ObjRef {
-            slot: si as u16,
+            slot,
             incarnation: s.incarnation,
         };
-        let Some(row) = rows.get_mut(n) else {
-            break;
-        };
-        *row = (obj.to_u32(), ctl);
-        n += 1;
+        insert_sorted(rows, &mut n, (obj.to_u32(), ctl));
     }
     n
+}
+
+/// Keeps up to `ROWS` hits in ascending slot order (matching the
+/// `0..slot_high` scan even when more than `ROWS` permanents change).
+fn insert_sorted(rows: &mut [(u32, u8); ROWS], n: &mut usize, item: (u32, u8)) {
+    let slot = item.0 as u16;
+    if *n == ROWS && rows.last().is_some_and(|&(o, _)| slot >= o as u16) {
+        return;
+    }
+    let mut i = if *n < ROWS {
+        let end = *n;
+        *n += 1;
+        end
+    } else {
+        ROWS - 1
+    };
+    while let Some(prev) = i.checked_sub(1).and_then(|j| rows.get(j).copied()) {
+        if prev.0 as u16 <= slot {
+            break;
+        }
+        if let Some(dst) = rows.get_mut(i) {
+            *dst = prev;
+        }
+        i -= 1;
+    }
+    if let Some(dst) = rows.get_mut(i) {
+        *dst = item;
+    }
 }

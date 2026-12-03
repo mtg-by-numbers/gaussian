@@ -52,6 +52,9 @@ pub struct RealBook {
     pub(crate) rows: Vec<Row>,
     /// The `ADD_MANA` constants per (row, ability), as `kI`.
     words: Vec<Vec<Vec<u32>>>,
+    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as
+    /// `kI`.
+    trigger_words: Vec<Vec<Vec<u32>>>,
     /// The spell routine's `ADD_MANA` constants per row.
     spell_words: Vec<Vec<u32>>,
     /// Some row has a triggered ability (`Program::has_triggers`).
@@ -178,6 +181,9 @@ impl Program for RealBook {
     fn subtype_types(&self, id: u16) -> u16 {
         self.mech.subtype_types(id)
     }
+    fn subtype_id_end(&self) -> u16 {
+        self.mech.subtype_id_end()
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         self.statics.of_card(card)
     }
@@ -288,6 +294,9 @@ impl Program for RealBook {
     fn has_restricted_mana(&self) -> bool {
         self.mana.any()
     }
+    fn mana_subtypes(&self) -> &[u16] {
+        self.mana.subtypes()
+    }
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
@@ -323,6 +332,7 @@ impl RealBook {
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         let mut rows = Vec::new();
         let mut words = Vec::new();
+        let mut trigger_words = Vec::new();
         let mut spell_words = Vec::new();
         let word = |&(t, n): &(u8, u8)| {
             use gx_state::event::mana as m;
@@ -346,6 +356,7 @@ impl RealBook {
                     .map(|a| pool(&a.adds, &a.words))
                     .collect(),
             );
+            trigger_words.push(r.triggers.iter().map(|t| pool(&t.adds, &t.words)).collect());
             spell_words.push(pool(&r.adds, &r.words));
             rows.push(r);
         }
@@ -357,7 +368,10 @@ impl RealBook {
         let modes = modal::Modes::of(&rows);
         let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
-        let (mana, rules) = (mana::RestrictedMana::of(&rows), rule::Rules::of(&rows));
+        let (mana, rules) = (
+            mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
+            rule::Rules::of(&rows),
+        );
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
@@ -373,6 +387,7 @@ impl RealBook {
             faces,
             rows,
             words,
+            trigger_words,
             spell_words,
             triggers,
             flex,

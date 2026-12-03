@@ -97,14 +97,19 @@ fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
 const DYNAMIC_INPUTS: facet::FacetSet = SLOT_INPUTS | facet::TAPPED;
 
 /// Whether some slot is dirty in what a dynamic static condition reads
-/// ([`DYNAMIC_INPUTS`]), so the build reruns (CR 611.3a); asked only when the
-/// last build recorded one ([`head::special::DYNAMIC`]). `TAPPED` bits are
-/// taken only by `chars`, which `derive` refreshes after `ce` (`derive`'s
-/// pull refreshes `ce` on every pull while the bit is set).
+/// ([`DYNAMIC_INPUTS`]), or some seat in `LIFE` (`LIFE_AT_LEAST`, CR 119.1),
+/// so the build reruns (CR 611.3a); asked only when the last build recorded
+/// one ([`head::special::DYNAMIC`]). `TAPPED` bits are taken only by
+/// `chars`, and seat `LIFE` bits only by `sba_cand`, which `derive`
+/// refreshes after `ce` (`derive`'s pull refreshes `ce` on every pull while
+/// the bit is set; a `LIFE` write leaves `ce`'s fresh bit clear, gx-state's
+/// `CE_FRESH_ALSO`, so the next pull comes here).
 #[cold]
 #[inline(never)]
 fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
-    derive::any_dirty(&r.parts.dr, DYNAMIC_INPUTS, |_| true)
+    let dr = &r.parts.dr;
+    derive::any_dirty(dr, DYNAMIC_INPUTS, |_| true)
+        || (0..r.facts.n).any(|seat| dr.dirty_seat(seat) & facet::LIFE != 0)
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
