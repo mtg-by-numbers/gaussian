@@ -2,12 +2,12 @@
 //!
 //! Decodes a layer's run of entries into a stack array (at most [`MAX`]: more
 //! is a capacity stall), asks the layer's provider predicate which unapplied
-//! entries each entry waits for (613.8a), and applies the earliest entry with
-//! no unapplied provider; when none is ready the remaining entries wait on
-//! each other in loops, and the earliest entry on a loop applies, its own
-//! waits ignored (613.8b). After each application the waits are decided again
-//! from the walk as it now stands (613.8c). CDAs and non-CDAs never depend on
-//! each other (613.8a) and CDAs always go first (613.3). Nothing allocates.
+//! entries each entry waits for (613.8a), and applies the earliest ready entry
+//! — either one with no unapplied provider or one on a sink dependency loop,
+//! whose own waits are ignored (613.8b). After each application the waits are
+//! decided again from the walk as it now stands (613.8c). CDAs and non-CDAs
+//! never depend on each other (613.8a) and CDAs always go first (613.3).
+//! Nothing allocates.
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Dependency order").
 
@@ -167,37 +167,114 @@ pub(super) fn layer(
     Ok(())
 }
 
-/// The earliest unapplied entry that waits on none (CR 613.8a, 613.7); else
-/// the earliest unapplied entry on a loop of waits (613.8b).
-fn pick(waits: &[u32; MAX], applied: u32, n: usize) -> usize {
-    let open = |i: usize| applied & (1 << i) == 0;
-    let get = |v: &[u32; MAX], i: usize| v.get(i).copied().unwrap_or(0);
-    if let Some(i) = (0..n).find(|&i| open(i) && get(waits, i) == 0) {
-        return i;
-    }
-    // Close each entry's waits over the others' (n at most 32).
-    let mut reach = *waits;
-    for _ in 0..n {
-        let mut grew = false;
-        for i in 0..n {
-            let mut r = get(&reach, i);
-            let mut bits = r;
-            while bits != 0 {
-                let j = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                r |= reach.get(j).copied().unwrap_or(0);
-            }
-            grew |= r != get(&reach, i);
-            if let Some(x) = reach.get_mut(i) {
-                *x = r;
-            }
+/// Closes `waits` transitively over the unapplied entries in `open`.
+fn closure(waits: &[u32; MAX], open: u32, n: usize) -> [u32; MAX] {
+    let mut reach = [0u32; MAX];
+    for i in 0..n {
+        if open & (1 << i) != 0
+            && let (Some(&w), Some(r)) = (waits.get(i), reach.get_mut(i))
+        {
+            *r = w & open;
         }
-        if !grew {
+    }
+    for _ in 0..n {
+        if !grow_closure(&mut reach, n) {
             break;
         }
     }
+    reach
+}
+
+fn grow_closure(reach: &mut [u32; MAX], n: usize) -> bool {
+    let mut grew = false;
+    for i in 0..n {
+        let mut r = reach.get(i).copied().unwrap_or(0);
+        let mut bits = r;
+        while bits != 0 {
+            let j = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            r |= reach.get(j).copied().unwrap_or(0);
+        }
+        if let Some(slot) = reach.get_mut(i)
+            && r != *slot
+        {
+            *slot = r;
+            grew = true;
+        }
+    }
+    grew
+}
+
+/// Whether `i` belongs to a sink SCC of the waits graph (a dependency loop
+/// whose members depend on no open entry outside the loop).
+fn in_sink_scc(reach: &[u32; MAX], i: usize) -> bool {
+    let r = reach.get(i).copied().unwrap_or(0);
+    let bit = 1u32 << i;
+    if r & bit == 0 {
+        return false;
+    }
+    let mut bits = r;
+    while bits != 0 {
+        let j = bits.trailing_zeros() as usize;
+        bits &= bits - 1;
+        if reach.get(j).copied().unwrap_or(0) & bit == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// The earliest ready unapplied entry: either independent (`waits[i] & open == 0`)
+/// or a member of a sink dependency loop (CR 613.8a, 613.8b, 613.7).
+fn pick(waits: &[u32; MAX], applied: u32, n: usize) -> usize {
+    let all = if n >= MAX { u32::MAX } else { (1u32 << n) - 1 };
+    let open = all & !applied;
+    if open == 0 {
+        return 0;
+    }
+    let get = |v: &[u32; MAX], i: usize| v.get(i).copied().unwrap_or(0);
+    if !(0..n).any(|i| open & (1 << i) != 0 && get(waits, i) & open != 0) {
+        return open.trailing_zeros() as usize;
+    }
+    let reach = closure(waits, open, n);
     (0..n)
-        .find(|&i| open(i) && get(&reach, i) & (1 << i) != 0)
-        .or_else(|| (0..n).find(|&i| open(i)))
-        .unwrap_or(0)
+        .find(|&i| open & (1 << i) != 0 && (get(waits, i) & open == 0 || in_sink_scc(&reach, i)))
+        .unwrap_or_else(|| open.trailing_zeros() as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX, pick};
+
+    #[test]
+    fn pick_prefers_earlier_sink_loop_over_newer_independent() {
+        let mut waits = [0u32; MAX];
+        waits[0] = 1 << 1;
+        waits[1] = 1 << 0;
+        // 2 is independent; {0, 1} is a sink loop with earliest index 0 < 2.
+        assert_eq!(pick(&waits, 0, 3), 0);
+        // Once 0 is applied, 1's wait on 0 is closed so 1 is ready before 2.
+        assert_eq!(pick(&waits, 1 << 0, 3), 1);
+    }
+
+    #[test]
+    fn pick_waits_when_loop_transitively_depends_on_independent() {
+        let mut waits = [0u32; MAX];
+        waits[0] = 1 << 1;
+        waits[1] = (1 << 0) | (1 << 2);
+        // {0, 1} reaches 2 via 1 -> 2, so {0, 1} is not a sink SCC.
+        assert_eq!(pick(&waits, 0, 3), 2);
+        // Once 2 is applied, {0, 1} becomes a sink SCC.
+        assert_eq!(pick(&waits, 1 << 2, 3), 0);
+    }
+
+    #[test]
+    fn pick_runs_sink_loop_before_newer_independent_when_earlier_entry_depends_on_loop() {
+        let mut waits = [0u32; MAX];
+        waits[0] = (1 << 1) | (1 << 2);
+        waits[1] = 1 << 2;
+        waits[2] = 1 << 1;
+        // 0 waits on sink loop {1, 2}; 3 is independent; 1 < 3 so 1 goes first.
+        assert_eq!(pick(&waits, 0, 4), 1);
+    }
 }

@@ -28,6 +28,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let at = t.at + Lki::SIZE * i;
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let mut img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        // A capture is an object leaving a zone (CR 608.2h, 400.7): a staged
+        // row with no `old` names none, so it can never be a capture.
+        let old = core::mem::offset_of!(Lki, old);
+        if img.get(old..old + 4) == Some(&[0u8; 4][..]) {
+            return Err(bad);
+        }
         let entry = self.frames.get(at..at + Lki::SIZE).ok_or(bad)?;
         if entry.iter().any(|&b| b != 0) {
             return Err(bad);

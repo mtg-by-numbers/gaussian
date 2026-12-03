@@ -23,6 +23,19 @@ use super::{
 };
 use crate::replace::{self as repl, Rows};
 
+/// Reads staged event row `i` from `Replace` frame `f`.
+fn frame_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: &Off,
+    i: usize,
+) -> Event {
+    let at = f.at as usize + o.rows() + 16 * i;
+    let (lo, hi) = (cx.read(at, 8), cx.read(at + 8, 8));
+    let row = (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes();
+    Event::from_bytes(&row)
+}
+
 /// The staged mark row of `f` still waiting for its controller's answer: its
 /// row index and the link it names (CR 614.1c, 614.12).
 pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -30,13 +43,9 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     f: FrameRef,
 ) -> Option<(usize, u16)> {
     let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let k = cx.read(base + o.count(), 2) as usize;
+    let k = cx.read(f.at as usize + o.count(), 2) as usize;
     for i in 0..k {
-        let at = base + o.rows() + 16 * i;
-        let (lo, hi) = (cx.read(at, 8), cx.read(at + 8, 8));
-        let row = (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes();
-        let ev = Event::from_bytes(&row);
+        let ev = frame_row(cx, f, &o, i);
         if let Some(link) = crate::act::entering::chosen::link_of(&ev)
             && crate::act::entering::chosen::pending(&ev)
         {
@@ -47,17 +56,24 @@ pub(super) fn pending_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 }
 
 /// The seat that chooses for staged mark `row` of `f`: the entering
-/// permanent's controller-to-be (CR 614.1c, 614.12, 110.2a).
+/// permanent's controller-to-be (CR 614.1c, 614.12, 110.2a, 707.2).
 fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     row: usize,
 ) -> Option<u8> {
     let o = Off::at(cx.g.regions().slots.len());
-    // `a` is the object the move makes (03: `kind`, `cause`, `batch`, `a`).
-    let at = f.at as usize + o.rows() + 16 * row + 4;
-    let owner = cx.read(at, 4) as u32;
-    crate::act::entering::chosen::chooser(cx.g, owner)
+    let me = frame_row(cx, f, &o, row).a;
+    let slot = gx_state::store::ObjRef::from_u32(me).slot;
+    for i in (0..row).rev() {
+        let m = frame_row(cx, f, &o, i);
+        if m.event_kind() == Some(gx_state::event::EventKind::ZoneMove)
+            && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+        {
+            return crate::act::entering::chosen::chooser_in(cx.g, &[m], 1, me);
+        }
+    }
+    crate::act::entering::chosen::chooser_in(cx.g, &[], 0, me)
 }
 
 /// The `Choose` kind a mark link asks for.
