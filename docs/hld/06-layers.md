@@ -496,6 +496,9 @@ size, or removes all abilities is one `gx_ir::cda::Cda` (`CdaChange` and a
 `cda` flag), lowered by `gx-front::lower::cda` from a static ability or a
 continuous effect. Each is one part of an existing walk `Op`:
 
+<details>
+<summary>cda changes and the walk op each lowers to: 6 rows</summary>
+
 | Change | Layer | Walk `Op` |
 |---|---|---|
 | add or set card types (613.1d) | 4 | `AddTypes`, `SetTypes` |
@@ -503,21 +506,28 @@ continuous effect. Each is one part of an existing walk `Op`:
 | colours, set or add (613.1e) | 5 | `SetColors`, `AddColors` |
 | lose all abilities (613.1f) | 6 | `RemoveAll` |
 | base size (613.4a, 613.4b) | 7a for a CDA, else 7b | `SetPt` |
+| base size from a count (604.3a, 613.4a) | 7a | `SetPtCount` |
+
+</details>
 
 A characteristic-defining ability (604.3) is a part whose scope is its own
-source and whose `cda` flag sorts it first within its layer (613.3); a size
-that counts something refuses `shape:variable cda` in the front end. The engine
-already reads one: a counted size is a pair of walk ops that multiply a `(p, t)`
-pair by a count of the effect controller's permanents or hand. `Op::SetPtCount` sets
+source and whose `cda` flag sorts it first within its layer (613.3). The
+front end lowers a counted size of its own source (`gx-front::lower::cda::size_count`)
+when the printed size is a count; any other counted size there refuses
+`shape:variable cda`, and the printed `*` base is 0/0 until the ability applies
+(208.2a). The engine reads a counted size as a pair of walk ops that multiply a `(p, t)`
+pair by a count of the effect controller's permanents or hand: `Op::SetPtCount` sets
 power and toughness at layer 7a (a counted CDA, 604.3, 613.4a), `Op::ModPtCount`
 adds them at 7c ("gets +1/+0 for each ..."). The count is `n` in `arg`: low 16 bits the card
 types the counted permanents must have (0 any), bits 16 to 17 the controller relation (0 any, 1 you,
 2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
 cards in the controller's hand instead. Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
-depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) refuses by part (`engine:cda types`,
-`creature types`, `colours`, `size`, `abilities`) until `statics::Op` has a
-variant for each and `part` is given the subtype table.
+depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) lowers
+that one part (`Op::SetPtCount`, the card types, the relation and the subtype packed from the
+counted set, or `COUNT_HAND` for a hand) and refuses the rest by part (`engine:cda types`,
+`engine:cda creature types`, `engine:cda colours`, `engine:cda size`, `engine:cda count` for
+a count of any other shape, `engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 

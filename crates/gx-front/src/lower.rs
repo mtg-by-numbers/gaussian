@@ -288,7 +288,7 @@ pub(crate) fn shape(why: &str) -> Refusal {
     format!("shape:{why}")
 }
 
-fn characteristics(c: &Value, printed_pt: &str) -> Result<Card, Refusal> {
+fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, Refusal> {
     let ch = c.get("characteristics").unwrap_or(&Value::Null);
     let mut card = Card::default();
     for t in ch.get("card_types").and_then(Value::arr).unwrap_or(&[]) {
@@ -309,17 +309,28 @@ fn characteristics(c: &Value, printed_pt: &str) -> Result<Card, Refusal> {
         Some(m) => Some(ability::mana_cost(m)?),
     };
     if card.is(CardType::Creature) {
-        if printed_pt != "Known" {
-            return Err(format!("PrintedPowerToughness::{printed_pt}"));
+        let sides = ch.get("power_toughness").and_then(Value::arr);
+        match printed_pt {
+            "Known" => {
+                let n = |x: &Value| x.int().and_then(|x| i16::try_from(x).ok());
+                card.pt = match sides {
+                    Some([p, t]) => Some((
+                        n(p).ok_or_else(|| shape("power"))?,
+                        n(t).ok_or_else(|| shape("toughness"))?,
+                    )),
+                    _ => return Err(shape("power and toughness")),
+                };
+            }
+            // CR 208.2a, 604.3, 613.4a: base 0/0 until the counted CDA applies.
+            "Variable"
+                if cda_size
+                    && sides
+                        .is_some_and(|s| matches!(s, [p, t] if cda::star(p) && cda::star(t))) =>
+            {
+                card.pt = Some((0, 0));
+            }
+            other => return Err(format!("PrintedPowerToughness::{other}")),
         }
-        let n = |x: &Value| x.int().and_then(|x| i16::try_from(x).ok());
-        card.pt = match ch.get("power_toughness").and_then(Value::arr) {
-            Some([p, t]) => Some((
-                n(p).ok_or_else(|| shape("power"))?,
-                n(t).ok_or_else(|| shape("toughness"))?,
-            )),
-            _ => return Err(shape("power and toughness")),
-        };
     }
     Ok(card)
 }
@@ -398,7 +409,7 @@ fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
 
 /// [`lower_face`] with the face's kicker costs known to the flow family.
 fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
-    let mut card = characteristics(&f.card, &f.printed_pt)?;
+    let mut card = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let (layout, levels) = if f.layout == "class" {
@@ -691,7 +702,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     let mut missing: Vec<Refusal> = missing_set.into_iter().collect();
     missing.extend(mech::missing(&kinds));
     // Characteristics refuse by their own kind names, beside the abilities'.
-    if let Err(r) = characteristics(&f.card, &f.printed_pt)
+    if let Err(r) = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))
         && !r.starts_with("shape:")
     {
         missing.push(r);

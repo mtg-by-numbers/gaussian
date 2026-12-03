@@ -21,7 +21,7 @@
 
 use gx_compile::layout::Row;
 use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, zone_bit};
 
 /// Routine ids of static abilities: `BASE + card * 8 + i`.
 pub const BASE: u16 = 0x2000;
@@ -35,23 +35,26 @@ pub struct Statics {
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
 }
 
-/// The `gx-view` part of one compiled part row.
+/// The `gx-view` part of one compiled part row, and whether it is a
+/// characteristic-defining ability (CR 604.3).
 fn part_of(r: &PartRow) -> Part {
-    let (layer, op, arg, p, t) = match r.op {
-        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
-        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
-        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
-        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
-        COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
-        COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),
-        COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
-        COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
-        COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
-        COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
-        COp::SetPower(v) => (layer::L7B, Op::SetPower, 0, v, 0),
-        COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
-        COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
-        COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
+    let (layer, op, arg, p, t, cda) = match r.op {
+        COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t, false),
+        COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0, false),
+        COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0, false),
+        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0, false),
+        COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t, false),
+        COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0, false),
+        COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0, false),
+        COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0, false),
+        COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0, false),
+        COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0, false),
+        COp::SetPower(v) => (layer::L7B, Op::SetPower, 0, v, 0, false),
+        COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v, false),
+        COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0, false),
+        COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
+        // CR 604.3, 613.4a: a counted base size is a CDA, layer 7a.
+        COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
     };
     let s = r.scope;
     Part {
@@ -61,7 +64,7 @@ fn part_of(r: &PartRow) -> Part {
         p,
         t,
         from_regs: false,
-        cda: false,
+        cda,
         filter: Filter {
             self_only: s.self_only,
             types_any: s.types_any,
@@ -99,7 +102,13 @@ impl Statics {
                 v.push(Static {
                     routine: routine as u16,
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
-                    zones: 0,
+                    // CR 604.3: a characteristic-defining ability works in
+                    // every zone; every other static is the battlefield's.
+                    zones: if s.parts.iter().any(|p| matches!(p.op, COp::SetPtCount(_))) {
+                        zone_bit::ALL
+                    } else {
+                        0
+                    },
                 });
             }
             by_card.push(v);

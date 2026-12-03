@@ -4,8 +4,9 @@
 //!
 //! A [`Cda`] is one [`CdaChange`] and whether it is a characteristic-defining
 //! ability (CR 604.3: it works in every zone and sets size in layer 7a, CR
-//! 613.4a, not 7b). Amounts are constants: a size that counts something is
-//! refused by the lowering (`shape:variable cda`), as it needs a value part.
+//! 613.4a, not 7b). Sizes are constants except [`CdaChange::SetBasePtCount`],
+//! the counted size of a characteristic-defining ability (CR 604.3a), which
+//! carries the [`crate::value::Value`] the count is read from.
 //!
 //! [`Cda`] holds lists, so [`crate::statics::key`] orders it by [`Cda::code`].
 //!
@@ -60,6 +61,9 @@ pub enum CdaChange {
     SetToughness(i16),
     /// Layer 6: loses all abilities (CR 613.1f).
     LoseAllAbilities,
+    /// CR 604.3, 613.4a: base power and toughness each become this count
+    /// (layer 7a; a characteristic-defining ability).
+    SetBasePtCount(crate::value::Value),
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -123,7 +127,29 @@ impl Cda {
                 num(*t, &mut eat);
             }
             CdaChange::LoseAllAbilities => eat(8),
+            CdaChange::SetBasePtCount(v) => {
+                eat(9);
+                let mut sink = Bytes(&mut eat);
+                core::hash::Hash::hash(v, &mut sink);
+            }
         }
         ((h >> 32) as i32, h as i32)
+    }
+}
+
+/// A [`core::hash::Hasher`] feeding its bytes to [`Cda::code`]'s fold, so a
+/// [`crate::value::Value`] (which holds lists) is hashed by its derived
+/// `Hash`, consistent with its equality.
+struct Bytes<'a>(&'a mut dyn FnMut(u8));
+
+impl core::hash::Hasher for Bytes<'_> {
+    fn finish(&self) -> u64 {
+        0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            (self.0)(b);
+        }
     }
 }
