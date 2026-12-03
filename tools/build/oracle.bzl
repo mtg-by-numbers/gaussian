@@ -1,8 +1,12 @@
 """oracle_grammar: Bazel repository rule for the pinned oracle-grammar release.
 
-Reads the single source of truth for release pins directly from
-`crates/gx-front/src/ogram.rs` (watched via `repository_ctx.watch`, so a re-pin
-refetches without duplicating any hash in Starlark).
+The pins live in `tools/build/oracle_pins.txt`, one `NAME = value` line per
+const the rule reads, derived from `crates/gx-front/src/ogram.rs` by
+`python3 tools/build/tests/oracle_pins_test.py --write` (its
+`test_pin_stamp_matches_ogram` fails when the stamp drifts). The rule watches
+the stamp and the release files, never `ogram.rs` itself: that file is mostly
+lowering code, and watching all of it re-fetched the release whenever a line
+that is not a pin changed.
 
 Lookup order (first non-empty environment variable wins, never masked by a
 later fallback):
@@ -11,12 +15,14 @@ later fallback):
   3. `$HOME/.cache/gaussian/oracle-grammar/<TAG>` (default fetch cache)
 
 Verification:
-  Every file hash and manifest/schema pin checked by `ogram::Release::open`
-  plus the two gzipped file hashes checked by `Release::lines` (`CHECKED_HASHES`
-  and `CHECKED_PINS`) are checked at repository-fetch time. The only pin
-  `Release::faces` checks that this rule does not is per-line `face
-  schema_version` inside compressed `faces.jsonl.gz`, which is already covered
-  by `FACES_SHA256`. A digest or pin mismatch is a hard build error (`fail()`).
+  `CHECKED_HASHES` names the release files and `CHECKED_PINS` the metadata pins
+  that `ogram::Release::open` (plus the two gzipped files `Release::lines`
+  hashes) checks. The loop below iterates `CHECKED_PINS` and reads each name
+  through `PIN_SOURCES`, so a pin the rule stops reading fails the fetch
+  instead of staying behind as a comment; a digest or pin mismatch is a hard
+  build error (`fail()`). The only pin `Release::faces` checks that this rule
+  does not is per-line `face schema_version` inside compressed
+  `faces.jsonl.gz`, which is already covered by `FACES_SHA256`.
 
 Absence and tag filtering:
   When no release is present at the chosen location:
@@ -24,12 +30,13 @@ Absence and tag filtering:
     with `ogram::ABSENT`'s text.
   - Otherwise `@oracle_grammar//:release` is an empty `filegroup` and
     `@oracle_grammar//:defs.bzl` exports `PRESENT = False, MANIFEST = None`.
-  Card-data tests declared through `gx_tests(..., card_data = [...])` carry the
-  `card-data` tag, so `--test_tag_filters=-card-data` drops them as a
-  build-time choice.
+  Card-data tests declared through `gx_tests(..., card_data = [...], oracle =
+  ORACLE)` (see `tools/build/card_data.bzl`, which is what pulls this
+  repository into a crate's analysis) carry the `card-data` tag, so
+  `--test_tag_filters=-card-data` drops them as a build-time choice.
 """
 
-# The four release files besides SCHEMA_FILE (which is read from ogram.rs).
+# The four release files besides SCHEMA_FILE (which is read from the pin stamp).
 PINNED_FILES = (
     "faces.jsonl.gz",
     "oracle-source.jsonl.gz",
@@ -55,57 +62,48 @@ CHECKED_PINS = (
     "schema schema_version",
 )
 
-def parse_str_const(text, name):
-    """Extracts a Rust `pub const NAME: &str = "...";` string literal.
+# Where each CHECKED_PINS name is read: (file, JSON path). `SHA256SUMS` is the
+# sums file's lines for the three pinned release files, not one JSON value.
+# The loop in `_oracle_grammar_impl` iterates CHECKED_PINS, so a name with no
+# row here fails the repository fetch.
+PIN_SOURCES = {
+    "SHA256SUMS": ("SHA256SUMS", None),
+    "manifest tag": ("manifest.json", ("tag",)),
+    "manifest schema_version": ("manifest.json", ("model", "schema_version")),
+    "manifest faces sha256": ("manifest.json", ("assets", "faces.jsonl.gz", "sha256")),
+    "manifest source sha256": ("manifest.json", ("source_oracle", "sha256")),
+    "schema schema_version": ("schema", ("schema_version",)),
+}
 
-    Handles a literal on the following line and Rust backslash-newline
-    continuations. Kept in parity with `tools/build/tests/oracle_pins_test.py`.
+def parse_stamp(text):
+    """Parses `tools/build/oracle_pins.txt`: one `NAME = value` line per pin.
+
+    Blank lines and `#` comments are skipped. Kept in parity with
+    `tools/build/tests/oracle_pins_test.py`, which derives the file from
+    `crates/gx-front/src/ogram.rs` with `--write`.
     """
-    needle = "pub const " + name + ": &str ="
-    idx = text.find(needle)
-    if idx < 0:
-        return None
-    rest = text[idx + len(needle):]
-    start = rest.find('"')
-    if start < 0:
-        return None
-    tail = rest[start + 1:]
-    end = tail.find('"')
-    if end < 0:
-        return None
-    raw = tail[:end]
-    parts = raw.split("\\\n")
-    out = parts[0]
-    for part in parts[1:]:
-        out += part.lstrip(" \t")
+    out = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        if not sep:
+            fail("oracle_grammar: cannot parse the pin stamp line: {}".format(line))
+        out[name.strip()] = value.strip()
     return out
 
-def parse_int_const(text, name):
-    """Extracts a Rust `pub const NAME: i64 = <int>;` value."""
-    needle = "pub const " + name + ": i64 ="
-    idx = text.find(needle)
-    if idx < 0:
-        return None
-    rest = text[idx + len(needle):]
-    semi = rest.find(";")
-    if semi < 0:
-        return None
-    val = rest[:semi].strip()
-    if not val or not val.isdigit():
-        return None
-    return int(val)
-
-def _require_str(text, name):
-    val = parse_str_const(text, name)
+def _require_str(stamp, name):
+    val = stamp.get(name)
     if not val:
-        fail("oracle_grammar: cannot parse `pub const {}: &str` from crates/gx-front/src/ogram.rs".format(name))
+        fail("oracle_grammar: tools/build/oracle_pins.txt has no `{}`".format(name))
     return val
 
-def _require_int(text, name):
-    val = parse_int_const(text, name)
-    if val == None:
-        fail("oracle_grammar: cannot parse `pub const {}: i64` from crates/gx-front/src/ogram.rs".format(name))
-    return val
+def _require_int(stamp, name):
+    val = stamp.get(name)
+    if val == None or not val.isdigit():
+        fail("oracle_grammar: tools/build/oracle_pins.txt has no integer `{}`".format(name))
+    return int(val)
 
 def _require_abs(var, val):
     """Fails unless `val` is an absolute directory.
@@ -123,6 +121,15 @@ def _require_abs(var, val):
             ).format(var, val),
         )
     return val
+
+def _json_at(doc, path):
+    """The value at a JSON path, or None when a level is missing or not an object."""
+    cur = doc
+    for key in path:
+        if type(cur) != "dict" or key not in cur:
+            return None
+        cur = cur[key]
+    return cur
 
 def _sums_line(sums_text, filename):
     for line in sums_text.splitlines():
@@ -149,18 +156,18 @@ def _check_sha256(repository_ctx, release_dir, expected_pairs):
             ))
 
 def _oracle_grammar_impl(repository_ctx):
-    ogram_path = repository_ctx.path(repository_ctx.attr._ogram)
-    repository_ctx.watch(ogram_path)
-    ogram_text = repository_ctx.read(ogram_path)
+    stamp_path = repository_ctx.path(repository_ctx.attr._pins)
+    repository_ctx.watch(stamp_path)
+    pins = parse_stamp(repository_ctx.read(stamp_path))
 
-    tag = _require_str(ogram_text, "TAG")
-    faces_sha256 = _require_str(ogram_text, "FACES_SHA256")
-    manifest_sha256 = _require_str(ogram_text, "MANIFEST_SHA256")
-    source_sha256 = _require_str(ogram_text, "SOURCE_SHA256")
-    schema_sha256 = _require_str(ogram_text, "SCHEMA_SHA256")
-    schema_file = _require_str(ogram_text, "SCHEMA_FILE")
-    schema_version = _require_int(ogram_text, "SCHEMA_VERSION")
-    absent_msg = _require_str(ogram_text, "ABSENT")
+    tag = _require_str(pins, "TAG")
+    faces_sha256 = _require_str(pins, "FACES_SHA256")
+    manifest_sha256 = _require_str(pins, "MANIFEST_SHA256")
+    source_sha256 = _require_str(pins, "SOURCE_SHA256")
+    schema_sha256 = _require_str(pins, "SCHEMA_SHA256")
+    schema_file = _require_str(pins, "SCHEMA_FILE")
+    schema_version = _require_int(pins, "SCHEMA_VERSION")
+    absent_msg = _require_str(pins, "ABSENT")
 
     env_dir = repository_ctx.getenv("GX_ORACLE_DIR", "")
     card_data = repository_ctx.getenv("GX_CARD_DATA", "")
@@ -230,35 +237,45 @@ def _oracle_grammar_impl(repository_ctx):
     )
 
     sums_text = repository_ctx.read(repository_ctx.path(release_dir + "/SHA256SUMS"))
-    if (
-        _sums_line(sums_text, "manifest.json") != manifest_sha256 or
-        _sums_line(sums_text, "faces.jsonl.gz") != faces_sha256 or
-        _sums_line(sums_text, "oracle-source.jsonl.gz") != source_sha256
-    ):
-        fail("oracle_grammar: pin mismatch in SHA256SUMS at {}".format(release_dir))
-
-    manifest = json.decode(repository_ctx.read(repository_ctx.path(release_dir + "/manifest.json")))
-    if manifest.get("tag") != tag:
-        fail("oracle_grammar: pin mismatch for manifest tag: expected {}, found {}".format(
-            tag,
-            manifest.get("tag"),
-        ))
-    if manifest.get("model", {}).get("schema_version") != schema_version:
-        fail("oracle_grammar: pin mismatch for manifest schema_version: expected {}, found {}".format(
-            schema_version,
-            manifest.get("model", {}).get("schema_version"),
-        ))
-    if manifest.get("assets", {}).get("faces.jsonl.gz", {}).get("sha256") != faces_sha256:
-        fail("oracle_grammar: pin mismatch for manifest faces sha256")
-    if manifest.get("source_oracle", {}).get("sha256") != source_sha256:
-        fail("oracle_grammar: pin mismatch for manifest source sha256")
-
-    schema = json.decode(repository_ctx.read(repository_ctx.path(release_dir + "/" + schema_file)))
-    if schema.get("schema_version") != schema_version:
-        fail("oracle_grammar: pin mismatch for schema schema_version: expected {}, found {}".format(
-            schema_version,
-            schema.get("schema_version"),
-        ))
+    docs = {
+        "SHA256SUMS": sums_text,
+        "manifest.json": json.decode(repository_ctx.read(repository_ctx.path(release_dir + "/manifest.json"))),
+        "schema": json.decode(repository_ctx.read(repository_ctx.path(release_dir + "/" + schema_file))),
+    }
+    sums_expected = {
+        "faces.jsonl.gz": faces_sha256,
+        "manifest.json": manifest_sha256,
+        "oracle-source.jsonl.gz": source_sha256,
+    }
+    expected = {
+        "manifest tag": tag,
+        "manifest schema_version": schema_version,
+        "manifest faces sha256": faces_sha256,
+        "manifest source sha256": source_sha256,
+        "schema schema_version": schema_version,
+    }
+    for name in CHECKED_PINS:
+        # Every name in CHECKED_PINS is read through PIN_SOURCES, so a pin the
+        # rule stops checking fails the fetch instead of staying a comment.
+        source = PIN_SOURCES.get(name, None)
+        if source == None:
+            fail("oracle_grammar: no PIN_SOURCES row for the CHECKED_PINS name '{}'".format(name))
+        doc_name, path = source
+        if doc_name == "SHA256SUMS":
+            # The sums file pins the three release files it ships with.
+            for fname, want in sums_expected.items():
+                if _sums_line(sums_text, fname) != want:
+                    fail("oracle_grammar: pin mismatch in SHA256SUMS for {} at {}".format(fname, release_dir))
+            continue
+        if name not in expected or doc_name not in docs:
+            fail("oracle_grammar: no expected value for the CHECKED_PINS name '{}'".format(name))
+        found = _json_at(docs[doc_name], path)
+        if found != expected[name]:
+            fail("oracle_grammar: pin mismatch for {}: expected {}, found {}".format(
+                name,
+                expected[name],
+                found,
+            ))
 
     for fname in all_files:
         repository_ctx.symlink(release_dir + "/" + fname, fname)
@@ -285,8 +302,8 @@ def _oracle_grammar_impl(repository_ctx):
 oracle_grammar = repository_rule(
     implementation = _oracle_grammar_impl,
     attrs = {
-        "_ogram": attr.label(
-            default = Label("//crates/gx-front:src/ogram.rs"),
+        "_pins": attr.label(
+            default = Label("//tools/build:oracle_pins.txt"),
             allow_single_file = True,
         ),
     },

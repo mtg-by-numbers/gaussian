@@ -2,12 +2,17 @@
 """Parity checks for the oracle_grammar Bazel repository rule pins.
 
 Runs without card data under `python3 -I`:
-- mirrors `parse_str_const` / `parse_int_const` from `tools/build/oracle.bzl`,
+- mirrors `parse_stamp` from `tools/build/oracle.bzl` and derives
+  `tools/build/oracle_pins.txt` from `crates/gx-front/src/ogram.rs` with
+  `--write`,
 - checks that every pin in `crates/gx-front/src/ogram.rs` parses cleanly and
   every SHA-256 pin is 64 lowercase hex digits,
+- checks that `tools/build/oracle_pins.txt` still holds exactly the consts
+  `oracle.bzl` reads, and that it has not drifted from `ogram.rs`,
 - checks that `tools/build/oracle.bzl` verifies the exact same file hashes and
   manifest/schema pins as `Release::open` (plus the two gzipped files
-  `Release::lines` hashes), and
+  `Release::lines` hashes) and that its code, not its docstring, enforces every
+  `CHECKED_PINS` name, and
 - checks that `tools/cards/fetch.sh`'s `sed` lines read a subset of the same
   consts and fetch the same five release files, and
 - checks that every `crates/*/tests/**/*.rs` file calling `default_dir(`,
@@ -19,6 +24,7 @@ import ast
 import os
 import pathlib
 import re
+import sys
 import unittest
 
 
@@ -36,6 +42,25 @@ PENDING_CARD_DATA_CRATES = frozenset({
 CARD_DATA_PATTERN = re.compile(r"default_dir\(|real::|Release::open")
 CARD_DATA_NONE_RE = re.compile(r"^//\s*card-data:\s*none\b(.*)$")
 
+# The pin stamp `oracle.bzl` reads instead of `crates/gx-front/src/ogram.rs`,
+# and the consts it holds: exactly the ones the rule needs.
+STAMP_PATH = "tools/build/oracle_pins.txt"
+STAMP_STR_CONSTS = (
+    "TAG",
+    "FACES_SHA256",
+    "MANIFEST_SHA256",
+    "SOURCE_SHA256",
+    "SCHEMA_SHA256",
+    "SCHEMA_FILE",
+    "ABSENT",
+)
+STAMP_INT_CONSTS = ("SCHEMA_VERSION",)
+STAMP_HEADER = (
+    "# Derived from crates/gx-front/src/ogram.rs; never edit by hand.\n"
+    "# Regenerate with `python3 tools/build/tests/oracle_pins_test.py --write`;\n"
+    "# `test_pin_stamp_matches_ogram` fails when this file and ogram.rs disagree.\n"
+)
+
 
 def repo_root() -> pathlib.Path:
     cwd = pathlib.Path.cwd()
@@ -49,7 +74,11 @@ def repo_root() -> pathlib.Path:
 
 
 def parse_str_const(text: str, name: str):
-    """Same algorithm and cases as `parse_str_const` in `tools/build/oracle.bzl`."""
+    """Reads one `pub const NAME: &str = "...";` out of `ogram.rs` for `--write`.
+
+    `tools/cards/fetch.sh` `sed`s the same consts; this is the Python side that
+    derives the stamp.
+    """
     needle = "pub const " + name + ": &str ="
     idx = text.find(needle)
     if idx < 0:
@@ -71,7 +100,7 @@ def parse_str_const(text: str, name: str):
 
 
 def parse_int_const(text: str, name: str):
-    """Same algorithm and cases as `parse_int_const` in `tools/build/oracle.bzl`."""
+    """Reads one `pub const NAME: i64 = <int>;` out of `ogram.rs` for `--write`."""
     needle = "pub const " + name + ": i64 ="
     idx = text.find(needle)
     if idx < 0:
@@ -105,6 +134,65 @@ def extract_fn_body(text: str, signature_prefix: str) -> str:
     raise AssertionError(f"unterminated body for: {signature_prefix}")
 
 
+def parse_stamp(text: str) -> dict[str, str]:
+    """Same algorithm as `parse_stamp` in `tools/build/oracle.bzl`."""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition("=")
+        if not sep:
+            raise AssertionError(f"cannot parse the pin stamp line: {line}")
+        out[name.strip()] = value.strip()
+    return out
+
+
+def render_stamp(ogram_text: str) -> str:
+    """The stamp `--write` writes, from the pins in `crates/gx-front/src/ogram.rs`."""
+    lines = [STAMP_HEADER.rstrip("\n")]
+    for name in STAMP_STR_CONSTS:
+        val = parse_str_const(ogram_text, name)
+        if val is None:
+            raise AssertionError(f"ogram.rs has no `pub const {name}: &str`")
+        lines.append(f"{name} = {val}")
+    for name in STAMP_INT_CONSTS:
+        val = parse_int_const(ogram_text, name)
+        if val is None:
+            raise AssertionError(f"ogram.rs has no `pub const {name}: i64`")
+        lines.append(f"{name} = {val}")
+    return "\n".join(lines) + "\n"
+
+
+def extract_def(text: str, name: str) -> str:
+    """The whole `def <name>(...)` block of a Starlark file, by indentation."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith(f"def {name}(")), None)
+    if start is None:
+        raise AssertionError(f"oracle.bzl has no `def {name}(`")
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end].startswith((" ", "\t"))):
+        end += 1
+    return "\n".join(lines[start:end]) + "\n"
+
+
+def starlark_parse_stamp(bzl_text: str):
+    """`parse_stamp` from `oracle.bzl`, compiled and returned as Python.
+
+    The stamp parser is plain control flow over a string, which is the same in
+    Starlark and Python; `fail` is the only builtin it needs and is provided,
+    so the rule's own parser is what the stamp is read with here.
+    """
+
+    def fail(message):
+        raise AssertionError(message)
+
+    namespace: dict = {"fail": fail}
+    source = extract_def(bzl_text, "parse_stamp")
+    exec(compile(source, "tools/build/oracle.bzl", "exec"), namespace)  # noqa: S102
+    return namespace["parse_stamp"]
+
+
 def parse_bzl_tuple(bzl_text: str, name: str) -> tuple:
     m = re.search(rf"(?m)^{re.escape(name)}\s*=\s*(\([^\)]*\))", bzl_text)
     if not m:
@@ -113,6 +201,14 @@ def parse_bzl_tuple(bzl_text: str, name: str) -> tuple:
     if not isinstance(val, tuple):
         raise AssertionError(f"{name} must be a tuple")
     return val
+
+
+def parse_bzl_dict_keys(bzl_text: str, name: str) -> set[str]:
+    """The `"key": value` keys of a flat `NAME = { ... }` table in a .bzl file."""
+    m = re.search(rf"(?ms)^{re.escape(name)} = \{{(.*?)^\}}", bzl_text)
+    if not m:
+        raise AssertionError(f"{name} table not found in tools/build/oracle.bzl")
+    return set(re.findall(r'^\s*"([^"]+)":', m.group(1), re.MULTILINE))
 
 
 def parse_build_card_data(build_text: str) -> tuple[bool, set[str]]:
@@ -153,6 +249,81 @@ def has_card_data_none_comment(text: str) -> bool:
 
 def strip_line_comments(text: str) -> str:
     return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
+def strip_module_docstring(text: str) -> str:
+    """The file without its leading module docstring."""
+    m = re.match(r'\s*"""(?:.|\n)*?"""\n', text)
+    return text[m.end() :] if m else text
+
+
+def strip_hash_comments(text: str) -> str:
+    """The file without `#` comments (a `#` inside a string literal is kept)."""
+    out: list[str] = []
+    for line in text.splitlines():
+        quote = None
+        cut = len(line)
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if quote:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "#":
+                cut = i
+                break
+            i += 1
+        out.append(line[:cut])
+    return "\n".join(out)
+
+
+def strip_calls(text: str, name: str) -> str:
+    """The text without every `name(...)` call, its message included."""
+    out: list[str] = []
+    i = 0
+    while True:
+        j = text.find(name + "(", i)
+        if j < 0:
+            out.append(text[i:])
+            return "".join(out)
+        out.append(text[i:j])
+        k = text.index("(", j)
+        depth = 0
+        while k < len(text):
+            if text[k] == "(":
+                depth += 1
+            elif text[k] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        i = k + 1
+
+
+def strip_bzl_tuple(text: str, name: str) -> str:
+    """The text without the `NAME = (...)` declaration itself.
+
+    A pin name listed in `CHECKED_PINS` is the contract, not a check that
+    enforces it, so the list's own declaration is cut before the search.
+    """
+    return re.sub(rf"(?ms)^{re.escape(name)} = \(.*?^\)\n", "", text)
+
+
+def enforcement_code(bzl_text: str) -> str:
+    """`oracle.bzl`'s code with its docstring, comments and `fail()` messages gone.
+
+    A pin named only in the module docstring, in a `#` comment, inside a
+    `fail("... <pin> ...")` message or in the `CHECKED_PINS` declaration that
+    holds it is documentation, not a check: deleting the code that enforces it
+    leaves every one of those in place.
+    """
+    code = strip_hash_comments(strip_calls(strip_module_docstring(bzl_text), "fail"))
+    return strip_bzl_tuple(code, "CHECKED_PINS")
 
 
 def card_data_hits(text: str) -> list[str]:
@@ -214,9 +385,8 @@ class OraclePinsTest(unittest.TestCase):
         )
         bzl_text = self.bzl_path.read_text(encoding="utf-8")
 
-        # The Starlark file defines the same parser helper names.
-        self.assertIn("def parse_str_const(", bzl_text)
-        self.assertIn("def parse_int_const(", bzl_text)
+        # The Starlark file defines the stamp parser the pins are read with.
+        self.assertIn("def parse_stamp(", bzl_text)
 
         # Extract Release::open's Error::Hash(...) and Error::Pin(...) arms.
         open_body = extract_fn_body(self.ogram_text, "pub fn open(dir: &Path)")
@@ -248,9 +418,78 @@ class OraclePinsTest(unittest.TestCase):
             "oracle.bzl PINNED_FILES drifted from the release file set (excluding SCHEMA_FILE)",
         )
 
-        # Every checked pin name is enforced by oracle.bzl.
-        for pin_name in bzl_pins:
-            self.assertIn(pin_name, bzl_text)
+    def test_pin_stamp_matches_ogram(self) -> None:
+        stamp_path = self.root / STAMP_PATH
+        self.assertTrue(stamp_path.is_file(), f"missing pin stamp: {STAMP_PATH}")
+        stamp_text = stamp_path.read_text(encoding="utf-8")
+
+        # Byte-exact: `--write` is idempotent, so a hand edit is a failure and
+        # the stamp stays a derived artifact of ogram.rs.
+        self.assertEqual(
+            stamp_text,
+            render_stamp(self.ogram_text),
+            f"{STAMP_PATH} drifted from crates/gx-front/src/ogram.rs: "
+            "regenerate it with `python3 tools/build/tests/oracle_pins_test.py --write`",
+        )
+
+    def test_pin_stamp_parser_is_the_rules_and_holds_only_what_it_reads(self) -> None:
+        bzl_text = self.bzl_path.read_text(encoding="utf-8")
+        stamp_text = (self.root / STAMP_PATH).read_text(encoding="utf-8")
+
+        # The rule's own `parse_stamp`, not a copy of it.
+        rule_parse = starlark_parse_stamp(bzl_text)
+        rule_stamp = rule_parse(stamp_text)
+        self.assertEqual(rule_stamp, parse_stamp(stamp_text), "parse_stamp mirrors drifted")
+
+        # And the stamp holds exactly the consts the rule reads: no more (a
+        # stale pin nobody checks) and no fewer (a value read from nowhere).
+        read = set(
+            re.findall(
+                r'_require_(?:str|int)\(pins,\s*"([A-Z0-9_]+)"\)',
+                bzl_text,
+            )
+        )
+        self.assertEqual(read, set(rule_stamp), "oracle.bzl reads other consts than the stamp holds")
+
+    def test_every_checked_pin_is_enforced_by_code(self) -> None:
+        self.assertTrue(
+            self.bzl_path.is_file(),
+            f"missing repository rule file: {self.bzl_path}",
+        )
+        bzl_text = self.bzl_path.read_text(encoding="utf-8")
+        checked = set(parse_bzl_tuple(bzl_text, "CHECKED_PINS"))
+        pinned_files = set(parse_bzl_tuple(bzl_text, "PINNED_FILES"))
+        # The rule's own body, not a helper it may stop calling: a name in
+        # CHECKED_PINS that no code in there reads is documentation.
+        code = enforcement_code(extract_def(bzl_text, "_oracle_grammar_impl"))
+
+        # A pin that names a release file is enforced by the body's loop over
+        # the watched release files; any other pin name must appear in the
+        # checks themselves, not in prose.
+        missing = sorted(name for name in checked if name not in pinned_files and name not in code)
+        self.assertEqual(
+            missing,
+            [],
+            "no check in _oracle_grammar_impl enforces these CHECKED_PINS names once its "
+            "comments and fail() messages are removed: " + ", ".join(missing),
+        )
+
+        # And the list drives the checks: the body iterates it, resolves each
+        # name through PIN_SOURCES, and compares the value it read.
+        for pattern, what in (
+            (r"for name in CHECKED_PINS:", "iterate CHECKED_PINS"),
+            (r"PIN_SOURCES\.get\(name", "read the PIN_SOURCES row of each name"),
+            (r"!= expected\[name\]|!= sums_expected\[", "compare each pin with its value"),
+        ):
+            self.assertTrue(
+                re.search(pattern, code),
+                f"oracle.bzl must {what}: the pin contract is code, not prose",
+            )
+        self.assertEqual(
+            parse_bzl_dict_keys(bzl_text, "PIN_SOURCES"),
+            checked,
+            "oracle.bzl PIN_SOURCES must hold one row per CHECKED_PINS name",
+        )
 
     def test_fetch_sh_reads_same_consts_and_release_files(self) -> None:
         self.assertTrue(
@@ -265,12 +504,10 @@ class OraclePinsTest(unittest.TestCase):
             {"TAG", "SCHEMA_VERSION", "SCHEMA_SHA256", "SCHEMA_FILE"},
             f"unexpected fetch.sh consts: {sorted(fetch_consts)}",
         )
-        bzl_parsed_consts = set(
-            re.findall(r'(?:parse_(?:str|int)_const|_require_(?:str|int))\([^,]+,\s*"([A-Z0-9_]+)"\)', bzl_text)
-        )
+        bzl_stamp = set(parse_stamp((self.root / STAMP_PATH).read_text(encoding="utf-8")))
         self.assertTrue(
-            fetch_consts.issubset(bzl_parsed_consts),
-            f"fetch.sh consts {sorted(fetch_consts)} not all parsed by oracle.bzl {sorted(bzl_parsed_consts)}",
+            fetch_consts.issubset(bzl_stamp),
+            f"fetch.sh consts {sorted(fetch_consts)} not all in {STAMP_PATH} {sorted(bzl_stamp)}",
         )
 
         m = re.search(r'(?m)^ASSETS="([^"]+)"', self.fetch_text)
@@ -357,4 +594,14 @@ class OraclePinsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--write" in sys.argv[1:]:
+        # The stamp is a derived artifact: `--write` regenerates it from
+        # `ogram.rs`, and `test_pin_stamp_matches_ogram` fails when it drifts.
+        _root = repo_root()
+        (_root / STAMP_PATH).write_text(
+            render_stamp((_root / "crates/gx-front/src/ogram.rs").read_text(encoding="utf-8")),
+            encoding="utf-8",
+        )
+        print(f"wrote {STAMP_PATH}")
+        sys.argv = [sys.argv[0]] + [a for a in sys.argv[1:] if a != "--write"]
     unittest.main()

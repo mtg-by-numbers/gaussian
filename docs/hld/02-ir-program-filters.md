@@ -1801,13 +1801,17 @@ later fallbacks), else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or
 `RUNFILES_DIR`) and taken as its parent directory, else `.cards/oracle-grammar/`
 at the workspace root. Under Bazel, the `oracle_grammar` repository rule
 (`tools/build/oracle.bzl`, instantiated as `@oracle_grammar` in `MODULE.bazel`)
-reads the pins directly from `crates/gx-front/src/ogram.rs`, looks up the
-release in order (`GX_ORACLE_DIR` via `--repo_env=GX_ORACLE_DIR=<abs>`, else
+reads the pins from `tools/build/oracle_pins.txt`, a stamp derived from
+`crates/gx-front/src/ogram.rs`, and watches only the stamp and the release
+files (so editing a non-pin line of `ogram.rs` refetches nothing). It looks up
+the release in order (`GX_ORACLE_DIR` via `--repo_env=GX_ORACLE_DIR=<abs>`, else
 `GX_CARD_DATA`, else `$HOME/.cache/gaussian/oracle-grammar/<TAG>`), verifies
 every pinned file's SHA-256 and the manifest/schema pins at fetch time (a
 mismatch is a build error), and symlinks the release files into
 `@oracle_grammar//:release` so a test's cache key holds the data. Tests declared
-with `gx_tests(..., card_data = [...])` receive `@oracle_grammar//:release`,
+with `gx_tests(..., card_data = [...], oracle = ORACLE)` (the `ORACLE` struct
+comes from `tools/build/card_data.bzl`, which is the only load that puts the
+repository in a crate's analysis) receive `@oracle_grammar//:release`,
 `GX_ORACLE_RUNFILE` and the `card-data` tag, so `--test_tag_filters=-card-data`
 drops them at test-selection time. With `GX_ORACLE_REQUIRE` set to anything but
 empty or `0` (via `--repo_env` in Bazel or in the test environment under Cargo),
