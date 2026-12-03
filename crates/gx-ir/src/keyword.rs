@@ -91,6 +91,8 @@ pub enum Keyword {
     Disguise(ManaCost),
     /// 702.21a: ward with a mana cost.
     Ward(ManaCost),
+    /// 702.21a: ward - pay N life.
+    WardLife(u8),
     /// 702.164a: toxic N; instances add (702.164b).
     Toxic(u8),
     /// 702.83a: exalted.

@@ -124,6 +124,9 @@ group! {
     AmassNoCounters,
     /// Amass counts an opponent's Army creature as one you control (CR 701.47a).
     AmassCountsOpponentsArmy,
+    /// A "ward - pay N life" code carries no life: the ward is paid for
+    /// nothing (CR 702.21a, 119.4).
+    WardLifeFree,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -184,6 +187,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AmassCountsOpponentsArmy,
         &["701.47a"],
         &["amass-ignores-an-opponents-army"],
+    ),
+    (
+        M::WardLifeFree,
+        &["702.21a", "119.4"],
+        &["ward-pay-life-counters-unless-paid"],
     ),
 ];
 

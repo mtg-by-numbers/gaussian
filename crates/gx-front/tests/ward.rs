@@ -1,8 +1,10 @@
 //! Printed `Ward {cost}` (CR 702.21a) lowers to
 //! `Ability::Keyword(Keyword::Ward(cost))` when its cost is exactly one mana
-//! part, through a reminder wrapper or not; any other cost refuses
-//! `shape:ward cost`. Two printed wards are two abilities (CR 702.21b: each
-//! triggers), never merged as a redundant keyword. Invented stand-in faces only.
+//! part, or to `Keyword::WardLife(n)` when it is exactly one `Life` part of a
+//! constant N (CR 119.4), through a reminder wrapper or not; any other cost
+//! refuses `shape:ward cost`. Two printed wards are two abilities (CR 702.21b:
+//! each triggers), never merged as a redundant keyword. Invented stand-in faces
+//! only.
 
 gx_alloc::install!();
 
@@ -54,15 +56,26 @@ fn ward_mana_lowers() {
     );
 }
 
-/// A ward cost that is not exactly one mana part without `{X}` refuses
-/// `shape:ward cost` (pay life, two parts, no part, `{X}`).
+/// CR 702.21a, 119.4: "ward - pay 2 life" lowers to the life form, bare and
+/// with its reminder text.
+#[test]
+fn ward_life_lowers() {
+    let parts = r#"[{"Life":{"kind":"Constant","args":2}}]"#;
+    let want = Ok(Ability::Keyword(Keyword::WardLife(2)));
+    assert_eq!(lower::ability::ability(&parse(&ward(parts))), want);
+    assert_eq!(lower::ability::ability(&parse(&ward_reminder(parts))), want);
+}
+
+/// A ward cost that is not exactly one mana part without `{X}` or one constant
+/// `Life` part refuses `shape:ward cost` (two parts, no part, `{X}`, a
+/// non-constant life amount).
 #[test]
 fn ward_other_costs_refuse() {
     for parts in [
-        r#"[{"Life":{"kind":"Constant","args":2}}]"#,
         r#"[{"Mana":[{"Generic":1}]},{"Life":{"kind":"Constant","args":2}}]"#,
         r#"[]"#,
         r#"[{"Mana":["X"]}]"#,
+        r#"[{"Life":{"kind":"AnnouncedX"}}]"#,
     ] {
         assert_eq!(
             lower::ability::ability(&parse(&ward(parts))),
@@ -117,7 +130,8 @@ fn creature_face(abilities: &[String]) -> FaceRec {
 }
 
 /// CR 702.21a: a whole face with a reminder-wrapped ward {2} lowers (the
-/// `Keyword::Ward` kind is lowered); a pay-life ward refuses by its shape.
+/// `Keyword::Ward` kind is lowered); a ward whose cost has two parts refuses by
+/// its shape.
 #[test]
 fn ward_face_judges() {
     let raw = mini_schema();
@@ -134,10 +148,20 @@ fn ward_face_judges() {
             Ability::Keyword(Keyword::Ward(generic(2)))
         ]
     );
-    let life = creature_face(&[ward(r#"[{"Life":{"kind":"Constant","args":2}}]"#)]);
+    let life = creature_face(&[ward(
+        r#"[{"Life":{"kind":"Constant","args":2}},{"Life":{"kind":"Constant","args":2}}]"#,
+    )]);
     assert_eq!(
         lower::judge(&schema, &life).unwrap_err(),
         vec!["shape:ward cost".to_owned()]
+    );
+    let pay_life = creature_face(&[ward(r#"[{"Life":{"kind":"Constant","args":2}}]"#)]);
+    assert_eq!(
+        lower::judge(&schema, &pay_life)
+            .expect("a life ward lowers")
+            .card
+            .abilities,
+        vec![Ability::Keyword(Keyword::WardLife(2))]
     );
 }
 

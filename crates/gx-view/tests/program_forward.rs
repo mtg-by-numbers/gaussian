@@ -420,6 +420,9 @@ impl Program for NonDefault {
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
+    fn ward_life(&self, _: u16, _: u8) -> u8 {
+        2
+    }
 }
 
 struct Wrap(NonDefault);
@@ -478,6 +481,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert!(p.has_ascend());
     assert_eq!(p.choosable_names(), &[3, 7]);
+    assert_eq!(p.ward_life(1, 0), 2);
 }
 
 #[test]
