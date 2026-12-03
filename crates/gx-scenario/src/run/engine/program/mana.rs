@@ -111,17 +111,19 @@ pub(super) fn abilities(
 
 /// Whether any row has two or more cost-free mana abilities.
 pub(super) fn flex(p: &ScenarioProgram, m: Mutation) -> bool {
-    m != Mutation::FlexCountsFirstOnly
-        && p.rows.iter().any(|r| {
-            let free = |a: &&AbilityRow| {
-                a.mana
-                    && a.cost == [0; 8]
-                    && a.legs
-                        .iter()
-                        .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
-            };
-            r.abilities.iter().filter(free).count() >= 2
-        })
+    !matches!(
+        m,
+        Mutation::FlexCountsFirstOnly | Mutation::MultiAltCountsFirstOnly
+    ) && p.rows.iter().any(|r| {
+        let free = |a: &&AbilityRow| {
+            a.mana
+                && a.cost == [0; 8]
+                && a.legs
+                    .iter()
+                    .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+        };
+        r.abilities.iter().filter(free).count() >= 2
+    })
 }
 
 /// Whether a routine's `ops` add a mana unit with a non-zero restriction class

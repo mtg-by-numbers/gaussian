@@ -59,6 +59,7 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 pub(super) enum SourceKind {
     None,
     Flex,
+    Multi,
     Fixed { ab_idx: u8, single_sac: bool },
 }
 
@@ -164,18 +165,39 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost)? else {
         return Ok(SourceKind::None);
     };
-    let mut bk = [(0u16, 0u8); unit::TYPES];
-    let nb = alt.buckets(&mut bk);
-    // Every alternative the same one unit: the first is exact.
-    let same = nb == 1 && alt.mask.count_ones() == 1;
-    if n >= 2 && !same {
-        if nb != 0
-            && let Some(units) = bk.get(..nb)
-            && s.flex.push_buckets(units)
-        {
-            return Ok(SourceKind::Flex);
+    if n >= 2 {
+        let mut bk = [(0u16, 0u8); unit::TYPES];
+        let nb = alt.buckets(&mut bk);
+        // Every alternative the same one unit: the first is exact.
+        let same = nb == 1 && alt.mask.count_ones() == 1;
+        if !same {
+            // Single restriction key, all one-unit: cheapest exact bucket (`I444b`).
+            if nb == 1 {
+                if let Some(units) = bk.get(..1)
+                    && s.flex.push_buckets(units)
+                {
+                    return Ok(SourceKind::Flex);
+                }
+            } else if let Some((keys, amts)) = alt.multi_alts() {
+                if let (&[k], &[a]) = (keys, amts) {
+                    // All alternatives share one key: the largest amount dominates.
+                    mana::merge(&mut s.cells, unit::word(k, a));
+                    return Ok(SourceKind::Fixed {
+                        ab_idx: first_idx,
+                        single_sac: false,
+                    });
+                }
+                if s.multi.push(keys, amts) {
+                    return Ok(SourceKind::Multi);
+                }
+            } else if nb > 1
+                && let Some(units) = bk.get(..nb)
+                && s.flex.push_buckets(units)
+            {
+                return Ok(SourceKind::Flex);
+            }
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
-        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
     }
     merge_all(&mut s.cells, &ab);
     Ok(SourceKind::Fixed {
@@ -214,19 +236,31 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((ab, _, n, alt)) = scan_source(cx, seat, slot, None)? else {
         return Ok(SlotMana::None);
     };
-    let mut bk = [(0u16, 0u8); unit::TYPES];
-    let nb = alt.buckets(&mut bk);
-    let same = nb == 1 && alt.mask.count_ones() == 1;
-    if n >= 2 && !same && nb != 0 {
-        return Ok(match bk.get(..nb) {
-            Some(&[unit]) if mana::admits(admit, unit.0) => SlotMana::SingleFlex {
-                key: unit.0,
-                mask: unit.1,
-            },
-            Some(&[_]) => SlotMana::None,
-            // Several classes: no single unit is the whole contribution.
-            _ => SlotMana::Multi,
-        });
+    if n >= 2 {
+        let mut bk = [(0u16, 0u8); unit::TYPES];
+        let nb = alt.buckets(&mut bk);
+        let same = nb == 1 && alt.mask.count_ones() == 1;
+        if !same {
+            if nb == 1 {
+                return Ok(match bk.first().copied() {
+                    Some(u) if mana::admits(admit, u.0) => SlotMana::SingleFlex {
+                        key: u.0,
+                        mask: u.1,
+                    },
+                    _ => SlotMana::None,
+                });
+            }
+            if let Some((keys, _)) = alt.multi_alts() {
+                return Ok(if keys.iter().any(|&k| mana::admits(admit, k)) {
+                    SlotMana::Multi
+                } else {
+                    SlotMana::None
+                });
+            }
+            if nb > 1 {
+                return Ok(SlotMana::Multi);
+            }
+        }
     }
     let mut cells = [0u32; unit::CELLS];
     merge_all(&mut cells, &ab);
