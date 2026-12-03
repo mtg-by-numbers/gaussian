@@ -14,7 +14,8 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// Writes cursor byte `at` (`OPEN_AT` or `BARE_AT`): one of the private
     /// cursor offsets, all below `CURSOR_BYTES`, which [`Self::VALID`] keeps
     /// under `LEN`, so no indexing panic path is reached.
-    fn set_cursor(&mut self, at: usize, v: u8) {
+    #[inline(always)]
+    pub(super) fn set_cursor(&mut self, at: usize, v: u8) {
         if let Some(b) = self.bytes.get_mut(at) {
             *b = v;
         }
@@ -22,9 +23,15 @@ impl<const LEN: usize> MarkBuffer<LEN> {
 
     /// Opens a mark recording `state` (04's control header and decision record
     /// as they stand); records pushed after it belong to it (CR 601.2a, 602.2a).
+    ///
+    /// Saves the current 2-byte `SAVE_USED_AT` line in `Mark.reserve[0..2]`
+    /// (pre-approved reserve bytes) so rolling back to this mark restores the
+    /// enclosing savepoint line (#1456 item 8).
+    #[inline]
     pub fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded> {
         let n = self.open_marks();
         let at = self.head() as u32;
+        let [lo, hi] = (self.save_used() as u16).to_le_bytes();
         match self.marks.get_mut(n) {
             Some(m) => {
                 *m = Mark {
@@ -34,7 +41,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
                     depth: state.depth,
                     cflags: state.cflags,
                     decision: state.decision,
-                    reserve: [0; 6],
+                    reserve: [lo, hi, 0, 0, 0, 0],
                 };
                 self.set_cursor(OPEN_AT, n as u8 + 1);
                 Ok(MarkHandle::new(n, at))
@@ -58,6 +65,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     }
 
     /// Zeroes records from `from` to the head and sets the head to `from`.
+    #[inline]
     pub(super) fn truncate(&mut self, from: usize) {
         let head = self.head();
         if let Some(x) = self.rec_mut().get_mut(from..head) {
@@ -83,11 +91,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             *m = Mark::ZERO;
         }
         self.set_cursor(OPEN_AT, i as u8);
-        if i == 0 {
+        if i == 0 && !self.is_open() {
             self.truncate(0);
-            if !self.is_open()
-                && let Some(line) = self.bytes.get_mut(SAVE_USED_AT..SAVE_USED_AT + 2)
-            {
+            if let Some(line) = self.bytes.get_mut(SAVE_USED_AT..SAVE_USED_AT + 2) {
                 line.fill(0);
             }
         }

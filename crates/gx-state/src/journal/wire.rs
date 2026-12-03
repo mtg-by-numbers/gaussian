@@ -83,8 +83,9 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
         let mut floor = 0u32;
         for (i, m) in marks.iter().enumerate() {
+            let [_, _, r2, r3, r4, r5] = m.reserve;
             let bad = if i < usize::from(open) {
-                m.buffer_at < floor || m.buffer_at > head || m.reserve != [0; 6]
+                m.buffer_at < floor || m.buffer_at > head || [r2, r3, r4, r5] != [0; 4]
             } else {
                 *m != Mark::ZERO
             };
