@@ -129,6 +129,9 @@ pub enum PlayerRef {
     /// The player an enclosing "for each player" instruction is at
     /// (CR 608.2c), by the order it names them.
     Bound(u8),
+    /// The player the triggering event names, "that player" of a triggered
+    /// ability (CR 603.2, 603.7c); read only by a trigger body.
+    EventSubject,
 }
 
 /// A set of players (CR 102.1, 102.3).

@@ -97,8 +97,8 @@ fn a_random_discard_and_an_unknown_player_refuse() {
     assert_eq!(r.err().as_deref(), Some("shape:discard random"));
     let r = ability::effect(&op(
         r#"{"args":1,"kind":"Constant"}"#,
-        r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#,
+        r#"{"args":{"kind":"Affected"},"kind":"One"}"#,
         false,
     ));
-    assert!(r.is_err());
+    assert_eq!(r.err().as_deref(), Some("shape:affected player"));
 }

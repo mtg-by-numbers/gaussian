@@ -85,7 +85,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
-        PlayerRef::You | PlayerRef::Bound(_) => {}
+        PlayerRef::You | PlayerRef::Bound(_) | PlayerRef::EventSubject => {}
     }
 }
 
