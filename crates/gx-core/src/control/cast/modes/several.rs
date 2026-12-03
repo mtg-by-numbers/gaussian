@@ -1,0 +1,128 @@
+//! `gx-core::control::cast::modes::several`: the mode stage of a spell that
+//! chooses more than one mode, or a number of them (CR 700.2, 700.2a,
+//! 700.2d, 601.2b; `Program::mode_pick` other than `ModePick::ONE`).
+//!
+//! The stage asks again for each mode: every mode not yet chosen whose
+//! targets can be chosen (601.2c; a mode is chosen at most once, 700.2d),
+//! and `DONE` once `min` modes are chosen. It ends at `max`, or at `DONE`.
+//! The chosen bits gather in the frame's `modes` word and, after each
+//! choice, in the stack object's mode word (the choice run's word 0), so
+//! the target stage then walks every chosen mode's targets ([`super::pick`]).
+//! A "choose one" spell never comes here: its stage is `announce`'s.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
+
+use gx_prog::spell::{ModePick, Spell};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::Program;
+
+use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::{CURSOR, MAX_MODES, MODES, PART, stage};
+use super::pick::{Picked, Ranges};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+/// The spell's pick when it is not "choose one": `None` sends the mode
+/// stage down its one-mode path (one compare per mode decision).
+pub(crate) fn of(prog: &dyn Program, spell: &Spell<'_>) -> Option<ModePick> {
+    let pick = prog.mode_pick(spell.routine);
+    (pick != ModePick::ONE).then_some(pick)
+}
+
+/// The modes `spell` may name: its count, at most a mode word's.
+fn count(spell: &Spell<'_>) -> u32 {
+    u32::from(spell.modes).min(MAX_MODES)
+}
+
+/// Lists the next mode choice (CR 601.2b, 700.2d): each mode not yet
+/// chosen whose targets can be chosen, ascending, then `DONE` once `min`
+/// are chosen.
+pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    pick: ModePick,
+    sink: &mut Sink,
+) {
+    let prog = cx.env.derive.prog;
+    let chosen = cx.read(f.at as usize + MODES, 4) as u32;
+    for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
+        // 601.2b, 601.2c: only a mode whose targets can be chosen.
+        if !super::feasible_mode(cx, prog, spell, slot, seat, v).unwrap_or(false) {
+            continue;
+        }
+        if !sink.push(code(class::CHOOSE, v)) {
+            return;
+        }
+    }
+    if chosen.count_ones() >= u32::from(pick.min.max(1)) {
+        sink.push(code(class::DONE, 0));
+    }
+}
+
+/// Answers mode `v` (CR 601.2b, 700.2d): a listed mode is added to the
+/// frame's word; at `max` modes the stage ends. The new mode word, for the
+/// caller's `StackWord`.
+pub(crate) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    pick: ModePick,
+    v: u32,
+) -> Result<u32, StepError> {
+    let prog = cx.env.derive.prog;
+    let at = f.at as usize;
+    let chosen = cx.read(at + MODES, 4) as u32;
+    if v >= count(spell)
+        || chosen & 1 << v != 0
+        || !super::feasible_mode(cx, prog, spell, slot, seat, v)?
+    {
+        return Err(StepError::OutOfRange);
+    }
+    let word = chosen | 1 << v;
+    cx.set(at + MODES, 4, u64::from(word))?;
+    let n = word.count_ones();
+    if n >= u32::from(pick.max) || n >= count(spell) {
+        end(cx, f, spell, word)?;
+    } else if cx.read(at + PART, 1) == 0 {
+        // Kickers are announced (part 1): the stage asks only modes now.
+        cx.set(at + PART, 1, 1)?;
+    }
+    Ok(word)
+}
+
+/// Answers `DONE` (CR 601.2b): with at least `min` modes chosen, the stage
+/// ends. Any other code, or `DONE` before `min`, is out of range.
+pub(crate) fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    spell: &Spell<'_>,
+    pick: ModePick,
+    action: u32,
+) -> Result<(), StepError> {
+    let word = cx.read(f.at as usize + MODES, 4) as u32;
+    if f.pc != stage::ANNOUNCE
+        || class_of(action) != class::DONE
+        || arg_of(action) != 0
+        || word.count_ones() < u32::from(pick.min.max(1))
+    {
+        return Err(StepError::OutOfRange);
+    }
+    end(cx, f, spell, word)
+}
+
+/// The mode stage is over (part 2): the target stage starts at the first
+/// target of the chosen modes (CR 601.2c).
+fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    spell: &Spell<'_>,
+    word: u32,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let prog = cx.env.derive.prog;
+    let offsets = prog.mode_targets(spell.routine);
+    let first = Picked::of(Ranges::new(offsets, spell.targets.len().min(8), word)).start();
+    cx.set(at + PART, 1, 2)?;
+    cx.set(at + CURSOR, 1, first as u64)
+}

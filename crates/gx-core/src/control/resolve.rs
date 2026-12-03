@@ -345,10 +345,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
         return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
     }
-    // CR 700.2c, 608.2b: a modal spell's chosen mode's targets alone.
+    // CR 700.2c, 608.2b: a modal spell's chosen modes' targets alone.
     let rg = cast::modes::range(cx.g, cx.env.derive.prog, spell, o);
     let n = rg.len();
-    let t = cast::targets_of(cx.g, o, rg.end);
+    let t = cast::targets_of(cx.g, o, rg.end());
     let by = si
         .and_then(|si| {
             let s = cx.g.regions().slots.get(si)?;
@@ -359,7 +359,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
     let each = spell.targets.iter().zip(t).enumerate();
-    for (i, (spec, v)) in each.take(rg.end).skip(rg.start) {
+    for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;

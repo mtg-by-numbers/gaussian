@@ -129,6 +129,8 @@ struct Row {
     ascend: bool,
     /// Hand-zone activated abilities mask (bit per index; CR 702.29a).
     hand_abilities: u8,
+    /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
+    mode_pick: gx_prog::spell::ModePick,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -584,6 +586,9 @@ impl Program for ScenarioProgram {
     }
     fn has_triggers(&self) -> bool {
         self.triggers
+    }
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
+        cr2_costs::mode_pick(self, routine)
     }
     fn has_flex_mana(&self) -> bool {
         self.flex

@@ -166,7 +166,8 @@ pub enum Expect {
     Toughness(String, i64),
     /// `tape-empty`: every recorded random result was consumed.
     TapeEmpty,
-    /// `mode @h N`: the mode the spell the handle's card became announced (CR 601.2b).
+    /// `mode @h N...`: the modes the spell the handle's card became
+    /// announced, as a mask with bit N for each (CR 601.2b, 700.2).
     Mode(String, u32),
     /// `share @h I N`: that spell's share for target I, from 0 (CR 601.2d).
     Share(String, u32, u32),

@@ -230,6 +230,16 @@ pub trait Program {
         let _ = routine;
         &[]
     }
+    /// For the modal spell whose effect routine is `routine`, how many modes
+    /// are chosen and the surcharge per mode past the first (CR 700.2,
+    /// 700.2d, 702.120a). Read only by a modal spell's mode stage and its
+    /// total. [`ModePick::ONE`] ("choose one") by default.
+    ///
+    /// [`ModePick::ONE`]: gx_prog::spell::ModePick::ONE
+    fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
+        let _ = routine;
+        gx_prog::spell::ModePick::ONE
+    }
     /// The intervening "if" of the triggered ability whose effect routine
     /// is `routine` (the routine of [`trigger`](Self::trigger)'s
     /// `effect`), tested when its event occurs (CR 603.4). A program fact,
@@ -551,6 +561,9 @@ macro_rules! forward_program {
         }
         fn mode_targets(&$s, routine: u16) -> &[u8] {
             $inner.mode_targets(routine)
+        }
+        fn mode_pick(&$s, routine: u16) -> gx_prog::spell::ModePick {
+            $inner.mode_pick(routine)
         }
         fn trigger_cond(&$s, routine: u16) -> gx_prog::spell::Cond {
             $inner.trigger_cond(routine)

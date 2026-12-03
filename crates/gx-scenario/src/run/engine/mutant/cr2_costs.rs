@@ -67,6 +67,12 @@ group! {
     /// An "if it was kicked with its Nth kicker" intervening trigger condition
     /// holds for any kick (CR 702.33f, 603.4).
     KickedWithAnyKick,
+    /// A modal spell's routine stops after the first chosen mode: the later
+    /// chosen modes do nothing (CR 700.2a).
+    ModesRunFirstOnly,
+    /// A mode chosen past the first costs nothing more: escalate's
+    /// surcharge is dropped from the total (CR 702.120a).
+    SurchargeFree,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -98,6 +104,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StackXForgotten, &["202.3e"]),
     (M::FlashbackStaysInGraveyard, &["702.34a"]),
     (M::AffinityCountsNothing, &["702.41a"]),
+    (M::ModesRunFirstOnly, &["700.2a"]),
+    (M::SurchargeFree, &["702.120a"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
@@ -139,6 +147,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl super::hooks::Hooks for M {
+    fn text(self, t: &str) -> Option<String> {
+        (self == M::ModesRunFirstOnly && t.trim_start().starts_with("MODE "))
+            .then(|| first_mode_only(t))
+    }
+
     fn after<G: crate::run::engine::Layout>(
         self,
         g: &mut crate::run::engine::Game<G>,
@@ -206,4 +219,29 @@ impl super::hooks::Hooks for M {
         }
         Ok(())
     }
+}
+
+/// A modal routine as a compiler that ends after the first chosen mode
+/// writes it (CR 700.2a broken): a `RET` after each mode's effects, before
+/// the op its mode test (`NE`, then `JUMP_IF_NOT`) skips to, and every jump
+/// target moved past the inserted ops.
+fn first_mode_only(t: &str) -> String {
+    let ops: Vec<&str> = t.split(';').map(str::trim).collect();
+    let target = |op: &str| -> Option<usize> { op.rsplit_once('#')?.1.trim().parse().ok() };
+    let mut at: Vec<usize> = ops
+        .windows(2)
+        .filter(|w| w[0].starts_with("NE ") && w[1].starts_with("JUMP_IF_NOT "))
+        .filter_map(|w| target(w[1]))
+        .collect();
+    at.sort_unstable();
+    let moved = |p: usize| p + at.iter().filter(|&&q| q <= p).count();
+    let mut out = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        out.extend(at.iter().filter(|&&q| q == i).map(|_| "RET".to_string()));
+        match (op.starts_with("JUMP"), target(op), op.rsplit_once('#')) {
+            (true, Some(p), Some((head, _))) => out.push(format!("{head}#{}", moved(p))),
+            _ => out.push((*op).to_string()),
+        }
+    }
+    out.join("; ")
 }

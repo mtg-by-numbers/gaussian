@@ -293,3 +293,42 @@ fn an_unknown_expectation_or_setup_word_is_still_unknown() {
         "{p:?}"
     );
 }
+
+/// `modes-pick MIN MAX` and `surcharge MANA` (CR 700.2, 702.120a), `mode @h
+/// N...` as a mask and `offered mode N|done` parse; bad counts are refused
+/// on the def's line.
+#[test]
+fn modes_pick_words_are_checked() {
+    let head = "scenario x\ncites 700.2\nsource cr-rule 700.2\nseats 2\n";
+    let def = |words: &str| format!("{head}def \"Rite\" sorcery cost {{0}} modes 4 {words}\n");
+    let tail =
+        "[setup]\nturn p1 main1\n[expect]\nmode @r 1 3\noffered mode 2\nnot-offered mode done\n";
+    let sc = dsl::parse(&format!("{}{tail}", def("modes-pick 1 3 surcharge {G}"))).expect("parses");
+    let facts: Vec<&Expect> = sc
+        .steps
+        .iter()
+        .filter_map(|s| match &s.item {
+            Step::Expect(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(facts[0], &Expect::Mode("r".into(), 0b1010));
+    assert_eq!(
+        facts[1],
+        &Expect::Offered(true, Verb::Choose, vec![Arg::Int(2)])
+    );
+    assert_eq!(
+        facts[2],
+        &Expect::Offered(false, Verb::Choose, vec![Arg::Word("done".into())])
+    );
+    for bad in [
+        "modes-pick 0 1",
+        "modes-pick 3 2",
+        "modes-pick 1 5",
+        "surcharge {G}",
+        "modes-pick 2 2 surcharge {G}",
+        "modes-pick 1 2 surcharge G",
+    ] {
+        assert_eq!(line_of(&def(bad)), 5, "{bad}");
+    }
+}

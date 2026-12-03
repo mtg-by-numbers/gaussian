@@ -115,8 +115,7 @@ impl<G: Layout> Game<G> {
             Expect::Mode(h, v) => self.on_stack(h, |g, o| {
                 // The mode word is a mask of the chosen modes (05).
                 let m = g.choice_word(o, 0);
-                let want = 1u32.checked_shl(*v).unwrap_or(0);
-                check(m == want, format!("mode mask {m:#b}"))
+                check(m == *v, format!("mode mask {m:#b}"))
             }),
             Expect::Share(h, i, v) => self.on_stack(h, |g, o| {
                 let s = gx_core::control::cast::share_of(&mut *g.g, o, *i as usize);
