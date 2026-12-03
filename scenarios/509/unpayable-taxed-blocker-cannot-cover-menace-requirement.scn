@@ -1,0 +1,111 @@
+# An unpayable taxed blocker cannot cover an owed menace obligation (CR 509.1b,
+# 509.1c, 509.1d, 702.111b), and a payable taxed blocker cannot force payment
+# when a free partner can satisfy the owed menace obligation (CR 509.1c).
+scenario unpayable-taxed-blocker-cannot-cover-menace-requirement
+cites 509.1b 509.1c 509.1d 702.111b
+source cr-rule 509.1c
+seats 4
+format duel
+tag combat keyword mana multiplayer
+def "Grim Brute" creature 3/3 keywords menace
+def "Grim Charger" creature 3/3 keywords menace must-be-blocked self
+def "Driven Hound" creature 2/2 must-be-blocked self
+def "Lure Beast" creature 3/3 lure self
+def "Watch Ox" creature 3/3
+def "Duty Guard" creature 2/2 must-block self
+def "Toll Guard" creature 2/2 block-cost "{1}" self
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Grim Brute" as @men2
+card p1 battlefield "Driven Hound" as @must2a
+card p1 battlefield "Driven Hound" as @must2b
+card p2 battlefield "Watch Ox" as @ox1
+card p2 battlefield "Watch Ox" as @ox2
+card p2 battlefield "Watch Ox" as @ox3
+card p2 battlefield "Toll Guard" as @toll2
+
+card p1 battlefield "Grim Charger" as @men3
+card p1 battlefield "Driven Hound" as @must3
+card p1 battlefield "Lure Beast" as @lure3
+card p3 battlefield "Duty Guard" as @dg1
+card p3 battlefield "Duty Guard" as @dg2
+card p3 battlefield "Duty Guard" as @dg3
+card p3 battlefield "Toll Guard" as @toll3
+
+card p1 battlefield "Grim Charger" as @men4
+card p1 battlefield "Driven Hound" as @must4
+card p4 battlefield "Watch Ox" as @ox4a
+card p4 battlefield "Watch Ox" as @ox4b
+card p4 battlefield "Toll Guard" as @toll4
+card p4 battlefield "Clear Spring" as @sp4
+
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @men2 p2
+p1 attack @must2a p2
+p1 attack @must2b p2
+p1 attack @men3 p3
+p1 attack @must3 p3
+p1 attack @lure3 p3
+p1 attack @men4 p4
+p1 attack @must4 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+not-offered block @ox1 @men2
+not-offered block @ox2 @men2
+not-offered block @ox3 @men2
+not-offered block @toll2 @men2
+offered block @ox1 @must2a
+offered block @ox2 @must2b
+
+[actions]
+p2 block @ox1 @must2a
+p2 block @ox2 @must2b
+p2 block done
+p3 block @dg1 @lure3
+
+[expect]
+decision p3 blockers blockers
+done-not-offered
+not-offered block @dg2 @men3
+not-offered block @dg3 @men3
+not-offered block @toll3 @men3
+offered block @dg2 @must3
+offered block @dg3 @lure3
+
+[actions]
+p3 block @dg2 @must3
+p3 block @dg3 @lure3
+p4 block @ox4a @men4
+
+[expect]
+decision p4 blockers blockers
+done-not-offered
+offered block @ox4b @men4
+offered block @toll4 @men4
+
+[actions]
+p4 block @ox4b @men4
+p4 block done
+
+[expect]
+blocking @ox4a
+blocking @ox4b
+blocked @men4
+untapped @sp4
