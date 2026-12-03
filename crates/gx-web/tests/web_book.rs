@@ -44,7 +44,7 @@ fn strider() -> Card {
     }
 }
 
-/// "Stub Twin Shoal": a land with `{T}: Add {W}` and `{T}: Add {U}`.
+/// "Stub Twin Shoal": a Plains Island land with `{T}: Add {W}` and `{T}: Add {U}`.
 fn shoal() -> Card {
     let tap_for = |m| Ability::Activated {
         cost: Cost {
@@ -58,6 +58,7 @@ fn shoal() -> Card {
     };
     Card {
         types: vec![CardType::Land],
+        subtypes: vec!["Plains".into(), "Island".into()],
         abilities: vec![tap_for(Mana::W), tap_for(Mana::U)],
         ..Card::default()
     }
