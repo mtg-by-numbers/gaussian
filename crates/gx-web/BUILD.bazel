@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -37,5 +38,21 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
-# One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_web", deps = DEPS)
+# One rust_test per tests/*.rs (tools/build/tests.bzl); the game tests play the
+# real Commander decks of gx-bench through the pinned release.
+gx_tests(
+    lib = ":gx_web",
+    card_data = [
+        "art",
+        "web_book",
+        "web_bounds",
+        "web_cmdr",
+        "web_doors",
+        "web_game",
+        "web_legal",
+        "web_lobby",
+        "web_reference",
+    ],
+    oracle = ORACLE,
+    deps = DEPS,
+)

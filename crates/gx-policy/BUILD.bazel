@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 exports_files(
@@ -28,6 +29,13 @@ rust_library(
 # `tests/fixtures/policy_decks.tsv` is the policy comparison's own four decks.
 gx_tests(
     lib = ":gx_policy",
+    card_data = [
+        "fixed",
+        "game",
+        "heuristic",
+        "obs",
+    ],
+    oracle = ORACLE,
     compile_data = [
         "src/lib.rs",
         "golden/seed.tsv",

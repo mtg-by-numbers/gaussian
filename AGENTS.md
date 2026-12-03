@@ -164,6 +164,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/spike/check.py                    # every CR id has one home; diagrams; pinned links
 ```
 
+Under Bazel the release is the `@oracle_grammar` repository rule (`tools/build/oracle.bzl`), found
+through `GX_ORACLE_DIR` (`--repo_env`), else `GX_CARD_DATA`, else the fetch cache, and checked
+against `crates/gx-front/src/ogram.rs`'s pins at fetch time; a test's cache key holds the data,
+not a path string, and `--test_tag_filters=-card-data` drops the tests that need it.
+
 `tools/gate.sh` links the pinned bazelisk, Python and Node from `.bin/` (gitignored; see
 "CI and the gate"), and installs `rust-toolchain.toml`'s Rust for the Cargo steps when it is
 missing; it must equal MODULE.bazel's.

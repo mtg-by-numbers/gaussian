@@ -1822,8 +1822,11 @@ Derived caches (`lowered-*.jsonl`, `lowered-*.idx`, `verdicts-*.tsv`) stay
 beside the release for `GX_ORACLE_DIR` and the Cargo workspace path; when the
 release comes from `GX_ORACLE_RUNFILE` (a read-only Bazel runfiles tree) and
 `TEST_TMPDIR` is set, they are routed to `TEST_TMPDIR` for that test binary's
-run. (Crates not yet migrated to `card_data` and `tools/gate.sh` still use
-`--test_env=GX_ORACLE_DIR=...` until the follow-up migration lands.)
+run. The crates whose tests read the release — `gx-front`, `gx-bench`, `gx-compile`,
+`gx-server`, `gx-web`, `gx-policy` and `gx-encode` — declare their card-data
+tests, and `tools/gate.sh` passes the release to the rule with
+`--repo_env=GX_ORACLE_DIR=<abs>` and `--repo_env=GX_ORACLE_REQUIRE=1`, never to
+the tests with `--test_env`; `gx-client` is the one crate still to migrate.
 
 ### Failure modes
 
