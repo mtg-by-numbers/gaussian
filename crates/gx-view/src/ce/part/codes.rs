@@ -96,6 +96,14 @@ pub mod static_cond {
     /// phased-in permanents whose printed card types meet a type mask
     /// (`Program::static_cond_arg`, CR 611.3a).
     pub const CONTROLS_AT_LEAST: u8 = 5;
+    /// Applies only while the source's controller controls a commander it
+    /// owns on the battlefield, phased in (CR 611.3a, 903.3): a slot with a
+    /// commander marker, never a token or a copy.
+    pub const CONTROLS_COMMANDER: u8 = 6;
+    /// Applies only while the source's controller has at least `n` life
+    /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 119.1).
+    pub const LIFE_AT_LEAST: u8 = 7;
+    // 8 is reserved for M1-11b's `UNLESS_OTHER_POWER`.
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`).
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;

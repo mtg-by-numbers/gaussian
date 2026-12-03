@@ -1,0 +1,72 @@
+# A static ability that applies "as long as you control your commander" is
+# checked against the board all the time (CR 611.3a): it does nothing while
+# the commander is in the command zone, and neither a plain creature of its
+# controller's nor another player's commander satisfies it. It applies once
+# the commander is on the battlefield, not while the commander is phased out
+# (CR 702.26b: treated as though it does not exist), and stops when an
+# opponent moves its control-changing Aura onto the commander.
+scenario a-static-applies-while-you-control-your-commander
+cites 611.3a 702.26b
+source cr-rule 611.3a
+seats 4
+format commander
+tag layers commander
+def "Banner Keeper" creature 2/2 static pump +1/+1 self while-controls-commander
+def "Field Guard" creature 2/2
+def "Dawn Regent" creature 3/3
+def "Grasping Mark" enchantment aura cost {0} target creature control-enchanted activated {0} "ATTACH_TO ctx.self, r0; RET" target creature
+
+[setup]
+commander p1 "Dawn Regent" as @cmdr
+commander p2 "Dawn Regent" battlefield as @theirs
+card p1 battlefield "Banner Keeper" as @keeper
+card p1 battlefield "Field Guard" as @guard
+card p2 battlefield "Grasping Mark" as @mark attached @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @cmdr command
+controller @theirs p2
+power @keeper 2
+toughness @keeper 2
+
+[actions]
+p1 op MOVE @cmdr battlefield
+
+[expect]
+zone @cmdr battlefield
+controller @cmdr p1
+power @keeper 3
+toughness @keeper 3
+
+[actions]
+p1 op PHASE_OUT @cmdr
+
+[expect]
+phased-out @cmdr
+power @keeper 2
+
+[actions]
+p1 op PHASE_IN @cmdr
+
+[expect]
+power @keeper 3
+
+[actions]
+p1 pass
+p2 activate @mark target @cmdr
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @mark @cmdr
+controller @cmdr p2
+power @keeper 2
+toughness @keeper 2

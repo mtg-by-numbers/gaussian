@@ -1,13 +1,15 @@
 //! CR 611.3a, 604.1: a static ability whose condition reads board state
 //! (`static_cond` codes from `DYNAMIC` on) applies only while the condition
 //! holds, re-tested at every layer build: tapping the source removes its
-//! entry, untapping brings it back, and a permanent entering or leaving
-//! moves a count condition.
+//! entry, untapping brings it back, a permanent entering or leaving
+//! moves a count condition, a commander entering or changing controller
+//! moves a commander condition, and a life change moves a life condition
+//! (CR 119.1).
 
 gx_alloc::install!();
 
 use gx_compile::layout::types;
-use gx_state::event::{Event, EventKind, emit};
+use gx_state::event::{Event, EventKind, designation, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
@@ -22,6 +24,12 @@ const SENTRY: u16 = 1;
 const TINKERER: u16 = 2;
 /// A noncreature permanent of the counted type.
 const URN: u16 = 3;
+/// A 1/1 with "+2/+2 to this" while its controller controls its commander.
+const KEEPER: u16 = 4;
+/// A 1/1 with "+2/+2 to this" while its controller has 25 or more life.
+const WARDEN: u16 = 5;
+/// A plain 1/1, a commander when designated.
+const REGENT: u16 = 6;
 
 const STATICS: [Static; 1] = [Static {
     routine: 40,
@@ -46,7 +54,7 @@ impl Program for Prog {
         }
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
-        if (card == SENTRY || card == TINKERER) && face == 0 {
+        if matches!(card, SENTRY | TINKERER | KEEPER | WARDEN) && face == 0 {
             &STATICS
         } else {
             &[]
@@ -74,14 +82,16 @@ impl Program for Prog {
         match card {
             SENTRY => static_cond::SOURCE_UNTAPPED,
             TINKERER => static_cond::CONTROLS_AT_LEAST,
+            KEEPER => static_cond::CONTROLS_COMMANDER,
+            WARDEN => static_cond::LIFE_AT_LEAST,
             _ => static_cond::NONE,
         }
     }
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
-        if card == TINKERER {
-            (types::ARTIFACT, 2)
-        } else {
-            (0, 0)
+        match card {
+            TINKERER => (types::ARTIFACT, 2),
+            WARDEN => (0, 25),
+            _ => (0, 0),
         }
     }
 }
@@ -106,10 +116,38 @@ impl World {
     }
 
     fn create(&mut self, seat: u8, slot: u32, card: u16) {
-        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+        self.create_in(seat, slot, card, zone::battlefield(N));
+    }
+
+    fn create_in(&mut self, seat: u8, slot: u32, card: u16, zone: u8) {
+        let to = pack_dest(zone, Pos::Bottom);
         let ev = Event::zone_move(0, slot, to, Cause::Create)
             .with_b(u32::from(card) | (u32::from(seat) << 24));
         self.emit(&ev);
+    }
+
+    /// Designates slot `slot` its owner's first commander (CR 903.3).
+    fn designate_commander(&mut self, slot: u16) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        let ev = Event::new(EventKind::Designate, 0)
+            .with_a(o)
+            .with_c(u32::from(designation::COMMANDER) | 1 << 8);
+        self.emit(&ev);
+    }
+
+    fn put(&mut self, slot: u16) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+        self.emit(&Event::zone_move(0, o, to, Cause::Effect));
+    }
+
+    fn give(&mut self, slot: u16, seat: u8) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        self.emit(
+            &Event::new(EventKind::ControlChange, 0)
+                .with_a(o)
+                .with_seat(seat),
+        );
     }
 
     fn leave(&mut self, slot: u16) {
@@ -164,4 +202,44 @@ fn a_count_gate_follows_entering_and_leaving() {
     assert_eq!(w.read(0), (1, (3, 3)), "a second artifact entered");
     w.leave(4);
     assert_eq!(w.read(0), (0, (1, 1)), "the second artifact left");
+}
+
+/// CR 611.3a: a commander condition holds only while the source's controller
+/// controls a commander it owns: not while the commander is in the command
+/// zone, not for a plain creature or another seat's commander, and not after
+/// another seat takes control of it.
+#[test]
+fn a_commander_gate_follows_the_commander() {
+    let mut w = World::new();
+    w.create(0, 0, KEEPER);
+    w.create(0, 1, REGENT);
+    w.create(1, 2, REGENT);
+    w.designate_commander(2);
+    w.create_in(0, 3, REGENT, zone::command(N));
+    w.designate_commander(3);
+    assert_eq!(w.read(0), (0, (1, 1)), "commander in the command zone");
+    w.put(3);
+    assert_eq!(w.read(0), (1, (3, 3)), "commander on the battlefield");
+    w.give(3, 1);
+    assert_eq!(w.read(0), (0, (1, 1)), "another seat controls it");
+    w.give(3, 0);
+    assert_eq!(w.read(0), (1, (3, 3)), "control came back");
+    w.leave(3);
+    assert_eq!(w.read(0), (0, (1, 1)), "the commander left");
+}
+
+/// CR 611.3a, 119.1: a life condition holds at exactly `n` life and not one
+/// below; a life change alone (no slot moves) re-tests it on a `chars` pull.
+#[test]
+fn a_life_gate_follows_life_changes() {
+    let mut w = World::new();
+    w.create(0, 0, WARDEN);
+    w.emit(&Event::gain_life(0, 0, 24, 0));
+    assert_eq!(w.read(0), (0, (1, 1)), "24 life");
+    w.emit(&Event::gain_life(0, 1, 30, 0));
+    assert_eq!(w.read(0), (0, (1, 1)), "another seat's life does not count");
+    w.emit(&Event::gain_life(0, 0, 1, 0));
+    assert_eq!(w.read(0), (1, (3, 3)), "25 life");
+    w.emit(&Event::lose_life(0, 0, 1, 0));
+    assert_eq!(w.read(0), (0, (1, 1)), "24 life again");
 }

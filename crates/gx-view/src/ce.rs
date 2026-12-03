@@ -241,15 +241,6 @@ pub(crate) fn special(orders: &[u8]) -> u32 {
     u32_at(orders, head::SPECIAL)
 }
 
-/// Whether the last build recorded a dynamic static condition
-/// ([`head::special::DYNAMIC`], CR 611.3a): one byte read.
-#[inline]
-pub(crate) fn dynamic(orders: &[u8]) -> bool {
-    orders
-        .get(head::SPECIAL)
-        .is_some_and(|&b| u32::from(b) & head::special::DYNAMIC != 0)
-}
-
 /// Whether some entry changes control, or some slot's store controller is
 /// still away from its base (CR 613.1b), from a current `ce` (pull first):
 /// the one header read that gates the store's follow of layer 2
@@ -673,6 +664,9 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
     set_u32(o, head::SPECIAL, special);
+    // The fresh mask carries the bit the pull reads with it (gx-state
+    // `set_dyn`): a dynamic condition may read a facet no stamp carries.
+    r.parts.dr.set_dyn(special & head::special::DYNAMIC != 0);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }
