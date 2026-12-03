@@ -57,10 +57,11 @@
 //! batch is written: staging inserts one staged mark row after the move
 //! ([`chosen`]), and [`stage`] reports it, so `act` holds the batch in a
 //! `Replace` frame's entry stage until every one is answered
-//! (`control::replace`). A token or a copy that enters with such an entry
-//! chooses too (CR 707.2 copies the ability), but a `Create` move carries no
-//! own entry at all yet (its tapped and counter rows are pending, engine
-//! limitation).
+//! (`control::replace`). A `Cause::Create` token copy stages its copied face's
+//! own entry choices and counters too (CR 707.2, 614.1c, 614.12; face-down
+//! profiles have none, CR 708.2a), while leaving `ev.b`'s packed `(card, face,
+//! owner)` untouched. Active battlefield `Op::RemoveAll` statics suppress an
+//! entering permanent's own entry modifiers (`remove_all`, CR 614.12).
 //!
 //! Staging also drops impossible moves (setting `replace::result::SKIPPED`):
 //! a move of a token that has already left the battlefield (CR 111.8), and a
@@ -82,7 +83,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
-use gx_view::ce::part::level_src;
+use gx_view::ce::part::{copy_val, level_src};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
@@ -91,6 +92,7 @@ use crate::replace::{ReplError, Rows};
 pub(crate) mod chosen;
 mod gate;
 mod grant;
+mod remove_all;
 
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
@@ -168,6 +170,23 @@ fn enter_face_of(ev: &Event, s: &Slot) -> u8 {
     }
 }
 
+/// The entry of `(card, face)`, if non-empty and active at Class level 1 (CR 717.2a).
+#[inline]
+fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<Entry> {
+    let e = prog.entry(card, face);
+    if !e.any() {
+        return None;
+    }
+    let active = chars::record_active(
+        prog,
+        chars::level_of(prog, 0),
+        (card, face),
+        level_src::ENTRY,
+        0,
+    );
+    active.then_some(e)
+}
+
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
@@ -178,20 +197,16 @@ fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry
     if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
         return None;
     }
-    let face = enter_face_of(ev, s);
-    let e = prog.entry(s.card, face);
-    if !e.any() {
-        return None;
-    }
-    // CR 717.2a: an entering object is at no Class level above 1.
-    let active = chars::record_active(
-        prog,
-        chars::level_of(prog, 0),
-        (s.card, face),
-        level_src::ENTRY,
-        0,
-    );
-    active.then_some(e)
+    active_entry(prog, s.card, enter_face_of(ev, s))
+}
+
+/// The entry of a `Cause::Create` token or copy onto the battlefield
+/// (CR 707.2, 614.1c, 614.12), if face up and active at Class level 1 (CR 717.2a).
+#[cold]
+#[inline(never)]
+fn create_entry(prog: &dyn Program, ev: &Event) -> Option<Entry> {
+    let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
+    (prog.has_entries() && face & copy_val::PROFILE == 0).then(|| active_entry(prog, card, face))?
 }
 
 /// The object `ZoneMove` `ev` makes at its destination (CR 400.7), using
@@ -231,19 +246,16 @@ fn entering_move<G: EmitStore + ?Sized>(
         return None;
     }
     if ev.cause == Cause::Create as u8 {
-        if !has_grants {
+        let own = has_entries.then(|| create_entry(prog, ev)).flatten();
+        if own.is_none() && !has_grants {
             return None;
         }
         let si = usize::from(ObjRef::from_u32(ev.a).slot);
-        return (si < r.slots.len()).then_some((si, None));
+        return (si < r.slots.len()).then_some((si, own));
     }
     let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
     let s = r.slots.get(si)?;
-    let own = if has_entries {
-        entry_for(prog, ev, s, r.n)
-    } else {
-        None
-    };
+    let own = has_entries.then(|| entry_for(prog, ev, s, r.n)).flatten();
     if own.is_none() && !has_grants {
         return None;
     }
@@ -410,8 +422,9 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             && prog.has_entry_grants()
             && *grant.get_or_insert_with(|| gate::battlefield_grants(&mut *g, prog));
         if ev.cause == Cause::Create as u8 {
-            // CR 614.1c, 614.12: a token meets grants, and owns no entry yet.
-            if granted {
+            // CR 707.2, 614.1c, 614.12: a token meets grants and its copied
+            // face's own entry (choices and counters).
+            if granted || (to_bf && create_entry(prog, ev).is_some()) {
                 flags |= Scan::ENTRIES;
             }
         } else {
@@ -511,11 +524,52 @@ fn insert_counter(
     )
 }
 
+/// Applies an entering permanent's own `Entry` `e` (tapped, choice marks,
+/// own counters) at move index `i`, inserting rows starting at `at`.
+fn apply_own<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    acc: &mut grant::Counters,
+    (i, mut at, si, me, ev, e): (usize, usize, usize, u32, &Event, &Entry),
+) -> Result<(usize, bool), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let create = ev.cause == Cause::Create as u8;
+    // On `Cause::Create`, `ev.b` carries `(card, face, owner)`, never `enter_face::TAPPED`.
+    if !create
+        && tapped(g, d, pcx, (e, si, ev.a))?
+        && let Some(r) = rows.ev.get_mut(i)
+    {
+        r.b |= enter_face::TAPPED;
+    }
+    let mut chose = false;
+    for link in chosen::links(e) {
+        insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
+        at += 1;
+        chose = true;
+    }
+    // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
+    let x = if create {
+        0
+    } else {
+        u8::try_from(g.regions().slots.get(si).map_or(0, |s| s.cast_x)).unwrap_or(u8::MAX)
+    };
+    for k in 0..2 {
+        if let Some((id, n)) = e.counter(k, x) {
+            grant::add_counter(acc, id, u16::from(n))?;
+        }
+    }
+    Ok((at, chose))
+}
+
 /// Rewrites every staged move of `rows` whose card has an own entry or that
 /// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
 /// 614.12, 122.6), before `replace::own_first` and any probe. Returns whether
-/// some entering move poses an "as this enters" choice, which the caller
-/// must have answered before the batch runs (CR 614.12, 607.2).
+/// some entering move poses an "as this enters" choice (CR 614.12, 607.2).
+#[inline(never)]
 fn apply<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -527,11 +581,6 @@ where
 {
     let has_entries = pcx.prog.has_entries();
     let has_grants = pcx.prog.has_entry_grants();
-    // CR 614.1c, 614.12: the battlefield's granters are read once for the
-    // whole batch — one `chars` pull and one walk — not once per entering
-    // object, and each scaling grant's count is stored on the granter. A
-    // program with no grant carries no list at all, so its batch pays one
-    // test.
     let mut granters = if has_grants {
         Some(grant::Granters::read(g, d, pcx)?)
     } else {
@@ -545,14 +594,13 @@ where
             i += 1;
             continue;
         };
-        // CR 708.2a, 614.12: a card turned face down as it enters has no own
-        // entry, but entry grants still see it (a 2/2 creature, no subtypes).
-        let down = if ev.cause == Cause::Create as u8 {
-            None
-        } else {
-            face_down_profile(rows.rows(), &ev)
+        let down = (ev.cause != Cause::Create as u8)
+            .then(|| face_down_profile(rows.rows(), &ev))
+            .flatten();
+        let own = match own.filter(|_| down.is_none()) {
+            Some(e) if !remove_all::check(g, d, pcx, si, &ev)? => Some(e),
+            _ => None,
         };
-        let own = own.filter(|_| down.is_none());
         if own.is_none() && !has_grants {
             i += 1;
             continue;
@@ -564,31 +612,11 @@ where
         }) {
             at += 1;
         }
-        // CR 122.6, 616.1: the own entry's and the granted counters of one
-        // kind are one event, one `AddCounters` row per kind.
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
         if let Some(e) = own {
-            if tapped(g, d, pcx, (&e, si, ev.a))?
-                && let Some(r) = rows.ev.get_mut(i)
-            {
-                r.b |= enter_face::TAPPED;
-            }
-            // CR 614.1c, 614.12, 607.2: one staged mark row per "as this
-            // enters, choose ...", right after the move, the controller's
-            // answer written into it before the batch runs.
-            for link in chosen::links(&e) {
-                insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
-                at += 1;
-                choosing = true;
-            }
-            // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
-            let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
-            let x = u8::try_from(x).unwrap_or(u8::MAX);
-            for k in 0..2 {
-                if let Some((id, n)) = e.counter(k, x) {
-                    grant::add_counter(&mut acc, id, u16::from(n))?;
-                }
-            }
+            let chose;
+            (at, chose) = apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e))?;
+            choosing |= chose;
         }
         if let Some(gs) = granters.as_mut()
             && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down)

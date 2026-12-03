@@ -68,14 +68,44 @@ pub(crate) fn is_mark(ev: &Event) -> bool {
 /// object will have entered under (CR 110.2a, 609.3), read from its slot
 /// before the move folds (a spell resolving keeps its controller; anything
 /// else enters under its owner's control). The row names the object the move
-/// makes, whose incarnation does not exist yet, so only the slot is read.
+/// makes, whose incarnation does not exist yet, so only the slot is read; a
+/// freed slot (`zone::NONE`) returns `None`.
 pub(crate) fn chooser<G: EmitStore + ?Sized>(g: &mut G, me: u32) -> Option<u8> {
     let r = g.regions();
     let s = r.slots.get(usize::from(ObjRef::from_u32(me).slot))?;
+    if s.zone == zone::NONE {
+        return None;
+    }
     let seat = if s.zone == zone::stack(r.n) || s.zone == zone::battlefield(r.n) {
         s.controller()
     } else {
         s.owner()
     };
     (usize::from(seat) < r.n).then_some(seat)
+}
+
+/// The seat that chooses for staged mark `row` in `rows` naming `me`: looks
+/// backwards from `row` for the nearest `ZoneMove` of `me`'s slot so a
+/// `Cause::Create` token copy (whose uncommitted slot is still free) returns
+/// its controller `(mv.b >> 24) as u8` (CR 707.2, 614.1c, 614.12); any other
+/// move falls back to [`chooser`].
+pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    row: usize,
+    me: u32,
+) -> Option<u8> {
+    let slot = ObjRef::from_u32(me).slot;
+    if let Some(mv) = rows
+        .get(..row)
+        .unwrap_or(&[])
+        .iter()
+        .rev()
+        .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
+        && mv.cause == zone::Cause::Create as u8
+    {
+        let seat = (mv.b >> 24) as u8;
+        return (usize::from(seat) < g.regions().n).then_some(seat);
+    }
+    chooser(g, me)
 }
