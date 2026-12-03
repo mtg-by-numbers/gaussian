@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 84] = [
+const GOLDEN: [(u8, &str); 87] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -88,7 +88,10 @@ const GOLDEN: [(u8, &str); 84] = [
     (84, "DeathtouchSeen"),
     (85, "PendingLki"),
     (86, "ShieldAdd"),
+    (87, "MarkOpen"),
+    (88, "MarkClose"),
     (89, "TargetLki"),
+    (90, "SaveLine"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -125,8 +128,8 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 76);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 76);
+    assert_eq!(below, 79);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 79);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -261,8 +264,7 @@ fn reserved_kinds_match_everything_in() {
             (66, 69, false),
             (71, 75, false),
             (77, 79, false),
-            (87, 88, false),
-            (90, 95, false),
+            (91, 95, false),
             (104, 127, true)
         ]
     );

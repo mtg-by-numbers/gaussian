@@ -606,10 +606,11 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
 ) -> Result<T, act::ActError> {
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
     match body(cx) {
         Ok(t) => {
-            commit_guard(cx.g, m).map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
+            commit_guard::<J, L, G>(cx.g, cx.log, m)
+                .map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
             Ok(t)
         }
         Err(e) => {

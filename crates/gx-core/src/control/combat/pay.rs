@@ -8,7 +8,8 @@
 //! tap and mana activation.
 
 use gx_prog::spell::Pips;
-use gx_state::event::{close_mark, open_mark, rollback};
+use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+use gx_state::event::rollback;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
@@ -42,7 +43,7 @@ pub(super) fn ensure_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if fl & lay.marked_bit != 0 {
         return Ok(());
     }
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     cx.set(at + lay.mark, 4, u64::from(h.0))?;
     cx.set(at + lay.flags, 1, u64::from(fl | lay.marked_bit))?;
     Ok(())
@@ -61,7 +62,8 @@ pub(super) fn close_if_marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     let h = MarkHandle(cx.read(at + lay.mark, 4) as u32);
     cx.set(at + lay.flags, 1, u64::from(fl & !lay.marked_bit))?;
-    close_mark::<G>(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))
 }
 
 /// Locks `total` into the frame's plan bytes (CR 508.1h, 509.1d).

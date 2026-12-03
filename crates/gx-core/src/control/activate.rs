@@ -40,7 +40,8 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::Ability;
-use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, open_mark, rollback};
+use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+use gx_state::event::{EmitStore, Event, EventKind as K, rollback};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -407,7 +408,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
         return Ok(());
     }
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
         (flag::NO_STACK | flag::MARKED, stage::TOTAL)
@@ -671,7 +672,8 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 605.3b), so a marked mana ability's mark closes.
     if marked(cx, f) {
         let h = MarkHandle(cx.read(at + MARK, 4) as u32);
-        close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+        close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+            .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     }
     cx.pop()?;
     // D17, CR 117.4: an action resets the pass count; CR 117.5: the state
@@ -692,7 +694,8 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    close_mark_logged::<J, L, G>(cx.g, cx.log, h)
+        .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     targets::on_commit(cx, f, seat)?;
     cx.pop()?;
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
