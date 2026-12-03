@@ -3,8 +3,9 @@
 //! reach), and whether anything else moved (06 "Incremental behaviour").
 
 use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u16_at, u32_at};
-use crate::ce::part::{Op, Program};
+use crate::ce::part::{Op, Part, Program, Rel, static_cond};
 use crate::derive::{self, Facts, Refresh};
+use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
 use gx_state::event::emit::ce_scope;
 
 /// Bytes of the delta set at the largest layout (S/8 at eight seats).
@@ -255,30 +256,93 @@ fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     !(p.filter.other && src == x)
 }
 
-/// Whether some static control entry's source can be reached by another
-/// control entry among the `n` sorted entries in `ents` (06 "Layer 2's
-/// you"): only then can a later layer-2 entry make the source's committed
-/// controller differ from the one its own entry applies with (613.7), so
-/// `chars` must walk the source (#353). Layers 1 and 2 only; entries are few.
+/// Mirrors `chars::dep::control::pf_reads_you` for `control_reached`.
+fn pf_reads_you(pf: Option<&ProgFilter>) -> bool {
+    pf.is_some_and(|f| {
+        f.clauses.iter().take(usize::from(f.n)).any(|c| {
+            matches!(
+                c.patch,
+                patch::CTRL_EQ | patch::CTRL_NE | patch::OWNER_EQ | patch::OWNER_NE
+            )
+        })
+    })
+}
+
+/// Mirrors `chars::dep::control::pf_reads_cand_ctl` for `control_reached`.
+fn pf_reads_cand_ctl(pf: Option<&ProgFilter>) -> bool {
+    pf.is_some_and(|f| {
+        f.clauses.iter().take(usize::from(f.n)).any(|c| {
+            matches!(c.patch, patch::CTRL_EQ | patch::CTRL_NE)
+                || (c.mask >> pf_sig::CTL) & 0xff != 0
+        })
+    })
+}
+
+/// Mirrors `chars::dep::control::reads_source_controller` for `control_reached`.
+fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+    e.record == NO_RECORD
+        && (p.arg == Part::EFFECT_CONTROLLER
+            || p.filter.ctl != Rel::Any
+            || e.reserve == u16::from(static_cond::CITYS_BLESSING)
+            || pf_reads_you(pf))
+}
+
+/// Mirrors `chars::dep::control::filters_by_controller` for `control_reached`.
+fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+    e.scope == ce_scope::NONE && (p.filter.ctl != Rel::Any || pf_reads_cand_ctl(pf))
+}
+
+/// Whether layer-2 control entries may have a CR 613.8a dependency among the
+/// `n` sorted entries in `ents` (06 "Layer 2's you", #353): either a static
+/// control entry that reads its source's controller has its source reached by
+/// another layer-2 control entry, or a controller-filtered layer-2 control
+/// entry coexists with another layer-2 control entry that could change its
+/// membership.
+#[cold]
+#[inline(never)]
 pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L2)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L2)
+            .count();
+    if end - start < 2 {
+        return false;
+    }
+    let pfs = prog.has_part_filters();
     let control = |i: usize| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
-        let c = e.layer == layer::L2
-            && super::part_of(prog, e.routine, e.part).is_some_and(|p| p.op == Op::Control);
-        c.then_some(e)
+        let p = super::part_of(prog, e.routine, e.part)?;
+        (p.op == Op::Control).then_some((e, p))
     };
-    let l2 = (0..n)
-        .take_while(|&i| super::layer_at(ents, i) <= layer::L2)
-        .count();
-    (0..l2)
-        .filter_map(|i| control(i).map(|e| (i, e)))
-        .any(|(i, x)| {
-            x.record == NO_RECORD
-                && (0..l2).any(|j| {
-                    j != i
-                        && control(j).is_some_and(|y| reaches(f, prog, &y, x.src as u16 as usize))
-                })
-        })
+    for i in start..end {
+        let Some((ex, px)) = control(i) else {
+            continue;
+        };
+        let pf_x = (pfs && ex.record == NO_RECORD)
+            .then(|| prog.part_filter(ex.routine, ex.part))
+            .flatten();
+        let reads_src = reads_source_controller(&ex, &px, pf_x);
+        let filters_ctl = filters_by_controller(&ex, &px, pf_x);
+        if !reads_src && !filters_ctl {
+            continue;
+        }
+        let src = ex.src as u16 as usize;
+        for j in start..end {
+            if j == i {
+                continue;
+            }
+            if let Some((ey, _)) = control(j)
+                && ey.effect != ex.effect
+                && (filters_ctl || reaches(f, prog, &ey, src))
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Whether some layer-4 entry's filter reads card types or subtypes that

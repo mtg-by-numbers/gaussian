@@ -1,29 +1,130 @@
-//! Layer 2 dependency provider (CR 613.8a, 613.1b): a control Aura's static
-//! reads "you" from its source's controller as the layers stand when it
-//! applies (`effect_controller`). When another control entry of layer 2 can
-//! change who controls that source, the static depends on it.
+//! Layer 2 dependency provider (CR 613.8a, 613.1b):
+//! - Case A: a static control entry reads its source's controller ("you" in
+//!   its output, its filter, or a walk-time `CITYS_BLESSING` condition), and
+//!   another control entry can give that source a different controller.
+//! - Case B: a control entry whose scope filters by candidate controller (and
+//!   has no fixed member set from an earlier layer) changes membership on some
+//!   battlefield permanent when another control entry changes that permanent's
+//!   controller.
 
 use super::Entry;
 use crate::ce::NO_RECORD;
-use crate::ce::part::{Op, Part};
-use crate::chars::{ChEntry, Walk, effect_controller};
+use crate::ce::part::{Op, Part, Rel, static_cond};
+use crate::chars::{ChEntry, Walk, effect_controller, set_field, sig, sig_of};
 use crate::derive::{self, DeriveError, seat_bit};
+use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
+use gx_state::event::emit::ce_scope;
 use gx_state::store::d06_layers::CeEntry;
+use gx_state::zone::{self, status};
+
+/// Whether program filter `pf` reads the effect controller ("you").
+fn pf_reads_you(pf: Option<&ProgFilter>) -> bool {
+    pf.is_some_and(|f| {
+        f.clauses.iter().take(usize::from(f.n)).any(|c| {
+            matches!(
+                c.patch,
+                patch::CTRL_EQ | patch::CTRL_NE | patch::OWNER_EQ | patch::OWNER_NE
+            )
+        })
+    })
+}
+
+/// Whether program filter `pf` reads the candidate's controller.
+fn pf_reads_cand_ctl(pf: Option<&ProgFilter>) -> bool {
+    pf.is_some_and(|f| {
+        f.clauses.iter().take(usize::from(f.n)).any(|c| {
+            matches!(c.patch, patch::CTRL_EQ | patch::CTRL_NE)
+                || (c.mask >> pf_sig::CTL) & 0xff != 0
+        })
+    })
+}
+
+/// Whether static control entry `e` reads its source's controller (CR 613.8a):
+/// its output uses `EFFECT_CONTROLLER`, its scope filter reads "you", or its
+/// existence depends on the source controller's City's Blessing.
+fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+    e.record == NO_RECORD
+        && (p.arg == Part::EFFECT_CONTROLLER
+            || p.filter.ctl != Rel::Any
+            || e.reserve == u16::from(static_cond::CITYS_BLESSING)
+            || pf_reads_you(pf))
+}
+
+/// Whether control entry `e` filters its members by candidate controller
+/// rather than holding a locked or single-object scope (CR 613.8a).
+fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
+    e.scope == ce_scope::NONE && (p.filter.ctl != Rel::Any || pf_reads_cand_ctl(pf))
+}
+
+/// Returns a copy of `e` with both its controller nibble and signature `CTL`
+/// byte updated to `seat` (matching `chars::apply` for `Op::Control`).
+fn with_controller(mut e: ChEntry, seat: u8) -> ChEntry {
+    e.set_controller(seat);
+    let mut s = sig_of(&e);
+    set_field(&mut s, sig::CTL, 8, u64::from(seat_bit(usize::from(seat))));
+    e.signature = s.to_le_bytes();
+    e
+}
+
+/// Whether applying control entry `y` (giving `seat`) changes which
+/// battlefield permanents controller-filtered control entry `x` applies to
+/// (CR 613.8a "what it applies to").
+fn changes_membership(
+    w: &Walk<'_, '_>,
+    y: (&CeEntry, &Part),
+    x: (&CeEntry, &Part, Option<&ProgFilter>),
+    seat: u8,
+) -> bool {
+    let you_x = effect_controller(w.f, w.walk, x.0);
+    let you_y = effect_controller(w.f, w.walk, y.0);
+    let bf = zone::battlefield(w.f.n);
+    let r_set = w.sets.get(..w.words).unwrap_or(&[]);
+    let y_fixed = derive::has(w.started, y.0.effect as usize)
+        .then(|| w.fixed_set(y.0.effect))
+        .flatten()
+        .and_then(|k| w.sets.get(k * w.words..(k + 1) * w.words));
+    let pf_y = (w.pfs && y.0.record == NO_RECORD)
+        .then(|| w.prog.part_filter(y.0.routine, y.0.part))
+        .flatten();
+    for (o, s) in w.f.slots.iter().take(w.f.slot_high).enumerate() {
+        if s.zone != bf || s.status & status::PHASED_OUT != 0 || !derive::has(r_set, o) {
+            continue;
+        }
+        let Some(&before) = w.walk.get(o) else {
+            continue;
+        };
+        if before.controller() == seat {
+            continue;
+        }
+        let y_hits = match y_fixed {
+            Some(set) => derive::has(set, o),
+            None => w.scope_ok(y.0, y.1, pf_y, you_y, &before, o),
+        };
+        if !y_hits {
+            continue;
+        }
+        let was = w.scope_ok(x.0, x.1, x.2, you_x, &before, o);
+        let after = with_controller(before, seat);
+        let now = w.scope_ok(x.0, x.1, x.2, you_x, &after, o);
+        if was != now {
+            return true;
+        }
+    }
+    false
+}
 
 /// Whether control entry `y` is a provider of control entry `x` (CR 613.8a):
-/// `x` is a static whose source `y` reaches, and applying `y` would give that
-/// source another controller, so `x`'s "you" changes.
+/// either `x` reads its source's controller and `y` changes that source's
+/// controller (Case A), or `x` filters by candidate controller and `y` changes
+/// whether some permanent passes `x`'s scope (Case B).
 pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, DeriveError> {
     let (Some(py), Some(px)) = (y.part, x.part) else {
         return Ok(false);
     };
-    if py.op != Op::Control || px.op != Op::Control || x.ce.record != NO_RECORD || !w.live(&y.ce) {
+    if y.ce.effect == x.ce.effect || py.op != Op::Control || px.op != Op::Control || !w.live(&y.ce)
+    {
         return Ok(false);
     }
-    let src = x.ce.src as u16 as usize;
-    let Some(now) = w.walk.get(src).map(ChEntry::controller) else {
-        return Ok(false);
-    };
     let seat = match (py.arg, py.from_regs) {
         (_, true) => match w.f.ce.get(y.ce.record as usize) {
             Some(r) if y.ce.record != NO_RECORD => r.regs.first().map_or(0, |&v| v as u8),
@@ -33,10 +134,29 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
         (a, _) => a as u8,
     };
     // CR 800.4a: a control effect for a departed seat changes nothing.
-    if seat == now || w.f.left & seat_bit(usize::from(seat)) != 0 {
+    if w.f.left & seat_bit(usize::from(seat)) != 0 {
         return Ok(false);
     }
-    Ok(reaches(w, &y.ce, &py, src))
+    let pf_x = (w.pfs && x.ce.record == NO_RECORD)
+        .then(|| w.prog.part_filter(x.ce.routine, x.ce.part))
+        .flatten();
+    // Case A: source-controller dependency (changes `x`'s "you", existence, or output).
+    if reads_source_controller(&x.ce, &px, pf_x) {
+        let src = x.ce.src as u16 as usize;
+        if w.walk.get(src).is_some_and(|e| e.controller() != seat) && reaches(w, &y.ce, &py, src) {
+            return Ok(true);
+        }
+    }
+    // Case B: membership-change dependency (changes what `x` applies to).
+    let fixed = derive::has(w.started, x.ce.effect as usize) && w.fixed_set(x.ce.effect).is_some();
+    if !fixed
+        && w.live(&x.ce)
+        && filters_by_controller(&x.ce, &px, pf_x)
+        && changes_membership(w, (&y.ce, &py), (&x.ce, &px, pf_x), seat)
+    {
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// Whether `e` would have slot `o` among its members if it applied now: its
