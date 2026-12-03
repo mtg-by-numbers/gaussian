@@ -190,12 +190,12 @@ Triage never uses majority vote. Every rules-class divergence (`sequence`, `opti
 
 ## The portable heuristic
 
-A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot on all four engines, every adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)).
+A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot across engines, each participating adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)). Today gaussian, gorge and dirac accept `canon-heuristic`; the third-party adapter accepts `canon-fixed` and `canon-random` and is skipped for `canon-heuristic` until it has a bot view.
 
 ```mermaid
 flowchart LR
   GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
-  TP["third-party engine"]:::engine --> AD
+  TP["third-party engine<br/>(no bot view yet)"]:::engine -.-> AD
   FF[("facts file")] -.-> AD
   AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
   PR & HA & CA & PM & DC --> BV["bot view"]:::key
@@ -265,7 +265,7 @@ One sync-point rule completes them, so every driver's stream indexes the same wa
 
 Two implementations run the same contract and are pinned against shared golden files so any divergence separates engine rules bugs from adapter or policy drift:
 
-- **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian and the third-party engine) and the Go copy in `xcanon` (run by gorge and dirac).
+- **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian today; the third-party adapter does not yet wire `canon-heuristic`) and the Go copy in `xcanon` (run by gorge and dirac).
 - **Two golden files:** [`botview.tsv`](../../tools/xengine/parity/golden/botview.tsv) (`name view_json view_hex view_hash`) and [`heuristic.tsv`](../../tools/xengine/parity/golden/heuristic.tsv) (`name seed kind purpose options view_hash expected view_json`) under `tools/xengine/parity/golden/`. Rewriting either with `GX_WRITE_GOLDEN=1` from Rust is an owner-visible contract change.
 - **Readers:** Rust [`botview_golden.rs`](../../crates/gx-oracle/tests/botview_golden.rs) and [`heuristic_golden.rs`](../../crates/gx-oracle/tests/heuristic_golden.rs); Go `internal/xcanon/heuristic_test.go` (`TestGoldenBotView` and `TestGoldenHeuristic` under `GX_GOLDEN_DIR`); Python [`test_parity.py`](../../tools/xengine/parity/test_parity.py), which decodes every `view_hex` in `botview.tsv` back to its JSON and verifies `botview` and `policy` divergence fixtures.
 - **Divergence classes (`parity.py`):** [`parity.py`](../../tools/xengine/parity/parity.py) walks each game's `D`, `S`, `B`, `E` and `X` records in file order with `O`, `P` and `U` as side data. A differing `S` is `projection` (or `start` at `k = 0`, or `payment` when only tapped flags or mana pools differ). A differing `B` before `D` is `botview`, with differing field names decoded from `U` bytes (a facts-join or `declared` difference is an adapter bug; a `perm.*` difference is rules triage). Matching `B` with differing `D` options is `options`. Matching `B` and `D` options with a differing `chosen` index is `policy`, which now strictly means the two bot copies disagree on identical input; when `O` and `U` are present at `k`, `parity.py` emits `detail.repro` with the exact inputs of the missing `heuristic.tsv` golden row.

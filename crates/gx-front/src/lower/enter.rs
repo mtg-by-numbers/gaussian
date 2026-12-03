@@ -71,8 +71,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
 /// entry-grant `Replacement` that [`ability`] lowers (`super::judge` uses this
-/// to exempt `ReplacementActive::Battlefield` and `ObjectRef::EventSubject`
-/// from that ability's missing kinds without adding them to [`KINDS`]).
+/// to exempt `ReplacementActive::Battlefield` from that ability's missing
+/// kinds without adding it to [`KINDS`]).
 pub(crate) fn lowers_battlefield_grant(mut a: &Value) -> bool {
     while kind(a) == Some("WithPresentation") {
         let Some(inner) = args(a).get("ability") else {

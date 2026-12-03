@@ -159,8 +159,8 @@ flowchart LR
 No parity run yet. Once a parity run is published, this section renders four charts from `parity.json` and `results.json` (never committed):
 
 - **Identical-game rate per pair (`xychart-beta` bar):** reads `pairs[pair].identical_rate` for each engine pair under `canon-fixed` and `canon-random`.
-- **First-divergence classes per pair (stacked bar):** reads `pairs[pair].classes` across the divergence classes below.
-- **Canonical versus native decisions per game (grouped bar):** reads `per_engine[e].canonical`, `native` and `elided` (canonical counts match on identical games by construction; native counts show each engine's own decision grain).
+- **First-divergence classes per pair (stacked bar):** reads `pairs[pair].class_histogram` across the divergence classes below.
+- **Canonical versus native decisions per game (grouped bar):** reads `per_engine[e].canonical_per_game`, `native_per_game` and `elided_per_game` (canonical counts match on identical games by construction; native counts show each engine's own decision grain).
 - **Time and instructions per canonical decision:** reads validated perf rows from `results.json` (only rows whose rolling `trace_hash` equals the parity run's); gaussian's per-baseline policy overhead is on [Policy cost](policy-cost.md).
 
 <details>
@@ -199,12 +199,12 @@ No parity run yet. Once a parity run is published, this section renders four cha
 
 ## A bot every engine runs
 
-Option-only canonical policies cannot inspect cards or permanents, while gaussian's native `heuristic` reads gaussian's `SeatView`, so neither plays sensibly on every engine. To run one sensible bot on all four engines, each adapter builds a shared **bot view** from its sync-point projection, the answering seat's hand, castable **card facts** from the run's facts file, current permanent facts and earlier declaration picks, and passes it to the **portable heuristic** (`canon-heuristic`). One Rust copy (`gx-oracle::canon`) and one Go copy (`xcanon`) stay pinned to shared golden files; see [Policies design](hld/26-policies.md#the-portable-heuristic) for the byte layout, rules and equality checks.
+Option-only canonical policies cannot inspect cards or permanents, while gaussian's native `heuristic` reads gaussian's `SeatView`, so neither plays sensibly on every engine. To run one sensible bot across engines, each participating adapter builds a shared **bot view** from its sync-point projection, the answering seat's hand, castable **card facts** from the run's facts file, current permanent facts and earlier declaration picks, and passes it to the **portable heuristic** (`canon-heuristic`). Today gaussian, gorge and dirac accept `canon-heuristic`; the third-party adapter accepts `canon-fixed` and `canon-random` and is skipped for `canon-heuristic` until it has a bot view. One Rust copy (`gx-oracle::canon`) and one Go copy (`xcanon`) stay pinned to shared golden files; see [Policies design](hld/26-policies.md#the-portable-heuristic) for the byte layout, rules and equality checks.
 
 ```mermaid
 flowchart LR
   GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
-  TP["third-party engine"]:::engine --> AD
+  TP["third-party engine<br/>(no bot view yet)"]:::engine -.-> AD
   FF[("facts file")] -.-> AD
   AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
   PR & HA & CA & PM & DC --> BV["bot view"]:::key

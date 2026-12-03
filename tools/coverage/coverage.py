@@ -24,6 +24,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,8 @@ DEFAULT_INPUTS = ROOT / "tools" / "coverage" / "inputs.toml"
 BUILD_DIR = ROOT / "target" / "coverage" / "build"
 SCHEMA_VERSION = 1
 TOP_UNCOVERED_LIMIT = 20
+REPO_TOP_DIRS = ("crates", "tools", "scenarios")
+EXTERNAL_PATH_MARKERS = ("/.rustup/", "/.cargo/registry/", "/.cargo/git/")
 IGNORE_FILENAME_REGEX = r"(^/rustc/|/\.rustup/|/\.cargo/registry/|/\.cargo/git/)"
 SKIP_LLVM_TOOLS_MSG = (
     "coverage: SKIP llvm-tools missing: "
@@ -142,29 +145,61 @@ def load_inputs(path=DEFAULT_INPUTS):
     return inputs
 
 
-def normalize_crate_src_path(raw_path, root=ROOT):
-    """Return repo-relative 'crates/<crate>/src/...' path, or None if outside."""
-    norm = raw_path.replace("\\", "/")
+def normalize_repo_path(raw_path, root=ROOT):
+    """Normalize a path to repo-relative POSIX form, or None if outside the repo.
+
+    Strips `root/` or `./` when present; otherwise takes the longest suffix
+    starting at a top-level repo directory (`crates/`, `tools/`, `scenarios/`).
+    Returns None when no such repo prefix is found.
+    """
+    norm = raw_path.strip().replace("\\", "/")
+    if not norm:
+        return None
     root_str = str(root).replace("\\", "/").rstrip("/") + "/"
     if norm.startswith(root_str):
-        rel = norm[len(root_str):]
+        rel = norm[len(root_str) :]
     elif norm.startswith("./"):
         rel = norm[2:]
     else:
+        if norm.startswith("/rustc/") or any(m in norm for m in EXTERNAL_PATH_MARKERS):
+            return None
         rel = norm
+    parts = [p for p in rel.split("/") if p]
+    for idx, part in enumerate(parts):
+        if part in REPO_TOP_DIRS and idx + 1 < len(parts):
+            return "/".join(parts[idx:])
+    return None
+
+
+def normalize_crate_src_path(raw_path, root=ROOT):
+    """Return repo-relative 'crates/<crate>/src/...' path, or None if outside."""
+    rel = normalize_repo_path(raw_path, root=root)
+    if rel is None:
+        return None
     parts = rel.split("/")
     if len(parts) >= 4 and parts[0] == "crates" and parts[1] and parts[2] == "src":
         return rel
     return None
 
 
-def parse_lcov(text, root=ROOT):
-    """Parse LCOV text into {rel_path: {line_no: hits}} for crates/*/src/** only."""
+def parse_lcov(text, root=ROOT, stats=None):
+    """Parse LCOV text into {rel_path: {line_no: hits}} for crates/*/src/** only.
+
+    Normalizes each `SF:` path to repo-relative via `normalize_repo_path`;
+    paths with no top-level repo directory suffix are skipped and counted in
+    `stats['skipped']` when `stats` is provided.
+    """
     files = {}
     current = None
+    skipped = 0
     for raw_line in text.splitlines():
         if raw_line.startswith("SF:"):
-            current = normalize_crate_src_path(raw_line[3:].strip(), root=root)
+            repo_rel = normalize_repo_path(raw_line[3:].strip(), root=root)
+            if repo_rel is None:
+                skipped += 1
+                current = None
+            else:
+                current = normalize_crate_src_path(repo_rel, root=root)
         elif raw_line == "end_of_record":
             current = None
         elif current is not None and raw_line.startswith("DA:"):
@@ -175,6 +210,8 @@ def parse_lcov(text, root=ROOT):
                 hits = int(parts[1])
                 rec = files.setdefault(current, {})
                 rec[line_no] = rec.get(line_no, 0) + hits
+    if stats is not None:
+        stats["skipped"] = skipped
     return files
 
 
@@ -682,9 +719,9 @@ def cmd_ever(args, commit_info=None, root=ROOT):
     if args.ever and Path(args.ever).is_file():
         try:
             prev_ever = cov_ever.load_ever(args.ever)
-        except (OSError, ValueError, json.JSONDecodeError) as e:
-            print(f"coverage: cannot load {args.ever}: {e}", file=sys.stderr)
-            return 1
+        except (OSError, EOFError, zlib.error, ValueError, json.JSONDecodeError) as e:
+            print(f"coverage: warning: ignoring unreadable ever file {args.ever}: {e}", file=sys.stderr)
+            prev_ever = None
 
     parsed = parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
     result = cov_ever.update_ever(parsed, commit=commit, prev_ever=prev_ever, root=root)
@@ -741,8 +778,8 @@ def cmd_ratchet(args, commit_info=None, root=ROOT, env=None):
         return 1
     try:
         base_ever = cov_ever.load_ever(base_path)
-    except (OSError, ValueError, json.JSONDecodeError) as e:
-        print(f"coverage-ratchet: cannot load {base_path}: {e}", file=sys.stderr)
+    except (OSError, EOFError, zlib.error, ValueError, json.JSONDecodeError) as e:
+        print(f"coverage-ratchet: warning: cannot load {base_path}: {e}", file=sys.stderr)
         return 1
 
     parsed = parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
@@ -851,9 +888,13 @@ def build_parser():
 
     mt = sub.add_parser(
         "mutants",
-        help="Classify cargo-mutants survivors (missed.txt) against corpus line coverage (all.lcov).",
+        help="Classify cargo-mutants survivors (mutants-survivors.tsv or missed.txt) against corpus line coverage (all.lcov).",
     )
-    mt.add_argument("--missed", required=True, help="Path to cargo-mutants missed.txt.")
+    mt.add_argument(
+        "--missed",
+        required=True,
+        help="Path to mutants-survivors.tsv or cargo-mutants missed.txt.",
+    )
     mt.add_argument(
         "--lcov",
         help="Path to all-inputs LCOV (default: newest target/coverage/*/all.lcov).",
