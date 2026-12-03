@@ -338,7 +338,10 @@ fn the_plain_rules_hold_on_real_decisions() {
 
 #[test]
 fn the_payment_rule_and_abandon_are_seen() {
-    let s = scan(true, 1..25);
+    // A lowering change that moves the decision stream (a creature that must
+    // attack changes every decision after it) can move where an unpayable
+    // cast falls, so the window is wide enough to hold one either way.
+    let s = scan(true, 1..50);
     println!("{s:?}");
     assert!(s.abandon > 0, "an unpayable cast abandoned");
     assert!(
