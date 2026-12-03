@@ -138,9 +138,35 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
     })
 }
 
+/// CR 702.83b, 702.25b: each instance of exalted or flanking triggers
+/// separately, and one signature bit cannot count two.
+fn check_instances(k: Keyword, bits: u64) -> Result<(), Refusal> {
+    if matches!(k, Keyword::Exalted | Keyword::Flanking) && bits & keyword_bit(k) != 0 {
+        return Err("engine:keyword instances".into());
+    }
+    Ok(())
+}
+
+/// CR 702.21a, 702.21b: records a face's printed ward mana cost.
+fn ward(m: gx_ir::cost::ManaCost, row: &mut Row) -> Result<(), Refusal> {
+    if !m.flex.is_empty() {
+        return Err("engine:flex pip in ability cost".into());
+    }
+    if m.x > 0 {
+        return Err("engine:ward cost".into());
+    }
+    // CR 702.21b: each ward triggers; the face holds one cost.
+    if row.mech.ward.is_some() {
+        return Err("engine:ward twice".into());
+    }
+    row.mech.ward = Some(pips(&m));
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into.
 pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    check_instances(k, row.keywords)?;
     row.keywords |= keyword_bit(k);
     let ability = match k {
         Keyword::Protection(m) => {
@@ -194,20 +220,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
             row.mech.morph = Some((pips(&m), matches!(k, Keyword::Disguise(_))));
             return Ok(());
         }
-        Keyword::Ward(m) => {
-            if !m.flex.is_empty() {
-                return Err("engine:flex pip in ability cost".into());
-            }
-            if m.x > 0 {
-                return Err("engine:ward cost".into());
-            }
-            // CR 702.21b: each ward triggers; the face holds one cost.
-            if row.mech.ward.is_some() {
-                return Err("engine:ward twice".into());
-            }
-            row.mech.ward = Some(pips(&m));
-            return Ok(());
-        }
+        Keyword::Ward(m) => return ward(m, row),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {
