@@ -182,6 +182,8 @@ flowchart LR
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
 | **team field** | The seat record's reserved `team` byte for Two-Headed Giant (CR 810), not yet used ([D23](hld/00-decisions.md), [D24](hld/00-decisions.md)). | | [13](hld/13-multiplayer.md) |
+| **facts word** | The 8-byte word each slot has beside its slot record (`facts[slot]`): alternative cost, cast-from zone, spell options, mana spent, a seat and permanent designations, written only by `Designate` and `Undesignate`; bits 0 to 27 carry from the stack to the battlefield, any other move clears it. The registry is `gx-state::facts`. | a spare slot field; a designation in `status` | [01](hld/01-store-identity-zones.md#facts-word) |
+| **seat facts record** | The 16-byte record each seat has beside its seat record (`seat_facts[seat]`): turns taken, ring-bearer and level, dungeon and room, experience, tickets; written by `Designate` with a seat. | a field of the seat record | [01](hld/01-store-identity-zones.md#facts-word) |
 | **pending-return bit** | One bit per commander in the seat's `cmdr_flags`, the CR 903.9a edge: set when the commander is put into a graveyard or exile, cleared by `Undesignate` (designation `CMDR_RETURN`) when the `Sba` pass offers the return. | | [13](hld/13-multiplayer.md) |
 </details>
 

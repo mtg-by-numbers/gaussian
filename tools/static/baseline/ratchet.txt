@@ -70,7 +70,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::full_
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::mark
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::newest
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::open
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_full
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep_data

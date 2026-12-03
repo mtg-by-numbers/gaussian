@@ -22,14 +22,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let p = self.pending.get(row).copied().ok_or(bad)?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
             &pending_to_bytes(&p),
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
         // A put that names its new stack object (`a`) hands the row's LKI
         // references to it (D17, CR 608.2h); `PopStack` releases them.
         let held = if ev.cause == PUT && ev.a != 0 {

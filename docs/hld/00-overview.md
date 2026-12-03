@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 94 rows</summary>
+<summary>Full numbers: module map, 95 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -106,6 +106,7 @@ not listed here does not exist.
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `fork` | the live-bytes fork of every store and `derived` region | `table` |
+| | `facts` | the registry of the facts word and seat facts: fields, carry mask, designation ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
 | | `nest` | the `Nest` layout for subgames: one store and one `derived` per depth, the depth (CR 730, [15](15-everything-in.md)) | `table` |

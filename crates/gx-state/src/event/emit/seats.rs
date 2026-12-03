@@ -62,12 +62,16 @@ impl<B: MarkOps> Regions<'_, B> {
             return match (ev.c() & 0xff) as u8 {
                 designation::COMMANDER => self.commander_mark(ev, on, k),
                 designation::PROTECTOR => self.protector_mark(ev, on, k),
+                id if crate::facts::object_entry(id).is_some() => self.facts_mark(ev, on, k),
                 _ => Err(EmitError::Unsupported(k)),
             };
         }
         let s = self.seat(ev, k)?;
         let id = (ev.c() & 0xff) as u8;
         let value = (ev.c() >> 8) as u8;
+        if crate::facts::seat_entry(id).is_some() {
+            return self.seat_fact(s, ev, on, k);
+        }
         match id {
             0..8 => {
                 self.save_seat(s, seat_at::DESIGNATIONS, 1, ev.batch)?;

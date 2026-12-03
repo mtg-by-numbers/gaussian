@@ -180,7 +180,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let b = plan_to_bytes(self.turn_plan);
-        self.save(region::CONTROL, target::TURN_PLAN, 0, &b, ev)
+        self.save::<{ region::CONTROL }>(target::TURN_PLAN, 0, &b, ev)
     }
 
     fn frames_full(&self, need: usize) -> EmitError {

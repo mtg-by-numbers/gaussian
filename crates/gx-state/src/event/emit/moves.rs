@@ -83,7 +83,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 pt[0],
                 pt[1],
             ];
-            self.save(region::ORDER, p.slot, 0, &rec, ev)?;
+            self.save::<{ region::ORDER }>(p.slot, 0, &rec, ev)?;
         }
         if p.from == zone::NONE || p.to == zone::NONE {
             self.save_word(pool::FREE, si / 32, ev)?;
@@ -189,6 +189,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].set_owner(owner);
         }
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, to), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = if create {
             None
@@ -232,6 +233,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].status |= status::SICK;
         }
         self.face_carry_put(si, carry);
+        self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, to, create);
         self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
@@ -380,12 +382,14 @@ impl<B: MarkOps> Regions<'_, B> {
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
         let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().push_spell(si as u16)?;
         self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
+        self.facts_move_put(si, facts);
         let sl = &mut self.slots[si];
         sl.stack_ability = routine;
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.

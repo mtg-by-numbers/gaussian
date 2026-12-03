@@ -37,6 +37,8 @@ pub trait MarkOps: Copy {
     fn open(&mut self, state: MarkState) -> Result<MarkHandle, CapacityExceeded>;
     /// [`MarkBuffer::push`].
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
+    /// [`MarkBuffer::push_data`]: a record whose region the caller checked.
+    fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep`].
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep_data`].
@@ -104,6 +106,9 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     }
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push(self, rec, prior)
+    }
+    fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
+        Self::push_data(self, rec, prior)
     }
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
         Self::push_keep(self, event, events)

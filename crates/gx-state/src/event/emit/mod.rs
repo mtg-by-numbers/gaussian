@@ -36,6 +36,7 @@ pub mod commander;
 mod control;
 mod counters;
 mod faces;
+mod facts;
 pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
 mod copies;
 mod derived;
@@ -163,6 +164,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub header: &'a mut Header,
     /// The seat records.
     pub seats: &'a mut [Seat],
+    /// The seat facts records (01, D-ARCH1).
+    pub seat_facts: &'a mut [crate::store::d01_store_identity_zones::SeatFacts],
+    /// The facts words, one per slot (01, D-ARCH1).
+    pub facts: &'a mut [u64],
     /// The counter spill cells.
     pub counter_spill: &'a mut [CounterCell],
     /// Commander damage, flattened: victim `v`'s cell for seat `s`'s
@@ -176,8 +181,9 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub ce: &'a mut [crate::store::d06_layers::CeRecord],
     /// The `ce` record free mask (set = free).
     pub ce_free: &'a mut [u32],
-    /// The locked-set free mask (set = free).
-    pub locked_free: &'a mut [u32],
+    /// The locked-set free mask (set = free): 16 sets, two words at every
+    /// seat count (`store::mask_words(16)`), so the whole mask is inline.
+    pub locked_free: &'a mut [u32; crate::store::mask_words(16)],
     /// The prevention shield rows (07, D1).
     pub shields: &'a mut [crate::store::d07_replacement::Shield],
     /// The shield row free mask (set = free).

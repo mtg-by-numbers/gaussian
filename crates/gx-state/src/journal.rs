@@ -58,6 +58,8 @@ pub const KEEP_BYTES: usize = 16;
 mod ids;
 pub use ids::{pool, region};
 
+mod push;
+
 // ---------------------------------------------------------------- full log
 
 /// Why a `Full` log cannot roll back to a [`FullMark`] (03 "Undo marks"; 14
@@ -250,6 +252,17 @@ pub struct CapacityExceeded {
     pub need: u32,
     /// Units free.
     pub free: u32,
+}
+
+impl CapacityExceeded {
+    /// One record's prior bytes are over [`MAX_PRIOR`] (03 "Undo marks").
+    pub const fn record(need: usize) -> Self {
+        Self {
+            what: Capacity::Record,
+            need: need as u32,
+            free: MAX_PRIOR as u32,
+        }
+    }
 }
 
 /// A rollback or close that cannot run.
@@ -596,42 +609,6 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         }
     }
 
-    /// Pushes one record: `rec`'s region, target, offset and event index, and
-    /// the `prior` bytes the write is about to replace (`len` is set from it;
-    /// storage is padded to 8 with zeros). Ok(false) when no mark is open:
-    /// nothing needs keeping. Overflow changes nothing.
-    pub fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
-        if !self.is_open() {
-            return Ok(false);
-        }
-        if prior.len() > MAX_PRIOR || rec.region >= region::KEEP {
-            let need = prior.len() as u32;
-            return Err(CapacityExceeded {
-                what: Capacity::Record,
-                need,
-                free: MAX_PRIOR as u32,
-            });
-        }
-        let at = self.reserve(UndoRec::SIZE + pad8(prior.len()))?;
-        self.write_header(
-            at,
-            &UndoRec {
-                len: prior.len() as u8,
-                ..rec
-            },
-        );
-        let p = at + UndoRec::SIZE;
-        let end = p + pad8(prior.len());
-        // The pad is zeroed (one 8-byte store under the record's last word):
-        // a live record holds no byte a fork left behind.
-        if end > p {
-            self.rec_mut()[end - 8..end].copy_from_slice(&[0; 8]);
-        }
-        self.rec_mut()[p..p + prior.len()].copy_from_slice(prior);
-        self.set_head(at + UndoRec::SIZE + pad8(prior.len()));
-        Ok(true)
-    }
-
     /// Pushes a keep record: the final `events` of a mana ability rollback may
     /// not reverse, re-emitted in order after the bytes are restored (CR 734.1).
     /// Ok(false) when no mark is open. Overflow changes nothing.
@@ -788,7 +765,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             pad8(len)
         };
         let size = UndoRec::SIZE + body;
-        (reg <= region::KEEP_DATA && at + size <= end).then_some(size)
+        (reg <= region::LAST && at + size <= end).then_some(size)
     }
 
     fn resolve(&self, h: MarkHandle) -> Result<usize, MarkError> {
@@ -1044,7 +1021,7 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         for &o in offs.iter().rev() {
             let off = o as usize;
             let hd = self.read_header(off);
-            if hd.region >= region::KEEP {
+            if !region::is_data(hd.region) {
                 continue;
             }
             let p = off + UndoRec::SIZE;

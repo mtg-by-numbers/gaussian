@@ -192,7 +192,7 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 
 </details>
 
-The hard bound is 122,700 B at four seats and 244,332 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 77,092 B at four seats and 153,604 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). An `ability` byte
+The hard bound is 127,908 B at four seats and 254,724 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 82,300 B at four seats and 163,996 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). Two sections carry the facts ([01](01-store-identity-zones.md#facts-word)): `seat_facts` after `seats`, and `facts` after `slots`, written in the slots' canonical order so a word travels with its object; the diff reads both under `DESIGNATION`. The cross-engine canonical export leaves them out until a parity brief adds the designations the other engines expose. An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 

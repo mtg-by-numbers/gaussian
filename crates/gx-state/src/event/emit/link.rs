@@ -41,7 +41,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .get(row)
             .map(to_bytes)
             .ok_or(EmitError::BadOperand(K::LinkSet))?;
-        self.save(region::POOLS, pool::LINKS, SIZE * row, &prior, batch)
+        self.save::<{ region::POOLS }>(pool::LINKS, SIZE * row, &prior, batch)
     }
 
     fn save_link_free(&mut self, row: usize, batch: u16) -> Result<(), EmitError> {
@@ -49,13 +49,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let w = self.links_free.get(row / 32).copied().unwrap_or(0);
-        self.save(
-            region::POOLS,
-            pool::LINKS_FREE,
-            4 * (row / 32),
-            &w.to_le_bytes(),
-            batch,
-        )
+        self.save::<{ region::POOLS }>(pool::LINKS_FREE, 4 * (row / 32), &w.to_le_bytes(), batch)
     }
 
     /// `LinkSet`: the owner must be live (CR 400.7).

@@ -191,7 +191,7 @@ impl<B: MarkOps> Regions<'_, B> {
         for (x, &y) in b.iter_mut().zip(self.combat.iter()) {
             *x = y;
         }
-        self.save(region::COMBAT, HEADER, 0, b.get(..n).unwrap_or(&[]), ev)
+        self.save::<{ region::COMBAT }>(HEADER, 0, b.get(..n).unwrap_or(&[]), ev)
     }
 
     fn save_combatant(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
@@ -199,7 +199,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let c = *self.combatants.get(i).ok_or_else(|| full(i))?;
-        self.save(region::COMBAT, i as u16, 0, &row_bytes(&c), ev)
+        self.save::<{ region::COMBAT }>(i as u16, 0, &row_bytes(&c), ev)
     }
 
     fn save_pair(&mut self, i: usize, ev: u16) -> Result<(), EmitError> {
@@ -207,7 +207,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let p = *self.block_pairs.get(i).ok_or_else(|| full(i))?;
-        self.save(region::COMBAT, PAIR | i as u16, 0, &pair_bytes(&p), ev)
+        self.save::<{ region::COMBAT }>(PAIR | i as u16, 0, &pair_bytes(&p), ev)
     }
 
     fn status_of(&self, si: usize) -> u16 {

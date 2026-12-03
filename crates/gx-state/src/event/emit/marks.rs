@@ -353,6 +353,10 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 self.facets |= facet::COMBAT;
                 super::combat::restore(self.r, self.d, rec.target, off, p)
             }
+            region::FACTS => {
+                self.facets |= facet::DESIGNATION;
+                super::facts::restore(self.r, self.d, rec.target, off, p)
+            }
             reg => self.records(reg, rec.target, off, p),
         }
     }
