@@ -135,8 +135,13 @@ pub struct PartRow {
 }
 
 /// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
-/// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b). Matches
-/// `gx_view::ce::part::static_cond`.
+/// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b), 4 the source
+/// untapped (CR 110.5), 5 a count of one card type (CR 611.3a), 6 a commander
+/// its controller owns (CR 903.3), 7 a life total (CR 119.1) and 8 an "unless"
+/// on its own attack and block restrictions (CR 508.1c, 509.1b). Code 3 is the
+/// view-level city's-blessing gate and has no `gx-ir` variant. Matches
+/// `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
+/// tables agree.
 pub mod cond {
     /// Unconditional static ability.
     pub const NONE: u8 = 0;
@@ -144,6 +149,20 @@ pub mod cond {
     pub const MONARCH: u8 = 1;
     /// Ascend on a permanent: controller has ten or more permanents (CR 702.131b).
     pub const TEN_PERMANENTS: u8 = 2;
+    /// Applies only while the static's source is untapped (CR 110.5).
+    pub const SOURCE_UNTAPPED: u8 = 4;
+    /// Applies only while its controller controls at least `n` permanents of a
+    /// card type ([`StaticRow::arg`], CR 611.3a).
+    pub const CONTROLS_AT_LEAST: u8 = 5;
+    /// Applies only while its controller controls a commander it owns (CR 903.3).
+    pub const CONTROLS_COMMANDER: u8 = 6;
+    /// Applies only while its controller has at least `n` life
+    /// ([`StaticRow::arg`], CR 119.1).
+    pub const LIFE_AT_LEAST: u8 = 7;
+    /// "Can't attack or block unless you control another creature with power
+    /// `n` or greater" ([`StaticRow::arg`], CR 508.1c, 509.1b): combat checks
+    /// it at declaration, never a layer entry.
+    pub const UNLESS_OTHER_POWER: u8 = 8;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -152,8 +171,15 @@ pub struct StaticRow {
     /// One per change.
     pub parts: Vec<PartRow>,
     /// Condition code ([`cond`]): `0` unconditional, `1` monarch (CR 726.5),
-    /// `2` ten or more permanents (CR 702.131b).
+    /// `2` ten or more permanents (CR 702.131b), `4` source untapped
+    /// (CR 110.5), `5` a count of one card type (CR 611.3a), `6` a commander
+    /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
+    /// "unless" (CR 508.1c, 509.1b).
     pub cond: u8,
+    /// The condition's argument: a card-type mask in `Face::types`' bit order
+    /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
+    /// 509.1b); `(0, 0)` for every other code.
+    pub arg: (u16, u8),
     /// Whether this static is Ascend on a permanent (CR 702.131b).
     pub ascend: bool,
 }
@@ -360,15 +386,21 @@ pub fn row(
         };
         parts.push(PartRow { op, scope: sc });
     }
-    let cond = match s.cond {
-        None => cond::NONE,
-        Some(StaticCond::Monarch) => cond::MONARCH,
-        Some(StaticCond::TenPermanents) => cond::TEN_PERMANENTS,
+    let (cond, arg) = match s.cond {
+        None => (cond::NONE, (0, 0)),
+        Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
+        Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
+        Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
+        Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
+        Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
+        Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
     };
     let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     Ok(StaticRow {
         parts,
         cond,
+        arg,
         ascend,
     })
 }

@@ -13,7 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::change::{Amount, Change};
-use crate::filter::ObjSet;
+use crate::filter::{CardType, ObjSet};
 use crate::keyword::Keyword;
 
 /// Whom a static ability affects.
@@ -38,6 +38,22 @@ pub enum StaticCond {
     /// Ascend on a permanent: controller gets the city's blessing upon
     /// controlling ten or more permanents (CR 702.131b).
     TenPermanents,
+    /// Applies only while the static's source is untapped (CR 110.5).
+    SourceUntapped,
+    /// Applies only while the static's controller controls at least `n`
+    /// permanents of the card type (CR 611.3a).
+    ControlsAtLeast(CardType, u8),
+    /// Applies only while the static's controller controls a commander it
+    /// owns (CR 903.3).
+    ControlsCommander,
+    /// Applies only while the static's controller has at least `n` life
+    /// (CR 119.1).
+    LifeAtLeast(u8),
+    /// "Can't attack or block unless you control another creature with power
+    /// `n` or greater": a lift on the static's own attack and block
+    /// restrictions (CR 508.1c, 509.1b), checked by combat when a creature is
+    /// declared against the finished characteristics, never at layer time.
+    NoOtherPower(u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

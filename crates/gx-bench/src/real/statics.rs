@@ -11,7 +11,11 @@
 //!
 //! A part whose scope needs a filter atom past the five tests also holds
 //! a program filter, in a table sorted by (routine, part) (06 "Static
-//! scopes").
+//! scopes"). Each static's condition code and argument are kept by card and
+//! printed index (`Program::static_cond`, `Program::static_cond_arg`,
+//! CR 726.5, 611.3a), with the two program-level facts the engine reads to
+//! skip the work (`Program::has_static_conds`,
+//! `Program::has_dynamic_static_conds`, `Program::has_unless_rules`).
 //!
 //! Cost: the `Static` lists are built once with the program; a read is two
 //! vector indexes. A card with no static answers an empty slice, which is
@@ -21,7 +25,22 @@
 
 use gx_compile::layout::Row;
 use gx_compile::statics::{Op as COp, PartRow, Rel as CRel};
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, zone_bit};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
+
+// The compiled condition codes and the codes the engine reads are two tables
+// (`gx-compile` has no `gx-view` edge), so a program maps one onto the other:
+// they must agree.
+const _: () = assert!(gx_compile::statics::cond::NONE == static_cond::NONE);
+const _: () = assert!(gx_compile::statics::cond::MONARCH == static_cond::MONARCH);
+const _: () = assert!(gx_compile::statics::cond::TEN_PERMANENTS == static_cond::TEN_PERMANENTS);
+const _: () = assert!(gx_compile::statics::cond::SOURCE_UNTAPPED == static_cond::SOURCE_UNTAPPED);
+const _: () =
+    assert!(gx_compile::statics::cond::CONTROLS_AT_LEAST == static_cond::CONTROLS_AT_LEAST);
+const _: () =
+    assert!(gx_compile::statics::cond::CONTROLS_COMMANDER == static_cond::CONTROLS_COMMANDER);
+const _: () = assert!(gx_compile::statics::cond::LIFE_AT_LEAST == static_cond::LIFE_AT_LEAST);
+const _: () =
+    assert!(gx_compile::statics::cond::UNLESS_OTHER_POWER == static_cond::UNLESS_OTHER_POWER);
 
 /// Routine ids of static abilities: `BASE + card * 8 + i`.
 pub const BASE: u16 = 0x2000;
@@ -31,6 +50,16 @@ pub const END: u16 = 0x4000;
 /// The statics of every card, by card id - 1.
 pub struct Statics {
     by_card: Vec<Vec<Static>>,
+    /// The condition code and argument of every static, by card and printed
+    /// index (`Program::static_cond`, `Program::static_cond_arg`).
+    conds: Vec<Vec<(u8, (u16, u8))>>,
+    /// Some static carries a condition (`Program::has_static_conds`): a fact
+    /// of the table, so the answer is constant time on every `ce` refresh.
+    conds_any: bool,
+    /// Some condition reads board state (`Program::has_dynamic_static_conds`).
+    dynamic_any: bool,
+    /// Some static is an "unless" lift (`Program::has_unless_rules`).
+    unless_any: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
 }
@@ -84,9 +113,12 @@ impl Statics {
     /// ids would pass [`END`] is an error (at most 1,023 cards have room).
     pub fn of(rows: &[Row]) -> Result<Self, String> {
         let mut by_card = Vec::with_capacity(rows.len());
+        let mut conds = Vec::with_capacity(rows.len());
+        let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let mut filters = Vec::new();
         for (k, r) in rows.iter().enumerate() {
             let mut v = Vec::with_capacity(r.statics.len());
+            let mut c = Vec::with_capacity(r.statics.len());
             for (i, s) in r.statics.iter().enumerate() {
                 let routine = (k + 1)
                     .checked_mul(8)
@@ -110,10 +142,23 @@ impl Statics {
                         0
                     },
                 });
+                conds_any |= s.cond != static_cond::NONE;
+                dynamic_any |=
+                    s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
+                unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
+                c.push((s.cond, s.arg));
             }
             by_card.push(v);
+            conds.push(c);
         }
-        Ok(Self { by_card, filters })
+        Ok(Self {
+            by_card,
+            conds,
+            conds_any,
+            dynamic_any,
+            unless_any,
+            filters,
+        })
     }
 
     /// The statics of card id `card`, in printed order.
@@ -122,6 +167,49 @@ impl Statics {
             .checked_sub(1)
             .and_then(|k| self.by_card.get(k))
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether some static carries a condition (`Program::has_static_conds`).
+    /// A fact of the table, so a program whose cards are unconditional keeps
+    /// `ce` and combat on the cheap path (CR 611.3a).
+    pub fn any_conds(&self) -> bool {
+        self.conds_any
+    }
+
+    /// Whether some static's condition reads board state
+    /// (`Program::has_dynamic_static_conds`, CR 611.3a): [`source_untapped`],
+    /// a count, a commander or a life total; an "unless" (code 8) is a
+    /// declaration-time check, not a layer condition (CR 508.1c, 509.1b).
+    ///
+    /// [`source_untapped`]: static_cond::SOURCE_UNTAPPED
+    pub fn any_dynamic(&self) -> bool {
+        self.dynamic_any
+    }
+
+    /// Whether some static carries an "unless" restriction
+    /// (`Program::has_unless_rules`, CR 508.1c, 509.1b).
+    pub fn any_unless(&self) -> bool {
+        self.unless_any
+    }
+
+    /// The condition code of static `i` of card id `card`
+    /// (`Program::static_cond`, CR 726.5, 611.3a).
+    pub fn cond_of(&self, card: u16, i: u8) -> u8 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.conds.get(k))
+            .and_then(|v| v.get(usize::from(i)))
+            .map_or(static_cond::NONE, |&(code, _)| code)
+    }
+
+    /// The condition's argument `(type mask, n)` for static `i` of card id
+    /// `card` (`Program::static_cond_arg`, CR 611.3a, 119.1, 508.1c, 509.1b).
+    pub fn cond_arg_of(&self, card: u16, i: u8) -> (u16, u8) {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.conds.get(k))
+            .and_then(|v| v.get(usize::from(i)))
+            .map_or((0, 0), |&(_, arg)| arg)
     }
 
     /// Whether some static's scope carries a program filter
