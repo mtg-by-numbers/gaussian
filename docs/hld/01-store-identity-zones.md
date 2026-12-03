@@ -466,7 +466,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 16-21 | `spent` | yes | colours of mana spent (W U B R G) and one adamant bit; bits 22 to 23 reserve |
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
-| 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1; 42 to 47 reserve |
+| 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g); 43 to 47 reserve |
 | 48-63 | `reserve` | no | free, carved field by field by later briefs |
 
 </details>
