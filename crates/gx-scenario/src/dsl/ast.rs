@@ -107,6 +107,9 @@ pub enum Verb {
     PassTo,
     /// Run one op directly, as from a resolving effect this seat controls.
     Op,
+    /// Tap an untapped permanent in the mana window for convoke or improvise
+    /// (CR 702.51a, 702.126a).
+    Convoke,
     /// A verb no lane builds, so the engine always answers it not-impl: the
     /// guard that a path with no frame reads not-impl, never pass, keeps
     /// something to check whatever the lanes build (`engine_core.rs`).
@@ -129,6 +132,7 @@ impl Verb {
             "concede" => Verb::Concede,
             "pass-to" => Verb::PassTo,
             "op" => Verb::Op,
+            "convoke" => Verb::Convoke,
             "unbuilt" => Verb::Unbuilt,
             _ => return None,
         })

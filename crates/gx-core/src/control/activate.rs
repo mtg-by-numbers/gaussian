@@ -76,7 +76,7 @@ pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
 pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
-pub(crate) use potential::{one_unit, yield_of};
+pub(crate) use potential::{counted_in_potential, one_unit, yield_of};
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,

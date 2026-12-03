@@ -11,6 +11,8 @@
 //!   token that is a copy of it (CR 701.36a).
 //! - `emblem-face`: the def is an emblem's face: it has no card types, so
 //!   it is neither a card nor a permanent (CR 114.3, 114.5).
+//! - `incubate N "NAME"`: create an Incubator token of def NAME with N +1/+1
+//!   counters on it (CR 701.53a).
 //!
 //! `Def::cr2_tokens` ([`Cr2TokensWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_tokens`. Parsing is tooling: it
@@ -21,6 +23,15 @@ use super::face::keyword;
 use super::statics::{Scope, SubOp, SubStatic};
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, TargetKind, Where, err};
+
+/// One `incubate N "NAME"` word (CR 701.53a).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Incubate {
+    /// How many +1/+1 counters to put on the created Incubator token.
+    pub n: u16,
+    /// The def whose face the created Incubator token uses.
+    pub name: String,
+}
 
 /// What the `tokens` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -33,6 +44,8 @@ pub struct Cr2TokensWords {
     pub emblem_face: bool,
     /// `populate`: the spell populates (CR 701.36).
     pub populate: bool,
+    /// `incubate N "NAME"`: incubate N using token def NAME (CR 701.53a).
+    pub incubate: Option<Incubate>,
 }
 
 /// Card type bits (02-signature order).
@@ -304,10 +317,10 @@ fn sacrifice_artifact_kind(name: &str) -> Option<Kind> {
 }
 
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander,
-/// Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous,
-/// RoleWicked or RoleYoungHero. The others (Incubator, Junk) are not yet
-/// built in the scenario card table.
+/// Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map,
+/// Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer,
+/// RoleVirtuous, RoleWicked or RoleYoungHero. Junk is not yet built in the
+/// scenario card table.
 fn kind(name: &str) -> Option<Kind> {
     if let Some(r) = role_kind(name).or_else(|| sacrifice_artifact_kind(name)) {
         return Some(r);
@@ -363,6 +376,20 @@ fn kind(name: &str) -> Option<Kind> {
         // CR 111.10h: a colourless Powerstone artifact, "{T}: Add {C}. This
         // mana can't be spent to cast a nonartifact spell."
         "Powerstone" => artifact_kind(&["Powerstone"], vec![powerstone_mana()]),
+        // CR 111.10i, 701.53b: a double-faced colourless Incubator artifact
+        // with "{2}: Transform this token" (no sorcery-speed restriction);
+        // the def pairs it with `back "..." layout transforming` for its 0/0
+        // colourless Phyrexian artifact creature back face.
+        "Incubator" => artifact_kind(
+            &["Incubator"],
+            vec![ability(
+                "{2}",
+                false,
+                false,
+                "SET_FACE ctx.self, #0, #0; RET",
+                &[],
+            )],
+        ),
         // Colourless Vibranium artifact with the same restricted mana ability.
         "Vibranium" => artifact_kind(&["Vibranium"], vec![powerstone_mana()]),
         // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
@@ -415,13 +442,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
             ),
         );
     };
@@ -479,6 +506,22 @@ fn populate(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `incubate N "NAME"`: create an Incubator token of def NAME with N +1/+1
+/// counters on it (CR 701.53a).
+fn incubate(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_tokens.incubate.is_some() {
+        return err(line, "a def has at most one incubate word");
+    }
+    let raw = c.uint("an incubate count")?;
+    let Ok(n) = u16::try_from(raw) else {
+        return err(line, "incubate count out of range");
+    };
+    let name = c.string("the Incubator token's def name")?;
+    d.cr2_tokens.incubate = Some(Incubate { n, name });
+    Ok(())
+}
+
 /// The `tokens` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -501,6 +544,11 @@ pub const WORDS: &[Word] = &[
         parse: emblem_face,
         help: "emblem-face: the def is an emblem's face, with no card types (CR 114.3)",
     },
+    Word {
+        name: "incubate",
+        parse: incubate,
+        help: "incubate N \"NAME\": create token NAME with N +1/+1 counters (CR 701.53a)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `tokens` lane adds; the
@@ -508,6 +556,18 @@ pub const WORDS: &[Word] = &[
 pub const TRIGGERS: &[&str] = &["turned-face-up", "manifests-dread"];
 
 /// The `tokens` lane's check after the whole `def` line.
-pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {
+pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    if d.cr2_tokens.incubate.is_some()
+        && (d.does.is_some()
+            || !d.effects.list.is_empty()
+            || d.token.is_some()
+            || d.cr2_tokens.emblem.is_some()
+            || d.cr2_tokens.populate)
+    {
+        return err(
+            line,
+            "incubate writes the routine: no does, effect, token, emblem or populate word",
+        );
+    }
     Ok(())
 }

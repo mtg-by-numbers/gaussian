@@ -117,6 +117,16 @@ impl<G: Layout> Game<G> {
                 let c = code(class::CHOOSE, u32::from(s.0));
                 Some([c, c])
             }
+            // A convoke / improvise tap-pay candidate in the mana window (CR 702.51a, 702.126a).
+            (Verb::Convoke, [Arg::Handle(h), Arg::Word(w)]) => {
+                let slot = self.live_slot(h)? as u16;
+                let pip = super::control::convoke_pip(w)?;
+                let c = code(
+                    class::CHOOSE,
+                    gx_core::control::cast::convoke::encode(slot, pip),
+                );
+                Some([c, c])
+            }
             _ => None,
         }
     }

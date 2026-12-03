@@ -73,6 +73,9 @@ group! {
     /// A mode chosen past the first costs nothing more: escalate's
     /// surcharge is dropped from the total (CR 702.120a).
     SurchargeFree,
+    /// Convoke and improvise tap-pay records are dropped from card tables
+    /// (CR 702.51a, 702.126a).
+    ConvokeIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -106,6 +109,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AffinityCountsNothing, &["702.41a"]),
     (M::ModesRunFirstOnly, &["700.2a"]),
     (M::SurchargeFree, &["702.120a"]),
+    (M::ConvokeIgnored, &["702.51a", "702.126a"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the

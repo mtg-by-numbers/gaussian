@@ -200,6 +200,7 @@ pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// Shared read-only context for the bounded flex-pip payability search.
 struct PayCx<'a> {
     cells: &'a mana::Supply,
+    gen_only: u8,
     additional: &'a Pips,
     inc: &'a Pips,
     red: &'a Pips,
@@ -212,7 +213,10 @@ impl PayCx<'_> {
     /// 107.4f, 118.7e, 118.7f). Zero allocations; callers cap at [`MAX_FLEX`].
     fn search(&self, base: &Pips, rest: &[FlexPip], life: i32) -> bool {
         let Some((&pip, tail)) = rest.split_first() else {
-            let t = cost::total(base, &[*self.additional], self.inc, self.red);
+            let mut t = cost::total(base, &[*self.additional], self.inc, self.red);
+            if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
+                *g = g.saturating_sub(self.gen_only);
+            }
             return mana::pays(self.cells, &t, self.admit);
         };
         for opt in 0..pip.options() {
@@ -276,8 +280,19 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         0
     };
     let life = seat_life(cx.g, seat);
+    let mut with_convoke;
+    let (supply, gen_only) = if prog.has_casting()
+        && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay())
+    {
+        with_convoke = *cells;
+        let g = super::convoke::units(cx, (card, face), seat, &mut with_convoke).unwrap_or(0);
+        (&with_convoke, g)
+    } else {
+        (cells, 0)
+    };
     let pay = PayCx {
-        cells,
+        cells: supply,
+        gen_only,
         additional: &spell.additional,
         inc,
         red,

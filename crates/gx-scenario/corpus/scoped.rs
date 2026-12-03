@@ -342,4 +342,39 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn incubate_mutants_kill_at_expected_facts() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let rel = "scenarios/701/incubate-creates-an-incubator-with-counters.scn";
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+        let cases: &[(&str, &str)] = &[
+            ("KindTypesLost", "tokens"),
+            ("KindEffectsLost", "back-face-up"),
+            ("IncubateNoCounters", "Counter(\"egg\""),
+            ("IncubatorTransformLost", "back-face-up"),
+            ("IncubatorAtSorcerySpeed", "Offered"),
+        ];
+        for &(name, needle) in cases {
+            let m = M::by_name(name).unwrap_or_else(|| panic!("unknown mutant {name}"));
+            let (bad, why) =
+                run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+            assert_eq!(
+                why,
+                Some(run::Failure::Expectation),
+                "{rel} on {m}: {bad:?}"
+            );
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel} on {m}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
 }

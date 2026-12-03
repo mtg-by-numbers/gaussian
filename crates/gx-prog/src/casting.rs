@@ -14,28 +14,33 @@ use crate::spell::Pips;
 pub mod flag {
     /// CR 702.34a: it may be cast from its owner's graveyard, and is exiled
     /// when it leaves the stack.
-    pub const FLASHBACK: u8 = 1;
+    pub const FLASHBACK: u16 = 1;
     /// The cost of the permission is the card's own mana cost.
-    pub const PRINTED: u8 = 2;
+    pub const PRINTED: u16 = 2;
     /// "This spell costs {N} less to cast" (CR 601.2f, 118.7): [`super::Casting::pips`]
     /// is the reduction; applies to the spell cast from any zone.
-    pub const REDUCE: u8 = 4;
+    pub const REDUCE: u16 = 4;
     /// A required additional cost of mana (CR 601.2b): [`super::Casting::pips`]
     /// is added to the total.
-    pub const ADDITIONAL: u8 = 8;
+    pub const ADDITIONAL: u16 = 8;
     /// Optional additional kicker cost (CR 702.33a, 702.33b): at most two per
     /// face, in card order; [`super::Casting::pips`] is added when paid.
-    pub const KICK: u8 = 16;
+    pub const KICK: u16 = 16;
     /// Multikicker cost (CR 702.33c): optional additional cost paid any number
     /// of times; [`super::Casting::pips`] is added once per payment.
-    pub const MULTI: u8 = 32;
+    pub const MULTI: u16 = 32;
     /// [`super::Casting::pips`] is the reduction for each permanent of a type in
     /// [`super::Casting::per_types`] its caster controls (CR 702.41a).
-    pub const PER_TYPE: u8 = 64;
+    pub const PER_TYPE: u16 = 64;
     /// [`super::Casting::pips`] is the reduction for each point of total power
     /// of the permanents of a type in [`super::Casting::per_types`] its caster
     /// controls, CR 601.2f.
-    pub const PER_POWER: u8 = 128;
+    pub const PER_POWER: u16 = 128;
+    /// The caster may tap an untapped permanent it controls whose card types
+    /// meet [`super::Casting::per_types`] instead of paying one pip whose bit
+    /// is set in [`super::Casting::pips`] (used as a 0/1 mask: W U B R G C S
+    /// generic order) (CR 702.51a, 702.126a).
+    pub const TAP_PAY: u16 = 256;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -68,12 +73,12 @@ pub const MAX_PER_FACE: usize = 3;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Casting {
     /// [`flag`] bits; 0 for none.
-    pub flags: u8,
+    pub flags: u16,
     /// The cost of the permission, in [`Pips`] order (W, U, B, R, G, C,
     /// `{S}`, generic), unless [`flag::PRINTED`].
     pub pips: Pips,
-    /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`]
-    /// or [`flag::PER_POWER`] is set.
+    /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`],
+    /// [`flag::PER_POWER`], or [`flag::TAP_PAY`] is set.
     pub per_types: u16,
 }
 
@@ -125,6 +130,12 @@ impl Casting {
     /// Whether this record is either a kicker or multikicker cost (CR 702.33).
     pub const fn is_kick(&self) -> bool {
         self.flags & (flag::KICK | flag::MULTI) != 0
+    }
+
+    /// Whether this record lets the caster tap matching permanents instead of
+    /// paying pips in [`Self::pips`] (CR 702.51a convoke, 702.126a improvise).
+    pub const fn tap_pay(&self) -> bool {
+        self.flags & flag::TAP_PAY != 0
     }
 
     /// The cost this record names for a card whose mana cost is `printed`
