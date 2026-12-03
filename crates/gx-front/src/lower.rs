@@ -158,6 +158,9 @@ pub const LOWERED: &[&str] = &[
     "ObjectRef::Source",
     "ObjectRef::Target",
     "ObjectRef::AttachedTo",
+    // Lowered only as a set (`ObjectSet::One(EventSubject)` is the one-member
+    // event group); `obj_ref` still refuses the bare reference (CR 603.2).
+    "ObjectRef::EventSubject",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
@@ -678,11 +681,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
-                && !(grant_ok
-                    && matches!(
-                        k.as_str(),
-                        "ReplacementActive::Battlefield" | "ObjectRef::EventSubject"
-                    ))
+                && !(grant_ok && k == "ReplacementActive::Battlefield")
             {
                 missing_set.insert(k.clone());
             }
