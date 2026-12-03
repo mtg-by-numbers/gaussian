@@ -86,8 +86,10 @@ pub fn asked<G: EmitStore>(
 
 /// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at
 /// byte `at` of the control stack (CR 106.6, 106.6a; read-only, for a
-/// session's `"owed"` readout). Returns `0` when `!prog.has_restricted_mana()`
-/// or when no `Cast` or `Activate` frame sits at `at`.
+/// session's `"owed"` readout). Returns `0` when `!prog.has_restricted_mana()`,
+/// when no `Cast` or `Activate` frame sits at `at`, and for a cost-only
+/// `Activate` frame (Ward, a `PAY_COST`, a turn-face-up): those pay a cost an
+/// instruction makes, which is no activated ability (CR 116.2b, 708.7, 118.12).
 pub fn asked_admit<G: EmitStore>(
     g: &mut G,
     ch: Option<&gx_view::derive::View<'_>>,
@@ -97,7 +99,7 @@ pub fn asked_admit<G: EmitStore>(
     if !prog.has_restricted_mana() {
         return 0;
     }
-    let (kind, slot, s) = {
+    let (kind, slot, s, flags) = {
         let r = g.regions();
         let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
             return 0;
@@ -114,7 +116,8 @@ pub fn asked_admit<G: EmitStore>(
         let Some(s) = r.slots.get(usize::from(o.slot)).copied() else {
             return 0;
         };
-        (f.kind, o.slot, s)
+        let flags = r.frames.get(usize::from(at) + FLAGS).copied().unwrap_or(0);
+        (f.kind, o.slot, s, flags)
     };
     let list = prog.mana_subtypes();
     match kind {
@@ -142,6 +145,9 @@ pub fn asked_admit<G: EmitStore>(
             m
         }
         FrameKind::Activate => {
+            if flags & super::super::activate::flag::COST_ONLY != 0 {
+                return 0;
+            }
             let t = ch
                 .and_then(|v| gx_view::chars::get(v, usize::from(slot)))
                 .map_or_else(

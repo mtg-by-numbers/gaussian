@@ -18,6 +18,23 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 
 use crate::control::{Ctx, FrameRef, GameStore};
 
+/// Whether `seat` can pay the cost a cost-only frame is about to make for
+/// `slot` (Ward, a `PAY_COST`, a turn-face-up): the cost parts it names can be
+/// paid and its mana cost's total is payable. A cost-only frame is no
+/// activated ability, so no restricted-mana class admits a unit for it
+/// (CR 106.6, 116.2b, 118.12, 708.7): the mask is 0.
+pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    if !ab.costs.is_empty() && !super::costs::payable(cx, seat, slot, ab) {
+        return false;
+    }
+    super::afford::pays_with_admit(cx, seat, slot, ab, &mut super::afford::Afford::new(), 0)
+}
+
 /// The synthetic cost ability of the cost-only frame `f`.
 pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,

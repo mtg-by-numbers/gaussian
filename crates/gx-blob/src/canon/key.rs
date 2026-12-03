@@ -46,9 +46,9 @@ fn spilled(p: &Parts<'_>, s: &Slot) -> u64 {
 }
 
 /// Step 2: key0, what an object is alone (12 "Algorithms" step 2), packed
-/// into six words. References, pool indexes and the timestamp are left out:
-/// refinement and ranks carry them.
-pub(super) fn key0(p: &Parts<'_>, s: &Slot, pos: u16) -> u64 {
+/// into six words plus its facts word. References, pool indexes and the
+/// timestamp are left out: refinement and ranks carry them.
+pub(super) fn key0(p: &Parts<'_>, s: &Slot, facts: u64, pos: u16) -> u64 {
     let run = stack_word::run(s.targets_at).map_or(0, |(_, n)| n as u64);
     let w = [
         u64::from(s.incarnation)
@@ -72,6 +72,9 @@ pub(super) fn key0(p: &Parts<'_>, s: &Slot, pos: u16) -> u64 {
         u64::from(s.base) | u64::from(s.origin) << 32 | u64::from(pos) << 48,
     ];
     let mut h = w.iter().fold(0x6b65_7930, |h, x| mix(h, *x));
+    if facts != 0 {
+        h = mix(h, facts);
+    }
     if s.zone == zone::NONE {
         // A free slot's timestamp is not ranked: it stays in its bytes.
         h = mix(h, u64::from(s.timestamp));
@@ -79,5 +82,18 @@ pub(super) fn key0(p: &Parts<'_>, s: &Slot, pos: u16) -> u64 {
     match s.spill {
         END => h,
         _ => mix(h, spilled(p, s)),
+    }
+}
+
+/// Step 2 (seat facts): mixes each seat's `ring_bearer` link into the named
+/// slot's initial key so a ring-bearer is distinguished from an otherwise
+/// identical permanent in canonical order.
+pub(super) fn mark_seat_facts(p: &Parts<'_>, w: &mut W<'_>) {
+    for (s, sf) in p.seat_facts.iter().enumerate().take(p.n) {
+        if let Some(slot) = sf.ring_bearer.checked_sub(1)
+            && let Some(k) = w.key.get_mut(usize::from(slot))
+        {
+            *k = mix(*k, mix(0x7269_6e67, s as u64));
+        }
     }
 }
