@@ -25,12 +25,14 @@ rust_library(
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl); the game tests play the
 # real Commander decks of gx-bench, and the seed test reads its golden file.
+# `tests/fixtures/policy_decks.tsv` is the policy comparison's own four decks.
 gx_tests(
     lib = ":gx_policy",
     compile_data = [
         "src/lib.rs",
         "golden/seed.tsv",
         "tests/golden/obs_lines.tsv",
+        "tests/fixtures/policy_decks.tsv",
     ],
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",

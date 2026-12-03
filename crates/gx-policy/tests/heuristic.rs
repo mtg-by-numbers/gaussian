@@ -1,9 +1,10 @@
 //! The `heuristic` baseline over real four-seat Commander games: each rule is
 //! checked on real decisions found by scanning games (the expectation is read
 //! from the seat view and the legal list, apart from the policy), two
-//! `Heuristic` seats beat two `Fixed` seats over 40 seeded games, `answer`
-//! allocates nothing, and one seed gives one answer list. The real decks must
-//! be present: a missing release fails the test.
+//! `Heuristic` seats beat two `Fixed` seats over 40 seeded games of four fixed
+//! deck lists kept beside the test, `answer` allocates nothing, and one seed
+//! gives one answer list. The real decks must be present: a missing release
+//! fails the test.
 
 gx_alloc::install!();
 
@@ -19,7 +20,7 @@ use gx_encode::view::{Act, Named, Object, Place};
 use gx_encode::{Pending, SeatView};
 use gx_policy::{Baseline, Fixed, Heuristic, Policy, Tier, baseline, info, names};
 use gx_state::zone::status;
-use harness::{N, load, play};
+use harness::{N, link_fixture, load, play};
 
 /// How many times each rule was seen applied to a real decision.
 #[derive(Debug, Default)]
@@ -420,16 +421,22 @@ fn each_rule_holds_on_real_decisions() {
     }
 }
 
+/// The four deck lists the deck picker chose at the merge base the comparison
+/// was calibrated on (`gx_bench::real_cmdr::picked_lists`'s own lines, Oracle
+/// ids only), so a compiler change that moves the picker's choice cannot move
+/// this test.
+const FIXED_DECKS: &str = include_str!("fixtures/policy_decks.tsv");
+
 /// Seats `r` and `r + 1` (mod 4) are the heuristic's: seeds rotate them.
 fn seats(seed: u64) -> [bool; N] {
     let r = (seed % N as u64) as usize;
     core::array::from_fn(|s| s == r || s == (r + 1) % N)
 }
 
-/// Plays `seeds` of two `Heuristic` against two `Fixed` seats; the wins of
-/// each policy and the decided games.
+/// Plays `seeds` of two `Heuristic` against two `Fixed` seats over the fixed
+/// deck lists; the wins of each policy and the decided games.
 fn match_up(seeds: core::ops::RangeInclusive<u64>) -> (u32, u32, u32) {
-    let c = load();
+    let c = link_fixture(FIXED_DECKS);
     let (mut h, mut f, mut other) = (0, 0, 0);
     for seed in seeds {
         let mask = seats(seed);
@@ -450,6 +457,8 @@ fn match_up(seeds: core::ops::RangeInclusive<u64>) -> (u32, u32, u32) {
 
 /// Two matches of 20 seeds (together seeds 1 to 40), each inside the test
 /// budget; the heuristic seats must win more than half the decided games.
+/// The game is the fixed lists beside the test, never the picker's current
+/// choice (D-POL1): the same 40 seeds, the same bar.
 #[test]
 fn two_heuristic_seats_beat_two_fixed_seats_over_40_games() {
     let (h1, f1, o1) = match_up(1..=20);
