@@ -69,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows; gx follows (1 scn) |
 | 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-core::control::activate` activated ability with a power-sum object leg; `gx-view::ce` layer 4 entry | `frame` | follows; gx unbuilt |
+| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | the cost leg `gx-core::control::activate::costs::tap` (`leg::TAP_POWER`: any number of untapped creatures other than the source, total power N or more, `DONE` once reached); the crew effect and the keyword's compile row land with M1L-3b | `frame` | partial: the leg pays, the effect and the compile row are M1L-3b; gx unbuilt |
 | 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-state::event` `Act` (crewed) with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows; gx unbuilt |
 | 702.122d | Crew: "can't crew Vehicles" | object leg filter excludes that restriction bit | `filter` | follows; gx unbuilt |
 | 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-state::event` `Act` (became crewed) from the routine | `event` | follows; gx unbuilt |
@@ -127,10 +127,11 @@ of one power-sum leg kind.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
+| A crew leg of 3: two 2/2 creatures pay it, one does not, and the activator may stop once the total is reached | 702.122a |
 | A summoning-sick creature crews a Vehicle | 702.122a |
 | A creature with "can't crew Vehicles" is not offered as a crew leg | 702.122d |
 | "Whenever this Vehicle becomes crewed" triggers once for a crew ability with three creatures tapped | 702.122e |

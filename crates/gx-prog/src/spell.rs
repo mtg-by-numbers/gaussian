@@ -557,4 +557,16 @@ pub mod leg {
     /// ability's X (CR 400.7j: the effect finds what the cost moved); a
     /// negative power is 0 (CR 107.1b). `n` must be 1.
     pub const SACRIFICE_OTHER_POWER: u8 = 12;
+    /// Tap `n` untapped permanents the activator controls that pass
+    /// `filter`, each a `Choose` decision (CR 602.2b): the source counts
+    /// when it passes the filter, unless the filter itself excludes it (an
+    /// "another" leg, CR 109.2). The tap is a cost, so no summoning
+    /// sickness test applies even to a creature (CR 302.6, 602.5a).
+    pub const TAP_UNTAPPED: u8 = 13;
+    /// Tap any number of untapped creatures other than the source, controlled
+    /// by the activator and passing `filter`, whose total power is at least
+    /// `n` (CR 702.122a crew, 702.171a saddle): each pick is a `Choose`
+    /// decision, and the activator may stop once the total is reached. No
+    /// summoning sickness test (CR 302.6).
+    pub const TAP_POWER: u8 = 14;
 }

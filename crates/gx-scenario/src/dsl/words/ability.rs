@@ -65,6 +65,13 @@ pub enum LegWord {
     SacrificeAnotherAsX(FilterWords),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
+    /// `cost tap N "FILTER"`: tap N untapped permanents its controller
+    /// controls that pass the filter, the source counting itself when it
+    /// passes (CR 602.2b).
+    Tap(u16, FilterWords),
+    /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
+    /// other than the source whose total power is at least N (CR 702.122a).
+    TapPower(u16, FilterWords),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
     /// `cost pay life identity`: life equal to the colours in the activator's
@@ -270,7 +277,7 @@ fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
 }
 
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
-/// discard N ["F"] | pay life N`.
+/// discard N ["F"] | pay life N | tap N "F" | tap-power N "F"`.
 fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
     Ok(match c.word("sacrifice, discard or pay")? {
@@ -293,6 +300,20 @@ fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             };
             LegWord::Discard(n, f)
         }
+        // CR 602.2b: N untapped permanents, one `Choose` decision each.
+        "tap" => {
+            let n = count(c, "a tap count")?;
+            LegWord::Tap(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        // CR 702.122a: any number of creatures, their total power at least N
+        // (up to any power a creature can have).
+        "tap-power" => {
+            let n = u16::try_from(c.uint("a total power")?).map_err(|_| Problem {
+                line,
+                msg: "cost tap-power: 0 to 65535".into(),
+            })?;
+            LegWord::TapPower(n, filter_words(line, &c.string("a filter")?)?)
+        }
         "pay" => {
             if c.word("life")? != "life" {
                 return err(line, "cost pay life N");
@@ -307,7 +328,12 @@ fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             })?;
             LegWord::Life(n)
         }
-        w => return err(line, format!("cost {w:?}: sacrifice, discard or pay life")),
+        w => {
+            return err(
+                line,
+                format!("cost {w:?}: sacrifice, discard, pay life, tap or tap-power"),
+            );
+        }
     })
 }
 
@@ -579,6 +605,8 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             LegWord::Sacrifice(_, f)
             | LegWord::SacrificeAnotherAsX(f)
             | LegWord::Discard(_, f)
+            | LegWord::Tap(_, f)
+            | LegWord::TapPower(_, f)
             | LegWord::RequiresControl(_, f) => Some(f),
             _ => None,
         });

@@ -48,7 +48,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
 | 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |
 | 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `PushAbility`, `Reveal` | `frame` | follows |
-| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages shared with `control::cast`; listed on pool plus potential (`activate::afford`), paid through the shared mana window (stage 9, `control::pay`); a cost that sacrifices another permanent and takes its power as X is `leg::SACRIFICE_OTHER_POWER` (`gx-core::control::activate::costs::power_x`, CR 400.7j, 608.2h) | `frame` | follows |
+| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages shared with `control::cast`; listed on pool plus potential (`activate::afford`), paid through the shared mana window (stage 9, `control::pay`); a cost that sacrifices another permanent and takes its power as X is `leg::SACRIFICE_OTHER_POWER` (`gx-core::control::activate::costs::power_x`, CR 400.7j, 608.2h); a cost that taps permanents is `leg::TAP_UNTAPPED` (`gx-core::control::activate::costs::tap`, CR 302.6, one `Choose` decision per permanent) | `frame` | follows |
 | 602.3 | An opponent makes an activation choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 602.3a | The controller picks which opponent | `control::choose` | `decision` | follows |
 | 602.3b | Controller and another player act at once: controller first | `control::choose` order | `decision` | unknown: not traced |
@@ -72,10 +72,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
+| A cost that taps three untapped permanents: the source counts itself, a tapped one cannot pay, a sick creature can | 602.2b |
 | "Activate only once each turn" on a permanent that changes control: still once | 602.5b |
 | Two permanents each granting the same restricted ability to one creature: each tallies separately | 602.5c |
 | A creature with haste-less tap ability the turn it entered: not offered | 602.5a |

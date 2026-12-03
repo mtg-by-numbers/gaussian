@@ -250,6 +250,17 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
                 }
             }
         }),
+        // CR 702.122a broken: a crew leg stops after one creature whatever the
+        // total, so it needs 1 power and offers `DONE` at once.
+        M::CrewCountsOne => row.abilities.iter_mut().for_each(|a| {
+            for l in a
+                .legs
+                .iter_mut()
+                .filter(|l| l.kind == gx_prog::spell::leg::TAP_POWER)
+            {
+                l.n = 1;
+            }
+        }),
         // CR 202.3a broken: no mana cost reads as value 1.
         M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
         // CR 202.3 broken: the cost's amount of mana is not counted.
@@ -304,6 +315,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::KickerCostFree => alt_and_no_cost_mutants(m, d, row),
         M::ZeroCostCharged
         | M::XCountsOffStack
+        | M::TapLegSkipsTap
         | M::NoCostValueOne
         | M::KickerFlagLost
         | M::KickedCondIgnored
