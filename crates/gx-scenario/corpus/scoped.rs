@@ -304,9 +304,9 @@ mod tests {
         }
     }
 
-    /// `SingleEventGroupDropped` kills the two single-event group reads at the
-    /// fact the group feeds (CR 603.2): no counter on the entering creature,
-    /// no life for the departed one.
+    /// `SingleEventGroupDropped` kills the three single-event group reads at
+    /// the fact the group feeds (CR 603.2): no counter on the entering
+    /// creature, no life for the departed one, no life for the entering one.
     #[test]
     fn single_event_group_dropped_kills_the_one_member_read() {
         use run::engine::Mutation as M;
@@ -320,6 +320,10 @@ mod tests {
             (
                 "scenarios/603/a-single-dies-trigger-reads-its-held-image.scn",
                 "Life(Seat(0), 25)",
+            ),
+            (
+                "scenarios/608/a-trigger-reads-the-entering-creatures-toughness.scn",
+                "Life(Seat(0), 44)",
             ),
         ];
         for &(rel, needle) in cases {
