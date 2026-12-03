@@ -1,11 +1,12 @@
-//! `gx-scenario::run::engine::mutant::life`: the mutations of life totals (CR 119.3, 119.5, 800.4i).
+//! `gx-scenario::run::engine::mutant::life`: the mutations of life totals (CR 119.3, 119.5, 800.4i)
+//! and of a prevented loss (CR 101.2).
 //! A fixture, never a game.
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use core::mem::offset_of;
 use gx_prog::op::Opcode;
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind as K};
 use gx_state::store::d13_multiplayer::SeatHeader;
 
 group! {
@@ -18,6 +19,10 @@ group! {
     DepartedLifeMoves,
     /// A departed seat's life total reads 0 instead of last-known life (CR 800.4i).
     DepartedLifeReadsZero,
+    /// `LOSE_GAME` on a seat a "can't lose" effect protects still ends the
+    /// game, every other live seat winning: the half-departure the op once
+    /// committed (CR 101.2).
+    PreventedLossStillEnds,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -39,6 +44,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DepartedLifeReadsZero,
         &["800.4i"],
         &["a-departed-seat-reports-last-known-life"],
+    ),
+    (
+        M::PreventedLossStillEnds,
+        &["101.2"],
+        &["a-seat-that-cannot-lose-keeps-everything"],
     ),
 ];
 
@@ -88,6 +98,25 @@ impl<G: Layout> Game<G> {
                     Event::lose_life(0, s, n as u32, 0)
                 };
                 self.emit(ev).ok()?;
+                Some(1)
+            }
+            (Mutation::PreventedLossStillEnds, Opcode::LoseGame) => {
+                let s = u8::try_from(regs[0]).ok()?;
+                if s >= self.seats || s >= 8 {
+                    return None;
+                }
+                let left = self
+                    .g
+                    .regions()
+                    .header
+                    .seat_fields
+                    .get(offset_of!(SeatHeader, left))
+                    .copied()
+                    .unwrap_or(0);
+                let all = ((1u16 << self.seats) - 1) as u8;
+                let mask = all & !left & !(1u8 << s);
+                self.emit(Event::new(K::GameOver, 0).with_b(u32::from(mask)))
+                    .ok()?;
                 Some(1)
             }
             _ => None,

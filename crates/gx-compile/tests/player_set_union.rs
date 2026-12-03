@@ -237,3 +237,103 @@ fn recipients_union_multi_and_single_player_refuses() {
     let b = ability::body(Some(&objs_and_all), Vec::new()).expect("objects + All players lowers");
     compile(&b, &Subtypes::default()).expect("objects + All players compiles");
 }
+
+/// A damage union of a target arm and a player-set arm, in arm order.
+fn target_and_players(players: &str, target_first: bool) -> Value {
+    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
+    let seats = format!(r#"{{"kind":"Players","args":{players}}}"#);
+    let arms = if target_first {
+        format!("{target},{seats}")
+    } else {
+        format!("{seats},{target}")
+    };
+    json(&format!(
+        r#"{{"instructions":[
+            {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"DealDamage","args":{{
+                "source":{{"kind":"Source"}},
+                "amount":{{"kind":"Constant","args":2}},
+                "recipients":{{"kind":"Union","args":[{arms}]}}
+            }}}}}}}}
+        ]}}"#
+    ))
+}
+
+/// CR 608.2f: "deals 2 damage to any target and each opponent" could deal
+/// damage to a targeted opponent twice; a multi-seat arm beside a target arm
+/// that may name a player is refused. A target arm that cannot name a player
+/// ("target creature and each opponent") still compiles.
+#[test]
+fn any_target_and_each_opponent_refuses() {
+    let opponents = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    for (kind, target_first) in [
+        (TargetKind::Any, true),
+        (TargetKind::Any, false),
+        (TargetKind::Player, true),
+    ] {
+        let targets = vec![Target {
+            kind,
+            filter: Filter::Any,
+            players: Players::All,
+        }];
+        let body = target_and_players(opponents, target_first);
+        let b = ability::body(Some(&body), targets).expect("target + opponents union lowers");
+        match compile(&b, &Subtypes::default()) {
+            Err(e) => assert_eq!(e, "compile:player set union", "{kind:?}"),
+            Ok(_) => panic!("{kind:?} target + each opponent compiled"),
+        }
+    }
+    let targets = vec![Target {
+        kind: TargetKind::Object(gx_ir::filter::Zone::Battlefield),
+        filter: Filter::Any,
+        players: Players::All,
+    }];
+    let body = target_and_players(opponents, true);
+    let b = ability::body(Some(&body), targets).expect("creature + opponents union lowers");
+    compile(&b, &Subtypes::default()).expect("target creature + each opponent compiles");
+}
+
+/// CR 608.2f: "target player and you" with the target being you deals
+/// damage once: whichever arm comes second skips its op when the two name
+/// the same seat.
+#[test]
+fn player_target_and_you_skip_each_other() {
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let targets = vec![Target {
+        kind: TargetKind::Player,
+        filter: Filter::Any,
+        players: Players::All,
+    }];
+    let cases = [
+        (
+            true,
+            "BATCH_OPEN\n\
+             DEAL_DAMAGE ctx.self, r0, #2\n\
+             EQ r1, ctx.controller, r0\n\
+             JUMP_IF r1, #5\n\
+             DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
+             BATCH_CLOSE\n\
+             RET",
+        ),
+        (
+            false,
+            "BATCH_OPEN\n\
+             DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
+             EQ r1, r0, ctx.controller\n\
+             JUMP_IF r1, #5\n\
+             DEAL_DAMAGE ctx.self, r0, #2\n\
+             BATCH_CLOSE\n\
+             RET",
+        ),
+    ];
+    for (target_first, text) in cases {
+        let body = target_and_players(you, target_first);
+        let b = ability::body(Some(&body), targets.clone()).expect("target + you union lowers");
+        let c = compile(&b, &Subtypes::default()).expect("target + you union compiles");
+        let want = assemble_text(text).expect("expected ops assemble");
+        assert_eq!(
+            format!("{:?}", c.ops),
+            format!("{want:?}"),
+            "target first: {target_first}"
+        );
+    }
+}

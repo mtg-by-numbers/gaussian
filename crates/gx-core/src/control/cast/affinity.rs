@@ -6,7 +6,7 @@
 //! `seat` and whose card types meet each counted (`flag::PER_TYPE` or
 //! `flag::PER_POWER`) casting record's `per_types` mask: `+1` per matching
 //! permanent for `per_type()` and `+power` (layer-7 power, which may be
-//! negative) for `per_power()`. Clamps each record's total to `0..=255` and
+//! negative, and 0 for a noncreature, CR 208.3) for `per_power()`. Clamps each record's total to `0..=255` and
 //! sums `pips * total` (saturating) across active records.
 //!
 //! Cost: zero reads past one flag test when the face has no `counted()` record;
@@ -77,8 +77,9 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
             if types & rec.per_types != 0 {
+                // A noncreature counts 0: it has no power (CR 208.3).
                 let delta = if rec.per_power() {
-                    i32::from(e.power)
+                    chars::power(&v, usize::from(si)).map_or(0, i32::from)
                 } else {
                     1
                 };

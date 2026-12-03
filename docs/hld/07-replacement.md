@@ -149,10 +149,12 @@ B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
 run per "instead" is the common case, so a batch with none costs nothing; more
 than 32 runs is a counted capacity stall.
 
-The batch's staged payload (03: the shuffle orders its `Shuffle` rows index)
-follows the runs as `p` u16 words, each `Shuffle` row's `c` rebased to its order
-there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); more
-than 256 words is a counted stall. On resume the payload is copied to the front
+The batch's staged payload (03: the shuffle orders of its `Shuffle` rows and
+the 8-word records of its `ShieldAdd` rows) follows the runs as `p` u16 words,
+each `Shuffle` row's `c` and each `ShieldAdd` row's `a` rebased to its words
+there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); a
+`ShieldAdd` whose record is not staged is a malformed batch, and more than 256
+words is a counted stall. On resume the payload is copied to the front
 of `Scratch`'s payload staging.
 
 #### Entry numbering ([D17](00-decisions.md))

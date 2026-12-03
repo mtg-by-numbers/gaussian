@@ -163,6 +163,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
                 union_draw_or_mill(is_draw, &arms, c, t)?;
             } else {
+                super::seats::check_union(then, t.targets)?;
                 // CR 121.2: draws and mills are not grouped into one simultaneous batch.
                 let wrap = !then
                     .iter()

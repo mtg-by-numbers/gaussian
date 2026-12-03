@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag, trig_put,
+    NO_LKI, SUBJECT_SEAT, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag, trig_put,
 };
 use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{EmitError, Event, EventKind as K, emit};
@@ -40,12 +40,19 @@ fn game() -> (Box<St>, Box<Dv>) {
 
 /// One pending row (row 0), no LKI.
 fn pend_row(g: &mut St, d: &mut Dv) {
+    pend_seat(g, d, 0);
+}
+
+/// One pending row in the lowest free row, no LKI, its player subject
+/// `reserve` byte 0 (seat + 1, 0 none; D-M5).
+fn pend_seat(g: &mut St, d: &mut Dv, reserve: u16) {
     let p = Pending {
         source: 5,
         subject: 6,
         ability: 1,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
+        reserve,
         ..Pending::ZERO
     };
     let mut w = [0u16; TRIG_RECORD_WORDS];
@@ -64,9 +71,13 @@ fn push(activated: bool) -> Event {
 }
 
 fn put(obj: ObjRef) -> Event {
+    put_row(obj, 0)
+}
+
+fn put_row(obj: ObjRef, row: u32) -> Event {
     Event::new(K::TriggerPut, 1)
         .with_a(obj.to_u32())
-        .with_c(0)
+        .with_c(row)
         .with_cause(trig_put::PUT)
 }
 
@@ -80,6 +91,28 @@ fn a_put_naming_an_activated_ability_is_refused() {
     let (g0, d0) = (Box::new(*g), Box::new(*d));
     let armed = gx_alloc::check::arm();
     let r = em(&mut g, &mut d, put(obj), &[]);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(r, Err(EmitError::BadOperand(K::TriggerPut)));
+    assert!(*g == *g0, "the store is unchanged");
+    assert!(*d == *d0, "the derived store is unchanged");
+}
+
+/// D17, D-M5: an ability whose subject is a player (`SUBJECT_SEAT`, its
+/// `cast_x` a seat) was put once; a second put onto it is a bad operand
+/// and writes nothing (no LKI reference lands in the seat field, CR 603.3).
+#[test]
+fn a_second_put_onto_a_player_subject_ability_is_refused() {
+    let (mut g, mut d) = game();
+    pend_seat(&mut g, &mut d, 3);
+    pend_seat(&mut g, &mut d, 0);
+    let obj = em(&mut g, &mut d, push(false), &[]).unwrap();
+    em(&mut g, &mut d, put_row(obj, 0), &[]).unwrap();
+    let sl = &g.slots[obj.slot as usize];
+    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0, "the subject is a seat");
+    assert_eq!(sl.cast_x, 2, "seat 2");
+    let (g0, d0) = (Box::new(*g), Box::new(*d));
+    let armed = gx_alloc::check::arm();
+    let r = em(&mut g, &mut d, put_row(obj, 1), &[]);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(r, Err(EmitError::BadOperand(K::TriggerPut)));
     assert!(*g == *g0, "the store is unchanged");

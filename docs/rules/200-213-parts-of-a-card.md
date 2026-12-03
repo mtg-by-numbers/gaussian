@@ -145,7 +145,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
 | 208.2a | A CDA sets the star | `gx-view::chars` layer 7a | `view` | follows |
 | 208.2b | A replacement sets P/T as it enters | `gx-core::replace` entering replacement | `index` | follows |
-| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects) |
+| 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects; a power-sum cost reduction counts 0 for a noncreature: `scenarios/601/reduce-by-power-counts-no-noncreature.scn`) |
 | 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown |
 | 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
 | 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |

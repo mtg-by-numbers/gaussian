@@ -323,7 +323,8 @@ fn two_pips_that_need_one_source_are_not_payable() {
 /// Fixed and flexible together: a red-only source, a red-or-green and a
 /// green-or-white source pay `{1}{R}{W}`. The fixed red unit pays `{R}`,
 /// green-or-white pays `{W}` and red-or-green the generic pip; automatic
-/// payment taps exactly those three and pays.
+/// payment taps exactly those three, the lowest slot of the canonical plan
+/// (the fixed red source) first (D-XPAR1), and pays.
 #[test]
 fn fixed_and_flexible_units_mix() {
     let c = cost([1, 0, 0, 1, 0, 0], 1);
@@ -349,8 +350,8 @@ fn fixed_and_flexible_units_mix() {
     assert_eq!(pot.flex.len, 2, "the red-only source is fixed");
     assert_eq!(
         first,
-        Auto::Activate(src(seat, 1) as u16, 0),
-        "a flexible unit first"
+        Auto::Activate(src(seat, 0) as u16, 0),
+        "the lowest slot of the plan first"
     );
     assert_eq!(p.kind, DecisionKind::Priority, "no mana window");
     assert!((0..3).all(|k| w.tapped(src(seat, k))));

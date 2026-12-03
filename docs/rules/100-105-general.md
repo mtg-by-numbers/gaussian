@@ -63,7 +63,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 100.7 | Casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 101 | Group title | none | `definition` | none |
 | 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | unknown: general principle |
-| 101.2 | "Can't" beats "can" | `gx-core::control::combat::rule` combat candidate filter (with `gx-core::legal` for spells and activations) | `check` | follows |
+| 101.2 | "Can't" beats "can" | `gx-core::control::combat::rule` combat candidate filter (with `gx-core::legal` for spells and activations); `gx-core::exec` `LOSE_GAME` probes its `SeatLeaves` row first | `check` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`) |
 | 101.2a | Adding and removing abilities is not "can't" | `gx-view::ce` layer 6 | `view` | follows |
 | 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand | `op` | partial: per-player effects |
 | 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames; a for-each-player body (`FOR_EACH_SEAT`, `gx-compile::routine::players`) walks the seats from the active player | `decision` | partial: 101.4a, 101.4c and 101.4e follow (sacrifice round, two picks in order, mulligan bottoms from the starting seat); 101.4b needs a view of the pending picks, 101.4d a choice that raises another seat's choice; a for-each loop from the active seat only (`w11_players`) |
@@ -101,7 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
 | 104.3d | Ten poison counters | `gx-core::control::sba` | `check` | follows |
-| 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op | `op` | follows |
+| 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op | `op` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`) |
 | 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | follows: WIN_GAME names a seat that has left, nothing happens |
 | 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
 | 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows |
