@@ -12,6 +12,7 @@ use gx_state::zone::{self, status};
 
 /// Whether `slot` is an emblem: in the command zone, no commander mark and a
 /// face with no card types (CR 114.3).
+#[inline]
 pub fn is_emblem(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
     slot.zone == zone::command(n)
         && slot.cmdr & 3 == 0
@@ -20,6 +21,7 @@ pub fn is_emblem(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
 
 /// Whether the abilities of `slot` function where it is: a permanent's on the
 /// battlefield, an emblem's in the command zone (CR 114.4).
+#[inline]
 pub fn functions(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
     slot.zone == zone::battlefield(n) || is_emblem(slot, prog, n)
 }

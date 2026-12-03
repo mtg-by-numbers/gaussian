@@ -109,7 +109,7 @@ pub fn ability_face(
     si: usize,
 ) -> Option<(u16, u8)> {
     if !copies {
-        return (slot.status & status::FACE_DOWN == 0)
+        return (slot.status & status::FACE_DOWN == 0 && slot.face & copy_val::PROFILE == 0)
             .then(|| (slot.card, printed_face(prog, slot.card, slot.face)));
     }
     let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);

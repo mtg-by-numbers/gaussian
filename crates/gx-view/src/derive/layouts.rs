@@ -95,6 +95,8 @@ macro_rules! layout {
                     shields_free: &self.shields_free,
                     delayed: &self.delayed,
                     delayed_free: &self.delayed_free,
+                    links: &self.links,
+                    links_free: &self.links_free,
                     counter_spill: &self.counter_spill,
                     rng: &self.header.rng,
                     next_ts: self.header.next_ts,

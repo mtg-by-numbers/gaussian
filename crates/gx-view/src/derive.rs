@@ -33,6 +33,7 @@ use gx_state::event::{
 };
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::zone::ZoneHeader;
@@ -265,6 +266,10 @@ pub struct Facts<'a> {
     pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
     /// The delayed free mask (set = free).
     pub delayed_free: &'a [u32],
+    /// The linked-ability records (05): `repl_index` reads unearth marks here.
+    pub links: &'a [LinkedAbilityRecord],
+    /// The linked-ability free mask (set = free).
+    pub links_free: &'a [u32],
     /// The counter spill pool (01): kinds past a slot's three inline cells.
     pub counter_spill: &'a [CounterCell],
     /// The header's generator state (03): the legal list's store key folds
@@ -428,7 +433,7 @@ mod dynamic;
 mod layouts;
 mod quiet;
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{any_dirty, any_owed, owed_within, seen_sum};
+pub(crate) use quiet::{any_dirty, any_owed, has, members, owed_within, put, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 
@@ -708,38 +713,6 @@ pub fn view_generation<D: Buffer + ?Sized>(d: &D, v: ViewId) -> u32 {
 /// The `chars` epoch (06 "Data").
 pub fn chars_epoch<D: Buffer + ?Sized>(d: &D) -> u32 {
     d.view().view_generation(CHARS_EPOCH)
-}
-
-/// Bits `i` of a word set.
-pub(crate) fn has(words: &[u32], i: usize) -> bool {
-    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
-}
-
-/// The set bits of a word set, ascending: a walk over R touches its members
-/// only, a word at a time, instead of testing every slot.
-pub(crate) fn members(words: &[u32]) -> impl Iterator<Item = usize> + '_ {
-    words.iter().enumerate().flat_map(|(k, &w)| {
-        let mut m = w;
-        core::iter::from_fn(move || {
-            if m == 0 {
-                return None;
-            }
-            let b = m.trailing_zeros() as usize;
-            m &= m - 1;
-            Some(32 * k + b)
-        })
-    })
-}
-
-/// Sets bit `i` of a word set.
-pub(crate) fn put(words: &mut [u32], i: usize, on: bool) {
-    if let Some(w) = words.get_mut(i / 32) {
-        if on {
-            *w |= 1 << (i % 32);
-        } else {
-            *w &= !(1 << (i % 32));
-        }
-    }
 }
 
 /// The seat bit of seat `s` in a u8 seat mask, or 0 past eight seats (F3).

@@ -14,6 +14,9 @@ use crate::ce::part::Program;
 /// gates the program read so a program with none pays the stub test alone).
 #[inline]
 pub fn defs(prog: &dyn Program, card: u16, face: u8) -> &[ReplDef] {
+    if face & crate::ce::part::copy_val::PROFILE != 0 {
+        return &[];
+    }
     if card >= stub::FIRST {
         return stub::defs(card);
     }
