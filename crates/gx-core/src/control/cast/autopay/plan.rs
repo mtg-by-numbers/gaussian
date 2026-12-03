@@ -228,19 +228,23 @@ pub fn collect_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let Some(first) = m.first else {
             continue;
         };
-        let yield_ = if m.units && m.mask.count_ones() >= 2 {
+        let mut bk = [(0u16, 0u8); unit::TYPES];
+        let nb = m.buckets(&mut bk);
+        let yield_ = if nb >= 2 {
+            // Two restriction classes: one candidate carries one key, so the
+            // flexible step's per-key units model this source and the bounded
+            // search stands down (05 "Mana potential", CR 106.6).
+            return None;
+        } else if nb == 1 {
             Yield::Flex {
-                rest: m.rest.unwrap_or(0),
-                mask: m.mask & TYPE_BITS,
+                rest: bk[0].0,
+                mask: bk[0].1 & TYPE_BITS,
                 abil: m.abil,
             }
-        } else if m.units
-            && m.mask.count_ones() == 1
-            && let Some(rest) = m.rest
-        {
+        } else if m.units && m.mask.count_ones() == 1 {
             let mut words = [0u32; MAX_WORDS];
-            let t = m.mask.trailing_zeros() as u8;
-            words[0] = unit::word(rest | (u16::from(t) << 8), 1);
+            let t = usize::from(m.mask.trailing_zeros() as u8);
+            words[0] = unit::word(m.keys.get(t).copied().unwrap_or(0), 1);
             Yield::Fixed {
                 words,
                 len: 1,

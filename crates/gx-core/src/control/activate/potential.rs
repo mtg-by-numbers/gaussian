@@ -3,11 +3,14 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+mod alts;
 mod branch;
 mod slot;
 
+pub(crate) use alts::buckets;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 
+use alts::Alts;
 use branch::{
     has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
 };
@@ -333,10 +336,11 @@ pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
 /// `seat`'s pool plus what its untapped mana sources could add now (CR
 /// 601.2g, 605.3a). Each source's mana abilities with no cost but `{T}`
 /// are read in index order. One such ability: its constant `ADD_MANA`
-/// amounts are fixed units. Two or more, each adding one unit of the same
-/// class and attributes: one flexible unit whose mask holds their types,
-/// bucketed by `(key, mask)` in `s.flex` (106.1, the choice of a colour is
-/// the choice of an ability). Anything else, or a source past [`mana::FLEX`]
+/// amounts are fixed units. Two or more, each adding one unit: one counted
+/// flexible unit per restriction key they add it under, its mask holding the
+/// types that key adds, in `s.flex` (106.1, the choice of a colour is the
+/// choice of an ability; 106.6, one unit carries one class). Anything else,
+/// or a source past [`mana::FLEX`]
 /// distinct buckets (or past 255 in one bucket): the first ability only,
 /// counted in `env.mana_approx` (its mana is truly there, so no listed cast
 /// is unpayable). With `Program::has_flex_mana` false every source has at
@@ -527,26 +531,6 @@ fn face_of<G: GameStore, D: Buffer + ?Sized>(
     chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, slot.into())
 }
 
-/// A source's alternatives so far: their type mask, the class and
-/// attributes they all share, and whether each adds one unit of them.
-struct Alts {
-    mask: u8,
-    rest: Option<u16>,
-    units: bool,
-}
-
-impl Alts {
-    fn note(&mut self, ab: &Ability<'_>) {
-        match one_unit(ab) {
-            Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
-                self.rest = Some(k & 0xf0ff);
-                self.mask |= 1 << unit::ty(k);
-            }
-            _ => self.units = false,
-        }
-    }
-}
-
 /// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
 /// a source a chosen cost leg needs (its other abilities still count).
 fn lost_ab(lost: Option<&[u32; super::SLOT_WORDS]>, slot: u16, ab: &Ability<'_>) -> bool {
@@ -591,11 +575,7 @@ fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let (card, face) = face_of(cx.g, &*cx.d, prog, slot)?;
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
     let want = mana_mask(cx, slot);
-    let mut alt = Alts {
-        mask: 0,
-        rest: None,
-        units: true,
-    };
+    let mut alt = Alts::new();
     // `ready` by `{T}` part: untapped-only and not.
     let mut ok: [Option<bool>; 2] = [None; 2];
     for i in 0..MAX_ABILITIES {
@@ -662,8 +642,11 @@ fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     lost: Option<&[u32; super::SLOT_WORDS]>,
 ) -> Option<(u16, u8)> {
     let (_, _, n, alt) = scan_source(cx, seat, slot, lost)?;
-    let same = alt.units && alt.mask.count_ones() == 1;
-    (n >= 2 && !same && alt.units).then(|| (alt.rest.unwrap_or(0), alt.mask))
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    // A source whose abilities share one key is one unit (its mask holds every
+    // type); one admitted under two classes is several, which `SlotPot`
+    // rebuilds instead of removing.
+    (n >= 2 && alt.mask.count_ones() > 1 && alt.buckets(&mut bk) == 1).then(|| bk[0])
 }
 
 /// Like [`source`], returning what `slot` contributed to `s`.
@@ -677,10 +660,15 @@ fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost) else {
         return SourceKind::None;
     };
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    let nb = alt.buckets(&mut bk);
     // Every alternative the same one unit: the first is exact.
-    let same = alt.units && alt.mask.count_ones() == 1;
+    let same = nb == 1 && alt.mask.count_ones() == 1;
     if n >= 2 && !same {
-        if alt.units && s.flex.push_counted(alt.rest.unwrap_or(0), alt.mask) {
+        if nb != 0
+            && let Some(units) = bk.get(..nb)
+            && s.flex.push_buckets(units)
+        {
             return SourceKind::Flex;
         }
         cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
