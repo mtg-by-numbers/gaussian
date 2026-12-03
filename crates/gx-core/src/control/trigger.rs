@@ -361,25 +361,28 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The decision's legal list: `ORDER | row` for each of the placing seat's
-/// pending rows, ascending (canonical order, 04 "Legal lists").
+/// pending rows, ascending (canonical order, 04 "Legal lists"). At a target
+/// stage it is the target's candidates. A view-pool capacity stall is
+/// returned, so `step` and `apply` count it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if f.pc >= targets::BASE {
         if kind == DecisionKind::Choose {
-            targets::enumerate(cx, f, sink);
+            targets::enumerate(cx, f, sink)?;
         }
-        return;
+        return Ok(());
     }
     if kind != DecisionKind::TriggerOrder {
-        return;
+        return Ok(());
     }
     if let Some(seat) = placing_seat(cx) {
         rows_of(cx, seat, sink);
     }
+    Ok(())
 }
 
 /// The seat [`placing`] names, from one pass that only ORs each used row's

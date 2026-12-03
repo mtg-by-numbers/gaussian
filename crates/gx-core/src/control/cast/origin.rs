@@ -209,7 +209,7 @@ fn printed_testable<
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, 0);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;

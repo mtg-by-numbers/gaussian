@@ -112,7 +112,7 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     // CR 205.4e: a legendary instant or sorcery needs a controlled legendary
     // creature or planeswalker even when cast during a resolution or for free.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(());
     }
     // The flags go into the frame with its push: no write after the mark
