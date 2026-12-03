@@ -7,6 +7,7 @@
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
+//! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source` or `Target` | `Expr::Of` | 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
@@ -23,7 +24,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Prop};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -40,6 +41,7 @@ pub const KINDS: &[&str] = &[
     "Expr::CountPlayers",
     "Expr::PlayerNumber",
     "PlayerNumber::Life",
+    "PlayerNumber::CommanderColorIdentity",
     "Operation::BindValue",
     "Expr::BoundValue",
     "Expr::ObjectProperty",
@@ -48,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/6";
+pub const VERSION: &str = "arith/7";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -99,11 +101,20 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         },
         "PlayerNumber" => {
             let a = args(v);
-            if a.get("number").and_then(Value::str) != Some("Life") {
-                return None;
+            let p = a.get("player").unwrap_or(&Value::Null);
+            match a.get("number").and_then(Value::str) {
+                // CR 903.4, 903.4f: the cost pays one life per colour in the
+                // activator's commanders' colour identity, so only the
+                // activator itself is this family's.
+                Some("CommanderColorIdentity") => {
+                    if player_ref(p).ok()? != PlayerRef::You {
+                        return None;
+                    }
+                    Ok(Expr::IdentityColours(PlayerRef::You))
+                }
+                Some("Life") => Ok(Expr::Life(player_ref(p).ok()?)),
+                _ => return None,
             }
-            let p = player_ref(a.get("player").unwrap_or(&Value::Null)).ok()?;
-            Ok(Expr::Life(p))
         }
         "ObjectProperty" => Ok(object_property(args(v))?),
         _ => return None,

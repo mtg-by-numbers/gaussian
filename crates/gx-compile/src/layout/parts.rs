@@ -93,6 +93,19 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
             filter: gx_prog::filter::Filter::ANY,
         },
+        // CR 903.4, 903.4f: life equal to the colours in the activator's
+        // commanders' colour identity is one leg the engine pays from the
+        // seat's identity, none of the leg's own number
+        // (`gx-core::control::activate::costs::identity_life`).
+        CostPart::PayLife(gx_ir::value::Value::Expr(e))
+            if **e == gx_ir::arith::Expr::IdentityColours(PlayerRef::You) =>
+        {
+            spell::Leg {
+                kind: leg::LIFE_IDENTITY,
+                n: 0,
+                filter: gx_prog::filter::Filter::ANY,
+            }
+        }
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
         _ => return Err("engine:cost part".into()),
     })

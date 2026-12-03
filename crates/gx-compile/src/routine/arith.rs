@@ -47,6 +47,10 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Life(p) => life(p, t),
         Expr::Of(p, o) => of(*p, *o, t),
         Expr::EventAmount => Ok("ctx.event_n".into()),
+        // CR 903.4f: the corpus names an identity only as a life cost, which
+        // the activation leg pays (`layout::parts::leg`), never as a routine's
+        // amount.
+        Expr::IdentityColours(_) => Err("compile:identity colours".into()),
     }
 }
 
