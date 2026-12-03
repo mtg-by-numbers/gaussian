@@ -1,0 +1,185 @@
+//! `Operation::PlayCards` lowering (CR 608.2g, 118.9): casting a card from a
+//! zone set without paying its mana cost lowers to `Effect::PlayCards`, while
+//! unsupported actions, actors, costs, exile flags and counts refuse by shape.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::play::PlayCards;
+use gx_ir::value::{Cmp, Value as Num};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn spell(play_args: &str) -> String {
+    format!(
+        r#"{{
+            "characteristics": {{
+                "card_types": ["Sorcery"],
+                "supertypes": [],
+                "subtypes": [],
+                "mana_cost": [{{"Generic": 4}}, {{"Color": "Green"}}, {{"Color": "Green"}}]
+            }},
+            "abilities": [{{
+                "kind": "Spell",
+                "args": {{
+                    "announcement": {{
+                        "modes": null,
+                        "targets": []
+                    }},
+                    "body": {{
+                        "instructions": [{{
+                            "kind": "Optional",
+                            "args": {{
+                                "decider": {{"kind": "AbilityController"}},
+                                "body": {{
+                                    "instructions": [{{
+                                        "kind": "Effect",
+                                        "args": {{
+                                            "operation": {{
+                                                "kind": "PlayCards",
+                                                "args": {play_args}
+                                            }},
+                                            "result": 4294967294
+                                        }}
+                                    }}]
+                                }}
+                            }}
+                        }}]
+                    }}
+                }}
+            }}]
+        }}"#
+    )
+}
+
+const FREE_HAND_MV5: &str = r#"{
+    "action": "CastSpell",
+    "actor": {"kind": "One", "args": {"kind": "AbilityController"}},
+    "cards": {
+        "kind": "Zone",
+        "args": {
+            "filter": {
+                "kind": "Property",
+                "args": {
+                    "property": "ManaValue",
+                    "test": {
+                        "kind": "Compare",
+                        "args": {
+                            "comparison": "LessOrEqual",
+                            "value": {"kind": "Constant", "args": 5}
+                        }
+                    }
+                }
+            },
+            "kind": "Card",
+            "scope": {
+                "Players": {
+                    "players": {"kind": "One", "args": {"kind": "AbilityController"}},
+                    "zone": "Hand"
+                }
+            }
+        }
+    },
+    "cost": "Free",
+    "count": {"Exactly": {"kind": "Constant", "args": 1}},
+    "into_exile": false
+}"#;
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json(card_json),
+    }
+}
+
+#[test]
+fn free_cast_from_hand_lowers() {
+    let f = face_rec(&spell(FREE_HAND_MV5));
+    let card = lower::lower(&f).expect("Operation::PlayCards lowers");
+    let Ability::Spell(body) = &card.abilities[0] else {
+        panic!("expected a spell ability");
+    };
+    let expected_set = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::AllOf(vec![
+            Filter::Card,
+            Filter::Compare(Prop::ManaValue, Cmp::Le, Num::Fixed(5)),
+        ]),
+    };
+    assert_eq!(
+        body.effects,
+        vec![Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
+            set: expected_set,
+            free: true,
+            count: 1,
+        }))])]
+    );
+}
+
+#[test]
+fn non_cast_action_refuses() {
+    for action in ["Either", "PlayLand"] {
+        let body = FREE_HAND_MV5.replace("\"CastSpell\"", &format!("\"{action}\""));
+        assert_eq!(
+            lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+            Some("shape:play cards action")
+        );
+    }
+}
+
+#[test]
+fn non_free_cost_refuses() {
+    let body = FREE_HAND_MV5.replace("\"Free\"", "\"Normal\"");
+    assert_eq!(
+        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        Some("shape:play cards cost")
+    );
+}
+
+#[test]
+fn into_exile_refuses() {
+    let body = FREE_HAND_MV5.replace("\"into_exile\": false", "\"into_exile\": true");
+    assert_eq!(
+        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        Some("shape:play cards into exile")
+    );
+}
+
+#[test]
+fn non_controller_actor_refuses() {
+    let body = FREE_HAND_MV5.replace(
+        r#""actor": {"kind": "One", "args": {"kind": "AbilityController"}}"#,
+        r#""actor": {"kind": "All"}"#,
+    );
+    assert_eq!(
+        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        Some("shape:play cards actor")
+    );
+}
+
+#[test]
+fn non_one_count_refuses() {
+    let body = FREE_HAND_MV5.replace(
+        r#""count": {"Exactly": {"kind": "Constant", "args": 1}}"#,
+        r#""count": {"Exactly": {"kind": "Constant", "args": 2}}"#,
+    );
+    assert_eq!(
+        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        Some("shape:play cards count")
+    );
+}

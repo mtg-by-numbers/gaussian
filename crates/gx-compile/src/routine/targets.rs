@@ -387,6 +387,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 player_set(players, seen);
                 obj_set(set, seen);
             }
+            Effect::PlayCards(p) => obj_set(&p.set, seen),
         }
     }
 }

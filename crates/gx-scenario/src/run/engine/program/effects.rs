@@ -75,9 +75,21 @@ pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
     })
 }
 
-/// `d` with its generated routine as `does` (cloned only when `effect`
-/// words generate a routine; borrowed otherwise).
+/// `d` with its generated routine as `does` (cloned only when `effect` or
+/// `play-free` words generate a routine; borrowed otherwise).
 pub(super) fn with_does<'a>(d: &'a Def, m: Mutation) -> Cow<'a, Def> {
+    if d.does.is_none()
+        && let Some(pf) = &d.effects.play_free
+    {
+        let mut owned = d.clone();
+        owned.filters.insert(0, pf.filter.clone());
+        owned.does = Some(
+            "SET_OP s0, s0, #0; FOR_EACH_OBJ r1, #0, #4; SET_ADD s0, r1, #0; NEXT #1; \
+             CAST s0, #1, #65535; RET"
+                .to_owned(),
+        );
+        return Cow::Owned(owned);
+    }
     match text(d, m) {
         Some(t) => {
             let mut owned = d.clone();

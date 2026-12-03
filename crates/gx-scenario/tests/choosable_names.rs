@@ -128,8 +128,9 @@ turn p1 main1
     assert!(!names.contains(&hulk_proto));
 }
 
-/// CR 709.4a, 710.5, 712.16, 716.5, 201.4: all six card-name choice scenarios
-/// pass on the real engine, and both `NameListsCombinedFaces` and
+/// CR 709.4a, 710.5, 712.16, 716.5, 201.4: all card-name choice scenarios
+/// pass on the real engine, `NameUniverseCapped` kills the CR 201.4 universe
+/// scenario on an `[expect]` fact, and both `NameListsCombinedFaces` and
 /// `NameDropsBackFace` kill every multi-part scenario on an `[expect]` fact.
 #[test]
 fn name_choice_scenarios_and_mutants_fail_at_expected_facts() {
@@ -143,30 +144,52 @@ fn name_choice_scenarios_and_mutants_fail_at_expected_facts() {
     let clean = run::run_file(&root, &cmdr, &pin, &mut CoreEngine::new());
     assert_eq!(clean.outcome, Outcome::Pass, "commander scenario clean");
 
-    let cases: [(&str, &str, &str); 5] = [
+    let outside = root.join("scenarios/201/a-card-name-outside-the-game-can-be-chosen.scn");
+    let clean_out = run::run_file(&root, &outside, &pin, &mut CoreEngine::new());
+    assert_eq!(
+        clean_out.outcome,
+        Outcome::Pass,
+        "outside-game scenario clean"
+    );
+
+    let capped = M::by_name("NameUniverseCapped").expect("NameUniverseCapped");
+    let (bad_cap, why_cap) =
+        run::run_file_traced(&root, &outside, &pin, &mut CoreEngine::mutant(capped));
+    assert_eq!(
+        why_cap,
+        Some(Failure::Expectation),
+        "outside-game under {capped}: {bad_cap:?}"
+    );
+    let Outcome::Fail(fails_cap) = &bad_cap.outcome else {
+        panic!(
+            "outside-game under {capped}: expected Fail, got {:?}",
+            bad_cap.outcome
+        );
+    };
+    assert!(
+        fails_cap.iter().any(|f| f.msg.contains("Absent Bear")),
+        "outside-game under {capped}: expected Absent Bear in {fails_cap:?}"
+    );
+
+    let cases: [(&str, &str, &str); 4] = [
         (
             "scenarios/709/a-split-card-offers-each-half-name-never-combined.scn",
             "Left Half // Right Half",
             "Right Half",
         ),
         (
-            "scenarios/709/a-name-absent-from-the-game-is-not-offered.scn",
-            "Ember and Frost",
-            "Frost Half",
-        ),
-        (
             "scenarios/712/a-double-faced-card-offers-both-face-names.scn",
-            "4 name choices",
+            "8 name choices",
             "Night Prowler",
         ),
         (
             "scenarios/710/a-flip-card-offers-both-names.scn",
-            "4 name choices",
+            "8 name choices",
             "Dusk Monk",
         ),
         (
             "scenarios/716/an-adventure-card-offers-both-names.scn",
-            "4 name choices",
+            "8 name choices",
             "Errand Abroad",
         ),
     ];

@@ -1,13 +1,17 @@
-//! `gx-scenario::run::engine::program::names`: the bounded set of card names
-//! a player may choose (`Program::choosable_names`, CR 201.4, 709.4a).
+//! `gx-scenario::run::engine::program::names`: the in-game shortlist
+//! (`Program::choosable_names`) and format universe (`Program::name_count`) of
+//! card names a player may choose (CR 201.4, 709.4a).
 //!
-//! Built once at scenario setup from the `def` blocks and the cards `[setup]`
-//! places into the game (all zones of all seats, plus commanders in the
-//! command zone; sideboard entries and setup tokens are excluded). Each face
-//! or split half contributes its own [`Face::name`](gx_view::ce::part::Face::name)
+//! The shortlist is built once at scenario setup from the `def` blocks and the
+//! cards `[setup]` places into the game (all zones of all seats, plus
+//! commanders in the command zone; sideboard entries and setup tokens are
+//! excluded). The universe (`name_count`) covers every legal card name defined
+//! by the scenario's `def` blocks, excluding synthetic non-card-name rows
+//! (combined split/Room parent rows and Prototype inset defs). Each face or
+//! split half contributes its own [`Face::name`](gx_view::ce::part::Face::name)
 //! id — never a split or Room card's combined row id, and never a Prototype
-//! card's synthetic inset def. The resulting slice is sorted ascending with
-//! each distinct non-zero id appearing once.
+//! card's synthetic inset def. The shortlist is sorted ascending with each
+//! distinct non-zero id appearing once.
 
 use super::ScenarioProgram;
 use crate::dsl::{Flag, Lined, Setup};
@@ -15,7 +19,53 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
 use gx_view::ce::part::layout;
 
+/// Base for synthetic non-nameable rows (combined split/Room parent rows,
+/// Prototype inset defs, and dropped back faces under `NameDropsBackFace`):
+/// distinct non-zero `Face::name` ids above the legal universe `0..name_count`.
+const SYNTHETIC_NAME_BASE: u32 = 0x0001_0000;
+
 impl ScenarioProgram {
+    /// Marks non-nameable synthetic rows above [`SYNTHETIC_NAME_BASE`] and sets
+    /// `name_universe` (`Program::name_count`) to cover all legal def name ids.
+    pub(super) fn init_name_universe(&mut self) {
+        let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace);
+        let mut excluded = Vec::new();
+        for (i, row) in self.rows.iter().enumerate() {
+            match row.layout {
+                layout::SPLIT | layout::ROOM => {
+                    excluded.push(i);
+                    if drop_back {
+                        excluded.extend(row.faces.iter().skip(1).copied());
+                    }
+                }
+                layout::PROTOTYPE => {
+                    excluded.extend(row.faces.iter().copied());
+                }
+                _ => {
+                    if drop_back {
+                        excluded.extend(row.faces.iter().copied());
+                    }
+                }
+            }
+        }
+        for idx in excluded {
+            if let Some(row) = self.rows.get_mut(idx) {
+                row.face.name = SYNTHETIC_NAME_BASE + idx as u32;
+            }
+        }
+        if self.mutation == Mutation::Cr2Layouts(M::NameUniverseCapped) {
+            self.name_universe = 0;
+            return;
+        }
+        self.name_universe = self
+            .rows
+            .iter()
+            .filter(|r| r.face.name > 0 && r.face.name < SYNTHETIC_NAME_BASE)
+            .map(|r| r.face.name + 1)
+            .max()
+            .unwrap_or(0);
+    }
+
     /// The `Face::name` id of a `def` by its scenario name, if defined.
     pub fn name_id(&self, name: &str) -> Option<u32> {
         self.def_of(name)

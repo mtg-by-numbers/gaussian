@@ -1,0 +1,17 @@
+//! `gx-ir::play`: casting cards during a resolution (CR 608.2g, 118.9).
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::ObjSet;
+
+/// Cast `count` objects of `set` during a resolution, without paying their
+/// mana costs when `free` (CR 608.2g, 118.9).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayCards {
+    /// Candidate objects to cast.
+    pub set: ObjSet,
+    /// Without paying their mana costs (CR 118.9).
+    pub free: bool,
+    /// How many objects to cast.
+    pub count: u8,
+}

@@ -110,7 +110,7 @@ pub fn mana_cost(syms: &Value) -> Result<ManaCost, Refusal> {
     Ok(k)
 }
 
-fn count_one(c: &Value) -> Result<u8, Refusal> {
+pub(super) fn count_one(c: &Value) -> Result<u8, Refusal> {
     let n = c.get("Exactly").and_then(|e| {
         (kind(e) == Some("Constant"))
             .then(|| args(e).int())
@@ -401,6 +401,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
+        Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
 }

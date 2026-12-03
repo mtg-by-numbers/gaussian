@@ -47,6 +47,32 @@ pub(crate) fn is_obj(op: Operand) -> bool {
     matches!(op, Operand::Object { .. } | Operand::TapPay)
 }
 
+/// Checks `a.value` for a decoded `Operand::Name` `CHOOSE` code against the
+/// shortlist `names` and universe size `name_count`.
+pub(crate) fn check_name_value(
+    c: u32,
+    value: i32,
+    names: &[u32],
+    name_count: u32,
+) -> Option<String> {
+    let Action::Choose { n } = operand::decode(c) else {
+        return Some(format!("name choice code {c:#x} is not CHOOSE"));
+    };
+    let want = if let Some(&id) = names.get(n as usize) {
+        id as i32
+    } else if let Some(off) = n.checked_sub(names.len() as u32)
+        && off < name_count
+    {
+        off as i32
+    } else {
+        return Some(format!(
+            "name choice {c:#x} index {n} is outside shortlist ({}) + universe ({name_count})",
+            names.len()
+        ));
+    };
+    (value != want).then(|| format!("name choice {c:#x} decoded to value {value}, expected {want}"))
+}
+
 /// Checks `a.value` for a decoded `CHOOSE` action against `op` and `names`.
 pub(crate) fn check_value(c: u32, op: Operand, value: i32, names: &[u32]) -> Option<String> {
     let Action::Choose { n } = operand::decode(c) else {
@@ -54,17 +80,7 @@ pub(crate) fn check_value(c: u32, op: Operand, value: i32, names: &[u32]) -> Opt
     };
     match op {
         Operand::Number => None,
-        Operand::Name => {
-            let Some(&id) = names.get(n as usize) else {
-                return Some(format!(
-                    "name choice {c:#x} index {n} is missing from names (len {})",
-                    names.len()
-                ));
-            };
-            let want = id as i32;
-            (value != want)
-                .then(|| format!("name choice {c:#x} decoded to value {value}, expected {want}"))
-        }
+        Operand::Name => check_name_value(c, value, names, 0),
         Operand::TapPay => {
             let (_, pip) = gx_core::control::cast::convoke::decode(n);
             let want = i32::from(pip);

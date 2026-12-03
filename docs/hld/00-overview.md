@@ -73,7 +73,7 @@ not listed here does not exist.
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
-| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `players`, `rule`, `scoped`, `tokens` | the typed IR | `front` |
+| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `play`, `players`, `rule`, `scoped`, `tokens` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |

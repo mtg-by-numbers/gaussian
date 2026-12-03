@@ -1,0 +1,37 @@
+# CR 201.4 allows choosing any card name legal in the format, not only names of
+# cards present in the game. "Absent Bear" is defined in the scenario but in no
+# zone; p1 chooses it and the choose-name spell gains life equal to its name id.
+scenario a-card-name-outside-the-game-can-be-chosen
+cites 201.4
+source cr-rule 201.4
+seats 2
+format duel
+tag decision names
+def "Name Rite" sorcery cost {0} choose-name
+def "Absent Bear" creature 2/2
+
+[setup]
+card p1 hand "Name Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose "Name Rite"
+offered choose "Absent Bear"
+not-offered choose done
+
+[actions]
+p1 choose "Absent Bear"
+
+[expect]
+life p1 22
+zone @rite graveyard
+decision p1 priority main1

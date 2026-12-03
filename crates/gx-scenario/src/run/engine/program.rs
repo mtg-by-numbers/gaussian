@@ -160,6 +160,7 @@ pub struct ScenarioProgram {
     no_ward_life: bool,      // `WardLifeFree` (CR 702.21a, 119.4)
     ward_costs: Vec<Pips>,   // `program::ward`
     choosable: Vec<u32>,     // `program::names`
+    name_universe: u32,      // `program::names`
     mutation: Mutation,
     repl_defs: bool, // `program::repl`
 }
@@ -217,6 +218,7 @@ impl ScenarioProgram {
         tokens::link(&mut p, defs, mutation)?;
         flow::link(&mut p, defs, &mut ids, mutation)?;
         ext_link(&mut p, defs, &mut ids, mutation)?;
+        p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
         p.mana_subtypes = mana_subs.iter().map(|n| ids.id(n)).collect();
@@ -679,6 +681,9 @@ impl Program for ScenarioProgram {
     }
     fn choosable_names(&self) -> &[u32] {
         &self.choosable
+    }
+    fn name_count(&self) -> u32 {
+        self.name_universe
     }
     fn has_repl_defs(&self) -> bool {
         self.repl_defs

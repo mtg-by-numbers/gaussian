@@ -64,6 +64,9 @@ group! {
     /// card the source became in its new zone (a new incarnation, CR 400.7e,
     /// 603.6c) is not it and can be named as another card.
     SourceCardComparesIncarnation,
+    /// Resolution `CAST` clears the `FREE` bit (bit 0) of its flags operand so
+    /// the cast is charged its mana cost (CR 608.2g, 118.9).
+    FreeCastCharges,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -107,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7"],
         &["a-dies-trigger-cannot-target-its-own-card"],
     ),
+    (
+        M::FreeCastCharges,
+        &["608.2g", "118.9"],
+        &["a-resolution-casts-a-card-without-paying"],
+    ),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
@@ -116,10 +124,41 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnattachedIsLeave, "gx-core::trigger"),
     (M::LegendarySpellsUnrestricted, "gx-core::control::cast"),
     (M::LegendCheckSkippedBeforeMay, "gx-core::exec"),
+    (M::FreeCastCharges, "gx-core::exec"),
 ];
 
 /// Counters a moved object had, by handle: `(handle, kind, count)`.
 type Counters = Vec<(String, String, u32)>;
+
+/// Clears the `FREE` bit (bit 0) of every `CAST` op's flags operand in routine
+/// assembly text `t` so a free cast during resolution is charged its mana cost
+/// (CR 608.2g, 118.9).
+pub(super) fn clear_cast_free(t: &str) -> Option<String> {
+    let ops: Vec<&str> = t
+        .split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut out = Vec::with_capacity(ops.len());
+    let mut changed = false;
+    for op in ops {
+        if let Some(rest) = op.strip_prefix("CAST ") {
+            let mut parts = rest.split(',').map(str::trim);
+            if let (Some(set), Some(flags_s), Some(cap), None) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+                && let Some(raw) = flags_s.strip_prefix('#')
+                && let Ok(flags) = raw.parse::<u16>()
+                && flags & 1 != 0
+            {
+                out.push(format!("CAST {set}, #{}, {cap}", flags & !1));
+                changed = true;
+                continue;
+            }
+        }
+        out.push(op.to_string());
+    }
+    changed.then(|| out.join("; "))
+}
 
 impl super::hooks::Hooks for M {
     /// [`M::LegendarySpellsUnrestricted`]: clears the legendary supertype on
@@ -133,7 +172,13 @@ impl super::hooks::Hooks for M {
     /// [`M::LegendCheckSkippedBeforeMay`]: rewrites a `CAST` op whose flags
     /// include `MAY` (bit 1) so `CHOOSE_MAY` runs before `CAST` checks
     /// CR 205.4e (CR 205.4e, 608.2g).
+    /// [`M::FreeCastCharges`]: clears the `FREE` bit (bit 0) of every `CAST`
+    /// op's flags operand so the cast is charged its mana cost (CR 608.2g,
+    /// 118.9).
     fn text(self, t: &str) -> Option<String> {
+        if self == M::FreeCastCharges {
+            return clear_cast_free(t);
+        }
         if self != M::LegendCheckSkippedBeforeMay {
             return None;
         }

@@ -50,7 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.13 | Double-faced permanents cannot be turned face down | `gx-core::exec` `TurnFaceDown` check | `op` | deviates: can be turned face down |
 | 712.14 | Exiled face down: stays hidden | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.15 | Transforming or converting is not a new object; effects continue | `gx-state::event` `SetFace` (transform) keeps the incarnation | `event` | follows |
-| 712.16 | Name choices: either face's name, not both | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
+| 712.16 | Name choices: either face's name, not both | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 713 | Group title (new at the 2026-11-06 pin) | none | `definition` | none |
 | 713.1 | Meld cards: a face and half an oversized face; not double-faced cards | `gx-compile::layout` meld layout, `meld_partner` | `compile` | follows |
 | 713.1a | Melding exiles both and puts them onto the battlefield as one | `gx-core::exec` `MELD` op, `Meld` event, pile record | `op` | follows |

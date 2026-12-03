@@ -303,6 +303,9 @@ impl Program for RealBook {
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
+    fn name_count(&self) -> u32 {
+        self.len() as u32
+    }
 }
 
 /// Why the real-card program is not available.

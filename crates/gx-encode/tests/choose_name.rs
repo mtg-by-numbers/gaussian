@@ -12,7 +12,7 @@ use gx_core::control::{Decision, DecisionKind, FrameKind, Topic};
 use gx_core::legal::{class, code};
 use gx_encode::SeatEncoder;
 use gx_encode::kit;
-use gx_encode::rows::{OPTION_W, Rows1};
+use gx_encode::rows::{NAME_RANGE, OPTION_W, Rows1};
 use gx_encode::view::{Board, Named, Operand, Pending, SeatView};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::frame;
@@ -154,4 +154,117 @@ fn name_option_value_is_the_name_id() {
     let bad_p = Pending::of(&bad_d, &bad_codes).with_names(&names);
     let bad_rows = encode_rows(&mut w, 0, &bad_p);
     assert_eq!(bad_rows[0][8], -1);
+}
+
+/// D-AP7 (CR 201.4): with a non-zero format name universe (`name_count = U`),
+/// `Options` and `Rows1` emit the `S` shortlist entries followed by ONE
+/// `NAME_RANGE` option record `{ first: S, count: U }` — never 30,000 rows —
+/// and picking any `name_id in 0..U` round-trips through `CHOOSE | (S + id)`.
+#[test]
+fn name_range_option_carries_first_and_count_and_round_trips() {
+    let mut w = World::new();
+    let at = w.pose_name();
+    let shortlist = [17u32, 42, 99];
+    let s = shortlist.len() as u32;
+
+    // Case 1: small universe S = 3, U = 5 with dense codes (8 legal actions -> 4 option rows).
+    let dense_codes: Vec<u32> = (0..8).map(|i| code(class::CHOOSE, i)).collect();
+    let d_small = decision(at, 1, dense_codes.len());
+    let p_small = Pending::of(&d_small, &dense_codes)
+        .with_names(&shortlist)
+        .with_name_count(5);
+
+    {
+        let v = w.view(1);
+        let o = v.options(&p_small).expect("seat 1 answers");
+        assert_eq!(o.operand(), Operand::Name);
+        assert_eq!(o.name_range(), Some((s, 5)));
+        assert_eq!(o.len(), 4, "3 shortlist rows + 1 NAME_RANGE row");
+
+        let range_act = o.get(3).expect("trailing NAME_RANGE option");
+        assert_eq!(range_act.class, class::CHOOSE);
+        assert_eq!(range_act.subject, Named::NameRange { first: s, count: 5 });
+        assert_eq!(range_act.value, 5);
+
+        // Round-trip a pick inside the range: name_id = 3 -> CHOOSE | (3 + 3).
+        let picked = range_act
+            .subject
+            .pick_name_code(3)
+            .expect("name_id 3 is in 0..5");
+        assert_eq!(picked, code(class::CHOOSE, s + 3));
+        let decoded = o.decode_code(picked);
+        assert_eq!(decoded.class, class::CHOOSE);
+        assert_eq!(decoded.value, 3);
+        assert_eq!(range_act.subject.pick_name_code(5), None);
+
+        let width = usize::from(OPTION_W);
+        let mut buf = vec![0i32; width * o.len()];
+        let armed = gx_alloc::check::arm();
+        let written = Rows1.encode_options(&v, &p_small, &mut buf);
+        assert_eq!(armed.disarm(), 0, "no allocation inside option encode");
+        assert_eq!(written, Ok(4));
+        let rows: Vec<&[i32]> = buf.chunks_exact(width).collect();
+        for (i, &id) in shortlist.iter().enumerate() {
+            assert_eq!((rows[i][1], rows[i][2], rows[i][8]), (0, -1, id as i32));
+        }
+        assert_eq!(rows[3][0], i32::from(class::CHOOSE));
+        assert_eq!(rows[3][1], NAME_RANGE);
+        assert_eq!(rows[3][2], s as i32, "subject holds first = S");
+        assert_eq!(rows[3][8], 5, "value holds count = U");
+    }
+
+    let rep = kit::check_seat(
+        &Rows1,
+        &mut *w.g,
+        None::<&mut kit::Chars<'_, St, Dv>>,
+        Some(&p_small),
+        11,
+    )
+    .unwrap_or_else(|f| panic!("NAME_RANGE kit check failed: {f:?}"));
+    assert_eq!(rep.actions, 4);
+
+    // Case 2: release-scale universe S = 3, U = 30_000 (far above legal::LIST = 1024).
+    // Only S + 1 = 4 option rows are emitted (no 30,000-row blowup).
+    let shortlist_codes = [
+        code(class::CHOOSE, 0),
+        code(class::CHOOSE, 1),
+        code(class::CHOOSE, 2),
+    ];
+    let d_large = decision(at, 0, (s + 30_000) as usize);
+    let p_large = Pending::of(&d_large, &shortlist_codes)
+        .with_names(&shortlist)
+        .with_name_count(30_000);
+    {
+        let v = w.view(0);
+        let o = v.options(&p_large).expect("seat 0 answers");
+        assert_eq!(o.len(), 4);
+        assert_eq!(o.name_range(), Some((s, 30_000)));
+        let range_act = o.get(3).expect("NAME_RANGE option");
+        let picked = range_act
+            .subject
+            .pick_name_code(24_997)
+            .expect("name_id 24_997 is in 0..30_000");
+        assert_eq!(picked, code(class::CHOOSE, s + 24_997));
+        assert_eq!(o.decode_code(picked).value, 24_997);
+
+        let width = usize::from(OPTION_W);
+        let mut buf = vec![0i32; width * o.len()];
+        let armed = gx_alloc::check::arm();
+        let written = Rows1.encode_options(&v, &p_large, &mut buf);
+        assert_eq!(armed.disarm(), 0);
+        assert_eq!(written, Ok(4));
+        assert_eq!(buf[3 * width + 1], NAME_RANGE);
+        assert_eq!(buf[3 * width + 2], s as i32);
+        assert_eq!(buf[3 * width + 8], 30_000);
+    }
+
+    let rep_large = kit::check_seat(
+        &Rows1,
+        &mut *w.g,
+        None::<&mut kit::Chars<'_, St, Dv>>,
+        Some(&p_large),
+        13,
+    )
+    .unwrap_or_else(|f| panic!("release-scale NAME_RANGE kit check failed: {f:?}"));
+    assert_eq!(rep_large.actions, 4);
 }

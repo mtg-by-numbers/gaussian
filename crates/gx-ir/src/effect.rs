@@ -210,6 +210,9 @@ pub enum Effect {
         /// How much.
         amount: Value,
     },
+    /// Cast cards from a set during resolution, optionally without paying
+    /// their mana costs (CR 608.2g, 118.9; `crate::play`).
+    PlayCards(Box<crate::play::PlayCards>),
 }
 
 /// An ability's announced targets and its effects in order.

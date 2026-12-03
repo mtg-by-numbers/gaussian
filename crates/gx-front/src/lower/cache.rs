@@ -64,6 +64,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("mech.rs", include_str!("mech.rs")),
     ("modal.rs", include_str!("modal.rs")),
     ("pay.rs", include_str!("pay.rs")),
+    ("play.rs", include_str!("play.rs")),
     ("players.rs", include_str!("players.rs")),
     ("proto.rs", include_str!("proto.rs")),
     ("rule.rs", include_str!("rule.rs")),

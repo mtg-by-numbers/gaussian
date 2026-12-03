@@ -56,7 +56,7 @@ mod damage;
 mod flow;
 pub(crate) mod library;
 mod modal;
-mod name;
+pub(crate) mod name;
 pub(crate) mod object;
 mod pay;
 
@@ -405,7 +405,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = round_mask(cx, at);
     pull_chars(cx)?;
     let left = if ck & 0x0f == kind::NAME {
-        !cx.env.derive.prog.choosable_names().is_empty()
+        name::total(cx.env.derive.prog) > 0
     } else {
         let v = cx.d.view();
         any_left(cx.g, &v, at, ck & 0x0f, seat)

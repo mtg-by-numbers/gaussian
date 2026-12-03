@@ -125,6 +125,9 @@ group! {
     /// A token copy of a prototyped permanent takes the card's normal values
     /// instead of its prototype characteristics (CR 719.2a).
     PrototypeNotCopiable,
+    /// A card-name choice stops at the in-game shortlist `S` instead of
+    /// offering the format card-name universe (CR 201.4).
+    NameUniverseCapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -175,6 +178,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
     (M::TransformedCastShowsFront, &["712.8a"]),
     (M::PrototypeNotCopiable, &["719.2a"]),
+    (M::NameUniverseCapped, &["201.4"]),
 ];
 
 impl super::hooks::Hooks for M {
