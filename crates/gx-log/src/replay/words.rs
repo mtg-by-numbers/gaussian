@@ -1,12 +1,10 @@
-//! Replay's read positions and the staged-word rules (moved out of
-//! `replay.rs`, which is at its file-size line): how many staged words a row
-//! reads, and which rows are control-stack bookkeeping.
+//! Replay's read positions and the staged-word rules, moved out of
+//! `replay.rs` (at its file-size line): how many staged words a row reads,
+//! and which rows are control-stack bookkeeping.
 
-use super::ReplayStore;
-use gx_state::event::emit::{
-    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    ce_scope, frame, pend, record_from_words,
-};
+use super::stamps::read_header;
+use super::{ReplayError, ReplayStore};
+use gx_state::event::emit::staged_len;
 use gx_state::event::{Event, EventKind};
 use gx_state::rng::{MAX_SHUFFLE, Tape};
 
@@ -18,45 +16,44 @@ pub(super) struct Cursor<'a> {
     pub(super) order: [u16; MAX_SHUFFLE],
 }
 
-/// Body words of a `FramePush` row (`c`'s size field, in 8-byte units, less
-/// the frame header), as `emit` reads them.
-fn body_words(ev: &Event) -> usize {
-    (((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2
+impl<'a> Cursor<'a> {
+    /// Takes row `ev`'s staged entry (#439): its header must name the row's
+    /// kind ([`ReplayError::StagedKind`]) and the word count the staging rule
+    /// gives ([`ReplayError::StagedLength`]); a stream cut short is
+    /// [`ReplayError::BodiesLeft`]. Returns the entry's words.
+    pub(super) fn entry<St: ReplayStore>(
+        &mut self,
+        index: u32,
+        ev: &Event,
+    ) -> Result<&'a [u16], ReplayError> {
+        let left = ReplayError::BodiesLeft {
+            words: self.bodies.len() as u32,
+        };
+        let (&[lo, hi], words) = self.bodies.split_first_chunk::<2>().ok_or(left)?;
+        let (kind, recorded) = read_header(lo, hi);
+        if kind != ev.kind {
+            return Err(ReplayError::StagedKind { index });
+        }
+        let rule = payload_words::<St>(ev, words).ok_or(ReplayError::BadRow { index })?;
+        if recorded as usize != rule {
+            return Err(ReplayError::StagedLength {
+                index,
+                recorded,
+                rule: rule as u32,
+            });
+        }
+        let (body, rest) = words.split_at_checked(rule).ok_or(left)?;
+        self.bodies = rest;
+        Ok(body)
+    }
 }
 
-/// The staged payload words a row reads at its offset `a`, as `emit` reads
-/// them, or `None` for a row with none: a `FramePush` body; a `CeAdd`
-/// record, and its locked set when its scope names one (`staged` is the
-/// payload from `a`); a `TriggerPend` record and its LKI images; a
-/// `DelayedAdd` record (REVIEW-main F15).
+/// The staged payload words a row reads at its offset, as `emit` reads them,
+/// or `None` for a row with none: `gx_state`'s one rule ([`staged_len`],
+/// #439) with the store's locked-set width (`staged` is the payload from
+/// the row's offset).
 pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usize> {
-    match ev.event_kind()? {
-        EventKind::FramePush if ev.a != NO_BODY => Some(body_words(ev)),
-        EventKind::CeAdd => {
-            let locked = record_from_words(staged)
-                .and_then(|r| ce_scope::set(r.scope))
-                .is_some();
-            Some(CE_RECORD_WORDS + if locked { 2 * St::SET_WORDS } else { 0 })
-        }
-        EventKind::TriggerPend => {
-            let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
-                + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
-            if ev.cause & pend::GROUP != 0 {
-                let count = usize::from(*staged.get(n)?);
-                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
-                n += 1 + count * per;
-            }
-            Some(n)
-        }
-        EventKind::PendingLki => Some(TRIG_LKI_WORDS),
-        EventKind::TargetLki => Some(TRIG_LKI_WORDS),
-        EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
-        EventKind::ShieldAdd => Some(SHIELD_WORDS),
-        // The header word and the slot ids it counts (`staged` starts at it).
-        EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
-        _ => None,
-    }
+    staged_len(ev.event_kind()?, ev, staged, St::SET_WORDS)
 }
 
 /// A control-stack row, emitted without `next_batch` (module doc).

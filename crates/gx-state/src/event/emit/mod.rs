@@ -57,6 +57,7 @@ pub use seats::{leave_cause, protector_of, with_protector};
 mod sets;
 mod shields;
 mod staged;
+pub use staged::{STAGED_KINDS, staged_len};
 mod target_lki;
 mod triggers;
 pub use attach::{attached_to, chain_of};
@@ -568,8 +569,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             dr.set_dirty_slot(x, facet::ATTACH);
         }
     }
-    // Under a log that takes staged payloads only (staged.rs; a constant).
-    let staging = J::RECORDS_EVENTS && log.staged().is_some();
+    // Under a log that takes staged payloads only, for a `Shuffle` (staged.rs;
+    // the mode is a constant, the kind one compare).
+    let staging = J::RECORDS_EVENTS && kind == K::Shuffle && log.staged().is_some();
     let rng = staging.then(|| staged::rng_before(&r, kind, ev));
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
@@ -618,7 +620,10 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if J::RECORDS_EVENTS {
-        if let Some(s) = log.staged() {
+        // The constant kind mask first: most rows stage nothing (#476).
+        if staged::stages(kind, ev)
+            && let Some(s) = log.staged()
+        {
             staged::stage(s, &r, kind, ev, payload, rng.flatten());
         }
         log.append(ev);

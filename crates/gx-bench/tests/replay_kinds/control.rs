@@ -172,7 +172,12 @@ fn plain_continuous_effects_replay() {
             |id| Event::new(K::CeAdd, id).with_a(0).with_c(0),
             &ce_words(o, 1),
         );
-        assert_eq!(b.rec.bodies(), &ce_words(o, 1)[..], "the record holds it");
+        // Past the version word and the entry's header (#439).
+        assert_eq!(
+            &b.rec.bodies()[3..],
+            &ce_words(o, 1)[..],
+            "the record holds it"
+        );
         b.check(1, ev, &ce_words(o, 2), "effect record");
         b.emit(
             |id| Event::new(K::CeAdd, id).with_a(0).with_c(1),

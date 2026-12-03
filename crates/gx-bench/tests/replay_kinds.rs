@@ -164,7 +164,12 @@ fn a_library_order_replays() {
         let mut b = Bench::new();
         let words = [order_head(3, false), 5, 2, 9];
         let ev = b.emit(|id| Event::new(K::LibraryOrder, id).with_seat(0), &words);
-        assert_eq!(b.rec.bodies(), &words[..], "the record holds the order");
+        // Past the version word and the entry's header (#439).
+        assert_eq!(
+            &b.rec.bodies()[3..],
+            &words[..],
+            "the record holds the order"
+        );
         b.check(1, ev, &[order_head(3, false), 2, 5, 9], "order");
     });
 }

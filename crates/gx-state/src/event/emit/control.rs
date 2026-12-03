@@ -704,7 +704,10 @@ pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         seats &= seats - 1;
     }
     if J::RECORDS_EVENTS {
-        if let Some(s) = log.staged() {
+        // Only a `FramePush` with a body stages a payload here (#476).
+        if super::staged::stages(kind, ev)
+            && let Some(s) = log.staged()
+        {
             super::staged::stage(s, &r, kind, ev, payload, None);
         }
         log.append(ev);

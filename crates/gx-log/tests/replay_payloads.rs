@@ -61,7 +61,8 @@ fn frame_push_body_replays_body() {
         emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &ev, &body).unwrap();
         rec.record_with(&ev, &body).unwrap();
     }
-    assert_eq!(rec.bodies().len(), 8);
+    // The version word, then two framed bodies (a header and four words).
+    assert_eq!(rec.bodies().len(), 1 + 2 * (2 + 4));
     let before = check::counters(SCOPE);
     let r = verify(&rec, &live).expect("replay");
     assert_eq!(check::counters(SCOPE), before);
@@ -200,9 +201,10 @@ fn staged_payloads_and_frame_rows_replay_body() {
     // A second frame row at batch 0, after batches.
     step(&mut live, &mut rec, push(0, 2, false), &[]);
 
+    // The version word, then three framed entries (a header each).
     assert_eq!(
         rec.bodies().len(),
-        RECORD_WORDS + 2 * TRIG_RECORD_WORDS + TRIG_LKI_WORDS
+        1 + 3 * 2 + RECORD_WORDS + 2 * TRIG_RECORD_WORDS + TRIG_LKI_WORDS
     );
     let r = verify(&rec, &live).expect("replay");
     assert_eq!(r.events, 6);
@@ -319,8 +321,8 @@ fn library_order_replays_body() {
     );
     step(&mut live, &mut rec, mv, &[]);
 
-    // Two order rows, three words and two words.
-    assert_eq!(rec.bodies().len(), 4);
+    // The version word, then two framed order rows of two words each.
+    assert_eq!(rec.bodies().len(), 1 + 2 * (2 + 2));
     assert!(!rec.is_lost());
     let r = verify(&rec, &live).expect("replay");
     assert_eq!(r.events, 6);
@@ -393,7 +395,7 @@ fn shield_add_replays_body() {
     let id = next_batch(&mut live).unwrap();
     let add = Event::new(EventKind::ShieldAdd, id).with_a(3).with_c(2);
     emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &add, &words).unwrap();
-    assert_eq!(rec.bodies().len(), SHIELD_WORDS);
+    assert_eq!(rec.bodies().len(), 1 + 2 + SHIELD_WORDS);
     assert!(live.shields[2] == sh);
     assert_eq!(live.shields_free[0] & (1 << 2), 0);
 
@@ -490,7 +492,7 @@ fn target_lki_replays_body() {
         .with_b(spell)
         .with_c(0);
     emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &ev, &words).unwrap();
-    assert_eq!(rec.bodies().len(), TRIG_LKI_WORDS);
+    assert_eq!(rec.bodies().len(), 1 + 2 + TRIG_LKI_WORDS);
     // The entry is written with `refs` forced to 0.
     let mut want = img;
     want[core::mem::offset_of!(Lki, refs)] = 0;
