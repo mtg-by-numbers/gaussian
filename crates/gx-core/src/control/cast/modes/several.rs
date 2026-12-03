@@ -34,6 +34,48 @@ fn count(spell: &Spell<'_>) -> u32 {
     u32::from(spell.modes).min(MAX_MODES)
 }
 
+/// Whether unchosen mode `v` can be added to `chosen` (CR 601.2b, 601.2c,
+/// 601.2d): its own targets are feasible and, when `spell.divide > 0`, the
+/// cumulative chosen targets stay `<= spell.divide` with a valid completion
+/// to at least `pick.min` modes within `spell.divide`.
+fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &dyn Program,
+    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    pick: ModePick,
+    chosen: u32,
+    v: u32,
+) -> Result<bool, StepError> {
+    if !super::feasible_mode(cx, prog, spell, slot, seat, v)? {
+        return Ok(false);
+    }
+    if spell.divide == 0 {
+        return Ok(true);
+    }
+    let div = usize::from(spell.divide);
+    let offsets = prog.mode_targets(spell.routine);
+    let n_tgt = spell.targets.len().min(8);
+    let word = chosen | 1 << v;
+    let used = Picked::of(Ranges::new(offsets, n_tgt, word)).len();
+    if used > div {
+        return Ok(false);
+    }
+    let need = usize::from(pick.min.max(1)).saturating_sub(word.count_ones() as usize);
+    if need == 0 {
+        return Ok(true);
+    }
+    let mut buckets = [0u8; 9];
+    for m in (0..count(spell)).filter(|m| word & 1 << m == 0) {
+        if super::feasible_mode(cx, prog, spell, slot, seat, m)? {
+            let t = super::target_range(offsets, n_tgt, m).len();
+            if let Some(b) = buckets.get_mut(t) {
+                *b = b.saturating_add(1);
+            }
+        }
+    }
+    Ok(super::fits_divide(&buckets, need, div - used))
+}
+
 /// Lists the next mode choice (CR 601.2b, 700.2d): each mode not yet
 /// chosen whose targets can be chosen, ascending, then `DONE` once `min`
 /// are chosen.
@@ -47,8 +89,8 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let prog = cx.env.derive.prog;
     let chosen = cx.read(f.at as usize + MODES, 4) as u32;
     for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
-        // 601.2b, 601.2c: only a mode whose targets can be chosen.
-        if !super::feasible_mode(cx, prog, spell, slot, seat, v).unwrap_or(false) {
+        // 601.2b, 601.2c, 601.2d: only a mode whose targets can be chosen and fit divide.
+        if !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v).unwrap_or(false) {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -75,7 +117,7 @@ pub(crate) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let chosen = cx.read(at + MODES, 4) as u32;
     if v >= count(spell)
         || chosen & 1 << v != 0
-        || !super::feasible_mode(cx, prog, spell, slot, seat, v)?
+        || !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v)?
     {
         return Err(StepError::OutOfRange);
     }
@@ -100,9 +142,12 @@ pub(crate) fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     pick: ModePick,
     action: u32,
 ) -> Result<(), StepError> {
-    let word = cx.read(f.at as usize + MODES, 4) as u32;
-    if f.pc != stage::ANNOUNCE
-        || class_of(action) != class::DONE
+    let at = f.at as usize;
+    if f.pc != stage::ANNOUNCE || cx.read(at + PART, 1) >= 2 {
+        return Err(StepError::OutOfRange);
+    }
+    let word = cx.read(at + MODES, 4) as u32;
+    if class_of(action) != class::DONE
         || arg_of(action) != 0
         || word.count_ones() < u32::from(pick.min.max(1))
     {

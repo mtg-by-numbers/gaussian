@@ -21,7 +21,9 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_compile::routine;
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
+};
 use gx_core::exec::zone_code;
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, class_of, code};
@@ -48,6 +50,9 @@ const PAIR: u16 = 2;
 const RISING: u16 = 3;
 const BEAR: u16 = 5;
 const RELIC: u16 = 6;
+const X_CHARM: u16 = 7;
+const TRI_DIV: u16 = 8;
+const PAIR_DIV: u16 = 9;
 
 const CREATURE_T: Target = Target::plain(1 << zone_code::BATTLEFIELD, CREATURE, false);
 const PLAYER_T: Target = Target::plain(0, 0, true);
@@ -57,6 +62,11 @@ const PAIR_TARGETS: [Target; 3] = [CREATURE_T, PLAYER_T, ARTIFACT_T];
 const PAIR_OFFSETS: [u8; 5] = [0, 1, 2, 3, 3];
 const RISING_TARGETS: [Target; 1] = [CREATURE_T];
 const RISING_OFFSETS: [u8; 4] = [0, 0, 0, 1];
+const TRI_DIV_TARGETS: [Target; 3] = [CREATURE_T, PLAYER_T, ARTIFACT_T];
+const TRI_DIV_OFFSETS: [u8; 4] = [0, 1, 2, 3];
+/// Mode 0 takes 2 targets; modes 1 and 2 take 1 target each.
+const PAIR_DIV_TARGETS: [Target; 4] = [CREATURE_T, PLAYER_T, PLAYER_T, ARTIFACT_T];
+const PAIR_DIV_OFFSETS: [u8; 4] = [0, 2, 3, 4];
 
 /// "Choose two" (CR 700.2).
 const TWO: ModePick = ModePick {
@@ -73,6 +83,12 @@ const ESCALATE: ModePick = ModePick {
         p[GENERIC] = 1;
         p
     },
+};
+/// "Choose one or more", no surcharge.
+const ONE_OR_MORE: ModePick = ModePick {
+    min: 1,
+    max: 3,
+    surcharge: [0; 8],
 };
 
 /// The routine id of a card's spell.
@@ -147,9 +163,12 @@ impl Book {
         Self { pair, rising }
     }
     fn spell_of(&self, card: u16) -> Option<Spell<'_>> {
-        let (targets, (ops, regs), modes): (&[Target], _, u8) = match card {
-            PAIR => (&PAIR_TARGETS, &self.pair, 4),
-            RISING => (&RISING_TARGETS, &self.rising, 3),
+        let (targets, (ops, regs), modes, x, divide): (&[Target], _, u8, bool, u16) = match card {
+            PAIR => (&PAIR_TARGETS, &self.pair, 4, false, 0),
+            RISING => (&RISING_TARGETS, &self.rising, 3, false, 0),
+            X_CHARM => (&RISING_TARGETS, &self.rising, 3, true, 0),
+            TRI_DIV => (&TRI_DIV_TARGETS, &self.pair, 3, false, 2),
+            PAIR_DIV => (&PAIR_DIV_TARGETS, &self.pair, 3, false, 2),
             _ => return None,
         };
         Some(Spell {
@@ -159,6 +178,8 @@ impl Book {
             regs: *regs,
             routine: routine_of(card),
             modes,
+            x,
+            divide,
             ..Spell::EMPTY
         })
     }
@@ -194,14 +215,17 @@ impl Program for Book {
     fn mode_targets(&self, r: u16) -> &[u8] {
         match r {
             x if x == routine_of(PAIR) => &PAIR_OFFSETS,
-            x if x == routine_of(RISING) => &RISING_OFFSETS,
+            x if x == routine_of(RISING) || x == routine_of(X_CHARM) => &RISING_OFFSETS,
+            x if x == routine_of(TRI_DIV) => &TRI_DIV_OFFSETS,
+            x if x == routine_of(PAIR_DIV) => &PAIR_DIV_OFFSETS,
             _ => &[],
         }
     }
     fn mode_pick(&self, r: u16) -> ModePick {
         match r {
-            x if x == routine_of(PAIR) => TWO,
+            x if x == routine_of(PAIR) || x == routine_of(PAIR_DIV) => TWO,
             x if x == routine_of(RISING) => ESCALATE,
+            x if x == routine_of(X_CHARM) || x == routine_of(TRI_DIV) => ONE_OR_MORE,
             _ => ModePick::ONE,
         }
     }
@@ -522,4 +546,83 @@ fn escalate_without_the_surcharge_mana_is_not_paid() {
     assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
     assert_eq!(w.g.zones[zone::stack(4) as usize].len, 0, "nothing cast");
     assert_eq!(w.pool(0), 1, "the pool is as it was");
+}
+
+/// #1397 item 8 (CR 601.2b): once mode selection has finished (`PART == 2`,
+/// now choosing X inside `stage::ANNOUNCE`), sending `Action::Done` must return
+/// `Err(StepError::OutOfRange)`.
+#[test]
+fn several_done_rejected_once_announce_advances_to_x() {
+    let (mut w, _, _) = table();
+    let first = w.cast_with(X_CHARM, 2);
+    // Choose mode 0, then DONE -> PART advances to 2 (asking X).
+    let x_dec = w.answers(first, &[pick(0), DONE]);
+    assert_eq!(
+        w.codes(&x_dec),
+        [pick(0), pick(1), pick(2)],
+        "X decision offers 0..=2"
+    );
+    let err = w.with(|cx| {
+        let f = cx.frame(x_dec.frame).unwrap();
+        assert_eq!(f.pc, cast::stage::ANNOUNCE);
+        cast::resume(cx, f, x_dec, DONE)
+    });
+    assert_eq!(
+        err,
+        Err(StepError::OutOfRange),
+        "DONE must be rejected when PART >= 2 (X announcement)"
+    );
+}
+
+/// #1397 item 9 (CR 601.2d, 700.2a): for a `several`-modes spell with
+/// `divide = 2`:
+/// - when 3 modes each have 1 target, after choosing 2 modes the 3rd mode is
+///   neither listed nor accepted (would exceed `divide = 2`), and `DIVIDE`
+///   walks only the 2 chosen targets;
+/// - for "choose two" with mode 0 = 2 targets and modes 1, 2 = 1 target each,
+///   mode 0 is not offered (no 2nd mode could keep total targets `<= 2`).
+#[test]
+fn several_modes_with_divide_enforces_cumulative_target_limit() {
+    let (mut w, bear, relic) = table();
+    let first = w.cast(TRI_DIV);
+    assert_eq!(w.codes(&first), [pick(0), pick(1), pick(2)]);
+    let second = w.answer(&first, pick(0));
+    assert_eq!(w.codes(&second), [pick(1), pick(2), DONE]);
+    let third = w.answer(&second, pick(2));
+    assert_eq!(
+        w.codes(&third),
+        [DONE],
+        "mode 1 would push total targets to 3 > divide=2, so only DONE is legal"
+    );
+    // Directly sending mode 1 must also be rejected.
+    let err = w.with(|cx| {
+        let f = cx.frame(third.frame).unwrap();
+        cast::resume(cx, f, third, pick(1))
+    });
+    assert_eq!(err, Err(StepError::OutOfRange));
+    // Finish with DONE -> choose targets 0 (bear) and 2 (relic) -> divide 2 across them.
+    let t0 = w.answer(&third, DONE);
+    assert_eq!(w.codes(&t0), [object(bear)]);
+    let t2 = w.answer(&t0, object(bear));
+    assert_eq!(w.codes(&t2), [object(relic)]);
+    let s0 = w.answer(&t2, object(relic));
+    assert_eq!(
+        w.codes(&s0),
+        [pick(1)],
+        "target 0 must take 1 (1 left for target 2)"
+    );
+    let s2 = w.answer(&s0, pick(1));
+    assert_eq!(w.codes(&s2), [pick(1)], "target 2 takes remaining 1");
+    let p = w.answer(&s2, pick(1));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
+
+    // Choose-two with mode 0 = 2 targets, modes 1 and 2 = 1 target each, divide = 2:
+    // mode 0 must not be offered because no completion to 2 modes fits divide = 2.
+    let (mut w, _, _) = table();
+    let first = w.cast(PAIR_DIV);
+    assert_eq!(
+        w.codes(&first),
+        [pick(1), pick(2)],
+        "mode 0 (2 targets) has no 2-mode completion within divide=2"
+    );
 }
