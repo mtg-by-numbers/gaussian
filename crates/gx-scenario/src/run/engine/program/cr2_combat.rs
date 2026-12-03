@@ -10,7 +10,7 @@ use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
-use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
+use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
 use gx_prog::spell::{On, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
 use gx_view::chars::ch_flag;
@@ -170,9 +170,19 @@ pub(super) fn row(
             Some(s) => pips(s, false)?,
             None => [0; 8],
         };
+        // `TaxIgnoresWalkers`: the seat-and-planeswalkers scope is served as
+        // the seat alone (CR 508.1h broken).
+        let scope = match c.scope {
+            CheckScope::AttackingYouOrYours
+                if mutation == Mutation::Cr2Combat(M::TaxIgnoresWalkers) =>
+            {
+                CheckScope::AttackingYou
+            }
+            s => s,
+        };
         row.combat_checks.push(CombatCheck {
             kind: c.kind,
-            scope: c.scope,
+            scope,
             flags: 0,
             pips: cost,
         });

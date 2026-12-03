@@ -21,24 +21,28 @@ pub const CANT_BLOCK: u8 = 2;
 /// The object can't be blocked (`ch_flag::CANT_BE_BLOCKED >> 4`).
 pub const CANT_BE_BLOCKED: u8 = 4;
 
-/// The rule bits of `x`.
-pub const fn bits(x: &Rule) -> u8 {
-    match x {
+/// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
+/// not a rule bit: [`crate::combat`]).
+pub const fn bits(x: &Rule) -> Option<u8> {
+    Some(match x {
         Rule::CantAttack => CANT_ATTACK,
         Rule::CantBlock => CANT_BLOCK,
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
+        Rule::AttackTax { .. } | Rule::BlockTax(_) => return None,
+    })
+}
+
+/// The part op of a rule change `x`, `None` for a combat tax.
+pub const fn op(x: &Rule) -> Option<Op> {
+    match bits(x) {
+        Some(b) => Some(Op::Rule(b)),
+        None => None,
     }
 }
 
-/// The part op of a rule change `x`.
-pub const fn op(x: &Rule) -> Op {
-    Op::Rule(bits(x))
-}
-
-/// Compiles a rule change `x` of a static whose scope is `sc` into one part row.
+/// Compiles a rule change `x` of a static whose scope is `sc` into one part
+/// row; a combat tax is [`crate::combat`]'s check, never a part.
 pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
-    Ok(PartRow {
-        op: op(x),
-        scope: *sc,
-    })
+    let op = op(x).ok_or_else(|| "engine:combat tax part".to_owned())?;
+    Ok(PartRow { op, scope: *sc })
 }

@@ -128,7 +128,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
 
 /// Whether an unread static field carries no information (`null`, `[]`, `{}`,
 /// `false`, or `0`).
-fn is_inert(v: &Value) -> bool {
+pub(super) fn is_inert(v: &Value) -> bool {
     match v {
         Value::Null | Value::Bool(false) | Value::Int(0) | Value::Uint(0) => true,
         Value::Arr(a) => a.is_empty(),

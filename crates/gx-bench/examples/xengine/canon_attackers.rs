@@ -285,26 +285,35 @@ impl AttackTaxState {
     fn marginal_tax(&self, g: &mut St, d: &Dv, slot: u16, tgt: Ref) -> Pips {
         let v = d.view();
         let atk_ctl = chars::get(&v, usize::from(slot)).map_or(self.seat, |e| e.controller());
-        let (target_seat, target_is_player) = match tgt {
-            Ref::Seat(s) => (s, true),
+        let (target_seat, target_is_player, target_is_walker) = match tgt {
+            Ref::Seat(s) => (s, true, false),
             Ref::Object(os) => {
-                let s = {
+                let (s, walker) = {
                     let r = EmitStore::regions(g);
                     let sl = r.slots.get(usize::from(os));
                     let prot = sl.and_then(|s| gx_state::event::emit::protector_of(s.cmdr));
                     match chars::get(&v, usize::from(os)) {
-                        Some(e) if chars::types(&e) & combat::ty::BATTLE != 0 => prot.unwrap_or(0),
-                        Some(e) => e.controller(),
-                        None => sl.map_or(0, |s| s.controller()),
+                        Some(e) if chars::types(&e) & combat::ty::BATTLE != 0 => {
+                            (prot.unwrap_or(0), false)
+                        }
+                        Some(e) => (
+                            e.controller(),
+                            chars::types(&e) & combat::ty::PLANESWALKER != 0,
+                        ),
+                        None => (sl.map_or(0, |s| s.controller()), false),
                     }
                 };
-                (s, false)
+                (s, false, walker)
             }
         };
         let mut total = [0u8; 8];
         for row in self.rows.iter().take(self.n_rows) {
             let hit = match row.check.scope {
                 CombatScope::AttackingYou => target_is_player && target_seat == row.ctl,
+                // CR 508.1h: the seat itself, or a planeswalker it controls.
+                CombatScope::AttackingYouOrYours => {
+                    target_seat == row.ctl && (target_is_player || target_is_walker)
+                }
                 CombatScope::SelfOnly => slot == row.slot,
                 CombatScope::Attached => row.attached != u16::MAX && slot == row.attached,
                 CombatScope::YourCreatures => atk_ctl == row.ctl,

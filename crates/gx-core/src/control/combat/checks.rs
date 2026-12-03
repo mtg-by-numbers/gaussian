@@ -19,9 +19,21 @@ use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program};
 
-use super::{Unit, kw};
+use super::{Unit, kw, ty};
 use crate::control::{Ctx, GameStore, StepError, activate};
 use crate::mana;
+
+/// What an attacker is attacking (CR 508.1b): a seat, or a planeswalker or
+/// battle and the seat that defends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Defending {
+    /// A player seat.
+    Player(u8),
+    /// A planeswalker or battle: the seat that defends it (CR 506.3b, 310.9d),
+    /// and whether it is a planeswalker, which a
+    /// [`Scope::AttackingYouOrYours`] tax covers (CR 508.1h), unlike a battle.
+    Permanent { seat: u8, walker: bool },
+}
 
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
@@ -153,8 +165,8 @@ impl Active {
         self.block_reqs
     }
 
-    /// Total mana cost for creature `u` to attack `(target_seat, target_is_player)` (CR 508.1h).
-    pub(super) fn attack_cost(&self, u: &Unit, target_seat: u8, target_is_player: bool) -> Pips {
+    /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).
+    pub(super) fn attack_cost(&self, u: &Unit, d: Defending) -> Pips {
         if !self.attack_costs {
             return [0; 8];
         }
@@ -164,7 +176,12 @@ impl Active {
                 continue;
             }
             let hit = match row.check.scope {
-                Scope::AttackingYou => target_is_player && target_seat == row.ctl,
+                Scope::AttackingYou => d == Defending::Player(row.ctl),
+                // CR 508.1h: the seat itself, or a planeswalker it controls.
+                Scope::AttackingYouOrYours => match d {
+                    Defending::Player(s) => s == row.ctl,
+                    Defending::Permanent { seat, walker } => walker && seat == row.ctl,
+                },
                 other => matches_creature(other, row.slot, row.attached, row.ctl, u),
             };
             if hit {
@@ -235,7 +252,10 @@ fn matches_creature(scope: Scope, slot: u16, attached: u16, ctl: u8, u: &Unit) -
         Scope::YourCreatures => u.controller == ctl,
         Scope::OpponentsCreatures => u.controller != ctl,
         Scope::AllCreatures => true,
-        Scope::AttackingYou | Scope::BlockingThis | Scope::BlockingYours => false,
+        Scope::AttackingYou
+        | Scope::AttackingYouOrYours
+        | Scope::BlockingThis
+        | Scope::BlockingYours => false,
     }
 }
 
@@ -250,6 +270,23 @@ pub(super) fn add_pips(a: &mut Pips, b: &Pips) {
 #[inline]
 pub(super) fn is_zero(p: &Pips) -> bool {
     *p == [0; 8]
+}
+
+/// What a combatant row's attack target names (CR 508.1b): a seat, or a
+/// planeswalker or battle and the seat that defends it. `None` for a target
+/// that is gone (CR 506.4c) or a battle with no protector (CR 310.9d).
+pub(super) fn defending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    target: u32,
+) -> Option<Defending> {
+    let seat = super::target_seat(cx, n, target)?;
+    if (target as usize) < n {
+        return Some(Defending::Player(seat));
+    }
+    let slot = usize::from(ObjRef::from_u32(target).slot);
+    let walker = super::unit(cx, slot).is_some_and(|w| w.types & ty::PLANESWALKER != 0);
+    Some(Defending::Permanent { seat, walker })
 }
 
 /// Sum of attack costs over every declared attacker in the combatant table (CR 508.1h).
@@ -278,11 +315,10 @@ pub(super) fn declared_attack_cost<
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        let Some(tseat) = super::target_seat(cx, n, c.target) else {
+        let Some(d) = defending(cx, n, c.target) else {
             continue;
         };
-        let is_player = (c.target as usize) < n;
-        let cost = active.attack_cost(&u, tseat, is_player);
+        let cost = active.attack_cost(&u, d);
         add_pips(&mut total, &cost);
     }
     total

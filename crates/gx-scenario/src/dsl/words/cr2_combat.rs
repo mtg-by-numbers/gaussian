@@ -153,6 +153,7 @@ fn check_scope_word(w: &str) -> Option<CheckScope> {
         "opponents" => CheckScope::OpponentsCreatures,
         "creatures" | "all" => CheckScope::AllCreatures,
         "attacking-you" => CheckScope::AttackingYou,
+        "attacking-you-or-yours" => CheckScope::AttackingYouOrYours,
         "blocking-this" => CheckScope::BlockingThis,
         "blocking-yours" => CheckScope::BlockingYours,
         _ => return None,
@@ -161,7 +162,8 @@ fn check_scope_word(w: &str) -> Option<CheckScope> {
 
 fn check_scope(c: &mut Cur<'_>) -> Result<CheckScope, Problem> {
     let line = c.line;
-    let w = c.word("a combat scope (self, attached, yours, opponents, all)")?;
+    let w =
+        c.word("a combat scope (self, attached, yours, opponents, all, attacking-you-or-yours)")?;
     check_scope_word(w).ok_or_else(|| Problem {
         line,
         msg: format!("combat check scope {w:?}"),
@@ -264,7 +266,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "attack-cost",
         parse: attack_cost,
-        help: "attack-cost \"{1}\" [SCOPE]: mana cost per attacking creature (CR 508.1g-508.1j)",
+        help: "attack-cost \"{1}\" [SCOPE]: mana cost per attacking creature (CR 508.1g-508.1j); scope attacking-you-or-yours taxes the seat and its planeswalkers (CR 508.1h)",
     },
     Word {
         name: "block-cost",

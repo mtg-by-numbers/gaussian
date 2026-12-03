@@ -60,6 +60,10 @@ group! {
     AttackCostDropped,
     /// Block costs are dropped from the card table (CR 509.1d-509.1f).
     BlockCostDropped,
+    /// A tax on "you or planeswalkers you control" is served as a tax on the
+    /// seat alone, so attacking a planeswalker that seat controls is free
+    /// (CR 508.1h).
+    TaxIgnoresWalkers,
     /// "Can't attack or block unless you control another creature with power
     /// N or greater" reads as a plain restriction: the program serves no
     /// `UNLESS_OTHER_POWER` condition, so the static is built into the layer
@@ -156,6 +160,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-restriction-with-an-unless-holds-without-a-big-creature",
             "a-block-restriction-with-an-unless-reads-current-power",
         ],
+    ),
+    // The other attack-cost scenarios tax a creature itself, which this
+    // wrong engine leaves alone.
+    (
+        M::TaxIgnoresWalkers,
+        &["508.1g", "508.1h"],
+        &["an-attack-tax-on-you-or-your-planeswalkers"],
     ),
 ];
 

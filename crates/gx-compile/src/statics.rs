@@ -289,8 +289,13 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
 }
 
 /// Compiles one static ability. The program's subtype ids number a scope's
-/// program filter (06 "Static scopes").
-pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
+/// program filter (06 "Static scopes"). A combat tax appends its check to
+/// `combat` (`crate::combat`) instead of a layer part.
+pub fn row(
+    s: &StaticAbility,
+    st: &Subtypes,
+    combat: &mut Vec<gx_prog::combat::Check>,
+) -> Result<StaticRow, Refusal> {
     let sc = scope(&s.scope, st)?;
     // A keyword grant is layer 6 and a keyword filter reads layer 6: the
     // dependency order (CR 613.8a) is not built, so the pair refuses.
@@ -306,42 +311,56 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
     {
         return Err(atom("keyword"));
     }
-    let parts = s
-        .changes
-        .iter()
-        .map(|c| {
-            let op = match *c {
-                Change::Pump {
-                    power: Amount::Fixed(p),
-                    toughness: Amount::Fixed(t),
-                } => Op::ModPt { p, t },
-                Change::GrantKeyword(k) => {
-                    if k == Keyword::Devoid {
-                        return Err("engine:granted devoid".to_owned());
-                    }
-                    if matches!(k, Keyword::Toxic(_)) {
-                        return Err("engine:granted toxic".to_owned());
-                    }
-                    let m = keyword_bit(k);
-                    if m == 0 {
-                        return Err("engine:keyword bit".to_owned());
-                    }
-                    Op::AddKeywords(m)
+    // A check carries no game-state condition: a conditional tax would be
+    // charged always (CR 604.3, 611.3a). M1L-5b builds the conditions.
+    let taxed = |c: &Change| matches!(c, Change::Rule(x) if crate::combat::is_tax(x));
+    if s.cond.is_some() && s.changes.iter().any(taxed) {
+        return Err("engine:combat tax condition".to_owned());
+    }
+    let mut parts = Vec::new();
+    for c in &s.changes {
+        let op = match *c {
+            Change::Pump {
+                power: Amount::Fixed(p),
+                toughness: Amount::Fixed(t),
+            } => Op::ModPt { p, t },
+            Change::GrantKeyword(k) => {
+                if k == Keyword::Devoid {
+                    return Err("engine:granted devoid".to_owned());
                 }
-                Change::Control if sc.attached => Op::Control,
-                Change::Control => {
-                    return Err("engine:static control scope".to_owned());
+                if matches!(k, Keyword::Toxic(_)) {
+                    return Err("engine:granted toxic".to_owned());
                 }
-                Change::Pump { .. } | Change::PumpExpr { .. } => {
-                    return Err("engine:static amount".to_owned());
+                let m = keyword_bit(k);
+                if m == 0 {
+                    return Err("engine:keyword bit".to_owned());
                 }
-                // A characteristic-defining or rule change: its family's part.
-                Change::Cda(ref x) => return crate::cda::part(x, &sc, st),
-                Change::Rule(ref x) => return crate::rule::part(x, &sc),
-            };
-            Ok(PartRow { op, scope: sc })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+                Op::AddKeywords(m)
+            }
+            Change::Control if sc.attached => Op::Control,
+            Change::Control => {
+                return Err("engine:static control scope".to_owned());
+            }
+            Change::Pump { .. } | Change::PumpExpr { .. } => {
+                return Err("engine:static amount".to_owned());
+            }
+            // A characteristic-defining or rule change: its family's part.
+            Change::Cda(ref x) => {
+                parts.push(crate::cda::part(x, &sc, st)?);
+                continue;
+            }
+            // A tax on declaring attackers or blockers: a combat check.
+            Change::Rule(ref x) if crate::combat::is_tax(x) => {
+                combat.push(crate::combat::check(x, &sc)?);
+                continue;
+            }
+            Change::Rule(ref x) => {
+                parts.push(crate::rule::part(x, &sc)?);
+                continue;
+            }
+        };
+        parts.push(PartRow { op, scope: sc });
+    }
     let cond = match s.cond {
         None => cond::NONE,
         Some(StaticCond::Monarch) => cond::MONARCH,

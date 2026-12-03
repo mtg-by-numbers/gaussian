@@ -6,10 +6,29 @@
 //! The affected set is the static's or the effect's own. Refused by shape,
 //! each counted: a prohibition with a filter on who or what (`shape:rule
 //! attack where`, `shape:rule block except`, `shape:blocked except`, "can't
-//! be blocked except by ..."). Not in [`KINDS`], so refused by kind name:
-//! `RuleChange::RequireCombat` ("attacks each combat if able", CR 508.1d,
-//! 509.1c: the engine has no hook that refuses the end of a declaration),
-//! `RuleChange::CombatCost` (CR 508.1h), `ObjectAction::Counter` (no
+//! be blocked except by ...").
+//!
+//! A `RuleChange::CombatCost` lowers when its payer is the declaring player,
+//! its cost is one mana part and its action is one this engine taxes: an
+//! `Attack` of the source's controller (`Players`) or of that player and the
+//! planeswalkers they control (`PlayersAndPlaneswalkers`) become an
+//! [`Rule::AttackTax`] (CR 508.1g, 508.1h), and a `Block` of anything becomes
+//! a [`Rule::BlockTax`] (CR 509.1d). Everything else refuses by shape:
+//! another payer (`shape:combat payer`), a cost part that is not one mana
+//! part (`shape:combat cost`), another action (`shape:combat action`), a tax
+//! on another player set (`shape:combat players`) and an unread key
+//! (`shape:combat key`).
+//!
+//! The kinds of a `CombatCost` (`RuleChange::CombatCost`, the two
+//! `AttackDefenders` it reads and `PlayerRef::DeclaringPlayer`) are in
+//! [`KINDS`] for that position alone: the card gate refuses a card by any
+//! schema kind [`KINDS`] lacks, so a tax's own kinds must be named there even
+//! though a `Prohibit` of them still refuses by shape (`shape:rule attack
+//! where`) and another `RuleChange` still refuses by name.
+//!
+//! Not in [`KINDS`], so refused by kind name: `RuleChange::RequireCombat`
+//! ("attacks each combat if able", CR 508.1d, 509.1c: the engine has no hook
+//! that refuses the end of a declaration), `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
 //!
 //! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
@@ -20,20 +39,26 @@
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
+use gx_ir::cost::ManaCost;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "Change::Rule",
     "RuleChange::Prohibit",
+    "RuleChange::CombatCost",
     "ObjectAction::Attack",
     "AttackDefenders::Any",
+    "AttackDefenders::Players",
+    "AttackDefenders::PlayersAndPlaneswalkers",
+    "PlayerRef::DeclaringPlayer",
     "ObjectAction::Block",
     "ObjectAction::BeBlocked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/2";
+pub const VERSION: &str = "rule/3";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -58,6 +83,81 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// The keys a `CombatCost` reads; any other key refuses (`shape:combat key`).
+const COST_KEYS: [&str; 3] = ["action", "cost", "payer"];
+
+/// Refuses a `CombatCost` key this family does not read (TC1-I363: no silent
+/// drops), unless its value is inert.
+fn keys(v: &Value) -> Result<(), Refusal> {
+    for (k, x) in v.obj().unwrap_or(&[]) {
+        if !COST_KEYS.contains(&k.as_str()) && !super::statics::is_inert(x) {
+            return Err(shape("combat key"));
+        }
+    }
+    Ok(())
+}
+
+/// The mana cost of a `CombatCost`: one `Mana` part and nothing else.
+fn cost(v: &Value) -> Result<ManaCost, Refusal> {
+    let part = match v.get("parts").and_then(Value::arr).unwrap_or(&[]) {
+        [part] => part,
+        _ => return Err(shape("combat cost")),
+    };
+    let Some(("Mana", syms)) = single(part) else {
+        return Err(shape("combat cost"));
+    };
+    super::ability::mana_cost(syms).map_err(|_| shape("combat cost"))
+}
+
+/// The player set of an attack a tax covers: the source's controller, alone.
+fn you(set: &Value) -> Result<(), Refusal> {
+    match super::filter::player_set(set)? {
+        PlayerSet::One(PlayerRef::You) => Ok(()),
+        _ => Err(shape("combat players")),
+    }
+}
+
+/// The one key of a one-entry object, and its value.
+fn single(v: &Value) -> Option<(&str, &Value)> {
+    match v.obj()? {
+        [(k, x)] => Some((k.as_str(), x)),
+        _ => None,
+    }
+}
+
+/// The rule a `CombatCost` body `v` lowers to (CR 508.1g-508.1h, 509.1d).
+fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
+    keys(v)?;
+    if kind(v.get("payer").unwrap_or(&Value::Null)) != Some("DeclaringPlayer") {
+        return Err(shape("combat payer"));
+    }
+    let cost = cost(v.get("cost").unwrap_or(&Value::Null))?;
+    let action = v.get("action").unwrap_or(&Value::Null);
+    let Some((a, body)) = single(action) else {
+        return Err(shape("combat action"));
+    };
+    match (a, single(body)) {
+        // CR 508.1g-508.1h: the seat itself, or also its planeswalkers.
+        ("Attack", Some(("Players", set))) => {
+            you(set)?;
+            Ok(Rule::AttackTax {
+                cost,
+                walkers: false,
+            })
+        }
+        ("Attack", Some(("PlayersAndPlaneswalkers", set))) => {
+            you(set)?;
+            Ok(Rule::AttackTax {
+                cost,
+                walkers: true,
+            })
+        }
+        // CR 509.1d: creatures can't block unless their controller pays.
+        ("Block", _) if any(body) => Ok(Rule::BlockTax(cost)),
+        _ => Err(shape("combat action")),
+    }
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -66,6 +166,9 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     Some(match args(c).obj() {
         Some([(k, v)]) if k.as_str() == "Prohibit" => {
             prohibit(v).map(|r| Change::Rule(Box::new(r)))
+        }
+        Some([(k, v)]) if k.as_str() == "CombatCost" => {
+            combat_cost(v).map(|r| Change::Rule(Box::new(r)))
         }
         Some([(k, _)]) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),

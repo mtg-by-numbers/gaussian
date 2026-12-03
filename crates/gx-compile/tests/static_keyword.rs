@@ -28,6 +28,7 @@ fn a_grant_scoped_by_keyword_refuses() {
     let e = row(
         &lord(Change::GrantKeyword(Keyword::Vigilance)),
         &Subtypes::default(),
+        &mut Vec::new(),
     );
     assert_eq!(e.expect_err("refused"), "engine:static filter keyword");
 }
@@ -38,5 +39,5 @@ fn a_pump_scoped_by_keyword_compiles() {
         power: Amount::Fixed(1),
         toughness: Amount::Fixed(1),
     };
-    assert!(row(&lord(pump), &Subtypes::default()).is_ok());
+    assert!(row(&lord(pump), &Subtypes::default(), &mut Vec::new()).is_ok());
 }

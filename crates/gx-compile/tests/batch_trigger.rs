@@ -160,7 +160,7 @@ fn refuses_event_group_outside_a_trigger() {
         }],
         cond: None,
     };
-    assert!(statics::row(&stat, &st).is_err());
+    assert!(statics::row(&stat, &st, &mut Vec::new()).is_err());
 }
 
 /// Limitation `engine:event group without a batch of objects`: a batch trigger

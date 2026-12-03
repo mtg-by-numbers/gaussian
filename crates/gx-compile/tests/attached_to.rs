@@ -74,7 +74,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
         cond: None,
     };
     assert_eq!(
-        statics::row(&on_self, &st).unwrap_err(),
+        statics::row(&on_self, &st, &mut Vec::new()).unwrap_err(),
         "engine:static control scope"
     );
 
@@ -88,7 +88,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
         cond: None,
     };
     assert_eq!(
-        statics::row(&on_set, &st).unwrap_err(),
+        statics::row(&on_set, &st, &mut Vec::new()).unwrap_err(),
         "engine:static control scope"
     );
 
@@ -102,7 +102,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
         cond: None,
     };
     assert_eq!(
-        statics::row(&x_pump, &st).unwrap_err(),
+        statics::row(&x_pump, &st, &mut Vec::new()).unwrap_err(),
         "engine:static amount"
     );
 }
