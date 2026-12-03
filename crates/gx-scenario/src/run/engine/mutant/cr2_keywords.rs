@@ -207,10 +207,7 @@ impl M {
                 }
                 _ => continue,
             };
-            g.g.regions()
-                .parts()
-                .move_slot(i as u16, now.zone, to, Pos::Top)
-                .map_err(|e| refused(format!("{e:?}")))?;
+            g.move_slot_dirty(i, now.zone, to, Pos::Top)?;
         }
         Ok(())
     }

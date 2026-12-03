@@ -96,7 +96,7 @@ impl<G: Layout> Game<G> {
                 old.zone == zone::battlefield(n) || (0..seats).any(|s| old.zone == zone::hand(s));
             let to_gy = (0..seats).any(|s| z == zone::graveyard(s));
             if from && to_gy {
-                self.move_slot_dirty(i, z, zone::exile(n))?;
+                self.move_slot_dirty(i, z, zone::exile(n), zone::Pos::Top)?;
             }
         }
         Ok(())

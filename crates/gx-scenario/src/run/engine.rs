@@ -39,6 +39,7 @@ mod seatview;
 mod setup;
 mod tape;
 mod verbs;
+mod views;
 
 pub use counts::Counts;
 pub use mutant::Mutation;
@@ -295,13 +296,14 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// Moves one slot outside `emit` and marks the facets that changed.
-    fn move_slot_dirty(&mut self, si: usize, from: u8, to: u8) -> Result<(), Refusal> {
+    /// Moves one slot outside `emit` to `pos` in `to`, and marks the facets
+    /// that changed.
+    fn move_slot_dirty(&mut self, si: usize, from: u8, to: u8, pos: Pos) -> Result<(), Refusal> {
         let before = self.g.regions().slots.get(si).copied();
         let after = {
             let mut r = self.g.regions();
             r.parts()
-                .move_slot(si as u16, from, to, Pos::Top)
+                .move_slot(si as u16, from, to, pos)
                 .map_err(|e| refused(format!("{e:?}")))?;
             r.slots[si]
         };
@@ -604,6 +606,13 @@ impl CoreEngine {
         f: impl FnOnce(Regions<'_, dyn core::any::Any>, DerivedRegions<'_>) -> R,
     ) -> Option<R> {
         each!(self, g => Some(f(g.g.regions().erased(), g.d.regions())), None)
+    }
+
+    /// Test support: whether every change-driven view equals a rebuild from a
+    /// zeroed `derived` at the current state (D4, D11); `Err` names the views a
+    /// missing dirty mark left stale. `None` before a setup.
+    pub fn views_off_rebuild(&mut self) -> Option<Result<(), String>> {
+        each!(self, g => Some(views::off_rebuild(g)), None)
     }
 
     /// The current game's card table; `None` before a setup.

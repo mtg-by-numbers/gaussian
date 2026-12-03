@@ -219,6 +219,8 @@ impl Exec<'_> {
 
     /// Puts `slot` onto the battlefield face down with `profile` in one batch
     /// and writes its new `ObjRef` to `a` (CR 701.40a, 701.58a, 708.3).
+    /// Cards are manifested or cloaked one at a time (CR 701.40e, 701.58e),
+    /// so inside an open batch it is refused, as manifest dread is.
     fn manifest_slot<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -231,6 +233,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
         let (obj, bf) = {
             let r = g.regions();
             let Some(s) = r.slots.get(usize::from(slot)) else {
@@ -268,10 +273,8 @@ impl Exec<'_> {
         if !matches!(a, Arg::Reg(_)) {
             return Ok(());
         }
-        let now = if self.open {
-            Some(zone::next_incarnation(obj.incarnation))
-        } else {
-            self.flush::<J, L, G>(g, d, log, pc)?;
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        let now = {
             let r = g.regions();
             r.slots
                 .get(usize::from(obj.slot))

@@ -19,7 +19,7 @@ use gx_state::event::{Event, EventKind as K, verify};
 
 use gx_view::repl_index;
 
-use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, seats};
+use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, each, seats};
 use super::At;
 use crate::replace;
 
@@ -83,10 +83,40 @@ impl Exec<'_> {
         }
     }
 
+    /// `SET_LIFE` (CR 119.5): one loss or one gain of the difference, never a
+    /// "set" event. A seat that left the game neither gains nor loses life
+    /// (CR 800.4i): its last known total stays.
+    pub(in crate::exec) fn set_life<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        s: u8,
+        total: u32,
+        source: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if each::left(g, s) {
+            return Ok(());
+        }
+        // A life total is signed (CR 107.1b allows a negative total); the
+        // difference is taken wide, so it never wraps.
+        let total = i64::from(total as i32);
+        let (op, seat) = (Opcode::SetLife, g.regions().seats.get(usize::from(s)));
+        let life = i64::from(seat.ok_or(ExecError::Operand { pc, op })?.life);
+        let diff = total - life;
+        let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
+        if diff > 0 {
+            self.stage(Event::gain_life(0, s, n, source), pc)?;
+        } else if diff < 0 {
+            self.stage(Event::lose_life(0, s, n, source), pc)?;
+        }
+        Ok(())
+    }
+
     /// `EXCHANGE_LIFE` (CR 701.12a, 119.5): the lower total gains and the
     /// higher loses the difference, at once. CR 119.7 and 119.8: when a
     /// "can't gain life" or "can't lose life" effect stops either half, the
-    /// exchange does not happen at all, neither total changes.
+    /// exchange does not happen at all, neither total changes. CR 800.4i: a
+    /// seat that left the game has no life to exchange, so nothing happens.
     pub(in crate::exec) fn exchange_life<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -98,6 +128,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if each::left(g, x) || each::left(g, y) {
+            return Ok(());
+        }
         let (lx, ly) = {
             let r = g.regions();
             let at = |s: u8| r.seats.get(usize::from(s)).map_or(0, |t| t.life);

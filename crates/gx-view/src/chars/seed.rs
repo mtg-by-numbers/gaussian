@@ -27,10 +27,11 @@ fn scope_dirty(
 }
 
 /// `SPECIAL` header bits that always widen R to every slot: a live removal of
-/// abilities (CR 613.1f), a layer-4 dependency pair (CR 613.8a), or any
-/// full-walk entry (`flag::FULL_WALK`).
+/// abilities (CR 613.1f), a layer-4 or layer-7 dependency pair (CR 613.8a), or
+/// any full-walk entry (`flag::FULL_WALK`).
 const WIDEN_ALWAYS: u32 = ce::head::special::REMOVE_ALL
     | ce::head::special::TYPES_REACHED
+    | ce::head::special::PT_REACHED
     | ce::head::special::FULL_WALK_ANY;
 
 /// Slow path of [`widen`] when a layer-2 control entry is live (rare):

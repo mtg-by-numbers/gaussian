@@ -111,6 +111,7 @@ gx_tests(
         "engine_core": LEDGER_DATA,
         "ledger": LEDGER_DATA,
         "modes_mutants": LEDGER_DATA,
+        "mutant_moves_dirty": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
     },
     deps = [

@@ -58,6 +58,10 @@ group! {
     /// Layer-6 static keyword grants are marked as CDAs so they apply before
     /// non-CDA ability-removal effects, bypassing CR 613.8a dependency order.
     AbilityDependencyIgnored,
+    /// Layer-7 static power/toughness scope filters drop `CHARS_PT` from their
+    /// read mask so `PT_REACHED` stays clear and layer 7 falls back to
+    /// timestamp order, bypassing CR 613.8a dependency order.
+    PtDependencyIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -104,6 +108,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AbilityDependencyIgnored,
         &["613.8a"],
         &["a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps"],
+    ),
+    (
+        M::PtDependencyIgnored,
+        &["613.8a"],
+        &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
     ),
 ];
 

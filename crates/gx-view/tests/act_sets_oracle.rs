@@ -276,7 +276,7 @@ macro_rules! suite {
                             .with_cause(face_change::TRANSFORM)
                     }
                     13 => {
-                        // Store controller change (CR 613.1b, 701.12).
+                        // Store controller change (CR 613.1b, 110.2).
                         let o = g.obj(pick(rng)?)?.to_u32();
                         Event::new(EventKind::ControlChange, 0)
                             .with_a(o)

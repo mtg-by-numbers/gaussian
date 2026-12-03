@@ -157,7 +157,13 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
-        let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+        // CR 707.10: only an object on the stack is copied; a source gone or
+        // off the stack leaves nothing to copy, and the routine goes on.
+        let v = self.val(routine, b, pc, op)?.and_then(|v| live(g, v));
+        let Some(src) = v.filter(|&i| {
+            let r = g.regions();
+            r.slots.get(i).is_some_and(|s| s.zone == zone::stack(r.n))
+        }) else {
             self.kill(a);
             return Ok(());
         };

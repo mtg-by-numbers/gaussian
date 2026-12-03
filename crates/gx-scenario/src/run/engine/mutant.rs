@@ -580,7 +580,7 @@ impl<G: Layout> Game<G> {
             Mutation::Effects(_) => self.effects_after(),
             Mutation::Mana(_) => self.mana_after(b),
             Mutation::Cr1a(_) => self.cr_1a_after(b)?,
-            Mutation::Cr1b(_) => self.cr_1b_after(b),
+            Mutation::Cr1b(_) => self.cr_1b_after(b)?,
             Mutation::Cr45(_) => self.cr45_after(b),
             Mutation::Cr60(_) => self.cr_60_after()?,
             Mutation::TrigFaces(_) => self.trig_faces_after(),

@@ -2,7 +2,7 @@
 //! after an action, outside `emit`. The card-table ones (701.3a, 702.6a,
 //! 704.5m, 704.5n, 702.16, 303.4a) live in `program`.
 
-use super::super::{Game, Layout, refused};
+use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::store::ObjRef;
@@ -184,10 +184,7 @@ impl<G: Layout> Game<G> {
                         && now.zone != stack
                         && self.prog.face(now.card, now.face).attach == attach::AURA =>
                 {
-                    let mut r = self.g.regions();
-                    r.parts()
-                        .move_slot(i as u16, now.zone, bf, Pos::Bottom)
-                        .map_err(|e| refused(format!("{e:?}")))?;
+                    self.move_slot_dirty(i, now.zone, bf, Pos::Bottom)?;
                 }
                 _ => {}
             }

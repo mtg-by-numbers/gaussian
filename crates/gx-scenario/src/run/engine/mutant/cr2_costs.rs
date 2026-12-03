@@ -221,10 +221,7 @@ impl super::hooks::Hooks for M {
                     };
                     if old.zone == stack && now.zone == exile && old.cast_as == 8 {
                         let to = gx_state::zone::graveyard(usize::from(now.owner()));
-                        g.g.regions()
-                            .parts()
-                            .move_slot(i as u16, now.zone, to, gx_state::zone::Pos::Top)
-                            .map_err(|e| crate::run::engine::refused(format!("{e:?}")))?;
+                        g.move_slot_dirty(i, now.zone, to, gx_state::zone::Pos::Top)?;
                     }
                 }
             }

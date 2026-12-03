@@ -9,7 +9,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Source};
-use gx_view::trig_index::{ABILITY_RECORD, TrigIndex, flags};
+use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
 
 /// Bit 7 of `Match.ctl`: this match is a continuation member of an earlier
 /// `BATCH` match for the same entry in the same phase (`0` bytes added to
@@ -21,13 +21,34 @@ pub(super) const BATCH_CONT: u8 = 0x80;
 pub(super) const MAX_GROUP_WORDS: usize =
     TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS + 1 + stack_word::MAX_RUN * (2 + TRIG_LKI_WORDS);
 
-/// Counts members already recorded in `m` for batch entry `entry` and reports
-/// whether `subject` is already among them.
-pub(super) fn count_in(m: &Matches, entry: u16, subject: u32) -> (usize, bool) {
+/// Whether `o` and `e` are one ability for "one or more" (CR 603.2c): the
+/// same source and routine and, for delayed records, the same record row
+/// (CR 603.7). One `On::Unattached` trigger has three index entries
+/// (`ZoneMove`, `Unattach`, host-change `Attach`; CR 603.10c) under one key.
+fn same_ability(o: &TrigEntry, e: &TrigEntry) -> bool {
+    o.source == e.source
+        && o.ability == e.ability
+        && (e.flags & flags::DELAYED == 0 || o.row == e.row)
+}
+
+/// Whether match entry `x` is batch entry `entry` or another entry of their
+/// one ability ([`same_ability`]); the equal-entry test runs first.
+fn same_key(idx: &TrigIndex<'_>, x: u16, entry: u16) -> bool {
+    x == entry || same_ability(&idx.entry(x as usize), &idx.entry(entry as usize))
+}
+
+/// Counts members already recorded in `m` for batch entry `entry`'s ability
+/// and reports whether `subject` is already among them.
+pub(super) fn count_in(
+    idx: &TrigIndex<'_>,
+    m: &Matches,
+    entry: u16,
+    subject: u32,
+) -> (usize, bool) {
     let mut n = 0usize;
     let mut seen = false;
     for x in m.as_slice() {
-        if x.entry == entry && x.subject != 0 {
+        if x.subject != 0 && same_key(idx, x.entry, entry) {
             n += 1;
             if x.subject == subject {
                 seen = true;
@@ -37,29 +58,46 @@ pub(super) fn count_in(m: &Matches, entry: u16, subject: u32) -> (usize, bool) {
     (n, seen)
 }
 
+/// One collected group member: its `ObjRef`, its zone before the batch, and
+/// whether it stays on the battlefield after becoming unattached
+/// ([`super::live_unattach`]; CR 603.10c).
+type Member = (u32, u8, bool);
+
 /// Collects up to `stack_word::MAX_RUN` (32) distinct members for `leader` and
-/// its continuations in `m`. Beyond 32 distinct objects in one batch, members
-/// past the 32nd are dropped rather than stalling the batch.
-fn collect_members(m: &Matches, leader: usize) -> ([(u32, u8); stack_word::MAX_RUN], usize) {
+/// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
+/// whichever of its index entries matched (CR 603.2c, 603.10c). Beyond 32
+/// distinct objects in one batch, members past the 32nd are dropped rather
+/// than stalling the batch.
+fn collect_members(
+    idx: &TrigIndex<'_>,
+    rows: &[Event],
+    m: &Matches,
+    leader: usize,
+) -> ([Member; stack_word::MAX_RUN], usize) {
     let slice = m.as_slice();
-    let mut members = [(0u32, 0u8); stack_word::MAX_RUN];
+    let mut members = [(0u32, 0u8, false); stack_word::MAX_RUN];
     let Some(&head) = slice.get(leader) else {
         return (members, 0);
     };
     let mut count = 0usize;
-    for (idx, x) in slice.iter().enumerate().skip(leader) {
-        let is_head = idx == leader;
-        let is_cont = !is_head && x.ctl & BATCH_CONT != 0 && x.entry == head.entry;
+    for (i, x) in slice.iter().enumerate().skip(leader) {
+        let is_head = i == leader;
+        let is_cont = !is_head && x.ctl & BATCH_CONT != 0 && same_key(idx, x.entry, head.entry);
         if (!is_head && !is_cont) || x.subject == 0 {
             continue;
         }
-        if members.iter().take(count).any(|&(s, _)| s == x.subject) {
+        if members.iter().take(count).any(|&(s, _, _)| s == x.subject) {
             continue;
         }
         let Some(dst) = members.get_mut(count) else {
             break;
         };
-        *dst = (x.subject, x.from);
+        let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
+        *dst = (
+            x.subject,
+            x.from,
+            super::live_unattach(&idx.entry(x.entry as usize), &ev),
+        );
         count += 1;
     }
     (members, count)
@@ -69,7 +107,7 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     p: &Pending,
-    head: Match,
+    (head, live): (Match, bool),
     before: Before<'_>,
     w: &mut [u16],
 ) -> (usize, u8) {
@@ -77,7 +115,7 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let mut at = TRIG_RECORD_WORDS;
     let mut cause = pbit::GROUP;
     let mut source_done = false;
-    if p.subject == head.subject && moved(g, p.subject) {
+    if p.subject == head.subject && (live || moved(g, p.subject)) {
         let img = lki_image(g, d, p.subject, head.from, before);
         if let Some(dst) = w.get_mut(at..) {
             bytes_to_words(&img, dst);
@@ -102,10 +140,11 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 }
 
 /// Cold path of `trigger::pend` for a `BATCH` trigger with at least one object
-/// subject: collects the leader and continuation matches for `x.entry`, stages
-/// the pending record, optional subject/source LKI, member `ObjRef`s, and
-/// (when members departed) their pre-batch LKI images, and emits one
-/// `TriggerPend`.
+/// subject: collects the leader and continuation matches for `x.entry`'s
+/// ability, stages the pending record, optional subject/source LKI, member
+/// `ObjRef`s, and their pre-batch LKI images (members that departed, and
+/// members that stay on the battlefield after becoming unattached, CR
+/// 603.10c), and emits one `TriggerPend`.
 #[cold]
 #[inline(never)]
 pub(super) fn emit_grouped<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
@@ -122,22 +161,28 @@ where
     let Some(&head) = m.as_slice().get(leader) else {
         return Ok(());
     };
-    let (members, count) = collect_members(m, leader);
+    let (members, count) = {
+        let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
+        collect_members(&idx, rows, m, leader)
+    };
     if count == 0 {
         return Ok(());
     }
+    let head_live = members
+        .first()
+        .is_some_and(|&(s, _, l)| l && s == head.subject);
     let mut w = [0u16; MAX_GROUP_WORDS];
     bytes_to_words(&pending_to_bytes(p), &mut w);
-    let (mut at, mut cause) = stage_head_lki(g, &*d, p, head, (m, rows, hosts), &mut w);
-    let has_lki = members
-        .iter()
-        .take(count)
-        .any(|&(s, _)| s != 0 && slot_of(g, s).is_none());
+    let (mut at, mut cause) =
+        stage_head_lki(g, &*d, p, (head, head_live), (m, rows, hosts), &mut w);
+    // A member holds an image when it departed or is a live unattached one.
+    let held = |g: &mut G, (s, _, live): Member| s != 0 && (live || slot_of(g, s).is_none());
+    let has_lki = members.iter().take(count).any(|&x| held(g, x));
     if let Some(dst) = w.get_mut(at) {
         *dst = count as u16;
     }
     at += 1;
-    for &(subj, _) in members.iter().take(count) {
+    for &(subj, _, _) in members.iter().take(count) {
         if let Some(dst) = w.get_mut(at..at + 2)
             && let [lo, hi] = dst
         {
@@ -148,11 +193,12 @@ where
     }
     if has_lki {
         cause |= pbit::GROUP_LKI;
-        for &(subj, from) in members.iter().take(count) {
-            // Still-live members in a mixed group stage a zero image (`old == 0`)
-            // so `fold_trigger_pend_group` keeps their live ObjRef with no LKI row.
-            let img = if slot_of(g, subj).is_none() {
-                lki_image(g, &*d, subj, from, (m, rows, hosts))
+        for &x in members.iter().take(count) {
+            // Other still-live members in a mixed group stage a zero image
+            // (`old == 0`) so `fold_trigger_pend_group` keeps their live ObjRef
+            // with no LKI row.
+            let img = if held(g, x) {
+                lki_image(g, &*d, x.0, x.1, (m, rows, hosts))
             } else {
                 [0u8; TRIG_LKI_WORDS * 2]
             };
@@ -171,6 +217,7 @@ where
 /// leader in `m`, deduplicating by `subject` and capping at 32 distinct members
 /// without stalling.
 pub(super) fn append_continuation(
+    idx: &TrigIndex<'_>,
     m: &mut Matches,
     entry: u16,
     row: u16,
@@ -181,7 +228,7 @@ pub(super) fn append_continuation(
     if subject == 0 {
         return Ok(());
     }
-    let (n, seen) = count_in(m, entry, subject);
+    let (n, seen) = count_in(idx, m, entry, subject);
     if seen || n >= stack_word::MAX_RUN {
         return Ok(());
     }
@@ -213,12 +260,9 @@ pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
 /// records of one source and routine are two abilities (CR 603.7), told apart
 /// by their record row.
 pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) -> bool {
-    m.as_slice().iter().any(|x| {
-        let o = idx.entry(x.entry as usize);
-        o.source == e.source
-            && o.ability == e.ability
-            && (e.flags & flags::DELAYED == 0 || o.row == e.row)
-    })
+    m.as_slice()
+        .iter()
+        .any(|x| same_ability(&idx.entry(x.entry as usize), e))
 }
 
 /// One entry's verdict in a matching phase.

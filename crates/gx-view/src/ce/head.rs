@@ -41,6 +41,10 @@ pub mod special {
     /// Some entry carries `flag::FULL_WALK` (`Op::SetPtCount` / `Op::ModPtCount`):
     /// `chars` widens R to every slot without scanning the entry list.
     pub const FULL_WALK_ANY: u32 = 1 << 17;
+    /// Some layer-7 entry's filter reads power or toughness and another entry
+    /// of the same sublayer and CDA class writes them (CR 613.8a, 613.4:
+    /// `chars` orders layer 7 sublayers by dependency).
+    pub const PT_REACHED: u32 = 1 << 18;
 }
 /// Header flag: the entry set changed since `chars` last consumed it.
 pub const CHANGED: u16 = 1;
