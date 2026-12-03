@@ -245,6 +245,7 @@ fn compiled_filters_match_tree_interpreter() {
         controller: YOU,
         source: 1,
         attached: 0,
+        source_card: 0,
     };
     let mut compiled_count = 0usize;
     let mut skipped_count = 0usize;

@@ -211,6 +211,11 @@ impl Exec<'_> {
             } else {
                 0
             },
+            source_card: if f.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(g, source)
+            } else {
+                0
+            },
         };
         pf::test(
             f,

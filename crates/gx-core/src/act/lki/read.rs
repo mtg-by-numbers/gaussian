@@ -6,7 +6,7 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::{RESOLVE_KIND, RESOLVE_OBJ, SUBJECT_SEAT, frame};
+use gx_state::event::emit::{NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SUBJECT_SEAT, frame};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -219,16 +219,15 @@ pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
     held_lki(g, group, obj).map(|e| e.changed & gx_prog::casting::kick::MASK)
 }
 
-/// Resolving triggered ability's held `Lki` row for departed source `src`
+/// Triggered stack ability `si`'s held `Lki` row for departed source `src`
 /// (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2g, 608.2h).
-fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
+fn stack_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Option<Lki> {
     use push_ability::{ACTIVATED, LKI_MASK};
     if src == 0 {
         return None;
     }
-    let top = resolving_stack_slot(g)?;
     let r = g.regions();
-    let obj = r.slots.get(top)?;
+    let obj = r.slots.get(si)?;
     if obj.stack_source != src || obj.cast_flags & ACTIVATED != 0 {
         return None;
     }
@@ -237,6 +236,100 @@ fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki>
         return None;
     }
     r.lki.get(row).copied().filter(|l| l.old == src)
+}
+
+/// Resolving triggered ability's held `Lki` row for departed source `src`
+/// (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2g, 608.2h).
+fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
+    let top = resolving_stack_slot(g)?;
+    stack_source_lki_row(g, top, src)
+}
+
+/// Pending trigger's held `Lki` row for departed source `src` before
+/// `TriggerPut` moves it onto a stack object (CR 603.3d, 400.7e).
+fn pending_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
+    let r = g.regions();
+    for (i, p) in r.pending.iter().enumerate() {
+        if lki_is_free(r.pending_free, i) || p.source != src || p.source_lki == NO_LKI {
+            continue;
+        }
+        let row = usize::from(p.source_lki);
+        if !lki_is_free(r.lki_free, row)
+            && let Some(&l) = r.lki.get(row).filter(|l| l.old == src)
+        {
+            return Some(l);
+        }
+    }
+    None
+}
+
+/// The public-zone `new_ref` of `Lki` row `l` when `l.to` is public and that
+/// exact incarnation is still live and phased in in `l.to` (CR 400.2, 400.7,
+/// 400.7e, 702.26b, 704.5d); `0` otherwise.
+fn public_new_ref<G: EmitStore + ?Sized>(g: &mut G, l: &Lki) -> u32 {
+    let r = g.regions();
+    if !zone::kind(l.to, r.n).is_public() || l.new_ref == 0 {
+        return 0;
+    }
+    let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(l.new_ref)) else {
+        return 0;
+    };
+    let ok = r
+        .slots
+        .get(usize::from(si))
+        .is_some_and(|s| s.zone == l.to && s.status & zone::status::PHASED_OUT == 0);
+    if ok { l.new_ref } else { 0 }
+}
+
+/// `obj` itself when it is still live and phased in in a public zone (e.g. a
+/// self-ETB trigger whose source has not moved again); `0` otherwise.
+fn live_public_obj<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> u32 {
+    let r = g.regions();
+    let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj)) else {
+        return 0;
+    };
+    let ok = r.slots.get(usize::from(si)).is_some_and(|s| {
+        zone::kind(s.zone, r.n).is_public() && s.status & zone::status::PHASED_OUT == 0
+    });
+    if ok { obj } else { 0 }
+}
+
+/// Source card object reference (`FilterCx::source_card`) for target legality
+/// or recheck of an ability with source `source` and stack object `q`
+/// (CR 400.2, 400.7, 400.7e, 603.6, 704.5d).
+#[cold]
+#[inline(never)]
+pub(crate) fn source_card_for_target<G: EmitStore + ?Sized>(g: &mut G, source: u32, q: u32) -> u32 {
+    if source == 0 {
+        return 0;
+    }
+    let stack_si = (q != 0 && q != source)
+        .then(|| gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(q)))
+        .flatten()
+        .map(usize::from);
+    if let Some(si) = stack_si {
+        if let Some(l) = stack_source_lki_row(g, si, source) {
+            return public_new_ref(g, &l);
+        }
+    } else if let Some(l) = pending_source_lki_row(g, source) {
+        return public_new_ref(g, &l);
+    }
+    live_public_obj(g, source)
+}
+
+/// Source card object reference (`FilterCx::source_card`) for a filter
+/// evaluated inside a resolving routine (CR 400.2, 400.7, 400.7e, 603.6,
+/// 704.5d).
+#[cold]
+#[inline(never)]
+pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> u32 {
+    if source == 0 {
+        return 0;
+    }
+    if let Some(l) = top_source_lki_row(g, source) {
+        return public_new_ref(g, &l);
+    }
+    live_public_obj(g, source)
 }
 
 /// Resolving triggered ability's held subject `Lki` row (`cast_x`, D17; CR

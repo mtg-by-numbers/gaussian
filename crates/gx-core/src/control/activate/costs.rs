@@ -130,6 +130,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             0
         },
+        source_card: 0,
     };
     pf::test(&l.filter, &c, &fx)
 }

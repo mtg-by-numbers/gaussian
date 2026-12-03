@@ -177,3 +177,112 @@ fn damage_from_refuses_player_and_any_source_targets() {
         );
     }
 }
+
+/// Issue #1460 item 37 (CR 608.2h): when a body moves target 0 before
+/// `DamageFrom { source: Target(0), .. }`, the compiler must snapshot target 0
+/// in the pc-0 `LOAD` prologue and pass that copy register (not the followed
+/// `r0`) as `DEAL_DAMAGE`'s source operand, both when another op reads target
+/// 0's properties and when `DamageFrom` is the only reader.
+#[test]
+fn a_damage_from_source_reads_its_snapshot_after_it_moves() {
+    use gx_compile::routine::compile;
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::{Body, Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Zone};
+    use gx_ir::value::Value;
+
+    let targets = vec![
+        Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Type(CardType::Creature),
+            players: Players::All,
+        },
+        Target {
+            kind: TargetKind::Any,
+            filter: Filter::Any,
+            players: Players::All,
+        },
+    ];
+
+    for amount in [
+        Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
+        Value::Fixed(3),
+    ] {
+        let body = Body {
+            targets: targets.clone(),
+            effects: vec![
+                Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+                Effect::DamageFrom {
+                    source: ObjRef::Target(0),
+                    to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+                    amount,
+                },
+            ],
+        };
+        let compiled = compile(&body, &Subtypes::default()).expect("body compiles");
+        let ops: Vec<_> = compiled
+            .ops
+            .iter()
+            .filter_map(|o| Instr::decode(*o).ok())
+            .collect();
+        // pc 0 must be `LOAD r{k}, r0` with `k != 0`.
+        assert_eq!(ops[0].op, Opcode::Load, "expected prologue LOAD: {ops:?}");
+        assert_eq!(ops[0].args[1], Arg::Reg(0), "expected copy of r0: {ops:?}");
+        let Arg::Reg(copy) = ops[0].args[0] else {
+            panic!("expected register destination on LOAD: {:?}", ops[0]);
+        };
+        assert_ne!(copy, 0, "copy register must differ from r0: {ops:?}");
+        let damage: Vec<_> = ops.iter().filter(|i| i.op == Opcode::DealDamage).collect();
+        assert_eq!(damage.len(), 1, "one DEAL_DAMAGE op: {ops:?}");
+        assert_eq!(
+            damage[0].args[0],
+            Arg::Reg(copy),
+            "DEAL_DAMAGE source must be copy register r{copy}, not r0: {ops:?}"
+        );
+    }
+}
+
+/// Issue #1460 item 37 hot-path guard (CR 608.2h): when the body never moves
+/// target 0, the prologue is still gated on `moved_mask`, so no `LOAD` copy
+/// register is allocated and `DEAL_DAMAGE` keeps `r0`.
+#[test]
+fn a_damage_from_source_is_snapshotted_even_when_the_body_does_not_move_it() {
+    use gx_compile::routine::compile;
+    use gx_ir::arith::Expr;
+    use gx_ir::effect::{Body, Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, Filter, ObjSet, Prop, Zone};
+    use gx_ir::value::Value;
+
+    let body = Body {
+        targets: vec![
+            Target {
+                kind: TargetKind::Object(Zone::Battlefield),
+                filter: Filter::Type(CardType::Creature),
+                players: Players::All,
+            },
+            Target {
+                kind: TargetKind::Any,
+                filter: Filter::Any,
+                players: Players::All,
+            },
+        ],
+        effects: vec![Effect::DamageFrom {
+            source: ObjRef::Target(0),
+            to: Recipient::Objects(ObjSet::One(ObjRef::Target(1))),
+            amount: Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Target(0)))),
+        }],
+    };
+    let compiled = compile(&body, &Subtypes::default()).expect("body compiles");
+    let ops: Vec<_> = compiled
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    assert!(
+        !ops.iter().any(|i| i.op == Opcode::Load),
+        "no prologue LOAD when target 0 is never moved: {ops:?}"
+    );
+    let damage: Vec<_> = ops.iter().filter(|i| i.op == Opcode::DealDamage).collect();
+    assert_eq!(damage.len(), 1);
+    assert_eq!(damage[0].args[0], Arg::Reg(0), "{ops:?}");
+}

@@ -58,6 +58,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         } else {
             0
         },
+        source_card: 0,
     };
     let v = d.view();
     match c.kind {

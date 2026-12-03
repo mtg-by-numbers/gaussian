@@ -99,6 +99,11 @@ impl Exec<'_> {
             } else {
                 0
             },
+            source_card: if f.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(g, source)
+            } else {
+                0
+            },
         };
         let prog = self.work.derive.prog;
         let v = d.view();
@@ -185,6 +190,11 @@ impl Exec<'_> {
             source,
             attached: if f.reads_attached() {
                 crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
+            source_card: if f.reads_source_card() {
+                crate::act::lki::source_card_for_resolving(g, source)
             } else {
                 0
             },

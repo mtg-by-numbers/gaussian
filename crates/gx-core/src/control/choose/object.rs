@@ -101,6 +101,11 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         controller: ctl,
         source,
         attached,
+        source_card: if f.reads_source_card() {
+            crate::act::lki::source_card_for_resolving(cx.g, source)
+        } else {
+            0
+        },
     };
     let mut word = 0u64;
     for i in 0..s {

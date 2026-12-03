@@ -118,10 +118,11 @@ pub mod atom {
     /// copy never is (CR 903.3a, 707.2). Reads [`Candidate::commander`], which
     /// the tester fills from the slot's commander marker and status.
     pub const COMMANDER: u8 = 9;
-    /// Is the source's card in any zone (`value` 1), as the same card across a
-    /// zone change (CR 400.7): compares slots, not incarnations, so `NE` is
-    /// "another card" where [`SOURCE`] would be "another object". Read against
-    /// [`FilterCx::source`](super::FilterCx::source).
+    /// Is the new object the source became in its public destination zone
+    /// (`value` 1), compared by full object reference (incarnation included,
+    /// CR 400.7, 400.7e, 603.6, 704.5d): `NE` is "another card" where
+    /// [`SOURCE`] is the source object itself. Read against
+    /// [`FilterCx::source_card`](super::FilterCx::source_card).
     pub const SOURCE_CARD: u8 = 10;
 }
 
@@ -290,6 +291,19 @@ impl Filter {
                 .any(|a| a.kind == atom::ATTACHED)
     }
 
+    /// Whether an atom tests the new object the source became in its public
+    /// destination zone, so [`FilterCx::source_card`] must be filled
+    /// (CR 400.7e, 603.6): a filter with no atom pays one compare, and a
+    /// decoded filter answers too.
+    pub fn reads_source_card(&self) -> bool {
+        self.atoms_n != 0
+            && self
+                .atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .any(|a| a.kind == atom::SOURCE_CARD)
+    }
+
     /// The read-sets of the bits in `mask` and of the atoms, as 02
     /// "Read-sets and write-sets" lists them: the compiler calls it once.
     pub fn with_reads(mut self) -> Self {
@@ -334,7 +348,7 @@ impl Filter {
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
                 atom::SOURCE => ctx |= f::ZONE,
-                // The source's card: its slot, in whatever zone it is now.
+                // The new object the source became in its public destination zone.
                 atom::SOURCE_CARD => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
@@ -377,9 +391,10 @@ pub struct Candidate {
     /// Its subtype ids (CR 205.3), filled only for a filter that
     /// [reads them](Filter::reads_subtypes); empty cells 0.
     pub subtypes: Subtypes,
-    /// The candidate as an object reference (`ObjRef::to_u32`), which the
-    /// [`atom::SOURCE`] and [`atom::SOURCE_CARD`] atoms compare with
-    /// [`FilterCx::source`]: the first whole, the second by its slot.
+    /// The candidate as an object reference (`ObjRef::to_u32`), compared whole
+    /// against [`FilterCx::source`] ([`atom::SOURCE`]),
+    /// [`FilterCx::source_card`] ([`atom::SOURCE_CARD`]), and
+    /// [`FilterCx::attached`] ([`atom::ATTACHED`]).
     pub obj: u32,
     /// Whether it is a commander (CR 903.3): its slot's commander marker is
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
@@ -394,12 +409,15 @@ pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
     /// The ability's source as an object reference (CR 113.7), 0 for none:
-    /// a filter with no [`atom::SOURCE`] or [`atom::SOURCE_CARD`] atom never
-    /// reads it.
+    /// a filter with no [`atom::SOURCE`] atom never reads it.
     pub source: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
     pub attached: u32,
+    /// The new object the ability's source became in its public destination
+    /// zone (CR 400.7e, 603.6), 0 for none: a filter with no
+    /// [`atom::SOURCE_CARD`] atom never reads it.
+    pub source_card: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {
@@ -441,12 +459,10 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             1,
         ),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
-        // CR 400.7: the card the source became is a new object with a new
-        // incarnation in the same slot, so only the slot is compared.
-        atom::SOURCE_CARD => (
-            i16::from(cx.source != 0 && (c.obj & 0xFFFF) == (cx.source & 0xFFFF)),
-            1,
-        ),
+        // CR 400.7, 400.7e, 704.5d: the new object the source became in its
+        // public destination zone, compared by full ObjRef (incarnation
+        // included), never by slot alone.
+        atom::SOURCE_CARD => (i16::from(cx.source_card != 0 && c.obj == cx.source_card), 1),
         atom::ATTACHED => (i16::from(cx.attached != 0 && c.obj == cx.attached), 1),
         atom::TYPE_ANY => (
             i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),

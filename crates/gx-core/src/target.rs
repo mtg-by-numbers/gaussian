@@ -222,6 +222,11 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             0
         },
+        source_card: if spec.filter.reads_source_card() {
+            crate::act::lki::source_card_for_target(cx.g, source, q)
+        } else {
+            0
+        },
     };
     Ok(filter::test(&spec.filter, &c, &fx))
 }

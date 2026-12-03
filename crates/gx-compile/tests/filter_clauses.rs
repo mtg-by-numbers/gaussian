@@ -78,6 +78,7 @@ fn five_colour_disjunction_folds_to_not_colourless() {
         controller: 0,
         source: 0,
         attached: 0,
+        source_card: 0,
     };
     assert!(!pf::test(
         &compiled,
@@ -129,6 +130,7 @@ fn subsumed_and_duplicate_clauses_collapse_before_clause_limit() {
         controller: 0,
         source: 0,
         attached: 0,
+        source_card: 0,
     };
 
     // Broad clause last: exercises `keep.retain(|k| !subsumes(&c, k))`.
@@ -250,6 +252,7 @@ fn six_permanent_types_disjunction_folds_to_one_clause() {
         controller: 0,
         source: 0,
         attached: 0,
+        source_card: 0,
     };
     let soldier = st.id("Soldier").unwrap();
     let with_soldier = |t: u16| {

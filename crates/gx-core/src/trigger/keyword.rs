@@ -356,6 +356,7 @@ fn passes_part_filter(
         controller: you,
         source: ce_e.src,
         attached,
+        source_card: 0,
     };
     pf::test(f, &cand, &fcx)
 }

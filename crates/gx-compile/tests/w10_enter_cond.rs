@@ -74,6 +74,7 @@ fn passes(c: &Cond, k: &Candidate) -> bool {
             controller: 1,
             source: 0,
             attached: 0,
+            source_card: 0,
         },
     )
 }
