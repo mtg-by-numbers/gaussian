@@ -10,12 +10,19 @@
 use super::{Entry, MAX, trial};
 use crate::ce::part::{Op, Part, Program, layer};
 use crate::ce::{self, NO_RECORD};
-use crate::chars::{Walk, ch_flag, subtype};
+use crate::chars::{Walk, ch_flag, subtype, types};
 use crate::derive::{self, DeriveError};
-use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{ALL_CREATURE_TYPES, SUBTYPE_CELLS};
+use gx_prog::subtype_kinds::ty;
 use gx_state::event::chars_field::{self as cf, FieldMask};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
+
+/// Stack buffer wide enough for `SUBTYPE_CELLS` existing subtypes plus at most
+/// 4 ids carried by one `Part::arg`, so speculative subtype-delta probing never
+/// hits the 4-cell inline limit.
+const WIDE: usize = SUBTYPE_CELLS + 4;
+type WideSubtypes = [u16; WIDE];
 
 /// Whether a layer-4 subtype op's output is gated by the target's current
 /// card types (CR 205.3d, 205.3m, 613.8a).
@@ -62,10 +69,10 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
 }
 
 /// Canonical sorted set of non-zero subtype ids present in `to` but not `from`.
-fn subtype_diff(from: Subtypes, to: Subtypes) -> Subtypes {
-    let mut diff = [0u16; SUBTYPE_CELLS];
+fn wide_diff(from: &[u16], to: &[u16]) -> WideSubtypes {
+    let mut diff = [0u16; WIDE];
     let mut k = 0;
-    for id in to {
+    for &id in to {
         if id != 0
             && !from.contains(&id)
             && !diff.contains(&id)
@@ -79,62 +86,278 @@ fn subtype_diff(from: Subtypes, to: Subtypes) -> Subtypes {
     diff
 }
 
-/// Exact added/removed subtype and `ALL_CREATURE_TYPES` delta from `orig` to `out`.
-fn subtype_delta(
+/// Mirrors `subtype::clear_for_set` on a `WideSubtypes` scratch buffer.
+fn clear_wide_for_set(
+    prog: &dyn Program,
+    cur: &mut WideSubtypes,
+    all_out: &mut bool,
+    ids: [u16; 4],
+    all: bool,
+    t: u16,
+) {
+    let set_kinds: u16 = if all {
+        ty::CREATURE | ty::KINDRED
+    } else {
+        ids.into_iter()
+            .filter(|&i| i != 0)
+            .fold(0u16, |acc, id| acc | prog.subtype_types(id))
+    };
+    if set_kinds == 0 {
+        *cur = [0; WIDE];
+        *all_out = false;
+        return;
+    }
+    let replace_kinds = set_kinds & t;
+    for c in cur.iter_mut() {
+        if *c != 0 && prog.subtype_types(*c) & replace_kinds != 0 {
+            *c = 0;
+        }
+    }
+    if replace_kinds & (ty::CREATURE | ty::KINDRED) != 0 {
+        *all_out = false;
+    }
+}
+
+/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
+/// 4-cell inline limit during speculative dependency probing.
+fn apply_wide_subtype(
+    prog: &dyn Program,
+    cur: &mut WideSubtypes,
+    all_out: &mut bool,
+    p: &Part,
+    t: u16,
+) {
+    let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
+    let all = p.arg == ALL_CREATURE_TYPES;
+    let ids = if all {
+        [0; 4]
+    } else {
+        [
+            p.arg as u16,
+            (p.arg >> 16) as u16,
+            (p.arg >> 32) as u16,
+            (p.arg >> 48) as u16,
+        ]
+    };
+    match p.op {
+        Op::SetSubtypes => {
+            clear_wide_for_set(prog, cur, all_out, ids, all, t);
+            if all && can_all {
+                *all_out = true;
+            }
+        }
+        Op::SetCreatureSubtypes if can_all => {
+            for id in cur
+                .iter_mut()
+                .filter(|id| subtype::creature_type(prog, **id))
+            {
+                *id = 0;
+            }
+            *all_out = all;
+        }
+        Op::AddSubtypes if all && can_all => *all_out = true,
+        Op::RemoveSubtypes if all => *all_out = false,
+        _ => {}
+    }
+    if p.op == Op::RemoveSubtypes {
+        for c in cur.iter_mut() {
+            if *c != 0 && ids.contains(c) {
+                *c = 0;
+            }
+        }
+    } else {
+        for id in ids.into_iter().filter(|&i| i != 0) {
+            if cur.contains(&id) {
+                continue;
+            }
+            let kind = prog.subtype_types(id);
+            if kind != 0 && kind & t == 0 {
+                continue;
+            }
+            if let Some(free) = cur.iter_mut().find(|c| **c == 0) {
+                *free = id;
+            }
+        }
+    }
+}
+
+/// Exact added/removed subtype and `ALL_CREATURE_TYPES` delta of applying
+/// subtype part `p` to `orig` at card-type mask `t`.
+fn subtype_delta_for(
     prog: &dyn Program,
     orig: &ChEntry,
-    out: &ChEntry,
-) -> (Subtypes, Subtypes, u8, u8) {
-    let a = subtype::of(prog, orig);
-    let b = subtype::of(prog, out);
+    p: &Part,
+    t: u16,
+) -> (WideSubtypes, WideSubtypes, bool, bool) {
+    let base = subtype::of(prog, orig);
+    let orig_all = orig.flags & ch_flag::ALL_CREATURE_TYPES != 0;
+    let mut cur = [0u16; WIDE];
+    for (dst, src) in cur.iter_mut().zip(base) {
+        *dst = src;
+    }
+    let mut all_out = orig_all;
+    apply_wide_subtype(prog, &mut cur, &mut all_out, p, t);
     (
-        subtype_diff(a, b),
-        subtype_diff(b, a),
-        (out.flags & !orig.flags) & ch_flag::ALL_CREATURE_TYPES,
-        (orig.flags & !out.flags) & ch_flag::ALL_CREATURE_TYPES,
+        wide_diff(&base, &cur),
+        wide_diff(&cur, &base),
+        all_out && !orig_all,
+        orig_all && !all_out,
     )
 }
 
-/// Whether trial-applying `x` produces a different subtype delta on `after` than
-/// on `before` (CR 613.8a "what it does to any of the things it applies to").
+/// Whether applying subtype part `p` produces a different subtype delta on
+/// `after` (with card types `t_after`) than on `before` (with `t_before`)
+/// (CR 613.8a "what it does to any of the things it applies to").
 fn output_differs(
-    w: &Walk<'_, '_>,
-    x: &Entry,
+    prog: &dyn Program,
+    p: &Part,
     before: &ChEntry,
+    t_before: u16,
     after: &ChEntry,
-) -> Result<bool, DeriveError> {
-    let a = trial::apply_slot(w, x, before)?;
-    let b = trial::apply_slot(w, x, after)?;
-    Ok(subtype_delta(w.prog, before, &a) != subtype_delta(w.prog, after, &b))
+    t_after: u16,
+) -> bool {
+    subtype_delta_for(prog, before, p, t_before) != subtype_delta_for(prog, after, p, t_after)
 }
 
-/// Whether layer-4 entry `y` is a provider of layer-4 entry `x` (CR 613.8a).
-pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, DeriveError> {
-    let (Some(py), Some(px)) = (y.part, x.part) else {
+fn step_types(op: Op, arg: u64, t: u16) -> u16 {
+    match op {
+        Op::AddTypes => t | arg as u16,
+        Op::SetTypes => arg as u16,
+        Op::RemoveTypes => t & !(arg as u16),
+        _ => t,
+    }
+}
+
+/// Combined layer-4 writes of live parts in `y_mask`, reads of live parts in
+/// `x_mask`, and whether any live part in `x_mask` has card-type-gated subtype
+/// output.
+fn group_rw(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x_mask: u32,
+) -> (FieldMask, FieldMask, bool) {
+    let mut yw = 0;
+    let mut ym = y_mask;
+    while ym != 0 {
+        let yi = ym.trailing_zeros() as usize;
+        ym &= ym - 1;
+        if let Some(ey) = buf.get(yi)
+            && let Some(py) = ey.part
+            && w.live(&ey.ce)
+        {
+            yw |= writes(py.op);
+        }
+    }
+    let mut xr = 0;
+    let mut sub_out = false;
+    let mut xm = x_mask;
+    while xm != 0 {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm - 1;
+        if let Some(ex) = buf.get(xi)
+            && let Some(px) = ex.part
+            && w.live(&ex.ce)
+        {
+            xr |= reads(w.prog, &ex.ce, &px);
+            sub_out |= subtype_output_reads_types(px.op);
+        }
+    }
+    (yw, xr, sub_out)
+}
+
+/// Whether effect group `x_mask` depends on a change to slot `si` from `before`
+/// to `after`, either by membership change or card-type-gated subtype output.
+fn slot_depends(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    x_mask: u32,
+    flags: (bool, bool),
+    pair: (&ChEntry, &ChEntry),
+    si: usize,
+) -> bool {
+    let (fixed, output_check) = flags;
+    let (before, after) = pair;
+    let mut t_before = types(before);
+    let mut t_after = types(after);
+    let mut multi_mem: Option<(bool, bool)> = None;
+    let mut xm = x_mask;
+    while xm != 0 {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm - 1;
+        let Some(ex) = buf.get(xi) else {
+            continue;
+        };
+        let Some(px) = ex.part else {
+            continue;
+        };
+        if !w.live(&ex.ce) {
+            continue;
+        }
+        let (was, now) = match multi_mem {
+            Some(pair) => pair,
+            None => {
+                let pair = (
+                    trial::member_in(w, ex, before, si),
+                    trial::member_in(w, ex, after, si),
+                );
+                if ex.ce.flags & ce::flag::MULTI != 0 {
+                    multi_mem = Some(pair);
+                }
+                pair
+            }
+        };
+        if (!fixed && was != now)
+            || (output_check
+                && subtype_output_reads_types(px.op)
+                && was
+                && now
+                && output_differs(w.prog, &px, before, t_before, after, t_after))
+        {
+            return true;
+        }
+        t_before = step_types(px.op, px.arg, t_before);
+        t_after = step_types(px.op, px.arg, t_after);
+    }
+    false
+}
+
+/// Whether layer-4 effect group `y_mask` is a provider of layer-4 effect group
+/// `x_mask` (CR 613.8a).
+pub(super) fn provides(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x_mask: u32,
+) -> Result<bool, DeriveError> {
+    if y_mask == 0 || x_mask == 0 {
+        return Ok(false);
+    }
+    let (Some(y0), Some(x0)) = (
+        buf.get(y_mask.trailing_zeros() as usize),
+        buf.get(x_mask.trailing_zeros() as usize),
+    ) else {
         return Ok(false);
     };
-    if y.ce.layer != layer::L4
-        || x.ce.layer != layer::L4
-        || y.ce.effect == x.ce.effect
-        || (y.ce.flags & ce::flag::CDA) != (x.ce.flags & ce::flag::CDA)
-        || !w.live(&y.ce)
-        || !w.live(&x.ce)
+    if y0.ce.layer != layer::L4
+        || x0.ce.layer != layer::L4
+        || y0.ce.effect == x0.ce.effect
+        || (y0.ce.flags & ce::flag::CDA) != (x0.ce.flags & ce::flag::CDA)
     {
         return Ok(false);
     }
     // Once started with a fixed member set from an earlier layer (CR 613.6),
     // `x`'s membership cannot change in layer 4, though a card-type change can
     // still alter what a subtype op does to a shared member (CR 613.8a).
-    let fixed = derive::has(w.started, x.ce.effect as usize) && w.fixed_set(x.ce.effect).is_some();
-    let output_check = subtype_output_reads_types(px.op) && writes(py.op) & cf::CHARS_TYPES != 0;
-    if fixed && !output_check {
-        return Ok(false);
-    }
-    if writes(py.op) & reads(w.prog, &x.ce, &px) == 0 {
+    let fixed =
+        derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some();
+    let (yw, xr, sub_out) = group_rw(w, buf, y_mask, x_mask);
+    let output_check = sub_out && yw & cf::CHARS_TYPES != 0;
+    if (fixed && !output_check) || yw & xr == 0 {
         return Ok(false);
     }
     let mut copies = [trial::Copy::ZERO; MAX];
-    let n = trial::applies(w, y, &mut copies)?;
+    let n = trial::applies_group(w, buf, y_mask, &mut copies)?;
     for c in copies.iter().take(n) {
         let si = usize::from(c.slot);
         let Some(before) = w.walk.get(si) else {
@@ -143,11 +366,14 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
         if c.entry == *before {
             continue;
         }
-        let was = trial::member_in(w, x, before, si);
-        let now = trial::member_in(w, x, &c.entry, si);
-        if (!fixed && was != now)
-            || (output_check && was && now && output_differs(w, x, before, &c.entry)?)
-        {
+        if slot_depends(
+            w,
+            buf,
+            x_mask,
+            (fixed, output_check),
+            (before, &c.entry),
+            si,
+        ) {
             return Ok(true);
         }
     }
