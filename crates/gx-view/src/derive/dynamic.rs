@@ -1,24 +1,96 @@
-//! `derive`'s pull for a program with a dynamic static condition (CR 611.3a,
-//! `Program::has_dynamic_static_conds`, recorded in `ce`'s header by its
-//! build, `ce::head::special::DYNAMIC`): such a condition reads a store facet
-//! `ce`'s stamp does not (`TAPPED`, the source's tapped status; a seat's
-//! `LIFE`), so a tap or a life change leaves `ce` fresh by its stamp while its
-//! entries are out of date. The pull never takes the fast path for it
-//! ([`super::DYN`]) and refreshes `ce` first, whatever its stamp says; `ce`'s quiet test rebuilds when any slot or seat is dirty in
-//! what a dynamic condition reads, before `chars` (refreshed after `ce`)
-//! takes those dirty bits, and `refresh_closure` does not skip `chars`
-//! while `ce`'s entries changed (a `LIFE` change moves no stamp, so the
-//! entries' reach is what tells `chars` to re-walk). A program with no
-//! dynamic condition never comes here.
+//! `derive`'s pull for a board with a dynamic static condition (CR 611.3a,
+//! recorded in `ce`'s header by its build, `ce::head::DYN_CODES` and
+//! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
+//! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, seat `LIFE` for
+//! `LIFE_AT_LEAST`). The fresh mask carries [`DYN`] only when the last `ce`
+//! build actually saw a live-zone dynamic static, and [`dirty`] maps the
+//! recorded condition codes to the store facets they read so `pull` still
+//! returns [`super::Pull::Fresh`] when none of those facets is dirty.
 
 use super::{
-    DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, dependents, refresh_closure,
-    sealed, set_view_generation, stamp, takeable_fresh,
+    BUILT, Buffer, DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, closure,
+    dependents, refresh_closure, sealed, set_view_generation, stamp, takeable_fresh,
 };
+use crate::ce::head::dyn_code;
+use gx_state::event::DerivedRegions;
+use gx_state::event::facet::{self, FacetSet};
 
-/// Refreshes `ce` (its quiet test decides whether it rebuilds), marks its
-/// dependents stale in the fresh mask, then refreshes the rest of `need` as
-/// [`refresh_closure`] does. Returns the entries re-tested.
+/// The fresh-mask bit a `ce` build sets when its board holds a live-zone
+/// dynamic static condition (gx-state `set_dyn`, CR 611.3a): a pull then
+/// checks whether any facet read by the recorded [`dyn_code`] bits is dirty
+/// before taking the fast path.
+pub const DYN: u32 = 1 << 16;
+
+/// Whether `mask` flags a live dynamic static condition on a pull whose
+/// closure `need` includes `Ce`.
+#[inline(always)]
+pub(super) const fn is_active(need: u8, mask: u32) -> bool {
+    need & ViewId::Ce.bit() != 0 && mask & DYN != 0
+}
+
+/// Whether a pull of `v` would do nothing by the fresh mask alone: one word
+/// load and a test (the first test of [`super::pull`], [`DYN`] included).
+pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
+    let need = closure(v);
+    let mask = d.fresh_mask();
+    need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) && !is_active(need, mask)
+}
+
+/// Maps `ce`'s recorded dynamic condition codes ([`dyn_code`]) to
+/// `(slot_facets, seat_facets, always_refresh)` (CR 611.3a).
+pub(super) const fn facets(codes: u8) -> (FacetSet, FacetSet, bool) {
+    if codes & dyn_code::OTHER != 0 {
+        return (0, 0, true);
+    }
+    let mut slot = 0;
+    let mut seat = 0;
+    if codes & dyn_code::SOURCE_UNTAPPED != 0 {
+        slot |= facet::TAPPED;
+    }
+    if codes & dyn_code::CONTROLS_COMMANDER != 0 {
+        slot |= facet::CONTROLLER | facet::DESIGNATION | facet::ZONE | facet::PHASING;
+    }
+    if codes & dyn_code::CONTROLS_AT_LEAST != 0 {
+        slot |= facet::ZONE | facet::CONTROLLER | facet::PHASING | facet::CHARS_BASE | facet::CE;
+    }
+    if codes & dyn_code::LIFE_AT_LEAST != 0 {
+        seat |= facet::LIFE;
+    }
+    (slot, seat, false)
+}
+
+/// Whether any facet read by a dynamic static condition recorded in the last
+/// `ce` build is currently dirty in `dr` (CR 611.3a).
+#[cold]
+#[inline(never)]
+pub(super) fn dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+    let codes = crate::ce::dyn_codes(ce_orders);
+    if codes == 0 {
+        return false;
+    }
+    let (slot_f, seat_f, always) = facets(codes);
+    if always {
+        return true;
+    }
+    if slot_f != 0 && super::any_dirty(dr, slot_f, |_| true) {
+        return true;
+    }
+    seat_f != 0 && (0..n_seats).any(|s| dr.dirty_seat(s) & seat_f != 0)
+}
+
+/// Whether `LIFE_AT_LEAST` is recorded and some seat's `LIFE` facet is dirty
+/// (CR 611.3a, 119.1): `chars` does not stamp `LIFE`, so `refresh_closure`
+/// must still re-walk `chars`.
+fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+    crate::ce::dyn_codes(ce_orders) & dyn_code::LIFE_AT_LEAST != 0
+        && (0..n_seats).any(|s| dr.dirty_seat(s) & facet::LIFE != 0)
+}
+
+/// Handles a pull when `DYN` is set (CR 611.3a): returns `Ok(0)` (leaving
+/// `views == 0`, so `pull` reports `Pull::Fresh`) when none of the recorded
+/// [`dyn_code`] facets is dirty and `mask` already covers `need`, delegates to
+/// [`refresh_closure`] when only non-dynamic views are stale, and otherwise
+/// refreshes `ce` first and then the rest of `need`.
 #[cold]
 #[inline(never)]
 pub(super) fn refresh(
@@ -27,8 +99,15 @@ pub(super) fn refresh(
     prog: &dyn Program,
     work: WalkParts<'_>,
     need: u8,
+    mask: u32,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
+    if !dirty(&parts.dr, parts.ce_orders, parts.n) {
+        if mask & u32::from(need) == u32::from(need) {
+            return Ok(0);
+        }
+        return refresh_closure(facts, parts, prog, work, need, false, (views, moved));
+    }
     let x = ViewId::Ce;
     let i = x as usize;
     let spec = x.spec();
@@ -66,7 +145,8 @@ pub(super) fn refresh(
     *moved |= x.bit();
     let fresh = (fresh | x.bit()) & !dependents(i);
     parts.dr.set_fresh(u32::from(fresh));
-    let ce_moved = need & ViewId::Chars.bit() != 0 && crate::ce::changed(parts.ce_orders);
+    let ce_moved = need & ViewId::Chars.bit() != 0
+        && (crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, facts.n));
     let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }

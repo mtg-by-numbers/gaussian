@@ -17,7 +17,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613 | Group title | none | `definition` | none |
 | 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows; gx follows (2 scn) |
 | 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap; gx unbuilt |
-| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
+| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it to a fixed point through `ControlChange` batches (`gx-core::control::follow::sync`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
 | 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unbuilt |
 | 613.1d | Layer 4: types | `gx-view::derive` layer 4; `gx-compile::cda::part` static type and creature-type parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.1e | Layer 5: colours | `gx-view::derive` layer 5; `gx-compile::cda::part` static colour parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |

@@ -33,8 +33,9 @@ use super::{Ctx, GameStore, StepError};
 /// Rows gathered per walk; a longer list is finished by the next walk.
 const ROWS: usize = 32;
 
-/// CR 613.1b: emits a `ControlChange` for every permanent whose layer-2
-/// controller is not the store's; nothing when no entry changes control.
+/// CR 613.1b: emits `ControlChange` batches until every permanent's store
+/// controller matches its layer-2 controller (fixed point); nothing when no
+/// entry changes control.
 pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
@@ -57,9 +58,6 @@ pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             );
             let ev = Event::new(K::ControlChange, b).with_a(obj).with_seat(seat);
             cx.emit_with(&ev, &[])?;
-        }
-        if n < ROWS {
-            return Ok(());
         }
     }
 }

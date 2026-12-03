@@ -495,7 +495,7 @@ fn solve_branch(
         if !add_sink_arcs(&mut g, a_node, lb, att_rew, cap_max) {
             return None;
         }
-        if !add_pair_arcs(&mut g, prob, j, a_node, skip_b, lb == 1 && att_rew == 0) {
+        if !add_pair_arcs(&mut g, prob, j, a_node, skip_b) {
             return None;
         }
     }
@@ -550,7 +550,6 @@ fn add_pair_arcs(
     j: usize,
     a_node: u16,
     skip_b: Option<usize>,
-    allow_taxed_for_owed: bool,
 ) -> bool {
     let bit = 1u64 << j;
     let lr = prob.lure_rew.get(j).copied().unwrap_or(0) as i16;
@@ -558,16 +557,12 @@ fn add_pair_arcs(
         if skip_b == Some(i) {
             continue;
         }
-        let is_free = prob.free.get(i).copied().unwrap_or(0) & bit != 0;
-        let is_legal = prob.legal.get(i).copied().unwrap_or(0) & bit != 0;
-        let b_node = (2 + i) as u16;
-        if is_free {
+        if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
+            let b_node = (2 + i) as u16;
             let br = prob.blk_req.get(i).copied().unwrap_or(0) as i16;
             if !g.add_edge(b_node, a_node, 1, -(br + lr)) {
                 return false;
             }
-        } else if allow_taxed_for_owed && is_legal && !g.add_edge(b_node, a_node, 1, 0) {
-            return false;
         }
     }
     true

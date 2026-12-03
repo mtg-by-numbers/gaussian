@@ -207,10 +207,41 @@ impl Walk<'_, '_> {
         n
     }
 
+    /// Whether seat `ctl` controls a commander it owns in the current layer
+    /// walk (CR 611.3a, 613.1b, 903.3, 702.26b): a phased-in battlefield slot
+    /// whose walked controller and owner are `ctl`, with a commander marker
+    /// and neither a token nor a copy.
+    fn controls_commander(&self, ctl: u8) -> bool {
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        let made = status::PHASED_OUT | status::TOKEN | status::COPY;
+        for &si in bf {
+            let si = usize::from(si);
+            let Some(slot) = self.f.slots.get(si) else {
+                continue;
+            };
+            if slot.status & made != 0
+                || slot.owner() != ctl
+                || gx_state::event::emit::commander::index_of(slot.cmdr).is_none()
+            {
+                continue;
+            }
+            if self.walk.get(si).is_some_and(|w| w.controller() == ctl) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Whether a walk-time static condition recorded in `e.reserve` holds
-    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c).
-    /// Low byte is the condition code; for `CONTROLS_AT_LEAST`, the high byte
-    /// is the static's printed index on the source's printed face.
+    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c,
+    /// 903.3, 119.1). Low byte is the condition code; for `CONTROLS_AT_LEAST`
+    /// and `LIFE_AT_LEAST`, the high byte is the static's printed index on the
+    /// source's printed face.
     #[cold]
     #[inline(never)]
     pub(super) fn cond_holds(&self, e: &CeEntry) -> bool {
@@ -227,6 +258,20 @@ impl Walk<'_, '_> {
                 let idx = (e.reserve >> 8) as u8;
                 let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
                 n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
+            }
+            static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            static_cond::LIFE_AT_LEAST => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                self.f
+                    .seats
+                    .get(usize::from(ctl))
+                    .is_some_and(|s| s.life >= i32::from(n))
             }
             _ => true,
         }

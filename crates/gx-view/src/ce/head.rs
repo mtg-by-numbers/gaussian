@@ -23,10 +23,9 @@ pub mod special {
     pub const CONTROL_REACHED: u32 = 16;
     /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
     pub const MONARCH: u32 = 32;
-    /// The program has a dynamic static condition (recorded when
-    /// `prog.has_dynamic_static_conds()`, CR 611.3a): every pull refreshes
-    /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
-    /// In the low byte ([`super::super::dynamic`]).
+    /// The last `ce` build saw at least one live-zone dynamic static condition
+    /// (`DYN_CODES != 0`, CR 611.3a): `derive`'s pull checks whether any facet
+    /// read by the recorded codes is dirty before taking the fast path.
     pub const DYNAMIC: u32 = 64;
     /// Some layer-4 entry's filter reads types or subtypes that another
     /// layer-4 entry of the same CDA class writes (CR 613.8a: `chars`
@@ -48,6 +47,43 @@ pub mod special {
     /// `chars` orders layer 7 sublayers by dependency).
     pub const PT_REACHED: u32 = 1 << 18;
 }
+/// Byte offset of the per-build dynamic static condition code mask
+/// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian
+/// u32 with bytes 13..16 zeroed, before [`DELTA`]).
+pub const DYN_CODES: usize = 12;
+
+/// Bits of [`DYN_CODES`] recording which dynamic static condition codes
+/// (`static_cond::DYNAMIC` and above, excluding `UNLESS_OTHER_POWER`) were
+/// present on a functioning-zone static during the last `ce` build (CR 611.3a).
+pub mod dyn_code {
+    use super::super::part::static_cond;
+
+    /// `static_cond::SOURCE_UNTAPPED`: reads slot facet `TAPPED`.
+    pub const SOURCE_UNTAPPED: u8 = 1 << 0;
+    /// `static_cond::CONTROLS_AT_LEAST`: reads battlefield types and control.
+    pub const CONTROLS_AT_LEAST: u8 = 1 << 1;
+    /// `static_cond::CONTROLS_COMMANDER`: reads commander control and markers.
+    pub const CONTROLS_COMMANDER: u8 = 1 << 2;
+    /// `static_cond::LIFE_AT_LEAST`: reads seat facet `LIFE`.
+    pub const LIFE_AT_LEAST: u8 = 1 << 3;
+    /// Any unclassified dynamic code (`>= DYNAMIC`): forces refresh.
+    pub const OTHER: u8 = 1 << 7;
+
+    /// Bit in [`super::DYN_CODES`] for static condition `code`, or `0` if not dynamic.
+    #[inline]
+    pub const fn bit(code: u8) -> u8 {
+        match code {
+            static_cond::SOURCE_UNTAPPED => SOURCE_UNTAPPED,
+            static_cond::CONTROLS_AT_LEAST => CONTROLS_AT_LEAST,
+            static_cond::CONTROLS_COMMANDER => CONTROLS_COMMANDER,
+            static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
+            static_cond::UNLESS_OTHER_POWER => 0,
+            c if c >= static_cond::DYNAMIC => OTHER,
+            _ => 0,
+        }
+    }
+}
+
 /// Header flag: the entry set changed since `chars` last consumed it.
 pub const CHANGED: u16 = 1;
 /// Header flag: the change is more than static entries added or gone (a

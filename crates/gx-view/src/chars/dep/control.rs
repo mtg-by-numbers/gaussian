@@ -9,7 +9,7 @@
 
 use super::Entry;
 use crate::ce::NO_RECORD;
-use crate::ce::part::{Op, Part, Rel, static_cond};
+use crate::ce::part::{Op, Part, Rel};
 use crate::chars::{ChEntry, Walk, effect_controller, set_field, sig, sig_of};
 use crate::derive::{self, DeriveError, seat_bit};
 use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
@@ -41,12 +41,12 @@ fn pf_reads_cand_ctl(pf: Option<&ProgFilter>) -> bool {
 
 /// Whether static control entry `e` reads its source's controller (CR 613.8a):
 /// its output uses `EFFECT_CONTROLLER`, its scope filter reads "you", or its
-/// existence depends on the source controller's City's Blessing.
+/// existence depends on a walk-time condition in `reserve`.
 fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
     e.record == NO_RECORD
         && (p.arg == Part::EFFECT_CONTROLLER
             || p.filter.ctl != Rel::Any
-            || e.reserve == u16::from(static_cond::CITYS_BLESSING)
+            || e.reserve != 0
             || pf_reads_you(pf))
 }
 
