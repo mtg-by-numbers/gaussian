@@ -12,9 +12,13 @@ use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
 use gx_core::control::replace as rframe;
 use gx_core::control::{Ctx, Env, FrameKind, StoreRng};
 use gx_core::replace::{self, OwnRepl};
-use gx_state::event::emit::{SHIELD_WORDS, shield_to_words};
+use gx_state::event::emit::{
+    CE_ADD_KEEP_TS, RECORD_WORDS, SHIELD_WORDS, ce_scope, library_order::order_head,
+    record_to_words, shield_to_words,
+};
 use gx_state::event::{EmitDerived, EmitStore, Event, EventKind as K, SourceFlag, emit, facet};
 use gx_state::journal::{Journal, NoJournal, Undo};
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -90,6 +94,30 @@ impl Game {
         );
         assert_eq!(armed.disarm(), 0, "act allocated");
         r.unwrap()
+    }
+
+    /// [`Self::act`] without unwrapping, for a batch the engine refuses.
+    fn try_act<J: Journal>(
+        &mut self,
+        rows: &[Event],
+        payload: &[u16],
+    ) -> Result<Acted, act::ActError> {
+        let p = Proposal {
+            events: rows,
+            own: &[],
+            payload,
+        };
+        let armed = gx_alloc::check::arm();
+        let r = act::act_observed::<J, (), St, _>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut PullCx::new(&NoProgram, &mut *self.x),
+            p,
+            &mut NoObserve,
+        );
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        r
     }
 
     /// The open frame's candidate entries, ascending.
@@ -487,4 +515,151 @@ fn an_answer_under_open_marks_takes_no_new_level() {
         t.answer::<Undo>(c[0]).is_ok(),
         "the answer needed a new mark level"
     );
+}
+
+/// A `LibraryOrder` staged beside a draw that meets a choice: its header and
+/// its slot ids wait in the frame and the answer reads them back, so seat 1's
+/// top two cards end in the requested reversed order (CR 701.22a; D2, D4;
+/// #1374 item 5).
+#[test]
+fn library_order_payload_survives_replace_suspension() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    for i in 0..5 {
+        t.card(100 + i, 1, zone::library(1));
+    }
+    t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    assert_eq!(library_cards(&mut t), [100, 101, 102, 103, 104]);
+    let (top, second) = {
+        let r = t.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, zone::library(1));
+        (seg[0], seg[1])
+    };
+    let payload = [order_head(2, false), second, top];
+    let order = Event::new(K::LibraryOrder, 0).with_seat(1).with_c(0);
+    let rows = [Event::draw(0, 0, 0), order];
+    assert!(matches!(
+        t.act::<NoJournal>(&rows, &[], &payload),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let o = t.answer::<NoJournal>(c[0]).unwrap();
+    assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+    assert_eq!(
+        library_cards(&mut t),
+        [101, 100, 102, 103, 104],
+        "the staged order was lost"
+    );
+}
+
+/// A `CeAdd` staged beside a draw that meets a choice: the record waits in
+/// the frame, unlocked (14 words) and locked (14 + S/16 words), and the answer
+/// writes it whole with its locked set (CR 611.2, 611.2c; D2, D4; #1374
+/// item 5).
+#[test]
+fn ce_add_payload_survives_replace_suspension() {
+    for locked in [false, true] {
+        let mut t = Game::new();
+        t.library(0, 5);
+        let src = t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+        t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+        let set_words = t.g.regions().slots.len() / 16;
+        let mut rec = CeRecord {
+            src: src.to_u32(),
+            ts: 4321,
+            routine: 77,
+            part: 1,
+            layer: 2,
+            regs: [11, -22, 33],
+            ..CeRecord::ZERO
+        };
+        if locked {
+            rec.scope = ce_scope::SET;
+        }
+        let n = RECORD_WORDS + if locked { set_words } else { 0 };
+        let mut payload = [0u16; RECORD_WORDS + 40];
+        assert!(record_to_words(&rec, &mut payload));
+        for (j, w) in payload
+            .get_mut(RECORD_WORDS..n)
+            .unwrap_or(&mut [])
+            .iter_mut()
+            .enumerate()
+        {
+            *w = 0x0101 * (j as u16 + 1);
+        }
+        let add = Event::new(K::CeAdd, 0)
+            .with_a(0)
+            .with_c(0)
+            .with_flags(CE_ADD_KEEP_TS);
+        let rows = [Event::draw(0, 0, 0), add];
+        assert!(matches!(
+            t.act::<NoJournal>(&rows, &[], payload.get(..n).unwrap_or(&[])),
+            Acted::Suspended { .. }
+        ));
+        let c = t.cands();
+        let o = t.answer::<NoJournal>(c[0]).unwrap();
+        assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+        assert_eq!(
+            t.g.ce[0], rec,
+            "locked={locked}: the staged record was lost"
+        );
+        if locked {
+            for (j, w) in t.g.locked[0].iter().enumerate() {
+                let lo = u32::from(payload[RECORD_WORDS + 2 * j]);
+                let hi = u32::from(payload[RECORD_WORDS + 2 * j + 1]);
+                assert_eq!(*w, lo | hi << 16, "locked={locked}: set word {j}");
+            }
+        }
+    }
+}
+
+/// A batch of `ShieldAdd` rows that all alias one 8-word payload slice: the
+/// frame's tier is chosen on the words it will hold, not on the words staged,
+/// so the wide tier takes it and the answer restores every row (#1374 item 6;
+/// 07 "Data", D4).
+#[test]
+fn aliased_payload_offsets_select_the_wide_tier() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    let src = t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    let sh = shield(src);
+    let mut payload = [0u16; SHIELD_WORDS];
+    assert!(shield_to_words(&sh, &mut payload));
+    let mut rows: Vec<Event> = vec![Event::draw(0, 0, 0)];
+    for row in 0..32u32 {
+        rows.push(Event::new(K::ShieldAdd, 0).with_a(0).with_c(row));
+    }
+    assert!(matches!(
+        t.act::<NoJournal>(&rows, &[], &payload),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let o = t.answer::<NoJournal>(c[0]).unwrap();
+    assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+    for row in 0..32 {
+        assert_shield_row(&t, row, &sh);
+    }
+}
+
+/// A `ShieldAdd` whose staged-record offset runs past the end of the payload
+/// is a malformed batch: the suspend refuses it, and an offset that would
+/// overflow the sum is refused too rather than wrapping (#1374 item 6; D4).
+#[test]
+fn a_shield_add_offset_past_the_end_is_refused() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    let rows = [
+        Event::draw(0, 0, 0),
+        Event::new(K::ShieldAdd, 0).with_a(u32::MAX).with_c(0),
+    ];
+    let free = t.g.shields_free;
+    assert!(
+        t.try_act::<NoJournal>(&rows, &[]).is_err(),
+        "an offset past the payload was accepted"
+    );
+    assert_eq!(t.g.shields_free, free, "a refused batch wrote");
 }
