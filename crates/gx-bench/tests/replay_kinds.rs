@@ -371,6 +371,7 @@ const COVERED_HERE: &[&str] = &[
     "DelayedEnd",
     "TriggerPut",
     "PendingLki",
+    "TargetLki",
     "LinkSet",
     "LinkClear",
     "Restart",
