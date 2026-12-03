@@ -140,6 +140,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
+           | "spend-only-subtype" STR
            | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
@@ -365,7 +366,12 @@ face landwalk for that basic land type with the landwalk keyword (702.14a).
 `mana-choice C...` adds, after the `activated` and `equip` abilities, one mana
 ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
 so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
-"Mana potential"). The setup
+"Mana potential"). `spend-only-subtype "S"` adds one mana ability after them,
+`{T}`: add `{W}`, spend it only to cast a spell of subtype `S` (106.6, 205.3):
+its unit carries the subtype's class, `64 + k` for the subtype's place among
+the scenario's `spend-only-subtype` names, which the engine reads through
+`Program::mana_subtypes`, so it pays a spell of that subtype and never an
+ability. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to

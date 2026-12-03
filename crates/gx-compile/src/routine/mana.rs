@@ -2,15 +2,19 @@
 //!
 //! A restricted unit is an `ADD_MANA` whose constant word carries the
 //! unit's restriction class (`gx_ir::mana::ManaMore::class`, the key's low
-//! byte, `gx_state::event::mana::key`). The routine's constants are the
-//! `adds` pairs (type and amount, always class 0, as `gx-bench` `real.rs`
-//! words them) and then the raw `words`, whose first index is the final
-//! count of `adds`, known only when `routine::compile` assembles the text.
-//! Its placeholder pass resolves `k@F<off>` to the constant operand
-//! `k<base + off>`, so a restricted word names its own constant. One dummy
-//! `(type, 0)` pair goes into `adds` per word so the ability is a mana
-//! ability (`layout.rs`: a mana ability has `adds`).
-//! The program's `has_restricted_mana` (`gx-bench` `real/mana.rs`) and the
+//! byte, `gx_state::event::mana::key`). A card-type restriction codes itself
+//! (`class`, 1 to 63); a lone spell subtype (`ManaMore::spell_subtype`) is
+//! numbered by the program's subtype table (`Subtypes::mana_class`), class
+//! `64 + k` for its place in the program's `mana_subtypes` list. The
+//! routine's constants are the `adds` pairs (type and amount, always class
+//! 0, as `gx-bench` `real.rs` words them) and then the raw `words`, whose
+//! first index is the final count of `adds`, known only when
+//! `routine::compile` assembles the text. Its placeholder pass resolves
+//! `k@F<off>` to the constant operand `k<base + off>`, so a restricted word
+//! names its own constant. One dummy `(type, 0)` pair goes into `adds` per
+//! word so the ability is a mana ability (`layout.rs`: a mana ability has
+//! `adds`). The program's `has_restricted_mana` (`gx-bench` `real/mana.rs`)
+//! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 use super::{Compiled, Text};
@@ -24,9 +28,13 @@ const GENERIC: u16 = 2;
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let class = match &x.spell_subtype {
+        Some(name) => t.st.mana_class(name)?,
+        None => x.class(),
+    };
     for &(m, n) in &x.mana {
         let ty = m as u8;
-        let key = u16::from(x.class()) | u16::from(ty) << 8 | GENERIC << 12;
+        let key = u16::from(class) | u16::from(ty) << 8 | GENERIC << 12;
         let off = c.words.len();
         c.words.push(u32::from(key) | u32::from(n) << 16);
         c.adds.push((ty, 0));

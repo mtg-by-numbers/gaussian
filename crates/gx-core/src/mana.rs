@@ -26,9 +26,9 @@ pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
     out
 }
 
-fn admits(admit: u64, key: u16) -> bool {
+fn admits(admit: u128, key: u16) -> bool {
     let c = mana::class(key);
-    c == 0 || (admit != 0 && c < 64 && admit & (1 << c) != 0)
+    c == 0 || (admit != 0 && c < 128 && admit & (1 << c) != 0)
 }
 
 /// Demand groups of a payment: one per mana type (coloured and colourless
@@ -205,7 +205,7 @@ impl<const N: usize> Match<N> {
 
     /// Node `i` holds `n` units of `key` that can be the types in `mask`,
     /// counted only when `admit` lets them pay.
-    fn set(&mut self, i: usize, key: u16, mask: u8, n: u16, admit: u64) {
+    fn set(&mut self, i: usize, key: u16, mask: u8, n: u16, admit: u128) {
         if let (Some(k), Some(m), Some(l)) = (
             self.keys.get_mut(i),
             self.masks.get_mut(i),
@@ -382,7 +382,7 @@ const fn pip_of(g: usize) -> usize {
 impl Match<{ mana::CELLS }> {
     /// The pool `cells` with only the units `admit` lets pay, nothing taken.
     #[inline]
-    fn of(cells: &[u32; mana::CELLS], admit: u64) -> Self {
+    fn of(cells: &[u32; mana::CELLS], admit: u128) -> Self {
         let mut m = Self::empty();
         // No restricted unit in play (the common case, `admit` 0): the
         // admitted units are the unrestricted ones, one test each.
@@ -408,7 +408,7 @@ impl Match<{ mana::CELLS }> {
 impl Match<NODES> {
     /// A supply's cells, then its flexible units, one unit each.
     #[inline]
-    fn of_supply(s: &Supply, admit: u64) -> Self {
+    fn of_supply(s: &Supply, admit: u128) -> Self {
         let mut m = Self::empty();
         for (i, &c) in s.cells.iter().enumerate() {
             let k = mana::key_of(c);
@@ -431,7 +431,7 @@ impl Match<NODES> {
 /// none later), so the total owed is the least any payment leaves; coloured
 /// pips are matched first, so what stays owed leans generic. Read only; a
 /// session calls it once per mana window it writes, never per event.
-pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Pips {
+pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Pips {
     let mut m = Match::of(cells, admit);
     let mut out = [0u8; 8];
     for g in 0..GROUPS {
@@ -452,7 +452,7 @@ pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Pips {
 /// units of their type, `{S}` pips snow units, generic pips generic-able
 /// units, matched by augmenting paths, so no cell order makes a payable
 /// cost look unpayable (REVIEW-main-1b83484 F12).
-pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
+pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16; mana::CELLS]> {
     // Nothing to pay (most mana abilities' costs, which every listing
     // checks): no matching to build.
     if *pips == [0; 8] {
@@ -469,7 +469,7 @@ pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16;
 }
 
 #[inline(always)]
-fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
+fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16; mana::CELLS]> {
     let mut m = Match::of(cells, admit);
     m.fill(pips).then(|| m.spent())
 }
@@ -482,7 +482,7 @@ fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16
 /// tried first, so a flexible unit is assigned only where fixed mana does
 /// not pay. Cost: one supply node per flexible unit; with none it is
 /// [`plan`].
-pub fn plan_flex(s: &Supply, pips: &Pips, admit: u64) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
+pub fn plan_flex(s: &Supply, pips: &Pips, admit: u128) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
     let mut m = Match::of_supply(s, admit);
     if !m.fill(pips) {
         return None;
@@ -505,7 +505,7 @@ pub fn plan_flex(s: &Supply, pips: &Pips, admit: u64) -> Option<([u16; mana::CEL
 /// Fast exact payability over fixed cells when there are no `{S}` pips: each
 /// unit pays at most one typed pip and (if `GENERIC`) generic pips, so spending
 /// non-generic units on typed pips first is necessary and sufficient.
-fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> bool {
+fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
     if *pips == [0; 8] {
         return true;
     }
@@ -550,7 +550,7 @@ fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> bool {
 /// Whether `s` pays `pips` (CR 601.2g): direct count check on cells with no
 /// flexible or snow pips, else the full matching.
 #[inline]
-pub fn pays(s: &Supply, pips: &Pips, admit: u64) -> bool {
+pub fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
     if s.flex.len == 0 {
         pays_cells(&s.cells, pips, admit)
     } else {
@@ -580,7 +580,7 @@ pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     pips: &Pips,
-    admit: u64,
+    admit: u128,
 ) -> Result<bool, StepError> {
     let cells = pool(cx.g, seat);
     let Some(take) = plan(&cells, pips, admit) else {

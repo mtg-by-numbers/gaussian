@@ -316,6 +316,15 @@ pub trait Program {
     fn has_restricted_mana(&self) -> bool {
         false
     }
+    /// The program's restricted-mana spell subtypes (CR 106.6, 205.3), in
+    /// class order: a unit of class `64 + k` may pay only a spell whose
+    /// printed face has subtype `mana_subtypes()[k]` (`gx-core`
+    /// `control::admit`'s mask). At most 64 ids, each the subtype of one
+    /// class; empty by default, so a program whose restricted mana names
+    /// only card types pays nothing more.
+    fn mana_subtypes(&self) -> &[u16] {
+        &[]
+    }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
     /// parts): a fact of the program, so the layer walk runs no rules sweep
     /// and combat reads no rule bit when false (CR 613.11). False by default.
@@ -621,6 +630,9 @@ macro_rules! forward_program {
         }
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
+        }
+        fn mana_subtypes(&$s) -> &[u16] {
+            $inner.mana_subtypes()
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()

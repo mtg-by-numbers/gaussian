@@ -228,10 +228,16 @@ fn mana_ability_of(ops: &[Op], targets: bool, loyalty: bool, mutation: Mutation)
 
 fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
     let ops = routine(Some(&words::text(&a.does, mutation)))?;
+    // Under `RestrictionIgnored` every restricted unit carries class 0, so it
+    // pays any spell (CR 106.6 broken).
+    let class = match mutation {
+        Mutation::RestrictionIgnored => 0,
+        _ => a.class,
+    };
     let adds = a
         .adds
         .iter()
-        .map(|m| mana_word_with(m, a.class))
+        .map(|m| mana_word_with(m, class))
         .collect::<Result<_, _>>()?;
     let targets = if mutation == Mutation::AbilityTargetsDropped {
         Vec::new()
