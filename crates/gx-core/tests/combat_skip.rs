@@ -17,7 +17,7 @@ use gx_state::journal::Full;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer, zone_bit};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer, layout, zone_bit};
 use gx_view::derive::{Buffer, PullCx, ViewId};
 
 type St = n4::Store;
@@ -33,8 +33,18 @@ const GRAVE_ANTHEM: u16 = 3;
 /// controller controls stop being creatures (CR 604.5, 613.1d), which
 /// takes them out of combat (506.4).
 const GRAVE_BLIGHT: u16 = 4;
+/// A card whose static functions in the hand: creatures its controller
+/// controls stop being creatures (CR 604.5, 113.6), which takes them out of
+/// combat (506.4).
+const HAND_BLIGHT: u16 = 5;
+/// A two-faced card: face 1 has no statics, face 0 the graveyard blight
+/// (CR 400.7 resets an uncarried object to its main face on a move).
+const TWO_FACE: u16 = 6;
+/// A Prototype card: face 1 uses face 0's abilities (CR 719.3b).
+const PROTO: u16 = 7;
 const ANTHEM_R: u16 = 31;
 const BLIGHT_R: u16 = 32;
+const HAND_BLIGHT_R: u16 = 33;
 
 const ANTHEM: [Static; 1] = [Static {
     routine: ANTHEM_R,
@@ -45,6 +55,11 @@ const BLIGHT: [Static; 1] = [Static {
     routine: BLIGHT_R,
     parts: 1,
     zones: zone_bit::GRAVEYARD,
+}];
+const HAND_BLIGHT_STATIC: [Static; 1] = [Static {
+    routine: HAND_BLIGHT_R,
+    parts: 1,
+    zones: zone_bit::HAND,
 }];
 
 struct Prog;
@@ -59,10 +74,19 @@ impl Program for Prog {
             ..Face::default()
         }
     }
-    fn statics(&self, card: u16, _: u8) -> &[Static] {
+    fn layout(&self, card: u16) -> u8 {
+        if card == PROTO {
+            layout::PROTOTYPE
+        } else {
+            layout::NORMAL
+        }
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
         match card {
             GRAVE_ANTHEM => &ANTHEM,
             GRAVE_BLIGHT => &BLIGHT,
+            HAND_BLIGHT => &HAND_BLIGHT_STATIC,
+            TWO_FACE | PROTO if face == 0 => &BLIGHT,
             _ => &[],
         }
     }
@@ -76,7 +100,9 @@ impl Program for Prog {
         };
         let (layer, op, arg, p, t) = match (routine, i) {
             (ANTHEM_R, 0) => (layer::L7C, Op::ModPt, 0, 1, 1),
-            (BLIGHT_R, 0) => (layer::L4, Op::RemoveTypes, u64::from(CREATURE), 0, 0),
+            (BLIGHT_R, 0) | (HAND_BLIGHT_R, 0) => {
+                (layer::L4, Op::RemoveTypes, u64::from(CREATURE), 0, 0)
+            }
             _ => return None,
         };
         Some(Part {
@@ -299,4 +325,86 @@ fn a_skipped_check_never_misses_a_removal() {
             }
         }
     }
+}
+
+/// CR 113.6, 121.2, 506.4 (#1374 item 10): a doubled draw moves two cards,
+/// so the second card's hand static is checked too. On `origin/main`
+/// `move_of` read `ev.a` for both rows and checked the first card twice.
+#[test]
+fn a_doubled_draw_checks_the_second_card() {
+    let mut w = W::new();
+    let lib = zone::library(0);
+    // The library's top is the last card put in: the plain card is drawn
+    // first, the hand static's card second.
+    let second = w.put(HAND_BLIGHT, 0, lib);
+    let first = w.put(PLAIN, 0, lib);
+    let draw = Event::new(K::Draw, 0).with_seat(0).with_a(first.to_u32());
+    assert!(
+        w.act(&[draw, draw]),
+        "the second card's hand static is checked"
+    );
+    assert!(!w.in_combat(*w.attackers.last().unwrap()));
+    assert_eq!(w.g.slots[usize::from(second.slot)].zone, zone::hand(0));
+}
+
+/// CR 121.2, 506.4 (#1374 item 10): a batch that first moves the library's
+/// top card away and then draws cannot name the drawn card from the library
+/// order at the batch's start, so it is checked. On `origin/main` the draw
+/// resolved the moved card, which was still in the library, and skipped.
+#[test]
+fn a_move_that_makes_the_library_dirty_checks_the_draw() {
+    let mut w = W::new();
+    let lib = zone::library(0);
+    let second = w.put(HAND_BLIGHT, 0, lib);
+    let first = w.put(PLAIN, 0, lib);
+    let rows = [
+        W::mv(first, zone::graveyard(0)),
+        Event::new(K::Draw, 0).with_seat(0).with_a(first.to_u32()),
+    ];
+    assert!(w.act(&rows), "a library move before the draw is checked");
+    assert_eq!(w.g.slots[usize::from(second.slot)].zone, zone::hand(0));
+}
+
+/// CR 121.2, 506.4 (#1374 item 10): a draw staged with `a == 0` (the
+/// standard engine's form, `quiet.rs`) names its seat's top card, so a plain
+/// top card still skips the check. On `origin/main` the draw resolved no
+/// object and the batch was checked.
+#[test]
+fn a_draw_staged_with_a_zero_names_the_top_card() {
+    let mut w = W::new();
+    let top = w.put(PLAIN, 0, zone::library(0));
+    let draw = Event::new(K::Draw, 0).with_seat(0);
+    assert!(!w.act(&[draw]), "a plain top card draws without a check");
+    assert!(w.in_combat(*w.attackers.last().unwrap()));
+    assert_eq!(w.g.slots[usize::from(top.slot)].zone, zone::hand(0));
+}
+
+/// CR 400.7, 506.4 (#1374 item 11): an uncarried card leaving play for the
+/// graveyard takes its main face back, so a face-0 static that functions
+/// there is checked even though the card left play showing face 1. On
+/// `origin/main` only the card's current face's statics were checked.
+#[test]
+fn a_move_that_resets_the_face_checks_the_main_face() {
+    let mut w = W::new();
+    let c = w.put(TWO_FACE, 0, zone::exile(n4::N));
+    w.g.slots[usize::from(c.slot)].face = 1;
+    assert!(
+        w.act(&[W::mv(c, zone::graveyard(0))]),
+        "the main face's graveyard static is checked"
+    );
+}
+
+/// CR 719.3b, 506.4 (#1374 item 11): a Prototype card showing face 1 uses
+/// face 0's abilities, so its printed face's static that functions outside
+/// the battlefield is checked. On `origin/main` face 1's (empty) statics
+/// were checked and the batch skipped.
+#[test]
+fn a_prototype_card_checks_its_printed_face() {
+    let mut w = W::new();
+    let c = w.put(PROTO, 0, zone::hand(0));
+    w.g.slots[usize::from(c.slot)].face = 1;
+    assert!(
+        w.act(&[W::mv(c, zone::graveyard(0))]),
+        "the printed face's graveyard static is checked"
+    );
 }
