@@ -1,6 +1,6 @@
 //! "Not the card the source became": `ObjRef::SourceCard` compiles to one
 //! `SOURCE_CARD` atom that compares slots, not incarnations (CR 400.7), so a
-//! card that moved is still the same card for "another" (CR 603.6e).
+//! card that moved is still the same card for "another" (CR 400.7e, 603.6).
 
 gx_alloc::install!();
 

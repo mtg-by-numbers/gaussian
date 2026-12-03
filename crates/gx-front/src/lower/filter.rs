@@ -19,7 +19,7 @@ use gx_ir::value::{Cmp, Value as Num};
 
 std::thread_local! {
     /// The zone a self zone-change trigger's source moved to, while that
-    /// trigger's announcement and body are lowered (CR 400.7, 603.6e).
+    /// trigger's announcement and body are lowered (CR 400.7e, 603.6).
     static SELF_MOVED_TO: Cell<Option<Zone>> = const { Cell::new(None) };
 }
 
@@ -151,7 +151,7 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
-/// graveyard", 603.6e). The second only lowers inside a trigger on the
+/// graveyard", 400.7e, 603.6). The second only lowers inside a trigger on the
 /// source's own zone change, [`SELF_MOVED_TO`]; anywhere else the query keeps
 /// [`obj_ref`]'s refusal.
 fn same_object(v: &Value) -> Result<Filter, Refusal> {

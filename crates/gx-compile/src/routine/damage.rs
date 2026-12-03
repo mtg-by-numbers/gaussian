@@ -5,7 +5,7 @@
 //! | `Damage { to, amount }` | `DEAL_DAMAGE ctx.self, o, n`, one op per recipient | 120.2 |
 //! | `DamageFrom { source: Target(s), to, amount }` | `DEAL_DAMAGE rs, o, n` | 120.2, 120.3 |
 
-use gx_ir::effect::{Effect, Recipient};
+use gx_ir::effect::{Effect, Recipient, TargetKind};
 use gx_ir::filter::ObjRef;
 
 use super::seats;
@@ -24,7 +24,17 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             source: ObjRef::Target(s),
             to,
             amount: n,
-        } => (resolve_obj(ObjRef::Target(*s), t)?, to, n),
+        } => {
+            // CR 120.1, 120.2: only an object can deal damage; reject player or
+            // player-capable (`Any`) source targets.
+            if !matches!(
+                t.targets.get(usize::from(*s)).map(|x| &x.kind),
+                Some(TargetKind::Object(_))
+            ) {
+                return Err("compile:damage source".into());
+            }
+            (resolve_obj(ObjRef::Target(*s), t)?, to, n)
+        }
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };

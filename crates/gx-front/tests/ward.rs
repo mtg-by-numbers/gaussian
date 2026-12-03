@@ -179,3 +179,32 @@ fn ward_twice_keeps_both() {
         vec![Ability::Keyword(Keyword::Ward(generic(2))); 2]
     );
 }
+
+/// CR 702.21a, 113.2c: two printed identical `WardLife` abilities both stay
+/// on the face instead of being collapsed as redundant keywords.
+#[test]
+fn duplicate_ward_life_abilities_are_both_preserved() {
+    let raw = mini_schema();
+    let schema = Schema::new(&raw).expect("schema");
+    let w = ward(r#"[{"Life":{"kind":"Constant","args":2}}]"#);
+    let f = creature_face(&[w.clone(), w]);
+    let l = lower::judge(&schema, &f).expect("two life-ward face lowers");
+    assert_eq!(
+        l.card.abilities,
+        vec![Ability::Keyword(Keyword::WardLife(2)); 2]
+    );
+}
+
+/// CR 702.21b, 119.4b: `WardLife(0)` collides with the 0 sentinel for no life
+/// ward and must be refused at lowering.
+#[test]
+fn ward_life_zero_is_refused() {
+    let raw = mini_schema();
+    let schema = Schema::new(&raw).expect("schema");
+    let w = ward(r#"[{"Life":{"kind":"Constant","args":0}}]"#);
+    let f = creature_face(&[w]);
+    assert_eq!(
+        lower::judge(&schema, &f).unwrap_err(),
+        vec!["shape:ward cost".to_owned()]
+    );
+}
