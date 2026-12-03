@@ -101,7 +101,8 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bar = bar(cx, f);
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let admit = super::admit::admit(cx, f);
-    activate::list_paying_for(cx, seat, bar, &t, admit, sink);
+    let tap_pay = super::cast::convoke::tap_pay_face(cx, f);
+    activate::list_paying_for_tap_pay(cx, seat, bar, &t, (admit, tap_pay), sink);
     super::cast::convoke::list(cx, f, seat, sink)?;
     if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));
@@ -124,11 +125,11 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::potential_into_bar(cx, seat, bar, &mut s);
-    let gen_only = super::cast::convoke::frame_units(cx, f, seat, &mut s).unwrap_or(0);
+    let admit = super::admit::admit(cx, f);
+    let gen_only = super::cast::convoke::frame_units(cx, f, seat, admit, &mut s).unwrap_or(0);
     if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
         *g = g.saturating_sub(gen_only);
     }
-    let admit = super::admit::admit(cx, f);
     !mana::pays(&s, &t, admit)
 }
 

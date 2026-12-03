@@ -97,9 +97,16 @@ pub fn mechanical(ab: &Ability<'_>) -> u8 {
 
 /// Like [`mechanical`], admitting mana units permitted by `admit` (CR 106.6).
 pub fn mechanical_admit(ab: &Ability<'_>, admit: u128) -> u8 {
+    use gx_prog::spell::leg;
     // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
-    // part (REVIEW-main-f7b03ba F6).
-    if !ab.mana || !ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
+    // part (REVIEW-main-f7b03ba F6). An "activate only if you control ..."
+    // leg (`REQUIRES_CONTROL`) is a restriction checked by `ready`, not a cost
+    // (CR 602.1b, 605.1a).
+    if !ab.mana
+        || !ab.tap
+        || ab.cost != [0; 8]
+        || !ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+    {
         return 0;
     }
     pure_ops_admit(ab, admit)

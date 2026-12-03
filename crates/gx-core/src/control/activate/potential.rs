@@ -4,6 +4,9 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
 mod branch;
+mod slot;
+
+pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
 
 use branch::{
     has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
@@ -17,37 +20,6 @@ use super::{Ctx, GameStore, MAX_ABILITIES, ability_of, each, mana_mask, ready};
 use crate::mana::{self, Supply};
 use gx_view::chars;
 use gx_view::derive::Buffer;
-
-/// Whether `slot` already contributed a ready cost-free mana ability to
-/// `potential_into` (so tap-pay affordability does not double-count a mana
-/// creature, mana rock, or Treasure token, CR 702.51a, 702.126a).
-pub(crate) fn counted_in_potential<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-) -> bool {
-    let mut want = mana_mask(cx, slot);
-    if want == 0 {
-        return false;
-    }
-    let prog = cx.env.derive.prog;
-    while want != 0 {
-        let i = want.trailing_zeros() as u8;
-        want &= want - 1;
-        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-            break;
-        };
-        if ab.mana && free(&ab) && ready(cx, seat, slot, &ab, true) {
-            return true;
-        }
-    }
-    false
-}
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
 /// immediate (a register amount is not known before the ability runs).
@@ -258,8 +230,8 @@ impl SlotPot {
                     if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
                         continue;
                     }
-                    self.mark_contributed(slot);
-                    if ab.costs.is_empty() {
+                    if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
+                        self.mark_contributed(slot);
                         merge_all(&mut self.full.cells, &ab);
                     } else {
                         self.add_source(cx, seat, slot, lost);
@@ -455,12 +427,11 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
                     continue;
                 }
-                if ab.costs.is_empty() {
+                if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                     merge_all(&mut s.cells, &ab);
                 } else {
-                    // A sacrifice leg: the flag does not count such an
-                    // ability, so a source with several (one per colour)
-                    // is still read as alternatives, never by its first.
+                    // A sacrifice/restriction leg on this source: the flag may
+                    // not count it, so read all alternatives, never just first.
                     source(cx, seat, slot, lost, s);
                 }
                 break;
@@ -475,6 +446,27 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
         true
     });
+}
+
+/// Whether any remaining ability bit in `want` on `slot` is a free mana
+/// ability carrying a leg (`SACRIFICE_SELF` or `REQUIRES_CONTROL`).
+fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    mut want: u8,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+            break;
+        };
+        if ab.mana && free(&ab) && !ab.costs.is_empty() {
+            return true;
+        }
+    }
+    false
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as

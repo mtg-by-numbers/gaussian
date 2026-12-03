@@ -380,7 +380,13 @@ impl RealBook {
         let flex = rows.iter().any(|r| {
             r.abilities
                 .iter()
-                .filter(|a| a.mana && a.cost == [0; 8] && a.legs.is_empty())
+                .filter(|a| {
+                    a.mana
+                        && a.cost == [0; 8]
+                        && a.legs
+                            .iter()
+                            .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+                })
                 .count()
                 >= 2
         });

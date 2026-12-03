@@ -113,7 +113,13 @@ pub(super) fn abilities(
 pub(super) fn flex(p: &ScenarioProgram, m: Mutation) -> bool {
     m != Mutation::FlexCountsFirstOnly
         && p.rows.iter().any(|r| {
-            let free = |a: &&AbilityRow| a.mana && a.cost == [0; 8] && a.legs.is_empty();
+            let free = |a: &&AbilityRow| {
+                a.mana
+                    && a.cost == [0; 8]
+                    && a.legs
+                        .iter()
+                        .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
+            };
             r.abilities.iter().filter(free).count() >= 2
         })
 }
@@ -144,4 +150,51 @@ pub(super) fn restricted(p: &ScenarioProgram, _m: Mutation) -> bool {
                 .iter()
                 .any(|a| ops_restricted(&a.ops, &a.consts))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::engine::program::Row;
+    use gx_prog::filter::Filter;
+    use gx_prog::spell::{Leg, leg};
+
+    #[test]
+    fn flex_counts_requires_control_mana_abilities() {
+        let req_leg = Leg {
+            kind: leg::REQUIRES_CONTROL,
+            n: 1,
+            filter: Filter::ANY,
+        };
+        let plain = AbilityRow {
+            tap: true,
+            mana: true,
+            ..AbilityRow::default()
+        };
+        let mk_cond = || AbilityRow {
+            tap: true,
+            mana: true,
+            legs: vec![req_leg],
+            ..AbilityRow::default()
+        };
+        let mut prog = ScenarioProgram::default();
+        prog.rows.push(Row {
+            abilities: vec![plain, mk_cond()],
+            ..Row::default()
+        });
+        assert!(
+            flex(&prog, Mutation::None),
+            "program with plain + REQUIRES_CONTROL mana abilities must report has_flex_mana"
+        );
+
+        let mut prog2 = ScenarioProgram::default();
+        prog2.rows.push(Row {
+            abilities: vec![mk_cond(), mk_cond()],
+            ..Row::default()
+        });
+        assert!(
+            flex(&prog2, Mutation::None),
+            "program with two REQUIRES_CONTROL mana abilities must report has_flex_mana"
+        );
+    }
 }

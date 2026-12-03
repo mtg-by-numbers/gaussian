@@ -232,7 +232,8 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let tax = command_tax(cx, f, o);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let mut cells = super::super::activate::potential(cx, seat);
-    let gen_only = super::convoke::frame_units(cx, f, seat, &mut cells)?;
+    let admit = super::super::admit::admit(cx, f);
+    let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
@@ -245,7 +246,6 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
     let units = cells.units().saturating_add(u32::from(gen_only));
-    let admit = super::super::admit::admit(cx, f);
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
