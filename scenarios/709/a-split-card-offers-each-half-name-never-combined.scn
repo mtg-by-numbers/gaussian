@@ -1,0 +1,62 @@
+# A split card has two names; an effect asking a player to choose a card name
+# offers each half's name on its own and never the combined name (CR 709.4a).
+scenario a-split-card-offers-each-half-name-never-combined
+cites 709.4a
+source cr-rule 709.4a
+seats 2
+format duel
+tag faces decision names
+def "Name Rite" sorcery cost {0} choose-name
+def "Left Half // Right Half" instant sorcery cost {R}{U} half "Left Half" half "Right Half" layout split
+def "Left Half" sorcery cost {R}
+def "Right Half" instant cost {U}
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 hand "Name Rite" as @rite1
+card p1 hand "Name Rite" as @rite2
+card p1 hand "Left Half // Right Half" as @split
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+name-choices 4
+offered choose "Name Rite"
+offered choose "Left Half"
+offered choose "Right Half"
+offered choose "Reed Bear"
+not-offered choose "Left Half // Right Half"
+not-offered choose done
+
+[actions]
+p1 choose "Left Half"
+
+[expect]
+life p1 23
+zone @rite1 graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @rite2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Right Half"
+
+[expect]
+life p1 27
+zone @rite2 graveyard
+decision p1 priority main1

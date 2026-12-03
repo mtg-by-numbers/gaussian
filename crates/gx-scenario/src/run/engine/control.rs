@@ -189,6 +189,22 @@ impl<G: Layout> Game<G> {
                         .ok_or_else(|| refused(format!("@{h} is gone")))?;
                     code(class::CHOOSE, OBJECT_BASE + slot as u32)
                 }
+                Some(Arg::Name(name)) if a.args.len() == 1 => {
+                    if self.name_choice_pending()?.is_none() {
+                        return Err(refused(format!(
+                            "choose {name:?}: no card-name choice is pending"
+                        )));
+                    }
+                    let id = self
+                        .prog
+                        .name_id(name)
+                        .ok_or_else(|| refused(format!("choose {name:?}: no def")))?;
+                    let idx = gx_view::ce::part::Program::choosable_names(&self.prog)
+                        .iter()
+                        .position(|&x| x == id)
+                        .ok_or_else(|| refused(format!("choose {name:?}: not choosable")))?;
+                    code(class::CHOOSE, idx as u32)
+                }
                 Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
                 Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
@@ -376,6 +392,47 @@ impl<G: Layout> Game<G> {
             Ok((0..u32::from(dec.count))
                 .any(|i| legal::nth(&mut cx, posing, dec.kind, i) == Some(want)))
         })
+    }
+
+    /// The pending decision when it is a `Choose` frame of `kind::NAME`, else `None`.
+    pub(super) fn name_choice_pending(&mut self) -> Result<Option<ctl::Decision>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        if dec.kind != ctl::DecisionKind::Choose {
+            return Ok(None);
+        }
+        let r = self.g.regions();
+        let Some(f) = ctl::frame_at(r.frames, r.control.used, dec.frame) else {
+            return Ok(None);
+        };
+        if f.kind != FrameKind::Choose {
+            return Ok(None);
+        }
+        let ckind_off =
+            core::mem::offset_of!(gx_state::store::d04_control_stack::FrameChoose, ckind);
+        let is_name = r
+            .frames
+            .get(usize::from(f.at) + ckind_off)
+            .is_some_and(|&c| c & 0x0f == ctl::choose::kind::NAME);
+        Ok(is_name.then_some(dec))
+    }
+
+    /// Whether the pending `kind::NAME` decision offers the card named `name`.
+    pub(super) fn name_choice_offered(&mut self, name: &str) -> Result<bool, Refusal> {
+        if self.name_choice_pending()?.is_none() {
+            return Ok(false);
+        }
+        let Some(id) = self.prog.name_id(name) else {
+            return Ok(false);
+        };
+        let Some(idx) = gx_view::ce::part::Program::choosable_names(&self.prog)
+            .iter()
+            .position(|&x| x == id)
+        else {
+            return Ok(false);
+        };
+        self.listed(code(class::CHOOSE, idx as u32))
     }
 
     /// The pending decision's codes from the list `step` filled when it

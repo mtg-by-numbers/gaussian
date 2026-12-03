@@ -174,6 +174,9 @@ pub struct Pending<'a> {
     pub frame: u16,
     /// The legal list, in canonical order (`gx_core::legal`).
     pub codes: &'a [u32],
+    /// The choosable card-name ids (`Program::choosable_names`), when a
+    /// `Choose` frame of `kind::NAME` is pending (CR 201.4, 709.4a).
+    pub names: &'a [u32],
 }
 
 impl<'a> Pending<'a> {
@@ -185,7 +188,15 @@ impl<'a> Pending<'a> {
             answerer: d.answerer,
             frame: d.frame,
             codes,
+            names: &[],
         }
+    }
+
+    /// Attaches the choosable card-name table (`Program::choosable_names`) for
+    /// a `Choose` frame of `kind::NAME` (CR 201.4, 709.4a).
+    pub fn with_names(mut self, names: &'a [u32]) -> Self {
+        self.names = names;
+        self
     }
 }
 
@@ -222,6 +233,10 @@ pub enum Operand {
     /// A frame or topic the view does not know: the action names nothing it
     /// lists and carries no number.
     Unknown,
+    /// A card name (`Choose` frame of `kind::NAME`, `control/choose/name.rs`,
+    /// CR 201.4, 709.4a): each `CHOOSE | idx` resolves through [`Pending::names`]
+    /// (`Program::choosable_names`) to its `u32` name id in [`Act::value`].
+    Name,
 }
 
 /// What an action names, as the viewer may know it.
@@ -512,6 +527,7 @@ impl<'a> SeatView<'a> {
         Ok(Options {
             v: self,
             codes: p.codes,
+            names: p.names,
             operand: self.operand(p),
         })
     }
@@ -540,23 +556,24 @@ impl<'a> SeatView<'a> {
                 _ => Operand::Unknown,
             },
             (Topic::Plain, FrameKind::Game | FrameKind::Resolve) => Operand::Seat,
-            // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
-            (Topic::Plain, FrameKind::Choose)
-                if self
-                    .b
-                    .frames
-                    .get(usize::from(f.at) + CKIND)
-                    .map(|&c| c & 0x0f)
-                    == Some(choose::kind::DAMAGE) =>
+            (Topic::Plain, FrameKind::Choose) => match self
+                .b
+                .frames
+                .get(usize::from(f.at) + CKIND)
+                .map(|&c| c & 0x0f)
             {
-                Operand::Number
-            }
+                // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
+                Some(choose::kind::DAMAGE) => Operand::Number,
+                // A card name (`control/choose/name.rs`, CR 201.4, 709.4a).
+                Some(choose::kind::NAME) => Operand::Name,
+                _ => Operand::Unknown,
+            },
             _ => Operand::Unknown,
         }
     }
 
     /// Action `code` decoded with `CHOOSE` operands read as `op`.
-    fn act(&self, code: u32, op: Operand) -> Act {
+    fn act(&self, code: u32, op: Operand, names: &[u32]) -> Act {
         let mut a = Act {
             class: class_of(code),
             subject: Named::None,
@@ -615,6 +632,11 @@ impl<'a> SeatView<'a> {
                     };
                 }
                 Operand::Number => a.value = n as i32,
+                Operand::Name => {
+                    if let Some(&id) = names.get(n as usize) {
+                        a.value = id as i32;
+                    }
+                }
                 Operand::Unknown => a.subject = Named::Unlisted,
             },
             Action::Order { row } => a.value = row as i32,

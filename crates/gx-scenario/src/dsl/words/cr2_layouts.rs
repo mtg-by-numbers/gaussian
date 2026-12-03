@@ -43,6 +43,9 @@ pub struct Cr2LayoutsWords {
     pub bars: Vec<LevelBar>,
     /// `morph {COST}`: the turn-up cost, which also gives the card a face-down cast.
     pub morph: Option<String>,
+    /// `choose-name`: the spell asks its controller to choose a card name and
+    /// gains life equal to the chosen name id (CR 201.4, 709.4a).
+    pub choose_name: bool,
 }
 
 impl Cr2LayoutsWords {
@@ -126,6 +129,14 @@ fn morph(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn choose_name(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if d.cr2_layouts.choose_name {
+        return err(c.line, "a second choose-name");
+    }
+    d.cr2_layouts.choose_name = true;
+    Ok(())
+}
+
 /// The `layouts` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -143,6 +154,11 @@ pub const WORDS: &[Word] = &[
         parse: morph,
         help: "morph COST: the turn-up cost; the card may be cast face down for {3} (CR 708.4)",
     },
+    Word {
+        name: "choose-name",
+        parse: choose_name,
+        help: "choose-name: the spell asks its controller to choose a card name and gains life equal to the chosen name id (CR 201.4, 709.4a)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `layouts` lane adds; the
@@ -154,6 +170,9 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let has_class = !d.cr2_layouts.marks.is_empty() || !d.cr2_layouts.bars.is_empty();
     if has_class && d.faces.layout.as_deref() != Some("class") {
         return err(line, "level and level-up require layout class");
+    }
+    if d.cr2_layouts.choose_name && d.does.is_some() {
+        return err(line, "choose-name cannot be combined with does");
     }
     Ok(())
 }

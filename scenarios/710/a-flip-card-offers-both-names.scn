@@ -1,0 +1,57 @@
+# A flip card offers both its normal name and its alternative flipped name when
+# an effect instructs a player to choose a card name, never both together (CR 710.5).
+scenario a-flip-card-offers-both-names
+cites 710.5
+source cr-rule 710.5
+seats 2
+format duel
+tag faces decision names
+def "Name Rite" sorcery cost {0} choose-name
+def "Dawn Monk" creature 1/1 back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3
+
+[setup]
+card p1 hand "Name Rite" as @rite1
+card p1 hand "Name Rite" as @rite2
+card p1 battlefield "Dawn Monk" as @monk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+name-choices 3
+offered choose "Name Rite"
+offered choose "Dawn Monk"
+offered choose "Dusk Monk"
+not-offered choose done
+
+[actions]
+p1 choose "Dusk Monk"
+
+[expect]
+life p1 23
+zone @rite1 graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @rite2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Dawn Monk"
+
+[expect]
+life p1 25
+zone @rite2 graveyard
+decision p1 priority main1

@@ -44,7 +44,6 @@ use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
-use gx_core::legal::operand::{self, Action};
 use gx_state::event::EmitStore;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneKind};
@@ -481,12 +480,8 @@ fn decodes<G: EmitStore + ?Sized>(
                 "object choice {c:#x} ({op:?}) names no listed object"
             )));
         }
-        let choice = matches!(operand::decode(c), Action::Choose { .. });
-        if choice && op != Operand::Number && a.value >= 0 {
-            return Err(cx.fail(format!(
-                "choice {c:#x} ({op:?}) left the view as the number {}",
-                a.value
-            )));
+        if let Some(err) = kit_library::check_value(c, op, a.value, p.names) {
+            return Err(cx.fail(err));
         }
     }
     rep.actions += p.codes.len() as u32;

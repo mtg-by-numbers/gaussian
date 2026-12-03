@@ -1,0 +1,57 @@
+# A double-faced card offers either face's name when an effect instructs a
+# player to choose a card name, never both together (CR 712.16).
+scenario a-double-faced-card-offers-both-face-names
+cites 712.16
+source cr-rule 712.16
+seats 2
+format duel
+tag faces decision names
+def "Name Rite" sorcery cost {0} choose-name
+def "Village Watcher" creature 2/2 cost {G} back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+
+[setup]
+card p1 hand "Name Rite" as @rite1
+card p1 hand "Name Rite" as @rite2
+card p1 hand "Village Watcher" as @dfc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+name-choices 3
+offered choose "Name Rite"
+offered choose "Village Watcher"
+offered choose "Night Prowler"
+not-offered choose done
+
+[actions]
+p1 choose "Night Prowler"
+
+[expect]
+life p1 23
+zone @rite1 graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @rite2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Village Watcher"
+
+[expect]
+life p1 25
+zone @rite2 graveyard
+decision p1 priority main1

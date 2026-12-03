@@ -279,13 +279,17 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
     let verb = c.word("attack, block, activate, cast, choose, mode or target")?;
     if verb == "choose" {
-        let args = match c.peek_word() {
-            Some(w) if w.starts_with('@') => {
-                vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+        let args = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+            vec![Arg::Name(c.string("a card name")?)]
+        } else {
+            match c.peek_word() {
+                Some(w) if w.starts_with('@') => {
+                    vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+                }
+                // `choose done`: the choice may stop here (CR 701.23b).
+                Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
+                _ => vec![Arg::Seat(c.seat()?)],
             }
-            // `choose done`: the choice may stop here (CR 701.23b).
-            Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
-            _ => vec![Arg::Seat(c.seat()?)],
         };
         return Ok(Expect::Offered(want, Verb::Choose, args));
     }
