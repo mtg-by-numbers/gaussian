@@ -277,3 +277,43 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
                 })
         })
 }
+
+/// Whether some layer-4 entry's filter reads card types or subtypes that
+/// another layer-4 entry of the same CDA class writes (CR 613.8a): gates
+/// `head::special::TYPES_REACHED` so games with no such pair stay on the plain
+/// timestamp loop.
+pub(super) fn types_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L4)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L4)
+            .count();
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, px)) = decode(i) else {
+            continue;
+        };
+        let r = crate::chars::dep_reads_types(prog, &ex, &px);
+        if r == 0 {
+            continue;
+        }
+        for j in start..end {
+            if j == i {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
+                && crate::chars::dep_writes_types(py.op) & r != 0
+            {
+                return true;
+            }
+        }
+    }
+    false
+}

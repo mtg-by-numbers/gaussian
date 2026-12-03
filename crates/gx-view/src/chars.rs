@@ -16,9 +16,8 @@
 //! first layer is dormant.
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
-//! dependencies beyond layer 2's control effects ([`dep`]); a pull with an
-//! entry in one of them reports
-//! [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
+//! dependencies beyond layers 2 and 4 ([`dep`]); a pull with an entry in one
+//! of them reports [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
 //! built either; a face's subtypes are the program's ([`subtypes`]), and an
 //! entry holds its own only after a layer-4 change. Nothing allocates.
 //!
@@ -93,6 +92,10 @@ mod colour;
 mod copy;
 mod dep;
 pub use copy::{ability_face, copies, face_of, printed_face};
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use dep::trial_count;
+pub(crate) use dep::{reads_types as dep_reads_types, writes_types as dep_writes_types};
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
@@ -633,6 +636,7 @@ fn walk_layers(
         next += 1;
         w.apply_entry(&e)?;
     }
+    let dep_mask = ce::special(r.parts.ce_orders) & dep::MASK;
     for l in layer::WALK {
         // Keyword counters are layer-6 effects at their own timestamps (CR
         // 613.1f, 613.7c): those older than an entry apply before it.
@@ -642,11 +646,9 @@ fn walk_layers(
         if matches!(l, layer::L4 | layer::L5 | layer::L7A) {
             cda::apply(&mut w, l);
         }
-        // CR 613.8a: control entries that reach each other's sources.
-        if l == layer::L2
-            && ce::special(r.parts.ce_orders) & ce::head::special::CONTROL_REACHED != 0
-        {
-            next = dep::layer2(&mut w, r.parts.ce_entries, next, n_entries)?;
+        // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
+        if dep_mask != 0 && dep::handles(l, dep_mask) {
+            next = dep::order(&mut w, l, r.parts.ce_entries, next, n_entries)?;
         }
         while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {
             let at = CeEntry::SIZE * next;

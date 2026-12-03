@@ -94,6 +94,51 @@ fn set_bit(set: &[u8], i: usize) -> bool {
     set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
 }
 
+/// Collects the set bits of `set` ascending into a fixed `[u16; 16]` buffer
+/// (at most 2 commanders per seat up to 8 seats). Returns `None` on overflow
+/// so the caller falls back to the full slot walk.
+fn collect_return_slots(set: &[u8]) -> Option<([u16; 16], usize)> {
+    let mut out = [0u16; 16];
+    let mut len = 0usize;
+    for (bi, &byte) in set.iter().enumerate() {
+        let mut m = byte;
+        while m != 0 {
+            let tz = m.trailing_zeros() as usize;
+            m &= m - 1;
+            let dst = out.get_mut(len)?;
+            *dst = (bi * 8 + tz) as u16;
+            len += 1;
+        }
+    }
+    Some((out, len))
+}
+
+/// Fallback slot walk when more than 16 bits are set in `COMMANDER_RETURN`.
+#[cold]
+fn open_return_overflow(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    set: &[u8],
+    active: u8,
+    live: u8,
+    n: usize,
+    decided: u16,
+) -> Option<(u8, u16)> {
+    for seat in super::priority::apnap(active, live, n) {
+        for (si, s) in slots.iter().enumerate() {
+            if !set_bit(set, si) || s.owner() != seat {
+                continue;
+            }
+            let Some(k) = cmdr::index_of(s.cmdr) else {
+                continue;
+            };
+            if decided & (1 << (2 * seat as usize + k)) == 0 {
+                return Some((seat, si as u16));
+            }
+        }
+    }
+    None
+}
+
 /// The open 903.9a offer of the `Sba` frame `f`: the first commander still
 /// in its 704.6d set and not yet decided, owners in APNAP order from the
 /// active seat, then by slot. Its (owner, slot).
@@ -112,16 +157,26 @@ pub fn open_return<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         f.at as usize + gx_state::store::d09_sba::SbaFrame::SIZE + obj::COMMANDER_RETURN * sb;
     let r = cx.g.regions();
     let set = r.frames.get(base..base + sb)?;
+    let Some((cand, count)) = collect_return_slots(set) else {
+        return open_return_overflow(r.slots, set, active, live, n, decided);
+    };
+    if count == 0 {
+        return None;
+    }
+    let cand = cand.get(..count)?;
     for seat in super::priority::apnap(active, live, n) {
-        for (si, s) in r.slots.iter().enumerate() {
-            if !set_bit(set, si) || s.owner() != seat {
+        for &si in cand {
+            let Some(s) = r.slots.get(usize::from(si)) else {
+                continue;
+            };
+            if s.owner() != seat {
                 continue;
             }
             let Some(k) = cmdr::index_of(s.cmdr) else {
                 continue;
             };
             if decided & (1 << (2 * seat as usize + k)) == 0 {
-                return Some((seat, si as u16));
+                return Some((seat, si));
             }
         }
     }

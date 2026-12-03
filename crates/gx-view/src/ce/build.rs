@@ -21,6 +21,8 @@ pub(super) struct Builder<'b> {
     pub(super) n: usize,
     /// The [`head::special`] bits of the parts pushed (see `chars::seed`).
     pub(super) special: u16,
+    /// Number of layer-4 type/subtype entries pushed (gates `types_reached`).
+    pub(super) l4_types: u16,
 }
 
 impl Builder<'_> {
@@ -38,6 +40,10 @@ impl Builder<'_> {
             }
             Some(part::Op::RemoveAll) => sp::REMOVE_ALL,
             Some(part::Op::Copy) => sp::COPY,
+            Some(o) if layer == part::layer::L4 && o.is_type_op() => {
+                self.l4_types = self.l4_types.saturating_add(1);
+                0
+            }
             _ => 0,
         };
     }
