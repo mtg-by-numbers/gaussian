@@ -532,7 +532,6 @@ pub struct TraceOut {
     pub trace: String,
     line: String,
     pbuf: Vec<u8>,
-    proj: ProjBuffers,
 }
 
 impl TraceOut {
@@ -545,7 +544,6 @@ impl TraceOut {
             trace: String::new(),
             line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
-            proj: ProjBuffers::default(),
         }
     }
 
@@ -590,12 +588,6 @@ impl TraceOut {
             .write(&mut self.line);
             self.emit_line();
         }
-    }
-
-    pub fn sync(&mut self, k: u32, g: &mut St, refs: &mut RefTable, n_seats: usize) {
-        self.proj.capture(g, refs, n_seats, None);
-        let hash = self.proj.hash_with(self.verbose, &mut self.pbuf);
-        self.emit_sync_hash(k, hash);
     }
 
     pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) {

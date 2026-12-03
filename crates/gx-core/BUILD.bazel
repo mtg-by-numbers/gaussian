@@ -22,6 +22,7 @@ rust_test(
 gx_tests(
     lib = ":gx_core",
     extra_srcs = {
+        "attack_every_candidate": ["tests/combat_support/mod.rs"],
         "combat_checks": ["tests/combat_support/mod.rs"],
         "combat_options_legal": ["tests/combat_support/mod.rs"],
         "step_end_counts": ["tests/step_end_support/mod.rs"],

@@ -16,7 +16,7 @@ use gx_view::ce::part::{Face, Program};
 
 use super::super::mana::ManaPlan;
 use super::super::{Cand, CanonKind, CanonRunCfg, CanonSession, SeatPolicy, play_canon};
-use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, snapshot_deal};
+use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
 use crate::self_check::{StandInBook, standin_decks};
 
@@ -49,6 +49,13 @@ fn test_session<'a, P: Program>(
         facts,
         mulligans: [0; MAX_SEATS],
         views: ViewBuffers::default(),
+        sync_proj: ProjBuffers::default(),
+        cands: Vec::new(),
+        atk_rows: Vec::new(),
+        atk_chosen: Vec::new(),
+        blk_rows: Vec::new(),
+        asked: Vec::new(),
+        src_occ: Vec::new(),
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
         k: 0,
         canon: 0,
@@ -69,11 +76,11 @@ fn test_session<'a, P: Program>(
     }
 }
 
-/// `#1240` item 1 (CR 508.1d): when `has_done == false`, `max_slot` is a
-/// required attacker and must NOT be offered `NO_ATTACK` even when an earlier
-/// optional creature has already been chosen.
+/// `#1240` item 1, `#1314` item 25 (CR 508.1d): `NO_ATTACK` is offered when
+/// the creature's owed bit is clear and withheld when it is set -- never from
+/// a guess about which slot the engine's cut stopped at.
 #[test]
-fn required_attacker_not_offered_no_attack_after_optional_chosen() {
+fn required_attacker_not_offered_no_attack_when_owed() {
     let book = StandInBook::new();
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -93,33 +100,30 @@ fn required_attacker_not_offered_no_attack_after_optional_chosen() {
         start,
         RefTable::new(16),
     );
-    let targets = [(0u16, 1u32, Ref::Seat(1)), (1u16, 2u32, Ref::Seat(2))];
-    let cands = sess
-        .attacker_cands(16, 5, &targets, false, Some(5))
-        .expect("attacker cands");
+    let rows = [
+        (16u16, 5u16, 0u16, 1u32, Ref::Seat(1)),
+        (16, 5, 1, 2, Ref::Seat(2)),
+    ];
+    sess.attacker_cands(16, &rows, true)
+        .expect("required cands");
     assert!(
-        !cands.iter().any(|c| unpack(c.code).act == act::NO_ATTACK),
-        "required attacker at max_slot must not be offered NO_ATTACK"
+        !sess
+            .cands
+            .iter()
+            .any(|c| unpack(c.code).act == act::NO_ATTACK),
+        "a creature that must attack must not be offered NO_ATTACK"
     );
-    assert_eq!(cands.len(), 2);
+    assert_eq!(sess.cands.len(), 2);
 
-    // Earlier optional creature (slot != max_slot) and `has_done == true` still get NO_ATTACK.
-    let opt_cands = sess
-        .attacker_cands(16, 3, &targets, false, Some(5))
-        .expect("optional attacker cands");
+    sess.attacker_cands(16, &rows, false)
+        .expect("optional cands");
     assert!(
-        opt_cands
+        sess.cands
             .iter()
-            .any(|c| unpack(c.code).act == act::NO_ATTACK)
+            .any(|c| unpack(c.code).act == act::NO_ATTACK),
+        "an optional creature is offered NO_ATTACK"
     );
-    let done_cands = sess
-        .attacker_cands(16, 5, &targets, true, Some(5))
-        .expect("has_done attacker cands");
-    assert!(
-        done_cands
-            .iter()
-            .any(|c| unpack(c.code).act == act::NO_ATTACK)
-    );
+    assert_eq!(sess.cands.len(), 3);
 }
 
 /// `#1240` item 2: `run_loop` stops on `turn_no >= max_turns` (stalling on
@@ -226,7 +230,7 @@ fn pose_canon_perf_mode_zero_alloc_after_warmup() {
         refs,
     );
     let mk_cands = || {
-        vec![
+        [
             Cand {
                 code: pack(act::PASS, 0, 0, 0, 0),
                 native_idx: 0,
@@ -239,13 +243,16 @@ fn pose_canon_perf_mode_zero_alloc_after_warmup() {
             },
         ]
     };
+    let load = |sess: &mut CanonSession<'_, StandInBook>| {
+        sess.cands.clear();
+        sess.cands.extend(mk_cands());
+    };
     // Warm up reusable buffers before arming the allocation checker.
-    let _ = sess
-        .pose_canon(0, kind::PRIORITY, 0, mk_cands())
-        .expect("warmup");
-    let cands = mk_cands();
+    load(&mut sess);
+    let _ = sess.pose_canon(0, kind::PRIORITY, 0).expect("warmup");
+    load(&mut sess);
     let armed = gx_alloc::check::arm();
-    let picked = sess.pose_canon(0, kind::PRIORITY, 0, cands);
+    let picked = sess.pose_canon(0, kind::PRIORITY, 0);
     let allocs = armed.disarm();
     assert!(picked.is_some());
     assert!(
@@ -635,3 +642,6 @@ fn canonical_payment_taps_creature_when_only_payer() {
 
 #[path = "canon_encoding_tests.rs"]
 mod encoding;
+
+#[path = "canon_sync_tests.rs"]
+mod sync_tests;
