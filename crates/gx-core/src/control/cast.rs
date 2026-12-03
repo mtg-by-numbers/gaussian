@@ -46,7 +46,7 @@ use crate::{cost, mana, target};
 mod affinity;
 mod announce;
 pub mod autopay;
-pub(super) mod candidates;
+pub mod candidates;
 mod costmods;
 mod facedown;
 mod faces;
