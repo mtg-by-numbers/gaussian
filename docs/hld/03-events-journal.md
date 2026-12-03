@@ -299,7 +299,8 @@ effect, type loss (the combat check), phasing and regeneration.
 | 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
 | 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
 | 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION` | put cards on the bottom of a library in a random order (401.4, 401.5): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation` |
-| 92 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 92 | effect | `GroupLki` | a payload offset of the staged 32-word `Lki` image, b stack triggered ability `ObjRef` (when cause 1), c pending record (when cause 0), cause 0 pending or 1 stack | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
+| 93 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

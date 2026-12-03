@@ -47,7 +47,7 @@ pub(super) fn has_pending(pending_len: usize, pending_free: &[u32]) -> bool {
 }
 
 /// Used row indices of `pending` (`0..len`) from its free bitmask.
-fn used_pending(pending_free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
+pub(super) fn used_pending(pending_free: &[u32], len: usize) -> impl Iterator<Item = usize> + '_ {
     pending_free
         .iter()
         .enumerate()

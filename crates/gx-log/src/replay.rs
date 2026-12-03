@@ -54,16 +54,13 @@ use marks::{is_mark_row, mark_row};
 use stamps::{BODY_ENTRIES, EntryStamp, TAPE_ENTRIES};
 
 pub use words::payload_words;
-use words::{Cursor, frame_row};
+use words::{Cursor, apply};
 
 use crate::log::{self, FullRing};
-use gx_state::event::emit::NO_BODY;
-use gx_state::event::{
-    EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
-};
-use gx_state::journal::{Full, FullLog, FullLogError, FullMark, StagedLog};
-use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Recorder, Tape};
-use gx_state::zone::{self, MoveError};
+use gx_state::event::{EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose};
+use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
+use gx_state::rng::{ChanceError, MAX_SHUFFLE, Recorder, Tape};
+use gx_state::zone::MoveError;
 
 /// A store a replay folds into: any `emit` store that copies and compares
 /// (one impl per seat-count layout, through `EmitStore`).
@@ -624,120 +621,4 @@ pub fn verify_into<St: ReplayStore>(
         return Err(ReplayError::Store);
     }
     Ok(f)
-}
-
-/// The `Full` log replay emits into: it keeps the last row `emit` logged.
-struct Capture(Option<Event>);
-
-impl FullLog for Capture {
-    fn append(&mut self, ev: &Event) {
-        self.0 = Some(*ev);
-    }
-    fn mark(&self) -> FullMark {
-        FullMark::ZERO
-    }
-    fn check(&self, _mark: FullMark) -> Result<(), FullLogError> {
-        Ok(())
-    }
-    fn restore(&mut self, _mark: FullMark) -> Result<(), FullLogError> {
-        Ok(())
-    }
-}
-
-/// Folds one logged row through `emit` and returns the row `emit` logged,
-/// with replay's rewrites put back (module doc).
-fn apply<St: ReplayStore>(
-    st: &mut St,
-    d: &mut St::Derived,
-    cx: &mut Cursor<'_>,
-    index: u32,
-    row: &Event,
-) -> Result<Event, ReplayError> {
-    let bad = ReplayError::BadRow { index };
-    let tape_err = |err| ReplayError::Chance { index, err };
-    // The row names the id it opens; replay takes exactly that one (#486).
-    if !frame_row(row) && row.batch == st.regions().header.batch_next {
-        next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
-    }
-    // A random row's source flag is rewritten below: check the logged one
-    // first, so a corrupt nibble is refused, never hashed (#488).
-    if matches!(
-        row.event_kind(),
-        Some(EventKind::Chance | EventKind::Shuffle)
-    ) && SourceFlag::from_u8(row.flags()).is_none()
-    {
-        return Err(bad);
-    }
-    let mut ev = *row;
-    let mut payload: &[u16] = &[];
-    // The fields this function rewrote before the emit; only these take the
-    // recorded values back, so any other difference reaches the chain hash
-    // (F32).
-    let (mut own_a, mut own_fc) = (false, false);
-    match ev.event_kind() {
-        Some(EventKind::Chance) => {
-            let purpose = Purpose::from_u8(ev.cause).ok_or(bad)?;
-            let got = cx.tape.chance(purpose, ev.a).map_err(tape_err)?;
-            if got != ev.b {
-                return Err(ReplayError::ChanceValue {
-                    index,
-                    logged: ev.b,
-                    tape: got,
-                });
-            }
-            ev = ev.with_flags(SourceFlag::Tape as u8);
-            own_fc = true;
-        }
-        Some(EventKind::Shuffle) => {
-            let r = st.regions();
-            let lib = zone::library(ev.seat() as usize);
-            let h = zone::header_of(r.index, lib).filter(|_| (ev.seat() as usize) < r.n);
-            let len = h.map(|h| r.zones[h].len as usize).ok_or(bad)?;
-            let order = cx.order.get_mut(..len).ok_or(bad)?;
-            cx.tape.shuffle(order).map_err(tape_err)?;
-            payload = order;
-            ev = ev.with_flags(SourceFlag::Tape as u8).with_c(0);
-            own_fc = true;
-        }
-        Some(
-            EventKind::FramePush
-            | EventKind::CeAdd
-            | EventKind::TriggerPend
-            | EventKind::PendingLki
-            | EventKind::TargetLki
-            | EventKind::DelayedAdd
-            | EventKind::ShieldAdd
-            | EventKind::LibraryOrder
-            | EventKind::LibraryRandomBottom,
-        ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
-            payload = cx.entry::<St>(index, &ev)?;
-            if words::payload_at_c(&ev) {
-                // The words sit at `c` for `emit`; the logged row keeps its own.
-                ev = ev.with_c(0);
-                own_fc = true;
-            } else {
-                ev.a = 0;
-                own_a = true;
-            }
-        }
-        _ => {}
-    }
-    let mut cap = Capture(None);
-    emit::<Full, Capture, St>(st, d, &mut cap, &ev, payload).map_err(|err| match err {
-        EmitError::Move(err) => ReplayError::Move { index, err },
-        EmitError::Undefined(_) | EmitError::Unsupported(_) => ReplayError::Unsupported {
-            index,
-            kind: row.kind,
-        },
-        EmitError::Stale(_) | EmitError::BadOperand(_) => bad,
-        err => ReplayError::Emit { index, err },
-    })?;
-    let mut logged = cap.0.ok_or(bad)?;
-    if own_a {
-        logged.a = row.a;
-    }
-    if own_fc {
-        logged = logged.with_flags(row.flags()).with_c(row.c());
-    }
-    Ok(logged)
 }

@@ -41,6 +41,7 @@ staged_kinds!(
     TriggerPend,
     PendingLki,
     TargetLki,
+    GroupLki,
     DelayedAdd,
     ShieldAdd,
 );
@@ -129,8 +130,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
             }
             Some(n)
         }
-        K::PendingLki => Some(TRIG_LKI_WORDS),
-        K::TargetLki => Some(TRIG_LKI_WORDS),
+        K::PendingLki | K::TargetLki | K::GroupLki => Some(TRIG_LKI_WORDS),
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
