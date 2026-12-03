@@ -391,14 +391,17 @@ now, so it proves the store follows layer 2 (06 "Control follow").
 <summary>Costs, targets of abilities, filters and subtypes: 4 paragraphs</summary>
 
 After an `activated` word, `cost sacrifice this`, `cost sacrifice N "F"`,
-`cost discard N ["F"]` and `cost pay life N` are its cost parts past mana and
+`cost sacrifice-another-as-x "F"`, `cost discard N ["F"]` and
+`cost pay life N` are its cost parts past mana and
 `{T}` (CR 602.2b, 118.3), in printed order: `gx_prog::spell::Leg`s of
 `Ability::costs`, paid at the Activate frame's cost stage (701.21a, 701.9a,
 119.4). A chosen part is one decision per object, answered by the
 `activate` pairs above. A part chooses 1 to 15 objects and an ability has at
 most 15 parts: the Activate frame counts both in four bits, so the parser
 refuses more at the `def` line. `as-sorcery` gives the ability sorcery timing
-(602.5d).
+(602.5d). `cost sacrifice-another-as-x "F"` is exactly one permanent other
+than the source, and its power as it is sacrificed is the ability's X
+(`leg::SACRIFICE_OTHER_POWER`, CR 400.7j, 608.2h, 107.1b).
 
 A `target` or `where` word after an `activated` or `triggered` word belongs
 to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.

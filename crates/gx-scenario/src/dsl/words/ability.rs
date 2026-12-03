@@ -59,6 +59,10 @@ pub enum LegWord {
     SacrificeThis,
     /// `cost sacrifice N "FILTER"`: N permanents its controller controls.
     Sacrifice(u16, FilterWords),
+    /// `cost sacrifice-another-as-x "FILTER"`: sacrifice exactly one
+    /// permanent other than the source, and its power as it is sacrificed is
+    /// the ability's X (CR 602.2b, 400.7j, 608.2h).
+    SacrificeAnotherAsX(FilterWords),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
     /// `cost pay life N` (CR 119.4).
@@ -265,13 +269,17 @@ fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
         })
 }
 
-/// `cost sacrifice this | sacrifice N "F" | discard N ["F"] | pay life N`.
+/// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
+/// discard N ["F"] | pay life N`.
 fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
     Ok(match c.word("sacrifice, discard or pay")? {
         "sacrifice" if c.peek_word() == Some("this") => {
             c.i += 1;
             LegWord::SacrificeThis
+        }
+        "sacrifice-another-as-x" => {
+            LegWord::SacrificeAnotherAsX(filter_words(line, &c.string("a filter")?)?)
         }
         "sacrifice" => {
             let n = count(c, "a sacrifice count")?;
@@ -568,9 +576,10 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         .iter()
         .flat_map(|a| &a.costs)
         .filter_map(|l| match l {
-            LegWord::Sacrifice(_, f) | LegWord::Discard(_, f) | LegWord::RequiresControl(_, f) => {
-                Some(f)
-            }
+            LegWord::Sacrifice(_, f)
+            | LegWord::SacrificeAnotherAsX(f)
+            | LegWord::Discard(_, f)
+            | LegWord::RequiresControl(_, f) => Some(f),
             _ => None,
         });
     let aims = d

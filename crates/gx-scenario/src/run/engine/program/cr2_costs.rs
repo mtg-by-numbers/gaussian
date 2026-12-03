@@ -240,6 +240,16 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             a.legs
                 .retain(|l| l.kind != gx_prog::spell::leg::REQUIRES_CONTROL);
         }),
+        // CR 400.7j broken: the power of the permanent a cost sacrifices is
+        // never recorded, so the ability's X stays 0 (the leg is a plain
+        // sacrifice of another permanent).
+        M::PaidPowerIgnored => row.abilities.iter_mut().for_each(|a| {
+            for l in a.legs.iter_mut() {
+                if l.kind == gx_prog::spell::leg::SACRIFICE_OTHER_POWER {
+                    l.kind = gx_prog::spell::leg::SACRIFICE_OTHER;
+                }
+            }
+        }),
         // CR 202.3a broken: no mana cost reads as value 1.
         M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
         // CR 202.3 broken: the cost's amount of mana is not counted.

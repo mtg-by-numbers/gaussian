@@ -481,7 +481,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::PROPOSE => {
             let o = propose(cx, seat, src, &ab)?;
             let n = ab.effect.targets.len().min(8);
-            if n == 0 {
+            // The targets stage keeps the ability's own stack object in this
+            // word, and so does a cost leg that records a number on it
+            // (CR 400.7j). An ability with neither writes it never, as before.
+            if n == 0 && !costs::records_x(&ab) {
                 return cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue);
             }
             cx.set(at + targets::STACK_OBJ, 4, u64::from(o.to_u32()))?;

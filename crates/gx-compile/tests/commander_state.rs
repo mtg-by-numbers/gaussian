@@ -13,7 +13,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Supertype, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, cmp};
 
@@ -89,4 +89,49 @@ fn a_battlefield_static_scope_refuses_it_by_name() {
         statics::row(&ab, &Subtypes::default()).err().as_deref(),
         Some("engine:static filter commander")
     );
+}
+
+/// Issue #1429 item 30 (CR 903.3, 611.3a): battlefield static scope refusal
+/// for `Filter::Commander` must be order-independent and cannot be bypassed by
+/// `Not` or any preceding non-fast conjunct falling through to `program_scope`.
+#[test]
+fn battlefield_static_scope_refuses_commander_in_any_shape_or_order() {
+    let cases = [
+        (
+            "owner then commander",
+            Filter::AllOf(vec![Filter::Owner(Relation::You), Filter::Commander]),
+        ),
+        (
+            "commander then owner",
+            Filter::AllOf(vec![Filter::Commander, Filter::Owner(Relation::You)]),
+        ),
+        ("not commander", Filter::Not(Box::new(Filter::Commander))),
+        (
+            "legendary then commander",
+            Filter::AllOf(vec![
+                Filter::Supertype(Supertype::Legendary),
+                Filter::Commander,
+            ]),
+        ),
+    ];
+    let st = Subtypes::default();
+    for (name, filter) in cases {
+        let ab = StaticAbility {
+            scope: Scope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            }),
+            changes: vec![Change::Pump {
+                power: Amount::Fixed(1),
+                toughness: Amount::Fixed(1),
+            }],
+            cond: None,
+        };
+        assert_eq!(
+            statics::row(&ab, &st).err().as_deref(),
+            Some("engine:static filter commander"),
+            "{name}"
+        );
+    }
 }

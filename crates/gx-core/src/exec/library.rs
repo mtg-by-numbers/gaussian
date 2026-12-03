@@ -81,7 +81,9 @@ impl Exec<'_> {
     {
         match ins.op {
             Opcode::Search => self.search(g, routine, ins, pc),
-            Opcode::PutOntoBattlefield => self.put_onto_battlefield(g, routine, ins, pc),
+            Opcode::PutOntoBattlefield => {
+                self.put_onto_battlefield::<J, L, G>(g, d, log, routine, ins, pc)
+            }
             Opcode::Scry | Opcode::Surveil => {
                 self.scry_step::<J, L, G>(g, d, log, routine, ins, pc)
             }
@@ -129,14 +131,20 @@ impl Exec<'_> {
         })
     }
 
-    /// `PUT_ONTO_BATTLEFIELD`: stages the move.
-    fn put_onto_battlefield<G: EmitStore>(
+    /// `PUT_ONTO_BATTLEFIELD`: stages the move and follows register `a` to the
+    /// new object (CR 400.7).
+    fn put_onto_battlefield<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
@@ -197,7 +205,8 @@ impl Exec<'_> {
                 }
                 let gy = zone::graveyard(usize::from(sl.owner()));
                 let ev = Event::zone_move(0, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect);
-                return self.stage(ev, pc);
+                self.stage(ev, pc)?;
+                return self.moved::<J, L, G>(g, d, log, a, o, pc);
             }
             face |= enter_face::TRANSFORMED | 1;
         }
@@ -237,6 +246,6 @@ impl Exec<'_> {
                 )?;
             }
         }
-        Ok(())
+        self.moved::<J, L, G>(g, d, log, a, o, pc)
     }
 }

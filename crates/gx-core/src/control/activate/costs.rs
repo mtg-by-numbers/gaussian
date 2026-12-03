@@ -1,6 +1,7 @@
 //! `gx-core::control::activate::costs`: an activated ability's cost parts
 //! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
-//! sacrifice chosen permanents, discard chosen cards, pay life; and the
+//! sacrifice chosen permanents (one of them handing its power to the
+//! ability's X, [`power_x`]), discard chosen cards, pay life; and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
 //! only as an instant, only if you control ...: [`requires`]).
 //!
@@ -40,6 +41,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod identity_life;
 mod loyalty;
+mod power_x;
 mod requires;
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 
@@ -75,7 +77,9 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gone.is_some_and(|g| usize::from(g) == si) {
         return false;
     }
-    if (no_me || l.kind == leg::SACRIFICE_OTHER) && si == usize::from(me) {
+    if (no_me || matches!(l.kind, leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER))
+        && si == usize::from(me)
+    {
         return false;
     }
     let (z, st, obj, src) = {
@@ -177,12 +181,24 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether leg kind `k` takes chosen objects.
 const fn chosen(k: u8) -> bool {
-    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD)
+    matches!(
+        k,
+        leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER | leg::DISCARD
+    )
 }
 
 /// Whether `ab` sacrifices its source as "this".
 pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
+}
+
+/// Whether `ab` carries a leg that records a number on its own stack object
+/// ([`power_x`], CR 400.7j): the frame keeps that object in [`targets`] for
+/// it, as it does for an ability with targets.
+pub(super) fn records_x(ab: &Ability<'_>) -> bool {
+    ab.costs
+        .iter()
+        .any(|l| l.kind == leg::SACRIFICE_OTHER_POWER)
 }
 
 /// The slots that may pay leg `l`, as a set.
@@ -299,6 +315,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
+            // The leg that carries the sacrificed power records exactly one
+            // object's power: any other count is a program error.
+            leg::SACRIFICE_OTHER_POWER if l.n != 1 => return false,
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
@@ -571,6 +590,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let cycled = ab.zone & super::hand::CYCLING != 0;
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
         return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev });
+    }
+    // CR 400.7j: the power the leg records is the object's as it is
+    // sacrificed, so it is read before the move.
+    if l.kind == leg::SACRIFICE_OTHER_POWER {
+        power_x::record(cx, f, si)?;
     }
     sacrifice(cx, f, o)
 }

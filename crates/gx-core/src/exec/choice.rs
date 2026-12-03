@@ -152,9 +152,10 @@ impl Exec<'_> {
         })
     }
 
-    /// Whether object `o` exists now (CR 400.7), is phased in (702.26b) and
-    /// passes `f` on its `chars` entry for the ability's controller and
-    /// source; a player or a gone object does not (608.2b).
+    /// Whether object `o` exists now (CR 400.7), is phased in (702.26b), or
+    /// has held last-known information (CR 608.2h), and passes `f` for the
+    /// ability's controller and source; a player or a gone object without held
+    /// LKI does not (608.2b).
     fn passes<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -166,20 +167,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let Some(si) = live(g, o) else {
-            return Ok(false);
-        };
-        if g.regions()
-            .slots
-            .get(si)
-            .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-        {
+        if o < SEAT_LIMIT {
             return Ok(false);
         }
-        self.work
-            .derive
-            .pull(&*g, d, ViewId::Chars)
-            .map_err(derive_err(pc))?;
         let slot = |k: Slot| self.ctx.slots.get(k as usize).copied().unwrap_or(0);
         let source = slot(Slot::Source);
         let cx = FilterCx {
@@ -191,15 +181,38 @@ impl Exec<'_> {
                 0
             },
         };
+        if let Some(si) = live(g, o) {
+            if g.regions()
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+            {
+                return Ok(false);
+            }
+            self.work
+                .derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            let prog = self.work.derive.prog;
+            let v = d.view();
+            return Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
+                pf::test(
+                    f,
+                    &gx_view::chars::candidate(prog, &e, o, f, g.regions().slots.get(si)),
+                    &cx,
+                )
+            }));
+        }
+        let Some(e) = crate::act::held_lki(g, self.group, o) else {
+            return Ok(false);
+        };
         let prog = self.work.derive.prog;
-        let v = d.view();
-        Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
-            pf::test(
-                f,
-                &gx_view::chars::candidate(prog, &e, o, f, g.regions().slots.get(si)),
-                &cx,
-            )
-        }))
+        let slot = crate::act::lki_card_slot(g.regions().slots, &e, o);
+        Ok(pf::test(
+            f,
+            &gx_view::chars::candidate(prog, &e, o, f, slot),
+            &cx,
+        ))
     }
 
     /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or

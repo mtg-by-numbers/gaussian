@@ -82,6 +82,9 @@ group! {
     /// A life payment for the commanders' colour identity pays 1 whatever
     /// the identity (CR 903.4f broken).
     IdentityLifeIsFixed,
+    /// The power of a permanent a cost sacrifices is never recorded, so the
+    /// ability's X stays 0 (CR 400.7j broken).
+    PaidPowerIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -160,6 +163,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::YardCastIgnoresCondition,
         &["601.3"],
         &["a-creature-cast-from-the-graveyard-while-you-control-a-subtype"],
+    ),
+    (
+        M::PaidPowerIgnored,
+        &["400.7j"],
+        &["x-is-the-sacrificed-creatures-power"],
     ),
 ];
 

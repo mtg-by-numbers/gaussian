@@ -13,7 +13,7 @@ use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::library::{Chosen, Library};
+use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
 #[derive(Default)]
@@ -22,6 +22,8 @@ struct Seen {
     mask: u8,
     info: u8,
     moved: u8,
+    returned: u8,
+    info_after_return: u8,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -46,19 +48,34 @@ pub(super) fn used(b: &Body) -> u8 {
 }
 
 /// Bit mask of target indexes `i` whose information the body reads: an
-/// `Expr::Of(_, ObjRef::Target(i))`, or a `PlayerRef::ControllerOf` or
-/// `OwnerOf` of `ObjRef::Target(i)`, anywhere in `b`'s own effects,
-/// including a `Modal`'s modes (CR 608.2h).
+/// `Expr::Of(_, ObjRef::Target(i))`, a `Cond::Is(ObjRef::Target(i), _)`, or a
+/// `PlayerRef::ControllerOf` or `OwnerOf` of `ObjRef::Target(i)`, anywhere in
+/// `b`'s own effects, including a `Modal`'s modes (CR 608.2h).
 pub(super) fn info_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.info
 }
 
-/// Sets bit `i` of the information mask.
+/// Bit mask of target indexes `i` whose information the body reads after a
+/// `Library::Put` returning `Target(i)` to the battlefield (CR 400.7, 608.2h).
+/// Reads on the `Put` itself (such as `OwnerOf(Target(i))`) run before the
+/// return and are not included.
+pub(super) fn info_after_return_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.info_after_return
+}
+
+/// Sets bit `i` of the information mask (and of `info_after_return` when
+/// target `i` was already returned to the battlefield earlier in the body).
 fn note_info(i: u8, seen: &mut Seen) {
     if i < 8 {
-        seen.info |= 1 << i;
+        let bit = 1 << i;
+        seen.info |= bit;
+        if seen.returned & bit != 0 {
+            seen.info_after_return |= bit;
+        }
     }
 }
 
@@ -200,6 +217,9 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Is(o, f) => {
             obj_ref(*o, seen);
+            if let ObjRef::Target(i) = *o {
+                note_info(i, seen);
+            }
             filter(f, seen);
         }
         Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
@@ -238,12 +258,21 @@ fn library(l: &Library, seen: &mut Seen) {
         }
         Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
-            from, controller, ..
+            from,
+            to,
+            controller,
+            ..
         } => {
             if let Chosen::Set(s) = from {
                 obj_set(s, seen);
             }
             player_ref(*controller, seen);
+            if *to == Dest::Battlefield
+                && let Chosen::Set(ObjSet::One(ObjRef::Target(i))) = from
+                && *i < 8
+            {
+                seen.returned |= 1 << *i;
+            }
         }
         Library::Scry(p, n) | Library::Surveil(p, n) => {
             player_ref(*p, seen);
@@ -318,8 +347,12 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 otherwise,
             } => {
                 cond(c, seen);
+                let before = seen.returned;
                 effects(then, seen);
+                let after_then = seen.returned;
+                seen.returned = before;
                 effects(otherwise, seen);
+                seen.returned |= after_then;
             }
             Effect::May(v) => effects(v, seen),
             Effect::Intervening(c) => cond(c, seen),
@@ -335,7 +368,13 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 }
             }
             Effect::Pay(p) => cost(&p.cost, seen),
-            Effect::ForEachPlayer(x) => effects(&x.body, seen),
+            Effect::ForEachPlayer(x) => {
+                let before = seen.returned;
+                effects(&x.body, seen);
+                if seen.returned != before {
+                    effects(&x.body, seen);
+                }
+            }
             Effect::Discard(d) => match &**d {
                 Discard::Cards { players, count, .. } => {
                     player_set(players, seen);

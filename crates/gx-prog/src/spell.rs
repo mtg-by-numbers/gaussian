@@ -552,4 +552,9 @@ pub mod leg {
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.
     pub const LIFE_IDENTITY: u8 = 11;
+    /// [`SACRIFICE_OTHER`] of exactly one permanent; its power as it is
+    /// sacrificed (layer 7, its last-known power, CR 608.2h) becomes the
+    /// ability's X (CR 400.7j: the effect finds what the cost moved); a
+    /// negative power is 0 (CR 107.1b). `n` must be 1.
+    pub const SACRIFICE_OTHER_POWER: u8 = 12;
 }

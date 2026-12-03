@@ -3,14 +3,15 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! and [03-events-journal.md](../../../docs/hld/03-events-journal.md) (D4).
 
-use gx_prog::op::Arg;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, SEAT_LIMIT};
+use super::{Exec, ExecError, Routine, SEAT_LIMIT, position, zone_code};
 
 /// Bit 30 of [`Exec::aux`]: `BATCH_CLOSE` recorded predicted-creation registers
 /// in bits 16..=23 ([`UNMADE_SHIFT`]) before flushing. Free at `BATCH_CLOSE`:
@@ -194,5 +195,60 @@ impl Exec<'_> {
             }
         }
         self.aux &= !UNMADE_MASK;
+    }
+
+    /// Restarts the op at `pc` after a suspension, past the `self.iter`
+    /// batches it already emitted (D4, audit W4-7, REVIEW-main F3; `DRAW`
+    /// restarts through `step`, which continues its draws): a shuffle-in
+    /// shuffles, a zone op leaves the new object in its register (the
+    /// `Replace` frame's result, 400.7), and every other op, a single batch,
+    /// is done.
+    pub(super) fn restart<G: EmitStore + ?Sized, C: ChanceSource>(
+        &mut self,
+        g: &mut G,
+        chance: &mut C,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError> {
+        let [a, b, _] = ins.args;
+        match ins.op {
+            Opcode::Move
+            | Opcode::Destroy
+            | Opcode::Sacrifice
+            | Opcode::Exile
+            | Opcode::Discard
+            | Opcode::Counter
+            | Opcode::PutOntoBattlefield => {
+                if let (Arg::Reg(_), Some(v)) = (a, self.val(routine, a, pc, ins.op)?) {
+                    self.follow(g, a, v);
+                }
+                let zop = Self::imm(b);
+                let shuffle_in = ins.op == Opcode::Move
+                    && zop as u8 == zone_code::LIBRARY
+                    && (zop >> 8) as u8 == position::SHUFFLED_IN;
+                if shuffle_in && self.iter == 1 {
+                    // The move is done; its library is shuffled next (401.3).
+                    let v = self
+                        .val(routine, a, pc, ins.op)?
+                        .filter(|&v| v >= SEAT_LIMIT);
+                    let slot = v.map(|v| ObjRef::from_u32(v).slot as usize);
+                    let owner = slot.and_then(|si| g.regions().slots.get(si).map(|s| s.owner()));
+                    if let Some(seat) = owner {
+                        self.shuffle(g, chance, seat, pc)?;
+                    }
+                }
+            }
+            // A token creation or stack copy the `Replace` frame finished
+            // (CR 111.1, 400.7, 707.10, 707.10c, 616.1; `faces::restart_copy`).
+            Opcode::CreateToken | Opcode::CreateTokenCopy | Opcode::CopyStackObject
+                if self.aux != 0 =>
+            {
+                return self.restart_copy(g, a, pc);
+            }
+            Opcode::BatchClose => self.unmade_settle(g),
+            _ => {}
+        }
+        Ok(None)
     }
 }

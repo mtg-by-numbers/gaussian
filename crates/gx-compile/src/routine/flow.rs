@@ -280,7 +280,7 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         }
         C::Is(o, f) => {
             let f = filter_ref(c, f, t.st)?;
-            let o = resolve_obj(*o, t)?;
+            let o = info_obj(*o, t)?;
             let d = t.reg()?;
             t.lines.push(format!("TEST r{d}, {f}, {o}"));
             format!("r{d}")
@@ -332,6 +332,15 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             format!("r{d}")
         }
     })
+}
+
+/// Object operand for an information read (`Cond::Is` / `TEST`, CR 608.2h):
+/// reads a target through its saved pre-move copy when the body moves it.
+fn info_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match o {
+        ObjRef::Target(i) => Ok(format!("r{}", t.copy(i))),
+        _ => resolve_obj(o, t),
+    }
 }
 
 /// A condition the trigger row tests when the event occurs, folded to one

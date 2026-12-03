@@ -1,0 +1,89 @@
+# An activated ability whose cost sacrifices another creature makes X the
+# sacrificed creature's power as it is sacrificed (CR 602.2b, 400.7j): the
+# effect finds the object the cost moved, and the power is the creature's in
+# layer 7, its counters included (CR 608.2h, 613.4c). The choice never
+# offers the source itself: the leg is "another" (CR 109.2). The negative
+# power case (CR 107.1b) is a `gx-core` test, not a scenario: no scenario
+# fact here reads a life total below 0, so no mutant citing 107.1b dies on
+# this file.
+scenario x-is-the-sacrificed-creatures-power
+cites 602.2b 400.7j 608.2h 613.4c
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost multiplayer
+def "Grave Caller" creature 1/1 activated {T} "GAIN_LIFE ctx.controller, ctx.x; RET" cost sacrifice-another-as-x "creature"
+def "Stone Brute" creature 3/3
+def "Mire Cub" creature 0/2
+def "Growth Mark" sorcery cost {0} target creature does "ADD_COUNTERS r0, #1, #1; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Grave Caller" as @gc
+card p1 battlefield "Grave Caller" as @gc2
+card p1 battlefield "Stone Brute" as @sb
+card p1 battlefield "Mire Cub" as @mc
+card p1 hand "Growth Mark" as @mark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The 3/3 Stone Brute pays 3, and the source is no candidate for "another".
+[actions]
+p1 activate @gc
+
+[expect]
+decision p1 choose
+offered choose @sb
+offered choose @mc
+offered choose @gc2
+not-offered choose @gc
+
+[actions]
+p1 choose @sb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sb graveyard
+zone @gc battlefield
+life p1 43
+
+# A +1/+1 counter is layer 7c (CR 613.4c): the 0/2 Mire Cub then pays 1.
+[actions]
+p1 cast @mark target @mc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @mc +1/+1 1
+power @mc 1
+
+[actions]
+p1 activate @gc2
+
+[expect]
+decision p1 choose
+offered choose @mc
+not-offered choose @gc2
+
+[actions]
+p1 choose @mc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mc graveyard
+life p1 44

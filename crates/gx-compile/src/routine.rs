@@ -657,6 +657,9 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
     let info = targets::info_mask(b) & targets::moved_mask(b);
+    if info & targets::info_after_return_mask(b) != 0 {
+        return Err("compile:target read after return".into());
+    }
     for i in 0..8u8 {
         if info & (1 << i) == 0 {
             continue;
