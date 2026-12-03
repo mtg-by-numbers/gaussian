@@ -282,9 +282,10 @@ controller follow; the new group is then open and its controller chooses
   cleared) is not in the set; the next pass gathers it.
 - A departure clears the `Priority` frame's quiet mark, so the 117.5 loop
   checks again after it (CR 704.3, 800.4a). The mark lasts one entry of
-  the `Priority` frame: the SBA hook clears it, and the loop-done write
-  after the hooks never puts it back, so the next action (a land played)
-  is checked before priority (CR 117.5).
+  the `Priority` frame: the SBA hook skips the check on it, and the
+  loop-done write after the hooks clears it (or the loop does, right after
+  the trigger hook pushes its frame; [04](04-control-stack.md)), so the
+  next action (a land played) is checked before priority (CR 117.5).
 - In the cleanup the pass reports to the `Step` frame, not to `Priority`:
   a departure during a pass the 514.3a check pushed sets that frame's `sba`
   byte to 2 (unless the pass already set 1). The cleanup then checks again

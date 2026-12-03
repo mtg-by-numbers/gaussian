@@ -29,6 +29,8 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         K::Flash => kw::FLASH,
         K::Hexproof => kw::HEXPROOF,
         K::Shroud => kw::SHROUD,
+        K::Exalted => kw::EXALTED,
+        K::Flanking => kw::FLANKING,
         k => crate::mech::bit(k),
     }
 }

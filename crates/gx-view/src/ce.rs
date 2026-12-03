@@ -115,6 +115,10 @@ pub(crate) mod head {
         /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
         /// In the low byte ([`super::super::dynamic`]).
         pub const DYNAMIC: u16 = 64;
+        /// Some layer-4 entry's filter reads types or subtypes that another
+        /// layer-4 entry of the same CDA class writes (CR 613.8a: `chars`
+        /// orders layer 4 by dependency).
+        pub const TYPES_REACHED: u16 = 128;
         /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
         pub const BLESSING_SHIFT: u32 = 8;
     }
@@ -601,6 +605,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
         out,
         n: 0,
         special: 0,
+        l4_types: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
@@ -610,6 +615,9 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
         && delta::control_reached(r.facts, r.prog, b.out, b.n)
     {
         special |= head::special::CONTROL_REACHED;
+    }
+    if b.l4_types >= 2 && delta::types_reached(r.prog, b.out, b.n) {
+        special |= head::special::TYPES_REACHED;
     }
     Ok((b.n, special))
 }

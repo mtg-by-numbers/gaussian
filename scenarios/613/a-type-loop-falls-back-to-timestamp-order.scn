@@ -1,0 +1,51 @@
+# Two layer-4 effects each filtered on the other's output type form a
+# dependency loop (CR 613.8b, 613.1d): Forge Loom turns creatures into
+# artifacts (moving @hound into Flesh Loom's scope) and Flesh Loom turns
+# artifacts into creatures (moving @relic into Forge Loom's scope). The loop
+# falls back to timestamp order without panicking.
+scenario a-type-loop-falls-back-to-timestamp-order
+cites 613.8b 613.1d
+source cr-rule 613.8b
+seats 2
+format duel
+tag layer type
+def "Field Hound" creature 2/2
+def "Iron Relic" artifact
+def "Forge Loom" enchantment set-type artifact creatures
+def "Flesh Loom" enchantment set-type creature artifacts
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Relic" as @relic
+card p1 battlefield "Forge Loom" as @forge
+card p1 hand "Flesh Loom" as @flesh
+card p1 hand "Forge Loom" as @forge2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Forge Loom is older, Flesh Loom is newer: loop falls back to timestamp order.
+# Forge Loom turns @hound into an artifact, then Flesh Loom turns both into
+# creatures.
+[actions]
+p1 op MOVE @flesh battlefield
+
+[expect]
+has-type @hound creature
+not-type @hound artifact
+has-type @relic creature
+not-type @relic artifact
+
+# Reverse timestamps: Forge Loom leaves and a fresh copy enters after Flesh
+# Loom. Now Flesh Loom applies first (turning @relic into a creature), then
+# Forge Loom turns both into artifacts.
+[actions]
+p1 op MOVE @forge graveyard
+p1 op MOVE @forge2 battlefield
+
+[expect]
+has-type @hound artifact
+not-type @hound creature
+has-type @relic artifact
+not-type @relic creature

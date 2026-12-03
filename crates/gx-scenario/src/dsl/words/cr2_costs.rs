@@ -10,6 +10,10 @@
 //! - `alt-cost "{2}"`: the card may be cast from its owner's graveyard for
 //!   that cost instead of its mana cost, as a spell cast with an alternative
 //!   cost (CR 118.9, 702.34a). The cast verb is `cast @h as flashback`.
+//! - `modes-pick MIN MAX`: a modal spell chooses MIN to MAX of its modes, each
+//!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
+//! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
+//!   the first (CR 702.120a escalate, 601.2f).
 //! - `activate-only-if-controls N "FILTER"`: the last activated ability may
 //!   be activated only while its controller controls at least N permanents
 //!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
@@ -65,6 +69,10 @@ pub struct Cr2CostsWords {
     /// spell having been kicked with its `N`th kicker cost, 0 or 1 (CR 702.33f,
     /// 603.4).
     pub if_kicked_with: Option<u8>,
+    /// `modes-pick MIN MAX`: how many modes are chosen (CR 700.2, 700.2d).
+    pub modes_pick: Option<(u8, u8)>,
+    /// `surcharge {G}`: added per mode chosen past the first (CR 702.120a).
+    pub surcharge: Option<String>,
 }
 
 /// A quoted mana string, checked.
@@ -209,6 +217,35 @@ fn if_kicked_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `modes-pick MIN MAX`: 1 <= MIN <= MAX; the def's `modes` bounds MAX
+/// (checked after the line).
+fn modes_pick(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let mut n = |what| -> Result<u8, Problem> {
+        u8::try_from(c.uint(what)?).map_err(|_| Problem {
+            line,
+            msg: format!("modes-pick: {what} 1 to 255"),
+        })
+    };
+    let (min, max) = (n("a fewest count")?, n("a most count")?);
+    if min == 0 || min > max {
+        return err(line, "modes-pick MIN MAX: 1 <= MIN <= MAX");
+    }
+    d.cr2_costs.modes_pick = Some((min, max));
+    Ok(())
+}
+
+/// `surcharge {G}`: a mana cost per mode past the first, as `cost` takes it.
+fn surcharge(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a mana cost")?;
+    if !is_mana(m) {
+        return err(line, format!("surcharge: bad mana cost {m:?}"));
+    }
+    d.cr2_costs.surcharge = Some(m.to_string());
+    Ok(())
+}
+
 /// The `costs` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -262,6 +299,16 @@ pub const WORDS: &[Word] = &[
         help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
     },
     Word {
+        name: "modes-pick",
+        parse: modes_pick,
+        help: "modes-pick MIN MAX: choose MIN to MAX of the def's modes, each once (CR 700.2, 700.2d)",
+    },
+    Word {
+        name: "surcharge",
+        parse: surcharge,
+        help: "surcharge {G}: a cost for each mode chosen past the first (CR 702.120a)",
+    },
+    Word {
         name: "if-kicked",
         parse: if_kicked,
         help: "if-kicked: gates the def's triggered abilities on the source's spell having been kicked (CR 702.33d, 603.4)",
@@ -292,5 +339,13 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }
-    Ok(())
+    match w.modes_pick {
+        Some((_, max)) if max > d.modes => err(line, "modes-pick: MAX is at most the def's modes"),
+        // The listing's total holds no surcharge, so the fewest modes pay none.
+        Some((min, _)) if min > 1 && w.surcharge.is_some() => {
+            err(line, "surcharge needs modes-pick 1 MAX (one or more)")
+        }
+        None if w.surcharge.is_some() => err(line, "surcharge follows modes-pick"),
+        _ => Ok(()),
+    }
 }

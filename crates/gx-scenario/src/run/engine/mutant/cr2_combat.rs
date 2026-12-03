@@ -81,8 +81,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
     (M::RulesAppliedEarly, &["613.11"]),
     (M::MustAttackDropped, &["508.1d"]),
-    (M::MustAttackAsCant, &["508.1d", "101.2"]),
-    (M::CantYieldsToRequirement, &["101.2"]),
+    (M::MustAttackAsCant, &["508.1d"]),
     // Each claims only the ids all of whose scenarios it fails: with its
     // goader the one player left a goaded creature has no one to avoid, so
     // 701.15b's scenarios fall to `GoadRequiresNothing` alone.
@@ -99,6 +98,16 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TrampleOverPwIsPlain, &["702.19c", "702.19e"]),
     (M::PlainTrampleOverflows, &["702.19f"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact. CR 101.2 is a
+/// golden rule with homes outside combat (a can't-lose effect, #1338), so
+/// its combat face is proven on the combat scenario alone.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::CantYieldsToRequirement,
+    &["101.2"],
+    &["a-cant-beats-a-requirement"],
+)];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];

@@ -553,6 +553,12 @@ and `announce::x_max` both read it. A spell's own "costs {N} less" is a
 casting record too (`origin::self_reduction`): it joins the battlefield's
 reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
 (`costmods::at_total`), and a required additional cost of mana is the program's `Spell.additional`.
+A counted reduction (Affinity for a card type, CR 702.41a, or "costs {1} less for each
+point of total power among creatures you control", CR 601.2f, 118.7a) is a casting record
+with `flag::PER_TYPE` or `flag::PER_POWER`: `cast::affinity` walks the phased-in permanents
+the caster controls that meet its type mask, adds one per match (or the layer-7 power, which
+may be negative), clamps each record to 0 to 255 and multiplies by its pips. A face with no
+counted record pays one flag test.
 Optional additional costs (kicker and multikicker, CR 702.33a to 702.33f,
 118.8b) are `Program::casting` records with `flag::KICK` (at most two, in card
 order) or `flag::MULTI`. Stage 1 (`cast::kick`, ahead of modes and X, 601.2b)
@@ -603,16 +609,20 @@ flowchart LR
 
 #### Modes and their targets
 
-A "choose one" spell lists its modes' targets as one list, mode by mode, and
+A modal spell lists its modes' targets as one list, mode by mode, and
 `Program::mode_targets(routine)` gives the first index of each mode, then one
-past the last (CR 700.2a). Only the chosen mode's targets are chosen (700.2c,
+past the last (CR 700.2a). Only the chosen modes' targets are chosen (700.2c,
 601.2c) and only they decide whether the spell resolves (608.2b), so every site
-that walks a spell's targets walks one range of that list.
+that walks a spell's targets walks the union of the chosen modes' ranges of that
+list (`cast::modes::pick`: a mask over the at most eight targets, built from the
+mode word's set bits in mode order). `Program::mode_pick(routine)` says how many
+modes are chosen: `ModePick::ONE` ("choose one") by default, else `min` to
+`max` and a `surcharge` per mode past the first (CR 700.2, 702.120a).
 
 ```mermaid
 flowchart LR
-  M["stage 1: mode m"]:::key --> R["range: offsets[m] to offsets[m+1]"]
-  R --> C["stage 2: cursor starts at offsets[m]"]
+  M["stage 1: modes, one bit each"]:::key --> R["range: union of offsets[m] to offsets[m+1]"]
+  R --> C["stage 2: cursor walks the chosen targets"]
   C --> K["stage 4: only the range is rechecked"]
   R --> V["resolve: the range is loaded and counted (608.2b)"]
   R --> P["copy: same mode, new targets in the range (707.10c)"]
@@ -622,10 +632,17 @@ flowchart LR
 - **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
   each target of its range (`first_candidate`), so a listed cast reaches stage 8.
   A spell is castable when every target of its list has a candidate (the test a
-  spell that is not modal runs) or, failing that, some mode's range does; a mode
-  with no target of its own is always listed.
-- **Cursor.** Choosing the mode writes the frame's cursor to the mode's first
-  target; the target stage ends at the range's end. Target `i` keeps its index
+  spell that is not modal runs) or, failing that, `ModePick::min` of its modes'
+  ranges do; a mode with no target of its own is always listed.
+- **Several modes.** When `mode_pick` is not `ONE`, the mode stage asks once per
+  mode (`cast::modes::several`): every mode not yet chosen whose targets can be
+  chosen (700.2d: a mode at most once), and `DONE` once `min` are chosen; it ends
+  at `max`. Each choice writes the stack object's mode word with the bits so far.
+  A spell is castable when `min` of its modes can be completed. The one extra
+  cost for every modal spell is the `mode_pick` compare per mode decision.
+- **Cursor.** Choosing the last mode writes the frame's cursor to the first
+  target of the chosen modes; the target stage skips the targets of the modes
+  not chosen and ends past the last chosen one. Target `i` keeps its index
   `i` in the stack object's targets run and in register `ri`, so a routine
   reads its mode's targets from the registers whichever mode ran.
 - **Resolution.** The recheck loads and tests the range only. "Has targets, none
@@ -634,9 +651,13 @@ flowchart LR
 - **Copies.** The copy has the original's choice run, hence its mode; its new
   targets (707.10c) start at the range's first and a copy whose range cannot be
   completed keeps the copied ones.
-- **Routine.** `MODE rM` once, then for each mode `m`: `EQ rT, rM, #(1 << m)`,
-  `JUMP_IF_NOT rT, #next`, the mode's effects, `JUMP #end`. The mode word has
-  bit `m` set.
+- **Routine.** `MODE rM` once, then for each mode `m`: past the first,
+  `DIV rM, rM, #2`; then `DIV rT, rM, #2`, `MUL rT, rT, #2`, `NE rT, rM, rT`
+  (bit `m` of the word: the op set has no bitwise `AND`), `JUMP_IF_NOT rT,
+  #next`, the mode's effects. Every chosen mode runs, in printed order (700.2a);
+  a "choose one" word has one bit, so it runs one mode as before.
+- **Total.** `ModePick::surcharge` times the chosen modes past the first joins
+  the additional costs at stage 5 (601.2f, 702.120a), and the X bound counts it.
 - **Cost.** A spell that is not modal reads `Spell::modes` once. A modal one
   reads its offsets and its mode word.
 
@@ -719,18 +740,6 @@ answering the window with those abilities in slot order, less the
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of constant `ADD_MANA` ops only.
-- **Flexible sources first.** When the program has flexible sources, the
-  pool, every other mechanical source's first ability (fixed) and every
-  flexible mechanical source (a unit) go into one `plan_flex`. If the seat
-  controls no flexible source, the rule below runs unchanged over all
-  mechanical sources. When `plan_flex` pays and assigns a unit, the
-  lowest-slot such source is activated with the ability adding its assigned
-  type; its mana is in the pool at the next opening, so the matching still
-  pays and no source is tapped for a type the plan did not assign. When it
-  cannot pay, the rule below runs over all sources if an untried
-  multi-ability source exists, and otherwise the window is posed. Once no
-  unit is assigned on a matching that pays, the rule below runs over the
-  other sources.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -742,9 +751,24 @@ answering the window with those abilities in slot order, less the
   source. Each source is chosen at most once, and the rule reads only the
   store and `chars`, so one state gives one plan. When the search's candidate
   cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
-  source makes `plan::best` return `None`, the engine falls back to the greedy
-  loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R, G, C
-  order before generic and `{S}`).
+  source makes `plan::best` return `None`, the engine falls back to the
+  flexible step below (when the program has flexible sources) and then to the
+  greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
+  G, C order before generic and `{S}`). The search covers flexible sources, so
+  it runs first whether or not the program has any (D-XPAR1).
+- **Flexible fallback.** When `plan::best` returns `None` and the program
+  has flexible sources, the pool, every other mechanical source's first
+  ability (fixed) and every flexible mechanical source (a unit) go into one
+  `plan_flex`. If the seat
+  controls no flexible source, the greedy loop runs unchanged over all
+  mechanical sources. When `plan_flex` pays and assigns a unit, the
+  lowest-slot such source is activated with the ability adding its assigned
+  type; its mana is in the pool at the next opening, so the matching still
+  pays and no source is tapped for a type the plan did not assign. When it
+  cannot pay, the greedy loop runs over all sources if an untried
+  multi-ability source exists, and otherwise the window is posed. Once no
+  unit is assigned on a matching that pays, the greedy loop runs over the
+  other sources.
 - **Still asked.** The window is posed as without the option when the rule
   runs out of sources: a cost only a mana ability with a mana cost, a side
   effect or a register amount can pay; restricted mana the cost does not

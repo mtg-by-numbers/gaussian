@@ -555,7 +555,12 @@ flowchart LR
   the cost is `Row::mech.ward`, served by `Program::ward_cost`, and a cost the
   compact ward code cannot hold is in `Program::ward_costs`; a cost other than
   one mana part refuses `shape:ward cost`, a second ward on a face
-  `engine:ward twice`).
+  `engine:ward twice`), exalted (702.83a: `Ability::Mechanic` `"Exalted"` with
+  null cost, amount and filter lowers to `Keyword::Exalted` and sets bit
+  `EXALTED`), and flanking (702.25a: `Keyword::Flanking` lowers to
+  `Keyword::Flanking` and sets bit `FLANKING`; a second printed instance of
+  either on one face refuses `engine:keyword instances` because one bit cannot
+  count two triggers, 702.83b, 702.25b).
 - **(b)** outlast (702.107a): `{cost}, {T}`, sorcery speed, a +1/+1 counter on
   the source.
 - **(c)** every other `Ability::Mechanic` name refuses the card as

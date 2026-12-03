@@ -126,14 +126,14 @@ fn is_inert(v: &Value) -> bool {
     }
 }
 
-/// Refuses any key on `x` other than `kind`, `affected` and `changes` unless
-/// its value is empty or inert.
-fn check_keys(x: &Value) -> Result<(), Refusal> {
+/// Refuses any key on `x` outside `read` (the keys the caller lowers) unless
+/// its value is empty or inert (TC1-I363: no silent drops).
+pub(super) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(entries) = x.obj() else {
         return Ok(());
     };
     for (k, v) in entries {
-        if !matches!(k.as_str(), "kind" | "affected" | "changes") && !is_inert(v) {
+        if !read.contains(&k.as_str()) && !is_inert(v) {
             return Err(shape(&format!("static with an unread key: {k}")));
         }
     }
@@ -145,7 +145,7 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     if kind(x) != Some("Ordinary") {
         return Err(format!("StaticKind::{}", kind(x).unwrap_or("?")));
     }
-    check_keys(x)?;
+    check_keys(x, &["kind", "affected", "changes"])?;
     let scope = scope(x.get("affected").unwrap_or(&Value::Null))?;
     let changes = x
         .get("changes")

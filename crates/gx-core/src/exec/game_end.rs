@@ -19,7 +19,7 @@ use gx_state::event::{Event, EventKind as K, verify};
 
 use gx_view::repl_index;
 
-use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, seats};
+use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, seats};
 use super::At;
 use crate::replace;
 
@@ -112,10 +112,10 @@ impl Exec<'_> {
             Event::gain_life(0, lo, n, source),
             Event::lose_life(0, hi, n, source),
         );
-        let bad = ExecError::Staging(pc);
+        // A view stall is a counted `Capacity::View` stall (D5, #481).
         let pcx = &mut self.work.derive;
-        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(|_| bad)?;
-        let idx = repl_index::read(&*d).map_err(|_| bad)?;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
+        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
         let ch = d.view();
         for ev in [&gain, &lose] {
             let cand = replace::probe(g, &idx, &ch, ev, &repl_index::EMPTY, &[]);
@@ -134,7 +134,9 @@ impl Exec<'_> {
     /// (CR 104.2a) or a draw (CR 104.4a); otherwise the batch sets the
     /// tail-owed bit, `control::step` runs the rest once the op's batch is
     /// done, and `GameOver` follows its last batch (#584). A seat already
-    /// gone, or a game already over, is nothing.
+    /// gone, or a game already over, is nothing. A seat a "can't lose the
+    /// game" effect protects does not lose, so nothing of the departure is
+    /// staged (CR 101.2, 104.3e, 614.17c).
     pub(in crate::exec) fn lose_game<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -155,11 +157,38 @@ impl Exec<'_> {
         if flags & verify::GAME_OVER != 0 || left & me != 0 {
             return Ok(());
         }
+        // The `SeatLeaves` row `stage_first` would stage, probed before any
+        // departure row: the batch's replacement pass could drop it, but the
+        // ceases, control ends and `GameOver` beside it would still commit.
+        let pcx = &mut self.work.derive;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
+        // `stage_first` reads `chars`; pulled here, a view stall is counted
+        // as one (D5, #481).
+        pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let leaves = Event::new(K::SeatLeaves, 0)
+            .with_b(me)
+            .with_cause(gx_state::event::emit::leave_cause::LOSE);
+        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
+        let cand = replace::probe(g, &idx, &d.view(), &leaves, &repl_index::EMPTY, &[]);
+        if !repl_index::is_empty(&cand) {
+            if replace::narrow(&idx, &cand).1 {
+                // CR 101.2, 614.17c: the seat can't lose; nothing happens.
+                return Ok(());
+            }
+            // An "instead" replacement of a loss would need the departure
+            // to wait for its choice; none exists today (only "can't"
+            // entries carry `qual::LOST`), so it fails loudly here rather
+            // than commit half a departure.
+            return Err(ExecError::Unsupported(Opcode::LoseGame));
+        }
         let rest = self
             .work
             .staged
             .get_mut(self.staged..)
             .ok_or(ExecError::Staging(pc))?;
+        // `chars` is fresh (pulled above), so what `stage_first` can still
+        // return is a full staged buffer: a staging stall.
         let (n, whole) =
             crate::control::leave::stage_first(g, d, &mut self.work.derive, me as u8, rest)
                 .map_err(|_| ExecError::Staging(pc))?;

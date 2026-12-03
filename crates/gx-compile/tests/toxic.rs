@@ -37,6 +37,17 @@ fn printed_toxic_instances_add_and_set_keyword_bit() {
     assert_eq!(row.mech.toxic, 3);
 }
 
+/// CR 702.164b: two equal printed toxic 1 instances total 2 (the guard for
+/// gx-front keeping both, review #1339 item 12).
+#[test]
+fn two_toxic_one_instances_total_two() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![Ability::Keyword(Keyword::Toxic(1)); 2]);
+    let row = compile(&card, &st).expect("toxic creature compiles");
+    assert_ne!(row.keywords & kw::TOXIC, 0);
+    assert_eq!(row.mech.toxic, 2);
+}
+
 #[test]
 fn granted_toxic_refuses_in_effect_and_static() {
     let st = Subtypes::default();

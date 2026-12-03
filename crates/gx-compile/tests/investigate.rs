@@ -325,3 +325,117 @@ fn unlowered_keyword_action_refuses_by_action_kind() {
     );
     assert_eq!(lower::lower(&f).unwrap_err(), "KeywordAction::Proliferate");
 }
+
+/// Compiles `card_json` and returns its op codes.
+fn compiled_ops(card_json: &str) -> Vec<Opcode> {
+    let card = lower::lower(&face_rec(card_json)).expect("investigate lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("investigate compiles");
+    row.ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect()
+}
+
+/// CR 701.16a: "each player investigates eight times" is eight Clue creations
+/// in the seat loop; the loop's seat register and the creations' one shared
+/// destination register fit the routine's registers.
+#[test]
+fn investigate_eight_times_each_player_compiles() {
+    let ops = compiled_ops(
+        r#"{
+            "characteristics": {
+                "card_types": ["Sorcery"],
+                "supertypes": [],
+                "subtypes": [],
+                "mana_cost": [{"Color": "Blue"}],
+                "power_toughness": null
+            },
+            "abilities": [{
+                "kind": "Spell",
+                "args": {
+                    "announcement": {"modes": null, "targets": []},
+                    "body": {"instructions": [{
+                        "kind": "Effect",
+                        "args": {
+                            "result": 4294967295,
+                            "operation": {
+                                "kind": "Keyword",
+                                "args": {
+                                    "action": {"Investigate": {"times": {"kind": "Constant", "args": 8}}},
+                                    "actor": {"kind": "All"}
+                                }
+                            }
+                        }
+                    }]}
+                }
+            }]
+        }"#,
+    );
+    assert_eq!(
+        ops.iter().filter(|&&op| op == Opcode::CreateToken).count(),
+        8
+    );
+    assert!(ops.contains(&Opcode::ForEachSeat));
+}
+
+/// CR 701.16a: a target (`r0`) plus "you investigate eight times" compiles:
+/// the eight creations share one destination register.
+#[test]
+fn investigate_eight_times_with_a_target_compiles() {
+    let ops = compiled_ops(
+        r#"{
+            "characteristics": {
+                "card_types": ["Instant"],
+                "supertypes": [],
+                "subtypes": [],
+                "mana_cost": [{"Color": "White"}],
+                "power_toughness": null
+            },
+            "abilities": [{
+                "kind": "Spell",
+                "args": {
+                    "announcement": {
+                        "modes": null,
+                        "targets": [{
+                            "chooser": null,
+                            "constraints": [],
+                            "count": {"Exactly": {"kind": "Constant", "args": 1}},
+                            "distribute": null,
+                            "filter": {"kind": "CardType", "args": "Creature"},
+                            "kind": {"Object": {"kind": "Permanent", "zones": ["Battlefield"]}},
+                            "players": null,
+                            "slot": 0
+                        }]
+                    },
+                    "body": {"instructions": [
+                        {"kind": "Effect", "args": {
+                            "result": 4294967295,
+                            "operation": {
+                                "kind": "Destroy",
+                                "args": {
+                                    "objects": {"kind": "One", "args": {"kind": "Target", "args": {"index": 0, "slot": 0}}},
+                                    "regeneration": true
+                                }
+                            }
+                        }},
+                        {"kind": "Effect", "args": {
+                            "result": 4294967294,
+                            "operation": {
+                                "kind": "Keyword",
+                                "args": {
+                                    "action": {"Investigate": {"times": {"kind": "Constant", "args": 8}}},
+                                    "actor": {"kind": "One", "args": {"kind": "AbilityController"}}
+                                }
+                            }
+                        }}
+                    ]}
+                }
+            }]
+        }"#,
+    );
+    assert_eq!(
+        ops.iter().filter(|&&op| op == Opcode::CreateToken).count(),
+        8
+    );
+    assert!(ops.contains(&Opcode::Destroy));
+}

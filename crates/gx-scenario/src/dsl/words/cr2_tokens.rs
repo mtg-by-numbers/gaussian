@@ -225,18 +225,30 @@ fn artifact_kind(subtypes: &'static [&'static str], abilities: Vec<Activated>) -
     }
 }
 
-/// A sorcery-speed `{COST}, {T}, Sacrifice this token: ASM` colourless artifact
-/// predefined token (Lander, Mutagen, Map).
-fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, aim: Aim) -> Kind {
+/// A `{COST}, {T}, Sacrifice this token: ASM` colourless artifact predefined
+/// token (Map, Lander, Mutagen); `sorcery` adds "Activate only as a sorcery".
+fn sacrifice_artifact(
+    subtypes: &'static [&'static str],
+    cost: &str,
+    does: &str,
+    aim: Aim,
+    sorcery: bool,
+) -> Kind {
     let mut a = ability(cost, true, true, does, &[]);
-    a.sorcery = true;
+    a.sorcery = sorcery;
     a.aim = aim;
     artifact_kind(subtypes, vec![a])
 }
 
-/// Sorcery-speed predefined artifact tokens (Map, Lander, Mutagen; CR 111.10s,
-/// 111.10u, 111.10v — letter pairing follows issue #1080 order; pin carries no text).
-fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
+/// A sorcery-speed [`sacrifice_artifact`] token (Map, Mutagen).
+fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, aim: Aim) -> Kind {
+    sacrifice_artifact(subtypes, cost, does, aim, true)
+}
+
+/// Predefined artifact tokens with a sacrifice ability (Map, Lander, Mutagen;
+/// CR 111.10s, 111.10u, 111.10v). Map's and Mutagen's are sorcery-speed;
+/// Lander's is not.
+fn sacrifice_artifact_kind(name: &str) -> Option<Kind> {
     match name {
         // CR 111.10s: "{1}, {T}, Sacrifice this token: Target creature you
         // control explores. Activate only as a sorcery."
@@ -259,9 +271,9 @@ fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
             },
         )),
         // CR 111.10u: "{2}, {T}, Sacrifice this token: Search your library for a
-        // basic land card, put it onto the battlefield tapped, then shuffle.
-        // Activate only as a sorcery."
-        "Lander" => Some(sorcery_artifact(
+        // basic land card, put it onto the battlefield tapped, then shuffle."
+        // No sorcery-speed restriction (unlike Map and Mutagen).
+        "Lander" => Some(sacrifice_artifact(
             &["Lander"],
             "{2}",
             "LOAD r0, #1; SEARCH r0, #0, ctx.controller; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; NEXT #2; SHUFFLE ctx.controller; RET",
@@ -274,6 +286,7 @@ fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
                 }],
                 ..Aim::default()
             },
+            false,
         )),
         // CR 111.10v: "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on
         // target creature. Activate only as a sorcery."
@@ -296,7 +309,7 @@ fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
 /// RoleWicked or RoleYoungHero. The others (Incubator, Junk) are not yet
 /// built in the scenario card table.
 fn kind(name: &str) -> Option<Kind> {
-    if let Some(r) = role_kind(name).or_else(|| sorcery_artifact_kind(name)) {
+    if let Some(r) = role_kind(name).or_else(|| sacrifice_artifact_kind(name)) {
         return Some(r);
     }
     let draw = "DRAW ctx.controller, #1; RET";

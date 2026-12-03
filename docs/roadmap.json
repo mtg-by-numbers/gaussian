@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-02T16:41",
+  "as_of": "2026-12-02T23:04",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -31,7 +31,7 @@
           "start": "2026-11-29T23:53",
           "end": "2026-12-04",
           "state": "active",
-          "measure": "gate groups, lab, pins; docs, red-first, coverage"
+          "measure": "gate groups, lab, pins; pins-only commits skipped"
         },
         {
           "name": "Derived pins: one writer, the pins workflow",
@@ -55,12 +55,33 @@
           "measure": "wave 3"
         },
         {
+          "name": "Replay of whole logs: every folded kind",
+          "start": "2026-12-02T18:00",
+          "end": "2026-12-09",
+          "state": "active",
+          "measure": "every folded kind replays; open undo mark designed"
+        },
+        {
           "name": "Subgames: Nest layout (gx-state)",
           "start": "2026-12-15",
           "end": "2026-12-31",
           "state": "planned",
           "open": true,
           "measure": "gx-state::nest stub"
+        },
+        {
+          "name": "Facts word and engine link registry (D-ARCH1)",
+          "start": "2026-12-03",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "design signed; facts word, links pool, seat facts"
+        },
+        {
+          "name": "Runtime target LKI: frame tail, one kind (D-LKI1 A)",
+          "start": "2026-12-03",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "option A signed; read through the original ref"
         }
       ]
     },
@@ -93,7 +114,7 @@
           "start": "2026-11-29T12:02",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "identity, mana, 103.1, format life, stand-ins"
+          "measure": "identity, mana, 103.1, format life, legend casts"
         },
         {
           "name": "Attachments, control change, protection",
@@ -117,11 +138,18 @@
           "measure": "two layer-2 control effects"
         },
         {
+          "name": "Prevention and regeneration shields",
+          "start": "2026-12-02T19:00",
+          "end": "2026-12-09",
+          "state": "active",
+          "measure": "shield kind, split, regeneration; lowering pending"
+        },
+        {
           "name": "Copies, faces, the remaining keywords",
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "roles+SBA, phase-in, ward L6, affinity, ascend, morph",
+          "measure": "phase-in, ward cost, affinity, ascend, toxic, morph",
           "open": true
         },
         {
@@ -233,7 +261,14 @@
           "start": "2026-12-02T07:18",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "counter, sacrifice, affinity, tail families, sub tool"
+          "measure": "tail families, entry grants, kicker, sub tool"
+        },
+        {
+          "name": "Milestone M1: four precon decks, every card real",
+          "start": "2026-12-02T05:54",
+          "end": "2026-12-16",
+          "state": "active",
+          "measure": "verdict tests; engine and lowering items landing"
         }
       ]
     },
@@ -259,14 +294,35 @@
           "start": "2026-11-30T20:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "lowered; gx-compile cda.rs refuses"
+          "measure": "lowered; counted size ops in, lowering pending"
         },
         {
           "name": "Optional payments",
           "start": "2026-11-30T20:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "kicker, PendingLki & lowering in; pay.rs stub"
+          "measure": "kicker, multikicker, kicked reads; targets pending"
+        },
+        {
+          "name": "Entry grants: other permanents enter with counters",
+          "start": "2026-12-02T17:00",
+          "end": "2026-12-02T19:59",
+          "state": "done",
+          "measure": "engine, lowering, real-card wiring"
+        },
+        {
+          "name": "Conditional statics and activation conditions",
+          "start": "2026-12-02T19:00",
+          "end": "2026-12-09",
+          "state": "active",
+          "measure": "untapped, controls-N statics; lowering queued"
+        },
+        {
+          "name": "Library looks: look, take, reveal until",
+          "start": "2026-12-02T20:00",
+          "end": "2026-12-09",
+          "state": "active",
+          "measure": "look, take, reveal-until ops; lowering queued"
         },
         {
           "name": "Casting from other zones, flashback",
@@ -297,6 +353,13 @@
           "measure": "combat damage as a trigger"
         },
         {
+          "name": "Damage triggers per recipient",
+          "start": "2026-12-02T20:00",
+          "end": "2026-12-02T21:58",
+          "state": "done",
+          "measure": "one trigger per damaged recipient"
+        },
+        {
           "name": "Discard",
           "start": "2026-11-30T23:00",
           "end": "2026-12-09",
@@ -314,15 +377,15 @@
           "name": "Event references",
           "start": "2026-12-01",
           "end": "2026-12-09",
-          "state": "planned",
-          "measure": "design in; 1,028 cards"
+          "state": "active",
+          "measure": "player event subject in; lowering pending"
         },
         {
           "name": "Object properties",
           "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "attached-to, host filters, LKI host & Unattached"
+          "measure": "attached-to, host filters, LKI host, last-known reads"
         },
         {
           "name": "Target opponent",
@@ -384,7 +447,7 @@
           "start": "2026-11-29T08:00",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "review sweeps and audit fixes",
+          "measure": "review sweeps, audit fixes, seat-view check",
           "open": true
         },
         {
@@ -392,14 +455,14 @@
           "start": "2026-11-29T22:16",
           "end": "2026-12-17",
           "state": "active",
-          "measure": "canonical order, facet diff"
+          "measure": "canonical order, facet diff, blob diff facets"
         },
         {
           "name": "Cross-engine harness (gx-oracle)",
           "start": "2026-12-02",
           "end": "2026-12-17",
           "state": "active",
-          "measure": "four adapters, parity runner, canon-heuristic row"
+          "measure": "adapters, parity runner, canonical purpose & payment"
         },
         {
           "name": "Portable heuristic and BotView (xengine)",
@@ -427,6 +490,13 @@
           "state": "active",
           "from": "{transition_4:,.0f} instr. per decision",
           "open": true
+        },
+        {
+          "name": "Scale rows: layers, clear kinds, 10 v 10 combat",
+          "start": "2026-12-02T21:00",
+          "end": "2026-12-02T22:20",
+          "state": "done",
+          "measure": "layers, clear-kind, 10 v 10 combat"
         },
         {
           "name": "Search sim and random play",
@@ -471,12 +541,27 @@
           "measure": "profilers, lazy card index, real_cmdr_whole@4 row"
         },
         {
+          "name": "Structural speed passes (PF queue)",
+          "start": "2026-12-03",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "replacement rows, candidate scans, control follow"
+        },
+        {
           "name": "Search tree and determinisation (gx-search)",
           "start": "2026-12-05",
           "end": "2026-12-31",
           "state": "planned",
           "open": true,
           "measure": "determinise, fork, tree stubs"
+        },
+        {
+          "name": "Nets and SIMD kernels",
+          "start": "2026-12-17",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "evaluator trait, int8 net, SIMD; after M1"
         }
       ]
     },
@@ -511,6 +596,19 @@
           "end": "2026-12-31",
           "state": "active",
           "measure": "fixed 4-deck bench, M1 verdict & sub lists, browser"
+        }
+      ]
+    },
+    {
+      "name": "Docs",
+      "rows": [
+        {
+          "name": "Site pages in step with main",
+          "start": "2026-11-29T03:04",
+          "end": "2026-12-31",
+          "state": "active",
+          "open": true,
+          "measure": "synced each wave"
         }
       ]
     }

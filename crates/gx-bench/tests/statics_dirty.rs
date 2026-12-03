@@ -1,0 +1,81 @@
+//! Tests for the `statics_dirty1@4` bench row (#361, #362): registration,
+//! zero-allocation measured body, and live layer-7c statics (anthem, lord,
+//! attached pump).
+
+gx_alloc::install!();
+
+use gx_bench::statics_prog::LORD_ROUTINE;
+use gx_bench::suite;
+use gx_bench::transition::n4;
+use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::Buffer;
+
+#[test]
+fn statics_dirty1_is_registered_at_four_seats_only() {
+    let b = suite::find("statics_dirty1", 4).expect("statics_dirty1@4 must be registered");
+    assert_eq!(b.seats, 4);
+    assert_eq!(
+        suite::all()
+            .filter(|row| row.name == "statics_dirty1" && row.seats == 4)
+            .count(),
+        1,
+        "statics_dirty1@4 must appear in suite::all() once"
+    );
+    assert!(
+        suite::find("statics_dirty1", 8).is_none(),
+        "statics_dirty1@8 must not be registered"
+    );
+}
+
+#[test]
+fn statics_dirty1_runs_with_zero_allocations() {
+    let b = suite::find("statics_dirty1", 4).expect("statics_dirty1@4 must be registered");
+    let r = (b.run)(3).unwrap_or_else(|e| panic!("statics_dirty1@4 failed: {e:?}"));
+    assert_eq!(
+        r.allocs, 0,
+        "statics_dirty1@4 allocated during measured body"
+    );
+}
+
+#[test]
+fn statics_dirty1_world_applies_anthem_lord_and_attached_pump() {
+    let mut b = n4::world().expect("build statics_dirty1 world");
+    chars::pull(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x).expect("pull chars");
+    let v = Buffer::view(&*b.w.d);
+
+    let host = chars::get(&v, usize::from(b.host.slot)).expect("host chars");
+    assert_eq!(
+        (host.power, host.toughness),
+        (6, 5),
+        "host gets base 2/2 + anthem 1/1 + lord 1/0 + pump 2/2"
+    );
+
+    let unattached = chars::get(&v, usize::from(b.unattached.slot)).expect("unattached chars");
+    assert_eq!(
+        (unattached.power, unattached.toughness),
+        (4, 3),
+        "unattached creature of seat 0 gets base 2/2 + anthem 1/1 + lord 1/0"
+    );
+
+    let opp = chars::get(&v, usize::from(b.opp.slot)).expect("seat 1 creature chars");
+    assert_eq!(
+        (opp.power, opp.toughness),
+        (2, 2),
+        "creature of seat 1 stays 2/2 (anthem and lord are seat 0's)"
+    );
+
+    let lord = chars::get(&v, usize::from(b.lord.slot)).expect("lord chars");
+    assert_eq!(
+        lord.power, 0,
+        "lord's own power is untouched by itself (other)"
+    );
+    assert!(
+        b.w.book
+            .part(LORD_ROUTINE, 0)
+            .expect("lord part")
+            .filter
+            .other,
+        "lord part excludes itself with filter.other"
+    );
+}

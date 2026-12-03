@@ -144,14 +144,14 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.
-    // A copy keeps its mode (CR 707.10), so only that mode's targets are
-    // new ones (CR 700.2c), from the mode's first.
+    // A copy keeps its modes (CR 707.10), so only those modes' targets are
+    // new ones (CR 700.2c), from the first of them.
     let mut start = 0;
     if let Some(spell) = &spell {
         if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
             return Ok(());
         }
-        start = super::modes::range(cx.g, prog, spell, copy).start;
+        start = super::modes::range(cx.g, prog, spell, copy).start();
     }
     // The frame names the copy's face, which the copy already shows.
     let face =

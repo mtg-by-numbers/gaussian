@@ -196,7 +196,7 @@ groups! {
     cr_401_order::Cr401Order,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns,
-    cr2_combat::Cr2Combat + HOMES,
+    cr2_combat::Cr2Combat + HOMES + SCOPED,
     cr2_pwbattle::Cr2Pwbattle + SCOPED,
     cr2_status::Cr2Status + SCOPED,
     cr2_choose::Cr2Choose,
@@ -314,7 +314,11 @@ impl HookPlan {
             | Mutation::Cr609Impossible(_)
             | Mutation::Cr701Scry(_)
             | Mutation::Cr701Surveil(_)
-            | Mutation::Cr701Search(_)
+            | Mutation::Cr701Search(
+                cr_701_search::M::SearchIgnored
+                | cr_701_search::M::SearchFilterIgnored
+                | cr_701_search::M::SearchMustFind,
+            )
             | Mutation::Cr401Order(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Life(life::M::DepartedLifeReadsZero)
@@ -370,7 +374,10 @@ impl HookPlan {
             | Mutation::Cr2Pwbattle(_)
             | Mutation::Cr2Costs(_)
             | Mutation::Cr2Tokens(_)
-            | Mutation::Cr2Layouts(_) => Self::ext(true, false, false),
+            | Mutation::Cr2Layouts(_)
+            | Mutation::Cr701Search(cr_701_search::M::SearchLooksAtMatchesOnly) => {
+                Self::ext(true, false, false)
+            }
             Mutation::Cr2Status(_) | Mutation::Cr2Objects(_) => Self::ext(true, false, true),
             Mutation::Cr2Keywords(_) => Self::ext(true, true, true),
         }

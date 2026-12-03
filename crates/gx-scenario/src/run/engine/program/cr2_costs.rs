@@ -11,7 +11,7 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::{Cond, GENERIC, cond};
+use gx_prog::spell::{Cond, GENERIC, ModePick, cond};
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -87,10 +87,27 @@ pub(super) fn row(
             per_types,
         });
     }
+    if let Some((min, max)) = w.modes_pick {
+        row.mode_pick = ModePick {
+            min,
+            max,
+            surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
+        };
+    }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants(m, d, row)?;
     }
     Ok(())
+}
+
+/// `Program::mode_pick` of spell routine `routine` (a row's routine is its
+/// index + 1): its `modes-pick` and `surcharge` (CR 700.2, 702.120a).
+pub(super) fn mode_pick(p: &ScenarioProgram, routine: u16) -> ModePick {
+    let row = usize::from(routine)
+        .checked_sub(1)
+        .filter(|&r| r < super::BAND_ROWS);
+    row.and_then(|r| p.rows.get(r))
+        .map_or(ModePick::ONE, |r| r.mode_pick)
 }
 
 /// The `costs` lane's links between rows, after every row is built.
@@ -191,6 +208,8 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::ColourlessSurplusLost => on_reductions(row, |c| c.pips[5] = c.pips[5].min(1)),
         // CR 118.7g broken: a snow reduction is dropped.
         M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
+        // CR 702.120a broken: a mode past the first costs nothing more.
+        M::SurchargeFree => row.mode_pick.surcharge = [0; 8],
         // CR 118.8 broken: an additional cost is not paid.
         M::AdditionalDropped => row.additional = [0; 8],
         // CR 118.8d broken: an additional cost counts in the mana value.
@@ -213,6 +232,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::KickedWithAnyKick
         | M::PendingLkiDropped
         | M::StackXForgotten
+        | M::ModesRunFirstOnly
         | M::FlashbackStaysInGraveyard => {}
     }
     Ok(())

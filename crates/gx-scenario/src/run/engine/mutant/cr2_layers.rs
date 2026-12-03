@@ -20,6 +20,9 @@ group! {
     /// A counted characteristic-defining size ability does nothing, leaving
     /// the creature at its printed power and toughness (CR 604.3, 613.4a).
     CdaCountDropped,
+    /// A characteristic-defining ability functions only on the battlefield,
+    /// so a card elsewhere has its printed power and toughness (CR 604.3).
+    CdaBattlefieldOnly,
     /// Colour-changing effects do nothing (CR 613.1e).
     ColoursDropped,
     /// An effect that adds a colour replaces the colours the object had (CR 105.3).
@@ -83,11 +86,18 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::CdaCountDropped,
-    &["613.4a"],
-    &["a-cda-sets-size-to-a-count"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CdaCountDropped,
+        &["613.4a"],
+        &["a-cda-sets-size-to-a-count"],
+    ),
+    (
+        M::CdaBattlefieldOnly,
+        &["604.3"],
+        &["a-cda-sets-size-to-a-count"],
+    ),
+];
 
 impl super::hooks::Hooks for M {
     fn row(self, d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {

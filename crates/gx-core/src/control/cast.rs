@@ -46,7 +46,7 @@ use crate::{cost, mana, target};
 mod affinity;
 mod announce;
 pub mod autopay;
-pub(super) mod candidates;
+pub mod candidates;
 mod costmods;
 mod facedown;
 mod faces;
@@ -493,20 +493,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             cx.set_pc(f.at, stage::CHECK).map(|()| Flow::Continue)
         }
-        stage::TARGETS => {
-            let i = cx.read(at + CURSOR, 1) as usize;
-            if i >= modes::range(cx.g, prog, &spell, o).end {
-                // 601.2d follows the targets when the spell divides.
-                if spell.divide > 0 {
-                    cx.set(at + CURSOR, 1, 0)?;
-                    cx.set_pc(f.at, stage::DIVIDE)?;
-                } else {
-                    cx.set_pc(f.at, stage::CHECK)?;
-                }
-                return Ok(Flow::Continue);
-            }
-            Ok(ask(seat))
-        }
+        stage::TARGETS => modes::targets_stage(cx, f, o, &spell, seat),
         stage::CHECK => {
             if !modes::targets_legal(cx, o, &spell)? {
                 return abandon(cx, f);

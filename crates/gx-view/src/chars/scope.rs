@@ -22,17 +22,19 @@ use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
 impl Walk<'_, '_> {
-    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
-    /// locked, 611.3a filter); `you` is the effect's controller, taken before
-    /// the entry applies (F3). A phased-out permanent is not on the
-    /// battlefield for a battlefield effect (702.26b). `pf` is the part's
+    /// Whether slot `o`, with working characteristics `entry`, passes `e`'s
+    /// scope (611.2c locked, 611.3a filter); `you` is the effect's controller,
+    /// taken before the entry applies (F3). A phased-out permanent is not on
+    /// the battlefield for a battlefield effect (702.26b). `pf` is the part's
     /// program filter, tested after the five tests.
-    pub(super) fn scoped(
+    #[inline]
+    pub(super) fn scope_ok(
         &self,
         e: &CeEntry,
         p: &Part,
         pf: Option<&pf::Filter>,
         you: u8,
+        entry: &ChEntry,
         o: usize,
     ) -> bool {
         if let Some(set) = ce_scope::set(e.scope) {
@@ -71,10 +73,7 @@ impl Walk<'_, '_> {
         } else if fl.self_only || p.cda {
             return o == src && self.f.resolve(e.src).is_some();
         }
-        let Some(w) = self.walk.get(o) else {
-            return false;
-        };
-        let s = sig_of(w);
+        let s = sig_of(entry);
         let phased = self
             .f
             .slots
@@ -91,10 +90,28 @@ impl Walk<'_, '_> {
         }
         let ctl = match fl.ctl {
             Rel::Any => true,
-            Rel::You => w.controller() == you,
-            Rel::Opponent => w.controller() != you,
+            Rel::You => entry.controller() == you,
+            Rel::Opponent => entry.controller() != you,
         };
-        ctl && pf.is_none_or(|f| self.program_filter(f, e, w, you, o))
+        ctl && pf.is_none_or(|f| self.program_filter(f, e, entry, you, o))
+    }
+
+    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
+    /// locked, 611.3a filter); `you` is the effect's controller, taken before
+    /// the entry applies (F3).
+    #[inline]
+    pub(super) fn scoped(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        pf: Option<&pf::Filter>,
+        you: u8,
+        o: usize,
+    ) -> bool {
+        let Some(entry) = self.walk.get(o) else {
+            return false;
+        };
+        self.scope_ok(e, p, pf, you, entry, o)
     }
 
     /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as

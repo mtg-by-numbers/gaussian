@@ -274,18 +274,28 @@ pub fn is_event_name(w: &str) -> bool {
 }
 
 /// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
-/// `cast @h [as face-down]`, `choose SEAT|@h`, `target @h`.
+/// `cast @h [as face-down]`, `choose SEAT|@h|done`, `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
-    let verb = c.word("attack, block, activate, cast, choose or target")?;
+    let verb = c.word("attack, block, activate, cast, choose, mode or target")?;
     if verb == "choose" {
         let args = match c.peek_word() {
             Some(w) if w.starts_with('@') => {
                 vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
             }
+            // `choose done`: the choice may stop here (CR 701.23b).
+            Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
             _ => vec![Arg::Seat(c.seat()?)],
         };
         return Ok(Expect::Offered(want, Verb::Choose, args));
+    }
+    // `mode N` or `mode done`: the pending mode decision's entry (CR 601.2b).
+    if verb == "mode" {
+        let arg = match c.peek_word() {
+            Some("done") => Arg::Word(c.word("done")?.into()),
+            _ => Arg::Int(i64::from(c.uint("a mode index")?)),
+        };
+        return Ok(Expect::Offered(want, Verb::Choose, vec![arg]));
     }
     let h = c.handle()?;
     let (verb, rest) = match verb {
@@ -383,7 +393,16 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         }
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
-        "mode" => Expect::Mode(c.handle()?, c.uint("a mode index")?),
+        "mode" => {
+            let h = c.handle()?;
+            let mut mask = 0u32;
+            loop {
+                mask |= 1u32.checked_shl(c.uint("a mode index")?).unwrap_or(0);
+                if c.done() {
+                    break Expect::Mode(h, mask);
+                }
+            }
+        }
         "library" => {
             let s = c.seat()?;
             let mut hs = vec![c.handle()?];

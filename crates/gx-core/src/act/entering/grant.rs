@@ -8,9 +8,13 @@
 //! ([`Grant::per`]) add `n * count` for each phased-in permanent that seat
 //! already controls matching `per_types` and `per_subtype`, read before the
 //! entering batch is written so neither the entering object nor anything
-//! entering with it is counted (CR 614.12).
+//! entering with it is counted (CR 614.12). An object entering face down
+//! (or a token copying a face-down profile) meets grants as a 2/2 creature
+//! with no subtypes (CR 708.2a, 707.2). Its own entry's and the granted
+//! counters accumulate per kind ([`Counters`], CR 122.6).
 
 use gx_prog::enter::Grant;
+use gx_prog::filter::Subtypes;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
@@ -20,45 +24,106 @@ use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
 use crate::replace::ReplError;
 
-/// Accumulates `amount` of counter kind `kind` into `out` (at most two
-/// distinct kinds, saturating `u8`; a third kind is dropped and
-/// debug-asserted).
-fn add_counter(out: &mut [(u8, u8); 2], kind: u8, amount: u8) {
+/// Entering counters for one object: up to [`KINDS`] distinct
+/// `(counter_id, amount)` pairs, unused cells `(0, 0)` after the used ones.
+/// Amounts are `u16` so merging the own entry's and the granted counters of
+/// one kind loses none (`AddCounters` carries 24 bits of amount).
+pub(super) type Counters = [(u8, u16); KINDS];
+
+/// The distinct counter kinds one entering object can receive in one entry
+/// (its own entry's and every grant's, CR 122.6, 614.1c).
+pub(super) const KINDS: usize = 8;
+
+/// Accumulates `amount` of counter kind `kind` into `out`, merging equal
+/// kinds (saturating `u16`; CR 122.6: one event puts them all). A kind past
+/// [`KINDS`] distinct ones is a counted capacity stall
+/// ([`ReplError::Staging`]), never a dropped kind.
+pub(super) fn add_counter(out: &mut Counters, kind: u8, amount: u16) -> Result<(), ReplError> {
     if amount == 0 {
-        return;
+        return Ok(());
     }
     for pair in out.iter_mut() {
         if pair.1 == 0 {
             *pair = (kind, amount);
-            return;
+            return Ok(());
         }
         if pair.0 == kind {
             pair.1 = pair.1.saturating_add(amount);
-            return;
+            return Ok(());
         }
     }
-    debug_assert!(false, "entry grants produced more than two counter kinds");
+    Err(ReplError::Staging)
 }
 
-/// Whether printed face `(types, subtypes)` meets grant `gr`.
-fn matches_entering(types: u16, subtypes: &[u16], gr: &Grant) -> bool {
-    (gr.types_any == 0 || types & gr.types_any != 0)
-        && (gr.subtype == 0 || subtypes.contains(&gr.subtype))
+/// The characteristics an object enters with, as entry grants test them
+/// (CR 614.12: as it would exist on the battlefield).
+#[derive(Clone, Copy)]
+pub(super) struct Entering {
+    /// Card types.
+    types: u16,
+    /// Subtype ids (empty cells 0).
+    subtypes: Subtypes,
+    /// The seat that will control it.
+    ctl: u8,
 }
 
-/// The `(card, face, controller)` of the object slot `si` enters as for
-/// `ZoneMove` `ev`, or `None` when it enters face down (CR 708.2, 614.12: no
-/// subtypes).
-fn entering_info<G: EmitStore + ?Sized>(g: &mut G, si: usize, ev: &Event) -> Option<(u16, u8, u8)> {
-    let r = g.regions();
-    if ev.cause == Cause::Create as u8 {
-        return Some((ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8));
+impl Entering {
+    /// Face-down profile `profile` under `ctl` (CR 708.2a, 701.58a): a 2/2
+    /// creature with no subtypes.
+    fn face_down(prog: &dyn Program, profile: u8, ctl: u8) -> Self {
+        Self {
+            types: prog.face_down(profile).types,
+            subtypes: [0; 4],
+            ctl,
+        }
     }
+
+    /// Printed face `face` of `card` under `ctl`.
+    fn face(prog: &dyn Program, (card, face): (u16, u8), ctl: u8) -> Self {
+        Self {
+            types: prog.face(card, face).types,
+            subtypes: prog.subtypes(card, face),
+            ctl,
+        }
+    }
+}
+
+/// Whether entering characteristics `e` meet grant `gr`.
+fn matches_entering(e: &Entering, gr: &Grant) -> bool {
+    (gr.types_any == 0 || e.types & gr.types_any != 0)
+        && (gr.subtype == 0 || e.subtypes.contains(&gr.subtype))
+}
+
+/// What the object slot `si` enters as for `ZoneMove` `ev` (CR 614.12):
+/// face down (CR 708.2a: a 2/2 creature with no subtypes) when it is a
+/// face-down spell leaving the stack (CR 708.4), when `down` names the
+/// profile of the `TurnFaceDown` paired with the move (CR 701.40a,
+/// 701.58a), or when a token copies a face-down permanent's profile
+/// (`copy_val::PROFILE`, CR 707.2); else its printed face.
+pub(super) fn entering_info<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    si: usize,
+    ev: &Event,
+    down: Option<u8>,
+) -> Option<Entering> {
+    if ev.cause == Cause::Create as u8 {
+        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        if face & copy_val::PROFILE != 0 {
+            return Some(Entering::face_down(prog, face & !copy_val::PROFILE, ctl));
+        }
+        return Some(Entering::face(prog, (card, face), ctl));
+    }
+    let r = g.regions();
     let slot = r.slots.get(si)?;
     if slot.status & status::FACE_DOWN != 0 && slot.zone == zone::stack(r.n) {
-        return None;
+        return Some(Entering::face_down(prog, slot.down, slot.controller()));
     }
-    Some((slot.card, super::enter_face_of(ev, slot), slot.controller()))
+    if let Some(profile) = down {
+        return Some(Entering::face_down(prog, profile, slot.controller()));
+    }
+    let face = super::enter_face_of(ev, slot);
+    Some(Entering::face(prog, (slot.card, face), slot.controller()))
 }
 
 /// Counts phased-in battlefield permanents controlled by `ctl` (excluding
@@ -102,33 +167,26 @@ fn count_per(
     n
 }
 
-/// Entering counters granted to slot `si` (moved onto the battlefield by
-/// `ZoneMove` `ev`, `Cause::Create` included) by phased-in, face-up permanents
-/// its controller already controls on the battlefield (CR 614.1c, 614.12,
-/// 122.6). Returns at most two `(counter_id, amount)` pairs (`amount == 0`
-/// for unused slots).
+/// Adds to `out` the entering counters granted to slot `si`, entering as
+/// `ent` ([`entering_info`]), by phased-in, face-up permanents its controller
+/// already controls on the battlefield (CR 614.1c, 614.12, 122.6), and
+/// returns it.
 pub(super) fn counters<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    si: usize,
-    ev: &Event,
-) -> Result<[(u8, u8); 2], ReplError>
+    (si, ent): (usize, &Entering),
+    mut out: Counters,
+) -> Result<Counters, ReplError>
 where
     G::Derived: Buffer,
 {
-    let Some((card, face, ctl)) = entering_info(g, si, ev) else {
-        return Ok([(0, 0); 2]);
-    };
     let prog = pcx.prog;
-    let entering_types = prog.face(card, face).types;
-    let entering_subtypes = prog.subtypes(card, face);
-
+    let ctl = ent.ctl;
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let r = g.regions();
     let ch = d.view();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    let mut out = [(0u8, 0u8); 2];
 
     for &raw in bf {
         let src_si = usize::from(raw);
@@ -154,16 +212,16 @@ where
         let src_card = copy_val::card(e.copy);
         let grants = prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
         for gr in grants {
-            if gr.n == 0 || !matches_entering(entering_types, &entering_subtypes, gr) {
+            if gr.n == 0 || !matches_entering(ent, gr) {
                 continue;
             }
             let amount = if gr.per() {
                 let c = count_per(bf, r.slots, &ch, prog, (ctl, si), gr);
-                gr.n.saturating_mul(c)
+                u16::from(gr.n).saturating_mul(u16::from(c))
             } else {
-                gr.n
+                u16::from(gr.n)
             };
-            add_counter(&mut out, gr.counter, amount);
+            add_counter(&mut out, gr.counter, amount)?;
         }
     }
     Ok(out)

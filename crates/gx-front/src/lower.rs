@@ -123,6 +123,8 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Hexproof",
     "Keyword::Shroud",
     "Keyword::Ward",
+    "Keyword::Exalted",
+    "Keyword::Flanking",
     "ActivationOrigin::Ordinary",
     "Instruction::Effect",
     // Costs (CR 118, 602.1a).
@@ -349,6 +351,17 @@ fn intrinsic(card: &mut Card) {
     }
 }
 
+/// Whether a second equal instance of keyword `k` is redundant and dropped
+/// (CR 702.9b and the like). Not for ward, flanking or exalted, whose every
+/// instance triggers (CR 702.21a, 702.25b, 702.83b, 113.2c), nor toxic, whose
+/// instances add up (CR 702.164b).
+pub(super) fn keyword_redundant(k: &Keyword) -> bool {
+    !matches!(
+        k,
+        Keyword::Ward(_) | Keyword::Toxic(_) | Keyword::Exalted | Keyword::Flanking
+    )
+}
+
 pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
     // A family that splits one printed ability into several (CR 603.2).
     if let Some(abs) = anyof::abilities(a) {
@@ -366,9 +379,7 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         {
             return Err(shape("two spell abilities"));
         }
-        // CR 702.21b: each ward triggers, so a second one is not redundant.
-        Ability::Keyword(k) if !matches!(k, Keyword::Ward(_)) && card.abilities.contains(&ab) => {
-            // CR 702.9b and the like: a second instance is redundant.
+        Ability::Keyword(k) if keyword_redundant(k) && card.abilities.contains(&ab) => {
             return Ok(());
         }
         _ => {}

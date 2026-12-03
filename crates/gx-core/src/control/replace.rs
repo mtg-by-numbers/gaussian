@@ -20,7 +20,10 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{EmitError, EmitStore, Event, commit_guard, guard, undo_guard};
+use gx_state::event::emit::SHIELD_WORDS;
+use gx_state::event::{
+    EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, undo_guard,
+};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
@@ -204,9 +207,11 @@ fn library_len<G: EmitStore>(g: &mut G, ev: &Event) -> usize {
         .map_or(0, |z| z.len as usize)
 }
 
-/// Writes every row into `body` at `rows_at`, each `Shuffle` with its staged
-/// order copied from `payload` to `pay_at` and its `c` rebased there (D2:
-/// nothing waits in `Scratch`). Returns the payload words written.
+/// Writes every row into `body` at `rows_at`, each `Shuffle` order and each
+/// `ShieldAdd` record copied from `payload` to `pay_at` and the row's operand
+/// (`c` of a `Shuffle`, `a` of a `ShieldAdd`) rebased there (D2, D4: nothing
+/// waits in `Scratch`). A `ShieldAdd` whose record is not in `payload` is a
+/// malformed batch. Returns the payload words written.
 fn put_rows<G: EmitStore>(
     g: &mut G,
     body: &mut [u8],
@@ -218,31 +223,50 @@ fn put_rows<G: EmitStore>(
     let mut p = 0;
     for (i, ev) in rows.rows().iter().enumerate() {
         let mut ev = *ev;
-        if ev.event_kind() == Some(gx_state::event::EventKind::Shuffle) {
-            let len = library_len(g, &ev);
-            let c = ev.c() as usize;
-            ev = match payload.get(c..c + len) {
-                Some(order) if p + len <= MAX_PAY => {
-                    for (j, w) in order.iter().enumerate() {
-                        put(body, pay_at + 2 * (p + j), &w.to_le_bytes());
+        match ev.event_kind() {
+            Some(K::Shuffle) => {
+                let len = library_len(g, &ev);
+                let c = ev.c() as usize;
+                ev = match payload.get(c..c + len) {
+                    Some(order) => {
+                        put_pay(body, pay_at, p, order)?;
+                        let e = ev.with_c(p as u32);
+                        p += len;
+                        e
                     }
-                    let e = ev.with_c(p as u32);
-                    p += len;
-                    e
-                }
-                Some(_) => return Err(stall(p + len, MAX_PAY)),
-                None => ev.with_c(NO_ORDER),
-            };
+                    None => ev.with_c(NO_ORDER),
+                };
+            }
+            Some(K::ShieldAdd) => {
+                let a = ev.a as usize;
+                let words = payload.get(a..a + SHIELD_WORDS).ok_or(StepError::Derive)?;
+                put_pay(body, pay_at, p, words)?;
+                ev = ev.with_a(p as u32);
+                p += SHIELD_WORDS;
+            }
+            _ => {}
         }
         put(body, rows_at + 16 * i, &ev.to_bytes());
     }
     Ok(p)
 }
 
+/// Copies `words` into the frame payload at `pay_at` after the `p` words
+/// already there; past [`MAX_PAY`] is a counted stall.
+fn put_pay(body: &mut [u8], pay_at: usize, p: usize, words: &[u16]) -> Result<(), StepError> {
+    if p + words.len() > MAX_PAY {
+        return Err(stall(p + words.len(), MAX_PAY));
+    }
+    for (j, w) in words.iter().enumerate() {
+        put(body, pay_at + 2 * (p + j), &w.to_le_bytes());
+    }
+    Ok(())
+}
+
 /// Moves the staged batch `rows` into a new `Replace` frame at a choice
 /// (D2, D7) and returns its offset: every row, the cursor row's applied set,
 /// the applied sets of the rows after it (CR 614.5, 616.1f) and the
-/// payload its `Shuffle` rows index in `payload`. A full stack, or more than
+/// payload its `Shuffle` and `ShieldAdd` rows index in `payload`. A full stack, or more than
 /// [`MAX_RUNS`] runs or [`MAX_PAY`] payload words, is a counted stall.
 pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
@@ -387,8 +411,10 @@ fn load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Copies the frame's `p` payload words at `at` to the front of `Scratch`'s
-/// payload staging, where its `Shuffle` rows' rebased `c` find them.
+/// Copies the frame's `p` payload words at `at` (each `Shuffle` order and
+/// each `ShieldAdd` record) to the front of `Scratch`'s payload staging,
+/// where its `Shuffle` rows' rebased `c` and `ShieldAdd` rows' rebased `a`
+/// find them.
 fn load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,

@@ -371,8 +371,9 @@ flowchart TB
 ```
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
-control effects in `chars::dep`; every other layer applies in
-CDA-then-timestamp order — see [Approximations](#approximations)). A pair is a candidate only when both or
+control effects and layer 4's type and subtype effects in `chars::dep`; layers
+6 and 7 still apply in CDA-then-timestamp order — see
+[Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
 reads, or B removes or rewrites A's ability. The trial applies B to the layer
 input of A's scope and asks whether A's members, text, existence or output
@@ -505,10 +506,48 @@ continuous effect. Each is one part of an existing walk `Op`:
 
 A characteristic-defining ability (604.3) is a part whose scope is its own
 source and whose `cda` flag sorts it first within its layer (613.3); a size
-that counts something refuses `shape:variable cda` until a value part exists.
-The compile side (`gx-compile::cda::part`) refuses by part (`engine:cda types`,
+that counts something refuses `shape:variable cda` in the front end. The engine
+already reads one: a counted size is a pair of walk ops that multiply a `(p, t)`
+pair by a count of the effect controller's permanents or hand. `Op::SetPtCount` sets
+power and toughness at layer 7a (a counted CDA, 604.3, 613.4a), `Op::ModPtCount`
+adds them at 7c ("gets +1/+0 for each ..."). The count is `n` in `arg`: low 16 bits the card
+types the counted permanents must have (0 any), bits 16 to 17 the controller relation (0 any, 1 you,
+2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
+cards in the controller's hand instead. Phased-out permanents are not counted
+(702.26b). Either op makes its entry take the full walk, because its value
+depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) refuses by part (`engine:cda types`,
 `creature types`, `colours`, `size`, `abilities`) until `statics::Op` has a
 variant for each and `part` is given the subtype table.
+
+#### Static conditions (CR 611.3a, 604.1)
+
+A static ability may apply only while a condition holds. `ce` tests it once per
+build, from the entry's `static_cond` code (`gx-view::ce::part::static_cond`), and a
+false condition drops the entry from the build (a city's blessing aside):
+
+<details>
+<summary>Full numbers: static condition codes, 6 rows</summary>
+
+| Code | Applies while | Read from |
+|---|---|---|
+| `NONE` | always | nothing |
+| `MONARCH` | some player is the monarch (CR 726.5) | the game's designation |
+| `TEN_PERMANENTS` | never as a layer entry: it marks ascend (CR 702.131b), checked by `control::ascend` | none |
+| `CITYS_BLESSING` | the static's controller holds the city's blessing (CR 702.131c); `ce` keeps the entry and `chars` tests it against the layer-2 controller (CR 613.1b) | the seat's designation |
+| `SOURCE_UNTAPPED` | the source is untapped (CR 110.5) | the source's `TAPPED` bit |
+| `CONTROLS_AT_LEAST` | the controller controls at least `n` phased-in permanents whose printed types meet a mask (`Program::static_cond_arg`) | the battlefield, counted in `ce::cond` |
+
+</details>
+
+The first four read a designation, which the `ce` stamp already covers. The last two
+(`static_cond::DYNAMIC` and above) read board state, so a tap leaves the `ce` stamp
+fresh while its entries are out of date. A program whose statics use one sets
+`Program::has_dynamic_static_conds`; `ce` records that in its header, its quiet test also
+reruns the build when a slot is dirty in `TAPPED` or the slot inputs, and the pull
+refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic condition
+never takes that path. The count reads printed types (a face-down permanent's profile,
+CR 708.2a), not layer-4 types, since `ce` is built before the walk that applies them:
+exact unless another effect changes card types.
 
 ### Read-sets and write-sets
 
@@ -789,14 +828,18 @@ within one store.
 
 ### Approximations
 
-- **Layer 2 is ordered by dependency (built); layers 4, 6 and 7 are not (CR
-  613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries when the
-  header's `CONTROL_REACHED` bit is set: a static control entry waits for a
-  control entry that reaches its source and would give it another controller
-  (613.8a), loops fall back to timestamp order (613.8b), and the waits are
-  decided again after each application (613.8c); more than 32 layer-2 entries
-  is a capacity stall. Every other layer still walks in CDA-then-timestamp
-  order; the follow-ups FU-I568b, FU-I568c and FU-I568d build layers 4, 6 and 7.
+- **Layers 2 and 4 are ordered by dependency (built); layers 6 and 7 are not
+  (CR 613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries
+  when the header's `CONTROL_REACHED` bit is set (a static control entry waits
+  for a control entry that reaches its source and would give it another
+  controller) and layer 4's type and subtype entries when the header's
+  `TYPES_REACHED` bit is set (a type- or subtype-filtered entry waits for a
+  same-CDA-class entry whose scratch trial application changes its scope
+  membership, CR 613.8a); loops fall back to timestamp order (613.8b), and
+  waits are decided again after each application (613.8c); more than 32 entries
+  in a run or 32 scratch copies in a trial is a capacity stall. Layers 6 and 7
+  still walk in CDA-then-timestamp order; the follow-ups FU-I568c and FU-I568d
+  build them.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares and layer-6
   keyword filters on keyword grants (see [Static scopes](#static-scopes)) —
