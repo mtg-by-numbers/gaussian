@@ -85,21 +85,22 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (spell, slot, seat): (&Spell<'_>, u16, u8),
     pick: ModePick,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let chosen = cx.read(f.at as usize + MODES, 4) as u32;
     for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
         // 601.2b, 601.2c, 601.2d: only a mode whose targets can be chosen and fit divide.
-        if !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v).unwrap_or(false) {
+        if !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v)? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
-            return;
+            return Ok(());
         }
     }
     if chosen.count_ones() >= u32::from(pick.min.max(1)) {
         sink.push(code(class::DONE, 0));
     }
+    Ok(())
 }
 
 /// Answers mode `v` (CR 601.2b, 700.2d): a listed mode is added to the

@@ -92,13 +92,13 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     o: ObjRef,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let Some(idx) = pending(cx, f, o) else {
-        return;
+        return Ok(());
     };
     let prog = cx.env.derive.prog;
     let Some(&pip) = slice(cx.g, prog, o.slot).get(idx) else {
-        return;
+        return Ok(());
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
     let life = seat_life(cx.g, seat);
@@ -108,9 +108,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             continue;
         }
         if !sink.push(code(class::CHOOSE, u32::from(opt))) {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Records the chosen option for the pending flex pip (CR 118.13).

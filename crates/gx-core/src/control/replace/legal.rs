@@ -50,13 +50,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     _kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let cand = cand_of(cx.g, f);
     if !any_shield(&*cx.g) {
-        enumerate_plain(cx, cand, sink);
-        return;
+        return enumerate_plain(cx, cand, sink);
     }
-    enumerate_shielded(cx, f, cand, sink);
+    enumerate_shielded(cx, f, cand, sink)
 }
 
 fn push_all_apply(cand: Bits, sink: &mut Sink) -> bool {
@@ -87,34 +86,29 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cand: Bits,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if !push_all_apply(cand, sink) {
-        return;
+        return Ok(());
     }
-    // A view that cannot be pulled offers no declines; `answer` meets the
-    // same error, so nothing is lost by leaving them out here.
-    if repl_index::refresh_only(
+    // A view-pool stall reaches `step`/`apply` counted, never a truncated list (D5).
+    repl_index::refresh_only(
         &*cx.g,
         &mut *cx.d,
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
     )
-    .is_err()
-    {
-        return;
-    }
-    let Ok(idx) = repl_index::read(&*cx.d) else {
-        return;
-    };
+    .map_err(crate::control::derive_error)?;
+    let idx = repl_index::read(&*cx.d).map_err(crate::control::derive_error)?;
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
         if idx.entry(i).flags() & flags::OPTIONAL != 0
             && !sink.push(code(class::CHOOSE, u32::from(DECLINE | i as u16)))
         {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Shield-aware listing: contested finite shields with `1 <= max_a <= 255` omit
@@ -127,24 +121,19 @@ fn enumerate_shielded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
     cand: Bits,
     sink: &mut Sink,
-) {
-    if repl_index::refresh_only(
+) -> Result<(), StepError> {
+    repl_index::refresh_only(
         &*cx.g,
         &mut *cx.d,
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
     )
-    .is_err()
-    {
-        push_all_apply(cand, sink);
-        return;
-    }
-    let Ok(mut rows) = repl::take_rows(&mut cx.env.derive.work) else {
-        push_all_apply(cand, sink);
-        return;
-    };
-    enumerate_shielded_with(cx, f, cand, &mut rows, sink);
+    .map_err(crate::control::derive_error)?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| super::step_error(act::ActError::Replace(e), f))?;
+    let out = enumerate_shielded_with(cx, f, cand, &mut rows, sink);
     cx.env.derive.work.put_repl(rows.into_buf());
+    out
 }
 
 fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -153,12 +142,10 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cand: Bits,
     rows: &mut Rows<'_>,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let at = load(cx, f, rows).map_or(usize::MAX, |(_, c)| c);
     let dv: &G::Derived = &*cx.d;
-    let Ok(idx) = repl_index::read(dv) else {
-        return;
-    };
+    let idx = repl_index::read(dv).map_err(crate::control::derive_error)?;
     let ch = dv.view();
     let mut declines = repl_index::EMPTY;
     let mut splits = [(0u16, 0u8, 0u8); MAX_SHIELDS];
@@ -178,13 +165,14 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
                 max_amount = max_amount.max(max_a);
             }
         } else if !sink.push(code(class::CHOOSE, i as u32)) {
-            return;
+            return Ok(());
         }
     }
     if !push_declines(declines, sink) {
-        return;
+        return Ok(());
     }
     push_split_amounts(splits.get(..n_splits).unwrap_or(&[]), max_amount, sink);
+    Ok(())
 }
 
 fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(

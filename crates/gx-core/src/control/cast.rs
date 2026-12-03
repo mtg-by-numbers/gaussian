@@ -608,8 +608,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return pay::window(cx, f, sink);
     }
     if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
-        announce_list(cx, f, sink);
-        return Ok(());
+        return announce_list(cx, f, sink);
     }
     if kind != DecisionKind::Choose || f.pc != stage::TARGETS {
         return Ok(());

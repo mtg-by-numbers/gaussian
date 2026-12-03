@@ -15,10 +15,10 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let Some((spell, o)) = frame_spell(cx, prog, f) else {
-        return;
+        return Ok(());
     };
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
@@ -28,39 +28,32 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
-        if kick::list(cx, f, seat, &spell, o, sink) {
-            return;
+        if kick::list(cx, f, seat, &spell, o, sink)? {
+            return Ok(());
         }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
                 if let Some(pick) = modes::several::of(prog, &spell) {
-                    modes::several::list(cx, f, (&spell, o.slot, seat), pick, sink);
-                    return;
+                    return modes::several::list(cx, f, (&spell, o.slot, seat), pick, sink);
                 }
                 modal = true;
                 (0, u32::from(spell.modes).min(MAX_MODES) - 1)
             }
-            Some(Announce::X) => match x_max(cx, f, seat, &spell, o) {
-                Ok(m) => (0, u32::from(m)),
-                // A stalled bound offers nothing, as a stalled listing does.
-                Err(_) => return,
-            },
-            None => {
-                flex::list(cx, f, seat, o, sink);
-                return;
-            }
+            Some(Announce::X) => (0, u32::from(x_max(cx, f, seat, &spell, o)?)),
+            None => return flex::list(cx, f, seat, o, sink),
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
         // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
-        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v).unwrap_or(false) {
+        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Answers stage 1 or stage 3 (CR 601.2b, 601.2d): the mode word, X or a
