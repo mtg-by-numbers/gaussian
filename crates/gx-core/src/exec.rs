@@ -46,6 +46,7 @@ mod library;
 mod mana;
 mod pay;
 mod route;
+mod seat_ops;
 mod sets;
 use codes::zone_of;
 pub use codes::{position, zone_code};
@@ -798,11 +799,11 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner) = {
+                let (inc, zn, owner, st) = {
                     let Some(s) = g.regions().slots.get(si) else {
                         return Ok(None);
                     };
-                    (s.incarnation, s.zone, s.owner() as usize)
+                    (s.incarnation, s.zone, s.owner() as usize, s.status)
                 };
                 // CR 701.21a: the sacrificing seat must control the permanent,
                 // by layer 2 (`chars`, D12; REVIEW-main F7).
@@ -841,6 +842,11 @@ impl<'w> Exec<'w> {
                 // CR 702.12b: an indestructible permanent is not destroyed.
                 let from_ok =
                     from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si, pc)?);
+                // CR 702.26b: a phased-out permanent is treated as though it
+                // does not exist and cannot be affected, so a destroy,
+                // sacrifice or exile skips it (`DISCARD` reads the hand).
+                let from_ok =
+                    from_ok && !(zn == zone::battlefield(n) && st & status::PHASED_OUT != 0);
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,
@@ -918,34 +924,7 @@ impl<'w> Exec<'w> {
                     i += 1;
                 }
             }
-            Opcode::Draw => {
-                // CR 121.2: one at a time, each its own batch; from an empty
-                // library a `Draw` with no card sets the seat's flag (121.4, 704.5b).
-                let s = Self::seat(g, get!(a), pc, op)?;
-                // A count past every slot only repeats drawing from an empty
-                // library; capped so a draw loop stays inside the op budget.
-                let count = amount(get!(b)).min(g.regions().slots.len() as u32 + 1);
-                if count > 0 {
-                    self.need_flush(pc)?;
-                }
-                // One batch per draw, so `iter` counts the draws done; a
-                // restart continues from there (W4-7).
-                while u32::from(self.iter) < count {
-                    let top = {
-                        let r = g.regions();
-                        zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
-                            .first()
-                            .and_then(|&slot| {
-                                r.slots.get(slot as usize).map(|sl| ObjRef {
-                                    slot,
-                                    incarnation: sl.incarnation,
-                                })
-                            })
-                    };
-                    self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
-                    self.flush::<J, L, G>(g, d, log, pc)?;
-                }
-            }
+            Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Shuffle => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 // The order is drawn against the library as it is now; rows
@@ -954,16 +933,7 @@ impl<'w> Exec<'w> {
                 self.shuffle(g, chance, s, pc)?;
             }
             // ---------------- mana (CR 106.4)
-            Opcode::AddMana => {
-                // `b` is a mana word (gx-state `event::mana::word`): a key
-                // and a count; no count adds nothing (106.5).
-                let s = Self::seat(g, get!(a), pc, op)?;
-                let w = get!(b);
-                if (w >> 16) & 0xff == 0 {
-                    return Ok(None);
-                }
-                self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
-            }
+            Opcode::AddMana => self.add_mana(g, routine, ins, pc)?,
             // ---------------- status (CR 701.26)
             Opcode::Tap | Opcode::Untap => {
                 let Some(si) = live(g, get!(a)) else {
@@ -993,34 +963,7 @@ impl<'w> Exec<'w> {
                 }
             }
             // ---------------- counters (CR 122)
-            Opcode::AddCounters | Opcode::RemoveCounters => {
-                let o = get!(a);
-                let id = Self::imm(b);
-                // CR 107.1b: a negative count does nothing (REVIEW-main F18).
-                let count = amount(get!(c));
-                if id == 0 || id > 0xff || count > 0xFFFF {
-                    return Err(bad);
-                }
-                if count == 0 {
-                    return Ok(None);
-                }
-                let kind = if op == Opcode::AddCounters {
-                    K::AddCounters
-                } else {
-                    K::RemoveCounters
-                };
-                let cw = id as u32 | count << 8;
-                let ev = if o < SEAT_LIMIT {
-                    let s = Self::seat(g, o, pc, op)?;
-                    Event::new(kind, 0).with_seat(s).with_c(cw)
-                } else {
-                    match live(g, o) {
-                        Some(_) => Event::new(kind, 0).with_a(o).with_c(cw),
-                        None => return Ok(None),
-                    }
-                };
-                self.stage(ev, pc)?;
-            }
+            Opcode::AddCounters | Opcode::RemoveCounters => self.counters(g, routine, ins, pc)?,
             Opcode::MoveCounters => {
                 // CR 122.5: every counter of the kind moves; one batch.
                 let (from, to) = (get!(a), get!(b));

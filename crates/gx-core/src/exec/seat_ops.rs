@@ -1,0 +1,156 @@
+//! `gx-core::exec::seat_ops`: the ops whose subject is a seat's own
+//! resources, `DRAW`, `ADD_MANA` and the counters family, on the seat branch
+//! of `ADD_COUNTERS`/`REMOVE_COUNTERS`.
+//!
+//! Design: [02 "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue)
+//! and "Evaluation model" (D14); CR 121.2, 121.4, 106.4, 107.1b, 122.
+//!
+//! `DRAW` stages one batch per card so `iter` counts the draws it has done
+//! and a restart continues from there (W4-7); from an empty library a draw
+//! with no card sets the seat's flag (121.4, 704.5b). `ADD_MANA`'s `b` is a
+//! mana word (gx-state `event::mana::word`) and a zero count adds nothing
+//! (106.5, CR 107.5). Only a seat can hold counters directly, so an operand
+//! below [`super::SEAT_LIMIT`] is the seat branch and anything above is an
+//! object that must be live (400.7) to take them.
+//!
+//! Cost: one `val` per operand, one header read for the seat count, then the
+//! same stage the dispatcher used to do here.
+
+use gx_prog::op::{Instr, Opcode};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::zone;
+use gx_view::derive::{Buffer, Source};
+
+use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live};
+
+impl Exec<'_> {
+    /// `DRAW`: CR 121.2 draws one card at a time, each in its own batch.
+    pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let (Some(v), Some(n)) = (
+            self.val(routine, ins.args[0], pc, op)?,
+            self.val(routine, ins.args[1], pc, op)?,
+        ) else {
+            return Ok(());
+        };
+        let s = Self::seat(g, v, pc, op)?;
+        // CR 800.4a, 101.3: a seat that left the game draws nothing: no
+        // card, no `Draw` event, and no batch at all, so a departed-seat
+        // `DRAW` inside an open batch is not an error either.
+        if each::left(g, s) {
+            return Ok(());
+        }
+        // A count past every slot only repeats drawing from an empty library;
+        // capped so a draw loop stays inside the op budget.
+        let count = amount(n).min(g.regions().slots.len() as u32 + 1);
+        if count > 0 {
+            self.need_flush(pc)?;
+        }
+        // One batch per draw, so `iter` counts the draws done; a restart
+        // continues from there (W4-7).
+        while u32::from(self.iter) < count {
+            let top = {
+                let r = g.regions();
+                zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
+                    .first()
+                    .and_then(|&slot| {
+                        r.slots.get(slot as usize).map(|sl| ObjRef {
+                            slot,
+                            incarnation: sl.incarnation,
+                        })
+                    })
+            };
+            self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
+            self.flush::<J, L, G>(g, d, log, pc)?;
+        }
+        Ok(())
+    }
+
+    /// `ADD_MANA`: CR 106.4 adds the word `b` to the seat's pool.
+    pub(super) fn add_mana<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let (Some(v), Some(w)) = (
+            self.val(routine, ins.args[0], pc, op)?,
+            self.val(routine, ins.args[1], pc, op)?,
+        ) else {
+            return Ok(());
+        };
+        let s = Self::seat(g, v, pc, op)?;
+        // CR 800.4a, 101.3: a seat that left the game has no pool to add to.
+        if each::left(g, s) {
+            return Ok(());
+        }
+        // No count adds nothing (CR 106.5).
+        if (w >> 16) & 0xff == 0 {
+            return Ok(());
+        }
+        self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
+        Ok(())
+    }
+
+    /// `ADD_COUNTERS`/`REMOVE_COUNTERS`: CR 122.1 puts them on a permanent or
+    /// a player; a negative count does nothing (CR 107.1b, REVIEW-main F18).
+    pub(super) fn counters<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let (Some(o), Some(n)) = (self.val(routine, a, pc, op)?, self.val(routine, c, pc, op)?)
+        else {
+            return Ok(());
+        };
+        let id = Self::imm(b);
+        let count = amount(n);
+        if id == 0 || id > 0xff || count > 0xFFFF {
+            return Err(ExecError::Operand { pc, op });
+        }
+        if count == 0 {
+            return Ok(());
+        }
+        let kind = if op == Opcode::AddCounters {
+            K::AddCounters
+        } else {
+            K::RemoveCounters
+        };
+        let cw = id as u32 | count << 8;
+        let ev = if o < SEAT_LIMIT {
+            let s = Self::seat(g, o, pc, op)?;
+            // CR 800.4a, 101.3: a departed seat takes no counters. An object
+            // operand keeps its own `live` test below.
+            if each::left(g, s) {
+                return Ok(());
+            }
+            Event::new(kind, 0).with_seat(s).with_c(cw)
+        } else {
+            match live(g, o) {
+                Some(_) => Event::new(kind, 0).with_a(o).with_c(cw),
+                None => return Ok(()),
+            }
+        };
+        self.stage(ev, pc)?;
+        Ok(())
+    }
+}
