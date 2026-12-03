@@ -279,6 +279,16 @@ compare. Three readings of the design above:
   (`NE`, value 1) read against `FilterCx::source`, the ability's source as an
   `ObjRef` (CR 109.2, 115.1 family). An ability's candidates exclude only the
   ability itself (115.5); its source is excluded only by this atom.
+- **The card the source became** (`Not(SameObject(SourceCard))`, "return another
+  target artifact card from your graveyard to your hand"): an ability that
+  refers to "the card this became" names the same card through a zone change,
+  where "this" is a new object (CR 400.7, 603.6e). It is a `SOURCE_CARD` atom
+  (`NE`, value 1) beside `SOURCE`, comparing slots and not incarnations, and
+  `gx-front::lower::filter` lowers it only from the query
+  `Query{index: 0, objects: InZone{objects: One(EventDestination), zone: Z}}`
+  inside a trigger on the source's own zone change to `Z` (a thread-local the
+  trigger's lowering holds), so the same query anywhere else keeps its kind
+  refusal.
 - **Player or object** (`TargetKind::Any` with a filter, "target player or
   planeswalker"): players, or a battlefield creature, planeswalker or battle
   that passes the filter (CR 115.4, 115.1).

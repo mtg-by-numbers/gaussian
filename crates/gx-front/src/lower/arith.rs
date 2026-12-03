@@ -190,7 +190,9 @@ fn object_property(a: &Value) -> Option<Expr> {
     }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
         o @ (ObjRef::Source | ObjRef::Target(_)) => o,
-        ObjRef::AttachedToSource => return None,
+        // Neither is a routine operand: the source's card is a filter atom,
+        // and no routine holds the object the source is attached to.
+        ObjRef::AttachedToSource | ObjRef::SourceCard => return None,
     };
     Some(Expr::Of(p, o))
 }

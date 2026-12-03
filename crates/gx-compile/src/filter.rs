@@ -261,6 +261,10 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::SameObject(ObjRef::AttachedToSource) => {
             Lit::Atom(atom::ATTACHED, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
+        // CR 400.7: the card the source became, the same card across the move.
+        Filter::SameObject(ObjRef::SourceCard) => {
+            Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::SameObject(_) => return Err("engine:filter same object".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());

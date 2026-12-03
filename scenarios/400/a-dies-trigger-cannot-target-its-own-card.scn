@@ -1,0 +1,60 @@
+# "Return another target artifact card from your graveyard to your hand" on a
+# creature that dies: "another" is the card the source became in the graveyard,
+# so the trigger may name a different card there and never its own, and with no
+# other card in that graveyard it has no legal target (CR 400.7, 603.10a,
+# 115.1, 603.3d).
+scenario a-dies-trigger-cannot-target-its-own-card
+cites 400.7 115.1
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger target zone
+def "Cog Warden" artifact creature 1/1 triggered dies this "MOVE r0, #1, #0; RET" target graveyard-card where you-own where not-source-card
+def "Grave Talisman" artifact
+
+[setup]
+card p1 battlefield "Cog Warden" as @self
+card p2 battlefield "Cog Warden" as @self_b
+card p1 graveyard "Grave Talisman" as @other
+card p1 graveyard "Grave Talisman" as @other_b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: another artifact card in the graveyard is the trigger's target, and
+# the card the creature became there is not one.
+[actions]
+p1 op DESTROY @self
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @other
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @other hand
+zone @other_b graveyard
+zone @self graveyard
+# The card that died is a new object in the graveyard, so the reference it had
+# on the battlefield no longer resolves (400.7); "not the card this became"
+# still finds it, because the source-card test compares slots.
+stale @self
+
+# Case 2: the dying creature is the only card in its controller's graveyard, so
+# the trigger has no legal target and is removed (CR 603.3d).
+[actions]
+p2 op DESTROY @self_b
+p1 pass
+
+[expect]
+zone @self_b graveyard
+decision p2 priority main1

@@ -163,6 +163,12 @@ pub const LOWERED: &[&str] = &[
     // Lowered only as a set (`ObjectSet::One(EventSubject)` is the one-member
     // event group); `obj_ref` still refuses the bare reference (CR 603.2).
     "ObjectRef::EventSubject",
+    // Lowered only inside the query "the card the source became": the self
+    // zone-change trigger's target filter reads them as its source-card atom
+    // (CR 400.7, 603.6e), and any other arrangement keeps its own refusal.
+    "ObjectRef::Query",
+    "ObjectRef::EventDestination",
+    "ObjectSet::InZone",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",

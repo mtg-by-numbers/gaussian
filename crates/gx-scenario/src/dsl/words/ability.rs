@@ -142,7 +142,8 @@ fn activation_cost(line: u32, w: &str) -> Result<(String, bool), Problem> {
 }
 
 /// A target word: `player`, `creature`, `permanent`, `any` (a player, or a
-/// creature, planeswalker or battle, CR 115.4) or `player-or-planeswalker`.
+/// creature, planeswalker or battle, CR 115.4), `player-or-planeswalker` or
+/// `graveyard-card` (a card in its owner's graveyard, CR 400.1, 404.1).
 pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Problem> {
     Ok(match w {
         "player" => TargetKind::Player,
@@ -150,12 +151,13 @@ pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Prob
         "permanent" => TargetKind::Permanent,
         "any" => TargetKind::Any,
         "player-or-planeswalker" => TargetKind::PlayerOrPlaneswalker,
+        "graveyard-card" => TargetKind::GraveyardCard,
         "spell" => TargetKind::Spell,
         t => {
             return err(
                 line,
                 format!(
-                    "target {t:?}: player, creature, permanent, any, player-or-planeswalker or spell"
+                    "target {t:?}: player, creature, permanent, any, player-or-planeswalker, graveyard-card or spell"
                 ),
             );
         }
@@ -192,6 +194,7 @@ fn where_of(
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
         ("commander", _) => Where::Commander,
+        ("not-source-card", _) => Where::NotSourceCard,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
         ("with", _) => {

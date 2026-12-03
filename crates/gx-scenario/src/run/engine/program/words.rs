@@ -197,6 +197,12 @@ fn apply_where(
         // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
         Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
+        // CR 400.7: the source's card, in whatever zone it is now, compared by
+        // slot (`SourceCardComparesIncarnation` compares the whole reference).
+        Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
+            push_atom(f, atom::SOURCE, cmp::NE, 1)?;
+        }
+        Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
     }
     Ok(())
 }
@@ -296,6 +302,9 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         TargetKind::PlayerOrPlaneswalker => (bf, PLANESWALKER, true),
         // A spell or ability on the stack (CR 115.1a).
         TargetKind::Spell => (zone_bit::STACK, 0, false),
+        // A card in its owner's graveyard: `where` words name its owner, type
+        // and the rest (CR 400.1, 404.1).
+        TargetKind::GraveyardCard => (zone_bit::GRAVEYARD, 0, false),
     };
     Target {
         zones,
