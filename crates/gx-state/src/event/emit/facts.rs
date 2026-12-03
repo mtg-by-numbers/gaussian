@@ -15,7 +15,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let w = self.facts.get(si).copied().unwrap_or(0);
-        self.save(FACTS, si as u16, 0, &w.to_le_bytes(), ev)
+        self.save::<{ FACTS }>(si as u16, 0, &w.to_le_bytes(), ev)
     }
 
     /// `Designate` / `Undesignate` of a registered object designation on
@@ -83,7 +83,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         };
         if self.mb.is_open() {
-            self.save(FACTS, SEAT_FACTS | s as u16, off, at, ev.batch)?;
+            self.save::<{ FACTS }>(SEAT_FACTS | s as u16, off, at, ev.batch)?;
         }
         at.copy_from_slice(new);
         if let Some(rec) = self.seat_facts.get_mut(s) {

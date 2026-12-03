@@ -83,7 +83,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 pt[0],
                 pt[1],
             ];
-            self.save(region::ORDER, p.slot, 0, &rec, ev)?;
+            self.save::<{ region::ORDER }>(p.slot, 0, &rec, ev)?;
         }
         if p.from == zone::NONE || p.to == zone::NONE {
             self.save_word(pool::FREE, si / 32, ev)?;

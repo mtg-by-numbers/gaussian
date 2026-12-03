@@ -62,12 +62,12 @@ impl<B: MarkOps> Regions<'_, B> {
                     continue;
                 }
                 if *hit == 0 {
-                    self.free_word(region::PENDING, target::MARKS_FREE, k, ev)?;
+                    self.free_word::<{ region::PENDING }>(target::MARKS_FREE, k, ev)?;
                 }
                 *hit |= 1 << (i % 32);
                 let prior = self.trig_records.get(i).copied().ok_or(full(1))?;
                 let b = mark_to_bytes(&prior);
-                self.save_row(region::PENDING, target::MARKS, TrigMark::SIZE * i, &b, ev)?;
+                self.save_row::<{ region::PENDING }>(target::MARKS, TrigMark::SIZE * i, &b, ev)?;
             }
         }
         Ok(out)

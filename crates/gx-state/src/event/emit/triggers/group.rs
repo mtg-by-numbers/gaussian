@@ -426,14 +426,13 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_word(pool::TARGETS, i, ev.batch)?;
         }
         let prior = self.pending.get(row).map(pending_to_bytes).ok_or(full(1))?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
             &prior,
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
         let mark = if p.flags & pflag::STATE != 0 {
             self.mark_save(p.source, p.ability, true, ev.batch)?
         } else {

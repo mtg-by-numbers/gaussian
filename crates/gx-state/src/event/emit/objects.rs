@@ -182,7 +182,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let at = victim * 2 * n + 2 * owner + (cmdr as usize - 1);
         let before = *self.cmd_damage.get(at).ok_or(EmitError::BadOperand(k))?;
-        self.save(region::POOLS, pool::CMD_DAMAGE, at, &[before], ev.batch)?;
+        self.save::<{ region::POOLS }>(pool::CMD_DAMAGE, at, &[before], ev.batch)?;
         let add = ev.c().min(u8::MAX as u32) as u8;
         if let Some(cell) = self.cmd_damage.get_mut(at) {
             *cell = before.saturating_add(add);

@@ -180,8 +180,9 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub ce: &'a mut [crate::store::d06_layers::CeRecord],
     /// The `ce` record free mask (set = free).
     pub ce_free: &'a mut [u32],
-    /// The locked-set free mask (set = free).
-    pub locked_free: &'a mut [u32],
+    /// The locked-set free mask (set = free): 16 sets, two words at every
+    /// seat count (`store::mask_words(16)`), so the whole mask is inline.
+    pub locked_free: &'a mut [u32; crate::store::mask_words(16)],
     /// The prevention shield rows (07, D1).
     pub shields: &'a mut [crate::store::d07_replacement::Shield],
     /// The shield row free mask (set = free).
