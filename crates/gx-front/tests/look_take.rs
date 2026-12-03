@@ -89,7 +89,8 @@ fn mini_schema() -> Value {
                 ["ReorderLibrary",{"Named":[["chooser",{"Named":"PlayerRef"}],["library_owner",{"Named":"PlayerRef"}],["objects",{"Named":"ObjectSet"}],["end",{"Named":"SequenceEnd"}],["order",{"Named":"CardOrder"}]]}],
                 ["RevealUntil",{"Named":[["library",{"Named":"PlayerRef"}],["filter",{"Named":"ObjectFilter"}],["count",{"Named":"Expr"}],["at_most",{"Option":{"Named":"Expr"}}]]}],
                 ["Search",{"Named":[["searcher",{"Named":"PlayerRef"}],["library_owner",{"Named":"PlayerRef"}],["top",{"Option":{"Named":"Expr"}}],["choices",{"Vec":{"Named":"SearchChoice"}}],["also",{"Vec":{"Named":"EventZone"}}],["either",{"Named":"bool"}],["outside",{"Named":"bool"}]]}],
-                ["Shuffle",{"Named":[["players",{"Named":"PlayerSet"}],["excluding",{"Option":{"Named":"ObjectSet"}}]]}]
+                ["Shuffle",{"Named":[["players",{"Named":"PlayerSet"}],["excluding",{"Option":{"Named":"ObjectSet"}}]]}],
+                ["GainLife",{"Named":[["players",{"Named":"PlayerSet"}],["amount",{"Named":"Expr"}]]}]
             ]}},
             "SearchChoice":{"Struct":{"Named":[["count",{"Named":"Count"}],["filter",{"Named":"ObjectFilter"}],["constraints",{"Vec":{"Named":"SelectionConstraint"}}]]}},
             "Count":{"Enum":{"adjacent":false,"variants":[
@@ -563,5 +564,128 @@ fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
     assert_eq!(
         ability::body(Some(&body), Vec::new()).unwrap_err(),
         "Operation::Reveal"
+    );
+}
+
+fn search_op(result: u32) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":{result},"operation":{{"kind":"Search","args":{{"also":[],"choices":[{{"constraints":[],"count":{{"UpTo":{{"kind":"Constant","args":1}}}},"filter":{{"kind":"Subtype","args":"Plains"}}}}],"either":false,"library_owner":{YOU},"outside":false,"searcher":{YOU},"top":null}}}}}}}}"#
+    )
+}
+
+fn reveal_sel(selected: u32) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Reveal","args":{{"objects":{{"kind":"Selected","args":{selected}}}}}}}}}}}"#
+    )
+}
+
+/// CR 701.20a: `Reveal(Selected(1))` after `[GainLife(0), Search(1)]`
+/// normalizes to `Library::RevealFound(0)`, while revealing an earlier
+/// overwritten search (`[Search(0), Search(1), Reveal(Selected(0))]`) refuses.
+#[test]
+fn reveal_found_normalizes_latest_search_and_refuses_stale_search() {
+    let s = mini_schema();
+    let schema = Schema::new(&s).expect("schema");
+
+    let gain = format!(
+        r#"{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"GainLife","args":{{"players":{{"kind":"One","args":{YOU}}},"amount":{{"kind":"Constant","args":2}}}}}}}}}}"#
+    );
+    let live = format!("{gain},{},{}", search_op(1), reveal_sel(1));
+    let lowered = lower::judge(&schema, &spell_face(&live)).expect("gain + search + reveal lowers");
+    let [Ability::Spell(body)] = lowered.card.abilities.as_slice() else {
+        panic!("{:?}", lowered.card.abilities);
+    };
+    assert_eq!(
+        body.effects.last(),
+        Some(&Effect::Library(Box::new(Library::RevealFound(0))))
+    );
+
+    let stale = format!("{},{},{}", search_op(0), search_op(1), reveal_sel(0));
+    let err = lower::judge(&schema, &spell_face(&stale)).unwrap_err();
+    assert_eq!(err, vec!["shape:reveal earlier search"]);
+    let err_lower = lower::lower(&spell_face(&stale)).unwrap_err();
+    assert_eq!(err_lower, "shape:reveal earlier search");
+}
+
+/// CR 304.4, 307.4, 110.4a: `LookTake` with `CanMoveTo(Battlefield)` restricts
+/// `pick` to permanent card types when `pick` does not already imply one.
+#[test]
+fn look_take_can_move_battlefield_restricts_to_permanent_cards() {
+    let s = mini_schema();
+    let schema = Schema::new(&s).expect("schema");
+    let perm_types = Filter::AnyOf(vec![
+        Filter::Type(CardType::Artifact),
+        Filter::Type(CardType::Battle),
+        Filter::Type(CardType::Creature),
+        Filter::Type(CardType::Enchantment),
+        Filter::Type(CardType::Land),
+        Filter::Type(CardType::Planeswalker),
+    ]);
+
+    // Case 1: ChooseObjects directly on Observed(0) (no Matching filter) + CanMoveTo(Battlefield).
+    let look = look_op(5);
+    let choose_any = format!(
+        r#"{{"kind":"Effect","args":{{"result":1,"operation":{{"kind":"ChooseObjects","args":{{
+            "player":{YOU},"count":{{"UpTo":{{"kind":"Constant","args":1}}}},
+            "constraints":[{{"CanMoveTo":{{"destination":{BF_UNTAPPED}}}}}],
+            "objects":{{"kind":"InZone","args":{{"objects":{{"kind":"Observed","args":0}},"zone":"Library"}}}}
+        }}}}}}}}"#
+    );
+    let mv = format!(
+        r#"{{"kind":"Effect","args":{{"result":2,"operation":{{"kind":"Move","args":{{
+            "destination":{BF_UNTAPPED},"objects":{{"kind":"Selected","args":1}},"qualifiers":[]
+        }}}}}}}}"#
+    );
+    let reord = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"ReorderLibrary","args":{{
+            "chooser":{YOU},"end":"Bottom","library_owner":{YOU},"order":"Random",
+            "objects":{{"kind":"InZone","args":{{
+                "zone":"Library",
+                "objects":{{"kind":"Difference","args":{{
+                    "objects":{{"kind":"Observed","args":0}},
+                    "excluding":{{"kind":"Union","args":[{{"kind":"Transition","args":{{"phase":"Before","result":2}}}}]}}
+                }}}}
+            }}}}
+        }}}}}}}}"#
+    );
+    let any_chain = format!("{look},{choose_any},{mv},{reord}");
+    let lowered = lower::judge(&schema, &spell_face(&any_chain)).expect("can-move bf any lowers");
+    let [Ability::Spell(body)] = lowered.card.abilities.as_slice() else {
+        panic!("{:?}", lowered.card.abilities);
+    };
+    assert_eq!(
+        body.effects,
+        vec![Effect::Library(Box::new(Library::LookTake {
+            player: PlayerRef::You,
+            n: Num::Fixed(5),
+            pick: perm_types.clone(),
+            upto: 1,
+            reveal: false,
+            to: Dest::Battlefield,
+            tapped: false,
+        }))]
+    );
+
+    // Case 2: Matching(ManaValue <= 3) + CanMoveTo(Battlefield) conjoins permanent card types.
+    let mv3 = r#"{"kind":"Property","args":{"property":"ManaValue","test":{"kind":"Compare","args":{"comparison":"LessOrEqual","value":{"kind":"Constant","args":3}}}}}"#;
+    let mv3_chain = look_take_chain(4, 1, mv3, false, BF_UNTAPPED);
+    let lowered = lower::judge(&schema, &spell_face(&mv3_chain)).expect("can-move bf mv3 lowers");
+    let [Ability::Spell(body)] = lowered.card.abilities.as_slice() else {
+        panic!("{:?}", lowered.card.abilities);
+    };
+    assert_eq!(
+        body.effects,
+        vec![Effect::Library(Box::new(Library::LookTake {
+            player: PlayerRef::You,
+            n: Num::Fixed(4),
+            pick: Filter::AllOf(vec![
+                Filter::Compare(Prop::ManaValue, Cmp::Le, Num::Fixed(3)),
+                perm_types,
+            ]),
+            upto: 1,
+            reveal: false,
+            to: Dest::Battlefield,
+            tapped: false,
+        }))]
     );
 }

@@ -94,7 +94,10 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
 
 /// A keyword a static or effect may grant. Devoid (CR 702.114a) is a
 /// characteristic-defining ability (CR 604.3, 613.3) and the engine builds no
-/// granted ones, so a grant of it refuses.
+/// granted ones, so a grant of it refuses. Exalted (CR 702.83a) and flanking
+/// (CR 702.25a) do read granted bits: their triggers test the attacking or
+/// blocking creature's Layer 6 characteristics (`kw::EXALTED`, `kw::FLANKING`),
+/// so a grant of either lowers like any other Layer 6 keyword.
 pub(super) fn grantable(k: Keyword) -> Result<Keyword, Refusal> {
     if k == Keyword::Devoid {
         return Err("engine:granted devoid".into());

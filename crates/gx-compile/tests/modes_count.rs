@@ -245,3 +245,63 @@ fn modal_pick_outside_spell_body_refuses() {
         Some("engine:modes pick")
     );
 }
+
+/// CR 700.2: `Effect::ModalPick` with fewer than 2 modes refuses `engine:modes`.
+#[test]
+fn modal_pick_fewer_than_two_modes_refuses() {
+    for modes in [vec![(0, vec![gain(1)])], Vec::new()] {
+        let card = Card {
+            types: vec![CardType::Sorcery],
+            abilities: vec![Ability::Spell(Body {
+                targets: Vec::new(),
+                effects: vec![Effect::ModalPick(Box::new(ModalPick {
+                    modal: Modal { modes },
+                    min: 1,
+                    max: 1,
+                    surcharge: ManaCost::default(),
+                }))],
+            })],
+            ..Card::default()
+        };
+        assert_eq!(
+            compile(&card, &Subtypes::default()).err().as_deref(),
+            Some("engine:modes")
+        );
+    }
+}
+
+/// CR 702.120a: nonzero escalate surcharge is only valid when `min == 1 && max > 1`;
+/// other bounds refuse `engine:modes surcharge`.
+#[test]
+fn modal_pick_surcharge_on_non_escalate_bounds_refuses() {
+    let one_generic = ManaCost {
+        generic: 1,
+        ..ManaCost::default()
+    };
+    let green = ManaCost {
+        pips: [0, 0, 0, 0, 1, 0],
+        ..ManaCost::default()
+    };
+    for (min, max, surcharge) in [(2, 2, one_generic), (1, 1, green), (2, 3, one_generic)] {
+        let card = Card {
+            types: vec![CardType::Sorcery],
+            abilities: vec![Ability::Spell(Body {
+                targets: Vec::new(),
+                effects: vec![Effect::ModalPick(Box::new(ModalPick {
+                    modal: Modal {
+                        modes: vec![(0, vec![gain(1)]), (0, vec![draw(1)]), (0, vec![gain(2)])],
+                    },
+                    min,
+                    max,
+                    surcharge,
+                }))],
+            })],
+            ..Card::default()
+        };
+        assert_eq!(
+            compile(&card, &Subtypes::default()).err().as_deref(),
+            Some("engine:modes surcharge"),
+            "min={min} max={max} with nonzero surcharge should refuse"
+        );
+    }
+}

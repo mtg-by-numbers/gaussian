@@ -8,8 +8,12 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{compile, keyword_bit};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::filter::CardType;
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 fn creature_with(abilities: Vec<Ability>) -> Card {
@@ -80,4 +84,40 @@ fn two_flanking_instances_refuse() {
         Ability::Keyword(Keyword::Flanking),
     ]);
     assert_eq!(compile(&card, &st).unwrap_err(), "engine:keyword instances");
+}
+
+/// CR 702.83a, 702.25a: dynamically granting exalted or flanking via a static
+/// ability or continuous effect compiles: both triggers read the Layer 6
+/// characteristics of the creature that attacks or blocks, so a granted bit
+/// fires like a printed one.
+#[test]
+fn granted_exalted_and_flanking_compile_in_static_and_effect() {
+    let st = Subtypes::default();
+    for kw in [Keyword::Exalted, Keyword::Flanking] {
+        let static_card = creature_with(vec![Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: vec![Change::GrantKeyword(kw)],
+            cond: None,
+        })]);
+        assert!(
+            compile(&static_card, &st).is_ok(),
+            "a static grant of {kw:?} compiles"
+        );
+
+        let effect_card = Card {
+            types: vec![CardType::Instant],
+            abilities: vec![Ability::Spell(Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Continuous(Continuous {
+                    changes: vec![Change::GrantKeyword(kw)],
+                    on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+                })],
+            })],
+            ..Card::default()
+        };
+        assert!(
+            compile(&effect_card, &st).is_ok(),
+            "an effect grant of {kw:?} compiles"
+        );
+    }
 }
