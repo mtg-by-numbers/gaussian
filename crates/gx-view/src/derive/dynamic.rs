@@ -9,7 +9,7 @@
 //! condition never comes here.
 
 use super::{
-    DeriveError, Facts, Parts, Program, Refresh, ViewId, WorkParts, dependents, refresh_closure,
+    DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, dependents, refresh_closure,
     sealed, set_view_generation, stamp, takeable_fresh,
 };
 
@@ -22,7 +22,7 @@ pub(super) fn refresh(
     facts: &Facts<'_>,
     parts: &mut Parts<'_>,
     prog: &dyn Program,
-    work: WorkParts<'_>,
+    work: WalkParts<'_>,
     need: u8,
     (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
@@ -35,7 +35,7 @@ pub(super) fn refresh(
     let full = cur == 0 || parts.dr.rebuild_owed(i);
     let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
     let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
-    let mut wp = WorkParts {
+    let mut wp = WalkParts {
         walk: &mut *work.walk,
         started: &mut *work.started,
         sets: &mut *work.sets,

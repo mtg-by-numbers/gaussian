@@ -160,7 +160,7 @@ fn stall(need: usize, free: usize) -> StepError {
 /// each maximal stretch of rows holding one non-empty set (CR 614.5). A row
 /// in no run holds the empty set. Returns the run count.
 fn runs_of(
-    rows: &Rows,
+    rows: &Rows<'_>,
     cursor: usize,
     out: &mut [(u16, u16); MAX_RUNS],
 ) -> Result<usize, StepError> {
@@ -184,7 +184,7 @@ fn runs_of(
 }
 
 /// Writes the runs `runs` of `rows` into `body` (offsets less the header).
-fn put_runs(body: &mut [u8], o: &Off, rows: &Rows, runs: &[(u16, u16)]) {
+fn put_runs(body: &mut [u8], o: &Off, rows: &Rows<'_>, runs: &[(u16, u16)]) {
     let mut set = [0u8; repl_index::SET_BYTES];
     for (j, &(first, len)) in runs.iter().enumerate() {
         let at = o.run(rows.n, j) - 8;
@@ -215,7 +215,7 @@ fn library_len<G: EmitStore>(g: &mut G, ev: &Event) -> usize {
 fn put_rows<G: EmitStore>(
     g: &mut G,
     body: &mut [u8],
-    rows: &Rows,
+    rows: &Rows<'_>,
     payload: &[u16],
     at: (usize, usize),
 ) -> Result<usize, StepError> {
@@ -272,7 +272,7 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    rows: &Rows,
+    rows: &Rows<'_>,
     open: &Open,
     payload: &[u16],
 ) -> Result<u16, StepError> {
@@ -297,7 +297,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    rows: &Rows,
+    rows: &Rows<'_>,
     open: &Open,
     payload: &[u16],
     (runs, m): (&[(u16, u16); MAX_RUNS], usize),
@@ -381,7 +381,7 @@ fn set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     cursor: usize,
 ) -> Result<(), StepError> {
     let o = Off::at(cx.g.regions().slots.len());
@@ -437,7 +437,7 @@ fn load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
 ) -> Result<(u16, usize), StepError> {
     let o = Off::at(cx.g.regions().slots.len());
     let base = f.at as usize;
@@ -569,24 +569,35 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<act::Acted, act::ActError> {
     check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
-    let mut rows = Rows::EMPTY;
-    let (batch, cursor) = load(cx, f, &mut rows).map_err(act::ActError::Frame)?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
+    let out = answer_with(cx, f, chosen, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
+}
+
+fn answer_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    chosen: Chosen,
+    rows: &mut Rows<'_>,
+) -> Result<act::Acted, act::ActError> {
+    let (batch, cursor) = load(cx, f, rows).map_err(act::ActError::Frame)?;
     let next = repl::phase1(
         &mut *cx.g,
         &mut *cx.d,
         &mut cx.env.derive,
-        &mut rows,
+        rows,
         cursor,
         Some(chosen),
     )?;
-    carry_on(cx, &mut rows, batch, next)
+    carry_on(cx, rows, batch, next)
 }
 
 /// Pops the open frame, then finishes the batch or pushes the next choice's
 /// frame under one undo mark (phase 3 of [`answer_frame`]).
 fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     batch: u16,
     next: Phase1,
 ) -> Result<act::Acted, act::ActError> {

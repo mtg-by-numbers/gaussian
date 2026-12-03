@@ -136,6 +136,10 @@ ops of those that pass, then one more probe per application.
 
 ![Replace frame at four seats, 64 + 16k + pad8(24m + 2p) bytes, drawn with one staged event, one run and four payload words](img/07-replace-frame.svg)
 
+While phase 1 runs, the staged batch lives in `Scratch` (`repl_ev` and
+`repl_applied`, borrowed through `WorkParts` for one `Rows` scope and returned
+on exit; nothing in `Scratch` survives a decision, [D2](00-decisions.md)).
+
 The frame is variable-size: 64 bytes plus 16 per staged event at four seats, 104
 plus 16 per event at eight, then the applied-set runs and the payload, padded to
 a multiple of 8 ([04](04-control-stack.md)'s frame table). Rows before `cursor`

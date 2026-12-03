@@ -138,8 +138,22 @@ fn enumerate_shielded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         push_all_apply(cand, sink);
         return;
     }
-    let mut rows = Rows::EMPTY;
-    let at = load(cx, f, &mut rows).map_or(usize::MAX, |(_, c)| c);
+    let Ok(mut rows) = repl::take_rows(&mut cx.env.derive.work) else {
+        push_all_apply(cand, sink);
+        return;
+    };
+    enumerate_shielded_with(cx, f, cand, &mut rows, sink);
+    cx.env.derive.work.put_repl(rows.into_buf());
+}
+
+fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    cand: Bits,
+    rows: &mut Rows<'_>,
+    sink: &mut Sink,
+) {
+    let at = load(cx, f, rows).map_or(usize::MAX, |(_, c)| c);
     let dv: &G::Derived = &*cx.d;
     let Ok(idx) = repl_index::read(dv) else {
         return;
@@ -152,7 +166,7 @@ fn enumerate_shielded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        let (split, decline) = classify_candidate(&mut *cx.g, &idx, &ch, &rows, at, i);
+        let (split, decline) = classify_candidate(&mut *cx.g, &idx, &ch, rows, at, i);
         if decline {
             repl_index::insert(&mut declines, i);
         }
@@ -176,7 +190,7 @@ fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
     g: &mut G,
     idx: &repl_index::ReplIndex<'_>,
     ch: &gx_view::derive::View<'_>,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     i: usize,
 ) -> (Option<u8>, bool) {
@@ -261,15 +275,27 @@ fn check_shield_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     i: usize,
     chosen: Chosen,
 ) -> Result<(), act::ActError> {
-    let mut rows = Rows::EMPTY;
-    let (_, at) = load(cx, f, &mut rows).map_err(act::ActError::Frame)?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
+    let out = check_shield_with(cx, f, i, chosen, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
+}
+
+fn check_shield_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    i: usize,
+    chosen: Chosen,
+    rows: &mut Rows<'_>,
+) -> Result<(), act::ActError> {
+    let (_, at) = load(cx, f, rows).map_err(act::ActError::Frame)?;
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
     let ch = dv.view();
     if chosen.entry & DECLINE != 0 {
         let e = idx.entry(i);
         if e.flags() & flags::OPTIONAL == 0
-            && !repl::shield_contested(&mut *cx.g, &idx, &ch, &rows, at, i)
+            && !repl::shield_contested(&mut *cx.g, &idx, &ch, rows, at, i)
         {
             return Err(act::ActError::Replace(ReplError::NotCandidate(
                 chosen.entry,
@@ -277,7 +303,7 @@ fn check_shield_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
         return Ok(());
     }
-    let ok = match repl::shield_split_max(&mut *cx.g, &idx, &ch, &rows, at, i) {
+    let ok = match repl::shield_split_max(&mut *cx.g, &idx, &ch, rows, at, i) {
         Some(m) => chosen.amount != 0 && chosen.amount <= m,
         None => chosen.amount == 0,
     };

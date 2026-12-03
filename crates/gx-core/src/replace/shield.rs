@@ -80,7 +80,7 @@ pub(super) fn shield_serves<G: Source + ?Sized>(
 /// by then.
 pub(super) fn use_shield<G: Source + ?Sized>(
     g: &G,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
     chosen_amount: u8,
@@ -140,7 +140,7 @@ pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     i: usize,
 ) -> bool {
@@ -184,7 +184,7 @@ pub(crate) fn shield_split_max<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     i: usize,
 ) -> Option<u8> {

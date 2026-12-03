@@ -165,7 +165,7 @@ fn fork_bytes_match_the_ledger() {
     );
 }
 
-/// `Scratch`: 137,720 B at four seats, 268,640 B at eight (D2; 14 "Scratch").
+/// `Scratch`: 148,024 B at four seats, 278,944 B at eight (D2; 14 "Scratch").
 #[test]
 fn scratch_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
@@ -183,20 +183,21 @@ fn scratch_rows_match_the_ledger() {
         ("lki_copies", 3_840, 7_680),
         ("matches", 1_280, 2_560),
         ("zeta", 640, 640),
+        ("repl_ev", 10_304, 10_304),
     ];
     use gx_state::scratch::{n4 as s4, n8 as s8};
     let r4 = rows!(s4::Scratch, size_of::<s4::Scratch>();
         walk, walk_made, walk_members, cant_have, nodes, arcs, etb, legal, ranks, staging,
-        staged, lki_copies, matches, zeta);
+        staged, lki_copies, matches, zeta, repl_ev);
     let r8 = rows!(s8::Scratch, size_of::<s8::Scratch>();
         walk, walk_made, walk_members, cant_have, nodes, arcs, etb, legal, ranks, staging,
-        staged, lki_copies, matches, zeta);
+        staged, lki_copies, matches, zeta, repl_ev);
     for (i, &(name, b4, b8)) in ROWS.iter().enumerate() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Scratch<4, 640>>(), 137_720);
-    assert_eq!(size_of::<Scratch<8, 1280>>(), 268_640);
+    assert_eq!(size_of::<Scratch<4, 640>>(), 148_024);
+    assert_eq!(size_of::<Scratch<8, 1280>>(), 278_944);
 }
 
 /// The store is 64-aligned and a whole number of lines; `derived` is

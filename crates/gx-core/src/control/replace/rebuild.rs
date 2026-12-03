@@ -11,32 +11,20 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_size};
-use super::{
-    MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, carry_on, load_payload, set_at, stall, step_error,
-};
+use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, carry_on, load, set_at, stall, step_error};
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 /// Words of the per-row bit set of [`Keys`].
 const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
-
-/// Frame metadata returned by [`load_before`].
-struct Loaded {
-    batch: u16,
-    cursor: usize,
-    orig_k: usize,
-    runs: usize,
-    pay: usize,
-    applied_union: Bits,
-}
 
 /// Reads the open frame's runs into `rows` and unions their applied sets
 /// without writing `Scratch`'s payload staging (loaded later by [`rebuilt`]).
 fn load_runs_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     cursor: usize,
-) -> Result<(usize, usize, Bits), StepError> {
+) -> Result<Bits, StepError> {
     let o = Off::at(cx.g.regions().slots.len());
     let base = f.at as usize;
     let (m, p, k) = (
@@ -67,21 +55,20 @@ fn load_runs_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         next = first + len;
     }
-    Ok((m, p, union))
+    Ok(union)
 }
 
-/// Decodes the open `Replace` frame once before a departure, collecting the
-/// union of its cursor and run applied sets straight from the frame bytes.
+/// Decodes the open `Replace` frame before a departure, collecting the union of
+/// its cursor and run applied sets without writing `Scratch`'s payload staging.
 fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    rows: &mut Rows,
-) -> Result<Loaded, StepError> {
+    rows: &mut Rows<'_>,
+) -> Result<Bits, StepError> {
     let o = Off::at(cx.g.regions().slots.len());
     let base = f.at as usize;
     let k = cx.read(base + o.count(), 2) as usize;
     let cursor = cx.read(base + o.cursor(), 2) as usize;
-    let batch = cx.read(base + o.batch(), 2) as u16;
     if cursor >= k {
         return Err(StepError::BadFrame(f.at));
     }
@@ -94,19 +81,12 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let applied = set_at(cx, base + o.applied(), o.sets);
     rows.set_applied(cursor, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
-    let (runs, pay, mut applied_union) = load_runs_before(cx, f, rows, cursor)?;
+    let mut applied_union = load_runs_before(cx, f, rows, cursor)?;
     for (u, a) in applied_union.iter_mut().zip(applied.iter()) {
         *u |= *a;
     }
     rows.result = cx.read(base + o.result(), 1) as u8;
-    Ok(Loaded {
-        batch,
-        cursor,
-        orig_k: k,
-        runs,
-        pay,
-        applied_union,
-    })
+    Ok(applied_union)
 }
 
 /// Keyed applied entries of the open `Replace` frame, in ascending old-index
@@ -133,16 +113,16 @@ impl Entries {
     }
 }
 
-/// The open `Replace` frame's decoded rows and the keys of its applied sets,
-/// read before a departure so [`rebuilt`] reuses the decoded rows without a
-/// second decode and translates every applied set to the post-departure entry
-/// numbers (07 "Entry numbering", CR 614.5). Each key holds what the entry is
-/// (source ObjRef, shield row, routine, kind, qualifier, class and flags) and
-/// its place among equal entries of its source ([`PlaceTracker`]).
+/// The open `Replace` frame's keyed applied entries and live-operand mask,
+/// read before a departure so [`rebuilt`] translates every applied set to the
+/// post-departure entry numbers (07 "Entry numbering", CR 614.5). Each key
+/// holds what the entry is (source ObjRef, shield row, routine, kind,
+/// qualifier, class and flags) and its place among equal entries of its source
+/// ([`PlaceTracker`]). `Scratch`'s replacement buffer is returned before the
+/// departure batch runs (the departure batch may take phase 1 itself).
 pub(in crate::control) struct Keys {
-    rows: Rows,
-    meta: Loaded,
     entries: Entries,
+    applied_union: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
     /// departure (`act::entering::resolves`, [`Regions::operands_resolve`]
     /// but for rows naming the object a move makes), so a row that does not
@@ -152,9 +132,9 @@ pub(in crate::control) struct Keys {
 }
 
 impl Keys {
-    /// Decodes the top frame and keys its applied sets when it is a `Replace`
-    /// frame whose choice is pending, else `None` without constructing `Keys`
-    /// or `Rows`. On a departure only.
+    /// Keys the top frame's applied sets and live-operand mask when it is a
+    /// `Replace` frame whose choice is pending, else `None` without touching
+    /// `Scratch`. On a departure only.
     pub(in crate::control) fn before<
         J: Journal,
         L: FullLog + ?Sized,
@@ -172,26 +152,36 @@ impl Keys {
         else {
             return Ok(None);
         };
-        let mut rows = Rows::EMPTY;
-        let meta = load_before(cx, f, &mut rows)?;
-        let mut held = [0u64; HELD_WORDS];
-        for i in 0..rows.n {
-            // An `Attach` or `AddCounters` naming the object a move makes
-            // reads that move (`act::entering::resolves`, CR 608.3c, 614.1c).
-            if crate::act::entering::resolves(cx.g, rows.rows(), i)
-                && let Some(w) = held.get_mut(i / 64)
-            {
-                *w |= 1 << (i % 64);
-            }
-        }
-        let entries = collect_entries(cx, &meta.applied_union)?;
-        Ok(Some(Self {
-            rows,
-            meta,
-            entries,
-            held,
-        }))
+        let mut rows = repl::take_rows(&mut cx.env.derive.work)
+            .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
+        let out = before_with(cx, f, &mut rows);
+        cx.env.derive.work.put_repl(rows.into_buf());
+        out.map(Some)
     }
+}
+
+fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<Keys, StepError> {
+    let applied_union = load_before(cx, f, rows)?;
+    let mut held = [0u64; HELD_WORDS];
+    for i in 0..rows.n {
+        // An `Attach` or `AddCounters` naming the object a move makes
+        // reads that move (`act::entering::resolves`, CR 608.3c, 614.1c).
+        if crate::act::entering::resolves(cx.g, rows.rows(), i)
+            && let Some(w) = held.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
+    }
+    let entries = collect_entries(cx, &applied_union)?;
+    Ok(Keys {
+        entries,
+        applied_union,
+        held,
+    })
 }
 
 /// Keys every live entry named in `applied_union` in ascending entry order,
@@ -361,7 +351,7 @@ fn result_of(d: &Event, r: &Event) -> bool {
 /// Whether row `at` of `rows` is a `SeatLeaves` with no seat left to leave
 /// (CR 800.4a: a seat that left no longer leaves again). The seats of its
 /// mask that have left are cleared; a row left with seats keeps them.
-fn leaves_gone(rows: &mut Rows, at: usize, live: u8) -> bool {
+fn leaves_gone(rows: &mut Rows<'_>, at: usize, live: u8) -> bool {
     let Some(ev) = rows
         .ev
         .get_mut(at)
@@ -378,7 +368,7 @@ fn leaves_gone(rows: &mut Rows, at: usize, live: u8) -> bool {
 /// 800.4a): what it affects ceased to exist, or it happens to a seat that
 /// left. A seat's turn and steps go on without it (800.4j), so those rows
 /// are kept.
-fn gone<G: EmitStore>(g: &mut G, rows: &Rows, at: usize, live: u8) -> bool {
+fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
     let Some(ev) = rows.ev.get(at) else {
         return false;
@@ -421,53 +411,59 @@ pub(in crate::control) fn rebuilt<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    keys: &mut Keys,
+    keys: &Keys,
 ) -> Result<(), StepError> {
-    if keys.meta.pay > 0 {
-        let o = Off::at(cx.g.regions().slots.len());
-        let at = f.at as usize + o.run(keys.meta.orig_k, keys.meta.runs);
-        load_payload(cx, at, keys.meta.pay)?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
+    let out = rebuilt_with(cx, f, keys, &mut rows);
+    cx.env.derive.work.put_repl(rows.into_buf());
+    match out {
+        Ok(acted) => super::super::sba::resumed(cx, acted),
+        Err(e) => Err(e),
     }
-    let (batch, mut cursor) = (keys.meta.batch, keys.meta.cursor);
+}
+
+fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    keys: &Keys,
+    rows: &mut Rows<'_>,
+) -> Result<crate::act::Acted, StepError> {
+    let (batch, mut cursor) = load(cx, f, rows)?;
     let live = cx.live_mask();
     super::super::sba::forget_left(cx, f.below)?;
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
-    while let Some(ev) = keys.rows.ev.get(i).filter(|_| i < keys.rows.n).copied() {
-        let lost = keys.held(o) && !crate::act::entering::resolves(cx.g, keys.rows.rows(), i);
+    while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
+        let lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         o += 1;
-        if !(lost || leaves_gone(&mut keys.rows, i, live) || gone(cx.g, &keys.rows, i, live)) {
+        if !(lost || leaves_gone(rows, i, live) || gone(cx.g, rows, i, live)) {
             i += 1;
             continue;
         }
         let passed = i < cursor;
-        keys.rows.remove(i);
+        rows.remove(i);
         cursor -= usize::from(passed);
         // A dropped damage row takes the rows staged from it (CR 120.3,
         // 702.15b): a lifelink gain, marked damage, a life loss.
         while passed && ev.event_kind() == Some(EventKind::DamageDealt) {
-            let Some(r) = keys.rows.ev.get(i).filter(|_| i < keys.rows.n) else {
+            let Some(r) = rows.ev.get(i).filter(|_| i < rows.n) else {
                 break;
             };
             if !result_of(&ev, r) {
                 break;
             }
-            keys.rows.remove(i);
+            rows.remove(i);
             cursor -= usize::from(i < cursor);
             o += 1;
         }
     }
-    translate(cx, &mut keys.rows, &keys.entries, &keys.meta.applied_union)?;
-    let run = |cx: &mut Ctx<'_, '_, J, L, G, C>, rows: &mut Rows| {
-        let env = &mut *cx.env;
-        let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, cursor, None)?;
-        carry_on(cx, rows, batch, next)
-    };
-    match run(cx, &mut keys.rows) {
-        Ok(acted) => super::super::sba::resumed(cx, acted),
-        Err(e) => Err(step_error(e, f)),
-    }
+    translate(cx, rows, &keys.entries, &keys.applied_union)?;
+    let env = &mut *cx.env;
+    let next = repl::phase1(&mut *cx.g, &mut *cx.d, &mut env.derive, rows, cursor, None)
+        .map_err(|e| step_error(e.into(), f))?;
+    carry_on(cx, rows, batch, next).map_err(|e| step_error(e, f))
 }
 
 impl Keys {
@@ -541,7 +537,7 @@ fn match_live(
 /// the index's numbers now; an entry whose key is gone (its source left) drops.
 fn translate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     entries: &Entries,
     applied_union: &Bits,
 ) -> Result<(), StepError> {
@@ -617,7 +613,12 @@ mod tests {
     fn leaves_gone_handles_single_seat_and_legacy_multi_seat_rows() {
         use gx_state::event::emit::leave_cause;
 
-        let mut rows = Rows::EMPTY;
+        let mut ev = [Event::ZERO; 3];
+        let mut applied = [repl_index::EMPTY; 3];
+        let mut rows = Rows::over(gx_view::derive::ReplBuf {
+            ev: &mut ev,
+            applied: &mut applied,
+        });
         rows.ev[0] = Event::new(EventKind::SeatLeaves, 0)
             .with_b(1 << 2)
             .with_cause(leave_cause::LOSE);
