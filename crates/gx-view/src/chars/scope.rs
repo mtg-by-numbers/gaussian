@@ -126,7 +126,7 @@ impl Walk<'_, '_> {
             incarnation: slot.incarnation,
         }
         .to_u32();
-        let c = super::candidate(self.prog, w, obj, f);
+        let c = super::candidate(self.prog, w, obj, f, Some(slot));
         let cx = FilterCx {
             controller: you,
             source: e.src,

@@ -200,7 +200,7 @@ impl Exec<'_> {
         };
         pf::test(
             f,
-            &gx_view::chars::candidate(self.work.derive.prog, &e, t, f),
+            &gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si)),
             &cx,
         )
     }

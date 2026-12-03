@@ -116,7 +116,7 @@ impl Exec<'_> {
                 incarnation: s.incarnation,
             }
             .to_u32();
-            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx) {
+            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f, Some(s)), &cx) {
                 return Some(o);
             }
         }
@@ -195,12 +195,16 @@ impl Exec<'_> {
             let Some(e) = gx_view::chars::get(&v, si) else {
                 return false;
             };
-            return pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx);
+            return pf::test(
+                f,
+                &gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si)),
+                &cx,
+            );
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
             return false;
         };
-        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx)
+        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, None), &cx)
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:

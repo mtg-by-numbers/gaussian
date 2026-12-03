@@ -77,7 +77,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     incarnation: s.incarnation,
                 }
                 .to_u32();
-                if pf::test(&c.filter, &chars::candidate(prog, &e, o, &c.filter), &cx) {
+                if pf::test(
+                    &c.filter,
+                    &chars::candidate(prog, &e, o, &c.filter, Some(s)),
+                    &cx,
+                ) {
                     n += 1;
                 }
             }
@@ -87,7 +91,13 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
-                    let k = chars::candidate(prog, &e, source, &c.filter);
+                    let k = chars::candidate(
+                        prog,
+                        &e,
+                        source,
+                        &c.filter,
+                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
+                    );
                     pf::test(&c.filter, &k, &cx)
                 })
         }
@@ -98,7 +108,13 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                 .flatten();
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
-                    let k = chars::candidate(prog, &e, host, &c.filter);
+                    let k = chars::candidate(
+                        prog,
+                        &e,
+                        host,
+                        &c.filter,
+                        si.and_then(|si| g.regions().slots.get(usize::from(si))),
+                    );
                     pf::test(&c.filter, &k, &cx)
                 })
         }

@@ -291,11 +291,11 @@ fn face_subtypes_reach_the_filter() {
     );
     let cx = FilterCx::default();
     let obj = g.obj(0).expect("live").to_u32();
-    let test = |f: &pf::Filter| pf::test(f, &chars::candidate(&Prog, &e, obj, f), &cx);
+    let test = |f: &pf::Filter| pf::test(f, &chars::candidate(&Prog, &e, obj, f, None), &cx);
     assert!(test(&has(1, cmp::EQ)) && test(&has(2, cmp::EQ)));
     assert!(!test(&has(3, cmp::EQ)) && test(&has(3, cmp::NE)));
     // A filter with no subtype atom leaves the cells empty.
-    let plain = chars::candidate(&Prog, &e, obj, &pf::Filter::ANY);
+    let plain = chars::candidate(&Prog, &e, obj, &pf::Filter::ANY, None);
     assert_eq!(plain.subtypes, [0; 4]);
     assert_eq!(armed.disarm(), 0);
 }
@@ -329,7 +329,7 @@ fn layer_four_adds_removes_and_sets() {
     let obj = g.obj(0).expect("live").to_u32();
     assert!(pf::test(
         &f,
-        &chars::candidate(&Prog, &c, obj, &f),
+        &chars::candidate(&Prog, &c, obj, &f, None),
         &FilterCx::default()
     ));
     assert_eq!(armed.disarm(), 0);
@@ -434,13 +434,13 @@ fn all_creature_types_answer_every_reader() {
     let c = chars::get(&d.view(), 0).expect("an entry");
     assert!(pf::test(
         &f,
-        &chars::candidate(&Prog, &c, 0, &f),
+        &chars::candidate(&Prog, &c, 0, &f, None),
         &FilterCx::default()
     ));
     let none = has(i16::try_from(WALKER_SUB).expect("small"), cmp::EQ);
     assert!(!pf::test(
         &none,
-        &chars::candidate(&Prog, &c, 0, &none),
+        &chars::candidate(&Prog, &c, 0, &none, None),
         &FilterCx::default()
     ));
 }
@@ -559,7 +559,7 @@ fn all_creature_types_matches_with_four_non_creature_subtypes() {
     let f = f.with_reads();
     assert!(pf::test(
         &f,
-        &chars::candidate(&Prog, &c, 0, &f),
+        &chars::candidate(&Prog, &c, 0, &f, None),
         &FilterCx::default()
     ));
 }

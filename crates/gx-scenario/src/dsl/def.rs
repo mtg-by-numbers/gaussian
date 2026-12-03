@@ -83,6 +83,8 @@ pub enum Where {
     Attached,
     /// Not the object the source is attached to now: the `ATTACHED` atom, `NE`.
     NotAttached,
+    /// Is a commander (CR 903.3d, 903.3a): the `COMMANDER` atom, `EQ`.
+    Commander,
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
 }

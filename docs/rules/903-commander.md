@@ -54,11 +54,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903 | Group title | none | `definition` | none |
 | 903.1 | A deck led by a commander | `gx-prog::format` Commander row | `table` | follows; gx follows (1 scn) |
 | 903.2 | Two-player or multiplayer; default Free-for-All, attack multiple | `gx-prog::format` Commander row | `table` | follows: 2 to 8 seats; gx follows (1 scn) |
-| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check; `gx-prog::filter::atom::COMMANDER` reads the slot's marker in a filter | `check`, `filter` | follows; gx follows (1 scn) |
 | 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows; gx unproven |
 | 903.3b | A melded commander is the commander | `gx-state::zone` meld keeps the commander marker's card | `event` | follows; gx unbuilt |
 | 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge keeps the commander marker's card | `event` | follows; gx unbuilt |
-| 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on the commander marker | `filter` | follows; gx unbuilt |
+| 903.3d | Controlling or casting "a commander" | `gx-prog::filter::atom::COMMANDER` on the commander marker, read by target legality, the trigger subject filter and `COUNT`; `gx-compile::filter` for card text (M1-14b) | `filter` | follows; gx partial: the atom and the scenario word, the compile side is M1-14b |
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows; gx unbuilt |
 | 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows; gx follows (1 scn) |
 | 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows; gx unproven |

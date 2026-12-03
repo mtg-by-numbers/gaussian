@@ -195,8 +195,17 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
 }
 
 /// The filter candidate of entry `e`, the object `obj` (an `ObjRef` as
-/// u32): its subtype cells are filled only when `f` tests a subtype.
-pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> Candidate {
+/// u32): its subtype cells are filled only when `f` tests a subtype, and its
+/// commander flag only when `f` tests it (CR 903.3) and `slot` is its live
+/// slot. A last-known-information entry passes `None`: the marker is store
+/// state, not part of the copied characteristics.
+pub fn candidate(
+    prog: &dyn Program,
+    e: &ChEntry,
+    obj: u32,
+    f: &pf::Filter,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) -> Candidate {
     Candidate {
         sig: u128::from_le_bytes(e.signature),
         power: e.power,
@@ -213,6 +222,7 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
             NONE
         },
         obj,
+        commander: slot.is_some_and(|s| super::commander_of(s, f)),
     }
 }
 

@@ -1,0 +1,63 @@
+# A filter can name a commander (CR 903.3): "target commander gains lifelink
+# until end of turn" is offered both seats' designated cards, whichever seat
+# controls them, and is never offered a plain creature or a token copy of a
+# commander (903.3a, 707.2). Only the commander chosen gains lifelink.
+scenario a-commander-filter-names-only-the-commander
+cites 903.3d
+source cr-rule 903.3d
+seats 4
+format commander
+tag commander filter target
+def "Vow Charm" sorcery cost {0} target creature where commander effect grant lifelink target eot
+def "Quill Regent" creature 3/3
+def "Field Ox" creature 3/3
+def "Reed Bear" creature 2/4
+def "Mirror Rite" sorcery cost {0} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+commander p1 "Quill Regent" battlefield as @regent
+commander p2 "Reed Bear" battlefield as @bear
+card p1 battlefield "Field Ox" as @ox
+card p1 hand "Vow Charm" as @charm
+card p1 hand "Mirror Rite" as @rite
+await-copy @copy @regent
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @regent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 cast @charm
+
+[expect]
+decision p1 choose
+offered target @regent
+offered target @bear
+not-offered target @ox
+not-offered target @copy
+
+[actions]
+p1 choose target @regent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @regent lifelink
+not-keyword @ox lifelink
+not-keyword @bear lifelink
+not-keyword @copy lifelink
+decision p1 priority main1
