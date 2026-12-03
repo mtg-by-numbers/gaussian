@@ -38,6 +38,15 @@
 //! `has_entry_grants()` is false nothing new runs (one flag test per entering
 //! move).
 //!
+//! Grants, cost: the grant pass runs only when a permanent *on the battlefield*
+//! carries them ([`gate`]): one walk of the battlefield per [`any`] call, read
+//! off the slots and their copiable values, with no `chars` pull, and only for
+//! a batch that holds a move onto the battlefield. A program with a grant card
+//! in a library, or a granter that has left, pays nothing. When the pass does
+//! run, [`grant::Granters::read`] pulls `chars` and walks the battlefield once
+//! for the whole batch, and each scaling grant is counted once per (granter,
+//! grant) rather than once per entering object.
+//!
 //! Rows that name the object a move makes ([`made`], [`resolves`]) are the
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
@@ -80,6 +89,7 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 use crate::replace::{ReplError, Rows};
 
 pub(crate) mod chosen;
+mod gate;
 mod grant;
 
 /// What [`any`] saw in a single pass over a proposed batch.
@@ -320,8 +330,9 @@ fn dropped_move<G: EmitStore + ?Sized>(
 }
 
 /// Checks one non-`Create`, non-`Cease` `ZoneMove` row for a dropped move
-/// (CR 111.8, 400.4a) or an own entry onto the battlefield (CR 614.12),
-/// resolving its slot once.
+/// (CR 111.8, 400.4a) or an entry onto the battlefield (CR 614.12), resolving
+/// its slot once; `grant` is [`gate::battlefield_grants`]'s answer, read once
+/// per [`any`] call.
 #[inline(never)]
 fn scan_move<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -329,6 +340,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     events: &[Event],
     ev: &Event,
     seen: u8,
+    grant: bool,
 ) -> u8 {
     let r = g.regions();
     let Some(s) =
@@ -370,7 +382,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     // A move turned face down has no own entry (CR 708.2a) but still meets
     // entry grants as a face-down 2/2 creature (CR 614.1c, 614.12).
     if seen & Scan::ENTRIES == 0
-        && (prog.has_entry_grants()
+        && (grant
             || (prog.has_entries()
                 && entry_for(prog, ev, s, r.n).is_some()
                 && !turned_face_down(events, ev)))
@@ -380,30 +392,31 @@ fn scan_move<G: EmitStore + ?Sized>(
     0
 }
 
-/// Checks one `Cause::Create` `ZoneMove` row for an entering-grant pass
-/// (CR 614.1c, 614.12).
-#[inline(never)]
-fn scan_create<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> bool {
-    prog.has_entry_grants() && zone::unpack_dest(ev.c()).0 == zone::battlefield(g.regions().n)
-}
-
 /// Scans `events` in a single pass for own entries, entering grants (CR 614.12)
 /// and dropped moves (stranded tokens, CR 111.8; face-up instant/sorcery moves
-/// onto the battlefield, CR 400.4a).
-#[inline]
+/// onto the battlefield, CR 400.4a). The battlefield's zone id and the grant
+/// gate are each read at most once per call, the gate only under a move onto
+/// the battlefield.
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
     let mut flags = 0u8;
+    let (mut bf, mut grant) = (None, None);
     for ev in events {
         if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
             continue;
         }
+        let to_bf = zone::unpack_dest(ev.c()).0
+            == *bf.get_or_insert_with(|| zone::battlefield(g.regions().n));
+        let granted = to_bf
+            && prog.has_entry_grants()
+            && *grant.get_or_insert_with(|| gate::battlefield_grants(&mut *g, prog));
         if ev.cause == Cause::Create as u8 {
-            if flags & Scan::ENTRIES == 0 && scan_create(g, prog, ev) {
+            // CR 614.1c, 614.12: a token meets grants, and owns no entry yet.
+            if granted {
                 flags |= Scan::ENTRIES;
             }
-            continue;
+        } else {
+            flags |= scan_move(g, prog, events, ev, flags, granted);
         }
-        flags |= scan_move(g, prog, events, ev, flags);
         if flags == (Scan::ENTRIES | Scan::STRANDED | Scan::UNEARTH) {
             break;
         }
@@ -514,6 +527,16 @@ where
 {
     let has_entries = pcx.prog.has_entries();
     let has_grants = pcx.prog.has_entry_grants();
+    // CR 614.1c, 614.12: the battlefield's granters are read once for the
+    // whole batch — one `chars` pull and one walk — not once per entering
+    // object, and each scaling grant's count is stored on the granter. A
+    // program with no grant carries no list at all, so its batch pays one
+    // test.
+    let mut granters = if has_grants {
+        Some(grant::Granters::read(g, d, pcx)?)
+    } else {
+        None
+    };
     let mut choosing = false;
     let mut i = 0;
     while i < rows.n {
@@ -567,8 +590,10 @@ where
                 }
             }
         }
-        if has_grants && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down) {
-            acc = grant::counters(g, d, pcx, (si, &ent), acc)?;
+        if let Some(gs) = granters.as_mut()
+            && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down)
+        {
+            acc = grant::counters(&mut *g, &*d, gs, pcx.prog, &ent, acc)?;
         }
         for (id, n) in acc {
             if n == 0 {

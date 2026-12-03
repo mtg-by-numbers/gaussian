@@ -60,7 +60,7 @@ impl SacCache {
             self.pot.build(cx, seat, bar);
             self.built = true;
         }
-        let sup = match self.pot.without_slot(cx, slot) {
+        let sup = match self.pot.without_slot(cx, seat, slot, bar.lost.as_ref()) {
             Some(s) => s,
             None => {
                 let mut s = Supply::of([0; gx_state::event::mana::CELLS]);

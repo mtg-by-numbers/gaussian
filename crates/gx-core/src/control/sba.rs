@@ -412,23 +412,29 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The legend choice's legal list: `CHOOSE | OBJECT_BASE + slot` per member
-/// of the open group, by slot (canonical order).
+/// of the open group, by slot (canonical order). A view-pool capacity stall
+/// is returned, so `step` and `apply` count it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if kind != DecisionKind::Choose {
-        return;
+        return Ok(());
     }
     match choice(cx, f) {
-        obj::COMMANDER_RETURN => return super::commander::enumerate(cx, f, sink),
-        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => return protector::enumerate(cx, f, sink),
+        obj::COMMANDER_RETURN => {
+            super::commander::enumerate(cx, f, sink);
+            return Ok(());
+        }
+        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => {
+            return protector::enumerate(cx, f, sink);
+        }
         _ => {}
     }
-    let Ok(Some((_, k))) = open_legend(cx, f) else {
-        return;
+    let Some((_, k)) = open_legend(cx, f)? else {
+        return Ok(());
     };
     let facts = cx.g.facts();
     let v = cx.d.view();
@@ -436,9 +442,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if sba_cand::legend_key(&facts, &v, si) == Some(k)
             && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
         {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Answers the legend choice: the kept slot must be a member of the open

@@ -39,7 +39,8 @@ pub mod special {
     /// 613.1f: `chars` orders layer 6 by dependency).
     pub const ABILITY_REACHED: u32 = 1 << 16;
     /// Some entry carries `flag::FULL_WALK` (`Op::SetPtCount` / `Op::ModPtCount`):
-    /// `chars` widens R to every slot without scanning the entry list.
+    /// `chars` widens R to the battlefield segment and the entries' sources
+    /// without scanning the entry list (06 "Header bits").
     pub const FULL_WALK_ANY: u32 = 1 << 17;
     /// Some layer-7 entry's filter reads power or toughness and another entry
     /// of the same sublayer and CDA class writes them (CR 613.8a, 613.4:

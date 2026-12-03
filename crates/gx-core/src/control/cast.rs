@@ -277,7 +277,7 @@ fn castable_card<
     if printed.types & UNCASTABLE != 0 {
         return Ok(false);
     }
-    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
     if spell.timing == Timing::Sorcery
@@ -502,7 +502,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
                 return resolving::new_targets_chosen(cx, f);
             }
-            if !legend::slot_allowed(cx, o.slot, seat) {
+            if !legend::slot_allowed(cx, o.slot, seat)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)

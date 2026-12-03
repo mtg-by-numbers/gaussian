@@ -39,29 +39,35 @@ const G_GENERIC: usize = mana::TYPES + 1;
 /// No cell (a path's start).
 const START: u8 = u8::MAX;
 
-/// Flexible units one seat's potential holds (05 "Mana potential"): a
-/// source with two or more cost-free mana abilities, each adding one unit
-/// of the same restriction class and attributes, is one unit that pays as
-/// any of their types. Past this many, a source counts by its first
-/// ability and the environment's `mana_approx` counts it.
+/// Distinct `(key, mask)` flexible buckets one seat's potential holds
+/// (05 "Mana potential"): a source with two or more cost-free mana abilities,
+/// each adding one unit of the same restriction class and attributes, is one
+/// unit that pays as any of their types. Identical `(key, mask)` units share
+/// one bucket with a count up to `u8::MAX`. Past this many distinct buckets
+/// (or past 255 units in one bucket), a source counts by its first ability
+/// and the environment's `mana_approx` counts it.
 pub const FLEX: usize = 40;
 /// Valid mana-type bits in a flexible unit's mask (one per mana type).
 const TYPE_BITS: u8 = (1 << mana::TYPES) - 1;
-/// Supply nodes of a matching with flexible units: the pool's cells, then
-/// the units.
+/// Supply nodes of a matching with flexible buckets: the pool's cells, then
+/// the buckets.
 const NODES: usize = mana::CELLS + FLEX;
 
-/// A seat's flexible units (05 "Mana potential"): per unit, its key (the
-/// restriction class and attributes; the type nibble is unused) and its
-/// type mask (bit t: it can be type t). Fixed arrays, no allocation (D2).
+/// A seat's flexible units, grouped into distinct `(key, mask)` buckets (05
+/// "Mana potential"): per bucket, its key (the restriction class and
+/// attributes; the type nibble is unused), its type mask (bit t: it can be
+/// type t), and how many units share that bucket. Fixed arrays, no
+/// allocation (D2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flex {
-    /// Units held.
+    /// Buckets held.
     pub len: u8,
-    /// Each unit's key.
+    /// Each bucket's key.
     pub keys: [u16; FLEX],
-    /// Each unit's type mask (only mana-type bits are kept).
+    /// Each bucket's type mask (only mana-type bits are kept).
     pub masks: [u8; FLEX],
+    /// Units held in each bucket.
+    pub counts: [u8; FLEX],
 }
 
 impl Flex {
@@ -70,27 +76,104 @@ impl Flex {
         len: 0,
         keys: [0; FLEX],
         masks: [0; FLEX],
+        counts: [0; FLEX],
     };
 
-    /// Adds a unit of `key` that can be any mana type in `mask` (only type
-    /// bits are kept; a mask with no type bit adds nothing and returns
-    /// `true`, CR 106.5). Returns `false`, and adds nothing, when [`FLEX`]
-    /// are held.
+    /// Adds an unmerged unit of `key` (count 1) that can be any mana type in
+    /// `mask` (only type bits are kept; a mask with no type bit adds nothing
+    /// and returns `true`, CR 106.5). Returns `false`, and adds nothing, when
+    /// [`FLEX`] buckets are held. Automatic payment keeps this unmerged form
+    /// so each bucket index maps one-to-one to a source.
     pub fn push(&mut self, key: u16, mask: u8) -> bool {
         let mask = mask & TYPE_BITS;
         if mask == 0 {
             return true;
         }
         let i = usize::from(self.len);
-        match (self.keys.get_mut(i), self.masks.get_mut(i)) {
-            (Some(k), Some(m)) => {
+        match (
+            self.keys.get_mut(i),
+            self.masks.get_mut(i),
+            self.counts.get_mut(i),
+        ) {
+            (Some(k), Some(m), Some(c)) => {
                 *k = key | u16::from(mana::NO_TYPE) << 8;
                 *m = mask;
+                *c = 1;
                 self.len += 1;
                 true
             }
             _ => false,
         }
+    }
+
+    /// Adds one unit of `key` that can be any mana type in `mask`, merging
+    /// into an existing bucket with the same stored key (`key | NO_TYPE << 8`)
+    /// and masked `mask` (returning `false` at `u8::MAX`), or opening a new
+    /// bucket of count 1 via [`push`](Self::push). A mask with no type bit
+    /// adds nothing and returns `true` (CR 106.5).
+    pub fn push_counted(&mut self, key: u16, mask: u8) -> bool {
+        let mask = mask & TYPE_BITS;
+        if mask == 0 {
+            return true;
+        }
+        let stored = key | u16::from(mana::NO_TYPE) << 8;
+        let n = usize::from(self.len).min(FLEX);
+        for i in 0..n {
+            if self.keys.get(i) == Some(&stored) && self.masks.get(i) == Some(&mask) {
+                let Some(c) = self.counts.get_mut(i) else {
+                    return false;
+                };
+                let Some(next) = c.checked_add(1) else {
+                    return false;
+                };
+                *c = next;
+                return true;
+            }
+        }
+        self.push(key, mask)
+    }
+
+    /// Removes one unit from the bucket matching `(key, mask)` (using the same
+    /// key and mask normalisation as [`push_counted`](Self::push_counted)),
+    /// swap-removing the bucket when its count reaches zero. Returns `false`
+    /// when no matching bucket exists.
+    pub(crate) fn remove_one(&mut self, key: u16, mask: u8) -> bool {
+        let mask = mask & TYPE_BITS;
+        if mask == 0 {
+            return false;
+        }
+        let stored = key | u16::from(mana::NO_TYPE) << 8;
+        let n = usize::from(self.len).min(FLEX);
+        let Some(pos) =
+            (0..n).find(|&i| self.keys.get(i) == Some(&stored) && self.masks.get(i) == Some(&mask))
+        else {
+            return false;
+        };
+        if let Some(c) = self.counts.get_mut(pos)
+            && *c > 1
+        {
+            *c -= 1;
+            return true;
+        }
+        let last = n - 1;
+        if pos != last
+            && let (Some(&k), Some(&m), Some(&cnt)) = (
+                self.keys.get(last),
+                self.masks.get(last),
+                self.counts.get(last),
+            )
+            && let (Some(dk), Some(dm), Some(dc)) = (
+                self.keys.get_mut(pos),
+                self.masks.get_mut(pos),
+                self.counts.get_mut(pos),
+            )
+        {
+            *dk = k;
+            *dm = m;
+            *dc = cnt;
+        }
+        self.len = last as u8;
+        true
     }
 }
 
@@ -115,17 +198,22 @@ impl Supply {
                 len: 0,
                 keys: [0; FLEX],
                 masks: [0; FLEX],
+                counts: [0; FLEX],
             },
         }
     }
 
     /// Every unit, fixed and flexible.
     pub fn units(&self) -> u32 {
-        self.cells
+        let fixed: u32 = self.cells.iter().map(|&c| u32::from(mana::count(c))).sum();
+        let flex: u32 = self
+            .flex
+            .counts
             .iter()
-            .map(|&c| u32::from(mana::count(c)))
-            .sum::<u32>()
-            + u32::from(self.flex.len)
+            .take(usize::from(self.flex.len))
+            .map(|&n| u32::from(n))
+            .sum();
+        fixed + flex
     }
 }
 
@@ -406,7 +494,8 @@ impl Match<{ mana::CELLS }> {
 }
 
 impl Match<NODES> {
-    /// A supply's cells, then its flexible units, one unit each.
+    /// A supply's cells, then its flexible buckets with each bucket's unit
+    /// count as capacity (0 when its masked type bits are empty).
     #[inline]
     fn of_supply(s: &Supply, admit: u128) -> Self {
         let mut m = Self::empty();
@@ -415,9 +504,18 @@ impl Match<NODES> {
             m.set(i, k, type_mask(k), mana::count(c), admit);
         }
         let n = usize::from(s.flex.len).min(FLEX);
-        for (i, (&k, &mask)) in s.flex.keys.iter().zip(&s.flex.masks).take(n).enumerate() {
+        for (i, ((&k, &mask), &count)) in s
+            .flex
+            .keys
+            .iter()
+            .zip(&s.flex.masks)
+            .zip(&s.flex.counts)
+            .take(n)
+            .enumerate()
+        {
             let mask = mask & TYPE_BITS;
-            m.set(mana::CELLS + i, k, mask, u16::from(mask != 0), admit);
+            let cap = if mask != 0 { u16::from(count) } else { 0 };
+            m.set(mana::CELLS + i, k, mask, cap, admit);
         }
         m.len = mana::CELLS + n;
         m
@@ -474,14 +572,18 @@ fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u1
     m.fill(pips).then(|| m.spent())
 }
 
-/// [`plan`] over a supply with flexible units (CR 601.2g, 601.2h, 106.1):
-/// the same matching, where a flexible unit pays one pip of any group its
-/// mask admits or one generic pip. Returns the units spent per cell and,
-/// per flexible unit, the type it was assigned ([`mana::NO_TYPE`] when it
-/// pays nothing; for a generic or `{S}` pip, its lowest type). Cells are
-/// tried first, so a flexible unit is assigned only where fixed mana does
-/// not pay. Cost: one supply node per flexible unit; with none it is
-/// [`plan`].
+/// [`plan`] over a supply with flexible buckets (CR 601.2g, 601.2h, 106.1):
+/// the same matching, where each flexible bucket has capacity `counts[i]` and
+/// each of its units pays one pip of any group its mask admits or one generic
+/// pip. Returns the units spent per cell and, per bucket, the assigned type
+/// ([`mana::NO_TYPE`] when nothing is taken from that bucket; for a count-1
+/// bucket, the type it was assigned, with its lowest type for a generic or
+/// `{S}` pip; for a counted bucket, the lowest type assigned to any of its
+/// units). Only automatic payment reads the returned type array, and automatic
+/// payment never builds counted buckets (it adds each source with
+/// [`Flex::push`]). Cells are tried first, so flexible units pay only what
+/// fixed mana does not. Cost: one supply node per distinct bucket; with none
+/// it is [`plan`].
 pub fn plan_flex(s: &Supply, pips: &Pips, admit: u128) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
     let mut m = Match::of_supply(s, admit);
     if !m.fill(pips) {
@@ -491,12 +593,18 @@ pub fn plan_flex(s: &Supply, pips: &Pips, admit: u128) -> Option<([u16; mana::CE
     for (i, t) in ty.iter_mut().enumerate().take(usize::from(s.flex.len)) {
         let c = mana::CELLS + i;
         let mask = m.masks.get(c).copied().unwrap_or(0);
-        if let Some(g) = (0..GROUPS).find(|&g| m.taken(g, c) > 0) {
-            *t = if g < mana::TYPES {
-                g as u8
-            } else {
-                mask.trailing_zeros() as u8
-            };
+        if let Some(t_min) = (0..GROUPS)
+            .filter(|&g| m.taken(g, c) > 0)
+            .map(|g| {
+                if g < mana::TYPES {
+                    g as u8
+                } else {
+                    mask.trailing_zeros() as u8
+                }
+            })
+            .min()
+        {
+            *t = t_min;
         }
     }
     Some((m.spent(), ty))
@@ -553,8 +661,10 @@ fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
 pub fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
     if s.flex.len == 0 {
         pays_cells(&s.cells, pips, admit)
+    } else if *pips == [0; 8] {
+        true
     } else {
-        plan_flex(s, pips, admit).is_some()
+        Match::of_supply(s, admit).fill(pips)
     }
 }
 

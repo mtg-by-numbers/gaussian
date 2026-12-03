@@ -353,19 +353,34 @@ already has, tests each against the printed face the object enters as (a face-do
 entry has no subtypes), and counts a scaling grant before the batch is written,
 so neither the entering object nor anything entering with it is counted
 (CR 614.12). A game whose program has no grant (`has_entry_grants()` false) pays one
-flag test per entering object.
+flag test per entering move. A program that has grant cards pays the pass only
+while a permanent *on the battlefield* carries grants: the gate walks the
+battlefield once per batch, off the slots and their copiable values, with no
+`chars` pull (`act::entering::gate`), and a layer-1a copy effect
+— which gives a permanent another card's face inside `chars` alone (CR 613.2a,
+707.2) — opens the gate, so a copy of a granter still grants. A grant card in a
+library, or a granter that has left, costs nothing. When the pass runs, the
+batch's granters are read once — one `chars` pull, one walk of the battlefield,
+each granter's `Grant` list kept — and a scaling grant's count is kept per
+(granter, grant) and reused for every entering object of that controller, since
+the entering objects are not on the battlefield before the batch is written
+(CR 614.12); a thirty-third granter is a counted capacity stall, never a
+dropped grant.
 
 ```mermaid
 flowchart LR
   P["proposed batch"] --> H{"has_entries()?"}
   H -->|no| C["no-listener test"]
   H -->|yes| M{"a move of a card<br/>with an entry?"}
-  M -->|no| C
+  M -->|no| G{"a granter on<br/>the battlefield?"}
   M -->|yes| S["stage the batch"]
+  G -->|no| C
+  G -->|yes| S
   S --> R["entry rewrite:<br/>tapped bit, counter rows"]:::key
   R --> O["own_first, then phase 1"]
   E[("Program::entry")] -.-> M
   E -.-> R
+  Y[("Program::entry_grants")] -.-> G
 ```
 
 A row that names the object a move makes (an Aura's `Attach`, an entry's

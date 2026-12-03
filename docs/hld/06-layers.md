@@ -523,7 +523,11 @@ types the counted permanents must have (0 any), bits 16 to 17 the controller rel
 2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
 cards in the controller's hand instead. Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
-depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) lowers
+depends on other objects (`Op::is_pt_count`): the counted objects are the
+battlefield's and the counting object may be in any zone (604.3), so the seed
+widens R to the battlefield segment and to the entry's own source (and a locked
+set's members, 611.2c), never to every used slot
+([Incremental behaviour](#incremental-behaviour)). The compile side (`gx-compile::cda::part`) lowers
 that one part (`Op::SetPtCount`, the card types, the relation and the subtype packed from the
 counted set, or `COUNT_HAND` for a hand) and refuses the rest by part (`engine:cda types`,
 `engine:cda creature types`, `engine:cda colours`, `engine:cda size`, `engine:cda count` for
@@ -745,7 +749,7 @@ never decodes the list.
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
 | `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
-| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is every slot without scanning the entry list |
+| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is the battlefield segment, the counting sources and their locked members, without scanning the entry list |
 
 </details>
 

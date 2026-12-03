@@ -21,20 +21,16 @@ use super::{
 };
 use crate::mana::{self, Supply};
 
-/// One listing's cached potential: stack only, filled in place and never
-/// copied.
+/// One listing's cached potential: stack only, filled in place on first use so
+/// callers whose abilities need no potential never zero `Supply::flex`.
 pub(super) struct Afford {
-    pot: Supply,
-    has: bool,
+    pot: Option<Supply>,
 }
 
 impl Afford {
     /// An empty cache: no potential computed yet.
     pub(super) const fn new() -> Self {
-        Self {
-            pot: Supply::of([0; gx_state::event::mana::CELLS]),
-            has: false,
-        }
+        Self { pot: None }
     }
 }
 
@@ -72,11 +68,15 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s);
         return mana::pays(&s, &ab.cost, admit);
     }
-    if !af.has {
-        potential_into(cx, seat, &mut af.pot);
-        af.has = true;
-    }
-    mana::pays(&af.pot, &ab.cost, admit)
+    let pot = match af.pot.as_ref() {
+        Some(pot) => pot,
+        None => {
+            let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
+            potential_into(cx, seat, pot);
+            pot
+        }
+    };
+    mana::pays(pot, &ab.cost, admit)
 }
 
 /// Whether the permanent in `slot` is one of `seat`'s mana sources.

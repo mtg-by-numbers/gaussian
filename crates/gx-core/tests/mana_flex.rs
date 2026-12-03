@@ -275,7 +275,7 @@ fn two_choice_sources_pay_one_pip_each() {
     let at = w.find(&d, class::CAST).unwrap();
     let p = decision(w.apply(&d, at));
     assert_eq!(armed.disarm(), 0);
-    assert_eq!((pot.flex.len, approx), (2, 0));
+    assert_eq!((pot.flex.len, pot.flex.counts[0], approx), (1, 2, 0));
     assert_eq!(p.kind, DecisionKind::Priority, "no mana window");
     assert!(w.tapped(src(seat, 0)) && w.tapped(src(seat, 1)));
     assert_eq!(w.g.history[seat as usize][3], 1, "cast committed");
@@ -315,7 +315,7 @@ fn two_pips_that_need_one_source_are_not_payable() {
     let (pot, _) = w.potential(0);
     let listed = w.until_cast(300);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(pot.flex.len, 3);
+    assert_eq!((pot.flex.len, pot.units()), (2, 3));
     assert!(!pays(&pot, &c, 0));
     assert!(listed.is_none(), "never listed");
 }
@@ -372,30 +372,35 @@ fn a_restricted_flexible_unit_pays_only_where_admitted() {
     assert_eq!(admitted.map(|(_, t)| t[0]), Some(3));
     let mut w = World::new(c, true, false, &[RESTR + (R | G) as u16; 2]);
     let (pot, _) = w.potential(0);
-    assert_eq!(pot.flex.len, 2);
+    assert_eq!((pot.flex.len, pot.flex.counts[0]), (1, 2));
     assert_eq!(unit::class(pot.flex.keys[0]), 3);
     assert!(!pays(&pot, &c, 0));
 }
 
-/// Past [`FLEX`] flexible sources, the 41st counts its first ability as a
-/// fixed unit and the environment's `mana_approx` counts it; it never
-/// stalls.
+/// Past [`FLEX`] distinct `(key, mask)` buckets, the 41st counts its first
+/// ability as a fixed unit and the environment's `mana_approx` counts it; it
+/// never stalls.
 #[test]
 fn the_41st_choice_source_counts_its_first_ability() {
-    let cards = [FLEXI + (R | G) as u16; FLEX + 1];
+    let masks: Vec<u8> = (0u8..64)
+        .filter(|m| m.count_ones() >= 2)
+        .take(FLEX + 1)
+        .collect();
+    let cards: Vec<u16> = masks.iter().map(|&m| FLEXI + u16::from(m)).collect();
+    let last_first_ty = masks[FLEX].trailing_zeros() as u8;
     let mut w = World::new(cost([0; 6], 1), true, false, &cards);
     let armed = gx_alloc::check::arm();
     let (pot, approx) = w.potential(0);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(usize::from(pot.flex.len), FLEX);
     assert_eq!(approx, 1);
-    let red: u32 = pot
+    let first: u32 = pot
         .cells
         .iter()
-        .filter(|&&c| unit::ty(unit::key_of(c)) == 3)
+        .filter(|&&c| unit::ty(unit::key_of(c)) == last_first_ty)
         .map(|&c| u32::from(unit::count(c)))
         .sum();
-    assert_eq!(red, 1, "the first ability's red");
+    assert_eq!(first, 1, "the 41st distinct bucket's first ability");
     assert_eq!(pot.units(), FLEX as u32 + 1);
 }
 
@@ -432,6 +437,7 @@ fn a_hand_built_typeless_unit_pays_no_generic_pip() {
     s.flex.len = 1;
     s.flex.keys[0] = unit::key(0, 0, unit::GENERIC);
     s.flex.masks[0] = 0x40;
+    s.flex.counts[0] = 1;
     assert!(plan_flex(&s, &cost([0; 6], 1), 0).is_none());
     assert!(!pays(&s, &cost([0; 6], 1), 0));
 }

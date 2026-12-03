@@ -15,7 +15,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::View;
 
-use crate::control::{Ctx, GameStore};
+use crate::control::{Ctx, GameStore, StepError};
 
 /// Card types gated by CR 205.4e (legendary instants and sorceries).
 pub(crate) const LEGENDARY_SPELL: u16 =
@@ -34,18 +34,19 @@ pub(crate) fn is_legendary_spell(types: u16, supertypes: u8) -> bool {
 }
 
 /// Whether `seat` satisfies CR 205.4e for a spell of printed card types
-/// `types` and supertypes `supertypes`.
+/// `types` and supertypes `supertypes`. A view-pool capacity stall in the
+/// legend scan is returned, so `step` and `apply` count it (D5).
 #[inline(always)]
 pub(super) fn legendary_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     types: u16,
     supertypes: u8,
-) -> bool {
+) -> Result<bool, StepError> {
     if is_legendary_spell(types, supertypes) {
         return controls_legend(cx, seat);
     }
-    true
+    Ok(true)
 }
 
 /// Whether the spell on the stack in `slot` satisfies CR 205.4e for `seat` at
@@ -56,7 +57,7 @@ pub(super) fn slot_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     seat: u8,
-) -> bool {
+) -> Result<bool, StepError> {
     use gx_state::event::emit::cast_as;
     let Some((card, face, mode)) =
         cx.g.regions()
@@ -64,10 +65,10 @@ pub(super) fn slot_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             .get(usize::from(slot))
             .map(|s| (s.card, s.face, s.cast_as))
     else {
-        return true;
+        return Ok(true);
     };
     if mode == cast_as::FACE_DOWN {
-        return true;
+        return Ok(true);
     }
     let face = if mode == cast_as::TRANSFORMED {
         1
@@ -111,11 +112,9 @@ pub(crate) fn holds_legend<G: GameStore>(g: &mut G, v: &View<'_>, seat: u8) -> b
 fn controls_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> bool {
+) -> Result<bool, StepError> {
     use gx_view::derive::{Buffer, ViewId};
-    if cx.pull(ViewId::Chars).is_err() {
-        return false;
-    }
+    cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
-    holds_legend(cx.g, &v, seat)
+    Ok(holds_legend(cx.g, &v, seat))
 }

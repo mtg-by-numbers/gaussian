@@ -341,9 +341,9 @@ standing in for the `mana_potential` view above, and one exact matching,
 flowchart LR
   S["each ready source:<br/>cost-free mana abilities"] --> K{"how many?"}
   K -->|one| F["fixed units<br/>into the cells"]
-  K -->|"several, one unit each"| X["one flexible unit<br/>type mask"]
-  K -->|"other, or past 40"| A["first ability only<br/>mana_approx + 1"]
-  F & X --> M["exact matching:<br/>cells + units vs pips"]
+  K -->|"several, one unit each"| X["bucketed flexible unit<br/>(key, type mask) + count"]
+  K -->|"other, or past 40 buckets"| A["first ability only<br/>mana_approx + 1"]
+  F & X --> M["exact matching:<br/>cells + buckets vs pips"]
 ```
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
@@ -375,19 +375,25 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   choice of types prints no mana symbol, so it adds nothing to colour
   identity (CR 903.4); named mana and equip and fortify costs do. A face
   holds at most 8 abilities; more is refused `engine:ability count`.
-- **Flexible units.** A source whose two or more cost-free ready mana
+- **Flexible units (bucketed).** A source whose two or more cost-free ready mana
   abilities each add one unit of the same class and attributes is one
   unit with a type mask; one with a single such ability adds fixed units
-  as before. At most 40 flexible units per seat (`mana::FLEX`, a stack
-  array, no allocation); a 41st source, or one whose alternatives add
-  more or unequal amounts, counts its first ability only and adds one to
-  the environment's `mana_approx` (reported, never a stall: that mana is
-  truly there, so no listed cast is unpayable, but a payable one may go
-  unlisted).
-- **One matching.** Supply is the pool's cells plus the flexible units; a
-  unit pays one pip of any group its mask admits, or one generic pip,
-  matched by augmenting paths as before (Hall's condition holds iff each
-  pip finds one). `plan_flex` also returns each unit's assigned type.
+  as before. Identical `(key, mask)` units merge into one counted bucket
+  (up to 255 units per bucket), and `mana::FLEX` (40, a stack array, no
+  allocation) bounds distinct `(key, mask)` buckets per seat. A 41st
+  distinct bucket, a 256th unit in one bucket, or a source whose
+  alternatives add several or unequal amounts counts its first ability
+  only and adds one to the environment's `mana_approx` (reported, never
+  a stall: that mana is truly there, so no listed cast is unpayable, but
+  a payable one may go unlisted; in practice only multi-unit alternatives
+  remain approximated).
+- **One matching.** Supply is the pool's cells plus the flexible buckets
+  (each bucket node has capacity equal to its unit count); a unit pays
+  one pip of any group its mask admits, or one generic pip, matched by
+  augmenting paths as before (Hall's condition holds iff each pip finds
+  one). `plan_flex` also returns each bucket's assigned type (automatic
+  payment keeps unmerged count-1 buckets via `Flex::push` so each index
+  maps one-to-one to a source).
 - **Zero when absent.** `Program::has_flex_mana`, computed when the
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
