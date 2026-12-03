@@ -282,9 +282,18 @@ static P4: [Bench; 8] = [
     },
 ];
 
+static STATICS4: [Bench; 1] = [Bench {
+    name: "statics_dirty1",
+    seats: 4,
+    per: 1,
+    unit: "Tap one of 10 creatures per seat under an anthem, a lord and an attached pump, pull chars",
+    run: n4::statics_dirty1,
+    waiting: "",
+}];
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
-    N4.iter().chain(N8.iter())
+    N4.iter().chain(STATICS4.iter()).chain(N8.iter())
 }
 
 /// The scaling benches at their base point, four seats then eight (not in
