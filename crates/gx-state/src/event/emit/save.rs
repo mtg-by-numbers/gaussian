@@ -91,6 +91,33 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// Writes `p` at header byte `off` in place, exactly as
+    /// [`Self::set_header_image`] would over the whole image with `p` copied
+    /// in: one whole field alone, any other range through the image (a
+    /// rollback's header record, #354).
+    pub(super) fn header_write(&mut self, off: usize, p: &[u8]) {
+        if let (Ok(v), Some(w)) = (<[u8; 2]>::try_from(p), self.header_word(off)) {
+            *w = u16::from_le_bytes(v);
+            return;
+        }
+        if off == header_at::RNG && p.len() == self.header.rng.len() {
+            self.header.rng.copy_from_slice(p);
+            return;
+        }
+        match p {
+            &[a, b, c, d] if off == header_at::NEXT_TS => {
+                self.header.next_ts = u32::from_le_bytes([a, b, c, d]);
+            }
+            _ => {
+                let mut b = self.header_image();
+                if let Some(dst) = b.get_mut(off..off + p.len()) {
+                    dst.copy_from_slice(p);
+                }
+                self.set_header_image(&b);
+            }
+        }
+    }
+
     pub(super) fn save_word(
         &mut self,
         pool_id: u16,
