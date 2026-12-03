@@ -47,7 +47,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/3";
+pub const VERSION: &str = "cda/4";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -141,7 +141,8 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     }
     let size = size_value(x)?;
-    Some(counted(size))
+    // TC1-I363: an unread key would lower as an unconditional all-zone count.
+    Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
 }
 
 /// The size value of a `CharacteristicDefining` static whose subject is its

@@ -44,7 +44,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/2";
+pub const VERSION: &str = "mana/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -267,6 +267,11 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
         .try_for_each(|c| clause(c, &mut spell, &mut ability, &mut subtype))
         .and_then(|()| mana_of(field(a, "mana"), subtype.is_some()))
         .and_then(|mana| {
+            // A subtype class and an ability class are two restrictions: the
+            // compiled unit's one class word cannot carry both (CR 106.6a).
+            if subtype.is_some() && ability != Use::None {
+                return Err(shape("mana restriction"));
+            }
             // Nothing allowed is mana no spell or ability could use.
             if spell == Use::None && ability == Use::None {
                 return Err(shape("mana restriction"));

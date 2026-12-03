@@ -87,6 +87,11 @@ fn cda_static(size: &str) -> String {
     )
 }
 
+/// [`cda_static`] with one extra member `extra` in its arguments.
+fn cda_static_extra(size: &str, extra: &str) -> String {
+    cda_static(size).replace(r#""changes":["#, &format!(r#"{extra},"changes":["#))
+}
+
 /// An invented creature face with `star` on both printed P/T sides, the
 /// printed kind `printed`, and `abilities`.
 fn face(printed: &str, star: &str, abilities: &[String]) -> FaceRec {
@@ -236,6 +241,25 @@ fn a_star_without_a_counted_cda_keeps_the_variable_refusal() {
         lower::lower(&f),
         Err("PrintedPowerToughness::Variable".to_owned())
     );
+}
+
+/// TC1-I363, CR 604.3: an unread key on a counted CDA refuses instead of
+/// being silently dropped (a condition or a zone set would otherwise lower
+/// as an unconditional all-zone count).
+#[test]
+fn an_unread_key_on_a_counted_cda_refuses() {
+    let size = battlefield(&card_type("Artifact"));
+    for (extra, key) in [
+        (r#""condition":{"kind":"OnceEachTurn"}"#, "condition"),
+        (r#""zones":["Graveyard"]"#, "zones"),
+    ] {
+        let f = face("Variable", STAR_0, &[cda_static_extra(&size, extra)]);
+        assert_eq!(
+            lower::lower(&f),
+            Err(format!("shape:static with an unread key: {key}")),
+            "{extra}"
+        );
+    }
 }
 
 #[test]

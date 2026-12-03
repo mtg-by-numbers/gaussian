@@ -93,13 +93,13 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
         ]
     );
-    assert_eq!(mana::VERSION, "mana/2");
+    assert_eq!(mana::VERSION, "mana/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
     assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, "mana/2");
+    assert_eq!(f.version, "mana/3");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
     assert!(!families::lowered("SpendAs::AnyColor"));
@@ -200,6 +200,24 @@ fn a_lone_spell_subtype_lowers() {
     assert_eq!(
         lower(&amount("White", 1), &cast(angel)),
         Ok(more_sub(&[(Mana::W, 1)], "Angel"))
+    );
+}
+
+#[test]
+fn a_subtype_either_an_ability_refuses_by_shape() {
+    // CR 106.6a: a subtype class and an ability class are two restrictions,
+    // and the compiled unit's one class word cannot carry both.
+    let soldier = r#"{"kind":"Subtype","args":"Soldier"}"#;
+    let two = amount("Colorless", 2);
+    let subtype_first = format!(r#"{{"Either":[{},{}]}}"#, cast(soldier), activate(CREATURE));
+    let ability_first = format!(r#"{{"Either":[{},{}]}}"#, activate(CREATURE), cast(soldier));
+    assert_eq!(
+        lower(&two, &subtype_first),
+        Err("shape:mana restriction".into())
+    );
+    assert_eq!(
+        lower(&two, &ability_first),
+        Err("shape:mana restriction".into())
     );
 }
 

@@ -68,6 +68,28 @@ fn a_spell_subtype_gets_a_class_past_the_card_types() {
     assert_eq!(identity(&well(Some("Angel"))) & 1, 1, "W is bit 0");
 }
 
+/// CR 106.6a: a unit restricted to a spell subtype and to an ability carries
+/// one class word, so a hand-built `ManaMore` with both refuses rather than
+/// silently dropping the ability restriction (the front refuses it too).
+#[test]
+fn a_subtype_with_an_ability_restriction_refuses() {
+    let st = Subtypes::default();
+    let both = Effect::AddManaMore(Box::new(ManaMore {
+        mana: vec![(Mana::W, 1)],
+        spell: Use::Any,
+        ability: Use::Creature,
+        spell_subtype: Some("Soldier".into()),
+    }));
+    let mut card = well(Some("Soldier"));
+    if let Ability::Activated { body, .. } = &mut card.abilities[0] {
+        body.effects = vec![both];
+    }
+    assert_eq!(
+        compile(&card, &st).err(),
+        Some("compile:mana subtype with ability".to_owned())
+    );
+}
+
 /// A card-type restriction keeps its coded class and adds no subtype to the
 /// program's list (CR 106.6): only a lone subtype takes a class past 64.
 #[test]
