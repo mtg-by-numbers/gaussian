@@ -93,8 +93,8 @@ pub mod static_cond {
     /// Applies only while the static's source is untapped (CR 611.3a, 110.5).
     pub const SOURCE_UNTAPPED: u8 = 4;
     /// Applies only while the source's controller controls at least `n`
-    /// phased-in permanents whose printed card types meet a type mask
-    /// (`Program::static_cond_arg`, CR 611.3a).
+    /// phased-in permanents whose card types (after layer 4) meet a type mask
+    /// (`Program::static_cond_arg`, CR 611.3a, 613.1d).
     pub const CONTROLS_AT_LEAST: u8 = 5;
     /// Applies only while the source's controller controls a commander it
     /// owns on the battlefield, phased in (CR 611.3a, 903.3): a slot with a

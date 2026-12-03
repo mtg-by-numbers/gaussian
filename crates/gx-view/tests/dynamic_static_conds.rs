@@ -223,9 +223,9 @@ fn an_untapped_gate_follows_tap_and_untap() {
     assert_eq!(w.read(0), (1, (3, 3)), "untapped again: the entry returns");
 }
 
-/// CR 611.3a, 702.26b: a count condition counts its controller's
-/// permanents of the type, not another seat's, and follows entering and
-/// leaving.
+/// CR 611.3a, 702.26b: a count condition is kept by `ce` and decided inside
+/// the layer walk (`chars::Walk::live`), counting its controller's permanents
+/// of the type, not another seat's, and following entering and leaving.
 #[test]
 fn a_count_gate_follows_entering_and_leaving() {
     let mut w = World::new();
@@ -233,11 +233,121 @@ fn a_count_gate_follows_entering_and_leaving() {
     w.create(0, 1, URN);
     w.create(1, 2, URN);
     w.create(1, 3, URN);
-    assert_eq!(w.read(0), (0, (1, 1)), "one artifact of its controller's");
+    assert_eq!(w.read(0), (1, (1, 1)), "one artifact of its controller's");
     w.create(0, 4, URN);
     assert_eq!(w.read(0), (1, (3, 3)), "a second artifact entered");
     w.leave(4);
-    assert_eq!(w.read(0), (0, (1, 1)), "the second artifact left");
+    assert_eq!(w.read(0), (1, (1, 1)), "the second artifact left");
+}
+
+/// CR 611.3a, 613.1d: a count condition reads card types after layer 4, not
+/// printed types. A land with a layer-4 `AddTypes` artifact static satisfies
+/// a count of 2 alongside one printed artifact; without that layer-4 part it
+/// does not.
+#[test]
+fn a_count_gate_reads_layer4_types() {
+    const STONE: u16 = 8;
+    const ADD_ARTIFACT: [Static; 1] = [Static {
+        routine: 42,
+        parts: 1,
+        zones: 0,
+    }];
+    struct Layer4Prog {
+        add_artifact: bool,
+    }
+    impl Program for Layer4Prog {
+        fn face(&self, card: u16, face: u8) -> Face {
+            if card == STONE {
+                Face {
+                    types: types::LAND,
+                    name: u32::from(card),
+                    ..Face::default()
+                }
+            } else {
+                Prog.face(card, face)
+            }
+        }
+        fn statics(&self, card: u16, face: u8) -> &[Static] {
+            if card == STONE {
+                if face == 0 && self.add_artifact {
+                    &ADD_ARTIFACT
+                } else {
+                    &[]
+                }
+            } else {
+                Prog.statics(card, face)
+            }
+        }
+        fn part(&self, routine: u16, i: u8) -> Option<Part> {
+            if routine == 42 && i == 0 {
+                return Some(Part {
+                    layer: layer::L4,
+                    op: Op::AddTypes,
+                    arg: u64::from(types::ARTIFACT),
+                    p: 0,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: Filter::SELF,
+                });
+            }
+            Prog.part(routine, i)
+        }
+        fn has_static_conds(&self) -> bool {
+            true
+        }
+        fn has_dynamic_static_conds(&self) -> bool {
+            true
+        }
+        fn static_cond(&self, card: u16, face: u8, i: u8) -> u8 {
+            Prog.static_cond(card, face, i)
+        }
+        fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
+            Prog.static_cond_arg(card, face, i)
+        }
+    }
+
+    let read_with = |w: &mut World, p: &Layer4Prog, slot: usize| -> (i16, i16) {
+        let armed = gx_alloc::check::arm();
+        chars::pull(&*w.g, &mut *w.d, p, &mut *w.w).expect("chars");
+        assert_eq!(armed.disarm(), 0);
+        let ch = chars::get(&w.d.view(), slot).expect("slot");
+        (ch.power, ch.toughness)
+    };
+
+    // With the layer-4 `AddTypes` artifact part on the land: 2 artifacts.
+    let mut with_part = World::new();
+    with_part.create(0, 0, TINKERER);
+    with_part.create(0, 1, URN);
+    with_part.create(0, 2, STONE);
+    let p_on = Layer4Prog { add_artifact: true };
+    assert_eq!(
+        read_with(&mut with_part, &p_on, 0),
+        (3, 3),
+        "layer-4 artifact land satisfies the count of 2"
+    );
+    let stone = chars::get(&with_part.d.view(), 2).expect("stone");
+    assert_ne!(chars::types(&stone) & types::ARTIFACT, 0);
+    with_part.leave(2);
+    assert_eq!(
+        read_with(&mut with_part, &p_on, 0),
+        (1, 1),
+        "leaving drops the count back below 2"
+    );
+
+    // With the layer-4 part removed: printed types only, 1 artifact.
+    let mut without_part = World::new();
+    without_part.create(0, 0, TINKERER);
+    without_part.create(0, 1, URN);
+    without_part.create(0, 2, STONE);
+    let p_off = Layer4Prog {
+        add_artifact: false,
+    };
+    assert_eq!(
+        read_with(&mut without_part, &p_off, 0),
+        (1, 1),
+        "without the layer-4 part the land is not an artifact"
+    );
 }
 
 /// CR 611.3a: a commander condition holds only while the source's controller

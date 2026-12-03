@@ -11,6 +11,6 @@ fields = [
   { name = "reserve_spent", bits = 2, type = "u2", kind = "status", note = "reserve; carried with the spell's bits" },
   { name = "ref_seat", bits = 4, type = "u4", kind = "seats", note = "seat + 1: gifted, triggering or chosen player; carried" },
   { name = "echo_seat", bits = 4, type = "u4", kind = "seats", note = "echo due for seat + 1; not carried" },
-  { name = "desig", bits = 16, type = "u16 bits", kind = "status", note = "bit 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 to 47 reserve; not carried" },
+  { name = "desig", bits = 16, type = "u16 bits", kind = "status", note = "bit 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host, 43 to 47 reserve; not carried" },
   { name = "reserve", bits = 16, type = "u16", kind = "status", note = "free, carved field by field by later briefs; not carried" },
 ]

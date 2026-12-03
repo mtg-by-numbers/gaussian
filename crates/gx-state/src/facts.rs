@@ -113,10 +113,13 @@ pub const TRIBUTE_PAID: Field = field(39, 1, false);
 pub const DOOR_0: Field = field(40, 1, false);
 /// Door 1 unlocked (bit 41).
 pub const DOOR_1: Field = field(41, 1, false);
+/// Phased out indirectly, with its host (bit 42; CR 702.26g).
+pub const PHASED_INDIRECT: Field = field(42, 1, false);
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). Id 14 is reserved for
-/// `SUSPECTED` and has no entry.
+/// `SUSPECTED` and has no entry. A new fact takes the id after the largest
+/// one here, never one found by search.
 pub mod id {
     /// A permanent is monstrous (battlefield, flag).
     pub const MONSTROUS: u8 = 12;
@@ -136,6 +139,9 @@ pub mod id {
     pub const DOOR_0: u8 = 20;
     /// Door 1 is unlocked (battlefield, flag).
     pub const DOOR_1: u8 = 21;
+    /// A permanent phased out because its host phased out (battlefield, flag;
+    /// CR 702.26g). Cleared when it phases in, never carried.
+    pub const PHASED_INDIRECT: u8 = 41;
     /// The gift was promised (stack, flag).
     pub const GIFT: u8 = 22;
     /// Bargain was paid (stack, flag).
@@ -241,6 +247,7 @@ pub const OBJECT: &[Entry] = &[
     val(id::SPENT, SPENT, At::Stack),
     val(id::REF_SEAT, REF_SEAT, At::StackOrBattlefield),
     val(id::ECHO_SEAT, ECHO_SEAT, At::Battlefield),
+    flag(id::PHASED_INDIRECT, PHASED_INDIRECT, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.

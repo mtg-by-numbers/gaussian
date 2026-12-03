@@ -68,6 +68,7 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::TRIBUTE_PAID,
         facts::DOOR_0,
         facts::DOOR_1,
+        facts::PHASED_INDIRECT,
     ];
     let mut seen = 0u64;
     for b in bits {
@@ -106,7 +107,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&40));
+    assert_eq!(sorted.last(), Some(&41));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }

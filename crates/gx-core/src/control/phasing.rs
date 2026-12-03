@@ -5,12 +5,14 @@
 //! phasing the active seat controls phases out, and every phased-out
 //! permanent that phased out under the active seat's control phases in, all
 //! simultaneously (702.26a). An Aura, Equipment or Fortification attached to
-//! a permanent that phases out phases out with it, indirectly (702.26g), and
-//! one that phased out indirectly phases in only with its host, never by
-//! itself (702.26g). A permanent phased out "until" an event waits for that
-//! event, not the untap step or its host phasing in (610.4a). The phasing
-//! event changes no zone and no control (702.26d), so nothing here is a zone
-//! change.
+//! a permanent that phases out phases out with it, indirectly (702.26g): it
+//! gets the `phased_indirect` fact (`gx_state::facts`, D-ARCH1; 702.26g), and
+//! an attachment whose bit is set phases in only with its host, never by
+//! itself. One that phased out on its own is not marked and phases in at its
+//! own controller's untap step (702.26a). A permanent phased out "until" an
+//! event waits for that event, not the untap step or its host phasing in
+//! (610.4a). The phasing event changes no zone and no control (702.26d), so
+//! nothing here is a zone change.
 //!
 //! Cost: one walk over the battlefield, one `chars` pull and a staged event
 //! per object that phases; a game with no phasing permanent stages nothing.
@@ -19,6 +21,7 @@ use super::step::{propose, stage};
 use super::{Ctx, GameStore, StepError, choose};
 use gx_state::event::emit::attached_to;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -31,32 +34,50 @@ struct Seen {
     slot: u16,
     status: u16,
     base: u8,
-    /// The slot a phased-out object is attached to, if it is attached to a
-    /// phased-out permanent (it then phased out indirectly, 702.26g).
-    under_phased_host: bool,
+    /// The `phased_indirect` fact: the object phased out because its host did
+    /// (702.26g), so it waits for the host rather than its own untap step.
+    indirect: bool,
 }
 
-/// Whether an object with attachment ref `attached` is attached to a
-/// battlefield permanent that is phased out (CR 702.26g).
-fn host_phased_out(
-    slots: &[gx_state::store::d01_store_identity_zones::Slot],
-    bf: u8,
-    attached: u32,
-) -> bool {
-    gx_state::store::resolve(slots, ObjRef::from_u32(attached))
-        .and_then(|h| slots.get(usize::from(h)))
-        .is_some_and(|h| h.zone == bf && h.status & status::PHASED_OUT != 0)
+/// Whether slot `si` phased out indirectly, with its host (CR 702.26g): one
+/// load of the facts word (`gx_state::facts`, D-ARCH1).
+pub(crate) fn phased_indirect<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    g.regions()
+        .facts
+        .get(si)
+        .is_some_and(|w| facts::get(*w, facts::PHASED_INDIRECT) != 0)
 }
 
-/// Whether slot `si` is attached to a battlefield permanent that is phased out
-/// (CR 702.26g: an attachment under a phased-out host phased out indirectly and
-/// cannot phase in by itself).
-pub(crate) fn under_phased_host<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
-    let r = g.regions();
-    let Some(s) = r.slots.get(si) else {
-        return false;
+/// Stages `Designate` (`on`) or `Undesignate` of the `phased_indirect` fact on
+/// the object in `slot`, unless the bit already holds that value (D-ARCH1: the
+/// facts word is written by `Designate` and nothing else).
+fn put_indirect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: &mut usize,
+    slot: u16,
+    on: bool,
+) -> Result<(), StepError> {
+    if phased_indirect(cx.g, usize::from(slot)) == on {
+        return Ok(());
+    }
+    let obj = {
+        let r = cx.g.regions();
+        let Some(s) = r.slots.get(usize::from(slot)) else {
+            return Ok(());
+        };
+        ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
     };
-    host_phased_out(r.slots, zone::battlefield(r.n), s.attached)
+    let kind = if on { K::Designate } else { K::Undesignate };
+    let ev = Event::new(kind, 0)
+        .with_a(obj)
+        .with_c(u32::from(facts::id::PHASED_INDIRECT));
+    stage(cx, *n, ev)?;
+    *n += 1;
+    Ok(())
 }
 
 /// The slot at entry `i` of the battlefield `bf`.
@@ -64,12 +85,15 @@ fn seen<G: EmitStore>(g: &mut G, bf: u8, i: usize) -> Option<Seen> {
     let r = g.regions();
     let slot = *zone::segment(r.order, r.zones, r.index, bf).get(i)?;
     let s = r.slots.get(slot as usize)?;
-    let under_phased_host = host_phased_out(r.slots, bf, s.attached);
+    let indirect = r
+        .facts
+        .get(usize::from(slot))
+        .is_some_and(|w| facts::get(*w, facts::PHASED_INDIRECT) != 0);
     Some(Seen {
         slot,
         status: s.status,
         base: s.controller(),
-        under_phased_host,
+        indirect,
     })
 }
 
@@ -100,19 +124,24 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The attachments of `host` whose status has `PHASED_OUT` equal to `out`,
-/// as slots (at most eight; a host with more keeps the rest as they are).
-fn attachments<G: EmitStore>(g: &mut G, host: u16, out: bool, into: &mut [u16; 8]) -> usize {
+/// The attachments of `host`, as slots (at most eight; a host with more keeps
+/// the rest as they are): with `indirect` the ones that phase in with it (their
+/// `phased_indirect` bit is set, 702.26g), else the ones that phase out with it
+/// (they are phased in now).
+fn attachments<G: EmitStore>(g: &mut G, host: u16, indirect: bool, into: &mut [u16; 8]) -> usize {
     let r = g.regions();
     let mut k = 0;
     for x in attached_to(r.slots, usize::from(host)) {
-        let phased = r
-            .slots
-            .get(x)
-            .is_some_and(|s| s.status & status::PHASED_OUT != 0);
-        if phased == out
-            && let Some(c) = into.get_mut(k)
-        {
+        let picked = if indirect {
+            r.facts
+                .get(x)
+                .is_some_and(|w| facts::get(*w, facts::PHASED_INDIRECT) != 0)
+        } else {
+            r.slots
+                .get(x)
+                .is_some_and(|s| s.status & status::PHASED_OUT == 0)
+        };
+        if picked && let Some(c) = into.get_mut(k) {
             *c = x as u16;
             k += 1;
         }
@@ -139,18 +168,17 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             // controller is unchanged while it is out, 702.26d); 702.26g: an
             // indirectly phased-out permanent waits for its host; 610.4a: one
             // phased out "until" an event waits for that event, not untap.
-            if usize::from(s.base) != usize::from(a)
-                || s.under_phased_host
-                || phased_until(cx.g, s.slot)
-            {
+            if usize::from(s.base) != usize::from(a) || s.indirect || phased_until(cx.g, s.slot) {
                 continue;
             }
             put(cx, &mut n, K::PhaseIn, s.slot)?;
+            put_indirect(cx, &mut n, s.slot, false)?;
             let mut at = [0u16; 8];
             let k = attachments(cx.g, s.slot, true, &mut at);
             for x in at.iter().take(k) {
                 if !phased_until(cx.g, *x) {
                     put(cx, &mut n, K::PhaseIn, *x)?;
+                    put_indirect(cx, &mut n, *x, false)?;
                 }
             }
         } else {
@@ -164,6 +192,7 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             let k = attachments(cx.g, s.slot, false, &mut at);
             for x in at.iter().take(k) {
                 put(cx, &mut n, K::PhaseOut, *x)?;
+                put_indirect(cx, &mut n, *x, true)?;
             }
         }
     }
