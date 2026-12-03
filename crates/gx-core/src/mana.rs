@@ -15,6 +15,9 @@ use gx_state::rng::ChanceSource;
 
 use crate::control::{Ctx, GameStore, StepError};
 
+pub mod multi;
+pub use multi::{ALTS, MULTI, Multi};
+
 /// A seat's pool cells (zero for a seat past the layout).
 pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
     let mut out = [0u32; mana::CELLS];
@@ -189,13 +192,15 @@ pub struct Supply {
     pub cells: [u32; mana::CELLS],
     /// Flexible units.
     pub flex: Flex,
+    /// Multi-unit alternative buckets.
+    pub multi: Multi,
 }
 
 impl Supply {
-    /// The cells alone, no flexible unit.
+    /// The cells alone, no flexible or multi-unit bucket.
     pub const fn of(cells: [u32; mana::CELLS]) -> Self {
-        // A literal, not `Flex::NONE`: zeroed in place, never copied from
-        // a constant.
+        // A literal, not `Flex::NONE` or `Multi::NONE`: zeroed in place,
+        // never copied from a constant.
         Self {
             cells,
             flex: Flex {
@@ -204,10 +209,11 @@ impl Supply {
                 masks: [0; FLEX],
                 counts: [0; FLEX],
             },
+            multi: Multi::zeroed(),
         }
     }
 
-    /// Every unit, fixed and flexible.
+    /// Every unit: fixed, flexible, and multi-unit upper bound (`count * max(alt_amt)`).
     pub fn units(&self) -> u32 {
         let fixed: u32 = self.cells.iter().map(|&c| u32::from(mana::count(c))).sum();
         let flex: u32 = self
@@ -217,7 +223,7 @@ impl Supply {
             .take(usize::from(self.flex.len))
             .map(|&n| u32::from(n))
             .sum();
-        fixed + flex
+        fixed + flex + self.multi.units_upper()
     }
 }
 
@@ -587,8 +593,10 @@ fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u1
 /// payment never builds counted buckets (it adds each source with
 /// [`Flex::push`]). Cells are tried first, so flexible units pay only what
 /// fixed mana does not. Cost: one supply node per distinct bucket; with none
-/// it is [`plan`].
+/// it is [`plan`]. Ignores `s.multi` (autopay pays by real activations and
+/// never builds a `Multi`; callers must pass `s.multi.len == 0`).
 pub fn plan_flex(s: &Supply, pips: &Pips, admit: u128) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
+    debug_assert!(s.multi.len == 0);
     let mut m = Match::of_supply(s, admit);
     if !m.fill(pips) {
         return None;
@@ -617,7 +625,7 @@ pub fn plan_flex(s: &Supply, pips: &Pips, admit: u128) -> Option<([u16; mana::CE
 /// Fast exact payability over fixed cells when there are no `{S}` pips: each
 /// unit pays at most one typed pip and (if `GENERIC`) generic pips, so spending
 /// non-generic units on typed pips first is necessary and sufficient.
-fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
+pub(crate) fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
     if *pips == [0; 8] {
         return true;
     }
@@ -663,7 +671,9 @@ fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
 /// flexible or snow pips, else the full matching.
 #[inline]
 pub fn pays(s: &Supply, pips: &Pips, admit: u128) -> bool {
-    if s.flex.len == 0 {
+    if s.multi.len != 0 {
+        multi::pays_multi(s, pips, admit)
+    } else if s.flex.len == 0 {
         pays_cells(&s.cells, pips, admit)
     } else if *pips == [0; 8] {
         true

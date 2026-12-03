@@ -316,7 +316,7 @@ pub(super) fn listing_plain<
     red: &Pips,
     command: bool,
 ) -> Option<bool> {
-    let ok = listing_pays(cx, seat, id, spell, &memo.pot, (&[0; 8], red), command)?;
+    let ok = listing_pays(cx, seat, id, spell, memo.supply(), (&[0; 8], red), command)?;
     if !command {
         memo.paid = Some((id.1, id.2, ok));
     }

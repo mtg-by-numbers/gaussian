@@ -25,7 +25,6 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 
 use super::{Listing, costmods, header_byte, locked_total, main_phase, stack_empty};
 use crate::control::{Ctx, GameStore};
-use crate::mana;
 
 /// The price of a face-down cast: generic {3} (CR 708.4, 702.37b).
 pub(super) const COST: Pips = {
@@ -85,13 +84,12 @@ pub(super) fn castable<
         )
         .unwrap_or(false)
     } else {
-        if !memo.has_pot {
-            super::super::activate::potential_into(cx, seat, &mut memo.pot);
-            memo.has_pot = true;
+        if !memo.has_pot() {
+            memo.fill_pot(cx, seat);
         }
         let admit = super::super::admit::listing_spell(cx, (card, 0), Some(profile));
         let red: Pips = [0; 8];
-        mana::pays(&memo.pot, &locked_total(&spell, &red), admit)
+        memo.pays(&locked_total(&spell, &red), admit)
     };
     memo.paid = saved;
     ok

@@ -240,9 +240,8 @@ fn printed_testable<
             },
         );
     }
-    if !memo.has_pot {
-        super::super::activate::potential_into(cx, seat, &mut memo.pot);
-        memo.has_pot = true;
+    if !memo.has_pot() {
+        memo.fill_pot(cx, seat);
     }
     let red = own_reduction(cx, seat, card, 0)?;
     if FLEX
@@ -252,7 +251,7 @@ fn printed_testable<
             seat,
             (slot, card, 0),
             spell,
-            &memo.pot,
+            memo.supply(),
             (&[0; 8], &red),
             false,
         )
@@ -260,14 +259,10 @@ fn printed_testable<
         return Ok(ok);
     }
     let admit = super::super::admit::listing_spell(cx, (card, 0), None);
-    super::convoke::pays(
-        cx,
-        seat,
-        (card, 0),
-        &memo.pot,
-        &locked_total(spell, &red),
-        admit,
-    )
+    let t = locked_total(spell, &red);
+    Ok(memo.pays(&t, admit)
+        || (cx.env.has_casting
+            && super::convoke::pays_slow(cx, seat, (card, 0), memo.supply(), &t, admit)?))
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
