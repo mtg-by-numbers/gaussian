@@ -1,7 +1,8 @@
-//! The rule family (`gx_front::lower::rule`, CR 613.11, 508.1c, 509.1b): it
-//! is registered at version `rule/1` with its kinds, lowers a `Prohibit` of
-//! attacking, blocking or being blocked with no filter, and refuses the rest
-//! by name. The rule family edits this file alone.
+//! The rule family (`gx_front::lower::rule`, CR 613.11, 508.1c, 509.1b,
+//! 508.1g-508.1h, 509.1d): it is registered at version `rule/3` with its
+//! kinds, lowers a `Prohibit` of attacking, blocking or being blocked with no
+//! filter, and refuses the rest by name. The rule family edits this file
+//! alone; `combat_tax.rs` holds the combat costs it lowers.
 
 gx_alloc::install!();
 
@@ -24,12 +25,16 @@ fn rule_of(text: &str) -> Rule {
 
 #[test]
 fn rule_registers_its_kinds_at_its_version() {
-    assert_eq!(rule::VERSION, "rule/2");
+    assert_eq!(rule::VERSION, "rule/3");
     for k in [
         "Change::Rule",
         "RuleChange::Prohibit",
+        "RuleChange::CombatCost",
         "ObjectAction::Attack",
         "AttackDefenders::Any",
+        "AttackDefenders::Players",
+        "AttackDefenders::PlayersAndPlaneswalkers",
+        "PlayerRef::DeclaringPlayer",
         "ObjectAction::Block",
         "ObjectAction::BeBlocked",
     ] {
@@ -40,7 +45,7 @@ fn rule_registers_its_kinds_at_its_version() {
         .find(|f| f.name == "rule")
         .expect("the family is registered");
     assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, "rule/2");
+    assert_eq!(f.version, "rule/3");
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.

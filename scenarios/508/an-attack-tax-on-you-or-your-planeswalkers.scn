@@ -1,0 +1,46 @@
+# A tax on "you or planeswalkers you control" (CR 508.1g, 508.1h) is charged
+# per creature that attacks the taxed seat and per creature that attacks a
+# planeswalker that seat controls; a creature attacking any other seat is free.
+# The taxed seat has no mana in the pool, so the two taxed declarations are
+# never offered while the untaxed seats are.
+scenario an-attack-tax-on-you-or-your-planeswalkers
+cites 508.1g 508.1h
+source cr-rule 508.1h
+seats 4
+format duel
+tag combat multiplayer
+def "Toll Garden" enchantment attack-cost "{1}" attacking-you-or-yours
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Toll Garden" as @toll
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @bear p3
+offered attack @bear p4
+not-offered attack @bear p2
+not-offered attack @bear @seer
+
+[actions]
+p1 attack @bear p3
+
+[expect]
+attacking @bear
+tapped @bear
+decision p1 priority attackers

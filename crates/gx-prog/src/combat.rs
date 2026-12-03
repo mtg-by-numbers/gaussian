@@ -56,6 +56,9 @@ pub enum Scope {
     BlockingThis = 6,
     /// Any creature blocking a creature the source's controller controls (CR 509.1d).
     BlockingYours = 7,
+    /// Any creature attacking the source's controller or a planeswalker that
+    /// player controls (CR 508.1h).
+    AttackingYouOrYours = 8,
 }
 
 /// One combat requirement or cost check of a face.

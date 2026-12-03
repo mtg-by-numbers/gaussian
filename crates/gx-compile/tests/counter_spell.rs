@@ -169,7 +169,9 @@ fn static_filter_refuses_spell_by_name() {
         cond: None,
     };
     assert_eq!(
-        statics::row(&ab, &Subtypes::default()).err().as_deref(),
+        statics::row(&ab, &Subtypes::default(), &mut Vec::new())
+            .err()
+            .as_deref(),
         Some("engine:static filter spell")
     );
 }

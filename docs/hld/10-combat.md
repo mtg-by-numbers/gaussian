@@ -185,7 +185,9 @@ never forked ([D2](00-decisions.md)).
 ### Algorithms
 
 **Checks.** `gx-compile::keyword` and `gx-compile::routine` turn every combat
-restriction, requirement and cost into a check record of one of these kinds.
+restriction, requirement and cost into a check record of one of these kinds, and
+`gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
+`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d).
 
 <details>
 <summary>Full numbers: algorithms, 10 rows</summary>

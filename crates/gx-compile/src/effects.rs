@@ -153,8 +153,10 @@ fn parts(
                     op: Op::Control,
                     from_regs: false,
                 },
+                // A combat tax is a check of a face's statics, not a layer
+                // part: an effect that made one has no home (`crate::combat`).
                 Change::Rule(ref x) => EffectPart {
-                    op: crate::rule::op(x),
+                    op: crate::rule::op(x).ok_or("engine:combat tax effect")?,
                     from_regs: false,
                 },
                 Change::Cda(ref x) => EffectPart {

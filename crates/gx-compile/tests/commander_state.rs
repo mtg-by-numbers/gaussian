@@ -86,7 +86,9 @@ fn a_battlefield_static_scope_refuses_it_by_name() {
         cond: None,
     };
     assert_eq!(
-        statics::row(&ab, &Subtypes::default()).err().as_deref(),
+        statics::row(&ab, &Subtypes::default(), &mut Vec::new())
+            .err()
+            .as_deref(),
         Some("engine:static filter commander")
     );
 }
@@ -129,7 +131,7 @@ fn battlefield_static_scope_refuses_commander_in_any_shape_or_order() {
             cond: None,
         };
         assert_eq!(
-            statics::row(&ab, &st).err().as_deref(),
+            statics::row(&ab, &st, &mut Vec::new()).err().as_deref(),
             Some("engine:static filter commander"),
             "{name}"
         );

@@ -1,0 +1,33 @@
+# A ward whose cost is life (CR 702.21a, 119.4): paying life is loss of life
+# (CR 119.8), so a player under "you can't lose life" cannot pay a non-zero life
+# cost at all (CR 118.12, 614.17c). The payment is never offered, so the ward
+# trigger counters the targeting spell unpaid rather than paying 2 life for 0
+# life lost.
+scenario ward-pay-life-that-cannot-be-lost
+cites 702.21a 119.4
+source cr-rule 119.8
+seats 2
+format duel
+tag keyword target trigger replace
+def "Stand-in Life Warden" creature 2/2 ward-life 2
+def "Stand-in Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Stand-in Life Warden" as @warden
+card p2 battlefield "Stub Opponents Cant Lose" as @no-loss
+card p1 hand "Stand-in Bolt" as @bolt
+life p1 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target @warden
+p1 pass
+p2 pass
+
+[expect]
+life p1 5
+zone @warden battlefield
+zone @bolt graveyard

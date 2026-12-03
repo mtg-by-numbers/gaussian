@@ -75,7 +75,10 @@ fn spell_grant(k: Keyword) -> Card {
 fn static_granting_devoid_refuses_in_compile() {
     let st = Subtypes::default();
     let s = static_grant(Keyword::Devoid);
-    assert_eq!(statics::row(&s, &st).unwrap_err(), "engine:granted devoid");
+    assert_eq!(
+        statics::row(&s, &st, &mut Vec::new()).unwrap_err(),
+        "engine:granted devoid"
+    );
     let card = Card {
         types: vec![CardType::Enchantment],
         abilities: vec![Ability::Static(s)],
@@ -87,7 +90,8 @@ fn static_granting_devoid_refuses_in_compile() {
     );
 
     // Positive guard: granting an ordinary keyword still compiles.
-    statics::row(&static_grant(Keyword::Flying), &st).expect("flying grant compiles");
+    statics::row(&static_grant(Keyword::Flying), &st, &mut Vec::new())
+        .expect("flying grant compiles");
 }
 
 /// CR 702.114a, 604.3, 613.3: a continuous effect granting `Keyword::Devoid`

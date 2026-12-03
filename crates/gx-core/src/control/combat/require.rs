@@ -335,7 +335,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for s in 0..cx.seats().min(SEATS) {
         if s != usize::from(seat)
             && live & (1 << s) != 0
-            && checks::is_zero(&active.attack_cost(u, s as u8, true))
+            && checks::is_zero(&active.attack_cost(u, checks::Defending::Player(s as u8)))
         {
             let obeyed = 1 + p.total - p.goads.get(s).copied().unwrap_or(0);
             p.best = p.best.max(obeyed);
@@ -346,7 +346,13 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if p.best == 0 {
         for slot in super::members(walkers, 0) {
             if let Some(w) = super::unit(cx, slot)
-                && checks::is_zero(&active.attack_cost(u, w.controller, false))
+                && checks::is_zero(&active.attack_cost(
+                    u,
+                    checks::Defending::Permanent {
+                        seat: w.controller,
+                        walker: true,
+                    },
+                ))
             {
                 p.best = 1;
                 break;

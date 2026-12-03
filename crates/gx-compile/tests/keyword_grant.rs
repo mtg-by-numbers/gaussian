@@ -57,6 +57,7 @@ fn static_grant_without_signature_bit_refuses() {
     let e = statics::row(
         &static_grant(Keyword::TrampleOverPlaneswalkers),
         &Subtypes::default(),
+        &mut Vec::new(),
     )
     .expect_err("keyword without signature bit must refuse");
     assert_eq!(e, "engine:keyword bit");
@@ -73,7 +74,12 @@ fn spell_grant_with_signature_bit_compiles() {
 /// Guard: a static ability granting a signature keyword compiles to `AddKeywords`.
 #[test]
 fn static_grant_with_signature_bit_compiles() {
-    let row = statics::row(&static_grant(Keyword::Flying), &Subtypes::default()).expect("compiles");
+    let row = statics::row(
+        &static_grant(Keyword::Flying),
+        &Subtypes::default(),
+        &mut Vec::new(),
+    )
+    .expect("compiles");
     let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
     assert_eq!(ops, [Op::AddKeywords(kw::FLYING)]);
 }

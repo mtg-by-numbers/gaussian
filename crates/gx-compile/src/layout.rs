@@ -212,6 +212,9 @@ pub struct Row {
     pub class: Option<crate::class::ClassRows>,
     /// Whether this face carries Ascend on a permanent (CR 702.131b).
     pub ascend: bool,
+    /// Its combat requirement and cost checks (CR 508.1d, 508.1g-508.1j,
+    /// 509.1c-509.1f; [`crate::combat`], `Program::combat_checks`).
+    pub combat: Vec<gx_prog::combat::Check>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -435,7 +438,7 @@ fn abilities<'a>(
                 if row.statics.len() == crate::statics::MAX_STATICS {
                     return Err("engine:static count".into());
                 }
-                let r = crate::statics::row(s, st)?;
+                let r = crate::statics::row(s, st, &mut row.combat)?;
                 row.ascend |= r.ascend;
                 row.statics.push(r);
             }
@@ -520,6 +523,11 @@ pub(crate) fn compile_with(
         ..Row::default()
     };
     let spell_body = abilities(c, st, &mut row, on_ability)?;
+    // Routine ids leave room for four checks; a face holds no more
+    // (CR 508.1g, `gx_prog::combat::MAX_PER_FACE`).
+    if row.combat.len() > gx_prog::combat::MAX_PER_FACE {
+        return Err("engine:combat checks".into());
+    }
     crate::pay::row(c, st, &mut row.cost_rows)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;

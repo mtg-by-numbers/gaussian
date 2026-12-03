@@ -92,6 +92,8 @@ pub struct RealBook {
     mana: mana::RestrictedMana,
     /// Rule changes (`Program::has_rules`).
     rules: rule::Rules,
+    /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
+    combat: rule::Combat,
 }
 
 /// The decks and the program they are built from.
@@ -303,6 +305,12 @@ impl Program for RealBook {
     fn has_rules(&self) -> bool {
         self.rules.any()
     }
+    fn has_combat_checks(&self) -> bool {
+        self.combat.any()
+    }
+    fn combat_checks(&self, card: u16, _: u8) -> &[gx_prog::combat::Check] {
+        self.row(card).map_or(&[], |r| &r.combat)
+    }
     fn name_count(&self) -> u32 {
         self.len() as u32
     }
@@ -378,6 +386,7 @@ impl RealBook {
             mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
             rule::Rules::of(&rows),
         );
+        let combat = rule::Combat::of(&rows);
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
@@ -414,6 +423,7 @@ impl RealBook {
             casting,
             mana,
             rules,
+            combat,
         })
     }
 

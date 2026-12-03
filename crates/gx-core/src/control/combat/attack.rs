@@ -394,7 +394,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if s == scan.seat || live & (1 << s) == 0 || !ok(s as u32) {
             continue;
         }
-        let cost = scan.active.attack_cost(u, s, true);
+        let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
         if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
             && super::solver::attack_extendable(slot, s as u32)
             && !sink.push(code(class::ATTACK, operand(slot, s as u32)))
@@ -410,7 +410,13 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(w) = super::unit(cx, p) else {
             continue;
         };
-        let cost = scan.active.attack_cost(u, w.controller, false);
+        let cost = scan.active.attack_cost(
+            u,
+            checks::Defending::Permanent {
+                seat: w.controller,
+                walker: true,
+            },
+        );
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
         if checks::can_afford_attack(cx, scan.seat, &scan.base_cost, &cost, u)?
             && super::solver::attack_extendable(slot, t)
@@ -456,19 +462,31 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if t < TARGET_OBJ {
         let valid =
             t as usize != seat as usize && (t as usize) < cx.seats() && live & (1 << t) != 0;
-        let cost = scan.active.attack_cost(&u, t as u8, true);
+        let cost = scan
+            .active
+            .attack_cost(&u, checks::Defending::Player(t as u8));
         return Ok(valid
             && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
             && super::solver::attack_extendable(slot, t));
     }
-    let Some(d) = super::unit(cx, (t - TARGET_OBJ) as usize)
+    let Some(w) = super::unit(cx, (t - TARGET_OBJ) as usize)
         .filter(|w| w.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
-        .and_then(|w| w.defending_seat())
+    else {
+        return Ok(false);
+    };
+    let Some(d) = w
+        .defending_seat()
         .filter(|&d| d != seat && live & (1 << d) != 0)
     else {
         return Ok(false);
     };
-    let cost = scan.active.attack_cost(&u, d, false);
+    let cost = scan.active.attack_cost(
+        &u,
+        checks::Defending::Permanent {
+            seat: d,
+            walker: w.types & ty::PLANESWALKER != 0,
+        },
+    );
     Ok(
         checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)?
             && super::solver::attack_extendable(slot, t),

@@ -522,9 +522,35 @@ fn record_stripped_l6_sources(
     }
 }
 
+/// Phase 1 of [`collect_ward_triggers`] (CR 613.8a, 702.21a): the layer-6
+/// strip set, from the `RemoveAll` entries alone and in walk order. An entry's
+/// own strips are decided against the strips recorded before it, which is the
+/// order the layer walk applies them in, so the set is complete before any
+/// ward entry is replayed.
+fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
+    let mut stripped = [0u16; 16];
+    let mut ns = 0usize;
+    for ce_e in ce::entries(rd.v) {
+        if ce_e.layer != layer::L6 {
+            continue;
+        }
+        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+            continue;
+        };
+        if p.op == CeOp::RemoveAll {
+            record_stripped_l6_sources(rd, &ce_e, &p, &mut stripped, &mut ns);
+        }
+    }
+    (stripped, ns)
+}
+
 /// Appends every live ward trigger for targeted opponent permanent `si` (`e`
 /// its `chars` entry, already verified to have `kw::WARD`) by replaying
 /// layer-6 entries in walk order (CR 613.1f, 613.7, 702.21a).
+///
+/// Two phases (CR 613.8a): the strip set a layer-6 `RemoveAll` builds is
+/// complete before any ward entry is replayed, so an older `RemoveAll` a newer
+/// one stripped never applies. A stripped static's source is skipped whole.
 #[cold]
 #[inline(never)]
 fn collect_ward_triggers(
@@ -542,8 +568,8 @@ fn collect_ward_triggers(
         *dst = ab;
         nw = 1;
     }
-    let mut stripped = [0u16; 16];
-    let mut ns = 0usize;
+    let (stripped, ns) = strip_set(rd);
+    let dead = stripped.get(..ns).unwrap_or(&[]);
     for ce_e in ce::entries(rd.v) {
         if ce_e.layer != layer::L6 {
             continue;
@@ -551,25 +577,25 @@ fn collect_ward_triggers(
         let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
             continue;
         };
+        // CR 613.8a: a stripped static never applies, whatever its op.
+        if store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).is_some_and(|s| dead.contains(&s)) {
+            continue;
+        }
         match p.op {
             CeOp::RemoveAll => {
-                let prev = stripped.get(..ns).unwrap_or(&[]);
-                if ce_reaches_slot(rd, &ce_e, &p, si, e, prev) {
+                if ce_reaches_slot(rd, &ce_e, &p, si, e, dead) {
                     nw = 0;
                 }
-                record_stripped_l6_sources(rd, &ce_e, &p, &mut stripped, &mut ns);
             }
             CeOp::RemoveKeywords if p.arg & kw::WARD != 0 => {
-                let prev = stripped.get(..ns).unwrap_or(&[]);
-                if ce_reaches_slot(rd, &ce_e, &p, si, e, prev) {
+                if ce_reaches_slot(rd, &ce_e, &p, si, e, dead) {
                     nw = 0;
                 }
             }
             CeOp::AddKeywords if p.arg & kw::WARD != 0 => {
                 let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
-                let prev = stripped.get(..ns).unwrap_or(&[]);
                 if code != 0
-                    && ce_reaches_slot(rd, &ce_e, &p, si, e, prev)
+                    && ce_reaches_slot(rd, &ce_e, &p, si, e, dead)
                     && let Some(dst) = wards.get_mut(nw)
                 {
                     *dst = WARD_BASE | code;

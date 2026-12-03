@@ -28,6 +28,7 @@ fn lord(filter: Filter) -> Result<StaticRow, String> {
             cond: None,
         },
         &Subtypes::default(),
+        &mut Vec::new(),
     )
 }
 
@@ -101,8 +102,8 @@ fn monarch_static_cond_compiles_and_keys() {
     };
     assert_ne!(plain, monarch);
     assert!(plain < monarch);
-    let r_plain = row(&plain, &Subtypes::default()).expect("plain");
-    let r_monarch = row(&monarch, &Subtypes::default()).expect("monarch");
+    let r_plain = row(&plain, &Subtypes::default(), &mut Vec::new()).expect("plain");
+    let r_monarch = row(&monarch, &Subtypes::default(), &mut Vec::new()).expect("monarch");
     assert_eq!(r_plain.cond, cond::NONE);
     assert_eq!(r_monarch.cond, cond::MONARCH);
     assert!(!r_plain.ascend && !r_monarch.ascend);
@@ -128,7 +129,7 @@ fn ten_permanents_static_cond_compiles_as_ascend() {
         cond: Some(StaticCond::Monarch),
     };
     assert!(monarch < ascend);
-    let r = row(&ascend, &Subtypes::default()).expect("ascend static");
+    let r = row(&ascend, &Subtypes::default(), &mut Vec::new()).expect("ascend static");
     assert!(r.parts.is_empty());
     assert_eq!(r.cond, cond::TEN_PERMANENTS);
     assert!(r.ascend);
