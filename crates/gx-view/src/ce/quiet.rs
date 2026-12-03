@@ -59,9 +59,11 @@ pub(crate) fn seat_blessed(f: &Facts<'_>, ctl: u8) -> bool {
 
 /// Static-condition decision for `ce` (CR 726.5, 702.131b, 702.131c, 611.3a):
 /// `None` when the static is suppressed, `Some(reserve)` when kept.
-/// `CITYS_BLESSING` is always kept with its code in `reserve` so `chars` tests
-/// it against the Layer-2 controller (CR 613.1b); every other kept code carries
-/// `0`. Dynamic codes read the board through [`cond::dynamic_holds`].
+/// Walk-time conditions (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`) are kept with
+/// their packed `reserve` ([`cond::walk_reserve`]) so `chars` evaluates them
+/// against the walk's Layer-2 controller and Layer-4 types (CR 613.1b,
+/// 613.1d); every other kept code carries `0`. Other dynamic codes read the
+/// board through [`cond::dynamic_holds`].
 #[cold]
 #[inline(never)]
 pub(super) fn cond_reserve(
@@ -72,12 +74,13 @@ pub(super) fn cond_reserve(
     monarch: bool,
 ) -> Option<u16> {
     let code = prog.static_cond(slot.card, face, idx);
-    if code == part::static_cond::CITYS_BLESSING {
-        return Some(u16::from(code));
+    let walk = cond::walk_reserve(code, idx);
+    if walk != 0 {
+        return Some(walk);
     }
     if code >= part::static_cond::DYNAMIC {
         let arg = prog.static_cond_arg(slot.card, face, idx);
-        return cond::dynamic_holds(f, prog, si, slot, code, arg).then_some(0);
+        return cond::dynamic_holds(f, si, slot, code, arg).then_some(0);
     }
     part::static_cond::active(code, monarch, true).then_some(0)
 }

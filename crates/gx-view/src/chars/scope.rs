@@ -164,24 +164,13 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
-    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
-    /// (its zone segment's length); else the non-phased battlefield permanents
-    /// of the battlefield segment matching `p.arg`'s low-16-bit card types
-    /// (0 any), bits 16..18 controller relation (0 any, 1 you, 2 opponent),
-    /// and bits 32..48 subtype id (0 none). Only the counted zone is walked,
-    /// not every used slot (06 "Incremental behaviour").
-    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
+    /// Counts the phased-in battlefield permanents in the current layer walk
+    /// matching `types_any` (0 any), controller relation `rel` (0 any, 1 `ctl`,
+    /// 2 opponent of `ctl`), and `subtype` (0 none) (CR 604.3, 611.3a,
+    /// 613.1d, 702.26b). Only the battlefield segment is walked, not every
+    /// used slot (06 "Incremental behaviour").
+    pub(super) fn count(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
         let mut n = 0i32;
-        if p.arg & COUNT_HAND != 0 {
-            let hand = zone::hand(usize::from(ctl));
-            return zone::header_of(self.f.index, hand)
-                .and_then(|h| self.f.zones.get(h))
-                .map_or(0, |z| i32::from(z.len));
-        }
-        let types_any = p.arg as u16;
-        let rel = ((p.arg >> 16) & 3) as u8;
-        let subtype = (p.arg >> 32) as u16;
         let bf = zone::segment(
             self.f.order,
             self.f.zones,
@@ -216,6 +205,51 @@ impl Walk<'_, '_> {
             }
         }
         n
+    }
+
+    /// Whether a walk-time static condition recorded in `e.reserve` holds
+    /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c).
+    /// Low byte is the condition code; for `CONTROLS_AT_LEAST`, the high byte
+    /// is the static's printed index on the source's printed face.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn cond_holds(&self, e: &CeEntry) -> bool {
+        use crate::ce::part::static_cond;
+        let ctl = effect_controller(self.f, self.walk, e);
+        match e.reserve as u8 {
+            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::CONTROLS_AT_LEAST => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
+            }
+            _ => true,
+        }
+    }
+
+    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
+    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
+    /// (its zone segment's length); else the non-phased battlefield permanents
+    /// of the battlefield segment matching `p.arg`'s low-16-bit card types
+    /// (0 any), bits 16..18 controller relation (0 any, 1 you, 2 opponent),
+    /// and bits 32..48 subtype id (0 none). Only the counted zone is walked,
+    /// not every used slot (06 "Incremental behaviour").
+    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
+        if p.arg & COUNT_HAND != 0 {
+            let hand = zone::hand(usize::from(ctl));
+            return zone::header_of(self.f.index, hand)
+                .and_then(|h| self.f.zones.get(h))
+                .map_or(0, |z| i32::from(z.len));
+        }
+        let types_any = p.arg as u16;
+        let rel = ((p.arg >> 16) & 3) as u8;
+        let subtype = (p.arg >> 32) as u16;
+        self.count(types_any, rel, ctl, subtype)
     }
 
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or

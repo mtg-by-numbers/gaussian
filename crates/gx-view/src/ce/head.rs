@@ -38,7 +38,8 @@ pub mod special {
     /// another layer-6 static entry of the same CDA class (CR 613.8a,
     /// 613.1f: `chars` orders layer 6 by dependency).
     pub const ABILITY_REACHED: u32 = 1 << 16;
-    /// Some entry carries `flag::FULL_WALK` (`Op::SetPtCount` / `Op::ModPtCount`):
+    /// Some entry carries `flag::FULL_WALK` (`Op::SetPtCount`,
+    /// `Op::ModPtCount`, or a `CONTROLS_AT_LEAST` static condition):
     /// `chars` widens R to the battlefield segment and the entries' sources
     /// without scanning the entry list (06 "Header bits").
     pub const FULL_WALK_ANY: u32 = 1 << 17;

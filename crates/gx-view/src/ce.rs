@@ -502,7 +502,7 @@ fn add_statics(
                 if st.parts > 1 {
                     flags |= flag::MULTI;
                 }
-                if p.op.is_pt_count() {
+                if p.op.is_pt_count() || reserve as u8 == part::static_cond::CONTROLS_AT_LEAST {
                     flags |= flag::FULL_WALK;
                 }
                 b.mark(Some(p.op), p.layer);

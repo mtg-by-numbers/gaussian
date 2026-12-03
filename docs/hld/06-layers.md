@@ -538,7 +538,7 @@ counted set, or `COUNT_HAND` for a hand), and refuses the remaining CDA shapes b
 
 A static ability may apply only while a condition holds. `ce` tests it once per
 build, from the entry's `static_cond` code (`gx-view::ce::part::static_cond`), and a
-false condition drops the entry from the build (a city's blessing aside):
+false condition drops the entry from the build (walk-time conditions aside):
 
 <details>
 <summary>Full numbers: static condition codes, 6 rows</summary>
@@ -550,7 +550,7 @@ false condition drops the entry from the build (a city's blessing aside):
 | `TEN_PERMANENTS` | never as a layer entry: it marks ascend (CR 702.131b), checked by `control::ascend` | none |
 | `CITYS_BLESSING` | the static's controller holds the city's blessing (CR 702.131c); `ce` keeps the entry and `chars` tests it against the layer-2 controller (CR 613.1b) | the seat's designation |
 | `SOURCE_UNTAPPED` | the source is untapped (CR 110.5) | the source's `TAPPED` bit |
-| `CONTROLS_AT_LEAST` | the controller controls at least `n` phased-in permanents whose printed types meet a mask (`Program::static_cond_arg`) | the battlefield, counted in `ce::cond` |
+| `CONTROLS_AT_LEAST` | the controller controls at least `n` phased-in permanents whose types after layer 4 meet a mask (`Program::static_cond_arg`); `ce` keeps the entry with `FULL_WALK` and `chars::Walk::live` tests it against walked types and layer-2 control (CR 613.1b, 613.1d) | the battlefield walk in `chars::Walk::count` |
 
 </details>
 
@@ -560,9 +560,9 @@ fresh while its entries are out of date. A program whose statics use one sets
 `Program::has_dynamic_static_conds`; `ce` records that in its header, its quiet test also
 reruns the build when a slot is dirty in `TAPPED` or the slot inputs, and the pull
 refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic condition
-never takes that path. The count reads printed types (a face-down permanent's profile,
-CR 708.2a), not layer-4 types, since `ce` is built before the walk that applies them:
-exact unless another effect changes card types.
+never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
+static index into `CeEntry.reserve`, so `chars` widens R to the battlefield and decides
+the condition inside `Walk::live` against layer-4 types and layer-2 control.
 
 ### Read-sets and write-sets
 
