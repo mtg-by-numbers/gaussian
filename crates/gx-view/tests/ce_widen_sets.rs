@@ -261,8 +261,17 @@ fn add_record(g: &mut St, d: &mut Dv, src: u32, scope: u32, routine: u16, ctl: u
     em(g, d, Event::new(K::CeAdd, 0), &words);
 }
 
-/// Exact copy of the pre-#536 `chars::seed::widen` entry loop (seed.rs:39-87).
-fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> bool {
+/// The three answers `chars::seed::widen` gives (06 "Incremental behaviour"):
+/// every slot, the battlefield and the counted entries' sources, or nothing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Reach {
+    None,
+    Battlefield,
+    All,
+}
+
+/// The entry loop of `chars::seed::widen`, written out again (seed.rs).
+fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> Reach {
     let facts = g.facts();
     let parts = d.parts();
     let orders: &[u8] = &*parts.ce_orders;
@@ -276,14 +285,15 @@ fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> bool {
         orders[SPECIAL_AT + 3],
     ]);
     if special & (SP_REMOVE_ALL | SP_TYPES_REACHED) != 0 {
-        return true;
+        return Reach::All;
     }
     let control_any = special & SP_CONTROL_ENTRY != 0;
     if control_any && (0..facts.n).any(|seat| dr.dirty_seat(seat) & facet::SEAT_STATUS != 0) {
-        return true;
+        return Reach::All;
     }
     let count = u16::from_le_bytes([orders[COUNT_AT], orders[COUNT_AT + 1]]) as usize;
     let mut dirty_reach = false;
+    let mut full_walk = false;
     for i in 0..count {
         let at = CeEntry::SIZE * i;
         let e = gx_view::ce::entry_from_bytes(&ents[at..at + CeEntry::SIZE]);
@@ -294,20 +304,30 @@ fn widen_oracle(g: &St, d: &mut Dv, prog: &dyn Program) -> bool {
             && gx_view::ce::part_of(prog, e.routine, e.part).map(|p| p.op) == Some(Op::Control)
             && (src_dirty || oracle_scope_dirty(&facts, dr, e.scope))
         {
-            return true;
+            return Reach::All;
         }
+        // A counted size widens R to the battlefield and its own source, not
+        // to every slot (CR 604.3).
         if e.flags & gx_view::ce::flag::FULL_WALK != 0 {
-            return true;
+            full_walk = true;
+            continue;
         }
         if src_dirty && e.scope == ce_scope::NONE && e.flags & gx_view::ce::flag::CDA == 0 {
             let added = orders[ADDED_AT + src / 8] & (1 << (src % 8)) != 0;
             if !added && oracle_controller_moved(&facts, parts.chars, src) {
-                return true;
+                return Reach::All;
             }
             dirty_reach = true;
         }
     }
-    dirty_reach && control_any
+    if dirty_reach && control_any {
+        return Reach::All;
+    }
+    if full_walk {
+        Reach::Battlefield
+    } else {
+        Reach::None
+    }
 }
 
 fn oracle_scope_dirty(f: &Facts<'_>, dr: &DerivedRegions<'_>, scope: u32) -> bool {
@@ -458,6 +478,7 @@ fn widen_matches_oracle_across_200_deterministic_states() {
     let mut tested = 0usize;
     let mut saw_true = 0usize;
     let mut saw_false = 0usize;
+    let mut saw_field = 0usize;
     let mut saw_fw = 0usize;
     let mut saw_ctl = 0usize;
     let mut saw_reach_moved = 0usize;
@@ -638,7 +659,7 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         if !ctl_any && !fw_any && sp & SP_REMOVE_ALL == 0 {
             if mode == 4 {
                 saw_added_skip += 1;
-            } else if oracle {
+            } else if oracle == Reach::All {
                 saw_reach_moved += 1;
             } else if n_banners > 0 {
                 saw_reach_still += 1;
@@ -649,10 +670,19 @@ fn widen_matches_oracle_across_200_deterministic_states() {
         }
 
         let pull = derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Chars).expect("pull chars");
+        // The sentinel slot in a library is never dirty and never in delta or
+        // layer 2's sources, so a walk of every slot under `high` is `All`; a
+        // full-walk entry narrows it to the battlefield and the sources.
         let actual_widen = match pull {
             Pull::Refreshed { views, entries } => {
                 assert_eq!(views, ViewId::Chars.bit());
-                entries as usize == high
+                if entries as usize == high {
+                    Reach::All
+                } else if sp & SP_FULL_WALK_ANY != 0 {
+                    Reach::Battlefield
+                } else {
+                    Reach::None
+                }
             }
             Pull::Fresh => continue,
         };
@@ -661,10 +691,10 @@ fn widen_matches_oracle_across_200_deterministic_states() {
             actual_widen, oracle,
             "trial {trial} (mode={mode}, sp={sp:#x}, cards={cards:?}): widen mismatch"
         );
-        if oracle {
-            saw_true += 1;
-        } else {
-            saw_false += 1;
+        match oracle {
+            Reach::All => saw_true += 1,
+            Reach::Battlefield => saw_field += 1,
+            Reach::None => saw_false += 1,
         }
 
         // Incremental chars and ce_orders must also match a full rebuild.
@@ -702,4 +732,8 @@ fn widen_matches_oracle_across_200_deterministic_states() {
     );
     assert!(saw_added_skip > 0, "expected added_src skip cases");
     assert!(saw_cda_dirty > 0, "expected dirty CDA cases");
+    assert!(
+        saw_field > 20,
+        "expected >=20 battlefield-reach cases, got {saw_field}"
+    );
 }
