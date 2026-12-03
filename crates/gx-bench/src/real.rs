@@ -263,6 +263,21 @@ impl Program for RealBook {
     fn has_part_filters(&self) -> bool {
         self.statics.has_part_filters()
     }
+    fn has_static_conds(&self) -> bool {
+        self.statics.any_conds()
+    }
+    fn static_cond(&self, card: u16, _: u8, i: u8) -> u8 {
+        self.statics.cond_of(card, i)
+    }
+    fn static_cond_arg(&self, card: u16, _: u8, i: u8) -> (u16, u8) {
+        self.statics.cond_arg_of(card, i)
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        self.statics.any_dynamic()
+    }
+    fn has_unless_rules(&self) -> bool {
+        self.statics.any_unless()
+    }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
     }

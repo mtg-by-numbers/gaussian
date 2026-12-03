@@ -11,6 +11,12 @@
 //! source and whose only change is a base size lowers in `lower::cda`:
 //! a counted size becomes a `CdaChange::SetBasePtCount` there (CR 604.3a,
 //! 613.4a) and every other shape of that kind keeps its own refusal.
+//! A `Conditional` (CR 611.3a) lowers through [`conditional`] to its one
+//! `Static` carrying the one condition it names (CR 110.5, 611.3a, 903.3,
+//! 119.1); an "unless" on that static's own attack and block restrictions is
+//! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b). A second static in its
+//! `then`, any `otherwise` branch and every condition this module does not
+//! read keep their refusals.
 //! Everything else refuses by its kind name:
 //! another static kind (`StaticKind::*`), players or rules as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
@@ -22,26 +28,56 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::set;
+use super::filter::{card_type, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::{Amount, Change};
+use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use std::cell::RefCell;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
 /// listed in `LOWERED`); `ObjectRef::AttachedToCurrentOrLastKnown` stays
 /// refused by name everywhere.
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 11] = [
     "Ability::Static",
+    "Ability::Conditional",
     "StaticKind::Ordinary",
     "EffectSubjects::Objects",
     "Change::Pump",
     "Change::GrantKeyword",
     "Change::SetController",
+    "Condition::ObjectMatches",
+    "Condition::Controls",
+    "Condition::Compare",
+    "Condition::Not",
 ];
+
+std::thread_local! {
+    /// The card types of the face being lowered (CR 205.2), set by
+    /// [`with_self_types`]: a count that excludes its own source ("another
+    /// artifact you control") lowers only when the source is not of the
+    /// counted type, so dropping the exclusion changes nothing.
+    static SELF_TYPES: RefCell<Vec<CardType>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` with `types` as the card types of the face it lowers; the previous
+/// types come back afterwards. [`super::lower`] sets them for every face.
+pub fn with_self_types<R>(types: Vec<CardType>, f: impl FnOnce() -> R) -> R {
+    struct Restore(Vec<CardType>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let old = std::mem::take(&mut self.0);
+            SELF_TYPES.with(|t| *t.borrow_mut() = old);
+        }
+    }
+    let _restore = Restore(SELF_TYPES.with(|t| t.replace(types)));
+    f()
+}
 
 fn tag(v: &Value) -> &str {
     v.obj()
@@ -180,4 +216,293 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         changes,
         cond: None,
     }))
+}
+
+/// Whether `x` is a record whose non-inert keys are all in `read`.
+fn keys_are(x: &Value, read: &[&str]) -> bool {
+    x.obj().is_none_or(|entries| {
+        entries
+            .iter()
+            .all(|(k, v)| read.contains(&k.as_str()) || is_inert(v))
+    })
+}
+
+/// Refuses any non-inert key on a condition's arguments outside `read`.
+fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
+    let Some(entries) = x.obj() else {
+        return Ok(());
+    };
+    for (k, v) in entries {
+        if !read.contains(&k.as_str()) && !is_inert(v) {
+            return Err(shape(&format!("condition with an unread key: {k}")));
+        }
+    }
+    Ok(())
+}
+
+/// The arguments of one `Ability::Conditional` (CR 611.3a): its `then` holds
+/// exactly one `Static`, which carries the condition it names; every other
+/// arrangement refuses.
+pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
+    cond_keys(x, &["condition", "then", "otherwise"])?;
+    if !is_inert(x.get("otherwise").unwrap_or(&Value::Null)) {
+        return Err(shape("conditional otherwise"));
+    }
+    let then = x.get("then").and_then(Value::arr).unwrap_or(&[]);
+    let [one] = then else {
+        return Err(shape("conditional list"));
+    };
+    if kind(one) != Some("Static") {
+        return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
+    }
+    let Ability::Static(mut s) = super::ability::ability(one)? else {
+        return Err(shape("conditional then"));
+    };
+    s.cond = Some(cond(x.get("condition").unwrap_or(&Value::Null), &s)?);
+    Ok(Ability::Static(s))
+}
+
+/// The one condition `c` lowers to, or its `Condition::` kind refusal; a kind
+/// this module reads but in a shape it does not keeps that kind's refusal, or
+/// the shape the shape rules name.
+fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
+    let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
+    let a = args(c);
+    match kind(c) {
+        // "As long as this is untapped" (CR 110.5).
+        Some("ObjectMatches") => {
+            cond_keys(a, &["object", "filter"])?;
+            let f = a.get("filter").unwrap_or(&Value::Null);
+            if kind(a.get("object").unwrap_or(&Value::Null)) == Some("Source")
+                && kind(f) == Some("Not")
+                && kind(args(f)) == Some("Tapped")
+            {
+                Ok(StaticCond::SourceUntapped)
+            } else {
+                Err(refuse())
+            }
+        }
+        // "As long as you control ...", a count of one card type or a
+        // commander you own.
+        Some("Controls") => controls(c),
+        // The `Not` around that count is the "unless" lift of the static's own
+        // attack and block restrictions (CR 508.1c, 509.1b).
+        Some("Not") => {
+            let n = other_power(a).ok_or_else(refuse)?;
+            unless(s)?;
+            Ok(StaticCond::NoOtherPower(n))
+        }
+        // A number comparison: a controller's count of one card type
+        // (CR 611.3a) or their life total (CR 119.1).
+        Some("Compare") => compare(c),
+        _ => Err(refuse()),
+    }
+}
+
+/// The count or commander condition a `Controls` node `c` names, or its kind
+/// refusal (CR 611.3a, 903.3).
+fn controls(c: &Value) -> Result<StaticCond, Refusal> {
+    let a = args(c);
+    let refuse = || "Condition::Controls".to_owned();
+    cond_keys(a, &["player", "filter", "minimum"])?;
+    if kind(a.get("player").unwrap_or(&Value::Null)) != Some("AbilityController") {
+        return Err(refuse());
+    }
+    let n = a
+        .get("minimum")
+        .and_then(Value::int)
+        .and_then(|n| u8::try_from(n).ok())
+        .ok_or_else(refuse)?;
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    if n == 1 && commander_you_own(f) {
+        return Ok(StaticCond::ControlsCommander);
+    }
+    counted_type(f).map(|t| StaticCond::ControlsAtLeast(t, n))
+}
+
+/// Whether `f` is "a commander you own" (CR 903.3): `State/Commander` and
+/// `OwnedBy` the ability's controller, in either order.
+fn commander_you_own(f: &Value) -> bool {
+    let xs = (kind(f) == Some("AllOf"))
+        .then(|| args(f).arr())
+        .flatten()
+        .unwrap_or(&[]);
+    xs.len() == 2
+        && xs
+            .iter()
+            .any(|x| kind(x) == Some("State") && args(x).str() == Some("Commander"))
+        && xs.iter().any(owned_by_controller)
+}
+
+/// Whether `x` is `OwnedBy` the ability's controller.
+fn owned_by_controller(x: &Value) -> bool {
+    kind(x) == Some("OwnedBy") && kind(args(args(x))) == Some("AbilityController")
+}
+
+/// The one card type a `Controls` count names: a bare `CardType`, or an
+/// `AllOf` of one, optionally excluding the source. The exclusion is dropped
+/// only when the source is not of that type (CR 611.3a).
+fn counted_type(f: &Value) -> Result<CardType, Refusal> {
+    let refuse = || "Condition::Controls".to_owned();
+    let (node, other) = match kind(f) {
+        Some("CardType") => (f, false),
+        Some("AllOf") => {
+            let mut node = None;
+            let mut other = false;
+            for x in args(f).arr().unwrap_or(&[]) {
+                match kind(x) {
+                    Some("CardType") if node.is_none() => node = Some(x),
+                    Some("Not") if !other && same_object_source(args(x)) => other = true,
+                    _ => return Err(refuse()),
+                }
+            }
+            (node.ok_or_else(refuse)?, other)
+        }
+        _ => return Err(refuse()),
+    };
+    let t = card_type(args(node).str().unwrap_or("?")).map_err(|_| refuse())?;
+    if other && SELF_TYPES.with(|types| types.borrow().contains(&t)) {
+        return Err(refuse());
+    }
+    Ok(t)
+}
+
+/// Whether `x` is `SameObject` its source.
+fn same_object_source(x: &Value) -> bool {
+    kind(x) == Some("SameObject") && kind(args(x)) == Some("Source")
+}
+
+/// The `Compare` conditions this module reads (CR 611.3a, 119.1), or the
+/// shape a counted set without its controller clause keeps.
+fn compare(c: &Value) -> Result<StaticCond, Refusal> {
+    let a = args(c);
+    let refuse = || "Condition::Compare".to_owned();
+    cond_keys(a, &["left", "test"])?;
+    let t = a.get("test").unwrap_or(&Value::Null);
+    let n = (kind(t) == Some("Compare"))
+        .then(|| at_least(args(t)))
+        .flatten()
+        .ok_or_else(refuse)?;
+    let left = a.get("left").unwrap_or(&Value::Null);
+    match kind(left) {
+        Some("CountObjects") => counted_control(left, n),
+        Some("PlayerNumber") => life_at_least(args(left), n),
+        _ => Err(refuse()),
+    }
+}
+
+/// The constant `n` a `Compare` test asserts at least, or `None` for any other
+/// comparison or value.
+fn at_least(t: &Value) -> Option<u8> {
+    if !keys_are(t, &["comparison", "value"])
+        || t.get("comparison").and_then(Value::str) != Some("GreaterOrEqual")
+    {
+        return None;
+    }
+    let v = t.get("value")?;
+    (kind(v) == Some("Constant"))
+        .then(|| v.get("args")?.int())
+        .flatten()
+        .and_then(|n| u8::try_from(n).ok())
+}
+
+/// A battlefield set of one card type its controller controls, as a
+/// `CountObjects` left side (CR 611.3a): the controller clause is what makes
+/// it the controller's count, so without it the shape refuses.
+fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    let refuse = || shape("static count");
+    let set = args(v);
+    let a = args(set);
+    let scope = a.get("scope").unwrap_or(&Value::Null);
+    if kind(set) != Some("Zone")
+        || scope.get("Shared").and_then(Value::str) != Some("Battlefield")
+        || a.get("kind").and_then(Value::str) != Some("Permanent")
+    {
+        return Err(refuse());
+    }
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    if kind(f) != Some("AllOf") {
+        return Err(refuse());
+    }
+    let (mut node, mut controlled) = (None, false);
+    for x in args(f).arr().unwrap_or(&[]) {
+        match kind(x) {
+            Some("CardType") if node.is_none() => node = Some(x),
+            Some("ControlledBy")
+                if !controlled && kind(args(args(x))) == Some("AbilityController") =>
+            {
+                controlled = true;
+            }
+            _ => return Err(refuse()),
+        }
+    }
+    match (node, controlled) {
+        (Some(node), true) => card_type(args(node).str().unwrap_or("?"))
+            .map(|t| StaticCond::ControlsAtLeast(t, n))
+            .map_err(|_| refuse()),
+        _ => Err(refuse()),
+    }
+}
+
+/// "You have at least `n` life" (CR 119.1).
+fn life_at_least(a: &Value, n: u8) -> Result<StaticCond, Refusal> {
+    if !keys_are(a, &["number", "player"])
+        || a.get("number").and_then(Value::str) != Some("Life")
+        || kind(a.get("player").unwrap_or(&Value::Null)) != Some("AbilityController")
+    {
+        return Err("Condition::Compare".to_owned());
+    }
+    Ok(StaticCond::LifeAtLeast(n))
+}
+
+/// The power `n` of "you control another creature with power `n` or greater",
+/// when `c` is that `Controls` node (CR 508.1c, 509.1b).
+fn other_power(c: &Value) -> Option<u8> {
+    if kind(c) != Some("Controls") {
+        return None;
+    }
+    let a = args(c);
+    if !keys_are(a, &["player", "filter", "minimum"])
+        || kind(a.get("player")?) != Some("AbilityController")
+        || a.get("minimum")?.int()? != 1
+    {
+        return None;
+    }
+    let mut creature = false;
+    let mut other = false;
+    let mut n = None;
+    for x in args(a.get("filter")?).arr()? {
+        match kind(x) {
+            Some("CardType") if !creature => creature = args(x).str()? == "Creature",
+            Some("Not") if !other && same_object_source(args(x)) => other = true,
+            Some("Property") if n.is_none() => n = Some(power_at_least(args(x))?),
+            _ => return None,
+        }
+    }
+    (creature && other).then_some(n?)
+}
+
+/// The power `n` a `Property` `Power` test asserts at least, or `None`.
+fn power_at_least(a: &Value) -> Option<u8> {
+    if !keys_are(a, &["property", "test"]) || a.get("property")?.str()? != "Power" {
+        return None;
+    }
+    let t = a.get("test")?;
+    (kind(t) == Some("Compare"))
+        .then(|| at_least(args(t)))
+        .flatten()
+}
+
+/// The "unless" holds only for a static whose every change is its own attack
+/// or block restriction (CR 508.1c, 509.1b): the restriction always applies,
+/// and combat lifts it at declaration.
+fn unless(s: &StaticAbility) -> Result<(), Refusal> {
+    let restricted = |c: &Change| match c {
+        Change::Rule(r) => matches!(**r, Rule::CantAttack | Rule::CantBlock),
+        _ => false,
+    };
+    if s.scope != Scope::This || s.changes.is_empty() || !s.changes.iter().all(restricted) {
+        return Err(shape("unless static"));
+    }
+    Ok(())
 }

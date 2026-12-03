@@ -1,0 +1,274 @@
+//! A `Conditional` static ability (CR 604.1, 611.3a) lowers to the one
+//! condition the engine reads, and every other arrangement keeps its refusal.
+//! Invented JSON only (no card text, no card names).
+
+gx_alloc::install!();
+
+use gx_front::json;
+use gx_front::lower::{ability, statics};
+use gx_ir::ability::Ability;
+use gx_ir::filter::CardType;
+use gx_ir::statics::StaticCond;
+
+/// The affected subject: the ability's own source.
+const SCOPE_SELF: &str = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
+/// A pump by 1/1 (CR 613.4c).
+const PUMP: &str = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
+/// "This creature can't attack" (CR 508.1c).
+const CANT_ATTACK: &str = r#"{"kind":"Rule","args":{"Prohibit":{"Attack":"Any"}}}"#;
+/// "This creature can't block" (CR 509.1b).
+const CANT_BLOCK: &str = r#"{"kind":"Rule","args":{"Prohibit":{"Block":{"kind":"Any"}}}}"#;
+/// The one card type a count names.
+const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
+const ARTIFACT: &str = r#"{"kind":"CardType","args":"Artifact"}"#;
+
+/// `text` with `token` replaced: braces stay literal, so the JSON reads as it is.
+fn fill(text: &str, token: &str, with: &str) -> String {
+    text.replace(token, with)
+}
+
+/// One `Static` of this card, over its own source, whose changes are `text`.
+fn ordinary(text: &str) -> String {
+    let s = fill(
+        r#"{"kind":"Static","args":{"kind":"Ordinary","affected":@SCOPE@,"changes":[@CHANGES@]}}"#,
+        "@SCOPE@",
+        SCOPE_SELF,
+    );
+    fill(&s, "@CHANGES@", text)
+}
+
+/// The `WithPresentation` wrapper around a `Conditional` whose `then` is
+/// `then` and whose `otherwise` is `otherwise`.
+fn wrapped(condition: &str, then: &[String], otherwise: &str) -> String {
+    let s = fill(
+        r#"{"kind":"WithPresentation","args":{"ability":{"kind":"Conditional","args":{"condition":@COND@,"then":[@THEN@],"otherwise":@ELSE@}}}}"#,
+        "@COND@",
+        condition,
+    );
+    fill(&fill(&s, "@THEN@", &then.join(",")), "@ELSE@", otherwise)
+}
+
+fn parse(text: &str) -> json::Value {
+    json::parse(text.as_bytes()).expect("valid json")
+}
+
+/// The condition one `Conditional` around a pump lowers to.
+fn lower_cond(condition: &str) -> Result<StaticCond, String> {
+    let v = parse(&wrapped(condition, &[ordinary(PUMP)], "[]"));
+    match ability::ability(&v) {
+        Ok(Ability::Static(s)) => Ok(s.cond.expect("the conditional carries a condition")),
+        Ok(other) => panic!("expected a static ability, got {other:?}"),
+        Err(e) => Err(e),
+    }
+}
+
+/// The refusal one `Conditional` around a pump gives.
+fn refused(condition: &str) -> String {
+    lower_cond(condition).expect_err("the shape is refused")
+}
+
+/// A battlefield count of one card type you control, in the `Compare` shape.
+fn count_compare(filter: &str, n: i32) -> String {
+    let s = fill(
+        r#"{"kind":"Compare","args":{"left":{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Shared":"Battlefield"},"kind":"Permanent","filter":@FILTER@}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":@N@}}}}}"#,
+        "@FILTER@",
+        filter,
+    );
+    fill(&s, "@N@", &n.to_string())
+}
+
+/// The type-and-controller filter of a counted battlefield set.
+const CONTROLLED_BY_YOU: &str =
+    r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+
+/// CR 110.5: "as long as this is untapped".
+#[test]
+fn source_untapped() {
+    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"Tapped"}}}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::SourceUntapped));
+}
+
+/// CR 611.3a: "as long as you control N or more creatures".
+#[test]
+fn controls_at_least_one_card_type() {
+    let c = fill(
+        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[@TYPE@]},"minimum":3}}"#,
+        "@TYPE@",
+        CREATURE,
+    );
+    assert_eq!(
+        lower_cond(&c),
+        Ok(StaticCond::ControlsAtLeast(CardType::Creature, 3))
+    );
+}
+
+/// CR 611.3a: a counted battlefield set of one card type you control
+/// (`CountObjects`), the same condition in the `Compare` shape.
+#[test]
+fn controls_at_least_from_a_count() {
+    let filter = fill(
+        r#"{"kind":"AllOf","args":[@TYPE@,@CTL@]}"#,
+        "@TYPE@",
+        ARTIFACT,
+    );
+    let filter = fill(&filter, "@CTL@", CONTROLLED_BY_YOU);
+    assert_eq!(
+        lower_cond(&count_compare(&filter, 4)),
+        Ok(StaticCond::ControlsAtLeast(CardType::Artifact, 4))
+    );
+}
+
+/// CR 903.3: "as long as you control a commander you own".
+#[test]
+fn controls_a_commander() {
+    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]},"minimum":1}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::ControlsCommander));
+}
+
+/// CR 119.1: "as long as you have at least N life".
+#[test]
+fn life_at_least() {
+    let c = r#"{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":25}}}}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::LifeAtLeast(25)));
+}
+
+/// CR 508.1c, 509.1b: "can't attack or block unless you control another
+/// creature with power 4 or greater" is a declaration-time lift of the
+/// static's own restrictions, not a layer condition.
+#[test]
+fn unless_other_power() {
+    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1}}}"#;
+    let then = fill(
+        r#"{"kind":"Static","args":{"kind":"Ordinary","affected":@SCOPE@,"changes":[@A@,@B@]}}"#,
+        "@SCOPE@",
+        SCOPE_SELF,
+    );
+    let then = fill(&then, "@A@", CANT_ATTACK);
+    let then = fill(&then, "@B@", CANT_BLOCK);
+    let v = parse(&wrapped(c, &[then], "[]"));
+    let Ok(Ability::Static(s)) = ability::ability(&v) else {
+        panic!("the shape lowers");
+    };
+    assert_eq!(s.cond, Some(StaticCond::NoOtherPower(4)));
+    assert_eq!(s.changes.len(), 2, "both restrictions are kept");
+}
+
+/// CR 611.3a: "another artifact you control" counts the same while the source
+/// is not an artifact, so the exclusion is ignored there.
+#[test]
+fn another_is_ignored_when_the_source_is_not_of_the_type() {
+    let filter = fill(
+        r#"{"kind":"AllOf","args":[@TYPE@,{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}]}"#,
+        "@TYPE@",
+        ARTIFACT,
+    );
+    let c = fill(
+        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":@FILTER@,"minimum":1}}"#,
+        "@FILTER@",
+        &filter,
+    );
+    let got = statics::with_self_types(vec![CardType::Enchantment], || lower_cond(&c));
+    assert_eq!(got, Ok(StaticCond::ControlsAtLeast(CardType::Artifact, 1)));
+}
+
+/// CR 611.3a: "another artifact you control" with the source itself an
+/// artifact counts the source twice if the exclusion is dropped, so it
+/// refuses.
+#[test]
+fn another_refuses_when_the_source_is_of_the_type() {
+    let filter = fill(
+        r#"{"kind":"AllOf","args":[@TYPE@,{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}]}"#,
+        "@TYPE@",
+        ARTIFACT,
+    );
+    let c = fill(
+        r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":@FILTER@,"minimum":1}}"#,
+        "@FILTER@",
+        &filter,
+    );
+    let got = statics::with_self_types(vec![CardType::Artifact], || lower_cond(&c));
+    assert_eq!(got, Err("Condition::Controls".to_owned()));
+}
+
+/// A `then` list of two statics is not one condition on one static.
+#[test]
+fn two_statics_refuse() {
+    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"Tapped"}}}}"#;
+    let v = parse(&wrapped(c, &[ordinary(PUMP), ordinary(PUMP)], "[]"));
+    assert_eq!(
+        ability::ability(&v).expect_err("refused"),
+        "shape:conditional list"
+    );
+}
+
+/// The release writes the "else" branch as `[]`; any other is refused.
+#[test]
+fn otherwise_refuses() {
+    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"Tapped"}}}}"#;
+    let v = parse(&wrapped(
+        c,
+        &[ordinary(PUMP)],
+        r#"{"kind":"Constant","args":1}"#,
+    ));
+    assert_eq!(
+        ability::ability(&v).expect_err("refused"),
+        "shape:conditional otherwise"
+    );
+}
+
+/// CR 611.3a: a condition this lowering does not read keeps its kind refusal.
+#[test]
+fn an_unlisted_condition_refuses_by_its_kind() {
+    assert_eq!(
+        refused(r#"{"kind":"ChosenWord","args":"Any"}"#),
+        "Condition::ChosenWord"
+    );
+    assert_eq!(
+        refused(r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#),
+        "Condition::PlayerIsActive"
+    );
+}
+
+/// A `Controls` this lowering does not read (a subtype count) keeps its kind
+/// refusal; only the `Not` around it is the "unless" shape.
+#[test]
+fn controls_of_another_filter_refuses_by_its_kind() {
+    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"Subtype","args":"Aura"},"minimum":1}}"#;
+    assert_eq!(refused(c), "Condition::Controls");
+}
+
+/// CR 611.3a: a counted set with no "you control" clause is not the
+/// controller's count.
+#[test]
+fn a_count_without_control_refuses_by_shape() {
+    let filter = fill(r#"{"kind":"AllOf","args":[@TYPE@]}"#, "@TYPE@", ARTIFACT);
+    assert_eq!(refused(&count_compare(&filter, 4)), "shape:static count");
+}
+
+/// CR 508.1c, 509.1b: the "unless" is a lift of the static's own attack and
+/// block restrictions only.
+#[test]
+fn an_unless_over_another_change_refuses() {
+    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1}}}"#;
+    let v = parse(&wrapped(c, &[ordinary(PUMP)], "[]"));
+    assert_eq!(
+        ability::ability(&v).expect_err("refused"),
+        "shape:unless static"
+    );
+}
+
+/// A key on a condition this lowering does not read is refused, never dropped
+/// (TC1-I363: no silent drops).
+#[test]
+fn an_unread_condition_key_refuses() {
+    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"CardType","args":"Creature"},"minimum":1,"controller":"Any"}}"#;
+    assert_eq!(refused(c), "shape:condition with an unread key: controller");
+}
+
+/// The "unless" count reads only its own keys too: anything else keeps the
+/// `Not`'s kind refusal rather than lowering the count it does not read.
+#[test]
+fn an_unless_with_an_unread_key_refuses_by_its_kind() {
+    let c = r#"{"kind":"Not","args":{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}},{"kind":"Property","args":{"property":"Power","test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":4}}}}}]},"minimum":1,"controller":"Any"}}}"#;
+    assert_eq!(refused(c), "Condition::Not");
+}

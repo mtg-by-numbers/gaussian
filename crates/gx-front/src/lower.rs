@@ -385,28 +385,34 @@ fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
     flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
 }
 
-/// [`lower_face`] with the face's kicker costs known to the flow family.
+/// [`lower_face`] with the face's kicker costs known to the flow family, its
+/// card types known to the statics lowering (CR 205.2).
 fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
-    let (layout, levels) = if f.layout == "class" {
-        (
-            Layout::Class,
-            class::flatten_face(&mut card, one_shot, abs)?,
-        )
-    } else if f.layout == "prototype" {
-        for a in abs {
-            push_ability(&mut card, one_shot, a)?;
-        }
-        proto::check_lowered(&card)?;
-        (Layout::Prototype, Vec::new())
-    } else {
-        for a in abs {
-            push_ability(&mut card, one_shot, a)?;
-        }
-        (Layout::Normal, Vec::new())
-    };
+    let self_types = card.types.clone();
+    let lowered: Result<(Layout, Vec<ClassLevel>), Refusal> =
+        statics::with_self_types(self_types, || {
+            if f.layout == "class" {
+                Ok((
+                    Layout::Class,
+                    class::flatten_face(&mut card, one_shot, abs)?,
+                ))
+            } else if f.layout == "prototype" {
+                for a in abs {
+                    push_ability(&mut card, one_shot, a)?;
+                }
+                proto::check_lowered(&card)?;
+                Ok((Layout::Prototype, Vec::new()))
+            } else {
+                for a in abs {
+                    push_ability(&mut card, one_shot, a)?;
+                }
+                Ok((Layout::Normal, Vec::new()))
+            }
+        });
+    let (layout, levels) = lowered?;
     if one_shot
         && !card
             .abilities
