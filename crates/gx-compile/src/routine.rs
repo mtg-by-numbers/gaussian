@@ -53,7 +53,7 @@ mod modal;
 mod pay;
 mod players;
 mod sacrifice;
-mod targets;
+pub(crate) mod targets;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,

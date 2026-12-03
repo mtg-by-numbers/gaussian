@@ -1,12 +1,14 @@
 //! Target and cost-leg compilation helpers for [`super::compile`].
 
+use gx_ir::ability::Step;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Players, Target as IrTarget, TargetKind};
+use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_prog::spell;
+use gx_prog::spell::{self, On, seat, this};
 
-use super::types;
+use super::{MAX_TARGETS, Row, types};
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
+use crate::routine;
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
@@ -164,4 +166,188 @@ pub(super) fn trigger_modes(
     let mut mt: Vec<u8> = m.modes.iter().map(|(first, _)| *first).collect();
     mt.push(targets as u8);
     Ok((n, mt))
+}
+
+/// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
+pub(super) const fn step_id(s: Step) -> u8 {
+    match s {
+        Step::Upkeep => 1,
+        Step::Draw => 2,
+        Step::PrecombatMain => 3,
+        Step::BeginCombat => 4,
+        Step::PostcombatMain => 9,
+        Step::End => 10,
+    }
+}
+
+/// A trigger's player relation ("you", "an opponent", "a player").
+pub(super) fn seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    Ok(match p {
+        PlayerSet::One(PlayerRef::You) => seat::YOU,
+        PlayerSet::All => seat::ANY,
+        PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
+        _ => return Err("engine:trigger player".into()),
+    })
+}
+
+/// Splits "this" (`SameObject(Source)`) or "another" (its negation) off
+/// the top of a trigger's object filter (CR 109.2, 603.6a): the relation
+/// and the rest.
+pub(super) fn this_of(f: &Filter) -> (u8, Filter) {
+    let me = |x: &Filter| *x == Filter::SameObject(ObjRef::Source);
+    let not_me = |x: &Filter| matches!(x, Filter::Not(b) if me(b));
+    match f {
+        x if me(x) => (this::SOURCE, Filter::Any),
+        x if not_me(x) => (this::OTHER, Filter::Any),
+        Filter::AllOf(v) => {
+            let rel = if v.iter().any(me) {
+                this::SOURCE
+            } else if v.iter().any(not_me) {
+                this::OTHER
+            } else {
+                this::ANY
+            };
+            let mut rest: Vec<Filter> =
+                v.iter().filter(|x| !me(x) && !not_me(x)).cloned().collect();
+            let rest = match rest.len() {
+                0 => Filter::Any,
+                1 => rest.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(rest),
+            };
+            (rel, rest)
+        }
+        x => (this::ANY, x.clone()),
+    }
+}
+
+/// The event of a zone change (from, to), if the engine buckets it (03
+/// "Bucket keys").
+pub(super) fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
+    use Zone::{Battlefield, Exile, Graveyard, Hand};
+    Ok(match (from, to) {
+        (None, Battlefield) => On::Enter,
+        (Some(Battlefield), Graveyard) => On::Die,
+        (Some(Battlefield), Exile) => On::LeaveToExile,
+        (Some(Battlefield), Hand) => On::LeaveToHand,
+        (None, Graveyard) => On::ToGraveyard,
+        _ => return Err("engine:zone change trigger".into()),
+    })
+}
+
+/// Whether condition `c` tests whether the spell was kicked (CR 702.33d, 702.33f).
+fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
+    use gx_ir::flow::Cond;
+    match c {
+        Cond::Kicked | Cond::KickedWith(_) => true,
+        Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
+        Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
+        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) => false,
+    }
+}
+
+/// Walks `list` collecting target-index bitmasks `kicked` (used inside a
+/// kick-gated branch) and `uncond` (used unconditionally outside every
+/// kick-gated branch, or in both branches of a kick-gated `If`).
+fn walk_kicked_targets(
+    list: &[gx_ir::effect::Effect],
+    in_kicked: bool,
+    kicked: &mut u8,
+    uncond: &mut u8,
+) {
+    use gx_ir::effect::Effect;
+    for e in list {
+        match e {
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let cm = routine::targets::cond_mask(cond);
+                if in_kicked || cond_mentions_kick(cond) {
+                    *kicked |= cm;
+                } else {
+                    *uncond |= cm;
+                }
+                if in_kicked {
+                    walk_kicked_targets(then, true, kicked, uncond);
+                    walk_kicked_targets(otherwise, true, kicked, uncond);
+                } else if cond_mentions_kick(cond) {
+                    let (mut tk, mut tu) = (0u8, 0u8);
+                    let (mut ek, mut eu) = (0u8, 0u8);
+                    walk_kicked_targets(then, false, &mut tk, &mut tu);
+                    walk_kicked_targets(otherwise, false, &mut ek, &mut eu);
+                    // Targets used unconditionally in both branches are required
+                    // whether or not the spell was kicked.
+                    *uncond |= tu & eu;
+                    *kicked |= tk | tu | ek | eu;
+                } else {
+                    walk_kicked_targets(then, false, kicked, uncond);
+                    walk_kicked_targets(otherwise, false, kicked, uncond);
+                }
+            }
+            Effect::May(v) => walk_kicked_targets(v, in_kicked, kicked, uncond),
+            Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
+            Effect::Modal(m) => {
+                for (_, v) in &m.modes {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
+            Effect::ModalPick(p) => {
+                for (_, v) in &p.modal.modes {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
+            other => {
+                let m = routine::targets::mask(core::slice::from_ref(other));
+                if in_kicked {
+                    *kicked |= m;
+                } else {
+                    *uncond |= m;
+                }
+            }
+        }
+    }
+}
+
+/// Refuses a spell whose targets include one referenced only inside a kicked
+/// branch until CR 702.33g conditional target gating exists (`engine:kicked target`).
+pub(super) fn check_kicked_targets(b: &Body) -> Result<(), Refusal> {
+    if b.targets.is_empty() {
+        return Ok(());
+    }
+    let (mut kicked, mut uncond) = (0u8, 0u8);
+    walk_kicked_targets(&b.effects, false, &mut kicked, &mut uncond);
+    if (kicked & !uncond) != 0 {
+        return Err("engine:kicked target".into());
+    }
+    Ok(())
+}
+
+/// Fills `row`'s targets and spell routine from the spell ability `b`.
+pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
+    if b.targets.len() > MAX_TARGETS {
+        return Err("compile:targets".into());
+    }
+    row.targets = b
+        .targets
+        .iter()
+        .map(|t| target(t, Site::SpellTarget, st))
+        .collect::<Result<_, _>>()?;
+    let r = routine::compile(b, st)?;
+    if usize::from(r.targets) > row.targets.len() {
+        return Err("compile:target register".into());
+    }
+    if r.x && !row.x {
+        return Err("compile:X without {X}".into());
+    }
+    if r.reads_group {
+        return Err("engine:event group outside batch trigger".into());
+    }
+    check_kicked_targets(b)?;
+    row.ops = r.ops;
+    row.adds = r.adds;
+    row.words = r.words;
+    row.regs = r.regs.max(row.targets.len() as u8).max(1);
+    spell_modes(row, b)?;
+    Ok(())
 }

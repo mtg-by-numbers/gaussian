@@ -31,8 +31,7 @@ use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
-use gx_ir::ability::{Step, TriggerEvent};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::ability::TriggerEvent;
 use gx_prog::spell::{On, seat, this};
 
 mod colours;
@@ -41,7 +40,7 @@ use colours::ability_colours;
 mod keyword;
 pub use keyword::keyword_bit;
 mod parts;
-use parts::{leg, target};
+use parts::{leg, seat_of, spell_routine, step_id, target, this_of, zone_change};
 /// Card type bits, 02-signature order.
 pub mod types;
 
@@ -311,72 +310,6 @@ fn ability_row(
     })
 }
 
-/// The step id of a step (16's `STEP` words; `gx-core::control::step::id`).
-const fn step_id(s: Step) -> u8 {
-    match s {
-        Step::Upkeep => 1,
-        Step::Draw => 2,
-        Step::PrecombatMain => 3,
-        Step::BeginCombat => 4,
-        Step::PostcombatMain => 9,
-        Step::End => 10,
-    }
-}
-
-/// A trigger's player relation ("you", "an opponent", "a player").
-fn seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
-    Ok(match p {
-        PlayerSet::One(PlayerRef::You) => seat::YOU,
-        PlayerSet::All => seat::ANY,
-        PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
-        _ => return Err("engine:trigger player".into()),
-    })
-}
-
-/// Splits "this" (`SameObject(Source)`) or "another" (its negation) off
-/// the top of a trigger's object filter (CR 109.2, 603.6a): the relation
-/// and the rest.
-fn this_of(f: &Filter) -> (u8, Filter) {
-    let me = |x: &Filter| *x == Filter::SameObject(ObjRef::Source);
-    let not_me = |x: &Filter| matches!(x, Filter::Not(b) if me(b));
-    match f {
-        x if me(x) => (this::SOURCE, Filter::Any),
-        x if not_me(x) => (this::OTHER, Filter::Any),
-        Filter::AllOf(v) => {
-            let rel = if v.iter().any(me) {
-                this::SOURCE
-            } else if v.iter().any(not_me) {
-                this::OTHER
-            } else {
-                this::ANY
-            };
-            let mut rest: Vec<Filter> =
-                v.iter().filter(|x| !me(x) && !not_me(x)).cloned().collect();
-            let rest = match rest.len() {
-                0 => Filter::Any,
-                1 => rest.pop().unwrap_or(Filter::Any),
-                _ => Filter::AllOf(rest),
-            };
-            (rel, rest)
-        }
-        x => (this::ANY, x.clone()),
-    }
-}
-
-/// The event of a zone change (from, to), if the engine buckets it (03
-/// "Bucket keys").
-fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
-    use Zone::{Battlefield, Exile, Graveyard, Hand};
-    Ok(match (from, to) {
-        (None, Battlefield) => On::Enter,
-        (Some(Battlefield), Graveyard) => On::Die,
-        (Some(Battlefield), Exile) => On::LeaveToExile,
-        (Some(Battlefield), Hand) => On::LeaveToHand,
-        (None, Graveyard) => On::ToGraveyard,
-        _ => return Err("engine:zone change trigger".into()),
-    })
-}
-
 /// Compiles one triggered ability (CR 603.1): event, relations, filter and
 /// routine. A trigger never reaches here from a mana-ability event (the front
 /// lowers none), so a routine that adds mana is an ordinary triggered ability
@@ -444,34 +377,6 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         modes,
         mode_targets,
     })
-}
-
-/// Fills `row`'s targets and spell routine from the spell ability `b`.
-fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
-    if b.targets.len() > MAX_TARGETS {
-        return Err("compile:targets".into());
-    }
-    row.targets = b
-        .targets
-        .iter()
-        .map(|t| target(t, Site::SpellTarget, st))
-        .collect::<Result<_, _>>()?;
-    let r = routine::compile(b, st)?;
-    if usize::from(r.targets) > row.targets.len() {
-        return Err("compile:target register".into());
-    }
-    if r.x && !row.x {
-        return Err("compile:X without {X}".into());
-    }
-    if r.reads_group {
-        return Err("engine:event group outside batch trigger".into());
-    }
-    row.ops = r.ops;
-    row.adds = r.adds;
-    row.words = r.words;
-    row.regs = r.regs.max(row.targets.len() as u8).max(1);
-    parts::spell_modes(row, b)?;
-    Ok(())
 }
 
 /// Compiles a face's keyword, activated, triggered and static abilities

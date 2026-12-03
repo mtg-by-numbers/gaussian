@@ -16,6 +16,7 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::step::{Proposed, propose, stage};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
+use gx_core::replace::OwnRepl;
 use gx_prog::enter::{Entry, flags};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -23,9 +24,10 @@ use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest};
 use gx_view::ce::part::{Face, Part, Program};
 use gx_view::derive::PullCx;
+use gx_view::repl_index::{ReplDef, class as rclass, filter, qual, routine, stub};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -36,6 +38,19 @@ const CARD: u16 = 301;
 const FLAG: u16 = 320;
 /// "Stand-in Colour Flag": an artifact whose entry chooses a colour.
 const TINT: u16 = 321;
+/// "Stand-in Exile Gate": redirects any entering non-token permanent to exile.
+const EXILE_GATE: u16 = 322;
+
+const EXILE_GATE_DEFS: [ReplDef; 1] = [ReplDef {
+    kind: K::ZoneMove,
+    zq: 1 << ZoneClass::Enter as u16,
+    qualifier: qual::NOT_CREATED,
+    class: rclass::OTHER,
+    flags: 0,
+    routine: routine::code(routine::REDIRECT, 5),
+    affected: filter::ANY,
+    source: filter::ANY,
+}];
 /// The subtype ids the program numbers: two creature types, then a
 /// non-creature one (CR 205.3m).
 const GOBLIN: u16 = 1;
@@ -91,6 +106,16 @@ impl Program for Book {
     }
     fn subtype_id_end(&self) -> u16 {
         SUBTYPES_END
+    }
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+    fn repl_defs(&self, card: u16, _face: u8) -> &[ReplDef] {
+        if card == EXILE_GATE {
+            &EXILE_GATE_DEFS
+        } else {
+            &[]
+        }
     }
 }
 
@@ -227,6 +252,11 @@ impl W {
     fn move_to_bf(&mut self, o: ObjRef) -> Acted {
         let bf = zone::battlefield(self.g.regions().n);
         let ev = Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+        self.act_with(&[ev], &[])
+    }
+
+    /// Proposes `events` with self-replacements `own` through `act`, armed.
+    fn act_with(&mut self, events: &[Event], own: &[OwnRepl]) -> Acted {
         let mut pcx = PullCx::new(&*BOOK, &mut *self.x);
         let armed = gx_alloc::check::arm();
         let r = act::act::<Full, Log, St>(
@@ -234,8 +264,8 @@ impl W {
             &mut self.d,
             &mut self.log,
             &mut pcx,
-            &[ev],
-            &[],
+            events,
+            own,
             &[],
         )
         .unwrap();
@@ -434,4 +464,212 @@ fn the_mark_goes_with_the_object() {
         None,
         "the new object has no choice (CR 400.7)"
     );
+}
+
+/// #1427 item 19 (CR 614.17c, 614.12): a `"can't enter the battlefield"`
+/// replacement drops the entering move before any `"as this enters, choose"`
+/// decision is posed.
+#[test]
+fn cant_enter_skips_entry_choice() {
+    let mut w = W::new(19);
+    let bf = zone::battlefield(w.g.regions().n);
+    let lib = zone::library(0);
+    let _blocker = w.card(stub::CANT_ENTER, 1, bf);
+    let flag = w.card(FLAG, 0, lib);
+    let acted = w.move_to_bf(flag);
+    assert!(
+        matches!(acted, Acted::Done { emitted: 0, .. }),
+        "CANT_ENTER must drop the move without posing Choose(TYPE), got {acted:?}"
+    );
+    assert_eq!(w.zone_of(flag), lib, "permanent did not enter");
+    assert_eq!(chosen_type(&mut *w.g, flag.slot as usize), None);
+}
+
+/// #1427 item 19 (CR 614.12, 616.1): a replacement redirecting an entering
+/// move to exile runs before `Replace(ENTRY)` so no `Choose(TYPE)` decision is
+/// posed; an optional redirect that is declined still poses `Choose(TYPE)`.
+#[test]
+fn redirect_to_exile_skips_entry_choice() {
+    use gx_core::legal::{class, code};
+    let mut w = W::new(23);
+    let bf = zone::battlefield(w.g.regions().n);
+    let exile = zone::exile(w.g.regions().n);
+    let lib = zone::library(0);
+    let _gate = w.card(EXILE_GATE, 1, bf);
+    let flag = w.card(FLAG, 0, lib);
+    let acted = w.move_to_bf(flag);
+    assert!(
+        matches!(acted, Acted::Done { .. }),
+        "mandatory redirect to exile must not pose Choose(TYPE), got {acted:?}"
+    );
+    assert_eq!(w.zone_of(flag), exile, "card went to exile");
+    assert_eq!(chosen_type(&mut *w.g, flag.slot as usize), None);
+
+    // Optional redirect (`MAY_EXILE_ENTERING`): CR 616.1 choice runs first,
+    // then `carry_on` skips `ENTRY` when redirected or suspends `ENTRY` when
+    // declined.
+    let mut w2 = W::new(24);
+    let _may = w2.card(stub::MAY_EXILE_ENTERING, 1, bf);
+    let f_exile = w2.card(FLAG, 0, lib);
+    assert!(matches!(w2.move_to_bf(f_exile), Acted::Suspended { .. }));
+    let d_repl = decision(w2.step());
+    assert_eq!(d_repl.kind, DecisionKind::Choose);
+    let apply_idx = w2
+        .index_where(&d_repl, |c| {
+            gx_core::legal::arg_of(c) & u32::from(gx_core::replace::DECLINE) == 0
+        })
+        .expect("apply MAY_EXILE_ENTERING");
+    let after_apply = w2.apply(&d_repl, apply_idx);
+    assert!(
+        !matches!(
+            after_apply,
+            Outcome::Decision(Decision {
+                kind: DecisionKind::Choose,
+                ..
+            })
+        ),
+        "accepting redirect to exile must not pose Choose(TYPE), got {after_apply:?}"
+    );
+    assert_eq!(w2.zone_of(f_exile), exile);
+    assert_eq!(chosen_type(&mut *w2.g, f_exile.slot as usize), None);
+
+    let mut w3 = W::new(25);
+    let _may2 = w3.card(stub::MAY_EXILE_ENTERING, 1, bf);
+    let f_enter = w3.card(FLAG, 0, lib);
+    assert!(matches!(w3.move_to_bf(f_enter), Acted::Suspended { .. }));
+    let d_repl2 = decision(w3.step());
+    let decline_idx = w3
+        .index_where(&d_repl2, |c| {
+            gx_core::legal::arg_of(c) & u32::from(gx_core::replace::DECLINE) != 0
+        })
+        .expect("decline MAY_EXILE_ENTERING");
+    let d_entry = decision(w3.apply(&d_repl2, decline_idx));
+    assert_eq!(
+        (d_entry.kind, d_entry.seat, d_entry.count),
+        (DecisionKind::Choose, 0, 2),
+        "declining optional redirect poses Choose(TYPE)"
+    );
+    let gob = w3
+        .index_where(&d_entry, |c| c == code(class::CHOOSE, u32::from(GOBLIN)))
+        .unwrap();
+    let _ = w3.apply(&d_entry, gob);
+    assert_eq!(w3.zone_of(f_enter), bf);
+    assert_eq!(chosen_type(&mut *w3.g, f_enter.slot as usize), Some(GOBLIN));
+}
+
+/// #1427 item 19 (CR 614.15, 616.1a, 614.12): a self-replacement (`p.own`)
+/// that drops the entering move must not leave `Replace(ENTRY)` suspended.
+#[test]
+fn own_first_drop_skips_entry_choice() {
+    let mut w = W::new(29);
+    let bf = zone::battlefield(w.g.regions().n);
+    let lib = zone::library(0);
+    let flag = w.card(FLAG, 0, lib);
+    let ev = Event::zone_move(0, flag.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    let own = [OwnRepl {
+        kind: K::ZoneMove,
+        routine: routine::code(routine::DROP, 0),
+    }];
+    let acted = w.act_with(&[ev], &own);
+    assert!(
+        matches!(acted, Acted::Done { emitted: 0, .. }),
+        "own_first drop must not pose Choose(TYPE), got {acted:?}"
+    );
+    assert_eq!(w.zone_of(flag), lib, "permanent did not enter");
+    assert_eq!(chosen_type(&mut *w.g, flag.slot as usize), None);
+}
+
+/// #1427 item 17 (CR 800.4a, 800.4b): when the chooser concedes through
+/// `control::leave` while `Choose(TYPE)` sits atop `Replace(ENTRY)`, the
+/// `Replace(ENTRY)` frame is pruned and torn down cleanly without
+/// `EmitError::StaleObject`.
+#[test]
+fn chooser_conceding_via_control_leave_prunes_entry_choice_without_stale_object() {
+    let mut w = W::new(31);
+    let lib = zone::library(1);
+    let flag = w.card(FLAG, 1, lib);
+    assert!(matches!(w.move_to_bf(flag), Acted::Suspended { .. }));
+    let d = decision(w.step());
+    assert_eq!((d.kind, d.seat), (DecisionKind::Choose, 1));
+
+    let left = w.with(|cx| game::leave(cx, 1 << 1).unwrap());
+    assert!(left, "seat 1 departed");
+    assert_eq!(
+        w.zone_of(flag),
+        zone::NONE,
+        "seat 1's permanent ceased on departure"
+    );
+
+    // Stepping after departure must not fail with StaleObject or re-pose the
+    // ceased object's entry choice.
+    let next = w.step();
+    assert!(
+        !matches!(
+            next,
+            Outcome::Decision(Decision {
+                kind: DecisionKind::Choose,
+                ..
+            })
+        ),
+        "no lingering Choose after chooser departed, got {next:?}"
+    );
+    assert_eq!(chosen_type(&mut *w.g, flag.slot as usize), None);
+}
+
+/// #1427 item 17 (CR 800.4a, 800.4b, 101.4): in a simultaneous entering batch
+/// with Seat 0's and Seat 1's `CHOOSE_TYPE` permanents, Seat 1 departing via
+/// `control::leave` while Seat 0 is answering prunes Seat 1's entry so Seat 0
+/// is never asked for Seat 1's ceased object and no `StaleObject` occurs.
+#[test]
+fn bystander_conceding_during_simultaneous_entry_choices_prunes_their_entry() {
+    use gx_core::legal::{class, code};
+    let mut w = W::new(37);
+    w.g.turn_plan.active = 0;
+    let bf = zone::battlefield(w.g.regions().n);
+    let flag0 = w.card(FLAG, 0, zone::library(0));
+    let flag1 = w.card(FLAG, 1, zone::library(1));
+    let ev0 = Event::zone_move(0, flag0.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    let ev1 = Event::zone_move(0, flag1.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    assert!(matches!(
+        w.act_with(&[ev0, ev1], &[]),
+        Acted::Suspended { .. }
+    ));
+
+    let d0 = decision(w.step());
+    assert_eq!(
+        (d0.kind, d0.seat),
+        (DecisionKind::Choose, 0),
+        "active seat 0 chooses first"
+    );
+
+    // Bystander seat 1 leaves while seat 0's Choose(TYPE) is open.
+    let left = w.with(|cx| game::leave(cx, 1 << 1).unwrap());
+    assert!(left, "seat 1 departed");
+    assert_eq!(w.zone_of(flag1), zone::NONE, "seat 1's permanent ceased");
+
+    // Rebuilt Replace(ENTRY) asks seat 0 for flag0 only.
+    let d1 = decision(w.step());
+    assert_eq!((d1.kind, d1.seat), (DecisionKind::Choose, 0));
+    let gob = w
+        .index_where(&d1, |c| c == code(class::CHOOSE, u32::from(GOBLIN)))
+        .expect("Goblin is offered");
+    let after = w.apply(&d1, gob);
+    assert!(
+        !matches!(
+            after,
+            Outcome::Decision(Decision {
+                kind: DecisionKind::Choose,
+                ..
+            })
+        ),
+        "seat 0 must never be asked for seat 1's ceased permanent, got {after:?}"
+    );
+    assert_eq!(w.zone_of(flag0), bf, "seat 0's permanent entered");
+    assert_eq!(
+        chosen_type(&mut *w.g, flag0.slot as usize),
+        Some(GOBLIN),
+        "seat 0's permanent kept its chosen type"
+    );
+    assert_eq!(w.zone_of(flag1), zone::NONE);
+    assert_eq!(chosen_type(&mut *w.g, flag1.slot as usize), None);
 }

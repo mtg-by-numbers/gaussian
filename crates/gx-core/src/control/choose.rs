@@ -365,6 +365,19 @@ pub(crate) fn ckind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     byte(cx.g, f.at as usize + CKIND)
 }
 
+/// Whether `Choose` frame `f` is an entry choice (`TYPE` or `COLOUR`).
+pub(in crate::control) fn is_entry_choice<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR)
+}
+
 /// Whether a program has anything to offer in the entry choice of `link`:
 /// a creature-type subtype (CR 205.3m) or any colour (CR 105.1).
 pub fn any_candidate(prog: &dyn gx_view::derive::Program, link: u16) -> bool {
