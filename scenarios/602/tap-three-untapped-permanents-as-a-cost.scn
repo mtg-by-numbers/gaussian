@@ -1,0 +1,78 @@
+# A cost may tap other permanents the activator controls (CR 602.2b): three
+# untapped Zombies it controls pay it, and the source counts itself when it
+# passes the filter. A tapped Zombie cannot pay, and the tap is a cost, not
+# the source's own {T}, so a Zombie that entered this turn pays it too
+# (CR 302.6) — while its own {T} is barred. Paying the cost is what draws
+# the card.
+scenario tap-three-untapped-permanents-as-a-cost
+cites 602.2b 302.6
+source cr-rule 602.2b
+seats 4
+format duel
+tag activate cost
+def "Stand-in Tapper" creature 1/1 subtype Zombie activated {0} "DRAW ctx.controller, #1; RET" cost tap 3 "untapped you-control subtype Zombie"
+def "Stand-in Walker" creature 2/2 subtype Zombie
+def "Stand-in Shambler" creature 1/1 subtype Zombie activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+def "Muster Order" sorcery cost {0} target creature does "UNTAP r0; RET"
+
+[setup]
+card p1 battlefield "Stand-in Tapper" as @tapper
+card p1 battlefield "Stand-in Walker" tapped as @walker
+card p1 battlefield "Stand-in Shambler" sick as @shambler
+card p1 hand "Muster Order" as @order
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two untapped Zombies (the source and the Shambler) are one short of three:
+# the tapped Walker cannot pay. The sick Shambler's own {T} is barred
+# (CR 302.6), though the tap cost below is not.
+[expect]
+not-offered activate @tapper
+not-offered activate @shambler
+
+[actions]
+p1 cast @order target @walker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @walker
+offered activate @tapper
+
+# The whole set: the source itself, a sick Zombie and a third.
+[actions]
+p1 activate @tapper
+
+[expect]
+decision p1 choose
+offered choose @tapper
+offered choose @walker
+offered choose @shambler
+
+[actions]
+p1 choose @tapper
+p1 choose @walker
+p1 choose @shambler
+
+[expect]
+tapped @tapper
+tapped @walker
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @tapper
+tapped @walker
+tapped @shambler
+count p1 hand 1

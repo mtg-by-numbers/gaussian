@@ -85,6 +85,12 @@ group! {
     /// The power of a permanent a cost sacrifices is never recorded, so the
     /// ability's X stays 0 (CR 400.7j broken).
     PaidPowerIgnored,
+    /// A tap paid as a cost is accepted and then does not land: the permanent
+    /// is tapped and put back untapped (CR 602.2b broken).
+    TapLegSkipsTap,
+    /// A crew leg stops after one creature whatever the total power (CR
+    /// 702.122a broken): it needs 1 power, so `DONE` comes at once.
+    CrewCountsOne,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -120,6 +126,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SurchargeFree, &["702.120a"]),
     (M::ConvokeIgnored, &["702.51a", "702.126a"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
+    (M::CrewCountsOne, &["702.122a"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
@@ -168,6 +175,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PaidPowerIgnored,
         &["400.7j"],
         &["x-is-the-sacrificed-creatures-power"],
+    ),
+    (
+        M::TapLegSkipsTap,
+        &["602.2b"],
+        &["tap-three-untapped-permanents-as-a-cost"],
     ),
 ];
 
@@ -226,6 +238,19 @@ impl super::hooks::Hooks for M {
                     }
                 }
             }
+            // CR 602.2b broken: the tap a cost paid is taken back, so the
+            // permanents the activation tapped are untapped again.
+            M::TapLegSkipsTap => {
+                for (si, old) in b.slots.iter().enumerate() {
+                    let Some(now) = g.g.regions().slots.get(si).copied() else {
+                        continue;
+                    };
+                    let tapped = gx_state::zone::status::TAPPED;
+                    if old.status & tapped == 0 && now.status & tapped != 0 {
+                        g.write_slot(si, |s| s.status &= !tapped);
+                    }
+                }
+            }
             M::FlashbackStaysInGraveyard => {
                 let n = g.n();
                 let stack = gx_state::zone::stack(n);
@@ -269,4 +294,49 @@ fn first_mode_only(t: &str) -> String {
         }
     }
     out.join("; ")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::engine::Mutation;
+    use crate::{ledger, run};
+
+    /// The scenario a wrong engine of this group must kill, and the `[expect]`
+    /// line it dies on.
+    fn killed(name: &str, file: &str) -> (String, u32) {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name(name).unwrap_or_else(|| panic!("{name} not registered"));
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{name}: {bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("{name}: expected Fail, got {:?}", bad.outcome);
+        };
+        (ps[0].msg.clone(), ps[0].line)
+    }
+
+    /// CR 602.2b: the tap a cost pays lands, so the permanents stay tapped.
+    #[test]
+    fn a_tap_cost_that_does_not_land_fails_the_activation() {
+        let (msg, line) = killed("TapLegSkipsTap", "602/tap-three-untapped-permanents-as-a-cost.scn");
+        assert_eq!(line, 64, "{msg}");
+        assert_eq!(msg, "expected Tapped(\"tapper\"), engine has tapped false");
+    }
+
+    /// CR 702.122a: a crew leg needs the total power, not one creature.
+    #[test]
+    fn a_crew_leg_that_stops_at_one_fails_the_listing() {
+        let (msg, line) = killed(
+            "CrewCountsOne",
+            "702/crew-taps-creatures-with-enough-total-power.scn",
+        );
+        assert_eq!(line, 34, "{msg}");
+        assert_eq!(
+            msg,
+            "expected Offered(false, Activate, [Handle(\"hull\"), Int(0)]), engine has offered true"
+        );
+    }
 }

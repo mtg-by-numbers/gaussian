@@ -1,7 +1,8 @@
 //! `gx-core::control::activate::costs`: an activated ability's cost parts
 //! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
 //! sacrifice chosen permanents (one of them handing its power to the
-//! ability's X, [`power_x`]), discard chosen cards, pay life; and the
+//! ability's X, [`power_x`]), tap chosen permanents (one of them a creature
+//! for its power, [`tap`]), discard chosen cards, pay life; and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
 //! only as an instant, only if you control ...: [`requires`]).
 //!
@@ -44,6 +45,7 @@ mod identity_life;
 mod loyalty;
 mod power_x;
 mod requires;
+mod tap;
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 
 const PART: usize = offset_of!(CastFrame, part);
@@ -78,7 +80,11 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gone.is_some_and(|g| usize::from(g) == si) {
         return false;
     }
-    if (no_me || matches!(l.kind, leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER))
+    if (no_me
+        || matches!(
+            l.kind,
+            leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER | leg::TAP_POWER
+        ))
         && si == usize::from(me)
     {
         return false;
@@ -106,6 +112,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         zone::battlefield(n)
     };
     if z != want || st & status::PHASED_OUT != 0 {
+        return false;
+    }
+    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
+    // summoning sickness test applies, since the tap is not its own `{T}`
+    // (CR 302.6).
+    if tap::taps(l.kind) && st & status::TAPPED != 0 {
         return false;
     }
     let v = cx.d.view();
@@ -187,6 +199,13 @@ const fn chosen(k: u8) -> bool {
         k,
         leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER | leg::DISCARD
     )
+}
+
+/// Whether leg kind `k` needs candidates of its own: the chosen legs and the
+/// tap legs (CR 602.2b, 702.122a). A mana ability that spends one of them
+/// leaves such a leg short, as it does a sacrifice leg ([`lost`]).
+const fn needs_candidates(k: u8) -> bool {
+    chosen(k) || tap::taps(k)
 }
 
 /// Whether `ab` sacrifices its source as "this".
@@ -295,6 +314,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let (mut life, mut picks) = (0i64, 0usize);
     let (mut has_loyalty, mut remove_loyalty, mut once) = (false, 0u32, false);
+    let who = (seat, slot, sacrifices_self(ab), gone);
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
@@ -320,6 +340,17 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             // The leg that carries the sacrificed power records exactly one
             // object's power: any other count is a program error.
             leg::SACRIFICE_OTHER_POWER if l.n != 1 => return false,
+            // CR 602.2b, 702.122a: enough candidates, or enough total power.
+            // A tap leg takes no pick of the sacrifice pool (`picks`).
+            leg::TAP_UNTAPPED if usize::from(l.n) > NIBBLE => return false,
+            leg::TAP_UNTAPPED | leg::TAP_POWER => {
+                // CR 107.5, 601.2h: `{T}` taps the source before the cost
+                // stage, so it is no candidate for the leg it would pay.
+                let w = (who.0, who.1, who.2, who.3.or(ab.tap.then_some(slot)));
+                if !tap::payable(cx, l, w) {
+                    return false;
+                }
+            }
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
@@ -343,7 +374,6 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     {
         return false;
     }
-    let who = (seat, slot, sacrifices_self(ab), gone);
     match picks {
         0 => true,
         1 => ab.costs.iter().filter(|l| chosen(l.kind)).all(|l| {
@@ -370,7 +400,7 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
 ) -> Result<Option<SlotSet>, StepError> {
     let mine = sacrifices_self(ab);
-    if !mine && !ab.costs.iter().any(|l| chosen(l.kind)) {
+    if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(None);
     }
     let mut out = [0u32; super::SLOT_WORDS];
@@ -381,7 +411,7 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         *w |= 1 << (slot % 32);
         any = true;
     }
-    if !ab.costs.iter().any(|l| chosen(l.kind)) {
+    if !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(any.then_some(out));
     }
     let sources = super::try_controlled(cx, seat, true)?;
@@ -445,6 +475,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // ability was offered and is never paid; a permanent it counted may
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h).
         leg::INSTANT_ONLY | leg::REQUIRES_CONTROL => cx.set(at + PART, 1, next(i))?,
+        // CR 702.122a: any number of creatures whose total power is at least
+        // `n`, ending on `DONE` or when none is left to tap.
+        leg::TAP_POWER => {
+            let w = who(cx, f, ab);
+            return tap::run_power(cx, f, w, l, part, nx);
+        }
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {
             // A leg with fewer candidates than it still needs cannot be
@@ -587,7 +623,7 @@ fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Option<(Leg, u8)> {
     let part = cx.read(f.at as usize + PART, 1) as u8;
     let l = *ab.costs.get(usize::from(part & 15))?;
-    chosen(l.kind).then_some((l, part))
+    (chosen(l.kind) || tap::taps(l.kind)).then_some((l, part))
 }
 
 /// The cost decision's list: each candidate for the leg in `part`, as
@@ -608,6 +644,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
+    tap::offer_done(cx, f, &l, sink);
     Ok(())
 }
 
@@ -620,6 +657,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let (l, part) = chosen_leg(cx, f, ab).ok_or(StepError::OutOfRange)?;
+    // CR 702.122a: `DONE` stops a tap-for-power leg once its total reaches
+    // `n`; no other leg of this stage takes it.
+    if class_of(action) == class::DONE {
+        return tap::stop(cx, f, &l, part);
+    }
     let a = arg_of(action);
     if class_of(action) != class::CHOOSE || a < SLOT_BASE {
         return Err(StepError::OutOfRange);
@@ -629,6 +671,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(ViewId::Chars)?;
     if !fits(cx, &l, seat, si) {
         return Err(StepError::OutOfRange);
+    }
+    if tap::taps(l.kind) {
+        return tap::pick(cx, f, si, &l, part);
     }
     let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
     let o = ObjRef {

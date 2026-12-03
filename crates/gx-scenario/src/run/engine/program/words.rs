@@ -381,6 +381,22 @@ pub(super) fn pool(
     Ok(out)
 }
 
+/// A leg of `n` objects the filter picks, as the engine reads it (CR 701.21a,
+/// 701.9a, 602.2b, 702.122a).
+fn object_leg(
+    kind: u8,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    Ok(Leg {
+        kind,
+        n,
+        filter: words_filter(fw, 0, ids, m)?,
+    })
+}
+
 /// An activated ability's cost parts, as the mutation reads them.
 pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>, String> {
     if m == Mutation::CostLegsDropped {
@@ -407,20 +423,13 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: 1,
                 filter: Filter::ANY,
             }),
-            LegWord::Sacrifice(n, fw) | LegWord::Discard(n, fw) => Ok(Leg {
-                kind: if matches!(l, LegWord::Discard(..)) {
-                    leg::DISCARD
-                } else {
-                    leg::SACRIFICE
-                },
-                n: *n,
-                filter: words_filter(fw, 0, ids, m)?,
-            }),
-            LegWord::SacrificeAnotherAsX(fw) => Ok(Leg {
-                kind: leg::SACRIFICE_OTHER_POWER,
-                n: 1,
-                filter: words_filter(fw, 0, ids, m)?,
-            }),
+            LegWord::Sacrifice(n, fw) => object_leg(leg::SACRIFICE, *n, fw, ids, m),
+            LegWord::Discard(n, fw) => object_leg(leg::DISCARD, *n, fw, ids, m),
+            LegWord::SacrificeAnotherAsX(fw) => {
+                object_leg(leg::SACRIFICE_OTHER_POWER, 1, fw, ids, m)
+            }
+            LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
+            LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
             LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => Ok(Leg {
                 kind: leg::LIFE,
                 n: u16::MAX,

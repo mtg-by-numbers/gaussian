@@ -1,0 +1,92 @@
+# Crew's cost taps any number of other untapped creatures its controller
+# controls whose total power is at least N (CR 702.122a): two 2/2 creatures
+# reach a crew 3, one does not; once the total is reached the activator may
+# stop. The source is never a candidate, and a creature that entered this
+# turn crews, because the tap is a cost and not that creature's own {T}
+# (CR 302.6).
+scenario crew-taps-creatures-with-enough-total-power
+cites 702.122a 302.6
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Stand-in Ox" creature 2/2
+def "Stand-in Shell" creature 0/3 activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+def "Muster Order" sorcery cost {0} target creature does "UNTAP r0; RET"
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox
+card p1 battlefield "Stand-in Ox" sick tapped as @sick
+card p1 battlefield "Stand-in Shell" sick as @shell
+card p1 hand "Muster Order" as @order
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One untapped 2/2 and a 0-power creature total 2: short of 3. The sick
+# Shell's own {T} is barred (CR 302.6), though a tap cost is not.
+[expect]
+not-offered activate @hull
+not-offered activate @shell
+
+[actions]
+p1 cast @order target @sick
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @sick
+offered activate @hull
+
+[actions]
+p1 activate @hull
+
+[expect]
+decision p1 choose
+offered choose @ox
+offered choose @sick
+offered choose @shell
+not-offered choose @hull
+not-offered choose done
+
+# One 2/2 is not enough to stop at.
+[actions]
+p1 choose @ox
+
+[expect]
+decision p1 choose
+offered choose @sick
+not-offered choose done
+
+[actions]
+p1 choose @sick
+
+[expect]
+decision p1 choose
+offered choose done
+offered choose @shell
+
+[actions]
+p1 choose done
+
+[expect]
+tapped @ox
+tapped @sick
+untapped @shell
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+zone @hull battlefield

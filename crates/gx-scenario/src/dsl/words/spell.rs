@@ -18,7 +18,7 @@ fn stub(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if matches!(
         c.peek_word(),
-        Some("sacrifice" | "sacrifice-another-as-x" | "discard" | "pay")
+        Some("sacrifice" | "sacrifice-another-as-x" | "discard" | "pay" | "tap" | "tap-power")
     ) {
         return ability::cost_leg(c, d);
     }
