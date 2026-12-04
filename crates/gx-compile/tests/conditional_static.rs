@@ -94,3 +94,19 @@ fn unless_other_power_is_code_eight_with_n() {
     assert_eq!(r.arg, (0, 4));
     assert_eq!(r.parts.len(), 2);
 }
+
+/// CR 611.3a, 119.1, 103.4: "at least N more life than your starting life
+/// total" is code 9 with N, and the two tables agree on that number by
+/// construction (`gx-bench::real::statics` asserts the codes it knows).
+#[test]
+fn life_over_start_is_code_nine_with_n() {
+    let r = compile_one(StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump()],
+        cond: Some(StaticCond::LifeOverStart(7)),
+    });
+    assert_eq!(r.cond, cond::LIFE_OVER_START);
+    assert_eq!(r.cond, 9);
+    assert_eq!(r.arg, (0, 7));
+    assert_eq!(r.parts.len(), 1);
+}

@@ -128,6 +128,10 @@ group! {
     /// An "as long as you have N or more life" static needs `N + 1` life
     /// (CR 611.3a).
     LifeConditionExclusive,
+    /// An "as long as you have N more life than your starting life total"
+    /// static reads the life total alone: the starting-life base is dropped
+    /// (CR 611.3a, 119.1, 103.4).
+    LifeOverStartUsesTotal,
     /// A continuous effect on a phased-out permanent does not expire while it
     /// is phased out (CR 702.26f).
     PhasedOutEffectsWait,
@@ -249,6 +253,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LifeConditionExclusive,
         &["611.3a"],
         &["a-static-applies-while-your-life-is-high"],
+    ),
+    // The start-life reading is written by one word (`while-life-over-start`),
+    // so a row naming it kills only the scenario written for it (SS3).
+    (
+        M::LifeOverStartUsesTotal,
+        &["119.1c"],
+        &["a-static-needs-seven-more-life-than-its-start"],
     ),
     // Reading a choice: a `607.2` `ALL` row would claim every scenario that
     // cites 607.2 (a mana link, a layer-4 read), and a `106.1` one the

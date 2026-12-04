@@ -147,8 +147,9 @@ pub struct PartRow {
 /// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
 /// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b), 4 the source
 /// untapped (CR 110.5), 5 a count of one card type (CR 611.3a), 6 a commander
-/// its controller owns (CR 903.3), 7 a life total (CR 119.1) and 8 an "unless"
-/// on its own attack and block restrictions (CR 508.1c, 509.1b). Code 3 is the
+/// its controller owns (CR 903.3), 7 a life total (CR 119.1), 8 an "unless"
+/// on its own attack and block restrictions (CR 508.1c, 509.1b) and 9 life
+/// over the seat's starting total (CR 611.3a, 119.1, 103.4). Code 3 is the
 /// view-level city's-blessing gate and has no `gx-ir` variant. Matches
 /// `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
 /// tables agree.
@@ -173,6 +174,10 @@ pub mod cond {
     /// `n` or greater" ([`StaticRow::arg`], CR 508.1c, 509.1b): combat checks
     /// it at declaration, never a layer entry.
     pub const UNLESS_OTHER_POWER: u8 = 8;
+    /// Applies only while its controller has at least `n` more life than their
+    /// starting life total ([`StaticRow::arg`] `(0, n)`, CR 611.3a, 119.1,
+    /// 103.4): the seat fact `START_LIFE` is the base.
+    pub const LIFE_OVER_START: u8 = 9;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -184,7 +189,8 @@ pub struct StaticRow {
     /// `2` ten or more permanents (CR 702.131b), `4` source untapped
     /// (CR 110.5), `5` a count of one card type (CR 611.3a), `6` a commander
     /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
-    /// "unless" (CR 508.1c, 509.1b).
+    /// "unless" (CR 508.1c, 509.1b) and `9` life over the starting total
+    /// (CR 611.3a, 119.1, 103.4).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -379,6 +385,7 @@ fn cond_arg(
         Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
         Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
         Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
+        Some(StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
     })
 }

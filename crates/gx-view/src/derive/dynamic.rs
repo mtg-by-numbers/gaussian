@@ -2,7 +2,8 @@
 //! recorded in `ce`'s header by its build, `ce::head::DYN_CODES` and
 //! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
 //! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, seat `LIFE` for
-//! `LIFE_AT_LEAST`). The fresh mask carries [`DYN`] only when the last `ce`
+//! `LIFE_AT_LEAST`, and seat `LIFE` plus the seat facts for `LIFE_OVER_START`).
+//! The fresh mask carries [`DYN`] only when the last `ce`
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
 //! recorded condition codes to the store facets they read so `pull` still
 //! returns [`super::Pull::Fresh`] when none of those facets is dirty.
@@ -56,6 +57,9 @@ pub(super) const fn facets(codes: u8) -> (FacetSet, FacetSet, bool) {
     if codes & dyn_code::LIFE_AT_LEAST != 0 {
         seat |= facet::LIFE;
     }
+    if codes & dyn_code::LIFE_OVER_START != 0 {
+        seat |= facet::LIFE | facet::DESIGNATION;
+    }
     (slot, seat, false)
 }
 
@@ -78,11 +82,11 @@ pub(super) fn dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -
     seat_f != 0 && (0..n_seats).any(|s| dr.dirty_seat(s) & seat_f != 0)
 }
 
-/// Whether `LIFE_AT_LEAST` is recorded and some seat's `LIFE` facet is dirty
-/// (CR 611.3a, 119.1): `chars` does not stamp `LIFE`, so `refresh_closure`
-/// must still re-walk `chars`.
+/// Whether `LIFE_AT_LEAST` or `LIFE_OVER_START` is recorded and some seat's
+/// `LIFE` facet is dirty (CR 611.3a, 119.1): `chars` does not stamp `LIFE`,
+/// so `refresh_closure` must still re-walk `chars`.
 fn life_dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
-    crate::ce::dyn_codes(ce_orders) & dyn_code::LIFE_AT_LEAST != 0
+    crate::ce::dyn_codes(ce_orders) & (dyn_code::LIFE_AT_LEAST | dyn_code::LIFE_OVER_START) != 0
         && (0..n_seats).any(|s| dr.dirty_seat(s) & facet::LIFE != 0)
 }
 

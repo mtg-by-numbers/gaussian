@@ -139,6 +139,81 @@ fn life_at_least() {
     assert_eq!(lower_cond(c), Ok(StaticCond::LifeAtLeast(25)));
 }
 
+/// The controller's life against their recorded start (CR 119.1, 103.4): the
+/// `Compare` shape of "at least `k` more life than your starting life total".
+fn over_start_compare(value: &str) -> String {
+    fill(
+        r#"{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":@VALUE@}}}}"#,
+        "@VALUE@",
+        value,
+    )
+}
+
+/// One `Add` term: the term's JSON.
+fn add(terms: &[&str]) -> String {
+    fill(
+        r#"{"kind":"Add","args":[@TERMS@]}"#,
+        "@TERMS@",
+        &terms.join(","),
+    )
+}
+
+/// The controller's starting life total (`StartingLife`).
+const STARTED: &str = r#"{"kind":"StartingLife","args":{"kind":"AbilityController"}}"#;
+
+/// `k` as a `Constant`.
+fn constant(k: i32) -> String {
+    fill(r#"{"kind":"Constant","args":@K@}"#, "@K@", &k.to_string())
+}
+
+/// CR 611.3a, 119.1, 103.4: "as long as you have at least seven more life
+/// than your starting life total" reads the constant over the recorded start.
+#[test]
+fn life_over_start() {
+    let c = over_start_compare(&add(&[STARTED, &constant(7)]));
+    assert_eq!(lower_cond(&c), Ok(StaticCond::LifeOverStart(7)));
+}
+
+/// CR 119.1: a bare constant is still the plain life condition, not a
+/// threshold over the start.
+#[test]
+fn a_bare_constant_stays_life_at_least() {
+    let c = over_start_compare(&constant(4));
+    assert_eq!(lower_cond(&c), Ok(StaticCond::LifeAtLeast(4)));
+}
+
+/// CR 611.3a, 119.1: a start for another player, a difference, a second term
+/// and a constant on the left are all refused, never read as a guess.
+#[test]
+fn life_over_start_refuses_every_other_shape() {
+    let opponent = fill(STARTED, "AbilityController", "OpponentOfYou");
+    assert_eq!(
+        refused(&over_start_compare(&add(&[&opponent, &constant(7)]))),
+        "Condition::Compare"
+    );
+    assert_eq!(
+        refused(&over_start_compare(&add(&[
+            STARTED,
+            &constant(7),
+            &constant(1)
+        ]))),
+        "Condition::Compare"
+    );
+    assert_eq!(
+        refused(&over_start_compare(&add(&[&constant(7), STARTED]))),
+        "Condition::Compare"
+    );
+    let difference = fill(
+        r#"{"kind":"Sub","args":[@TERMS@]}"#,
+        "@TERMS@",
+        &[STARTED, &constant(7)].join(","),
+    );
+    assert_eq!(
+        refused(&over_start_compare(&difference)),
+        "Condition::Compare"
+    );
+}
+
 /// CR 508.1c, 509.1b: "can't attack or block unless you control another
 /// creature with power 4 or greater" is a declaration-time lift of the
 /// static's own restrictions, not a layer condition.

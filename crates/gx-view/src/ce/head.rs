@@ -66,6 +66,9 @@ pub mod dyn_code {
     pub const CONTROLS_COMMANDER: u8 = 1 << 2;
     /// `static_cond::LIFE_AT_LEAST`: reads seat facet `LIFE`.
     pub const LIFE_AT_LEAST: u8 = 1 << 3;
+    /// `static_cond::LIFE_OVER_START`: reads seat facet `LIFE` and the seat
+    /// facts byte (`DESIGNATION`, where `START_LIFE` lives).
+    pub const LIFE_OVER_START: u8 = 1 << 4;
     /// Any unclassified dynamic code (`>= DYNAMIC`): forces refresh.
     pub const OTHER: u8 = 1 << 7;
 
@@ -77,6 +80,7 @@ pub mod dyn_code {
             static_cond::CONTROLS_AT_LEAST => CONTROLS_AT_LEAST,
             static_cond::CONTROLS_COMMANDER => CONTROLS_COMMANDER,
             static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
+            static_cond::LIFE_OVER_START => LIFE_OVER_START,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

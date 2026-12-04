@@ -32,7 +32,7 @@ use gx_state::event::{
     emit::{FRESH_WORD, VIEW_READS, VIEWS},
 };
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Slot};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
@@ -204,6 +204,9 @@ pub struct Facts<'a> {
     pub n_seats: usize,
     /// The seat records.
     pub seats: &'a [Seat],
+    /// The seat facts records (`gx_state::facts`): the recorded starting life
+    /// total (`START_LIFE`) a condition over it reads (CR 103.4, 119.1).
+    pub seat_facts: &'a [SeatFacts],
     /// Commander damage `[victim][2 x owner + index]`, flattened by victim (13).
     pub cmd_damage: &'a [u8],
     /// The header's left mask (13-seat-header: seats that have left the game).

@@ -13,18 +13,18 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
 /// Packs `CeEntry.reserve` for a walk-time static condition
-/// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`, or
-/// `LIFE_AT_LEAST`, CR 611.3a, 613.1b, 702.131c): the low byte is the
-/// condition code; for `CONTROLS_AT_LEAST` and `LIFE_AT_LEAST`, the high byte
-/// is the static's printed index `idx` (0 otherwise). Returns `0` for every
-/// other code.
+/// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
+/// `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a, 613.1b, 702.131c): the low
+/// byte is the condition code; for `CONTROLS_AT_LEAST`, `LIFE_AT_LEAST` and
+/// `LIFE_OVER_START`, the high byte is the static's printed index `idx` (0
+/// otherwise). Returns `0` for every other code.
 #[inline]
 pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
         static_cond::CITYS_BLESSING | static_cond::CONTROLS_COMMANDER => u16::from(code),
-        static_cond::CONTROLS_AT_LEAST | static_cond::LIFE_AT_LEAST => {
-            u16::from(code) | (u16::from(idx) << 8)
-        }
+        static_cond::CONTROLS_AT_LEAST
+        | static_cond::LIFE_AT_LEAST
+        | static_cond::LIFE_OVER_START => u16::from(code) | (u16::from(idx) << 8),
         _ => 0,
     }
 }
@@ -34,8 +34,8 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
 /// (slot index `si`) now (CR 611.3a). An unknown code holds.
 ///
 /// `SOURCE_UNTAPPED`: the source is untapped (CR 110.5). `CONTROLS_AT_LEAST`,
-/// `CONTROLS_COMMANDER`, and `LIFE_AT_LEAST`: kept by `ce` via
-/// [`walk_reserve`] and decided inside the layer walk (`chars::Walk::live`)
+/// `CONTROLS_COMMANDER`, `LIFE_AT_LEAST` and `LIFE_OVER_START`: kept by `ce`
+/// via [`walk_reserve`] and decided inside the layer walk (`chars::Walk::live`)
 /// because the store controller only follows layer 2 after `follow::sync`
 /// runs — during the `ce` build the store controller still holds pre-layer-2
 /// control, so reading it here would disagree with layer-2 control effects
@@ -55,7 +55,8 @@ pub(super) fn dynamic_holds(
         static_cond::SOURCE_UNTAPPED => slot.status & status::TAPPED == 0,
         static_cond::CONTROLS_AT_LEAST
         | static_cond::CONTROLS_COMMANDER
-        | static_cond::LIFE_AT_LEAST => true,
+        | static_cond::LIFE_AT_LEAST
+        | static_cond::LIFE_OVER_START => true,
         // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
         // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
         // `Rule` parts never set a rule bit.

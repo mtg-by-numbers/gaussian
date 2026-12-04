@@ -110,6 +110,12 @@ pub mod static_cond {
     /// (CR 613.4c), never a layer entry, so `ce` never builds the static and
     /// its `Rule` parts never set `chars` rule bits.
     pub const UNLESS_OTHER_POWER: u8 = 8;
+    /// Applies only while the source's controller has at least `n` more life
+    /// than their starting life total (`Program::static_cond_arg` `(0, n)`,
+    /// CR 611.3a, 119.1, 103.4): kept with `FULL_WALK` and decided by
+    /// `chars::Walk::cond_holds` against the seat's `LIFE` and its recorded
+    /// starting total (`gx_state::facts` `START_LIFE`).
+    pub const LIFE_OVER_START: u8 = 9;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.
