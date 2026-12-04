@@ -32,15 +32,26 @@ pub struct Bar {
 /// so the two differ.
 pub(super) type Lost = [u32; 2 * SLOT_WORDS];
 
+/// Which halves of a [`Lost`] set bar ability `ab`: the first bars a mana
+/// ability that sacrifices its source (CR 602.2b), the second one with `{T}`
+/// (CR 601.2h). The one place that says which of a lost source's mana
+/// abilities the set leaves out.
+pub(super) fn lost_halves(ab: &Ability<'_>) -> [bool; 2] {
+    [costs::sacrifices_self(ab), ab.tap]
+}
+
+/// Whether `slot` sits in half `half` of `lost`.
+pub(super) fn lost_bit(lost: &Lost, half: usize, slot: u16) -> bool {
+    lost.get(half * SLOT_WORDS + usize::from(slot) / 32)
+        .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+}
+
 /// Whether `lost` bars ability `ab` of the permanent in `slot`: a source that
 /// sacrifices itself and sits in the first set, or one with `{T}` in the
 /// second.
 pub(super) fn lost_bars(lost: &Lost, slot: u16, ab: &Ability<'_>) -> bool {
-    let has = |half: usize| {
-        lost.get(half * SLOT_WORDS + usize::from(slot) / 32)
-            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-    };
-    (has(0) && costs::sacrifices_self(ab)) || (ab.tap && has(1))
+    let [sacs, taps] = lost_halves(ab);
+    (sacs && lost_bit(lost, 0, slot)) || (taps && lost_bit(lost, 1, slot))
 }
 
 impl Bar {
