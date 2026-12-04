@@ -18,6 +18,7 @@ use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 use crate::game::{Dv, St};
+use crate::search_arm;
 
 /// The position an arm answers from: the store, the `derived` buffer, the
 /// `Scratch` the decision's legal list was posed in, and the program the game
@@ -104,11 +105,18 @@ impl Arm for Bot {
 }
 
 /// A fresh arm called `name`, or the registry's reason there is none.
-pub fn arm(name: &str) -> Result<Box<dyn Arm>, String> {
+///
+/// A `search-` name builds a search arm over `program`; anything else is a
+/// registry baseline.
+pub fn arm<'p>(name: &str, program: &'p dyn Program) -> Result<Box<dyn Arm + 'p>, String> {
+    if let Some(r) = search_arm::of(name, program) {
+        return r;
+    }
     match Bot::of(name) {
         Some(b) => Ok(Box::new(b)),
         None => Err(format!(
-            "no arm called {name:?}; the registered arms are {}",
+            "no arm called {name:?}; the accepted arms are {}, {}",
+            search_arm::FORMS,
             names().join(", ")
         )),
     }
@@ -119,10 +127,15 @@ pub fn arm(name: &str) -> Result<Box<dyn Arm>, String> {
 ///
 /// Each is its own instance, so each is reset for its own seat and no arm
 /// carries another seat's memory.
-pub fn table(candidate: &str, field: &str, seat: usize) -> Result<[Box<dyn Arm>; 4], String> {
-    let mut out: Vec<Box<dyn Arm>> = Vec::with_capacity(4);
+pub fn table<'p>(
+    candidate: &str,
+    field: &str,
+    seat: usize,
+    program: &'p dyn Program,
+) -> Result<[Box<dyn Arm + 'p>; 4], String> {
+    let mut out: Vec<Box<dyn Arm + 'p>> = Vec::with_capacity(4);
     for s in 0..4 {
-        out.push(arm(if s == seat { candidate } else { field })?);
+        out.push(arm(if s == seat { candidate } else { field }, program)?);
     }
     out.try_into().map_err(|_| "four arms".to_owned())
 }

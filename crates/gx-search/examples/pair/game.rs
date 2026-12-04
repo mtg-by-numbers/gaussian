@@ -266,7 +266,7 @@ fn note_left(g: &St, decisions: u64, at: &mut [Option<u64>; N]) {
 pub fn play(
     t: &Tables,
     seed: u64,
-    arms: &mut [Box<dyn Arm>; N],
+    arms: &mut [Box<dyn Arm + '_>; N],
     cap: u64,
 ) -> Result<Played, String> {
     for (s, a) in arms.iter_mut().enumerate() {

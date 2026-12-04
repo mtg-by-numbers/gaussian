@@ -42,6 +42,7 @@ gx_alloc::install!();
 mod arm;
 mod game;
 mod json;
+mod search_arm;
 mod stats;
 
 use std::path::{Path, PathBuf};
@@ -207,8 +208,8 @@ fn schedule(a: &Args, t: &game::Tables) -> Result<Vec<Row>, String> {
     for seed in a.seeds.0..=a.seeds.1 {
         for rotation in 0..ROTATIONS {
             let mut arms = match &a.self_check {
-                Some(name) => arm::table(name, name, rotation)?,
-                None => arm::table(&a.candidate, &a.field, rotation)?,
+                Some(name) => arm::table(name, name, rotation, &t.book)?,
+                None => arm::table(&a.candidate, &a.field, rotation, &t.book)?,
             };
             match game::play(t, seed, &mut arms, a.cap) {
                 Ok(played) => {
@@ -285,9 +286,9 @@ fn table(a: &Args) -> Result<game::Tables, String> {
 fn run(a: &Args, argv: &[String]) -> Result<(), String> {
     // The arm's own name is the label a result is compared by, so a registry
     // alias cannot make two runs of one arm look like two arms.
-    let candidate = arm::arm(&a.candidate)?.name().to_owned();
-    let field = arm::arm(&a.field)?.name().to_owned();
     let t = table(a)?;
+    let candidate = arm::arm(&a.candidate, &t.book)?.name().to_owned();
+    let field = arm::arm(&a.field, &t.book)?.name().to_owned();
     let rows = schedule(a, &t)?;
     let win_share = stats::estimate(&blocks(&rows, a, |r| r.share), 0.25);
     let place = stats::estimate(&blocks(&rows, a, |r| r.place), 2.5);
