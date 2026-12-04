@@ -390,7 +390,9 @@ group_static() {
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	# --strict only for the explicit hard tier: any other value, "report" included, never blocks.
-	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" $([ "${GX_RED_FIRST_TIER:-}" != hard ] || echo --strict)
+	local rf_strict=()
+	[ "${GX_RED_FIRST_TIER:-}" != hard ] || rf_strict=(--strict)
+	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py
 	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
 	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
