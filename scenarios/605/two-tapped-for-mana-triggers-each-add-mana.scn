@@ -4,7 +4,7 @@
 # one from each (CR 603.2). The potential counts the same rows: two {C} lands and
 # two such permanents are six colourless mana, so a {C}x5 spell is offered.
 scenario two-tapped-for-mana-triggers-each-add-mana
-cites 605.4a 106.12a 603.2
+cites 605.4a 106.12a
 source cr-rule 106.12a
 seats 2
 format duel

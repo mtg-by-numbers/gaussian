@@ -3,7 +3,7 @@
 # lose life can't pay it, so the ability with no black mana to pay is not
 # offered at all rather than listed and rolled back.
 scenario a-phyrexian-ability-symbol-is-not-offered-as-life-that-cannot-be-lost
-cites 119.8 119.4 107.4f
+cites 107.4f
 source cr-rule 119.8
 seats 2
 format duel

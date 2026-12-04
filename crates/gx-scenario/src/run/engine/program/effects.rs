@@ -30,7 +30,7 @@ pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> 
 }
 
 /// The registers a doubling's per-object routine loads the object's power and
-/// toughness into, for its `ModPt` part to read (CR 611.2d, 701.10d).
+/// toughness into, for its `ModPt` part to read (CR 611.2d, 701.10b).
 const DOUBLE_REGS: (i16, i16) = (2, 3);
 
 fn part(e: &SubEffect, m: Mutation) -> Part {
@@ -49,10 +49,19 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
         (_, SubOp::Double) if m == Mutation::Cr2Layers(M::DoubleAddsTwo) => {
             (layer::L7C, Op::ModPt, 0, 2, 2)
         }
-        // CR 701.10d, 611.2c: the doubling gives each object +X/+Y, fixed as
+        // CR 701.10b, 611.2c: the doubling gives each object +X/+Y, fixed as
         // the effect begins; the routine reads them into `r2`/`r3` per object.
         (_, SubOp::Double) if m == Mutation::Cr2Layers(M::DoubleReadsLive) => {
             (layer::L7C, Op::Double, 0, 0, 0)
+        }
+        // CR 701.10b: X is the power and Y the toughness; `PtSwapped` gives
+        // each side the other's.
+        (_, SubOp::Double)
+            if m == Mutation::Cr2Keywords(
+                crate::run::engine::mutant::cr2_keywords::M::PtSwapped,
+            ) =>
+        {
+            (layer::L7C, Op::ModPt, 0, DOUBLE_REGS.1, DOUBLE_REGS.0)
         }
         (_, SubOp::Double) => (layer::L7C, Op::ModPt, 0, DOUBLE_REGS.0, DOUBLE_REGS.1),
         (_, SubOp::Grant(k)) => (layer::L6, Op::AddKeywords, k, 0, 0),
@@ -98,7 +107,7 @@ pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
         dur::END_OF_TURN
     };
     if first.op == SubOp::Double {
-        // CR 701.10d, 611.2c: one effect per object of the set, each fixed at
+        // CR 701.10b, 611.2c: one effect per object of the set, each fixed at
         // the object's power and toughness as the doubling begins.
         let (p, t) = (
             gx_prog::filter::prop::POWER,

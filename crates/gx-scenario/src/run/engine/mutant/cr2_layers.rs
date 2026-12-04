@@ -78,7 +78,7 @@ group! {
     /// An effect that doubles a creature's power and toughness multiplies the
     /// layers' running value instead of giving the +X/+Y fixed as it begins,
     /// so the P/T counters are added after the doubling and a bonus follows
-    /// what leaves later (CR 701.10d, 611.2c).
+    /// what leaves later (CR 701.10b, 611.2c).
     DoubleReadsLive,
     /// A counted P/T part reads the battlefield only: a count of graveyard
     /// cards counts nothing (CR 107.1a, 613.4c).
@@ -136,7 +136,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DoubleReadsLive,
-        &["701.10d", "611.2c"],
+        &["701.10b"],
         &[
             "doubling-a-creature-with-a-counter-reads-its-full-size",
             "a-doubling-bonus-is-fixed-when-it-resolves",

@@ -1,6 +1,6 @@
 //! A doubling effect compiles to one `ADD_EFFECT` per affected object, each
 //! after a read of that object's power and toughness, so the bonus is fixed as
-//! the effect begins (CR 701.10d, 611.2c, 613.4c).
+//! the effect begins (CR 701.10b, 611.2c, 613.4c).
 
 gx_alloc::install!();
 

@@ -1,6 +1,6 @@
 //! `DoubleReadsLive` multiplies the layers' running value instead of giving
 //! the +X/+Y fixed as the doubling begins; both doubling scenarios pass on the
-//! real engine and fail on an `[expect]` under it (CR 701.10d, 611.2c).
+//! real engine and fail on an `[expect]` under it (CR 701.10b, 611.2c).
 
 gx_alloc::install!();
 
@@ -12,7 +12,7 @@ use gx_scenario::run::{self, CoreEngine, Outcome};
 #[test]
 fn a_live_double_is_killed_by_the_doubling_scenarios() {
     let base = root().expect("repo root");
-    let pin = Pin::parse("701.10d\n611.2c\n613.4c\n");
+    let pin = Pin::parse("701.10b\n613.4c\n");
     let m = Mutation::by_name("DoubleReadsLive").expect("DoubleReadsLive");
     for rel in [
         "scenarios/701/doubling-a-creature-with-a-counter-reads-its-full-size.scn",
