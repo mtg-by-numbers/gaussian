@@ -1,0 +1,72 @@
+# X is announced as the spell is cast and the announced value is part of what
+# the spell costs while it is on the stack (CR 107.3b): a {1}{R} spell cast
+# with X = 2 is a mana value 4 spell there and a mana value 2 card off the
+# stack. Every X on that one object is that same value, so an effect that
+# reads X twice reads 2 twice (CR 107.3i). A quotient an effect computes is
+# integer arithmetic that rounds down unless the text says it rounds up
+# (CR 107.1a): 7 divided by 2 gains 3 life, and the same division rounded up
+# gains 4.
+scenario x-is-zero-off-the-stack-and-chosen-on-cast
+cites 107.3b 107.3i 107.1a
+source cr-rule 107.3b
+seats 2
+format duel
+tag cast x
+def "Blaze Pulse" sorcery cost {1}{R} x target player does "LOSE_LIFE r0, ctx.x; LOSE_LIFE r0, ctx.x; RET"
+def "Half Haul" sorcery cost {0} does "LOAD r1, #7; DIV r1, r1, #2; GAIN_LIFE ctx.controller, r1; RET"
+def "Round Haul" sorcery cost {0} does "LOAD r1, #7; DIV_UP r1, r1, #2; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 hand "Blaze Pulse" as @pulse
+card p1 hand "Half Haul" as @half
+card p1 hand "Round Haul" as @round
+mana p1 {1}{1}{1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: off the stack the {X} in the cost counts 0.
+[expect]
+mana-value @pulse 2
+
+# Case 2: X = 2 is announced and paid, and the spell on the stack carries it
+# in its cost, so its mana value is 4 there (CR 107.3b).
+[actions]
+p1 cast @pulse x 2 target p2
+
+[expect]
+zone @pulse stack
+mana-value @pulse 4
+pool p1 0
+
+# Case 3: the resolving spell reads the announced X both times it asks for it
+# (CR 107.3i), so p2 loses 2 life twice.
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+zone @pulse graveyard
+mana-value @pulse 2
+
+# Case 4: 7 divided by 2 rounds down to 3 (CR 107.1a).
+[actions]
+p1 cast @half
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+zone @half graveyard
+
+# Case 5: the same division under text that rounds up gives 4 (CR 107.1a).
+[actions]
+p1 cast @round
+p1 pass
+p2 pass
+
+[expect]
+life p1 27
+zone @round graveyard

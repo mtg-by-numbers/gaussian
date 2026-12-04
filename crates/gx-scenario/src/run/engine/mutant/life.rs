@@ -36,6 +36,9 @@ group! {
     /// A `DESTROY` or `EXILE` of a phased-out permanent moves it anyway, as
     /// though the phased-out permanent existed (CR 702.26b).
     PhasedOutMoved,
+    /// A gain of 0 life is a life-gain event: it is logged as `GainLife` and
+    /// a "whenever you gain life" ability triggers on it (CR 119.10).
+    ZeroGainCounts,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -43,6 +46,7 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::LifeUnchanged, &["119.3"]),
     (M::SetLifeSilent, &["119.5"]),
+    (M::ZeroGainCounts, &["119.10"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -131,24 +135,15 @@ impl<G: Layout> Game<G> {
                 self.emit(ev).ok()?;
                 Some(1)
             }
-            (Mutation::PreventedLossStillEnds, Opcode::LoseGame) => {
-                let s = u8::try_from(regs[0]).ok()?;
-                if s >= self.seats || s >= 8 {
-                    return None;
-                }
-                let left = self
-                    .g
-                    .regions()
-                    .header
-                    .seat_fields
-                    .get(offset_of!(SeatHeader, left))
-                    .copied()
-                    .unwrap_or(0);
-                let all = ((1u16 << self.seats) - 1) as u8;
-                let mask = all & !left & !(1u8 << s);
-                self.emit(Event::new(K::GameOver, 0).with_b(u32::from(mask)))
-                    .ok()?;
+            // CR 119.10 broken: a gain of 0 is still a gain event, so a
+            // "whenever you gain life" ability triggers on it.
+            (Mutation::ZeroGainCounts, Opcode::GainLife) if regs[1] == 0 => {
+                let s = self.seat_operand(regs[0])?;
+                self.emit(Event::gain_life(0, s, 0, 0)).ok()?;
                 Some(1)
+            }
+            (Mutation::PreventedLossStillEnds, Opcode::LoseGame) => {
+                self.prevented_loss_ends(regs)
             }
             // CR 800.4a broken: a departed seat still draws a card (its
             // library is empty, so the row names no object).
@@ -200,6 +195,28 @@ impl<G: Layout> Game<G> {
         }
     }
 
+    /// CR 101.2 broken: a "can't lose" seat still leaves, every other live
+    /// seat winning.
+    fn prevented_loss_ends(&mut self, regs: &[u32; 8]) -> Option<u32> {
+        let s = u8::try_from(regs[0]).ok()?;
+        if s >= self.seats || s >= 8 {
+            return None;
+        }
+        let left = self
+            .g
+            .regions()
+            .header
+            .seat_fields
+            .get(offset_of!(SeatHeader, left))
+            .copied()
+            .unwrap_or(0);
+        let all = ((1u16 << self.seats) - 1) as u8;
+        let mask = all & !left & !(1u8 << s);
+        self.emit(Event::new(K::GameOver, 0).with_b(u32::from(mask)))
+            .ok()?;
+        Some(1)
+    }
+
     /// CR 800.4i broken: a departed seat's life is set, or exchanged with a
     /// live seat's, like any live seat's.
     fn departed_life_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
@@ -245,5 +262,40 @@ impl<G: Layout> Game<G> {
                 s.life = *l;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::engine::Mutation;
+    use crate::{ledger, run};
+
+    /// The scenario a wrong engine of this group must kill, and the `[expect]`
+    /// line it dies on.
+    fn killed(name: &str, file: &str) -> (String, u32) {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name(name).unwrap_or_else(|| panic!("{name} not registered"));
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{name}: {bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("{name}: expected Fail, got {:?}", bad.outcome);
+        };
+        (ps[0].msg.clone(), ps[0].line)
+    }
+
+    /// CR 119.10: a gain of 0 makes no gain event, so a "whenever you gain
+    /// life" ability never triggers on it.
+    #[test]
+    fn a_gain_of_zero_that_counts_fails_the_event_count() {
+        let (msg, line) = killed("ZeroGainCounts", "119/a-gain-of-zero-is-not-a-gain.scn");
+        assert_eq!(line, 26, "{msg}");
+        assert_eq!(
+            msg,
+            "expected Events(\"GainLife\", 0), engine has 1 GainLife"
+        );
     }
 }

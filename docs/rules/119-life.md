@@ -63,7 +63,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 119.7 | Can't gain life: no exchange raising the total | `gx-core::exec` `EXCHANGE_LIFE` probes both events for a can't effect first | `op` | follows: the exchange is refused whole when a can't-gain effect stops its gain |
 | 119.8 | Can't lose life: no exchange lowering the total | `gx-core::exec` `EXCHANGE_LIFE` checks both directions first; `gx-core::control::activate::costs` `life_loss_prohibited` probes one `LoseLife` row (CR 118.12, 614.17c) | `op` | follows: the exchange is refused whole when a can't-lose effect stops its loss; a life cost is not payable under a `class::CANT` loss replacement, and a payment whose row is dropped pays nothing (`crates/gx-core/tests/ward_life.rs`, `scenarios/702/ward-pay-life-that-cannot-be-lost.scn`) |
 | 119.9 | "Whenever a player gains life" triggers once per gain event | `gx-core::trigger` one match per `GainLife` | `index` | follows |
-| 119.10 | "If a player would gain life" applies once per gain event | `gx-core::replace` one application per `GainLife` | `index` | follows |
+| 119.10 | "If a player would gain life" applies once per gain event | `gx-core::replace` one application per `GainLife` (`scenarios/119/a-gain-of-zero-is-not-a-gain.scn`, `ZeroGainCounts`) | `index` | follows |
 
 ## How the reference engines do it
 
