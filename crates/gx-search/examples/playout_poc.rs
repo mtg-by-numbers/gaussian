@@ -1,11 +1,23 @@
-//! `playout_poc SIMS HORIZON fork|mark [heuristic]`: plans every root of one
-//! real four-seat Commander game and prints, per root, its options, the
-//! simulations run, the decisions rolled out and the choice; then the totals.
+//! `playout_poc SIMS HORIZON fork|mark [heuristic|hbot]`: plans every root of
+//! one real four-seat Commander game and prints, per root, its options, the
+//! simulations run, the decisions rolled out and the choice; then the totals
+//! and the hash of the plans.
 //!
 //! This is the workload the cost of a plan is measured on (Callgrind between
 //! two `SIMS` counts): the roots do not depend on `SIMS`, so the difference is
 //! the simulations alone. `heuristic` makes `gx_policy::Heuristic` the rollout
-//! policy (report only: it pulls `chars` before every decision).
+//! policy (report only: it pulls `chars` before every decision) and `hbot`
+//! makes `gx_policy::Hbot` (HB8), which reads the printed card facts: the
+//! example builds them once per program ([`CardFacts::build`]) and hands them
+//! to the planner, so a policy that reads facts sees them in every rollout
+//! decision. `heuristic` ignores them, so its plan is the plan of the same
+//! root before HB8.
+//!
+//! `plan hash=` folds the per-root plan (root, options, sims, stalled,
+//! decisions, choice; FNV-1a 64 over each value's eight little-endian bytes):
+//! two runs of the same `SIMS` print the same hash, and a rollout policy that
+//! ignores the facts prints the hash it printed before the facts were
+//! attached.
 //!
 //! A root is taken at a decision outside the mulligan round: the undo buffer
 //! a `Mark` child writes cannot hold a mulligan round's rollouts (each
@@ -27,6 +39,7 @@ use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, commander, step,
 };
 use gx_core::legal;
+use gx_encode::facts::CardFacts;
 use gx_policy::{Ctx as PolCtx, Policy, Random, answer_with_names};
 use gx_prog::format::FormatId;
 use gx_search::playout::{Cfg, Child, Plan, Planner, Root};
@@ -64,8 +77,19 @@ struct RootData {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: playout_poc SIMS HORIZON fork|mark [heuristic]");
+    eprintln!("usage: playout_poc SIMS HORIZON fork|mark [heuristic|hbot]");
     ExitCode::from(2)
+}
+
+/// FNV-1a 64 of `v`'s eight little-endian bytes, folded into `h`: the plan
+/// hash line's one step.
+fn fold(h: u64, v: u64) -> u64 {
+    let mut h = h;
+    for b in v.to_le_bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
 }
 
 /// The decision's legal list into `out`, returning its length.
@@ -194,10 +218,17 @@ fn roots() -> Option<(RealCmdr, Vec<RootData>)> {
     Some((cmdr, roots))
 }
 
-/// Plans every root with `pol`, printing one line per root and the totals.
+/// Plans every root with `pol`, printing one line per root, the totals and the
+/// plan hash. The printed card facts are built once, from the program the game
+/// plays, and handed to the planner (HB8): a policy that reads them sees them
+/// in every rollout decision, and one that ignores them plans as it did
+/// without them.
 fn run<P: Policy + Clone>(cmdr: &RealCmdr, roots: &mut [RootData], cfg: &Cfg, pol: &P) {
     let program: &dyn Program = &cmdr.book;
-    let mut planner = Planner::new();
+    let cards = u16::try_from(cmdr.book.len()).expect("playout_poc: a program of cards");
+    let facts = CardFacts::build(program, cards);
+    let mut planner = Planner::new().with_facts(&facts);
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
     let mut sims = 0u32;
     let mut decisions = 0u64;
     let mut stalled = 0u32;
@@ -211,12 +242,23 @@ fn run<P: Policy + Clone>(cmdr: &RealCmdr, roots: &mut [RootData], cfg: &Cfg, po
         stalled += plan.stalled;
         sims += plan.sims;
         decisions += plan.decisions;
+        for v in [
+            i as u64,
+            options as u64,
+            u64::from(plan.sims),
+            u64::from(plan.stalled),
+            plan.decisions,
+            u64::from(plan.choice),
+        ] {
+            hash = fold(hash, v);
+        }
         println!(
             "root {i} options={options} sims={} stalled={} decisions={} choice={}",
             plan.sims, plan.stalled, plan.decisions, plan.choice
         );
     }
     println!("work sims={sims} decisions={decisions} stalled={stalled}");
+    println!("plan hash={hash:#018x}");
 }
 
 fn main() -> ExitCode {
@@ -245,6 +287,7 @@ fn main() -> ExitCode {
     match args.get(3).map(String::as_str) {
         None => run(&cmdr, &mut roots, &cfg, &Random),
         Some("heuristic") => run(&cmdr, &mut roots, &cfg, &gx_policy::Heuristic::new()),
+        Some("hbot") => run(&cmdr, &mut roots, &cfg, &gx_policy::Hbot::new()),
         Some(_) => return usage(),
     }
     ExitCode::SUCCESS

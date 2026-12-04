@@ -4,6 +4,7 @@ load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
     "//crates/gx-core:gx_core",
+    "//crates/gx-encode:gx_encode",
     "//crates/gx-infer:gx_infer",
     "//crates/gx-alloc:gx_alloc",
     "//crates/gx-state:gx_state",
@@ -42,7 +43,6 @@ gx_tests(
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
-        "//crates/gx-encode:gx_encode",
         "//crates/gx-front:gx_front",
     ],
 )

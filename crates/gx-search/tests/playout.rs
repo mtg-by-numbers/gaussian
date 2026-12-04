@@ -33,6 +33,10 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
+/// The HB8 checks: the printed card facts the walk hands its rollouts.
+#[path = "playout/facts.rs"]
+mod facts;
+
 type St = lay::Store;
 type Dv = lay::Derived;
 /// Seats of the four-seat layout.
@@ -49,6 +53,7 @@ const EVERY: u64 = 50;
 const ROOTS: usize = 8;
 /// The planner's own seed.
 const PLAN_SEED: u64 = 0x5eed_0000_0001;
+
 /// The plan these checks use.
 fn plan_cfg(child: Child) -> Cfg {
     Cfg {

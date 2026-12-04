@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 gx-core = { path = "../gx-core" }
+gx-encode = { path = "../gx-encode" }
 gx-infer = { path = "../gx-infer" }
 gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
@@ -17,7 +18,6 @@ gx-prog = { path = "../gx-prog" }
 gx-alloc = { path = "../gx-alloc" }
 
 [dev-dependencies]
-gx-encode = { path = "../gx-encode" }
 gx-bench = { path = "../gx-bench" }
 gx-front = { path = "../gx-front" }
 
