@@ -24,7 +24,10 @@ flowchart LR
 
 The four parts are CR 120.4a to 120.4d. Every result is an event made through
 `act` ([D4](../hld/00-decisions.md)), so each result meets its own replacements
-(120.4c); zero damage emits nothing and triggers nothing (120.8).
+(120.4c); zero damage emits nothing and triggers nothing (120.8). The excess
+split of `DEAL_DAMAGE_EXCESS` reads the damage already marked on the recipient
+(`MarkDamage`) and the source's deathtouch (CR 702.2b), so one point from a
+deathtouch source is lethal and the rest is excess (120.4a).
 
 <details>
 <summary>Full numbers: mechanism, 8 rows</summary>
@@ -109,7 +112,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.3g | Toxic on combat damage to a player: poison equal to total toxic | results stage, `AddCounters` poison | `event` | follows |
 | 120.3h | Battle: defense counters removed | results stage, `RemoveCounters` defense | `event` | follows |
 | 120.4 | The four-part sequence | `gx-core::exec` `DEAL_DAMAGE` part order | `op` | follows |
-| 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE` redirect part | `op` | follows |
+| 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE_EXCESS` redirect part | `op` | follows |
 | 120.4b | Replacement and prevention apply; damage triggers see the result | `gx-core::replace` with `gx-view::repl_index` | `index` | follows |
 | 120.4c | Results are processed, with their own replacements | `gx-core::replace` per result event | `index` | follows |
 | 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows |

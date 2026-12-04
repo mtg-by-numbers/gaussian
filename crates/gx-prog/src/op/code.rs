@@ -472,6 +472,9 @@ ops! {
         emits [LinkSet DelayedAdd];
     Shield = 0x88 "SHIELD" Effect [Val Val None] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
+    DealDamageExcess = 0x89 "DEAL_DAMAGE_EXCESS" Effect [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
+        chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];

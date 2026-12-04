@@ -208,6 +208,7 @@ groups! {
     cr2_tokens::Cr2Tokens + HOMES + SCOPED,
     cr2_keywords::Cr2Keywords + SCOPED,
     cr2_layouts::Cr2Layouts,
+    cr2_damage::Cr2Damage,
 }
 
 mod ext;
@@ -325,6 +326,7 @@ impl HookPlan {
             )
             | Mutation::Cr401Order(_)
             | Mutation::Cr2Layers(_)
+            | Mutation::Cr2Damage(_)
             | Mutation::Life(life::M::DepartedLifeReadsZero)
             | Mutation::Attach(
                 attach::M::AttachIgnored

@@ -298,6 +298,20 @@ fn library(l: &Library, seen: &mut Seen) {
     }
 }
 
+/// The source and the damaged object of an excess-damage instruction are both
+/// objects whose information the routine reads (CR 120.4a, 608.2h).
+fn damage_excess(source: &ObjRef, to: &ObjRef, amount: &Value, seen: &mut Seen) {
+    obj_ref(*source, seen);
+    if let ObjRef::Target(i) = *source {
+        note_info(i, seen);
+    }
+    obj_ref(*to, seen);
+    if let ObjRef::Target(i) = *to {
+        note_info(i, seen);
+    }
+    value(amount, seen);
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -313,6 +327,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 recipient(to, seen);
                 value(amount, seen);
             }
+            Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
             Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => {
                 note_moved(s, seen);
                 obj_set(s, seen);

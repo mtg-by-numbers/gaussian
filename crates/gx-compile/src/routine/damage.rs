@@ -4,12 +4,13 @@
 //! |---|---|---|
 //! | `Damage { to, amount }` | `DEAL_DAMAGE ctx.self, o, n`, one op per recipient | 120.2 |
 //! | `DamageFrom { source: Target(s), to, amount }` | `DEAL_DAMAGE rs, o, n` | 120.2, 120.3 |
+//! | `DamageExcess { source, to: Target(t), amount }` | `DEAL_DAMAGE_EXCESS rs, rt, n` | 120.2, 120.4a |
 
 use gx_ir::effect::{Effect, Recipient, TargetKind};
 use gx_ir::filter::ObjRef;
 
 use super::seats;
-use super::{Compiled, Text, amount, each_obj, each_seat, one_obj};
+use super::{Compiled, Text, amount, each_obj, each_seat, one_obj, resolve_obj};
 use crate::filter::Refusal;
 
 /// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
@@ -18,6 +19,35 @@ use crate::filter::Refusal;
 /// `Resolve` frame leaves dead when that target is illegal, so the op skips
 /// and no damage is dealt (CR 120.2, 608.2b).
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Effect::DamageExcess {
+        source,
+        to,
+        amount: a,
+    } = e
+    {
+        let src = match source {
+            ObjRef::Source => "ctx.self".to_owned(),
+            // CR 120.1, 120.2: only an object can deal damage.
+            ObjRef::Target(s) => {
+                if !matches!(
+                    t.targets.get(usize::from(*s)).map(|x| &x.kind),
+                    Some(TargetKind::Object(_))
+                ) {
+                    return Err("compile:damage source".into());
+                }
+                resolve_obj(*source, t)?
+            }
+            _ => return Err("compile:damage source".into()),
+        };
+        let to = match to {
+            ObjRef::Target(_) => resolve_obj(*to, t)?,
+            // The rider's recipient is one damaged object, never a player.
+            _ => return Err("compile:damage excess".into()),
+        };
+        let n = amount(a, c, t)?;
+        t.lines.push(format!("DEAL_DAMAGE_EXCESS {src}, {to}, {n}"));
+        return Ok(());
+    }
     let alone = t.batched;
     let (src, to, n) = match e {
         Effect::Damage { to, amount: n } => ("ctx.self".to_owned(), to, n),

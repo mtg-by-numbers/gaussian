@@ -466,7 +466,9 @@ const fn returns_to_battlefield(d: Destination) -> bool {
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let alone = t.batched;
     match e {
-        Effect::Damage { .. } | Effect::DamageFrom { .. } => damage::line(e, c, t)?,
+        Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
+            damage::line(e, c, t)?
+        }
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
