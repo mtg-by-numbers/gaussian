@@ -74,6 +74,11 @@ group! {
     /// A def's `grant-entry` records are left off its row: other permanents
     /// enter with no granted counters (CR 614.1c).
     EntryGrantsIgnored,
+    /// A `grant-entry chosen` record is read as a grant naming no type: every
+    /// other permanent its controller puts onto the battlefield gets the
+    /// counters, not only those of the creature type it chose (CR 614.1c,
+    /// 607.2).
+    EntryGrantIgnoresChosenType,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -133,6 +138,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "other-angels-enter-with-a-counter-per-angel",
             "a-face-down-creature-gets-a-creature-entry-grant",
         ],
+    ),
+    (
+        M::EntryGrantIgnoresChosenType,
+        &["614.1c", "607.2"],
+        &["other-creatures-of-the-chosen-type-enter-with-a-counter"],
     ),
 ];
 

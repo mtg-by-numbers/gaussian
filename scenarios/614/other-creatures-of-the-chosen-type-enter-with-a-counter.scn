@@ -1,0 +1,111 @@
+# "Other creatures of the chosen type you control enter with an additional
+# +1/+1 counter" is a replacement whose filter is the creature type its own
+# controller chose as it entered (CR 607.2, 205.3m): it tests the entering
+# object against that mark, not against a printed subtype (CR 614.1c, 614.12).
+# The granter is already a battlefield permanent when the grant is read, so it
+# is never one of the objects entering ("other creatures", CR 614.1c); a
+# permanent that recorded no choice grants nothing, and a phased-out granter
+# grants nothing (CR 702.26b).
+scenario other-creatures-of-the-chosen-type-enter-with-a-counter
+cites 614.1c 607.2
+source cr-rule 614.1c
+seats 2
+format duel
+tag entry choice subtype
+def "Dawn Warden" creature 2/2 subtype Angel cost {0} enters-choose-type grant-entry chosen 1
+def "Silent Warden" creature 2/2 cost {0} grant-entry chosen 1
+def "Dawn Ally" creature 2/2 subtype Angel cost {0}
+def "Plain Squire" creature 1/1 subtype Human cost {0}
+
+[setup]
+card p1 hand "Dawn Warden" as @warden
+card p1 hand "Silent Warden" as @silent
+card p1 hand "Dawn Ally" as @ally
+card p1 hand "Dawn Ally" as @ally2
+card p1 hand "Dawn Ally" as @ally3
+card p1 hand "Plain Squire" as @squire
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# The granter chooses Angel as it enters (CR 614.1c, 614.12), and its own entry
+# is not "another creature": its grant reaches no object of its own move.
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose Angel
+
+[actions]
+p1 choose Angel
+
+[expect]
+zone @warden battlefield
+chosen-type @warden Angel
+new-object @warden
+counter @warden +1/+1 0
+power @warden 2
+
+# An Angel entering under the same seat gets the counter (CR 614.1c).
+[actions]
+p1 cast @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @ally battlefield
+new-object @ally
+counter @ally +1/+1 1
+power @ally 3
+
+# A Human of another printed type does not: the grant reads the chosen mark,
+# not "any creature" (CR 607.2).
+[actions]
+p1 cast @squire
+p1 pass
+p2 pass
+
+[expect]
+zone @squire battlefield
+new-object @squire
+counter @squire +1/+1 0
+power @squire 1
+
+# A permanent that recorded no choice grants nothing, so the Angel after it
+# still gets only the Dawn Warden's one counter (CR 607.2).
+[actions]
+p1 cast @silent
+p1 pass
+p2 pass
+p1 cast @ally2
+p1 pass
+p2 pass
+
+[expect]
+zone @silent battlefield
+new-object @silent
+counter @silent +1/+1 0
+zone @ally2 battlefield
+new-object @ally2
+counter @ally2 +1/+1 1
+power @ally2 3
+
+# A phased-out granter grants nothing (CR 702.26b): the Angel gets no counter
+# once the Silent Warden is gone too.
+[actions]
+p1 op DESTROY @silent
+p1 op PHASE_OUT @warden
+p1 cast @ally3
+p1 pass
+p2 pass
+
+[expect]
+phased-out @warden
+zone @ally3 battlefield
+new-object @ally3
+counter @ally3 +1/+1 0
+power @ally3 2

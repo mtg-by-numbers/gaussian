@@ -13,7 +13,7 @@ use gx_ir::effect::Counter;
 use gx_ir::enter::{Entry, Grant as IrGrant};
 use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
 use gx_ir::value::Value;
-use gx_prog::enter::Grant;
+use gx_prog::enter::{Grant, grant_flags};
 
 fn compile_one(g: IrGrant, st: &Subtypes) -> Result<Grant, String> {
     let mut rows = Rows::default();
@@ -61,6 +61,7 @@ fn subtype_per_subtype_grant_compiles() {
             n: 1,
             per_types: 0,
             per_subtype: seraph,
+            flags: 0,
         }
     );
     assert!(compiled.per());
@@ -90,9 +91,61 @@ fn fixed_grant_compiles() {
             n: 2,
             per_types: 0,
             per_subtype: 0,
+            flags: 0,
         }
     );
     assert!(!compiled.per());
+}
+
+/// CR 614.1c, 607.2, 205.3m: "other creatures of the chosen type you control
+/// enter with a +1/+1 counter" compiles to a grant that names no subtype and
+/// reads its granter's chosen-type mark instead.
+#[test]
+fn chosen_type_grant_compiles() {
+    let st = Subtypes::default();
+    let g = IrGrant {
+        who: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::ChosenType,
+            Filter::Controller(Relation::You),
+        ]),
+        counter: Counter::PlusOne,
+        amount: Value::Fixed(1),
+    };
+    let compiled = compile_one(g, &st).expect("a chosen-type grant compiles");
+    assert_eq!(
+        compiled,
+        Grant {
+            types_any: types::CREATURE,
+            subtype: 0,
+            counter: counter::PLUS_ONE,
+            n: 1,
+            per_types: 0,
+            per_subtype: 0,
+            flags: grant_flags::CHOSEN_TYPE,
+        }
+    );
+    assert!(compiled.reads_chosen_type());
+    assert!(!compiled.per());
+}
+
+/// A grant on the granter's chosen *colour* still refuses by name: the grant
+/// record carries a creature type, and a colour is not one (CR 105.1, 607.2).
+#[test]
+fn chosen_colour_grant_refuses_by_name() {
+    let st = Subtypes::default();
+    let g = IrGrant {
+        who: Filter::AllOf(vec![
+            Filter::ChosenColour,
+            Filter::Controller(Relation::You),
+        ]),
+        counter: Counter::PlusOne,
+        amount: Value::Fixed(1),
+    };
+    assert_eq!(
+        compile_one(g, &st).unwrap_err(),
+        "engine:entry grant chosen"
+    );
 }
 
 /// Unsupported grant shapes refuse `engine:entry grant`; >2 grants refuse `engine:entry grants`.

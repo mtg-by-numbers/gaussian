@@ -84,18 +84,34 @@ impl Entry {
     }
 }
 
+/// The bits of [`Grant::flags`].
+///
+/// A chosen-type grant names no subtype of its own: it matches the creature
+/// type the granter chose as it entered (`CHOSEN_TYPE`; CR 607.2, 205.3m),
+/// which only a mark on the granter's object holds.
+pub mod grant_flags {
+    /// The grant's filter is "of the creature type this permanent chose"
+    /// (CR 614.1c, 607.2, 205.3m), not a fixed subtype: the entering object's
+    /// subtypes must hold the granter's chosen-type mark
+    /// (`gx_core::chosen::chosen_type`), and a granter with no choice made
+    /// grants nothing.
+    pub const CHOSEN_TYPE: u8 = 1;
+}
+
 /// A permanent's replacement on how *other* objects its controller will control
 /// enter (CR 614.1c): one whose printed types meet `types_any` (0: any) and
-/// that has subtype `subtype` (0: any) enters with `n` counters of kind
-/// `counter`, or, when `per_types` or `per_subtype` is non-zero, `n` for each
-/// phased-in permanent its controller controls that meets them (counted before
-/// the batch, so neither the entering objects nor anything entering with them
-/// counts).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// that has subtype `subtype` (0: any) — or, with
+/// [`grant_flags::CHOSEN_TYPE`], the creature type the granter chose (CR 607.2)
+/// — enters with `n` counters of kind `counter`, or, when `per_types` or
+/// `per_subtype` is non-zero, `n` for each phased-in permanent its controller
+/// controls that meets them (counted before the batch, so neither the entering
+/// objects nor anything entering with them counts).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grant {
     /// Card-type mask the entering object's printed face must intersect (0: any).
     pub types_any: u16,
-    /// Subtype id the entering object's printed face must have (0: any).
+    /// Subtype id the entering object's printed face must have (0: any);
+    /// ignored when [`grant_flags::CHOSEN_TYPE`] is set.
     pub subtype: u16,
     /// Object counter kind id (`gx_view::sba_cand::counter`).
     pub counter: u8,
@@ -105,11 +121,36 @@ pub struct Grant {
     pub per_types: u16,
     /// Subtype id a counted permanent must have (0: any).
     pub per_subtype: u16,
+    /// [`grant_flags`] bits; 0 for a grant that names its subtype.
+    pub flags: u8,
+}
+
+impl Default for Grant {
+    fn default() -> Self {
+        Self::NONE
+    }
 }
 
 impl Grant {
+    /// No grant: no entering object, no counters.
+    pub const NONE: Grant = Grant {
+        types_any: 0,
+        subtype: 0,
+        counter: 0,
+        n: 0,
+        per_types: 0,
+        per_subtype: 0,
+        flags: 0,
+    };
+
     /// Whether the grant scales by a battlefield count (`per_types` or `per_subtype` non-zero).
     pub const fn per(&self) -> bool {
         self.per_types != 0 || self.per_subtype != 0
+    }
+
+    /// Whether its subtype is the granter's chosen creature type (CR 607.2),
+    /// not [`Self::subtype`].
+    pub const fn reads_chosen_type(&self) -> bool {
+        self.flags & grant_flags::CHOSEN_TYPE != 0
     }
 }
