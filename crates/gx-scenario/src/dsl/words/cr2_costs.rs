@@ -25,6 +25,10 @@
 //!   be activated only while its controller controls at least N permanents
 //!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
 //!   ability (`LegWord::RequiresControl`), never paid.
+//! - `reduce-each "FILTER" N`: the last activated ability's mana cost is N
+//!   generic less for each permanent its controller controls that passes the
+//!   filter (CR 601.2f, 118.7): a reduction leg of that ability
+//!   (`LegWord::ReduceEach`), never paid.
 //!
 //! `Def::cr2_costs` ([`Cr2CostsWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_costs`. Parsing is tooling: it
@@ -320,6 +324,28 @@ fn activate_only_if_controls(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem
     Ok(())
 }
 
+/// `reduce-each "FILTER" N` after an activated ability: its mana cost costs N
+/// generic less for each permanent its controller controls that passes the
+/// filter (CR 601.2f, 118.7).
+fn reduce_each(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let per = u8::try_from(c.uint("a per-object amount")?)
+        .ok()
+        .filter(|&n| (1..=super::ability::MAX_COST as u8).contains(&n))
+        .ok_or_else(|| Problem {
+            line,
+            msg: "reduce-each: an amount of 1 to 15".into(),
+        })?;
+    let Owner::Activated(i) = d.last else {
+        return err(line, "reduce-each follows an activated ability");
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(LegWord::ReduceEach(per, f));
+    }
+    Ok(())
+}
+
 fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.if_kicked = true;
     Ok(())
@@ -468,6 +494,11 @@ pub const WORDS: &[Word] = &[
         name: "activate-only-if-controls",
         parse: activate_only_if_controls,
         help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
+    },
+    Word {
+        name: "reduce-each",
+        parse: reduce_each,
+        help: "reduce-each \"FILTER\" N: the last activated ability costs N generic less per permanent you control passing FILTER (CR 601.2f, 118.7)",
     },
     Word {
         name: "modes-pick",

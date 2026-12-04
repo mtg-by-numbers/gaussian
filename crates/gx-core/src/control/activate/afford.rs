@@ -14,7 +14,7 @@
 //! potential is only computed for a cost the full one pays: paying is
 //! monotone in the supply, so the full potential rules an ability out first.
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -84,6 +84,10 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// restricted mana, that the cached, exact potential cannot pay.
 /// No potential is computed here: `false` when none is cached yet.
 ///
+/// An ability whose total a reduction lowers (CR 601.2f, [`reduces_each`]) is
+/// never ruled out here: the cached potential could not pay the unreduced
+/// total and still pay the reduced one.
+///
 /// # Why it is exact
 ///
 /// For an ability this accepts, [`super::try_ready_in`] returns `Ok(false)`
@@ -106,6 +110,7 @@ pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Aff
         && !ab.mana
         && !restricted_mana
         && af.exact
+        && !reduces_each(ab)
         && af
             .pot
             .as_ref()
@@ -155,11 +160,21 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     af: &mut Afford,
     admit: u128,
 ) -> Result<bool, StepError> {
+    // The locked total's reduction (CR 601.2f, 118.7): counted here so the
+    // pool test, the potential and the window all read one number, and only
+    // for an ability that carries the reduction leg ([`reduces_each`]) — an
+    // affordability test runs for every ability of every listing, so the
+    // counting walk is never paid by the rest.
+    let t = if reduces_each(ab) {
+        costs::reduce::cost(cx, seat, slot, ab)
+    } else {
+        ab.cost
+    };
     let cells = mana::pool(cx.g, seat);
     let own = if admit == 0 {
-        mana::plan(&cells, &ab.cost, 0).is_some()
+        mana::plan(&cells, &t, 0).is_some()
     } else {
-        mana::plan(&cells, &ab.cost, admit).is_some()
+        mana::plan(&cells, &t, admit).is_some()
     };
     if own {
         return Ok(true);
@@ -179,7 +194,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             pot
         }
     };
-    if af.exact && !mana::pays(pot, &ab.cost, admit) {
+    if af.exact && !mana::pays(pot, &t, admit) {
         return Ok(false);
     }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
@@ -189,11 +204,19 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         less::walk_less(cx, seat, [reserved, None], lost.as_ref(), &mut s)?;
-        return Ok(mana::pays(&s, &ab.cost, admit));
+        return Ok(mana::pays(&s, &t, admit));
     }
     // Nothing barred: an exact `pot` already answered above, a built-short one
     // answers now.
-    Ok(af.exact || mana::pays(pot, &ab.cost, admit))
+    Ok(af.exact || mana::pays(pot, &t, admit))
+}
+
+/// Whether `ab`'s mana total is lowered by the permanents its activator
+/// controls (CR 601.2f, 118.7): the one test that decides whether a total is
+/// `ab.cost` or the reduced one ([`costs::reduce::cost`]). The leg scan is
+/// the whole cost; `ab.costs` is empty for most abilities.
+fn reduces_each(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| l.kind == leg::REDUCE_EACH)
 }
 
 /// Whether a walk that started at `mana_approx` `before` and ended at `after`

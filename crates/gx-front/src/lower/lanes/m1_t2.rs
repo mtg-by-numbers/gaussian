@@ -1,6 +1,8 @@
 //! `gx-front::lower::lanes::m1_t2`: the M1T-2 lane's lowering — an activated
 //! ability's "activate only if you control ..." condition (CR 602.5b) onto
-//! [`gx_ir::ability::ActCond::Controls`].
+//! [`gx_ir::ability::ActCond`], and its "this ability costs {1} less to
+//! activate for each <filter>" modifier (CR 601.2f, 118.7) onto
+//! [`gx_ir::cost::CostPart::ReduceGenericEach`].
 //!
 //! The release writes the condition two ways: "you control N or more X" as a
 //! `Controls` over a filter and a minimum, and "you control N or more
@@ -10,27 +12,40 @@
 //! controller and the zone already added, and tests only a card type, a
 //! subtype and a fixed power. Anything else refuses `shape:activation limits`.
 //!
-//! Every other limit (`activators`, `keyword`, `once`, a modifier) keeps the
-//! shared lowering's refusal: this lane answers only a limits node that
-//! carries a condition, and no modifier node at all.
+//! The release writes the reduction in `limits.modifiers`: one
+//! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
+//! has one reduction, no colour and `spill_into_generic`, counting a
+//! shared-battlefield zone of permanents. The counted filter must name the
+//! ability controller (the engine leg adds exactly that controller), and after
+//! dropping that leaf it may hold only a card type, a subtype or a fixed power
+//! test. The per-object amount is 1: the `Multiply` shape never appears in a
+//! release reduction, so it refuses. A conditional reduction, two reductions,
+//! a coloured reduction or any other modifier refuses by name.
+//!
+//! Every other limit (`activators`, `keyword`, `once`) keeps the shared
+//! lowering's refusal: this lane answers only a limits node that carries a
+//! condition or a modifier.
 
+use super::super::ability::{announcement, body, cost};
 use super::super::filter::{comparison, filter, number, scope};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, is_false, kind, null, shape};
-use gx_ir::ability::{ActCond, Limits};
+use gx_ir::ability::{Ability, ActCond, Limits};
+use gx_ir::cost::CostPart;
 use gx_ir::filter::{Filter, ObjRef, Prop, Relation, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none of
-/// its own — the condition's node kinds (`Condition::Controls`,
-/// `Condition::Compare`, `Expr::CountObjects`) already lower as a static's
-/// condition, so `judge` lets the face reach the lowering this lane answers.
-pub const KINDS: &[&str] = &[];
+/// The parser kinds this lane lowers (joined to `lower::lowered`): the
+/// activation-rule modifier holds the reduction, and the change that carries
+/// it. Any other modifier this lane does not lower refuses by
+/// `shape:activation cost modifier` in [`reduce`], never silently dropped.
+pub const KINDS: &[&str] = &["ActivationRule::Cost", "Change::ActivationRule"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
     limits: Some(limits),
     ..Hooks::NONE
 };
@@ -46,30 +61,69 @@ fn count(n: Option<i64>) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("activation limits"))
 }
 
-/// An activated ability's [`Limits`] (CR 602.5) when it carries a
-/// `condition`: the two timing booleans and the condition through [`cond`].
-/// A limits node with no condition is the shared lowering's.
-fn limits(l: &Value) -> Answer<Limits> {
-    if null(l.get("condition")) {
+/// One ability (CR 602.5): only the activated-ability node whose `limits`
+/// carry a modifier, which the shared lowering refuses. Every other node,
+/// and an activated ability without a modifier, is the shared lowering's.
+fn ability(a: &Value) -> Answer<Ability> {
+    if kind(a) != Some("Activated") {
         return None;
     }
-    Some(limits_node(l))
+    let x = args(a);
+    let mods = field(field(x, "limits"), "modifiers");
+    if mods.arr().is_none_or(<[_]>::is_empty) {
+        return None;
+    }
+    Some(activated(x, mods))
+}
+
+/// The activated ability `x`, with the reduction [`reduce`] writes pushed
+/// after every other cost part (so no body part index moves).
+fn activated(x: &Value, mods: &Value) -> Result<Ability, Refusal> {
+    // Crew is an activated ability like any other (CR 702.122a).
+    let origin = field(x, "origin").str();
+    if !matches!(origin, Some("Ordinary" | "Crew")) {
+        return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
+    }
+    let mut c = cost(field(x, "cost"))?;
+    if let Some(part) = reduce(mods)? {
+        c.parts.push(part);
+    }
+    Ok(Ability::Activated {
+        cost: c,
+        limits: limits_node(x.get("limits"))?,
+        body: body(x.get("body"), announcement(x.get("announcement"))?)?,
+    })
+}
+
+/// An activated ability's [`Limits`] (CR 602.5) when it carries a `condition`
+/// or a `modifiers` list: the two timing booleans, the condition through
+/// [`cond`], and the modifier through [`reduce`] (which [`activated`] reads
+/// for the cost part). A null limits node is the shared lowering's.
+fn limits(l: &Value) -> Answer<Limits> {
+    if null(l.get("condition")) && empty(l.get("modifiers")) {
+        return None;
+    }
+    Some(limits_node(Some(l)))
 }
 
 /// [`limits`] on the node itself: the shared refusal for every limit this
 /// lane does not lower.
-fn limits_node(l: &Value) -> Result<Limits, Refusal> {
-    if !(null(l.get("activators"))
-        && null(l.get("keyword"))
-        && empty(l.get("modifiers"))
-        && is_false(l.get("once")))
-    {
+fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
+    let l = l.unwrap_or(&Value::Null);
+    if !(null(l.get("activators")) && null(l.get("keyword")) && is_false(l.get("once"))) {
         return Err(shape("activation limits"));
     }
+    let cond = match l.get("condition") {
+        Some(c) if !c.is_null() => Some(cond(c)?),
+        _ => None,
+    };
+    // The modifier is the cost part's (`reduce`, CR 601.2f): a reduction
+    // this lane lowers, else the named refusal.
+    reduce(field(l, "modifiers"))?;
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-        cond: Some(cond(field(l, "condition"))?),
+        cond,
     })
 }
 
@@ -83,9 +137,10 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
                 return Err(shape("activation limits"));
             }
             let n = count(field(a, "minimum").int())?;
+            let f = filter(field(a, "filter"))?;
             Ok(ActCond::Controls {
                 n,
-                filter: counted(filter(field(a, "filter"))?)?,
+                filter: counted(f)?,
             })
         }
         // A count compared with a constant, over a zone of permanents.
@@ -119,9 +174,10 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     {
         return Err(shape("activation limits"));
     }
+    let f = filter(field(za, "filter"))?;
     Ok(ActCond::Controls {
         n,
-        filter: counted(filter(field(za, "filter"))?)?,
+        filter: counted(f)?,
     })
 }
 
@@ -171,5 +227,84 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
         }
         x if leaf(x) => Ok(()),
         _ => Err(shape("activation limits")),
+    }
+}
+
+/// The reduction `mods` (a `limits.modifiers` value) writes, or `None` when
+/// there are no modifiers; anything else refuses. One unconditional
+/// reduction, one per-object generic, counting the activator's permanents.
+fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
+    let Some(list) = mods.arr() else {
+        return Ok(None);
+    };
+    if list.is_empty() {
+        return Ok(None);
+    }
+    let [m] = list else {
+        return Err(shape("activation cost modifier"));
+    };
+    if kind(m) != Some("ActivationRule") {
+        return Err(shape("activation cost modifier"));
+    }
+    let cost = field(args(m), "Cost");
+    if !null(cost.get("condition")) {
+        return Err(shape("conditional activation reduction"));
+    }
+    let ra = field(cost, "modifier").get("Reduce").ok_or_else(refused)?;
+    if ra.get("spill_into_generic") != Some(&Value::Bool(true)) {
+        return Err(shape("activation cost modifier"));
+    }
+    let [red] = ra
+        .get("reductions")
+        .and_then(Value::arr)
+        .ok_or_else(refused)?
+    else {
+        return Err(shape("activation cost modifier"));
+    };
+    if !null(red.get("color")) {
+        return Err(shape("activation cost modifier"));
+    }
+    Ok(Some(CostPart::ReduceGenericEach {
+        per: 1,
+        filter: counted_amount(field(red, "amount"))?,
+    }))
+}
+
+fn refused() -> Refusal {
+    shape("activation cost modifier")
+}
+
+/// The counted filter from a `CountObjects(Zone{.., Permanent, Shared
+/// Battlefield})` amount, which must name the ability controller at its top
+/// level (the engine leg counts the activator's permanents, so the leaf is
+/// the leg's).
+fn counted_amount(amount: &Value) -> Result<Filter, Refusal> {
+    if kind(amount) != Some("CountObjects") {
+        return Err(refused());
+    }
+    let set = args(amount);
+    if kind(set) != Some("Zone") {
+        return Err(refused());
+    }
+    let za = args(set);
+    if kind(za) != Some("Permanent")
+        || !matches!(scope(field(za, "scope"))?, (Zone::Battlefield, None))
+    {
+        return Err(refused());
+    }
+    let f = filter(field(za, "filter"))?;
+    if !has_controller(&f) {
+        return Err(refused());
+    }
+    counted(f)
+}
+
+/// Whether the filter names the ability controller at the top level (the
+/// engine leg counts the activator's permanents, so the leaf is the leg's).
+fn has_controller(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(Relation::You) => true,
+        Filter::AllOf(v) => v.iter().any(has_controller),
+        _ => false,
     }
 }
