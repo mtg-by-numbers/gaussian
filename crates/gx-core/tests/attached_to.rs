@@ -382,6 +382,7 @@ fn target_filter_and_count_exclude_attached_host_only_while_attached() {
         players: false,
         filter: f_ne,
         gift_only: false,
+        kicked_only: false,
     };
 
     let mut consts = [0u32; MAX_WORDS];

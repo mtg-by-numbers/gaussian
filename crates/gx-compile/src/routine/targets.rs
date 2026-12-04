@@ -148,7 +148,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::AttachedToSourceLki => {}
         // M1L-19 (seam M1-IR2): what target `i` became reads target `i`.
         ObjRef::TargetBecame(i) => note(i, seen),
-        ObjRef::SourceBecame | ObjRef::EventDestination => {}
+        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
     }
 }
 
@@ -243,7 +243,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenColour
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
-        | Filter::DealtDamageToControllerBySource => {}
+        | Filter::DealtDamageToControllerBySource
+        | Filter::Transformed => {}
     }
 }
 
@@ -263,7 +264,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Life(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
-            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) => {}
+            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) | Expr::TimesMutated => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(p, o) => match *o {
@@ -485,6 +486,27 @@ fn planned(e: &Effect, seen: &mut Seen) {
     }
 }
 
+/// A continuous effect's recipients and its computed pumps.
+fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
+    recipient(&ce.on, seen);
+    for ch in &ce.changes {
+        if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+            value(power, seen);
+            value(toughness, seen);
+        }
+    }
+}
+
+/// A body run once per player: walked twice when it returns an object, so a
+/// later player's pass sees what an earlier one returned.
+fn for_each_player(body: &[Effect], seen: &mut Seen) {
+    let before = seen.returned;
+    effects(body, seen);
+    if seen.returned != before {
+        effects(body, seen);
+    }
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -509,7 +531,15 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 note_moved(s, seen);
                 obj_set(s, seen);
             }
-            Effect::Tap(s) | Effect::Untap(s) | Effect::Regenerate(s) => {
+            Effect::Tap(s)
+            | Effect::Untap(s)
+            | Effect::Regenerate(s)
+            | Effect::Transform(s)
+            | Effect::Convert(s)
+            | Effect::UnlockDoor(s)
+            | Effect::LockOrUnlockDoor(s)
+            | Effect::Prepare(s)
+            | Effect::Unprepare(s) => {
                 obj_set(s, seen);
             }
             Effect::ReselectAttack(o) => obj_ref(*o, seen),
@@ -528,15 +558,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
             Effect::CreateTokensTapped(k) => tokens(k, seen),
-            Effect::Continuous(ce) => {
-                recipient(&ce.on, seen);
-                for ch in &ce.changes {
-                    if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
-                        value(power, seen);
-                        value(toughness, seen);
-                    }
-                }
-            }
+            Effect::Continuous(ce) => continuous(ce, seen),
             Effect::If {
                 cond: c,
                 then,
@@ -555,13 +577,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             }
             Effect::Pay(p) => cost(&p.cost, seen),
             Effect::PayMust(p) => cost(&p.cost, seen),
-            Effect::ForEachPlayer(x) => {
-                let before = seen.returned;
-                effects(&x.body, seen);
-                if seen.returned != before {
-                    effects(&x.body, seen);
-                }
-            }
+            Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
             Effect::Discard(d) => match &**d {
                 Discard::Cards { players, count, .. } => {
                     player_set(players, seen);

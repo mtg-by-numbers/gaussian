@@ -390,7 +390,9 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 // M1L-19 (seam M1-IR2): built by that lane.
                 | ObjRef::TargetBecame(_)
                 | ObjRef::SourceBecame
-                | ObjRef::EventDestination => {
+                | ObjRef::EventDestination
+                // SK-E1 (seam 12-04): built by that lane.
+                | ObjRef::EventSubject => {
                     return Err(shape("damage source"));
                 }
             }

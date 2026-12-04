@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Target};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -465,6 +465,12 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
+        // SEAM-LAY-1 (seam 12-04): built by LAY-T4, LAY-R5 and LAY-X9.
+        Effect::Transform(_) | Effect::Convert(_) => return Err("engine:transform".into()),
+        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) => {
+            return Err("engine:door effect".into());
+        }
+        Effect::Prepare(_) | Effect::Unprepare(_) => return Err("engine:prepare".into()),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).
@@ -482,12 +488,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             counter: k,
             count,
         } => {
-            let id = match k {
-                Counter::PlusOne => counter::PLUS_ONE,
-                Counter::MinusOne => counter::MINUS_ONE,
-                Counter::Stun => counter::STUN,
-                Counter::Page => counter::PAGE,
-            };
+            let id = counter::of(*k);
             let n = amount(count, c, t)?;
             each_obj(on, alone, false, t, c, |o| {
                 format!("ADD_COUNTERS {o}, #{id}, {n}")

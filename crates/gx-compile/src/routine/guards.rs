@@ -38,6 +38,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
             Err("engine:object after a move not built".into())
         }
+        // SK-E1 (seam 12-04): built by that lane.
+        ObjRef::EventSubject => Err("engine:event subject".into()),
     }
 }
 
@@ -97,6 +99,7 @@ pub(crate) fn emit_skips(
             ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
                 return Err("engine:object after a move not built".into());
             }
+            ObjRef::EventSubject => return Err("engine:event subject".into()),
         };
         lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push(skip_hole(lines, k, true));

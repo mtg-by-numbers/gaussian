@@ -133,6 +133,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
             return Err("engine:object after a move not built".into());
         }
+        // SK-E1 (seam 12-04): built by that lane.
+        ObjRef::EventSubject => return Err("engine:event subject".into()),
     })
 }
 

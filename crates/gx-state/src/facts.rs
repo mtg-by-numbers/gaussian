@@ -177,6 +177,11 @@ pub const DOOR_0: Field = field(40, 1, false);
 pub const DOOR_1: Field = field(41, 1, false);
 /// Phased out indirectly, with its host (bit 42; CR 702.26g).
 pub const PHASED_INDIRECT: Field = field(42, 1, false);
+/// Prepared (bit 43; CR 723.3a).
+pub const PREPARED: Field = field(43, 1, false);
+/// Phases in after the departed controller's turn would have begun (bit 44;
+/// CR 702.26n).
+pub const PHASE_IN_AFTER_LEAVER: Field = field(44, 1, false);
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). Id 14 is reserved for
@@ -244,6 +249,10 @@ pub mod id {
     pub const TICKETS: u8 = 40;
     /// Seat fact: the starting life total (CR 103.4, 119.1).
     pub const START_LIFE: u8 = 42;
+    /// Prepared (CR 723.3a).
+    pub const PREPARED: u8 = 43;
+    /// Phases in after a departed controller's turn would have begun (CR 702.26n).
+    pub const PHASE_IN_AFTER_LEAVER: u8 = 44;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -312,6 +321,12 @@ pub const OBJECT: &[Entry] = &[
     val(id::REF_SEAT, REF_SEAT, At::StackOrBattlefield),
     val(id::ECHO_SEAT, ECHO_SEAT, At::Battlefield),
     flag(id::PHASED_INDIRECT, PHASED_INDIRECT, At::Battlefield),
+    flag(id::PREPARED, PREPARED, At::Battlefield),
+    flag(
+        id::PHASE_IN_AFTER_LEAVER,
+        PHASE_IN_AFTER_LEAVER,
+        At::Battlefield,
+    ),
 ];
 
 /// The object entry of designation `id`.

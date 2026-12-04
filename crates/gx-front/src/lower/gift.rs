@@ -136,6 +136,6 @@ fn base(k: TargetKind) -> TargetBase {
         TargetKind::Object(z) => TargetBase::Object(z),
         TargetKind::Any => TargetBase::Any,
         // The parser never nests a conditional target; keep its base.
-        TargetKind::GiftOnly(b) => b,
+        TargetKind::GiftOnly(b) | TargetKind::KickedOnly(b) => b,
     }
 }

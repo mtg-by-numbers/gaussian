@@ -403,6 +403,7 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         players,
         filter: Filter::ANY,
         gift_only: false,
+        kicked_only: false,
     }
 }
 

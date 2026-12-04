@@ -109,6 +109,36 @@ pub enum Keyword {
     /// other property of an object). Boxed because a filter may name a
     /// keyword ([`crate::filter::Filter::Keyword`]).
     ProtectionFrom(Box<crate::filter::Filter>),
+    // SEAM-LAY-1 (LAY-S1, seam 12-04)
+    /// 702.155a: read ahead.
+    ReadAhead,
+    // SEAM-LAY-1 (LAY-P1, seam 12-04)
+    /// Fuse (CR 702.102a): from a hand, both halves of this split card may be
+    /// cast as one fused split spell.
+    Fuse,
+    /// Aftermath (CR 702.127a): this half may be cast only from its owner's
+    /// graveyard, and is exiled whenever it would leave the stack if cast from
+    /// a graveyard.
+    Aftermath,
+    // SEAM-LAY-1 (LAY-T1, seam 12-04)
+    /// 702.145a: daybound.
+    Daybound,
+    /// 702.145a: nightbound.
+    Nightbound,
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// 702.140a: mutate, the alternative cost to cast this creature spell
+    /// merging with a non-Human creature its owner owns.
+    Mutate(ManaCost),
+    // SEAM-LOW-1 (seam 12-04)
+    /// 702.84a: unearth, the cost to return the card from its owner's
+    /// graveyard.
+    Unearth(ManaCost),
+    // D-FILT-1 (seam 12-04)
+    /// 702.5a, 303.4a: enchant, with a restriction [`Hosts`] cannot carry
+    /// ("enchant tapped creature"): what the Aura spell may target and what
+    /// the Aura may enchant (303.4f, 704.5m) are the objects the filter
+    /// matches. Boxed for the same reason as [`Keyword::ProtectionFrom`].
+    EnchantWhere(Box<crate::filter::Filter>),
 }
 
 impl Keyword {

@@ -195,6 +195,9 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::Prototype { .. }
             | IrAbility::CantBeCountered
             | IrAbility::Anchored { .. }
+            | IrAbility::ColourIndicator(_)
+            | IrAbility::CounterBand(_)
+            | IrAbility::EntersPrepared
             | IrAbility::Replacement(_) => return false,
         }
     }

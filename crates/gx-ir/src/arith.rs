@@ -63,4 +63,7 @@ pub enum Expr {
     /// symbols of those colours in the mana costs of permanents the
     /// controller controls (CR 700.5).
     Devotion(u8),
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// The number of times the source has mutated (CR 702.140c).
+    TimesMutated,
 }

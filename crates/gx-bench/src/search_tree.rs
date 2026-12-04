@@ -170,16 +170,23 @@ impl TreeCmdr {
 
 /// The simulations one unit of `search_tree_cmdr_s<S>` runs.
 fn cfg(sims: u32) -> Config {
-    Config {
+    cfg_with(sims, |_| {})
+}
+
+/// `cfg(sims)` with one knob changed by `f`.
+fn cfg_with(sims: u32, f: fn(&mut Config)) -> Config {
+    let mut c = Config {
         sims,
         ..Config::DEFAULT
-    }
+    };
+    f(&mut c);
+    c
 }
 
 /// One searched decision per unit at budget `sims`: unit `i` searches root
 /// `i mod roots` with a fresh decision seed. The searcher is built once, so
 /// the counted body carries no construction.
-fn tree_run(sims: u32, n: u64) -> Result<Run, Error> {
+fn tree_run(cfg: &Config, n: u64) -> Result<Run, Error> {
     let Some(tc) = TreeCmdr::new()? else {
         return Ok(Run::default());
     };
@@ -188,12 +195,11 @@ fn tree_run(sims: u32, n: u64) -> Result<Run, Error> {
         return Err(Error::at("search_tree_cmdr", "no root"));
     }
     let mut s = Searcher::new(tc.program());
-    let cfg = cfg(sims);
     armed(|| {
         let mut work = 0u64;
         for i in 0..n {
             let r = (i % roots as u64) as usize;
-            let o = s.run(&tc.root(r)?, &tc.cx(r, i), &cfg, &mut Never);
+            let o = s.run(&tc.root(r)?, &tc.cx(r, i), cfg, &mut Never);
             work += o.decisions;
         }
         Ok(work)
@@ -202,15 +208,20 @@ fn tree_run(sims: u32, n: u64) -> Result<Run, Error> {
 
 /// `search_tree_cmdr_s64`: one searched decision at 64 simulations.
 pub fn search_tree_cmdr_s64(n: u64) -> Result<Run, Error> {
-    tree_run(64, n)
+    tree_run(&cfg(64), n)
 }
 /// `search_tree_cmdr_s100`: one searched decision at 100 simulations.
 pub fn search_tree_cmdr_s100(n: u64) -> Result<Run, Error> {
-    tree_run(100, n)
+    tree_run(&cfg(100), n)
+}
+/// `search_tree_cmdr_s100_held8`: one searched decision at 100 simulations
+/// over eight held worlds (`Config::worlds = 8`).
+pub fn search_tree_cmdr_s100_held8(n: u64) -> Result<Run, Error> {
+    tree_run(&cfg_with(100, |c| c.worlds = 8), n)
 }
 /// `search_tree_cmdr_s400`: one searched decision at 400 simulations.
 pub fn search_tree_cmdr_s400(n: u64) -> Result<Run, Error> {
-    tree_run(400, n)
+    tree_run(&cfg(400), n)
 }
 
 /// `search_redeal_cmdr`: one determinised world of a root, the stage every

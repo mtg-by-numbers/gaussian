@@ -16,10 +16,11 @@ use gx_bench::transition::n4::{
 /// scope counters it reads are process-wide, not per thread.
 static GATE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
-/// The four rows this lane adds, at four seats.
-const ROWS: [&str; 4] = [
+/// The report-only rows, at four seats.
+const ROWS: [&str; 5] = [
     "search_tree_cmdr_s64",
     "search_tree_cmdr_s100",
+    "search_tree_cmdr_s100_held8",
     "search_tree_cmdr_s400",
     "search_redeal_cmdr",
 ];
@@ -48,6 +49,18 @@ fn each_row_runs_two_units() {
         assert!(r.work > 0, "{name}: two units did no work: {r:?}");
         assert_eq!(r.allocs, 0, "{name}: an allocation outside a scope");
     }
+}
+
+#[test]
+fn the_held_worlds_row_runs_one_unit() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    if absent_release() {
+        return;
+    }
+    let r = gx_bench::transition::n4::search_tree_cmdr_s100_held8(1)
+        .unwrap_or_else(|e| panic!("held8: {e:?}"));
+    assert!(r.work > 0, "held8: one unit did no work: {r:?}");
+    assert_eq!(r.allocs, 0, "held8: an allocation outside a scope");
 }
 
 #[test]

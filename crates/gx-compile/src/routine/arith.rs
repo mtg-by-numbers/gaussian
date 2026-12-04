@@ -62,6 +62,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::OpponentsWithMore(_) => Err("engine:opponents with more not built".into()),
         Expr::Performed(_) => Err("engine:performed amount not built".into()),
         Expr::Devotion(_) => Err("engine:devotion not built".into()),
+        // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
+        Expr::TimesMutated => Err("engine:times mutated".into()),
     }
 }
 
@@ -98,6 +100,8 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
             return Err("engine:object after a move not built".into());
         }
+        // SK-E1 (seam 12-04): built by that lane.
+        ObjRef::EventSubject => return Err("engine:event subject".into()),
     };
     let code = match p {
         Prop::Power => prop::POWER,

@@ -25,6 +25,12 @@ pub const FINALITY: u8 = 8;
 /// Hone (CR 122.1j): an Equipment with one attached to a creature gives it
 /// +1/+0 (`gx-view::ce::builtin::BUILTIN_HONE_ROUTINE`, layer 7c).
 pub const HONE: u8 = 9;
+/// Lore (CR 122.1, 715.3): a Saga's progress.
+pub const LORE: u8 = 10;
+/// Level (CR 122.1, 711.2): a leveler's progress.
+pub const LEVEL: u8 = 11;
+/// Charge (CR 122.1; a Spacecraft's station counters, 722.2).
+pub const CHARGE: u8 = 12;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).
