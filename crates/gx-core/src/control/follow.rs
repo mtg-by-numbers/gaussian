@@ -25,7 +25,12 @@
 //! one header bit ([`gx_view::ce::controls`]) per check; with no control
 //! effect in the entry list that is all, no walk. With one, a walk of the
 //! battlefield segment: one `chars` controller byte read per permanent, plus
-//! one `ControlChange` per permanent that changes hands.
+//! one `ControlChange` per permanent that changes hands. The walk is gated on
+//! the stamp [`gx_view::sba_cand::follow_seen`] holds: a pass that found
+//! nothing stamps `CHARS_OUT + gen(CONTROLLER)`, and while that stamp still
+//! matches after the `chars` pull nothing can have moved, so the check costs
+//! two compares and no walk. A pass that emitted rows leaves the stamp alone
+//! (its rows move `CONTROLLER`, so the next pass walks once and stamps).
 
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -33,6 +38,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
+use gx_view::sba_cand::follow_seen;
 
 use super::{Ctx, GameStore, StepError};
 use crate::act::echo;
@@ -71,11 +77,22 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !gx_view::ce::controls(&cx.d.view()) {
         return Ok(());
     }
+    let mut first = true;
     loop {
         cx.pull(ViewId::Chars)?;
+        // The gate (#483): `get` is what the last pass that found nothing
+        // stamped, `now` the two generations it summed. Equal after the pull
+        // means nothing moved that a walk could find, so the walk is skipped.
+        if first && follow_seen::get(&*cx.d) == follow_seen::now(&*cx.d) {
+            return Ok(());
+        }
+        first = false;
         let mut rows = [(0u32, 0u8); ROWS];
         let n = gather(cx, &mut rows);
         let Some(found) = rows.get(..n).filter(|r| !r.is_empty()) else {
+            // Nothing to move: the next pass can trust these generations.
+            let stamp = follow_seen::now(&*cx.d);
+            follow_seen::set(cx.d, stamp);
             return Ok(());
         };
         let b = cx.batch()?;

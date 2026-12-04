@@ -609,9 +609,10 @@ macro_rules! layout {
                 pub trig_index: [u8; super::trig_index_bytes(S)],
                 /// Padding to 8 bytes after `trig_index` (4 B).
                 pub pad_trig: [u8; PAD_TRIG],
-                /// `sba_cand` (09): 4 + 24 x S/8 + 6 + 4 x S/8.
+                /// `sba_cand` (09): 4 + 24 x S/8 + 6 + 4 x S/8, then the
+                /// u32 control-follow stamp (06 "Control follow").
                 pub sba_cand: [u8; SBA_CAND],
-                /// Padding to 8 bytes after `sba_cand` (6 B).
+                /// Padding to 8 bytes after `sba_cand` (2 B).
                 pub pad_sba: [u8; PAD_SBA],
                 /// `mana_potential` (05): 1,568 B x N + 4 B x S.
                 pub mana_potential: [u8; 1568 * N + 4 * S],
@@ -621,8 +622,9 @@ macro_rules! layout {
                 pub seat_view: [u8; 128 * N],
             }
 
-            /// Bytes of `sba_cand` (09): 4 + 24 x S/8 + 6 + 4 x S/8.
-            pub const SBA_CAND: usize = 4 + 24 * (S / 8) + 6 + 4 * (S / 8);
+            /// Bytes of `sba_cand` (09): 4 + 24 x S/8 + 6 + 4 x S/8, then the
+            /// u32 control-follow stamp (06 "Control follow").
+            pub const SBA_CAND: usize = 4 + 24 * (S / 8) + 6 + 4 * (S / 8) + 4;
             /// Padding row after `repl_index` (01 ledger).
             pub const PAD_REPL: usize = super::pad_to(super::repl_index_bytes(S / 4, S), 8);
             /// Padding row after `trig_index` (01 ledger).

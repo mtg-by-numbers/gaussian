@@ -910,6 +910,13 @@ flowchart LR
   an entry's part is `Op::Control` or a slot's `ctl_base` is set. The store
   cannot keep the count: a static's ops live in the program, which the folds
   do not read.
+- Stamp: after a pass that found nothing to move, the sync stores
+  `CHARS_OUT + gen(CONTROLLER)` in the last 4 bytes of `sba_cand`
+  ([`sba_cand::follow_seen`]). Both generations only go up, so while the stamp
+  still matches — read after the `chars` pull, on the first pass of a call —
+  nothing a walk could find has moved and the walk is skipped; a pass that
+  emitted rows leaves the stamp alone, and its rows move `CONTROLLER`, so the
+  next call walks once and stamps.
 - Base: the slot's `ctl_base` (seat + 1) is the controller layer 0 seeds
   while the store controller follows an effect away from it (110.2). The
   `ControlChange` fold saves it on the first change away and clears it on the
@@ -918,9 +925,9 @@ flowchart LR
   stack-to-battlefield `ZoneMove` (`zone::reset_transient`).
 - Cost: with no control change in the game, one `ce` pull (the `sba_cand`
   pull needs it anyway) and one header bit per check; with one, a walk of the
-  used slots (a zone compare, a `chars` controller read per permanent) per
-  check and one `ControlChange` per permanent that changes hands. `ce`'s
-  build pays one byte read per slot for `ctl_base`.
+  used slots (a zone compare, a `chars` controller read per permanent) at the
+  first check after a stamp moved and one `ControlChange` per permanent that
+  changes hands. `ce`'s build pays one byte read per slot for `ctl_base`.
 
 No allocation: `ce`, `chars` and the spill pool are fixed arrays in
 `derived`; the walk's work copies come from `Scratch` (D2). Instruction

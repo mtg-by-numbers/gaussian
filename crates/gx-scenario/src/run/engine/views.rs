@@ -54,6 +54,16 @@ struct Snapshot {
     sba_cand: Vec<u8>,
 }
 
+/// The `sba_cand` bytes a rebuild also writes: all but the trailing u32
+/// control-follow stamp, a cache (`gx_view::sba_cand::follow_seen`) that a
+/// rebuild zeroes and the next `follow::sync` fills again (06 "Control follow").
+fn viewed(b: &[u8]) -> &[u8] {
+    match b.get(..b.len().saturating_sub(4)) {
+        Some(view) => view,
+        None => b,
+    }
+}
+
 impl Snapshot {
     /// The views as `v` holds them, `chars` history counters cleared.
     fn of(v: &View<'_>) -> Snapshot {
@@ -65,7 +75,7 @@ impl Snapshot {
             ce_orders: v.ce_orders.to_vec(),
             trig_index: v.trig_index.to_vec(),
             repl_index: v.repl_index.to_vec(),
-            sba_cand: v.sba_cand.to_vec(),
+            sba_cand: viewed(v.sba_cand).to_vec(),
         }
     }
 
@@ -81,7 +91,7 @@ impl Snapshot {
             ("ce orders", &self.ce_orders, v.ce_orders),
             ("trig_index", &self.trig_index, v.trig_index),
             ("repl_index", &self.repl_index, v.repl_index),
-            ("sba_cand", &self.sba_cand, v.sba_cand),
+            ("sba_cand", &self.sba_cand, viewed(v.sba_cand)),
         ] {
             if x.as_slice() != y {
                 names.push(name);

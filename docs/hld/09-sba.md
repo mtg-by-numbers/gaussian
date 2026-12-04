@@ -123,6 +123,7 @@ one byte, which holds eight seats.
 | `obj_check` | slot set | 24 | 24 |
 | `seat_check` | seat mask, u8 | 6 | 6 |
 | `legend` | `LegendGroup`, 4 B | S/8 | S/8 |
+| `follow_seen` | u32, the control sync's stamp (06 "Control follow") | 1 | 1 |
 
 The `Sba` frame's size is 04's frame table row: the 16-byte head, then 24 object bitsets of S
 bits (one per object SBA check), then 6 seat masks of one byte and the 2-byte
@@ -151,7 +152,10 @@ index 23 (704.5k keeps index 7 reserved). Seat SBA checks: 704.5a, 704.5b, 704.5
 704.6a, 704.6b, 704.6c.
 
 The `sba_cand` region has no layout TOML; the part table above is its layout,
-and gx-view checks its offsets against S/8. `summary` bits 0 to 22 are the
+and gx-view checks its offsets against S/8. `follow_seen`, the last 4 bytes, is
+the only part S/8 does not scale: the control sync's stamp, a cache that lets an
+unchanged pass cost two compares instead of the walk
+([`gx_view::sba_cand::follow_seen`]; 06 "Control follow"). `summary` bits 0 to 22 are the
 object SBA checks in the order listed (704.6e and 704.6f share bit 22), bits 23
 to 28 the seat SBA checks in the order listed, and bits 29 to 31 are spare.
 
