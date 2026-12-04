@@ -1,0 +1,50 @@
+# A shield counter replaces what would happen to the permanent it is on
+# (CR 122.1c): damage dealt to it is prevented and one shield counter is
+# removed instead, and a destroy effect removes one shield counter instead of
+# destroying it. One counter covers one event whatever the number of counters,
+# so the last destroy, with no counter left, takes the permanent.
+scenario a-shield-counter-replaces-a-destruction
+cites 122.1c
+source cr-rule 122.1c
+seats 2
+format duel
+tag counters
+def "Slate Bulwark" creature 2/4
+def "Ember Font" artifact
+def "Shard Lance" sorcery cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Slate Bulwark" as @wall counter shield 2
+card p1 battlefield "Ember Font" as @font
+card p1 hand "Shard Lance" as @lance
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Damage to it is prevented, and one shield counter goes with it.
+[actions]
+p1 op DEAL_DAMAGE @font @wall 3
+
+[expect]
+zone @wall battlefield
+damage @wall 0
+counter @wall shield 1
+
+# The destroy is replaced the same way: one counter, not the permanent.
+[actions]
+p1 cast @lance target @wall
+p1 pass
+p2 pass
+
+[expect]
+zone @wall battlefield
+counter @wall shield 0
+
+# No shield counter left: the next destroy takes it.
+[actions]
+p1 op DESTROY @wall
+p1 pass
+
+[expect]
+zone @wall graveyard

@@ -187,7 +187,8 @@ copied to the front of `Scratch`'s payload staging.
 The frame's sets and the `ChoiceMade` action code name entries by their
 `repl_index` number, so the number is pinned as a function of the store alone:
 the battlefield's indexed slots in slot order, each slot's definitions in
-definition order, a commander's 903.9b rules entry right after its slot's own
+definition order, the slot's counter rules entries (122.1c, 122.1h), a
+commander's 903.9b rules entry right after its slot's own
 (a marked card in any zone but the command zone, [13](13-multiplayer.md)), then
 the live shield rows in row order. A battlefield slot is
 indexed when it is neither phased out nor face down and its `chars` entry has
@@ -507,6 +508,18 @@ is spent. A move that is not a destroy (toughness 0, sacrifice, state-based
 legend rule) never meets it. No card text creates one yet, there is no
 can't-be-regenerated rule (701.19c) and no static regeneration (701.19b); a
 test in `gx-core` builds the row by hand (`tests/regeneration_shield.rs`).
+
+**Counter rules entries** (CR 122.1c, 122.1h): a counter's own rule is no
+ability of the permanent it is on, so these entries are built by the rules and
+not by a card's definition (`gx-view::repl_index::counters`). A battlefield
+permanent with a shield counter gets two: prevention of the damage dealt to it
+(`DamageDealt`, flags `PREVENTION`) and "would be destroyed" (`ZoneMove` cause
+`Destroy`), both routine `COUNTER_INSTEAD`, which replaces the row with the
+removal of one counter of the kind in the routine's argument — one counter,
+never one per counter (122.1c). A permanent with a finality counter gets a
+`ZoneMove` row whose battlefield-to-graveyard class is redirected to exile
+(`REDIRECT`, 122.1h). Presence reads the slot's counters, so `repl_index`
+takes `facet::COUNTERS` as a slot input and a counter event re-lists the slot.
 
 **Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
 fold for a used-up shield, `ShieldEnd` (kind 80) for the rest. Both free the

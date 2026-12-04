@@ -273,6 +273,7 @@ groups! {
     m1_counters::M1Counters + HOMES + SCOPED + PLAN,
     m1_state::M1State + HOMES + SCOPED + PLAN,
     m1_thisway::M1Thisway + HOMES + SCOPED + PLAN,
+    pb13a::Pb13a + HOMES + SCOPED + PLAN,
     core_link::CoreLink + HOMES + SCOPED + PLAN,
     core_word::CoreWord + HOMES + SCOPED + PLAN,
     core_copy::CoreCopy + HOMES + SCOPED + PLAN,

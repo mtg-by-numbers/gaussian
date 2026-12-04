@@ -1,0 +1,39 @@
+# A permanent with a finality counter that would be put into a graveyard from
+# the battlefield is exiled instead (CR 122.1h); any other zone it is put into
+# is the zone the effect names, and the counter is not spent.
+scenario a-finality-counter-exiles-instead
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag counters zone
+def "Slate Bulwark" creature 2/4
+def "Shard Lance" sorcery cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Slate Bulwark" as @doomed counter finality 1
+card p1 battlefield "Slate Bulwark" as @back counter finality 1
+card p1 hand "Shard Lance" as @lance
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Destroyed: the graveyard move becomes an exile move.
+[actions]
+p1 cast @lance target @doomed
+p1 pass
+p2 pass
+
+[expect]
+zone @doomed exile
+count p1 graveyard 1
+
+# A move to a hand is not a move to a graveyard: it goes to the hand.
+[actions]
+p1 op MOVE @back hand
+
+[expect]
+zone @back hand
+count p1 exile 1
+count p1 graveyard 1

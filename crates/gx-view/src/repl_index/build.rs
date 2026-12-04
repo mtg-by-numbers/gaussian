@@ -17,8 +17,9 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, defs, entry_from,
-    entry_of, filter, flags, put_u16, qual, regen_def, routine, shield_def, u16_at, unearth,
+    Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, counters, defs,
+    entry_from, entry_of, filter, flags, put_u16, qual, regen_def, routine, shield_def, u16_at,
+    unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -321,12 +322,13 @@ fn has_entries(
     slot: &Slot,
 ) -> bool {
     (commanders && commander_here(slot, facts.n))
+        || counters::lists(facts, slot)
         || (live_links && unearth::unearth_here_live(facts, slot, si))
         || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
 }
 
-/// Adds slot `si`'s entries, then its 903.9b and unearth rules entries, and
-/// keeps its source bit.
+/// Adds slot `si`'s entries, then its counter rules entries (122.1c,
+/// 122.1h), its 903.9b and unearth rules entries, and keeps its source bit.
 fn add_slot(
     b: &mut Build<'_>,
     prog: &dyn Program,
@@ -347,6 +349,7 @@ fn add_slot(
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
         }
     }
+    counters::add(b, facts, slot, si)?;
     if commanders && commander_here(slot, facts.n) {
         commander::add(b, slot, si)?;
     }
@@ -583,7 +586,8 @@ const SEEN_FACETS: FacetSet = facet::SHIELDS;
 /// (battlefield or command-zone emblem), not phased out or face down, not
 /// stripped of its abilities (layer 6), with at least one replacement
 /// definition; or a commander outside the command zone (903.9b); or an
-/// unearthed permanent on the battlefield (702.84a).
+/// unearthed permanent on the battlefield (702.84a); or a battlefield
+/// permanent with a shield or a finality counter (122.1c, 122.1h).
 fn lists(
     prog: &dyn Program,
     facts: &Facts<'_>,
@@ -593,6 +597,7 @@ fn lists(
 ) -> bool {
     facts.slots.get(si).is_some_and(|slot| {
         commander_here(slot, facts.n)
+            || counters::lists(facts, slot)
             || (live_links && unearth::unearth_here_live(facts, slot, si))
             || (visible(prog, facts, chars, si, slot)
                 && !slot_defs(prog, copies, slot, chars, si).is_empty())

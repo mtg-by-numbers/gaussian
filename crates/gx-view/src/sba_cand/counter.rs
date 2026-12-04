@@ -15,6 +15,16 @@ pub const DEFENSE: u8 = 4;
 pub const STUN: u8 = 5;
 /// Page (CR 122.1: a counter with no rules meaning of its own).
 pub const PAGE: u8 = 6;
+/// Shield (CR 122.1c): removed instead of the damage dealt to or the
+/// destruction of the permanent it is on (`gx-view::repl_index` rules
+/// entries, `gx-core::replace::counters`).
+pub const SHIELD: u8 = 7;
+/// Finality (CR 122.1h): a permanent that would be put into a graveyard from
+/// the battlefield is exiled instead (`gx-view::repl_index`).
+pub const FINALITY: u8 = 8;
+/// Hone (CR 122.1j): an Equipment with one attached to a creature gives it
+/// +1/+0 (`gx-view::ce::builtin::BUILTIN_HONE_ROUTINE`, layer 7c).
+pub const HONE: u8 = 9;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).

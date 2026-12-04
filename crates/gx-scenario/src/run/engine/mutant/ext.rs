@@ -146,6 +146,7 @@ ext_groups! {
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
     cr2_damage::Cr2Damage,
+    pb13a::Pb13a,
     cr_608_copy_token::Cr608CopyToken,
     cr_608_target_lki::Cr608TargetLki,
     cr_609_impossible::Cr609Impossible,

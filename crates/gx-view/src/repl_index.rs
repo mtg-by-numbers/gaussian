@@ -58,10 +58,12 @@ mod bits;
 mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
+mod counters;
 mod defs;
 pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
+pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
 pub use defs::defs;
 pub use unearth::{unearth_def, unearth_here};
 
@@ -80,7 +82,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::FACE_DOWN
     | facet::DESIGNATION
     | facet::LINK
-    | facet::CONTROLLER;
+    | facet::CONTROLLER
+    | facet::COUNTERS;
 
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
@@ -157,6 +160,10 @@ pub mod routine {
     /// the source's controller, as part of the same modified event
     /// (CR 614.1a, 614.6, 111.1). `arg` is the source card's rider index.
     pub const EXILE_RIDER: u8 = 10;
+    /// Remove one counter of kind `arg` from the affected object instead of the
+    /// event: the rules entry of a counter that replaces what would happen to
+    /// its permanent (CR 122.1c shield: damage and destruction).
+    pub const COUNTER_INSTEAD: u8 = 11;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -458,8 +465,8 @@ where
 }
 
 /// Whether `repl_index` in `d` obeys 07's pinned order (D17): live `0..n`,
-/// slot entries ascending by slot in definition order (903.9b and unearth
-/// last), then shields.
+/// slot entries ascending by slot in definition order (the counter rules
+/// entries, then 903.9b and unearth, last), then shields.
 pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &D,
@@ -500,6 +507,11 @@ fn slot_step(defs: &[ReplDef], idx: &ReplIndex<'_>, n: usize, i: usize, src: u32
     if defs.first().is_some_and(|d0| eq(0, d0)) {
         let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
         step = all.then_some(defs.len())?;
+    }
+    // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
+    // the permanent carries.
+    for d in [shield_damage_def(), shield_destroy_def(), finality_def()] {
+        step += usize::from(eq(step, &d));
     }
     step += usize::from(eq(step, &commander_def()));
     step += usize::from(eq(step, &unearth_def()));
