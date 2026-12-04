@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.2a | Attack triggers only at declaration, not on later characteristic changes | `gx-core::trigger` with `gx-view::trig_index` matches the event, never the `COMBAT` state | `index` | follows |
 | 508.2b | Declaration triggers go on the stack before priority, any order of triggering | `gx-core::control::trigger` before the `Priority` push | `frame` | follows |
 | 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttacker` | `front` | follows |
-| 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair; an entered `DeclareAttacker` carries the entered flag, which the filter excludes | `index` | follows |
+| 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair: the attacker filter is the row's, and "you" or "you or a planeswalker you control" is the row's `seat::DEFENDER`/`seat::WALKERS` bits tested against the declaration's target (`gx-core::trigger::attack`, lowered by `gx-front::lower::atkdef`); an entered `DeclareAttacker` carries the entered flag, which the filter excludes | `index` | follows |
 | 508.3b | "Whenever [a player or permanent] is attacked" | trigger filter on targets of the event batch, once per target | `index` | follows |
 | 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the event batch's attacking seat | `index` | follows |
 | 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the event batch only | `index` | follows |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 11 rows</summary>
+<summary>Full numbers: scenarios, 12 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -113,6 +113,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Attack tax of {1} on "you or planeswalkers you control": the taxed seat and its planeswalker are not offered, another seat is | 508.1g, 508.1h |
 | Vigilance attacker is not tapped; others are tapped before attack triggers resolve | 508.1f, 508.2b |
 | "Whenever a player attacks you" does not trigger for a creature put onto the battlefield attacking | 508.3e |
+| "Whenever a creature attacks you or a planeswalker you control": two creatures on the second seat trigger each wording twice, a third seat's attacker none, and the second seat's planeswalker only the wording that names one | 508.3a, 603.2 |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
 | Reselected attacker still counts as having attacked the first player (not built) | 508.7a |

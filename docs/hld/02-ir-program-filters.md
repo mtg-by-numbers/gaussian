@@ -434,6 +434,18 @@ puts before `words` as it does for an activated ability. A zone change the
 engine does not bucket `engine:zone change trigger`. How the engine reads
 the row is 08's "Compiled triggered abilities".
 
+**An attack on a named defender** (`gx-front::lower::atkdef`, M1L-13; CR
+508.3a). "Whenever a creature attacks you" and "... or a planeswalker you
+control" are the `Attack` event spec: its `attackers` filter, `by` null, and
+`defenders` the ability's controller, alone or with that player's
+planeswalkers. They lower to `TriggerEvent::AttacksDefender { attackers,
+walkers }`; every other shape refuses by shape, and so does a `Batch` around
+it, each declaration being already one batch (CR 603.2c). The row carries
+`seat::DEFENDER`, plus `seat::WALKERS` for the second wording, tested against
+the declaration's target (`gx-core::trigger::attack`). In its body "its
+controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
+`ctx.active` seat; elsewhere it keeps its refusal.
+
 **Static abilities.** The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
 for "enchanted" or "equipped", CR 301.5f, 303.4m, or `Objects(ObjSet)`,

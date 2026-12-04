@@ -166,6 +166,9 @@ fn class(e: &TriggerEvent) -> Class {
         T::ZoneChange { .. } | T::Leaves(_) => Class::Moves,
         T::Step { step, .. } => Class::Step(*step as u8),
         T::Attacks(_) => Class::Other(0),
+        // The same engine event as a plain attack, so an alternative pair of
+        // the two is never provably disjoint (CR 508.3a, 603.2c).
+        T::AttacksDefender { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
         T::BecomesTapped(_) => Class::Other(2),
         T::Cast { .. } => Class::Other(3),
@@ -183,6 +186,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
     match e {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f) | T::Attacks(f) | T::Blocks(f) | T::BecomesTapped(f) => Some(f),
+        T::AttacksDefender { attackers, .. } => Some(attackers),
         T::Batch(inner) => objects(inner),
         _ => None,
     }

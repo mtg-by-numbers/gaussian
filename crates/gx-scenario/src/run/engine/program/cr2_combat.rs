@@ -26,6 +26,14 @@ const COMBAT_DAMAGE: u8 = 1 << 4;
 /// `this` and filter on the recipient (`dmgtrig::bits` `OBJECT | ON_RECIPIENT`).
 const DEALT_DAMAGE: u8 = (1 << 2) | (1 << 5);
 
+/// An attack row's `seat` byte: the defender is the ability's controller
+/// (`gx_prog::spell::seat::DEFENDER`, CR 508.3a).
+const DEFENDER: u8 = seat::DEFENDER;
+
+/// An attack row's `seat` byte: the defender is the controller or a
+/// planeswalker they control (`seat::WALKERS`, CR 508.3a).
+const DEFENDER_OR_WALKERS: u8 = seat::DEFENDER | seat::WALKERS;
+
 /// The damage words that trigger once per recipient of a batch.
 const PER_RECIPIENT_WORDS: &[&str] = &["dealt-damage", "combat-damage-per-player"];
 
@@ -45,14 +53,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // "Whenever a creature attacks" (CR 508.1m, 508.3a).
     TriggerWord {
         name: "attacks",
-        on: |m| {
-            let on = if m == Mutation::AttacksReadAsBlocks {
-                On::Blocks
-            } else {
-                On::Attacks
-            };
-            (on, seat::ANY)
-        },
+        on: |m| (attack_on(m), seat::ANY),
     },
     // "Whenever a creature you control attacks" (CR 508.3c).
     TriggerWord {
@@ -65,6 +66,18 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
             };
             (On::Attacks, who)
         },
+    },
+    // "Whenever a creature attacks you" (CR 508.3a): the defender is the
+    // trigger's controller.
+    TriggerWord {
+        name: "attacked-you",
+        on: |m| (attack_on(m), attack_seat(DEFENDER, m)),
+    },
+    // "Whenever a creature attacks you or a planeswalker you control" (CR
+    // 508.3a).
+    TriggerWord {
+        name: "attacked-you-or-walkers",
+        on: |m| (attack_on(m), attack_seat(DEFENDER_OR_WALKERS, m)),
     },
     // "Whenever a creature blocks" (CR 509.1i, 509.3a).
     TriggerWord {
@@ -122,6 +135,26 @@ fn damage_on(m: Mutation) -> On {
         On::Blocks
     } else {
         On::Damage
+    }
+}
+
+/// The event of an attack word: blocks under `AttacksReadAsBlocks`, the wrong
+/// event (CR 508.1m, 508.3a).
+fn attack_on(m: Mutation) -> On {
+    if m == Mutation::AttacksReadAsBlocks {
+        On::Blocks
+    } else {
+        On::Attacks
+    }
+}
+
+/// An attack row's defender bits: none under `AttackTriggerIgnoresDefender`,
+/// so the row fires for any attack (CR 508.3a).
+fn attack_seat(bits: u8, m: Mutation) -> u8 {
+    if m == Mutation::Cr2Combat(M::AttackTriggerIgnoresDefender) {
+        seat::ANY
+    } else {
+        bits
     }
 }
 

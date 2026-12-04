@@ -124,7 +124,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
         PlayerRef::You
         | PlayerRef::Bound(_)
         | PlayerRef::EventSubject
-        | PlayerRef::GiftedPlayer => {}
+        | PlayerRef::GiftedPlayer
+        | PlayerRef::ActivePlayer => {}
     }
 }
 

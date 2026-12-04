@@ -84,6 +84,16 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
         Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
+        // CR 508.3a: an attack row that names a defender rejects an attack
+        // on anyone else, then falls through to the attacker's own test; a
+        // plain "whenever a creature attacks" carries no such bit.
+        Some(K::DeclareAttacker) if t.seat & (seat::DEFENDER | seat::WALKERS) != 0 => {
+            let ok = super::attack::defender_of(g, d, at)
+                .is_some_and(|def| super::attack::accepts(t.seat, def, ctl));
+            if !ok {
+                return false;
+            }
+        }
         Some(K::DeclareBlocker) if ev.flags() & ENTERED_BLOCKER != 0 => return false,
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.

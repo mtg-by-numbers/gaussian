@@ -399,6 +399,8 @@ pub const WORDS: &[Word] = &[
 pub const TRIGGERS: &[&str] = &[
     "attacks",
     "attacks-you",
+    "attacked-you",
+    "attacked-you-or-walkers",
     "blocks",
     "blocks-you",
     "combat-damage",

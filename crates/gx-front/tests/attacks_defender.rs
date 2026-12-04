@@ -1,0 +1,268 @@
+//! The attack-event family (`gx_front::lower::atkdef`; CR 508.3a, 603.2):
+//! "whenever a creature attacks you", alone or "or a planeswalker you
+//! control", lowers to `TriggerEvent::AttacksDefender`; every other shape of
+//! the `Attack` event refuses by shape, and the body of such a trigger reads
+//! "its controller" as `PlayerRef::ActivePlayer` (CR 102.1, 508.1a).
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::effect::{Effect, Players, Target, TargetKind};
+use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Zone};
+use gx_front::ir::value::Value as Num;
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, anyof, atkdef, families};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// The ability's own controller, as the release writes "you".
+const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+
+/// `ControllerOf(EventSubject)`: "its controller", the object the event names.
+const ITS_CONTROLLER: &str = r#"{"args":{"kind":"EventSubject"},"kind":"ControllerOf"}"#;
+
+/// "Whenever a creature attacks <defenders>", with body `body`.
+fn attacked(defenders: &str, body: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{body}]}},
+            "event":{{"Attack":{{
+                "attackers":{{"args":"Creature","kind":"CardType"}},
+                "by":null,
+                "defenders":{defenders}}}}}}}}}"#
+    ))
+}
+
+/// One body instruction: `LoseLife` naming player set `players`.
+fn lose_life(players: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"operation":{{"kind":"LoseLife",
+            "args":{{"amount":{{"kind":"Constant","args":1}},"players":{players}}}}}}}}}"#
+    )
+}
+
+fn triggered(ability_json: &Value) -> (TriggerEvent, Vec<Effect>) {
+    match ability::ability(ability_json).expect("the ability lowers") {
+        Ability::Triggered { event, body } => (event, body.effects),
+        other => panic!("not a trigger: {other:?}"),
+    }
+}
+
+fn refusal(ability_json: &Value) -> String {
+    ability::ability(ability_json).expect_err("refused")
+}
+
+#[test]
+fn the_family_registers_its_kind_and_version() {
+    assert_eq!(atkdef::KINDS, ["EventSpec::Attack"]);
+    assert_eq!(atkdef::VERSION, "atkdef/1");
+    assert!(families::lowered("EventSpec::Attack"));
+}
+
+/// CR 508.3a: "whenever a creature attacks you".
+#[test]
+fn attacks_you_lowers_to_the_attackers_filter() {
+    let (event, effects) = triggered(&attacked(
+        &format!(r#"{{"Players":{YOU}}}"#),
+        &lose_life(YOU),
+    ));
+    assert_eq!(
+        event,
+        TriggerEvent::AttacksDefender {
+            attackers: Filter::Type(CardType::Creature),
+            walkers: false,
+        }
+    );
+    assert_eq!(
+        effects,
+        [Effect::LoseLife(
+            PlayerSet::One(PlayerRef::You),
+            Num::Fixed(1)
+        )]
+    );
+}
+
+/// CR 508.3a: "or a planeswalker you control" is the second wording.
+#[test]
+fn attacks_you_or_a_planeswalker_lowers_with_walkers() {
+    let (event, _) = triggered(&attacked(
+        &format!(r#"{{"PlayersAndPlaneswalkers":{YOU}}}"#),
+        &lose_life(YOU),
+    ));
+    assert_eq!(
+        event,
+        TriggerEvent::AttacksDefender {
+            attackers: Filter::Type(CardType::Creature),
+            walkers: true,
+        }
+    );
+}
+
+/// CR 508.3a: "its controller" — the attacking player — is the active player
+/// (CR 102.1, 508.1a), so the body's `ControllerOf(EventSubject)` lowers.
+#[test]
+fn its_controller_is_the_active_player() {
+    let (_, effects) = triggered(&attacked(
+        &format!(r#"{{"PlayersAndPlaneswalkers":{YOU}}}"#),
+        &lose_life(&format!(r#"{{"args":{ITS_CONTROLLER},"kind":"One"}}"#)),
+    ));
+    assert_eq!(
+        effects,
+        [Effect::LoseLife(
+            PlayerSet::One(PlayerRef::ActivePlayer),
+            Num::Fixed(1)
+        )]
+    );
+}
+
+/// Elsewhere the same reference keeps its kind refusal: only an attack
+/// trigger's body reads the attacking player.
+#[test]
+fn its_controller_outside_an_attack_trigger_still_refuses() {
+    let other = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{}]}},
+            "event":{{"Object":{{"event":"Attacks",
+                "objects":{{"args":"Creature","kind":"CardType"}}}}}}}}}}"#,
+        lose_life(&format!(r#"{{"args":{ITS_CONTROLLER},"kind":"One"}}"#))
+    ));
+    assert_eq!(refusal(&other), "ObjectRef::EventSubject");
+}
+
+/// CR 508.3a: a test on the attacking player is another event.
+#[test]
+fn an_attack_by_named_player_refuses() {
+    let v = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{}]}},
+            "event":{{"Attack":{{
+                "attackers":{{"args":"Creature","kind":"CardType"}},
+                "by":{YOU},
+                "defenders":{{"Players":{YOU}}}}}}}}}}}"#,
+        lose_life(YOU)
+    ));
+    assert_eq!(refusal(&v), "shape:attack by");
+}
+
+/// Only the ability's own controller is a defender this engine reads.
+#[test]
+fn another_defender_set_refuses() {
+    let opponents = r#"{"Players":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}}"#;
+    for defenders in [
+        r#"{"Players":{"kind":"All"}}"#,
+        opponents,
+        r#""Any""#,
+        r#"{"Objects":{"kind":"Any"}}"#,
+    ] {
+        let v = attacked(defenders, &lose_life(YOU));
+        assert_eq!(refusal(&v), "shape:attack defenders", "{defenders}");
+    }
+}
+
+/// An unread key on the event refuses rather than being dropped.
+#[test]
+fn an_unread_event_key_refuses() {
+    let v = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{}]}},
+            "event":{{"Attack":{{
+                "attackers":{{"args":"Creature","kind":"CardType"}},
+                "by":null,"mode":"Each",
+                "defenders":{{"Players":{YOU}}}}}}}}}}}"#,
+        lose_life(YOU)
+    ));
+    assert_eq!(refusal(&v), "shape:attack key");
+}
+
+/// CR 603.2c: each declaration is its own event batch, so "one or more" around
+/// an attack event could not be told from one creature: it refuses.
+#[test]
+fn a_batch_around_an_attack_event_refuses() {
+    let v = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{}]}},
+            "event":{{"Batch":{{"per":"Whole","count":null,"including":null,
+                "event":{{"Attack":{{
+                    "attackers":{{"args":"Creature","kind":"CardType"}},
+                    "by":null,
+                    "defenders":{{"Players":{YOU}}}}}}}}}}}}}}}"#,
+        lose_life(YOU)
+    ));
+    assert_eq!(refusal(&v), "shape:batch attack event");
+}
+
+/// An attack trigger may carry a target (CR 603.1): the target list is
+/// lowered with the same event, so it compiles to the declared spec.
+#[test]
+fn an_attack_trigger_with_a_target_lowers() {
+    let v = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[{{
+                "slot":0,
+                "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},
+                "filter":{{"kind":"CardType","args":"Creature"}},
+                "count":{{"Exactly":{{"kind":"Constant","args":1}}}},
+                "chooser":null,"constraints":[],"distribute":null,"players":null
+            }}]}},
+            "body":{{"instructions":[{}]}},
+            "event":{{"Attack":{{
+                "attackers":{{"args":"Creature","kind":"CardType"}},
+                "by":null,
+                "defenders":{{"PlayersAndPlaneswalkers":{YOU}}}}}}}}}}}"#,
+        lose_life(YOU)
+    ));
+    let Ability::Triggered { body, .. } = ability::ability(&v).expect("lowers") else {
+        panic!("not a trigger");
+    };
+    assert_eq!(
+        body.targets,
+        [Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Type(CardType::Creature),
+            players: Players::All,
+        }]
+    );
+}
+
+/// CR 603.2c: "whenever a creature attacks or a creature attacks you" could
+/// match one declaration twice, so the pair is never lowered as two
+/// alternatives ([`gx_front::lower::anyof`] reads one engine event for both).
+#[test]
+fn an_any_of_a_plain_attack_and_a_defender_refuses() {
+    // The parser writes an any-of event as one `AnyOf` key holding the
+    // alternatives.
+    let any = format!(
+        r#"{{"AnyOf":[
+            {{"Object":{{"event":"Attacks",
+                "objects":{{"args":"Creature","kind":"CardType"}}}}}},
+            {{"Attack":{{
+                "attackers":{{"args":"Creature","kind":"CardType"}},
+                "by":null,
+                "defenders":{{"Players":{YOU}}}}}}}]}}"#
+    );
+    let v = json(&format!(
+        r#"{{"kind":"Triggered","args":{{
+            "intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{}]}},
+            "event":{any}}}}}"#,
+        lose_life(YOU)
+    ));
+    let err = anyof::abilities(&v)
+        .expect("taken")
+        .expect_err("the pair overlaps");
+    assert_eq!(err, "shape:any of overlap");
+}
