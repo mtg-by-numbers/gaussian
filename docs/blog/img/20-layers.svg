@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="l20a" viewBox="0 0 720 290" width="720" height="290" role="img" aria-label="An object's characteristics pass through layer 0, then sublayer 1a, 1b, layers 2 to 7d and rules effects in order. Layers 3 and player effects are not built on main."><title>An object's characteristics pass through layer 0, then sublayer 1a, 1b, layers 2 to 7d and rules effects in order. Layers 3 and player effects are not built on main.</title><style>.l20a text{paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:3px;stroke-linejoin:round;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}.l20a .t{fill:var(--svg-fg,#1c2128);font-size:12px}.l20a .tm{fill:var(--svg-muted,#5d6570);font-size:12px}.l20a .tb{fill:var(--svg-fg,#1c2128);font-size:13px;font-weight:700}.l20a .th{fill:var(--svg-fg,#1c2128);font-size:14px;font-weight:700}.l20a .box{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.l20a .on{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.5}.l20a .hot{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.5}.l20a .warn{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.5}.l20a .off{fill:none;stroke:var(--svg-muted,#5d6570);stroke-width:1.3;stroke-dasharray:5 4}.l20a .ln{stroke:var(--svg-fg,#1c2128);stroke-width:1.5;fill:none}.l20a .ah{fill:var(--svg-fg,#1c2128);stroke:none}@media (prefers-color-scheme: dark){.l20a text{stroke:#161a1e}.l20a .t,.l20a .tb,.l20a .th{fill:#dde2e7}.l20a .tm{fill:#9aa3ad}.l20a .ln{stroke:#dde2e7}.l20a .ah{fill:#dde2e7}}</style><defs><marker id="l20a-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+<text class="th" x="360" y="22" text-anchor="middle">One object, one walk: each box is a stage; the colour says whether main runs it</text>
+<rect class="hot" x="14" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="46.0" y="64" text-anchor="middle">0</text>
+<text class="t" x="46.0" y="80" text-anchor="middle">face</text>
+<text class="tm" x="46.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="84" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="116.0" y="64" text-anchor="middle">1a</text>
+<text class="t" x="116.0" y="80" text-anchor="middle">copy</text>
+<text class="tm" x="116.0" y="96" text-anchor="middle"></text>
+<rect class="on" x="154" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="186.0" y="64" text-anchor="middle">1b</text>
+<text class="t" x="186.0" y="80" text-anchor="middle">face-down</text>
+<text class="tm" x="186.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="224" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="256.0" y="64" text-anchor="middle">2</text>
+<text class="t" x="256.0" y="80" text-anchor="middle">control</text>
+<text class="tm" x="256.0" y="96" text-anchor="middle"></text>
+<rect class="off" x="294" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="326.0" y="64" text-anchor="middle">3</text>
+<text class="t" x="326.0" y="80" text-anchor="middle">text</text>
+<text class="tm" x="326.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="364" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="396.0" y="64" text-anchor="middle">4</text>
+<text class="t" x="396.0" y="80" text-anchor="middle">types</text>
+<text class="tm" x="396.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="434" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="466.0" y="64" text-anchor="middle">5</text>
+<text class="t" x="466.0" y="80" text-anchor="middle">colour</text>
+<text class="tm" x="466.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="504" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="536.0" y="64" text-anchor="middle">6</text>
+<text class="t" x="536.0" y="80" text-anchor="middle">abilities</text>
+<text class="tm" x="536.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="574" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="606.0" y="64" text-anchor="middle">7a-d</text>
+<text class="t" x="606.0" y="80" text-anchor="middle">P/T</text>
+<text class="tm" x="606.0" y="96" text-anchor="middle"></text>
+<rect class="hot" x="644" y="44" width="64" height="62" rx="6"/>
+<text class="tb" x="676.0" y="64" text-anchor="middle">rules</text>
+<text class="t" x="676.0" y="80" text-anchor="middle">rules</text>
+<text class="tm" x="676.0" y="96" text-anchor="middle"></text>
+<text class="tm" x="46.0" y="124" text-anchor="middle">name, cost,</text>
+<text class="tm" x="46.0" y="138" text-anchor="middle">types, P/T</text>
+<text class="tm" x="116.0" y="124" text-anchor="middle">copiable</text>
+<text class="tm" x="116.0" y="138" text-anchor="middle">values</text>
+<text class="tm" x="186.0" y="124" text-anchor="middle">face-down</text>
+<text class="tm" x="186.0" y="138" text-anchor="middle">profile</text>
+<text class="tm" x="256.0" y="124" text-anchor="middle">controller</text>
+<text class="tm" x="326.0" y="124" text-anchor="middle">text</text>
+<text class="tm" x="326.0" y="138" text-anchor="middle">(CR 612)</text>
+<text class="tm" x="396.0" y="124" text-anchor="middle">types,</text>
+<text class="tm" x="396.0" y="138" text-anchor="middle">subtypes</text>
+<text class="tm" x="466.0" y="124" text-anchor="middle">colours</text>
+<text class="tm" x="536.0" y="124" text-anchor="middle">keywords,</text>
+<text class="tm" x="536.0" y="138" text-anchor="middle">grants</text>
+<text class="tm" x="606.0" y="124" text-anchor="middle">P/T</text>
+<text class="tm" x="606.0" y="138" text-anchor="middle">7a 7b 7c 7d</text>
+<text class="tm" x="676.0" y="124" text-anchor="middle">rule bits</text>
+<text class="tm" x="676.0" y="138" text-anchor="middle">(613.11)</text>
+<rect class="hot" x="14" y="166" width="16" height="12" rx="3"/>
+<text class="t" x="36" y="176" text-anchor="start">built: the walk applies it</text>
+<rect class="on" x="200" y="166" width="16" height="12" rx="3"/>
+<text class="t" x="222" y="176" text-anchor="start">1b is not an entry: the store's face-down profile feeds layer 0</text>
+<rect class="off" x="14" y="188" width="16" height="12" rx="3"/>
+<text class="t" x="36" y="198" text-anchor="start">not built: layer 3 and player effects (613.10); an entry in one fails the pull</text>
+<rect class="box" x="14" y="222" width="700" height="56" rx="6"/>
+<text class="t" x="364" y="242" text-anchor="middle">Inside each layer: characteristic-defining abilities first (613.3), then timestamp (613.7),</text>
+<text class="t" x="364" y="258" text-anchor="middle">re-ordered by dependency where one effect changes what another applies to (613.8: layers 2, 4, 5, 6, 7)</text>
+<text class="tm" x="364" y="274" text-anchor="middle">keyword counters join layer 6 and +1/+1 counters join 7c at their own timestamps</text>
+</svg>
