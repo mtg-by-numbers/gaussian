@@ -1,0 +1,59 @@
+# "At the beginning of the upkeep of enchanted permanent's controller, that
+# player loses N life" (CR 603.2, 303.4): the step is the upkeep of the
+# player who controls the enchanted permanent, who need not be the Aura's
+# controller or the permanent's owner. p1's Brand on p2's artifact triggers
+# at p2's upkeep only, and p2 loses 1. p2's Brand on an artifact p2 owns but
+# p1 controls (a control Aura, layer 2) triggers at p1's upkeep only, and
+# p1 loses 2. Each triggers as the upkeep begins (CR 503.1a).
+scenario an-auras-upkeep-trigger-follows-the-enchanted-permanents-controller
+cites 503.1a
+source cr-rule 503.1a
+seats 2
+format duel
+tag trigger attach control
+def "Iron Idol" artifact
+def "Mind Tether" enchantment aura cost {U} target permanent control-enchanted
+def "Leech Brand" enchantment aura cost {0} target permanent triggered host-upkeep "LOSE_LIFE ctx.event_a, #1; RET"
+def "Deep Brand" enchantment aura cost {0} target permanent triggered host-upkeep "LOSE_LIFE ctx.event_a, #2; RET"
+
+[setup]
+card p2 battlefield "Iron Idol" as @idol
+card p1 battlefield "Leech Brand" attached @idol
+card p2 battlefield "Iron Idol" as @stolen
+card p1 battlefield "Mind Tether" attached @stolen
+card p2 battlefield "Deep Brand" attached @stolen
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2 controls the first artifact: only the Leech Brand triggers.
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p2 19
+life p1 20
+
+[actions]
+p2 pass-to p1 upkeep
+
+# p1 controls the second artifact: only the Deep Brand triggers, and "that
+# player" is p1.
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+life p2 19

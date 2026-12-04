@@ -45,7 +45,7 @@ mod paid;
 mod split;
 pub use split::mana_split;
 pub(crate) mod parts;
-use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
+use parts::{leg, seat_of, spell_routine, step_id, step_seat_of, this_of, zone_change};
 pub mod counters;
 /// Card type bits, 02-signature order.
 pub mod types;
@@ -381,7 +381,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
         T::Leaves(f) => (On::Leave, seat::ANY, f),
-        T::Step { step, players } => (On::Step(step_id(*step)), seat_of(players)?, &any),
+        T::Step { step, players } => (On::Step(step_id(*step)), step_seat_of(players)?, &any),
         T::Attacks(f) => (On::Attacks, seat::ANY, f),
         // CR 508.3a: the row's defender bits say whom the creature must
         // attack; `gx-core::trigger::attack` tests them against the event's

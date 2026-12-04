@@ -5,7 +5,7 @@
 //! through the shared mapping `op_of`. A characteristic-defining part
 //! (`x.cda == true`, CR 604.3) lowers through [`part`] when it is a counted
 //! size ([`Op::SetPtCount`], CR 604.3a), counted over the battlefield, the
-//! ability controller's hand, or the battlefield plus every graveyard
+//! ability controller's hand, the graveyards, or the battlefield plus every graveyard
 //! ([`crate::count`], CR 107.1a); the other characteristic-defining parts
 //! keep their named refusals to size each remaining CDA piece in the census:
 //!
@@ -151,8 +151,8 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 /// relation and the subtype of the objects the count reads, or
 /// [`COUNT_HAND`] for a count of the ability controller's hand, or
 /// [`COUNT_PLUS_YARD`] for a battlefield count plus a graveyard count of one
-/// quality (CR 107.1a). `None` for a count of any other shape
-/// (`engine:cda count`), a graveyard count alone included.
+/// quality (CR 107.1a), or [`COUNT_YARD`] for a graveyard count alone. `None`
+/// for a count of any other shape (`engine:cda count`).
 fn count_arg(v: &Value, st: &Subtypes) -> Option<u64> {
     crate::count::size_arg(v, st)
 }

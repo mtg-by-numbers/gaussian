@@ -113,13 +113,15 @@ fn a_sum_of_two_counts_refuses() {
 #[test]
 fn another_zone_or_a_constant_refuses() {
     let st = Subtypes::default();
-    let graveyard = ObjSet::Zone {
-        zone: Zone::Graveyard,
+    // A graveyard count is a size (`counted_statics`); exile is no zone the
+    // walk counts.
+    let exile = ObjSet::Zone {
+        zone: Zone::Exile,
         players: None,
         filter: Filter::Card,
     };
     for x in [
-        cda_of(graveyard),
+        cda_of(exile),
         Cda {
             change: CdaChange::SetBasePtCount(Value::Fixed(2)),
             cda: true,

@@ -157,10 +157,11 @@ fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
 }
 
 /// The `arg` of a characteristic-defining counted size (CR 604.3a, 613.4a):
-/// [`arg`], less a count of graveyards alone, which the layer walk reads but
-/// the size lowering does not take yet.
+/// [`arg`], a count of graveyards alone included ("the number of creature
+/// cards in all graveyards"), which the layer walk reads in every zone the
+/// creature is in (CR 604.3).
 pub fn size_arg(v: &Value, st: &Subtypes) -> Option<u64> {
-    arg(v, st).filter(|a| a & COUNT_YARD == 0)
+    arg(v, st)
 }
 
 /// One count of one zone.

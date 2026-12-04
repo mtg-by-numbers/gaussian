@@ -403,6 +403,9 @@ pub mod seat {
     pub const YOU: u8 = 1;
     /// An opponent of the controller (CR 102.3: every other seat).
     pub const OPPONENT: u8 = 2;
+    /// The controller of the object the source is attached to ("the upkeep
+    /// of enchanted creature's controller", CR 303.4, 603.2); a step row only.
+    pub const HOST_CONTROLLER: u8 = 3;
     /// An attack row's defender is the ability's controller ("attacks you",
     /// CR 508.3a); the low bits stay [`ANY`], which the object path reads.
     pub const DEFENDER: u8 = 1 << 2;
