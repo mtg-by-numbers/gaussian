@@ -341,24 +341,6 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
     })
 }
 
-/// A keyword grant is layer 6 and a keyword filter reads layer 6: the
-/// dependency order (CR 613.8a) is not built, so the pair refuses.
-fn keyword_filter_pair(s: &StaticAbility, sc: &Scope) -> Result<(), Refusal> {
-    let grants = s
-        .changes
-        .iter()
-        .any(|c| matches!(c, Change::GrantKeyword(_)));
-    if grants
-        && sc
-            .prog
-            .as_ref()
-            .is_some_and(|p| p.chars_reads & cf::CHARS_ABILITIES != 0)
-    {
-        return Err(atom("keyword"));
-    }
-    Ok(())
-}
-
 /// The combat checks' flags for a static's condition. A check carries a
 /// game-state condition on its own flags, read at the declaration (CR 604.3,
 /// 611.3a): "while this is untapped" and "while this is attacking" are the two
@@ -410,7 +392,6 @@ pub fn row(
     combat: &mut Vec<gx_prog::combat::Check>,
 ) -> Result<StaticRow, Refusal> {
     let sc = scope(&s.scope, st)?;
-    keyword_filter_pair(s, &sc)?;
     let tax_flags = tax_flags(s)?;
     let mut parts = Vec::new();
     for c in &s.changes {

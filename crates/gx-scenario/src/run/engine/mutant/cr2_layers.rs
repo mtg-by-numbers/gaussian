@@ -62,6 +62,10 @@ group! {
     /// read mask so `PT_REACHED` stays clear and layer 7 falls back to
     /// timestamp order, bypassing CR 613.8a dependency order.
     PtDependencyIgnored,
+    /// Layer-6 static scope filters drop `CHARS_ABILITIES` from their read mask
+    /// so a keyword-filtered grant never waits for the effect that gives or
+    /// takes the keyword it reads, bypassing CR 613.8a dependency order.
+    KeywordFilterDependencyIgnored,
     /// A non-CDA static layer-7b part that sets base power and toughness is
     /// dropped, leaving affected creatures at their printed size (CR 613.4b).
     StaticSizeIgnored,
@@ -134,6 +138,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PtDependencyIgnored,
         &["613.8a"],
         &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
+    ),
+    (
+        M::KeywordFilterDependencyIgnored,
+        &["613.8a"],
+        &["a-keyword-filtered-grant-waits-for-the-newer-keyword-grant"],
     ),
 ];
 

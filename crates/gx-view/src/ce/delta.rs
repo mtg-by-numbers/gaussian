@@ -485,6 +485,50 @@ pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
     false
 }
 
+/// Whether some layer-6 entry's scope filter reads keywords and another layer-6
+/// entry of a different effect and the same CDA class gives or takes keywords
+/// (CR 613.8a): gates `head::special::ABILITY_REACHED` so games with no such
+/// pair stay on the plain timestamp loop. Two parts of one effect are no pair
+/// (CR 613.6).
+#[cold]
+#[inline(never)]
+pub(super) fn keyword_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L6)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L6)
+            .count();
+    if end - start < 2 {
+        return false;
+    }
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, px)) = decode(i) else {
+            continue;
+        };
+        if crate::chars::dep_reads_keywords(prog, &ex, &px) == 0 {
+            continue;
+        }
+        for j in start..end {
+            if j != i
+                && let Some((ey, py)) = decode(j)
+                && ey.effect != ex.effect
+                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
+                && crate::chars::dep_writes_keywords(py.op)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Whether some layer-5 entry's scope filter reads colours and another layer-5
 /// entry of the same CDA class writes them (CR 613.8a, 613.1e): gates
 /// `head::special::COLOUR_REACHED` so games with no such pair stay on the

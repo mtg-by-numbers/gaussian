@@ -329,23 +329,27 @@ fn a_graveyard_stripper_is_not_stripped_by_its_own_filter() {
     assert_eq!(w.trigger_ward_on(cat, 0), vec![ward(1)]);
 }
 
-/// CR 613.1f, 613.7 (#1577): a layer-6 filter reads the keyword set as the
-/// walk holds it at its part, so the earlier "without flying" grant applies to
-/// a creature the later static gives flying.
+/// CR 613.8a, 613.8b (M1K-1, was #1577): the "without flying" ward grant
+/// depends on the later flying grant, since applying the flying grant changes
+/// which creatures the ward grant reaches (both are layer 6, CR 613.1f). A
+/// dependent effect applies after the one it depends on whatever the
+/// timestamps (CR 613.8b, over 613.7), so the creature has flying when the
+/// filter is read and gets no ward.
 #[test]
-fn a_layer_six_filter_ignores_a_later_flying_grant() {
+fn a_layer_six_filter_waits_for_a_later_flying_grant() {
     let mut w = World::new();
     let cat = w.put_bf(PLAIN_CREATURE, 1);
     w.put_bf(NO_FLY_WARD, 1);
     w.put_bf(FLY_GRANT, 1);
     assert!(
-        w.has_ward(cat),
-        "the layer walk grants ward before the flying arrives"
+        !w.has_ward(cat),
+        "the filter waits for the flying grant, so no ward"
     );
-    assert_eq!(w.trigger_ward_on(cat, 0), vec![ward(2)]);
+    let none: Vec<Pips> = Vec::new();
+    assert_eq!(w.trigger_ward_on(cat, 0), none);
 }
 
-/// CR 613.1f, 613.7 (#1577): the converse; the creature already has flying
+/// CR 613.1f, 613.8a (#1577): the converse; the creature already has flying
 /// when the "without flying" grant would apply, so it never does.
 #[test]
 fn a_layer_six_filter_sees_an_earlier_flying_grant() {

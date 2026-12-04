@@ -648,8 +648,9 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u8), Der
     if b.l4_types >= 2 && delta::types_reached(r.prog, b.out, b.n) {
         special |= head::special::TYPES_REACHED;
     }
-    if special & head::special::REMOVE_ALL != 0
-        && delta::ability_reached(r.facts, r.prog, b.out, b.n)
+    if (special & head::special::REMOVE_ALL != 0
+        && delta::ability_reached(r.facts, r.prog, b.out, b.n))
+        || (b.n >= 2 && r.prog.has_part_filters() && delta::keyword_reached(r.prog, b.out, b.n))
     {
         special |= head::special::ABILITY_REACHED;
     }

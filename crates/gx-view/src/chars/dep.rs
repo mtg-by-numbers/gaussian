@@ -14,6 +14,7 @@
 mod abilities;
 mod colours;
 mod control;
+mod keywords;
 mod pt;
 pub(super) mod trial;
 mod types;
@@ -25,6 +26,7 @@ use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
 pub(crate) use colours::{reads as reads_colours, writes as writes_colours};
+pub(crate) use keywords::{reads as reads_keywords, writes as writes_keywords};
 pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
@@ -89,7 +91,8 @@ fn abilities_group(
     y_mask: u32,
     x_mask: u32,
 ) -> Result<bool, DeriveError> {
-    any_pair(w, buf, y_mask, x_mask, abilities::provides)
+    Ok(any_pair(w, buf, y_mask, x_mask, abilities::provides)?
+        || keywords::provides(w, buf, y_mask, x_mask)?)
 }
 
 /// Header bits that gate dependency ordering in `walk_layers`.
