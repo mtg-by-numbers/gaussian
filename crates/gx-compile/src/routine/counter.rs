@@ -25,6 +25,20 @@ pub const LORE: u8 = 10;
 pub const LEVEL: u8 = 11;
 /// Charge (CR 122.1, 722.2).
 pub const CHARGE: u8 = 12;
+/// The object counter id of a counter kind (CR 122.1).
+pub fn of(k: gx_ir::effect::Counter) -> u8 {
+    use gx_ir::effect::Counter;
+    match k {
+        Counter::PlusOne => PLUS_ONE,
+        Counter::MinusOne => MINUS_ONE,
+        Counter::Stun => STUN,
+        Counter::Page => PAGE,
+        Counter::Lore => LORE,
+        Counter::Level => LEVEL,
+        Counter::Charge => CHARGE,
+    }
+}
+
 /// Poison (CR 122.1f), a seat counter (`gx-state::event::counter`).
 pub const SEAT_POISON: u8 = 1;
 /// Rad (CR 122.1i), a seat counter.

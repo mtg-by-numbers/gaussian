@@ -26,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Target};
+use gx_ir::effect::{Body, Destination, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -488,15 +488,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             counter: k,
             count,
         } => {
-            let id = match k {
-                Counter::PlusOne => counter::PLUS_ONE,
-                Counter::MinusOne => counter::MINUS_ONE,
-                Counter::Stun => counter::STUN,
-                Counter::Page => counter::PAGE,
-                Counter::Lore => counter::LORE,
-                Counter::Level => counter::LEVEL,
-                Counter::Charge => counter::CHARGE,
-            };
+            let id = counter::of(*k);
             let n = amount(count, c, t)?;
             each_obj(on, alone, false, t, c, |o| {
                 format!("ADD_COUNTERS {o}, #{id}, {n}")
