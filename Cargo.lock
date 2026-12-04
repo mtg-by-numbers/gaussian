@@ -171,8 +171,15 @@ name = "gx-search"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-bench",
  "gx-core",
+ "gx-encode",
+ "gx-front",
  "gx-infer",
+ "gx-policy",
+ "gx-prog",
+ "gx-state",
+ "gx-view",
 ]
 
 [[package]]
