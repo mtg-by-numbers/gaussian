@@ -2,10 +2,11 @@
 //! `Choose` frame's `ckind` byte.
 //!
 //! One constant per family ([`FLOW`], [`LIBRARY`], [`MODAL`], [`DAMAGE`],
-//! [`PAY`], [`OBJECT`], [`NAME`], [`TYPE`], [`COLOUR`], [`WORD`], [`SET`]) and
-//! the ones the parent file handles itself ([`HAND`], [`PERMANENT`],
-//! [`YES_NO`]). A new kind adds its constant here, moves [`LAST`], gets a row
-//! in the `family!` table in `choose.rs`, and its own file under `choose/`.
+//! [`PAY`], [`OBJECT`], [`NAME`], [`TYPE`], [`COLOUR`], [`WORD`], [`SET`],
+//! [`PLAYER`]) and the ones the parent file handles itself ([`HAND`],
+//! [`PERMANENT`], [`YES_NO`]). A new kind adds its constant here, moves
+//! [`LAST`], gets a row in the `family!` table in `choose.rs`, and its own
+//! file under `choose/`.
 
 /// Cards in the chooser's hand (CR 514.1, 701.9).
 pub const HAND: u8 = 0;
@@ -66,5 +67,13 @@ pub const SET: u8 = 12;
 /// index into register `dst`. The count is the decision's `count`. Handled in
 /// `choose/option.rs`.
 pub const OPTION: u8 = 13;
+/// The player a departed chooser's choice passes to (CR 800.4g): the
+/// resolving spell's controller picks a live seat for a single-chooser
+/// `Choose` frame whose chooser left the game, and that seat makes the
+/// original choice. `CHOOSE | seat` per candidate, one pick, no `DONE`.
+/// Handled in `choose/player.rs`; posed by [`super::run`], never by an op.
+/// The last of the sixteen the low nibble of `ckind` holds ([`WORD`] is 14).
+pub const PLAYER: u8 = 15;
+
 /// The last kind: [`push`](super::push) refuses any past it.
-pub const LAST: u8 = WORD;
+pub const LAST: u8 = PLAYER;

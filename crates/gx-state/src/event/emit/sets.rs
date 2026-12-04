@@ -32,7 +32,8 @@ pub const CHOOSE_KIND: u8 = 7;
 /// by a gx-core test.
 pub mod choose_pick {
     /// Kinds whose picks are slots: HAND 0, PERMANENT 1, LIBRARY 4, MODAL 5,
-    /// OBJECT 8, SET 12. The others answer with masks, an index or an amount.
+    /// OBJECT 8, SET 12. The others answer with masks, an index, a seat or an
+    /// amount (PLAYER 15 is a seat).
     pub const OBJECT_KINDS: u16 = 1 << 0 | 1 << 1 | 1 << 4 | 1 << 5 | 1 << 8 | 1 << 12;
     /// Kinds that keep a second slot bitset, their candidates, after the pick
     /// set: LIBRARY 4, OBJECT 8, SET 12.

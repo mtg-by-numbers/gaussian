@@ -189,6 +189,7 @@ ext_groups! {
     core_value::CoreValue,
     cgap_costs::CgapCosts,
     pb1::Pb1,
+    pb4b::Pb4b,
 }
 
 #[cfg(test)]
