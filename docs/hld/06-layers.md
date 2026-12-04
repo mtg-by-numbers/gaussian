@@ -185,6 +185,16 @@ which `verify` may renumber. The copied entry's `spill` field then names an
 `LkiSpill` id (0 none). Freeing the LKI record (its reference count reaches
 zero) returns its chain to the pool's free list.
 
+Copying that chain is not built at `96e26b37`: no LKI copy holds a spill
+chain, because no `chars` entry can hold one — the derived `chars` spill pool
+([01](01-store-identity-zones.md#byte-ledger)) has no writer, so a layer-4
+subtype change past the four inline cells is a capacity stall
+([02](02-ir-program-filters.md#failure-modes)). An LKI copy therefore keeps the
+four inline subtypes and the inline grant bits, and the `FACTS` entry below is
+the pool's only writer. Follow-up: the owner question D-LKI3 filed from the
+pull request that added this note — no `ChSpill` kind exists to number a copied
+chain ([facts.rs](../../crates/gx-state/src/facts.rs)).
+
 The pool's first kind is `FACTS` ([D-ARCH1](00-decisions.md)): an object that
 leaves with a nonzero facts word ([01](01-store-identity-zones.md#facts-word))
 takes one entry holding it — `count` 4, `items` the word's four little-endian
