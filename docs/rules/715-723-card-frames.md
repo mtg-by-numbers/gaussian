@@ -16,13 +16,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 715 | Group title | none | `definition` | none |
 | 715.1, 715.1a | Saga frame; creature Sagas with P/T | `gx-compile::layout` saga layout | `compile` | follows |
-| 715.2, 715.2a-715.2c | Chapter symbols are triggered abilities on lore counters crossing N | `gx-compile::keyword` chapter expansion: trigger on `AddCounters` lore | `compile` | follows |
-| 715.2d, 715.2e | Final chapter number and final chapter ability from current abilities | `gx-view::chars` read of current chapter abilities | `view` | follows |
+| 715.2, 715.2a-715.2c | Chapter symbols are triggered abilities on lore counters crossing N | `gx-core::trigger::program::chapter` (the crossing test on lore `AddCounters`); `Program::trigger_chapter`; real cards: `gx-front` `lower/saga.rs` and `gx-compile` `layout/chapter.rs` (LAY-S4); scenarios: `two-lore-counters-at-once-trigger-chapters-ii-and-iii`, `a-lore-counter-removed-then-added-again-triggers-that-chapter-again`, `i-ii-written-as-two-chapters-triggers-at-one-and-at-two` | `compile` | follows |
+| 715.2d, 715.2e | Final chapter number and final chapter ability from current abilities | `gx-view::sba_cand::saga` (`Program::final_chapter` of the current abilities); scenarios: `a-four-chapter-saga-with-three-lore-counters-stays`, `after-losing-all-abilities-it-gets-no-lore-counter-and-is-not-sacrificed` | `view` | follows |
 | 715.3 | Lore counters track progress | `gx-prog::table` counter kinds | `table` | follows |
-| 715.3a | Enters with a lore counter | `gx-compile::keyword` enters-with replacement | `compile` | follows |
+| 715.3a | Enters with a lore counter | `Program::entry` lore counter put on as it enters (`gx-scenario` `program::saga`; real cards: `gx-compile` `layout/chapter.rs`, LAY-S4); scenario: `a-saga-enters-with-a-lore-counter-and-chapter-i-triggers` | `compile` | follows |
 | 715.3b | Read ahead: choose a chapter as it enters | `gx-compile::keyword` read-ahead replacement with a `Choose` | `compile` | not-impl |
-| 715.3c | Lore counter as the precombat main phase begins | `gx-core::control::step` turn-based action (703.4) | `frame` | follows |
-| 715.4 | Sacrificed once lore counters reach the final chapter and nothing is on the stack from it | `gx-core::control::sba` (704.5s) | `check` | follows |
+| 715.3c | Lore counter as the precombat main phase begins | `gx-core::control::step::lore` turn-based action (703.4f); scenarios: `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers`, `an-opponents-precombat-main-phase-adds-no-lore-counter-to-it` | `frame` | follows |
+| 715.4 | Sacrificed once lore counters reach the final chapter and nothing is on the stack from it | `gx-view::sba_cand::saga` check and `gx-core::control::sba::saga` (704.5s); scenarios: `it-stays-while-its-final-chapter-is-on-the-stack-and-is-sacrificed-after-it-resolves`, `a-creature-saga-attacks-then-is-sacrificed-after-its-final-chapter` | `check` | follows |
 | 716 | Group title | none | `definition` | none |
 | 716.1, 716.2 | Adventurer frame; the inset gives alternative spell characteristics | `gx-compile::layout` inset row (Adventure) | `compile` | follows |
 | 716.2a | "Has an Adventure" | `gx-compile::filter` layout bit in the signature | `filter` | follows |

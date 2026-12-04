@@ -21,10 +21,15 @@ p1 op ADD_COUNTERS @saga lore 1
 
 [expect]
 counter @saga lore 1
-count p1 stack 1
+events TriggerPend 1
 
 [actions]
 p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
 p2 pass
 
 [expect]
@@ -36,10 +41,15 @@ p1 op ADD_COUNTERS @saga lore 1
 
 [expect]
 counter @saga lore 2
-count p1 stack 1
+events TriggerPend 2
 
 [actions]
 p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
 p2 pass
 
 [expect]
