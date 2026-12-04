@@ -17,6 +17,13 @@ use crate::random::{self, Random};
 use crate::{Ctx, Info, Policy};
 
 /// Every registered baseline, by value.
+///
+/// The variants are large and grow with each policy's memory (`hbot`'s block
+/// plan and per-turn activation table are the widest today), which is the
+/// point: a driver holds one by value and forks it with `Clone` without
+/// allocating, and a box would undo both (the crate's policies are `Copy`).
+/// Clippy's variant-size heuristic is therefore off for this enum.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug)]
 pub enum Baseline {
     /// [`First`].

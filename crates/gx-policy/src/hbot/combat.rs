@@ -216,24 +216,16 @@ pub(super) fn block_combat(a: &Creature, block: &[Creature]) -> (bool, u64) {
 }
 
 /// Whether `blocker` kills `attacker` in a lone block (CR 509.1, 510.1a,
-/// 704.5g, 702.7). HB6's block rules read it.
+/// 704.5g, 702.7). The block rules read [`block_combat`] directly, for its
+/// death mask as well as this bit.
 #[allow(dead_code)]
 pub(super) fn kills(blocker: &Creature, attacker: &Creature) -> bool {
     block_combat(attacker, core::slice::from_ref(blocker)).0
 }
 
-/// Whether `blocker` lives through a lone block against `attacker`. HB6's
-/// block rules read it.
-#[allow(dead_code)]
-pub(super) fn survives(blocker: &Creature, attacker: &Creature) -> bool {
-    let (_, mask) = block_combat(attacker, core::slice::from_ref(blocker));
-    mask & 1 == 0
-}
-
 /// The power trample carries past a block list (CR 702.19b): the attacker's
 /// power past the remaining toughness of every blocker, zero without trample.
 /// HB6's chump-block bookkeeping reads it.
-#[allow(dead_code)]
 pub(super) fn trample_overflow(a: &Creature, block: &[Creature]) -> i32 {
     if !has_any(a, kw::TRAMPLE) {
         return 0;

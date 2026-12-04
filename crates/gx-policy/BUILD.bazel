@@ -84,7 +84,11 @@ gx_tests(
             "tests/hbot/attack_math.rs",
             "tests/hbot/attack_rules.rs",
         ],
-        "hbot_block": ["tests/hbot/harness.rs"],
+        "hbot_block": [
+            "tests/hbot/harness.rs",
+            "tests/hbot/attack_math.rs",
+            "tests/hbot/block_rules.rs",
+        ],
         "hbot_cast": ["tests/hbot/harness.rs"],
         "hbot_choose": ["tests/hbot/harness.rs"],
     },
