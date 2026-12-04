@@ -560,6 +560,10 @@ pub(super) fn declared_block_cost<
 
 /// Whether `seat` can afford `extra` on top of `base` for attacking with `u`
 /// (CR 508.1f, 508.1i: non-vigilance attackers tap before the mana window).
+/// The tap is not a cost (508.1f), but it removes the attacker's own mana, so
+/// a creature with no attack cost of its own is still not a legal attacker
+/// when the mana it taps away is what the already declared attackers' costs
+/// need (CR 508.1d, 508.1h).
 /// Propagates a `SbaCand` capacity stall (D5).
 pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -568,36 +572,44 @@ pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     extra: &Pips,
     u: &Unit,
 ) -> Result<bool, StepError> {
-    if is_zero(extra) {
+    let no_extra = is_zero(extra);
+    // The hot path: nothing is charged for this attacker and nothing is locked.
+    if no_extra && is_zero(base) {
+        return Ok(true);
+    }
+    // CR 508.1f: a non-vigilance attacker taps, and a mana source's mana goes
+    // with it; a vigilance attacker does not tap, so it leaves the supply alone.
+    let taps_mana = !u.any(kw::VIGILANCE) && activate::mana_mask(cx, u.obj.slot)? != 0;
+    if no_extra && !taps_mana {
         return Ok(true);
     }
     let mut need = *base;
     add_pips(&mut need, extra);
-    let mut skip: [Option<u16>; 2] = [None, None];
-    let mut n_skip = 0usize;
-    if !u.any(kw::VIGILANCE)
-        && activate::mana_mask(cx, u.obj.slot)? != 0
-        && let Some(dst) = skip.get_mut(n_skip)
-    {
-        *dst = Some(u.obj.slot);
-        n_skip += 1;
+    let mut skip = [0u32; activate::SLOT_WORDS];
+    if taps_mana {
+        skip_slot(&mut skip, u.obj.slot);
     }
-    collect_tapped_mana_attackers(cx, &mut skip, &mut n_skip)?;
+    collect_tapped_mana_attackers(cx, &mut skip)?;
     let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     activate::try_potential_into_without(cx, seat, (skip, None), &mut supply)?;
     Ok(mana::pays(&supply, &need, 0))
 }
 
-/// Adds already-declared non-vigilance attackers with mana abilities to `skip`.
+/// Adds `slot` to the set of slots a supply walk leaves out.
+#[inline]
+fn skip_slot(skip: &mut [u32; activate::SLOT_WORDS], slot: u16) {
+    if let Some(w) = skip.get_mut(usize::from(slot) / 32) {
+        *w |= 1 << (slot % 32);
+    }
+}
+
+/// Adds every already-declared non-vigilance attacker with a mana ability to
+/// `skip` (CR 508.1f, 508.1h): declaring it tapped it, so its mana is gone.
 fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    skip: &mut [Option<u16>; 2],
-    n_skip: &mut usize,
+    skip: &mut [u32; activate::SLOT_WORDS],
 ) -> Result<(), StepError> {
     for i in 0..super::n_rows(cx.g) {
-        if *n_skip >= skip.len() {
-            break;
-        }
         let Some(c) = super::row(cx.g, i) else {
             continue;
         };
@@ -605,14 +617,10 @@ fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             continue;
         }
         let slot = ObjRef::from_u32(c.obj).slot;
-        let taps = super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE));
-        if taps
+        if super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE))
             && activate::mana_mask(cx, slot)? != 0
-            && !skip.contains(&Some(slot))
-            && let Some(dst) = skip.get_mut(*n_skip)
         {
-            *dst = Some(slot);
-            *n_skip += 1;
+            skip_slot(skip, slot);
         }
     }
     Ok(())
