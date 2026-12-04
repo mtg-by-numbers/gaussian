@@ -58,9 +58,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 719.5 | Other characteristics are shared | `gx-compile::layout` prototype row overrides cost, P/T, colour only | `compile` — proven by scenario + mutant in the scenario program; lowers from the parse (#1070b); a real-card cast needs `gx-bench` work (owner question) | follows |
 | 720 | Group title | none | `definition` | none |
 | 720.1, 720.2 | Case frame; no rules meaning | none | `definition` | n/a |
-| 720.3, 720.3a | To solve: end-step trigger that solves it | `gx-compile::keyword` to-solve trigger | `compile` | follows |
+| 720.3, 720.3a | To solve: end-step trigger that solves it | `gx-front::lower::case` builds the trigger; `gx-core::control::resolve` solves on resolution | `compile` — proven by `gx-front` `tests/case_layout.rs`, `gx-compile` `tests/case_rows.rs` and `gx-bench` `tests/real_case.rs`; the engine half by `gx-core` `tests/case_layout.rs`; no scenario or mutant (the scenario DSL has no Case words yet) | follows |
 | 720.3b | Solved is a designation | `gx-state::store` `DESIGNATION` solved | `table` | follows |
-| 720.3c | Solved abilities work only while solved | `gx-compile::keyword` condition on the designation | `compile` | follows |
+| 720.3c | Solved abilities work only while solved | `gx-compile::case` gates (`CaseRows`) read by the engine's solved gates | `compile` — proven by `gx-compile` `tests/case_rows.rs` and `gx-bench` `tests/real_case.rs`; no scenario or mutant (no Case words in the scenario DSL yet) | follows |
 | 721 | Group title | none | `definition` | none |
 | 721.1, 721.2 | Omen frame; the inset gives alternative spell characteristics | `gx-compile::layout` inset row (Omen) | `compile` | follows |
 | 721.2a | "Has an Omen" | `gx-compile::filter` layout bit | `filter` | follows |

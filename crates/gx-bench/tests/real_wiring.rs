@@ -205,3 +205,38 @@ fn compiled_card_data_reaches_the_real_program() {
         .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
+
+/// The `cases` class (CR 720.3a, 720.3c). A Case's gates travel beside its
+/// `Row`, not in it, so the class is checked on its own: every pool card that
+/// compiles through `compile_case` is served by `has_cases()` and every gate.
+#[test]
+fn case_gates_reach_the_real_program() {
+    let Some(dir) = ogram::default_dir() else {
+        return skip();
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let st = Subtypes::default();
+    let (mut cards, mut unserved) = (0usize, 0usize);
+    for l in all.iter().filter(|l| l.case.is_some()) {
+        let Ok((_, Some(want))) = gx_bench::real::case::compile_with_gates(l, &st) else {
+            continue;
+        };
+        cards += 1;
+        let book = RealBook::of(&[l]).expect("a compiled Case enters the program");
+        let ok = book.has_cases()
+            && want
+                .static_solved
+                .iter()
+                .enumerate()
+                .all(|(i, &s)| book.static_requires_solved(1, 0, i as u8) == s)
+            && want
+                .trigger_gate
+                .iter()
+                .enumerate()
+                .all(|(i, &g)| book.trigger_case_gate(1, 0, i as u8) == g);
+        unserved += usize::from(!ok);
+    }
+    println!("real_wiring: cases cards={cards} unserved={unserved}");
+    assert_eq!(unserved, 0, "compiled Case gates the program ignores");
+}

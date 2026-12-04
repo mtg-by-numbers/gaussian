@@ -97,7 +97,7 @@ fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
 /// Any ability that writes to face-wide fields (`Row::{keywords, colours, mech,
 /// enter, cost_mods, casting, ops, proto, ascend}`, or hand-scoped abilities)
 /// cannot be gated by [`ClassRows`] and must be refused at Class level 2+.
-fn level_gated_ok(ab: &Ability) -> bool {
+pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
     match ab {
         Ability::Static(s) => !(s.cond == Some(StaticCond::TenPermanents) && s.changes.is_empty()),
         Ability::Triggered { .. } | Ability::Activated { .. } => true,

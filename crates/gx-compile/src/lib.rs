@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod case;
 pub mod casting;
 pub mod cda;
 pub mod class;
@@ -39,6 +40,7 @@ pub mod walk;
 pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("casting.rs", include_str!("casting.rs")),
     ("cda.rs", include_str!("cda.rs")),
+    ("case.rs", include_str!("case.rs")),
     ("class.rs", include_str!("class.rs")),
     ("cmdr.rs", include_str!("cmdr.rs")),
     ("combat.rs", include_str!("combat.rs")),

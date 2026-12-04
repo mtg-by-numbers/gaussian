@@ -53,6 +53,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("cda.rs", include_str!("cda.rs")),
     ("census.rs", include_str!("census.rs")),
     ("census_out.rs", include_str!("census_out.rs")),
+    ("case.rs", include_str!("case.rs")),
     ("class.rs", include_str!("class.rs")),
     ("cmdr.rs", include_str!("cmdr.rs")),
     ("costred.rs", include_str!("costred.rs")),

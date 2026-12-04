@@ -13,6 +13,7 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod case;
 pub mod casting;
 pub mod cda;
 pub mod class;
@@ -86,6 +87,8 @@ pub struct RealBook {
     /// `Program::static_min_level`, `Program::trigger_min_level`,
     /// `Program::ability_level_req`).
     class: class::Levels,
+    /// The Case gates (`Program::has_cases` and the solved gates).
+    cases: case::Cases,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
     /// Each row's layer-0 face, built once (a card's name id is its card
@@ -272,6 +275,30 @@ impl Program for RealBook {
         };
         self.class.ability_req(k / 8, (k % 8) as u8)
     }
+    fn has_cases(&self) -> bool {
+        self.cases.any()
+    }
+    fn static_requires_solved(&self, card: u16, _: u8, i: u8) -> bool {
+        self.cases.static_solved(card, i)
+    }
+    fn trigger_case_gate(&self, card: u16, _: u8, i: u8) -> u8 {
+        self.cases.trigger_gate(card, i)
+    }
+    fn ability_requires_solved(&self, routine: u16) -> bool {
+        let Some(k) = (routine < TRIGGERS)
+            .then(|| routine.checked_sub(ABILITIES))
+            .flatten()
+        else {
+            return false;
+        };
+        self.cases.ability_solved(k / 8, (k % 8) as u8)
+    }
+    fn trigger_solves_by_routine(&self, routine: u16) -> bool {
+        let Some(k) = routine.checked_sub(TRIGGERS) else {
+            return false;
+        };
+        self.cases.solves(k / 8, (k % 8) as u8)
+    }
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
     }
@@ -436,6 +463,9 @@ pub(crate) fn colour_of(r: &Row) -> Option<Option<u8>> {
 /// [`compile`]. The bars are the levels the lowering recorded beside the card
 /// ([`lower::Lowered::levels`]).
 pub fn compile_row(l: &lower::Lowered, st: &Subtypes) -> Result<Row, Refusal> {
+    if l.case.is_some() {
+        return case::compile_with_gates(l, st).map(|(row, _)| row);
+    }
     if l.levels.is_empty() {
         return compile(&l.card, st);
     }
@@ -464,10 +494,7 @@ impl RealBook {
         };
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
-        let mut compiled = cards
-            .iter()
-            .map(|l| compile_row(l, &st))
-            .collect::<Result<Vec<_>, _>>()?;
+        let (mut compiled, cases) = case::compile_all(cards, &st)?;
         // Token faces become rows past the cards (card id = index + 1).
         let linked = tokens::link(&mut compiled)?;
         let (token_names, riders) = (linked.names, linked.riders);
@@ -529,6 +556,7 @@ impl RealBook {
         Ok(Self {
             statics,
             class,
+            cases,
             tokens: token_names.len(),
             faces,
             rows,
