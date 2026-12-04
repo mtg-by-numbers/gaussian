@@ -322,7 +322,8 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 
 // isCastChoose reports whether a KChoose decision d belongs to the active
 // cast or activation (c.ctxAct / c.ctxSrc) rather than an interrupting
-// replacement, state-based, or non-cast choice.
+// replacement, state-based, or non-cast choice. "divide" is CR 601.2d's
+// division, which grain rule 5 puts in the cast's own order of choices.
 func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 	if d.ResumeKind != "" || len(d.Options) == 0 {
 		return false
@@ -331,7 +332,7 @@ func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 		return false
 	}
 	switch d.Options[0].Kind {
-	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no":
+	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no", "divide":
 		return true
 	default:
 		return false

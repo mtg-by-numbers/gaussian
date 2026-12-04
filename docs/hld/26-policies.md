@@ -155,15 +155,15 @@ Instead of translating compound intents live, gaussian deals once into a shared 
 |---|---|
 | object ref (`u16`) | `0..=7` seats; `16 + seat*128 + pos` for dealt cards (`pos` = commanders, hand, library top first); `0x4000 + n` for created objects (by source ref, then effect order); `0xFFFF` none |
 | action (`u64`) | `act:8 \| a:16 \| b:16 \| x:16 \| flags:8`; `flags` bits `0..=3` carry `owner_seat + 1`; options sorted ascending |
-| decision (`D`) | `game`, canonical ordinal `k`, `seat`, `kind` (priority, mulligan, attack, block, choose, order), `purpose`, option count `n`, FNV-1a 64 `options-hash`, `chosen` index, chosen `action` |
-| grain rules | mana abilities unlisted; engine auto-pay or canonical payment (`W, U, B, R, G` then generic from lowest-ref untapped source); single-option decision elision counted in `E`; one attacker/blocker per decision in ascending ref; CR 601.2 cast order; one trigger placement per decision |
+| decision (`D`) | `game`, canonical ordinal `k`, `seat`, `kind` (priority, mulligan, attack, block, choose, order, arrange, division, unless), `purpose`, option count `n`, FNV-1a 64 `options-hash`, `chosen` index, chosen `action` |
+| grain rules | mana abilities unlisted; engine auto-pay or canonical payment (`W, U, B, R, G` then generic from lowest-ref untapped source); single-option decision elision counted in `E`; one attacker/blocker per decision in ascending ref; CR 601.2 cast order; one trigger placement per decision; an arrange, a division and an unless election are sequences of small decisions (a destination per card, a point of damage per pick, a pay/decline pair) |
 | projection (`S`) | at each sync point: turn, turn step, active/priority seat, per-seat life/lost/poison/counts/tax/commander damage, sorted graveyard/exile/command refs, sorted battlefield entries, top-down stack zone refs; FNV-1a 64 hash |
 | trace lines | `#` header (includes `view=masked\|clairvoyant`, `trace=2`, and `pay=lead\|follow` when a run names a payment leader), `D`, `S`, `E` (winner, turns, canonical/native/elided counts; `D`/`S`/`E` form the perf-mode rolling digest), `X` exceptions, `O`/`P` verbose extras, `B`/`U` bot-view records, `M` payment records (side data: the steps, locked cost and pool a leader paid) |
 | start file | JSON Lines per game (`schema`, `game`, `seed`, `first`, `life`, per-seat `deck` filename and 0-based `commanders`/`hand`/`library` indices; no card names) |
 
 </details>
 
-See [State encoding](../state-encoding.md#the-canonical-decision-encoding) for every action byte, the 29-row bit-level reference and a worked trace example; golden vectors in [`tools/xengine/parity/golden/`](../../tools/xengine/parity/golden/policy.tsv) pin both the Rust and Go copies.
+See [State encoding](../state-encoding.md#the-canonical-decision-encoding) for every action byte, the 39-row bit-level reference and a worked trace example; golden vectors in [`tools/xengine/parity/golden/`](../../tools/xengine/parity/golden/policy.tsv) pin both the Rust and Go copies.
 
 When two traces differ, `parity.py` names the **first divergence** and its class:
 

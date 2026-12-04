@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..d004d3a3c0
+index 0000000000..e7b9bb9437
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,756 @@
+@@ -0,0 +1,757 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -328,7 +328,8 @@ index 0000000000..d004d3a3c0
 +
 +// isCastChoose reports whether a KChoose decision d belongs to the active
 +// cast or activation (c.ctxAct / c.ctxSrc) rather than an interrupting
-+// replacement, state-based, or non-cast choice.
++// replacement, state-based, or non-cast choice. "divide" is CR 601.2d's
++// division, which grain rule 5 puts in the cast's own order of choices.
 +func (c *canonGame) isCastChoose(d *decision.Decision) bool {
 +	if d.ResumeKind != "" || len(d.Options) == 0 {
 +		return false
@@ -337,7 +338,7 @@ index 0000000000..d004d3a3c0
 +		return false
 +	}
 +	switch d.Options[0].Kind {
-+	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no":
++	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no", "divide":
 +		return true
 +	default:
 +		return false
@@ -762,10 +763,10 @@ index 0000000000..d004d3a3c0
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..0df9d3ed40
+index 0000000000..dac1265521
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,1096 @@
+@@ -0,0 +1,1209 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -804,10 +805,8 @@ index 0000000000..0df9d3ed40
 +	case decision.KTriggerOptional:
 +		c.yesNo(d, "yes", "no")
 +	case decision.KTarget:
-+		if d.DivideTotal != 0 {
-+			c.unencodable("divided target decision")
-+			return
-+		}
++		// DivideTotal (CR 601.2d) is informational: it announces the division
++		// the cast's own "divide" ask poses next, which is a DIVISION sequence.
 +		c.pickList(d, func(i int) (uint64, bool) {
 +			o := &d.Options[i]
 +			if o.Obj == 0 {
@@ -857,6 +856,29 @@ index 0000000000..0df9d3ed40
 +	}
 +}
 +
++// unless poses CR 118.12's "unless you pay" election as the contract's UNLESS
++// pair: PAY for gorge's "unless" option and DECLINE for "ordinary" (the
++// "discard two cards unless you discard an artifact card" election of
++// CR 701.9b). The payment a PAY leads to is the engine's own payment window,
++// which the canonical payment decisions already cover.
++func (c *canonGame) unless(d *decision.Decision) {
++	var cands []cand
++	for i := range d.Options {
++		switch d.Options[i].Kind {
++		case "unless":
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPay, 0, 0, 0, 0), idx: i})
++		case "ordinary":
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDecline, 0, 0, 0, 0), idx: i})
++		default:
++			c.unencodable("unless decision with an option of kind %q", d.Options[i].Kind)
++			return
++		}
++	}
++	if ch, ok := c.pose(d, xcanon.KindUnless, c.purpose(d), cands); ok {
++		c.choose(d, ch.idx)
++	}
++}
++
 +// choosing is a KChoose ask, by the kind its options share.
 +func (c *canonGame) choosing(d *decision.Decision) {
 +	if len(d.Options) == 0 {
@@ -869,12 +891,11 @@ index 0000000000..0df9d3ed40
 +	case "trigger_cost_pay", "trigger_cost_decline":
 +		c.yesNo(d, "trigger_cost_pay", "trigger_cost_decline")
 +	case "unless", "ordinary":
-+		// Thirst for Knowledge's "discard two cards unless you discard an
-+		// artifact card" (CR 701.9b): gorge's election is canonical yes/no,
-+		// the same pair gaussian's optional payment poses.
-+		c.yesNo(d, "unless", "ordinary")
++		c.unless(d)
 +	case "division":
 +		c.division(d)
++	case "divide":
++		c.divide(d)
 +	case "color", "type", "dungeon", "room":
 +		// An enumerated value: the ordinal of the option, as a mode.
 +		c.pickList(d, func(i int) (uint64, bool) {
@@ -906,72 +927,129 @@ index 0000000000..0df9d3ed40
 +}
 +
 +// division poses gorge's single per-attacker damage-division ask as the
-+// canonical per-recipient sequence gaussian uses (CR 510.1c): one NUMBER
-+// decision per recipient in the order the engine asks, 0..the damage left,
-+// the last recipient taking the rest (one option, so elided). Gorge offers
-+// one option per full split, Amount the first recipient's share and the
-+// options in lexicographic order of the shares; the chosen shares' rank
-+// names the gorge option.
++// contract's DIVISION sequence (CR 510.1c): one ASSIGN decision per point of
++// the damage, each offering the recipients in canonical ref order, and the
++// picks' counts over the engine's own recipient order ARE the split. Gorge
++// offers one option per nonnegative composition of the total, Amount the first
++// recipient's share and the options in lexicographic order of the shares, so
++// the chosen counts' rank names the gorge option.
 +func (c *canonGame) division(d *decision.Decision) {
-+	n, total, ok := divisionShape(d)
-+	if !ok {
-+		c.unencodable("division decision of %d options has no split shape", len(d.Options))
++	if len(d.Options) == 0 {
++		c.unencodable("division decision without options")
 +		return
 +	}
-+	rank, ok := c.poseDivision(d, n, total)
++	recipients, ok := c.divisionRecipients(d.Options[0].Obj)
 +	if !ok {
++		c.unencodable("division decision: object %d has no damage recipients", d.Options[0].Obj)
 +		return
 +	}
-+	c.choose(d, rank)
-+}
-+
-+// poseDivision poses the canonical per-recipient sequence for n recipients and
-+// total damage, and returns the lexicographic rank of the chosen split.
-+func (c *canonGame) poseDivision(d *decision.Decision, n, total int) (int, bool) {
-+	shares := make([]int, n)
-+	rem := total
-+	for i := 0; i < n; i++ {
-+		lo, hi := 0, rem
-+		if i == n-1 {
-+			lo = rem
-+		}
-+		cands := make([]cand, 0, hi-lo+1)
-+		for v := lo; v <= hi; v++ {
-+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(v), 0), idx: v})
-+		}
-+		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
-+		if !ok {
-+			return 0, false
-+		}
-+		shares[i] = ch.idx
-+		rem -= ch.idx
-+	}
-+	return splitRank(shares, total), true
-+}
-+
-+// divisionShape recovers a division ask's recipient count and total damage
-+// from its option list: one option per nonnegative composition of the total,
-+// the first recipient's share in Amount, so the largest Amount is the total
-+// and the option count is C(total+n-1, n-1).
-+func divisionShape(d *decision.Decision) (n, total int, ok bool) {
++	total := 0
 +	for i := range d.Options {
 +		if a := d.Options[i].Amount; a > total {
 +			total = a
 +		}
 +	}
 +	if total < 1 {
-+		return 0, 0, false
++		// No damage to divide: the ask's one option (every recipient at 0) is
++		// the answer, and no point is a canonical decision.
++		c.choose(d, 0)
++		return
 +	}
-+	want := len(d.Options)
-+	for k := 2; ; k++ {
-+		got := compositionCount(total, k)
-+		if got == want {
-+			return k, total, true
++	if got := compositionCount(total, len(recipients)); got != len(d.Options) {
++		c.unencodable("division decision of %d options does not split %d damage over %d recipients",
++			len(d.Options), total, len(recipients))
++		return
++	}
++	// Every point offers every recipient: ASSIGN codes sort by ref, so the
++	// option list is the recipients in canonical ref order on each decision.
++	cands := make([]cand, 0, len(recipients))
++	for i, id := range recipients {
++		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActAssign, 0, c.ref(id), 0, c.ownerFlags(id)), idx: i})
++	}
++	if c.stopped {
++		return
++	}
++	shares := make([]int, len(recipients))
++	for point := 0; point < total; point++ {
++		ch, ok := c.pose(d, xcanon.KindDivision, c.purpose(d), cands)
++		if !ok {
++			return
 +		}
-+		if got > want {
-+			return 0, 0, false
++		shares[ch.idx]++
++	}
++	c.choose(d, splitRank(shares, total))
++}
++
++// divide poses CR 601.2d's division among the targets of a cast or an ability
++// as the same DIVISION sequence: each target takes one point first, and the
++// ask's Min == Max are the points above that floor, one ASSIGN decision per
++// such point over the targets in canonical ref order. The gorge answer is one
++// option index per pick -- the ask is Repeatable, so a repeated index adds
++// another point to that target.
++func (c *canonGame) divide(d *decision.Decision) {
++	if d.Min <= 0 || d.Min != d.Max {
++		c.unencodable("divide decision with Min %d and Max %d has no point count", d.Min, d.Max)
++		return
++	}
++	cands := make([]cand, 0, len(d.Options))
++	for i := range d.Options {
++		o := &d.Options[i]
++		if o.Obj == 0 {
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActAssign, 0, xcanon.SeatRef(uint8(o.Player)), 0, 0), idx: i})
++			continue
++		}
++		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActAssign, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), idx: i})
++	}
++	if c.stopped {
++		return
++	}
++	picks := make([]int, 0, d.Min)
++	for point := 0; point < d.Min; point++ {
++		ch, ok := c.pose(d, xcanon.KindDivision, c.purpose(d), cands)
++		if !ok {
++			return
++		}
++		picks = append(picks, ch.idx)
++	}
++	c.choose(d, picks...)
++}
++
++// divisionRecipients is what a damage division goes to, in the engine's own
++// order: a band blocker's blocked attackers, otherwise the damage-dealer's
++// live blockers (gorge's divisionRecipients, read off the state the ask was
++// posed in). False when the object has no recipient at all.
++func (c *canonGame) divisionRecipients(id state.ObjID) ([]state.ObjID, bool) {
++	o := c.e.G.Obj(id)
++	if o == nil {
++		return nil, false
++	}
++	if o.IsBlocking && !o.IsAttacking {
++		var attackers []state.ObjID
++		for _, aid := range c.e.G.Zone(state.ZBattlefield, c.e.G.Active) {
++			a := c.e.G.Obj(aid)
++			if a == nil || !a.IsAttacking {
++				continue
++			}
++			for _, bid := range a.BlockedBy {
++				if bid == id {
++					if b := c.e.G.Obj(bid); b != nil && b.Zone == state.ZBattlefield {
++						attackers = append(attackers, aid)
++					}
++					break
++				}
++			}
++		}
++		if len(attackers) > 1 {
++			return attackers, true
 +		}
 +	}
++	var blockers []state.ObjID
++	for _, bid := range o.BlockedBy {
++		if b := c.e.G.Obj(bid); b != nil && b.Zone == state.ZBattlefield {
++			blockers = append(blockers, bid)
++		}
++	}
++	return blockers, len(blockers) > 0
 +}
 +
 +// maxDivisionOptions is the option cap both engines apply to one division ask.
@@ -1098,24 +1176,22 @@ index 0000000000..0df9d3ed40
 +	}
 +}
 +
-+// arrange poses a scry's or surveil's library-arranging ask (KArrange, pile B
-+// "bottom" or "graveyard") as the pick list gaussian poses for the same rule
-+// (CR 701.22a, 701.25a): one CHOOSE decision per pick, every card not yet
-+// taken as a PICK, plus done once the pile-B minimum is met. A canonical PICK
-+// names a card that LEAVES the top -- the pile B gaussian's own pick denotes
-+// (its `scenarios/701/scry-bottoms-the-chosen-cards` and
-+// `surveil-puts-the-chosen-cards-into-the-graveyard` rows) -- so the gorge
-+// answer is the complement: pile A, the cards that stay on top, in the order
-+// gorge offered them (no Rest).
++// arrange poses a library-arranging ask (KArrange; CR 701.22 scry, CR 701.25
++// surveil) as the contract's two ARRANGE phases: one decision per card in
++// ascending canonical ref naming the destination that card may take (TOP, or
++// pile B's BOTTOM / GRAVEYARD), then one decision per position of the kept
++// cards, a NEXT_ON_TOP pick, the last position elided. Returns the gorge answer
++// -- pile A, the kept options in the order the picks gave them -- and false once
++// the game stopped.
 +//
-+// Gorge's Min/Max bound pile A, so the picks' bounds are the mirror image: at
-+// least n-Max must leave and at most n-Min may. `pickList` cannot be reused:
-+// its picks ARE the answer and its bounds bound the picks, while here the
-+// answer is the complement. A full ordering (Min == Max == n, so pile B is
-+// empty: a full reorder) is not a pick list -- its answer is the
-+// order of every card -- and neither is any other pile B destination, so both
-+// stop unencodable with the kind named. Returns the gorge option indices
-+// answered and false once the game stopped.
++// Gorge's Min/Max bound pile A, so a card is offered TOP only while pile A has
++// room and its pile-B destination only while the cards still to ask can meet
++// Min; a destination the bounds force is the decision's one option and elides.
++// A pile B that stays in the library ("", "top") has no destination in the
++// contract, so only a full order (pile B empty, Min == Max == every card) is
++// encodable there; the all-to-bottom kinds ("hideaway_bottom", "dig_bottom")
++// take their answer order at the BOTTOM, which the kept-cards phase cannot
++// name. Everything else stops unencodable with the kind named.
 +func (c *canonGame) arrange(d *decision.Decision) ([]int, bool) {
 +	n := len(d.Options)
 +	pile := ""
@@ -1128,65 +1204,103 @@ index 0000000000..0df9d3ed40
 +			return nil, false
 +		}
 +	}
-+	if pile != "bottom" && pile != "graveyard" {
-+		c.unencodable("arrange decision with pile B %q has no canonical form", pile)
-+		return nil, false
-+	}
 +	if n == 0 {
 +		// Nothing to arrange: no decision (CR 701.22b, an empty library).
 +		c.choose(d)
 +		return nil, !c.stopped
 +	}
-+	if d.Min >= n {
-+		c.unencodable("arrange decision with pile B %q and Min == Max == %d is a full order", pile, n)
-+		return nil, false
-+	}
-+	lo, hi := n-d.Max, n-d.Min
-+	if lo < 0 {
-+		lo = 0
-+	}
-+	if hi > n {
-+		hi = n
-+	}
-+	taken := make([]bool, n)
-+	picked := 0
-+	for picked < hi && !c.stopped {
-+		cands := make([]cand, 0, n-picked+1)
-+		for i := range d.Options {
-+			if taken[i] {
-+				continue
-+			}
-+			o := &d.Options[i]
-+			if o.Obj == 0 {
-+				c.unencodable("arrange decision: option %d names no card", i)
-+				return nil, false
-+			}
-+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), idx: i})
-+		}
-+		if picked >= lo {
-+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
-+		}
-+		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
-+		if !ok {
++	var away uint8
++	switch pile {
++	case "bottom":
++		away = xcanon.ActBottom
++	case "graveyard":
++		away = xcanon.ActGraveyard
++	case "", "top":
++		// Pile B stays in the library beneath pile A, which is no destination
++		// the contract has: only a full order (pile B empty) is encodable, and
++		// then every card's destination is TOP and phase one elides for each.
++		if d.Min != n || d.Max != n {
++			c.unencodable("arrange decision with pile B %q and a non-empty pile B has no canonical form", pile)
 +			return nil, false
 +		}
-+		if ch.idx < 0 {
-+			break
++	default:
++		c.unencodable("arrange decision with pile B %q has no canonical form", pile)
++		return nil, false
++	}
++	// The cards in ascending canonical ref, each carrying the gorge option it
++	// is, so the phases below never re-read the ask.
++	type card struct {
++		opt int
++		ref uint16
++		own uint8
++	}
++	cards := make([]card, 0, n)
++	for i := range d.Options {
++		o := &d.Options[i]
++		if o.Obj == 0 {
++			c.unencodable("arrange decision: option %d names no card", i)
++			return nil, false
 +		}
-+		taken[ch.idx] = true
-+		picked++
++		cards = append(cards, card{opt: i, ref: c.ref(o.Obj), own: c.ownerFlags(o.Obj)})
 +	}
 +	if c.stopped {
 +		return nil, false
 +	}
-+	keep := make([]int, 0, n-picked)
-+	for i := range d.Options {
-+		if !taken[i] {
-+			keep = append(keep, i)
++	sort.Slice(cards, func(i, j int) bool {
++		if cards[i].ref != cards[j].ref {
++			return cards[i].ref < cards[j].ref
++		}
++		return cards[i].opt < cards[j].opt
++	})
++	// Phase one: the destination of each card, in ref order. A card is offered
++	// TOP while pile A has room, and its pile-B destination while the cards
++	// still to ask can meet Min; a forced destination is the one option.
++	kept := make([]card, 0, n)
++	for at, cd := range cards {
++		cands := make([]cand, 0, 2)
++		if len(kept) < d.Max {
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActTop, cd.ref, 0, 0, cd.own), idx: cd.opt})
++		}
++		if away != 0 && len(kept)+n-at-1 >= d.Min {
++			cands = append(cands, cand{code: xcanon.Pack(away, cd.ref, 0, 0, cd.own), idx: cd.opt})
++		}
++		ch, ok := c.pose(d, xcanon.KindArrange, c.purpose(d), cands)
++		if !ok {
++			return nil, false
++		}
++		if xcanon.Unpack(ch.code).Act == xcanon.ActTop {
++			kept = append(kept, cd)
 +		}
 +	}
-+	c.choose(d, keep...)
-+	return keep, true
++	// Phase two: the kept cards' order, one position per decision, the last
++	// position elided -- the only card left takes it.
++	order := make([]int, 0, len(kept))
++	placed := make([]bool, len(kept))
++	for pos := 0; pos < len(kept); pos++ {
++		if pos == len(kept)-1 {
++			for i, was := range placed {
++				if !was {
++					order = append(order, kept[i].opt)
++				}
++			}
++			break
++		}
++		cands := make([]cand, 0, len(kept)-pos)
++		for i, cd := range kept {
++			if placed[i] {
++				continue
++			}
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNextOnTop, cd.ref, 0, 0, cd.own), idx: i})
++		}
++		ch, ok := c.pose(d, xcanon.KindArrange, c.purpose(d), cands)
++		if !ok {
++			return nil, false
++		}
++		placed[ch.idx] = true
++		order = append(order, kept[ch.idx].opt)
++	}
++	c.choose(d, order...)
++	return order, true
 +}
 +
 +// triggerOrder places the simultaneous triggers one per decision; the first
@@ -1864,19 +1978,20 @@ index 0000000000..0df9d3ed40
 +}
 diff --git a/cmd/enginebench/canon_decide_test.go b/cmd/enginebench/canon_decide_test.go
 new file mode 100644
-index 0000000000..b16b5fa898
+index 0000000000..7dbac4e001
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide_test.go
-@@ -0,0 +1,363 @@
-+// Tests for the canonical forms of gorge's "division" and "unless"/"ordinary"
-+// chooses: a hand-built decision stands in for the engine's ask, so no card
-+// corpus or live game is needed.
+@@ -0,0 +1,536 @@
++// Tests for the canonical forms of gorge's "arrange", "division", "divide"
++// and "unless"/"ordinary" asks: a hand-built decision stands in for the
++// engine's ask, so no card corpus or live game is needed.
 +package main
 +
 +import (
 +	"strings"
 +	"testing"
 +
++	"github.com/adams-shaun/gorge/engine/cards"
 +	"github.com/adams-shaun/gorge/engine/decision"
 +	"github.com/adams-shaun/gorge/engine/state"
 +	"github.com/adams-shaun/gorge/internal/xcanon"
@@ -1895,160 +2010,21 @@ index 0000000000..b16b5fa898
 +	return uint16(len(options) - 1)
 +}
 +
-+// TestChooseDivisionPosesRecipients feeds a hand-built 3-damage/two-recipient
-+// division (gorge's four options) and checks the canonical sequence: one
-+// NUMBER decision over 0..3 for the first recipient, the last recipient elided
-+// with the rest, and the native answer naming the split 3/0.
-+func TestChooseDivisionPosesRecipients(t *testing.T) {
-+	c, buf := newTestCanonGame(0)
++// TestArrangePosesDestinationsThenOrder feeds a scry-like arrange (three cards,
++// pile B "bottom", Min 1, Max 2) and checks the contract's ARRANGE phases: one
++// destination decision per card in canonical ref order, then the kept cards'
++// order as NEXT_ON_TOP picks. The policy takes the highest option, so the first
++// two cards go to the bottom and the third stays; a forced destination is one
++// option and elides.
++func TestArrangePosesDestinationsThenOrder(t *testing.T) {
++	c, buf := newTestCanonGame(3)
 +	c.pol[0] = highestPolicy{}
 +	d := &decision.Decision{
-+		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
-+		Options: []decision.Option{
-+			{Index: 0, Kind: "division", Obj: state.ObjID(1), Amount: 0},
-+			{Index: 1, Kind: "division", Obj: state.ObjID(1), Amount: 1},
-+			{Index: 2, Kind: "division", Obj: state.ObjID(1), Amount: 2},
-+			{Index: 3, Kind: "division", Obj: state.ObjID(1), Amount: 3},
-+		},
-+	}
-+	c.choosing(d)
-+	_ = c.sink.w.Flush()
-+
-+	decs := parseCanonDecisionsWithOpts(t, buf.String())
-+	if len(decs) != 1 {
-+		t.Fatalf("posed %d canonical decisions, want 1 (the last recipient is elided):\n%s", len(decs), buf.String())
-+	}
-+	got := decs[0]
-+	if got.kind != xcanon.KindChoose {
-+		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
-+	}
-+	if len(got.opts) != 4 {
-+		t.Fatalf("options = %d, want 4 (numbers 0..3)", len(got.opts))
-+	}
-+	for i, o := range got.opts {
-+		u := xcanon.Unpack(o)
-+		if u.Act != xcanon.ActNumber || int(u.X) != i {
-+			t.Fatalf("option %d = %+v, want NUMBER %d", i, u, i)
-+		}
-+	}
-+	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNumber || u.X != 3 {
-+		t.Fatalf("chosen = %+v, want NUMBER 3 (3 damage to the first recipient)", u)
-+	}
-+	if c.elided != 1 {
-+		t.Fatalf("elided = %d, want 1 (the last recipient takes the rest)", c.elided)
-+	}
-+	if d.Options[3].Amount != 3 {
-+		t.Fatalf("native option 3 carries Amount %d, want 3", d.Options[3].Amount)
-+	}
-+	if n, total, ok := divisionShape(d); !ok || n != 2 || total != 3 {
-+		t.Fatalf("divisionShape = %d, %d, %v; want 2, 3, true", n, total, ok)
-+	}
-+	if rank := splitRank([]int{3, 0}, 3); rank != 3 {
-+		t.Fatalf("splitRank([3 0], 3) = %d, want 3", rank)
-+	}
-+}
-+
-+// TestChooseUnlessIsYesNo feeds gorge's discard-unless election and checks the
-+// canonical pair: "unless" is YES, "ordinary" is NO.
-+func TestChooseUnlessIsYesNo(t *testing.T) {
-+	c, buf := newTestCanonGame(0)
-+	c.pol[0] = highestPolicy{}
-+	d := &decision.Decision{
-+		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
-+		Options: []decision.Option{
-+			{Index: 0, Kind: "unless", Player: 0},
-+			{Index: 1, Kind: "ordinary", Player: 0},
-+		},
-+	}
-+	c.choosing(d)
-+	_ = c.sink.w.Flush()
-+
-+	decs := parseCanonDecisionsWithOpts(t, buf.String())
-+	if len(decs) != 1 {
-+		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
-+	}
-+	got := decs[0]
-+	if len(got.opts) != 2 {
-+		t.Fatalf("options = %d, want 2 (YES and NO)", len(got.opts))
-+	}
-+	if u := xcanon.Unpack(got.opts[0]); u.Act != xcanon.ActYes {
-+		t.Fatalf("option 0 = %+v, want YES (unless)", u)
-+	}
-+	if u := xcanon.Unpack(got.opts[1]); u.Act != xcanon.ActNo {
-+		t.Fatalf("option 1 = %+v, want NO (ordinary)", u)
-+	}
-+	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNo {
-+		t.Fatalf("chosen = %+v, want NO (ordinary)", u)
-+	}
-+}
-+
-+// chose returns the canonical action the policy chose, for a one-decision test.
-+func chose(t *testing.T, got parsedCanonDec) xcanon.Unpacked {
-+	t.Helper()
-+	return xcanon.Unpack(got.action)
-+}
-+
-+// TestArrangePosesPicks feeds gorge's scry/surveil arrange (two cards offered,
-+// pile B "graveyard", Min == Max == 1: exactly one card stays on top) and
-+// checks the pick list gaussian poses for the same rule. A canonical PICK names
-+// the card that LEAVES the top -- pile B, the graveyard here, the set gaussian's
-+// own pick denotes (scenarios/701/surveil-puts-the-chosen-cards-into-the-
-+// graveyard.scn) -- so the gorge answer is pile A, the UNPICKED card.
-+// Min == Max == 1 bounds pile A to one card, so exactly one card leaves: the
-+// single canonical decision offers both PICKs and no DONE, and the highest PICK
-+// (card 2) leaves, leaving card 1 (gorge option 0) on top.
-+func TestArrangePosesPicks(t *testing.T) {
-+	c, buf := newTestCanonGame(2)
-+	c.pol[0] = highestPolicy{}
-+	d := &decision.Decision{
-+		Player: 0, Kind: decision.KArrange, Min: 1, Max: 1,
-+		Options: []decision.Option{
-+			{Index: 0, Kind: "graveyard", Obj: state.ObjID(1)},
-+			{Index: 1, Kind: "graveyard", Obj: state.ObjID(2)},
-+		},
-+	}
-+	keep, ok := c.arrange(d)
-+	_ = c.sink.w.Flush()
-+	if !ok {
-+		t.Fatalf("arrange stopped: %s", c.st.StopDetails)
-+	}
-+
-+	decs := parseCanonDecisionsWithOpts(t, buf.String())
-+	if len(decs) != 1 {
-+		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
-+	}
-+	got := decs[0]
-+	if got.kind != xcanon.KindChoose {
-+		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
-+	}
-+	if len(got.opts) != 2 {
-+		t.Fatalf("options = %d, want 2 (one PICK per card, no DONE: Min == Max == 1)", len(got.opts))
-+	}
-+	for i, o := range got.opts {
-+		if u := xcanon.Unpack(o); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, uint8(i)) {
-+			t.Fatalf("option %d = %+v, want PICK of dealt card %d", i, u, i)
-+		}
-+	}
-+	if u := chose(t, got); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, 1) {
-+		t.Fatalf("chosen = %+v, want the PICK of card 2 (pile B)", u)
-+	}
-+	// Pile A = the offer the pick did not take: gorge option 0, in offered order.
-+	if len(keep) != 1 || keep[0] != 0 {
-+		t.Fatalf("native answer = %v, want [0] (the unpicked card stays on top)", keep)
-+	}
-+}
-+
-+// TestArrangeDoneKeepsEveryCard feeds a scry-2 shape (Min 0, Max 2, pile B
-+// "bottom") and answers DONE: nothing leaves, so every card stays on top in the
-+// order gorge offered them and the decision lists the two PICKs and DONE.
-+func TestArrangeDoneKeepsEveryCard(t *testing.T) {
-+	c, buf := newTestCanonGame(2)
-+	c.pol[0] = highestPolicy{} // DONE sorts above every PICK
-+	d := &decision.Decision{
-+		Player: 0, Kind: decision.KArrange, Min: 0, Max: 2,
++		Player: 0, Kind: decision.KArrange, Min: 1, Max: 2,
 +		Options: []decision.Option{
 +			{Index: 0, Kind: "bottom", Obj: state.ObjID(1)},
 +			{Index: 1, Kind: "bottom", Obj: state.ObjID(2)},
++			{Index: 2, Kind: "bottom", Obj: state.ObjID(3)},
 +		},
 +	}
 +	keep, ok := c.arrange(d)
@@ -2058,24 +2034,105 @@ index 0000000000..b16b5fa898
 +	}
 +
 +	decs := parseCanonDecisionsWithOpts(t, buf.String())
-+	if len(decs) != 1 {
-+		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
++	if len(decs) != 2 {
++		t.Fatalf("posed %d canonical decisions, want 2 (the third card's destination is forced):\n%s", len(decs), buf.String())
 +	}
-+	got := decs[0]
-+	if len(got.opts) != 3 {
-+		t.Fatalf("options = %d, want 3 (two PICKs and DONE)", len(got.opts))
++	for i, dec := range decs {
++		if dec.kind != xcanon.KindArrange {
++			t.Fatalf("decision %d kind = %d, want ARRANGE", i, dec.kind)
++		}
 +	}
-+	if u := chose(t, got); u.Act != xcanon.ActDone {
-+		t.Fatalf("chosen = %+v, want DONE", u)
++	// Card 1's decision offers TOP and BOTTOM; BOTTOM sorts last, so the
++	// policy's highest option sends card 1 to the bottom.
++	want := []xcanon.Unpacked{
++		{Act: xcanon.ActTop, A: xcanon.DealtRef(0, 0)},
++		{Act: xcanon.ActBottom, A: xcanon.DealtRef(0, 0)},
 +	}
-+	if len(keep) != 2 || keep[0] != 0 || keep[1] != 1 {
-+		t.Fatalf("native answer = %v, want [0 1] (both cards, offered order)", keep)
++	if len(decs[0].opts) != len(want) {
++		t.Fatalf("card 1 options = %d, want %d", len(decs[0].opts), len(want))
++	}
++	for i, o := range decs[0].opts {
++		if got := xcanon.Unpack(o); got != want[i] {
++			t.Fatalf("card 1 option %d = %+v, want %+v", i, got, want[i])
++		}
++	}
++	if u := xcanon.Unpack(decs[0].action); u.Act != xcanon.ActBottom {
++		t.Fatalf("card 1 chosen = %+v, want BOTTOM", u)
++	}
++	// Card 2 is the last card that may stay, so its decision still offers both.
++	if len(decs[1].opts) != 2 {
++		t.Fatalf("card 2 options = %d, want 2:\n%s", len(decs[1].opts), buf.String())
++	}
++	if u := xcanon.Unpack(decs[1].opts[0]); u.A != xcanon.DealtRef(0, 1) {
++		t.Fatalf("card 2 option 0 names 0x%x, want card 2", u.A)
++	}
++	if c.elided != 1 {
++		t.Fatalf("elided = %d, want 1 (the last card must stay, so its one destination is elided)", c.elided)
++	}
++	// Only card 3 stays, so the kept-order phase has no decision to pose.
++	if len(keep) != 1 || keep[0] != 2 {
++		t.Fatalf("native answer = %v, want [2] (the card that stayed)", keep)
 +	}
 +}
 +
-+// TestArrangeUnencodableKinds keeps the stop for the arranges a pick list
-+// cannot pose: another pile B destination, and a full ordering (Min == Max ==
-+// the cards offered), whose answer is the order of every card.
++// TestArrangeOrdersTheKeptCards feeds a surveil-like arrange (three cards, pile
++// B "graveyard", Min == Max == 2) whose first card leaves and whose two kept
++// cards are ordered by the policy's highest NEXT_ON_TOP pick: the second kept
++// card first, the remaining one last (elided).
++func TestArrangeOrdersTheKeptCards(t *testing.T) {
++	c, buf := newTestCanonGame(3)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KArrange, Min: 2, Max: 2,
++		Options: []decision.Option{
++			{Index: 0, Kind: "graveyard", Obj: state.ObjID(1)},
++			{Index: 1, Kind: "graveyard", Obj: state.ObjID(2)},
++			{Index: 2, Kind: "graveyard", Obj: state.ObjID(3)},
++		},
++	}
++	keep, ok := c.arrange(d)
++	_ = c.sink.w.Flush()
++	if !ok {
++		t.Fatalf("arrange stopped: %s", c.st.StopDetails)
++	}
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 2 {
++		t.Fatalf("posed %d canonical decisions, want 2 (card 1's destination and the kept order):\n%s", len(decs), buf.String())
++	}
++	if len(decs[0].opts) != 2 {
++		t.Fatalf("card 1 options = %d, want TOP and GRAVEYARD", len(decs[0].opts))
++	}
++	if u := xcanon.Unpack(decs[0].opts[1]); u.Act != xcanon.ActGraveyard || u.A != xcanon.DealtRef(0, 0) {
++		t.Fatalf("card 1 option 1 = %+v, want GRAVEYARD of card 1", u)
++	}
++	if u := xcanon.Unpack(decs[0].action); u.Act != xcanon.ActGraveyard {
++		t.Fatalf("card 1 chosen = %+v, want GRAVEYARD", u)
++	}
++	// The kept order: cards 2 and 3 are offered as NEXT_ON_TOP; the highest
++	// option (card 3) is next on top, and card 2 takes the last position.
++	if len(decs[1].opts) != 2 {
++		t.Fatalf("kept-order options = %d, want 2:\n%s", len(decs[1].opts), buf.String())
++	}
++	if u := xcanon.Unpack(decs[1].opts[0]); u.Act != xcanon.ActNextOnTop || u.A != xcanon.DealtRef(0, 1) {
++		t.Fatalf("kept-order option 0 = %+v, want NEXT_ON_TOP of card 2", u)
++	}
++	if u := xcanon.Unpack(decs[1].action); u.Act != xcanon.ActNextOnTop || u.A != xcanon.DealtRef(0, 2) {
++		t.Fatalf("kept-order chosen = %+v, want NEXT_ON_TOP of card 3", u)
++	}
++	if c.elided != 2 {
++		t.Fatalf("elided = %d, want 2 (cards 2 and 3 must stay; the last position)", c.elided)
++	}
++	if len(keep) != 2 || keep[0] != 2 || keep[1] != 1 {
++		t.Fatalf("native answer = %v, want [2 1] (card 3 next on top, card 2 last)", keep)
++	}
++}
++
++// TestArrangeUnencodableKinds keeps the stop for the arranging asks the
++// contract's destinations cannot name: another pile B, and a pile B that stays
++// in the library ("", "top") with cards left over, which is no destination the
++// contract has. A full order (Min == Max == the cards offered, pile B empty) is
++// encodable: every card is TOP and the kept-order phase gives the order.
 +func TestArrangeUnencodableKinds(t *testing.T) {
 +	cases := []struct {
 +		name string
@@ -2088,7 +2145,8 @@ index 0000000000..b16b5fa898
 +		{"hideaway bottom", "hideaway_bottom", 2, 2, "pile B \"hideaway_bottom\""},
 +		{"exile", "exile", 1, 1, "pile B \"exile\""},
 +		{"hand", "hand", 1, 1, "pile B \"hand\""},
-+		{"rearrange", "bottom", 2, 2, "Min == Max == 2 is a full order"},
++		{"rearrange", "", 0, 1, "pile B \"\" and a non-empty pile B"},
++		{"top", "top", 0, 1, "pile B \"top\""},
 +	}
 +	for _, tc := range cases {
 +		t.Run(tc.name, func(t *testing.T) {
@@ -2108,6 +2166,235 @@ index 0000000000..b16b5fa898
 +				t.Fatalf("stop detail = %q, want it to name %q", detail, tc.want)
 +			}
 +		})
++	}
++}
++
++// TestArrangeFullOrderIsAllTop feeds the full ordering a RearrangeTopOfLibrary
++// poses (Min == Max == every card, pile B empty): every card's destination is
++// TOP, so phase one elides for each, and the kept-order phase is the whole
++// answer.
++func TestArrangeFullOrderIsAllTop(t *testing.T) {
++	c, buf := newTestCanonGame(2)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KArrange, Min: 2, Max: 2,
++		Options: []decision.Option{
++			{Index: 0, Kind: "", Obj: state.ObjID(1)},
++			{Index: 1, Kind: "", Obj: state.ObjID(2)},
++		},
++	}
++	keep, ok := c.arrange(d)
++	_ = c.sink.w.Flush()
++	if !ok {
++		t.Fatalf("arrange stopped: %s", c.st.StopDetails)
++	}
++	if len(keep) != 2 {
++		t.Fatalf("native answer = %v, want both cards", keep)
++	}
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1 (the order; both destinations elide):\n%s", len(decs), buf.String())
++	}
++	if decs[0].kind != xcanon.KindArrange || len(decs[0].opts) != 2 {
++		t.Fatalf("order decision = kind %d with %d options, want ARRANGE with 2", decs[0].kind, len(decs[0].opts))
++	}
++	if u := xcanon.Unpack(decs[0].action); u.Act != xcanon.ActNextOnTop || u.A != xcanon.DealtRef(0, 1) {
++		t.Fatalf("chosen = %+v, want NEXT_ON_TOP of card 2", u)
++	}
++	if keep[0] != 1 || keep[1] != 0 {
++		t.Fatalf("native answer = %v, want [1 0] (card 2 next on top)", keep)
++	}
++}
++
++// chose returns the canonical action the policy chose, for a one-decision test.
++func chose(t *testing.T, got parsedCanonDec) xcanon.Unpacked {
++	t.Helper()
++	return xcanon.Unpack(got.action)
++}
++
++// boardObject adds a battlefield object of the test engine, as a card-less
++// stand-in for a permanent (the division code reads only the combat fields).
++func boardObject(t *testing.T, g *state.Game, owner state.PlayerID) state.ObjID {
++	t.Helper()
++	card, diags := cards.ParseBytes("division.card", []byte("Name:Test Creature\nTypes:Creature\nPT:2/2\nOracle:x\n"))
++	if len(diags) > 0 {
++		t.Fatalf("card text: %v", diags)
++	}
++	o := g.AddObject(card, owner)
++	o.Zone = state.ZBattlefield
++	return o.ID
++}
++
++// TestChooseDivisionPosesPoints feeds a 3-damage combat division (CR 510.1c)
++// between two blockers: one ASSIGN decision per point, both recipients offered
++// in ascending canonical ref order, and the policy's highest option (the
++// higher-ref blocker) taking all three, which is gorge's last composition.
++func TestChooseDivisionPosesPoints(t *testing.T) {
++	c, buf := newTestCanonGame(3)
++	c.pol[0] = highestPolicy{}
++	g := c.e.G
++	att := boardObject(t, g, 0)
++	blk1 := boardObject(t, g, 1)
++	blk2 := boardObject(t, g, 1)
++	o := g.Obj(att)
++	o.IsAttacking = true
++	o.Attacking = 1
++	o.BlockedBy = []state.ObjID{blk1, blk2}
++	if r, ok := c.deal.ref(blk1); !ok || r != xcanon.DealtRef(0, 1) {
++		t.Fatalf("blocker 1 ref = 0x%x (%v), want 0x%x", r, ok, xcanon.DealtRef(0, 1))
++	}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1, Source: att,
++		Options: []decision.Option{
++			{Index: 0, Kind: "division", Obj: att, Amount: 3},
++			{Index: 1, Kind: "division", Obj: att, Amount: 2},
++			{Index: 2, Kind: "division", Obj: att, Amount: 1},
++			{Index: 3, Kind: "division", Obj: att, Amount: 0},
++		},
++	}
++	c.choosing(d)
++	_ = c.sink.w.Flush()
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 3 {
++		t.Fatalf("posed %d canonical decisions, want 3 (one point each):\n%s", len(decs), buf.String())
++	}
++	for i, dec := range decs {
++		if dec.kind != xcanon.KindDivision {
++			t.Fatalf("decision %d kind = %d, want DIVISION", i, dec.kind)
++		}
++		if len(dec.opts) != 2 {
++			t.Fatalf("decision %d options = %d, want 2 recipients", i, len(dec.opts))
++		}
++		want := []xcanon.Unpacked{
++			{Act: xcanon.ActAssign, B: xcanon.DealtRef(0, 1), Flags: xcanon.OwnerFlag(1)},
++			{Act: xcanon.ActAssign, B: xcanon.DealtRef(0, 2), Flags: xcanon.OwnerFlag(1)},
++		}
++		for j, opt := range dec.opts {
++			if got := xcanon.Unpack(opt); got != want[j] {
++				t.Fatalf("decision %d option %d = %+v, want %+v", i, j, got, want[j])
++			}
++		}
++		if u := xcanon.Unpack(dec.action); u.Act != xcanon.ActAssign || u.B != xcanon.DealtRef(0, 2) {
++			t.Fatalf("decision %d chosen = %+v, want ASSIGN of the higher-ref blocker", i, u)
++		}
++	}
++	// The split 0/3 is the last of gorge's compositions, so the answer is
++	// option 3. The engine has no pending decision, so the submit stops the
++	// game with its own refusal -- the pose is what this test reads.
++	if detail := strings.Join(c.st.StopDetails, "; "); !strings.Contains(detail, "option 3") && !strings.Contains(detail, "refused") {
++		t.Fatalf("stop detail = %q, want the native answer to name gorge option 3", detail)
++	}
++}
++
++// TestChooseDividePosesExcessPoints feeds CR 601.2d's division among three
++// targets of a cast (two objects and a player, two points above the floor):
++// one ASSIGN decision per excess point over the targets in canonical ref order,
++// with a seat ref for the player, and the answer one option index per pick.
++func TestChooseDividePosesExcessPoints(t *testing.T) {
++	c, buf := newTestCanonGame(3)
++	c.pol[0] = highestPolicy{}
++	g := c.e.G
++	t1 := boardObject(t, g, 0)
++	t2 := boardObject(t, g, 0)
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KChoose, Min: 2, Max: 2, Repeatable: true,
++		Options: []decision.Option{
++			{Index: 0, Kind: "divide", Obj: t1},
++			{Index: 1, Kind: "divide", Obj: t2},
++			{Index: 2, Kind: "divide", Player: 1},
++		},
++	}
++	c.choosing(d)
++	_ = c.sink.w.Flush()
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 2 {
++		t.Fatalf("posed %d canonical decisions, want 2 (Min == Max == 2 excess points):\n%s", len(decs), buf.String())
++	}
++	for i, dec := range decs {
++		if dec.kind != xcanon.KindDivision {
++			t.Fatalf("decision %d kind = %d, want DIVISION", i, dec.kind)
++		}
++		if len(dec.opts) != 3 {
++			t.Fatalf("decision %d options = %d, want 3 targets", i, len(dec.opts))
++		}
++		// The seat ref sorts below every dealt ref, so the player target is
++		// option 0 and the two objects follow in ascending ref order.
++		want := []xcanon.Unpacked{
++			{Act: xcanon.ActAssign, B: xcanon.SeatRef(1)},
++			{Act: xcanon.ActAssign, B: xcanon.DealtRef(0, 0), Flags: xcanon.OwnerFlag(0)},
++			{Act: xcanon.ActAssign, B: xcanon.DealtRef(0, 1), Flags: xcanon.OwnerFlag(0)},
++		}
++		for j, opt := range dec.opts {
++			if got := xcanon.Unpack(opt); got != want[j] {
++				t.Fatalf("decision %d option %d = %+v, want %+v", i, j, got, want[j])
++			}
++		}
++		if u := xcanon.Unpack(dec.action); u.Act != xcanon.ActAssign || u.B != xcanon.DealtRef(0, 1) {
++			t.Fatalf("decision %d chosen = %+v, want ASSIGN of the last target", i, u)
++		}
++	}
++}
++
++// TestChooseUnlessIsPayOrDecline feeds the discard-unless election and checks
++// the contract's UNLESS pair: PAY for "unless", DECLINE for "ordinary".
++func TestChooseUnlessIsPayOrDecline(t *testing.T) {
++	c, buf := newTestCanonGame(1)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "unless", Player: 0},
++			{Index: 1, Kind: "ordinary", Player: 0},
++		},
++	}
++	c.choosing(d)
++	_ = c.sink.w.Flush()
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if got.kind != xcanon.KindUnless {
++		t.Fatalf("decision kind = %d, want UNLESS", got.kind)
++	}
++	if len(got.opts) != 2 {
++		t.Fatalf("options = %d, want 2 (PAY and DECLINE)", len(got.opts))
++	}
++	if u := xcanon.Unpack(got.opts[0]); u.Act != xcanon.ActPay {
++		t.Fatalf("option 0 = %+v, want PAY (unless)", u)
++	}
++	if u := xcanon.Unpack(got.opts[1]); u.Act != xcanon.ActDecline {
++		t.Fatalf("option 1 = %+v, want DECLINE (ordinary)", u)
++	}
++	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActDecline {
++		t.Fatalf("chosen = %+v, want DECLINE (the policy's highest option)", u)
++	}
++}
++
++// TestTargetWithDivideTotalIsEncodable checks that a KTarget carrying
++// DivideTotal (CR 601.2d) is the ordinary target pick list: the total only
++// announces that the cast's own "divide" ask follows.
++func TestTargetWithDivideTotalIsEncodable(t *testing.T) {
++	c, buf := newTestCanonGame(2)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KTarget, Min: 1, Max: 1, DivideTotal: 3,
++		Options: []decision.Option{
++			{Index: 0, Kind: "creature", Obj: state.ObjID(1)},
++			{Index: 1, Kind: "creature", Obj: state.ObjID(2)},
++		},
++	}
++	c.handle(d)
++	_ = c.sink.w.Flush()
++	if detail := strings.Join(c.st.StopDetails, "; "); strings.Contains(detail, "divided target") {
++		t.Fatalf("divided target ask stopped with the removed class: %s", detail)
++	}
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 || decs[0].kind != xcanon.KindChoose {
++		t.Fatalf("posed %d decisions, want one CHOOSE target decision:\n%s", len(decs), buf.String())
 +	}
 +}
 +
@@ -17282,10 +17569,10 @@ index 0000000000..b7984bdb37
 +}
 diff --git a/internal/xcanon/xcanon.go b/internal/xcanon/xcanon.go
 new file mode 100644
-index 0000000000..5a3766d1c5
+index 0000000000..fcfb489233
 --- /dev/null
 +++ b/internal/xcanon/xcanon.go
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,301 @@
 +// Package xcanon is the engine-neutral canonical vocabulary for cross-engine
 +// parity runs, ported line for line from the contract in
 +// crates/gx-oracle/src/canon.rs and trace.rs of the gaussian repository
@@ -17319,6 +17606,31 @@ index 0000000000..5a3766d1c5
 +//  4. Attackers and blockers are asked one creature at a time in ascending ref.
 +//  5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 +//  6. Trigger order is one placement per decision.
++//
++// # Arrange, division and unless
++//
++// Three decision kinds are a sequence of small decisions, never one large
++// option list (as a multi-discard is already one decision per card).
++//
++// Arrange (KindArrange, CR 701.22 scry, CR 701.25 surveil) is two phases over
++// the cards one ask offers. Phase one is one decision per card in ascending
++// canonical ref order whose options are the destinations that card may take:
++// ActTop (the card stays on top, in the order phase two gives), ActBottom (the
++// bottom of its owner's library) or ActGraveyard (its owner's graveyard); the
++// card is in A and its owner in Flags. A destination the ask's bounds force is
++// the decision's only option and is elided. Phase two is one decision per
++// position of the cards sent ActTop: ActNextOnTop with the card in A, the first
++// position naming the next card drawn, the last position elided.
++//
++// Division (KindDivision, CR 601.2d, CR 510.1c) is one decision per point of
++// damage: ActAssign with the recipient in B (a target's ref, or a seat ref for
++// a player) and that recipient's owner in Flags, options ascending so the
++// recipients come in canonical ref order. Combat damage has no floor, so its
++// sequence is one pick per point; a total divided among targets gives each
++// target one point first, so its sequence places only the points above it.
++//
++// Unless (KindUnless, CR 118.12) is the two-option election ActPay or
++// ActDecline; the payment a ActPay leads to is the ordinary payment decisions.
 +package xcanon
 +
 +import "sort"
@@ -17396,6 +17708,20 @@ index 0000000000..5a3766d1c5
 +	ActNo       uint8 = 0xA1
 +	ActPick     uint8 = 0xB0
 +	ActDone     uint8 = 0xF0
++	// ActTop is an arranged card that stays on top (Phase two orders it).
++	ActTop uint8 = 0xC0
++	// ActBottom is an arranged card that goes to the bottom of its library.
++	ActBottom uint8 = 0xC1
++	// ActGraveyard is an arranged card that goes to its owner's graveyard.
++	ActGraveyard uint8 = 0xC2
++	// ActNextOnTop is the next card of the kept cards' order (A is the card).
++	ActNextOnTop uint8 = 0xC3
++	// ActAssign is one point of damage to the recipient in B.
++	ActAssign uint8 = 0xC4
++	// ActPay is an unless election: pay the cost.
++	ActPay uint8 = 0xC5
++	// ActDecline is an unless election: decline.
++	ActDecline uint8 = 0xC6
 +)
 +
 +// Canonical decision kinds.
@@ -17406,6 +17732,9 @@ index 0000000000..5a3766d1c5
 +	KindBlock    uint8 = 3
 +	KindChoose   uint8 = 4
 +	KindOrder    uint8 = 5
++	KindArrange  uint8 = 6
++	KindDivision uint8 = 7
++	KindUnless   uint8 = 8
 +)
 +
 +// Canonical turn steps (CR 500 to 514).
