@@ -16,7 +16,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 
 use super::super::{
-    CanonKind, CanonRunCfg, CanonSession, FollowLog, PayLog, PayScript, SeatPolicy,
+    CanonKind, CanonRunCfg, CanonSession, FollowLog, LsLog, PayLog, PayScript, Script, SeatPolicy,
 };
 use super::ManaPlan;
 use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
@@ -489,6 +489,7 @@ fn build_session<'a>(
         last_answer: None,
         fallback_answer: None,
         follow: FollowLog::new(false, PayScript::default()),
+        ls: LsLog::new(false, Script::default()),
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,
@@ -550,6 +551,8 @@ fn with_edge_cast<R>(
         record_trace,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 10,
         max_decisions: 1000,

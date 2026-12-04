@@ -24,6 +24,8 @@ mod canon_state;
 mod canon_view;
 #[path = "xengine/native.rs"]
 mod native;
+#[path = "xengine/out.rs"]
+mod out;
 #[path = "xengine/report.rs"]
 mod report;
 #[path = "xengine/self_check.rs"]
@@ -38,17 +40,16 @@ use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Names, Resolved};
 use gx_bench::transition::n4::{Dv, St};
 use gx_oracle::canon::{FNV1A_OFFSET, fnv1a64_update};
-use gx_oracle::trace::{Header, PayRole as TracePayRole, ViewMode as TraceViewMode};
 use gx_policy::ViewMode;
 use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
 
 use canon_adapter::PayScript;
-
-use canon_adapter::{CanonKind, CanonRunCfg, play_canon};
+use canon_adapter::{CanonKind, CanonRunCfg, Script, play_canon};
 use canon_state::SeatDeck;
 use canon_view::FactsTable;
 pub(crate) use native::{Kinds, NativeRunCfg, play_native_game};
+use out::{RunLog, write_outputs};
 use self_check::{run_self_check, sha256_hex};
 
 /// Turn cap and decision cap shared by the cross-engine drivers.
@@ -111,6 +112,12 @@ pub(crate) struct Args {
     /// `--pay-follow FILE`: gaussian follows the `M` records of a leader trace
     /// (XPAY2b; design `xpar-payment-design-1204.md` §4.2, §4.3).
     pub pay_follow: Option<PathBuf>,
+    /// `--script FILE`: gaussian follows the `D` records of a leader trace, one
+    /// answer per posed canonical decision (D13, `ls_script.rs`).
+    pub script: Option<PathBuf>,
+    /// `--lslog FILE`: one `L` row per posed decision, plus a `C` footer per
+    /// status (the gorge driver's format, so one reader takes both).
+    pub lslog: Option<PathBuf>,
     pub policy: PolicyChoice,
     pub view: ViewMode,
     pub check: bool,
@@ -152,6 +159,8 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "trace-verbose" => a.trace_verbose = true,
             "pay-trace" => a.pay_trace = true,
             "pay-follow" => a.pay_follow = Some(val()?.into()),
+            "script" => a.script = Some(val()?.into()),
+            "lslog" => a.lslog = Some(val()?.into()),
             "policy" => a.policy = PolicyChoice::parse(&val()?)?,
             "view" => {
                 let v = val()?;
@@ -198,6 +207,12 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
     }
     if a.pay_follow.is_some() && !a.policy.is_canon() {
         return Err("--pay-follow requires a canonical policy (canon-fixed, canon-random, or canon-heuristic)".into());
+    }
+    if (a.script.is_some() || a.lslog.is_some()) && !a.policy.is_canon() {
+        return Err(
+            "--script and --lslog require a canonical policy (canon-fixed, canon-random, or canon-heuristic)"
+                .into(),
+        );
     }
     if a.pay_trace && a.pay_follow.is_some() {
         return Err(
@@ -455,6 +470,15 @@ fn run(a: &Args) -> Result<(), String> {
         }
         None => None,
     };
+    // D13: the leader's `D` records, read once and searched by key; the
+    // follower submits the leader's answer at every posed decision.
+    let ls = match a.script.as_deref() {
+        Some(p) => {
+            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            Some(Script::parse(&text).map_err(|e| format!("{}: {e}", p.display()))?)
+        }
+        None => None,
+    };
     let (book, loaded) = load_decks(dir, a.seats)?;
     let need_facts = a.facts_out.is_some()
         || a.facts.is_some()
@@ -490,17 +514,21 @@ fn run(a: &Args) -> Result<(), String> {
     let mut start_buf = String::new();
     let mut trace_body = String::new();
     let mut offer_body = String::new();
+    let mut ls_run = RunLog::new(games);
     let mut fold = FNV1A_OFFSET;
     let mut tot = RunTotals::default();
     let mut kinds = (a.kinds || a.policy.is_canon()).then(Kinds::default);
     let mut buf = RunBuffers {
         script: script.as_ref(),
+        ls: ls.as_ref(),
+        lslog: a.lslog.is_some(),
         tot: &mut tot,
         fold: &mut fold,
         digest: &mut digest,
         start_buf: &mut start_buf,
         trace_body: &mut trace_body,
         offer_body: &mut offer_body,
+        ls_run: &mut ls_run,
         kinds: kinds.as_mut(),
     };
     let c0 = cpu_ns();
@@ -528,6 +556,15 @@ fn run(a: &Args) -> Result<(), String> {
             &mut buf,
         )?;
     }
+    // D13: a script written for another deal stops the run by name instead of
+    // comparing two different games. The header's start digest is this run's
+    // only once every start line is written, so the check is here.
+    if let Some(s) = ls.as_ref() {
+        s.verify(&sha256_hex(start_buf.as_bytes()), a.seats)?;
+    }
+    if let Some(p) = &a.lslog {
+        ls_run.write(p, ls.as_ref())?;
+    }
     let cpu = match (c0, cpu_ns()) {
         (Some(a), Some(b)) => format!(",\"cpu_s\":{:.9}", b.saturating_sub(a) as f64 / 1e9),
         _ => String::new(),
@@ -547,6 +584,10 @@ fn run(a: &Args) -> Result<(), String> {
 struct RunBuffers<'a> {
     /// `--pay-follow`: the leader's `M` records, shared by every game.
     script: Option<&'a PayScript>,
+    /// `--script`: the leader's `D` records, shared by every game.
+    ls: Option<&'a Script>,
+    /// `--lslog`: whether the run writes the answer log at all.
+    lslog: bool,
     tot: &'a mut RunTotals,
     fold: &'a mut u64,
     digest: &'a mut String,
@@ -555,6 +596,8 @@ struct RunBuffers<'a> {
     /// XPAY5: the follower's offered-set differences, written beside the trace
     /// as `<trace>.offer.tsv` (one `g k seat leader-only follower-only` line).
     offer_body: &'a mut String,
+    /// D13: the follower's `L` rows and what its statuses counted.
+    ls_run: &'a mut RunLog,
     kinds: Option<&'a mut Kinds>,
 }
 
@@ -581,6 +624,8 @@ fn run_one_game(
                 verbose: a.trace_verbose,
                 pay_trace: a.pay_trace,
                 pay_follow: out.script,
+                ls: out.ls,
+                lslog: out.lslog,
                 max_turns: MAX_TURNS,
                 max_decisions: MAX_DECISIONS,
                 seats: seat_decks,
@@ -609,6 +654,9 @@ fn run_one_game(
             if !r.offer_lines.is_empty() {
                 out.offer_body.push_str(&r.offer_lines);
                 out.offer_body.push('\n');
+            }
+            if out.lslog {
+                out.ls_run.add(&r.ls_lines, r.ls_counts, r.canon);
             }
             *out.digest += &format_digest_line(
                 seed,
@@ -645,65 +693,6 @@ fn run_one_game(
                 &r.life[..a.seats],
                 r.winner,
             );
-        }
-    }
-    Ok(())
-}
-
-fn write_outputs(
-    a: &Args,
-    digest: &str,
-    start_buf: &str,
-    facts: Option<&FactsTable>,
-    trace_body: &str,
-    offer_body: &str,
-) -> Result<(), String> {
-    let commit = std::env::var("XENGINE_ENGINE_COMMIT").unwrap_or_else(|_| "unknown".into());
-    if let Some(p) = &a.digest {
-        std::fs::write(p, digest).map_err(|e| format!("{}: {e}", p.display()))?;
-    }
-    if let Some(p) = &a.start_out {
-        std::fs::write(p, start_buf).map_err(|e| format!("{}: {e}", p.display()))?;
-    }
-    if let Some(p) = &a.facts_out
-        && let Some(f) = facts
-    {
-        std::fs::write(p, f.format(&commit)).map_err(|e| format!("{}: {e}", p.display()))?;
-    }
-    if let Some(p) = &a.trace {
-        let start_sha = sha256_hex(start_buf.as_bytes());
-        let mut out = String::with_capacity(trace_body.len() + 160);
-        let hdr = Header {
-            engine: "gaussian",
-            commit: &commit,
-            policy: a.policy.name(),
-            view: match a.view {
-                ViewMode::Masked => TraceViewMode::Masked,
-                ViewMode::Clairvoyant => TraceViewMode::Clairvoyant,
-            },
-            start: &start_sha,
-            seats: a.seats as u8,
-            // XPAY2a: `--pay-trace` names gaussian the leader of each payment
-            // window; `--pay-follow` names it the follower of a leader's `M`
-            // records, so the header says which role wrote this trace.
-            pay: if a.pay_trace {
-                Some(TracePayRole::Lead)
-            } else {
-                a.pay_follow.as_ref().map(|_| TracePayRole::Follow)
-            },
-            ..Header::default()
-        };
-        let _ = hdr.write(&mut out);
-        out.push('\n');
-        out.push_str(trace_body);
-        std::fs::write(p, out).map_err(|e| format!("{}: {e}", p.display()))?;
-        // XPAY5: the offered-set differences go beside the trace, never into
-        // it: they are report data, not a parity record. The header makes the
-        // file self-describing even when the two sides agreed everywhere.
-        if a.pay_follow.is_some() {
-            let side = format!("{}.offer.tsv", p.display());
-            let body = format!("#\tg\tk\tseat\tref-only-leader\tref-only-follower\n{offer_body}");
-            std::fs::write(&side, body).map_err(|e| format!("{side}: {e}"))?;
         }
     }
     Ok(())

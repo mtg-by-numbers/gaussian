@@ -319,6 +319,8 @@ fn trace_cfg<'a>(seats: &'a [SeatDeck<'a>], max_decisions: u64, verbose: bool) -
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose,
         max_turns: 5,
         max_decisions,

@@ -244,6 +244,8 @@ fn every_eligible_attacker_is_posed_and_applied_ascending_ref() {
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 2,
         max_decisions: 10_000,
@@ -384,6 +386,8 @@ fn sync_record_carries_the_layer2_controller() {
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: true,
         max_turns: 2,
         max_decisions: 10_000,
@@ -510,6 +514,8 @@ fn decision_handlers_allocate_nothing_after_warmup() {
         record_trace: false,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 4,
         max_decisions: 10_000,
@@ -620,6 +626,8 @@ fn the_blocker_walk_reaches_the_engines_done() {
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 2,
         max_decisions: 10_000,
@@ -688,3 +696,6 @@ mod attackers_tests;
 
 #[path = "canon_ceased_tests.rs"]
 mod ceased_tests;
+
+#[path = "canon_ls_tests.rs"]
+mod ls_tests;

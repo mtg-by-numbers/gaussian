@@ -16,8 +16,8 @@ use gx_view::ce::part::{Face, Program};
 
 use super::super::mana::ManaPlan;
 use super::super::{
-    Cand, CanonKind, CanonRunCfg, CanonSession, FollowLog, PayLog, PayScript, SeatPolicy,
-    play_canon,
+    Cand, CanonKind, CanonRunCfg, CanonSession, FollowLog, LsLog, PayLog, PayScript, Script,
+    SeatPolicy, play_canon,
 };
 use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
@@ -77,6 +77,7 @@ fn test_session<'a, P: Program>(
         last_answer: None,
         fallback_answer: None,
         follow: FollowLog::new(false, PayScript::default()),
+        ls: LsLog::new(false, Script::default()),
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,
@@ -161,6 +162,8 @@ fn run_loop_stalls_at_max_turns_inclusive() {
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 1,
         max_decisions: 10_000,
@@ -236,6 +239,8 @@ fn pose_canon_perf_mode_zero_alloc_after_warmup() {
         record_trace: false,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 1,
         max_decisions: 100,
@@ -327,6 +332,8 @@ fn canon_heuristic_perf_and_trace_rolling_match() {
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: true,
         max_turns: crate::MAX_TURNS,
         max_decisions: crate::MAX_DECISIONS,
@@ -337,6 +344,8 @@ fn canon_heuristic_perf_and_trace_rolling_match() {
         record_trace: false,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         ..trace_cfg
     };
@@ -551,6 +560,8 @@ fn cast_spell_as_seat0(spell_card: u16, board: &[u16]) -> (Vec<bool>, Vec<u16>) 
         record_trace: false,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: false,
         max_turns: 10,
         max_decisions: 1000,
