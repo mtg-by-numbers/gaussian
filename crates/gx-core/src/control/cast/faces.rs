@@ -25,7 +25,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
-use gx_view::ce::part::layout;
+use gx_view::ce::part::{layout, split};
 
 use super::super::{Ctx, GameStore};
 use super::{Listing, SlotWalk, castable_card};
@@ -65,16 +65,34 @@ pub(in crate::control) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
     s.zone == zone::exile(n) && s.cast_as == cast_as::ON_ADVENTURE && s.controller() == seat
 }
 
-/// The faces and modes a card of `lay` may be cast as from a hand (an
-/// Adventurer on an adventure offers face 0 only): at most two, `None` past
-/// the end.
-pub(crate) fn options(lay: u8) -> [Option<(u8, u8)>; 2] {
+/// The faces and modes a card of `lay` may be cast as from where the
+/// listing finds it (an Adventurer on an adventure offers face 0 only): at
+/// most three, `None` past the end. `flags` are the card's
+/// `Program::split_flags` (read for a split card only, else 0) and
+/// `in_yard` is whether the card lies in a graveyard. A split card with an
+/// aftermath half (CR 702.127a) offers only that half, as
+/// [`origin::AFTERMATH`](super::origin::AFTERMATH), from a graveyard, and
+/// only its first half anywhere else.
+pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3] {
     match lay {
-        layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL))],
-        layout::SPLIT => [Some((1, cast_as::HALF)), Some((2, cast_as::HALF))],
-        layout::ADVENTURE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET))],
-        layout::PROTOTYPE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::PROTOTYPE))],
-        _ => [Some((0, cast_as::NORMAL)), None],
+        layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
+        layout::SPLIT if flags & split::AFTERMATH != 0 => [
+            Some(if in_yard {
+                (2, super::origin::AFTERMATH)
+            } else {
+                (1, cast_as::HALF)
+            }),
+            None,
+            None,
+        ],
+        layout::SPLIT => [Some((1, cast_as::HALF)), Some((2, cast_as::HALF)), None],
+        layout::ADVENTURE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None],
+        layout::PROTOTYPE => [
+            Some((0, cast_as::NORMAL)),
+            Some((1, cast_as::PROTOTYPE)),
+            None,
+        ],
+        _ => [Some((0, cast_as::NORMAL)), None, None],
     }
 }
 
@@ -124,7 +142,12 @@ pub(super) fn list_card<
         return !super::facedown::castable(cx, seat, (slot, card), memo)
             || sink.push(code(class::CAST, arg(slot, 0, cast_as::FACE_DOWN)));
     }
-    for (face, mode) in options(lay).into_iter().flatten() {
+    let flags = if lay == layout::SPLIT {
+        cx.env.derive.prog.split_flags(card)
+    } else {
+        0
+    };
+    for (face, mode) in options(lay, flags, false).into_iter().flatten() {
         if castable_card(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
             && !sink.push(code(class::CAST, arg(slot, face, mode)))
         {

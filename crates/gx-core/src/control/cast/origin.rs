@@ -93,6 +93,12 @@ pub const YARD: u8 = 9;
 /// graveyard when it leaves the stack.
 pub const TURN: u8 = 10;
 
+/// The cast-as mode of a spell cast as the aftermath half of a split card from
+/// its owner's graveyard (CR 702.127a). Additive past [`TURN`]; the spell is
+/// exiled instead of going anywhere else when it leaves the stack.
+pub const AFTERMATH: u8 = 11;
+
+mod aftermath;
 mod turn_permit;
 mod yard;
 
@@ -110,7 +116,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let casting = prog.has_casting();
     // CR 601.3: a live this-turn permission is a store fact, not a program
     // one, so the listing walks nothing only when neither is there.
-    if !casting && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN) {
+    if !casting
+        && !prog.has_aftermath()
+        && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
+    {
         return;
     }
     // One copy of the listing for a program with cost modifiers, one for a
@@ -144,7 +153,7 @@ fn others<
     memo: &mut Listing<MODS, FLEX>,
 ) {
     let prog = cx.env.derive.prog;
-    let mut records = if casting {
+    let mut records = if casting || prog.has_aftermath() {
         record_slots(cx, seat)
     } else {
         SlotWalk::empty()
@@ -154,6 +163,13 @@ fn others<
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
+        // CR 702.127a: the aftermath half of a split card, from its graveyard.
+        if recorded && aftermath::has(prog, card) {
+            if !aftermath::push(cx, seat, (slot, card), sink, memo) {
+                return;
+            }
+            continue;
+        }
         // Only a one-faced card: a split or modal card's faces are the printed cast's.
         if prog.layout(card) != layout::NORMAL {
             continue;
@@ -199,7 +215,9 @@ fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ) {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
-                && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard())
+                && ((prog.has_casting()
+                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard()))
+                    || aftermath::has(prog, x.card))
         });
         if record {
             walk.insert(s);
@@ -265,7 +283,7 @@ fn flashback_castable<
         return Ok(false);
     }
     spell.cost = record.cost(spell.cost);
-    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost)
+    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost, 0)
 }
 
 /// The tests a graveyard cast permission shares with the printed cast, the
@@ -287,8 +305,9 @@ fn printed_testable<
     spell: &Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
     printed_cost: bool,
+    face: u8,
 ) -> Result<bool, StepError> {
-    let printed = cx.env.derive.prog.face(card, 0);
+    let printed = cx.env.derive.prog.face(card, face);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
     if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
@@ -310,7 +329,7 @@ fn printed_testable<
             cx,
             memo,
             seat,
-            (slot, card, 0),
+            (slot, card, face),
             spell,
             costmods::PayOpt {
                 command: false,
@@ -322,13 +341,13 @@ fn printed_testable<
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
     }
-    let red = own_reduction(cx, seat, card, 0)?;
+    let red = own_reduction(cx, seat, card, face)?;
     if FLEX
         && printed_cost
         && let Some(ok) = super::flex::listing_pays(
             cx,
             seat,
-            (slot, card, 0),
+            (slot, card, face),
             spell,
             memo.supply(),
             (&[0; 8], &red),
@@ -337,11 +356,11 @@ fn printed_testable<
     {
         return Ok(ok);
     }
-    let admit = super::super::admit::listing_spell(cx, (card, 0), None);
+    let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let t = locked_total(spell, &red);
     Ok(memo.pays(&t, admit)
         || (cx.env.has_casting
-            && super::convoke::pays_slow(cx, seat, (card, 0), memo.supply(), &t, admit)?))
+            && super::convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?))
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
@@ -580,14 +599,16 @@ pub(super) fn alt_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 
 /// The zone a spell in slot `s` leaves the stack for instead of its owner's
 /// graveyard (CR 608.2n), when the way it was cast says so: exile for a
-/// spell cast with flashback (CR 702.34a), whether it resolved, was
+/// spell cast with flashback (CR 702.34a) or as an aftermath half
+/// (CR 702.127a), whether it resolved, was
 /// countered or had no legal target. A copy of such a spell was not cast
 /// (CR 707.10), so it keeps the graveyard (where it ceases to exist).
 pub(crate) fn leave_to_slot(
     s: &gx_state::store::d01_store_identity_zones::Slot,
     n: usize,
 ) -> Option<u8> {
-    (s.cast_as == FLASHBACK && s.status & (status::TOKEN | status::COPY) == 0)
+    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH)
+        && s.status & (status::TOKEN | status::COPY) == 0)
         .then(|| zone::exile(n))
 }
 
