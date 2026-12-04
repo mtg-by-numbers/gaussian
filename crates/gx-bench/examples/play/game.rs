@@ -31,6 +31,8 @@ pub struct Setup {
     pub policy: Policy,
     /// Per seat position: the `[seat.search]` settings of a search seat.
     pub search: [Option<Search>; 4],
+    /// `[game] seats`: 4 (Commander) or 2 (Limited, the order's first two).
+    pub seats: usize,
 }
 
 impl Default for Setup {
@@ -39,6 +41,7 @@ impl Default for Setup {
             options: Options::DEFAULT,
             policy: Policy::Commander,
             search: [None; 4],
+            seats: 4,
         }
     }
 }
@@ -51,6 +54,7 @@ impl Setup {
                 autopay: rf.run.game.autopay,
             },
             search: core::array::from_fn(|k| rf.seats[k].search),
+            seats: usize::from(rf.run.game.seats),
             ..Setup::default()
         }
     }
@@ -247,11 +251,20 @@ fn drive(
 
 impl Table {
     fn seating(&self, book: RealBook, seed: u64, setup: &Setup) -> (Real, Seating) {
+        // A two-seat game: the seats past it get no library, which ends the
+        // seat list (`Seating::libraries`), and no commander.
+        let two = setup.seats < 4;
         let seating = Seating {
-            libraries: self.libraries.clone(),
-            commanders: self.commanders,
+            libraries: core::array::from_fn(|k| {
+                if k < setup.seats {
+                    self.libraries[k].clone()
+                } else {
+                    Vec::new()
+                }
+            }),
+            commanders: if two { [None; 4] } else { self.commanders },
             seed,
-            commander: true,
+            commander: !two,
             options: setup.options,
             policy: self.policy,
             record: true,

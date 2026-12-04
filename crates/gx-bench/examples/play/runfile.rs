@@ -120,13 +120,30 @@ impl SeatSpec {
 }
 
 /// `[game]`: the engine's game options (`gx_core::control::game::Options`).
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Game {
     /// Automatic payment (05 "Automatic payment"): the engine pays a cast's
     /// mana by its one rule instead of posing the mana window.
     #[serde(default)]
     pub autopay: bool,
+    /// Seats per game: 4 (Commander, the default) or 2 (a Limited game of
+    /// each order's first two seat positions, no commanders).
+    #[serde(default = "four")]
+    pub seats: u8,
+}
+
+fn four() -> u8 {
+    4
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Game {
+            autopay: false,
+            seats: four(),
+        }
+    }
 }
 
 /// `[[expect.seat]]`: bounds on one seat position's 95 % interval.
@@ -336,6 +353,9 @@ impl RunFile {
         };
         if r.decks.len() != 4 {
             return Err(at(line("decks"), "`decks` names exactly four decks"));
+        }
+        if !matches!(doc.game.seats, 2 | 4) {
+            return Err(at(line("seats"), "`[game] seats` is 2 or 4"));
         }
         if seeds.0 > seeds.1 {
             return Err(at(

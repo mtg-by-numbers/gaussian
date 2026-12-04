@@ -566,3 +566,48 @@ fn search_smoke_plays_a_search_seat() {
         "the search seat played the Commander policy's game"
     );
 }
+
+#[test]
+fn game_seats_two_plays_a_two_seat_limited_game() {
+    let text = SMOKE.replace("[[seat]]", "[game]\nseats = 2\n\n[[seat]]");
+    let rf = with(
+        &text,
+        &scratch("seats2.jsonl"),
+        "[1, 4]",
+        "[\"0123\", \"1032\"]",
+    );
+    assert_eq!(rf.run.game.seats, 2);
+    let Some(done) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    assert_eq!(done.rows.len(), 8);
+    for r in &done.rows {
+        assert!(r.outcome != "panic" && r.outcome != "error", "{r:?}");
+        assert!(
+            r.winners.iter().all(|&w| w < 2),
+            "a seat past two won: {r:?}"
+        );
+    }
+    let four = run(
+        &with(
+            SMOKE,
+            &scratch("seats4.jsonl"),
+            "[1, 4]",
+            "[\"0123\", \"1032\"]",
+        ),
+        &opts(2, false),
+    )
+    .expect("card data");
+    assert!(
+        done.rows
+            .iter()
+            .zip(&four.rows)
+            .any(|(a, b)| a.hash != b.hash),
+        "two seats played the four-seat games"
+    );
+    let bad = SMOKE.replace("[[seat]]", "[game]\nseats = 3\n\n[[seat]]");
+    let e = RunFile::parse(Path::new("f.toml"), &bad, play::POLICIES)
+        .err()
+        .expect("seats = 3 accepted");
+    assert!(e.contains("`[game] seats` is 2 or 4"), "{e}");
+}
