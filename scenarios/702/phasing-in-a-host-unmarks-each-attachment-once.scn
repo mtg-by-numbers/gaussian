@@ -1,0 +1,36 @@
+# A host that phases back in brings its indirectly phased-out Equipment with
+# it, and each attachment's indirect mark is cleared exactly once: one
+# Undesignate for the one attachment, not two (CR 702.26g).
+scenario phasing-in-a-host-unmarks-each-attachment-once
+cites 702.26g
+source cr-rule 702.26g
+seats 2
+format duel
+tag status
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @hound
+
+[expect]
+phased-out @hound
+phased-out @spur
+
+[actions]
+p1 op PHASE_IN @hound
+
+[expect]
+phased-in @hound
+phased-in @spur
+attached @spur @hound
+events PhaseIn 2
+events Undesignate 1

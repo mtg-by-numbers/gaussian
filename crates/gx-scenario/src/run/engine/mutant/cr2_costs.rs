@@ -67,9 +67,6 @@ group! {
     /// "Activate only if you control ..." is dropped from an activated
     /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
     RequiresControlIgnored,
-    /// "This ability costs {n} less for each ..." is dropped: the mana cost is
-    /// never reduced (CR 601.2f, 118.7).
-    ActivationReductionDropped,
     /// An "if it was kicked with its Nth kicker" intervening trigger condition
     /// holds for any kick (CR 702.33f, 603.4).
     KickedWithAnyKick,
@@ -149,11 +146,6 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::ActivationReductionDropped,
-        &["601.2f"],
-        &["an-activation-costs-one-less-for-each-artifact"],
-    ),
     (
         M::GenericReducesColour,
         &["118.7a"],
@@ -422,21 +414,6 @@ mod tests {
         let (msg, line) = killed("TapLegSkipsTap", "602/tap-three-untapped-permanents-as-a-cost.scn");
         assert_eq!(line, 64, "{msg}");
         assert_eq!(msg, "expected Tapped(\"tapper\"), engine has tapped false");
-    }
-
-    /// CR 601.2f: with the reduction dropped the whole `{5}{U}` is charged,
-    /// which two generic and a blue do not pay, so the ability is not offered.
-    #[test]
-    fn an_activation_reduction_that_is_dropped_charges_the_whole_cost() {
-        let (msg, line) = killed(
-            "ActivationReductionDropped",
-            "602/an-activation-costs-one-less-for-each-artifact.scn",
-        );
-        assert_eq!(line, 55, "{msg}");
-        assert_eq!(
-            msg,
-            "expected Offered(true, Activate, [Handle(\"engine\"), Int(0)]), engine has offered false"
-        );
     }
 
     /// CR 702.174a, 702.174j: an unrecorded promise leaves the first

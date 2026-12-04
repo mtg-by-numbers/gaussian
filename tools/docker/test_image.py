@@ -194,20 +194,16 @@ class ImageFiles(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(ROOT, src)), f"{DOCKERFILE}:{n}: COPY source {src} does not exist")
         self.assertGreater(len(sources), 5, f"{DOCKERFILE}: found only {len(sources)} COPY sources")
 
-    def test_the_path_filter_covers_every_copy_source(self):
+    def test_the_path_filter_covers_the_image_files_and_a_version_tag_builds(self):
+        # Owner 12-04: the image builds on a version tag and on changes to its own files,
+        # not on every code change, so the filter names only the image's own files.
         filters = path_filters()
-        sources = copy_sources()
-        self.assertGreater(len(sources), 5, f"{DOCKERFILE}: found only {len(sources)} COPY sources")
         for event in ("push", "pull_request"):
             patterns = filters.get(event)
             self.assertTrue(patterns, f"{WORKFLOW}: {event} has no paths filter")
-            for n, src in sources:
-                if src.rstrip("/") in KNOWN_UNCOVERED:
-                    continue
-                self.assertTrue(
-                    covered(src, patterns),
-                    f"{DOCKERFILE}:{n}: COPY source {src} is not covered by {WORKFLOW} {event} paths",
-                )
+            for own in ("deploy/docker/Dockerfile", ".dockerignore", WORKFLOW):
+                self.assertTrue(covered(own, patterns), f"{WORKFLOW}: {event} paths miss {own}")
+        self.assertRegex(read(WORKFLOW), r"tags:\s*\[\s*'v\*'\s*\]", f"{WORKFLOW}: no push on a version tag v*")
 
     def test_push_and_pull_request_filter_the_same_paths(self):
         filters = path_filters()

@@ -42,20 +42,20 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602 | Group title | none | `definition` | none |
 | 602.1 | Activated ability shape: cost, colon, effect, instructions | `gx-ir::ability` activated | `front` | follows |
 | 602.1a | The activation cost is everything before the colon | `gx-ir::cost` | `front` | follows |
-| 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters; "activate only if you control ..." is `gx-prog::spell::leg::REQUIRES_CONTROL`, counted by `gx-core::control::activate::costs::requires` when the ability is offered and passed by at the cost stage; a card's `gx-ir::ability::Limits.cond` (`ActCond::Controls`) lowers it in `gx-front::lower::act_cond` and `gx-compile::layout::parts::requires_control` compiles the leg | `compile` | follows |
+| 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters; "activate only if you control ..." is `gx-prog::spell::leg::REQUIRES_CONTROL`, counted by `gx-core::control::activate::costs::requires` when the ability is offered and passed by at the cost stage (real cards cannot carry the leg until `gx-ir::ability::Limits` names the condition) | `compile` | follows |
 | 602.1c | Only activated abilities are activated | `gx-ir::ability` kind | `definition` | n/a |
 | 602.1d | "Playing" an ability is now "activating" | none | `definition` | n/a |
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
 | 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |
 | 602.2a | Announce; reveal from a hidden zone; the ability goes on the stack | `control::activate` stage 0, `PushAbility`, `Reveal` | `frame` | follows |
-| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages shared with `control::cast`; listed on pool plus potential (`activate::afford`), paid through the shared mana window (stage 9, `control::pay`); a cost that sacrifices another permanent and takes its power as X is `leg::SACRIFICE_OTHER_POWER` (`gx-core::control::activate::costs::power_x`, CR 400.7j, 608.2h); a cost that taps permanents is `leg::TAP_UNTAPPED` (`gx-core::control::activate::costs::tap`, CR 302.6, one `Choose` decision per permanent); "this ability costs {1} less for each ..." is `leg::REDUCE_EACH`, lowered from `limits.modifiers` by `gx-front::lower::act_mods`, counted when the total is locked and applied to the generic part only (`gx-core::control::activate::costs::reduce`, CR 601.2f, 118.7) | `frame` | follows |
+| 602.2b | The rest follows 601.2b to 601.2i | `control::activate` stages shared with `control::cast`; listed on pool plus potential (`activate::afford`), paid through the shared mana window (stage 9, `control::pay`); a cost that sacrifices another permanent and takes its power as X is `leg::SACRIFICE_OTHER_POWER` (`gx-core::control::activate::costs::power_x`, CR 400.7j, 608.2h); a cost that taps permanents is `leg::TAP_UNTAPPED` (`gx-core::control::activate::costs::tap`, CR 302.6, one `Choose` decision per permanent) | `frame` | follows |
 | 602.3 | An opponent makes an activation choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 602.3a | The controller picks which opponent | `control::choose` | `decision` | follows |
 | 602.3b | Controller and another player act at once: controller first | `control::choose` order | `decision` | unknown: not traced |
 | 602.4 | Cost changes do not reach abilities on the stack | `gx-core::cost` locked total | `check` | follows |
 | 602.5 | A prohibited ability cannot be begun | `gx-view::cast_cand` prohibition bits | `view` | follows |
 | 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `CONTROL_SINCE` | `filter` | follows |
-| 602.5b | Use restrictions keep counting after control changes | `gx-core::control::activate` per-permanent turn mark in `links`, keyed by object, not controller; compiled from card text (`gx-compile::layout::ability_row`); "activate only if you control ..." is `gx-ir::ability::ActCond` lowered by `gx-front::lower::act_cond` and compiled by `gx-compile::layout::parts::requires_control` | `table` | follows |
+| 602.5b | Use restrictions keep counting after control changes | `gx-core::control::activate` per-permanent turn mark in `links`, keyed by object, not controller; compiled from card text (`gx-compile::layout::ability_row`) | `table` | follows |
 | 602.5c | A restriction on an acquired ability applies per acquiring object | `ACT_LOG` keyed by (object, ability instance id) | `table` | unknown: granted activated abilities not built in `gx-view::ce` |
 | 602.5d | "Only as a sorcery" | `gx-compile::filter` timing filter | `filter` | follows |
 | 602.5e | "Only as an instant" | `gx-prog::spell::leg::INSTANT_ONLY`, `gx-core::control::activate::ready_in` (real cards cannot carry the leg until `gx-ir` names the restriction) | `filter` | follows |
@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -83,6 +83,5 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Activate only as a sorcery" with a spell on the stack: not offered | 602.5d |
 | "Activate only if you control a creature with power 4 or greater": offered only with one of its own, phased in; resolves after the creature leaves | 602.1b, 602.5 |
 | "Activate only if you control five or more Gates": four are not enough, the source counts itself | 602.1b, 602.5 |
-| "This ability costs {1} less for each other artifact you control": one other is not enough, two are, many leave only the blue pip | 602.2b, 601.2f |
 
 </details>

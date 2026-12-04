@@ -78,18 +78,11 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     af: &mut Afford,
     admit: u128,
 ) -> Result<bool, StepError> {
-    // The locked total's reduction (CR 601.2f, 118.7): counted here so the
-    // pool test, the potential and the window all read one number.
-    let t = if ab.costs.is_empty() {
-        ab.cost
-    } else {
-        costs::reduce::cost(cx, seat, slot, ab)
-    };
     let cells = mana::pool(cx.g, seat);
     let own = if admit == 0 {
-        mana::plan(&cells, &t, 0).is_some()
+        mana::plan(&cells, &ab.cost, 0).is_some()
     } else {
-        mana::plan(&cells, &t, admit).is_some()
+        mana::plan(&cells, &ab.cost, admit).is_some()
     };
     if own {
         return Ok(true);
@@ -104,7 +97,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         try_potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s)?;
-        return Ok(mana::pays(&s, &t, admit));
+        return Ok(mana::pays(&s, &ab.cost, admit));
     }
     let pot = match af.pot.as_ref() {
         Some(pot) => pot,
@@ -114,7 +107,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             pot
         }
     };
-    Ok(mana::pays(pot, &t, admit))
+    Ok(mana::pays(pot, &ab.cost, admit))
 }
 
 /// Whether the permanent in `slot` is one of `seat`'s mana sources.

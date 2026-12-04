@@ -450,7 +450,10 @@ const HEADER_FORMAT: usize = 6;
 /// Starts the turn: the store controller follows layer 2 (613.1b,
 /// `control::follow`), then `act(TurnBegin)` (CR 500.1, 500.7; D4, W4-2),
 /// and only once the plan's turn number says the turn happened end the
-/// "until your next turn" durations of the seat (611.2, `CeEnd` batches).
+/// "until your next turn" durations of the seat (611.2, `CeEnd` batches) and
+/// follow layer 2 once more as the turn begins (611.2b, 302.6: a permanent
+/// whose control returns is its controller's before the turn's first step, so
+/// `TurnBegin`'s sickness clear is not the last word for it).
 /// A `CeEnd` batch that waits in a `Replace` frame ends this entry; the next
 /// one ends the rest (an ended record is not live) and goes on ([`ended`]).
 /// With no live effect record this is one free-mask test. A set skip-turn bit
@@ -530,7 +533,8 @@ pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// The turn is known to have begun: the seat's "until your next turn"
-/// durations end (611.2) and the turn marks clear. The `PROPOSED` bit covers
+/// durations end (611.2), the control they return follows as the turn begins
+/// (611.2b, 302.6) and the turn marks clear. The `PROPOSED` bit covers
 /// a `CeEnd` batch as well as a `TurnBegin`: a batch that waits in a `Replace`
 /// frame leaves it set, so the next run re-enters through [`after_proposed`]
 /// and ends the rest (an ended record is not live).
@@ -548,6 +552,12 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
         return Ok(Flow::Continue);
     }
+    // CR 611.2b, 302.6: a control effect that ended here returned its permanent
+    // "as that turn begins", before the turn's first step, so layer 2 follows
+    // now, inside the turn-begin window: the returned permanent has been this
+    // seat's since the turn began and is not summoning sick (the common path
+    // with no control effect is one header bit and no walk).
+    super::follow::sync_as_turn_begins(cx)?;
     // `BEGUN` is already set (`begin` wrote it before the proposal, and
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;

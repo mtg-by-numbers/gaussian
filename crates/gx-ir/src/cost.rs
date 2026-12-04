@@ -172,15 +172,6 @@ pub enum CostPart {
         /// How many.
         count: Value,
     },
-    /// Not paid: the mana part of this ability's cost is reduced by `per`
-    /// generic for each permanent its activator controls that passes `filter`
-    /// (CR 601.2f, 118.7), counted when the total is locked.
-    ReduceGenericEach {
-        /// The generic mana taken off per counted permanent.
-        per: u8,
-        /// What each counted permanent must be.
-        filter: Filter,
-    },
 }
 
 /// A cost: its parts in printed order.

@@ -39,8 +39,6 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("ability/parts.rs", include_str!("ability/parts.rs")),
     ("ability/unions.rs", include_str!("ability/unions.rs")),
     ("ability/ward.rs", include_str!("ability/ward.rs")),
-    ("act_cond.rs", include_str!("act_cond.rs")),
-    ("act_mods.rs", include_str!("act_mods.rs")),
     ("anyof.rs", include_str!("anyof.rs")),
     ("arith.rs", include_str!("arith.rs")),
     ("cache.rs", include_str!("cache.rs")),

@@ -279,8 +279,9 @@ impl Exec<'_> {
             {
                 continue;
             }
-            if self.phase_one(g, *x, out, pc)? {
-                self.mark_indirect(g, *x, out, pc)?;
+            // Phasing in, `phase_one` already clears the mark (702.26g).
+            if self.phase_one(g, *x, out, pc)? && out {
+                self.mark_indirect(g, *x, true, pc)?;
             }
         }
         Ok(())

@@ -484,11 +484,6 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: *n,
                 filter: words_filter(fw, 0, ids, m)?,
             }),
-            LegWord::ReduceEach(per, fw) => Ok(Leg {
-                kind: leg::REDUCE_EACH,
-                n: u16::from(*per),
-                filter: words_filter(fw, 0, ids, m)?,
-            }),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {

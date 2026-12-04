@@ -504,7 +504,12 @@ one borrow of the frame bytes, and the handler goes on from those values.
   began, never on the no-turn path (CR 611.2, 614.10). The `Turn` frame's
   `PROPOSED` flag covers a `CeEnd` batch as well as a `TurnBegin`: a batch that
   waits in a `Replace` frame leaves the flag set, and the next run ends the rest
-  and goes on.
+  and goes on. A control effect that ends there returns its permanent as the turn
+  begins, before the turn's first step, so the turn start follows layer 2 once
+  more (`follow::sync_as_turn_begins`) and its `ControlChange` rows clear the
+  returned permanent's summoning sickness: it has been its controller's since the
+  turn began (CR 611.2b, 302.6), while `TurnBegin`'s own clear ran before the
+  durations ended.
 - **Cast during resolution (CR 608.2g), planned.**
 
 ```mermaid

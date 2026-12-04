@@ -19,6 +19,15 @@
 
 use super::*;
 
+/// `ControlChange` flags bits (03 row 16).
+pub mod control_flag {
+    /// The change happens as the turn begins (CR 611.2b): the permanent has
+    /// been its new controller's continuously since the turn began, so it is
+    /// not summoning sick (CR 302.6). `gx-core`'s turn start sets it
+    /// (`follow::sync_as_turn_begins`).
+    pub const AS_TURN_BEGINS: u8 = 1;
+}
+
 /// The chain encoding of slot `si`: slot + 1 (0 is the end).
 const fn link_of(si: usize) -> u16 {
     (si as u16).wrapping_add(1)
@@ -259,11 +268,15 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `ControlChange` (CR 613.1b, 701.12): the store controller of `a`
-    /// becomes `seat`, as layer 2 decided (`b` names the ce record). A
-    /// permanent that changes controller is removed from combat (506.4)
-    /// and has not been under its new controller's control since that
-    /// seat's most recent turn began (302.6), so it is summoning sick
-    /// until then; before the first turn no turn has begun (10).
+    /// becomes `seat`, as layer 2 decided. A permanent that changes controller
+    /// is removed from combat (506.4) and has not been under its new
+    /// controller's control since that seat's most recent turn began (302.6),
+    /// so it is summoning sick until then; before the first turn no turn has
+    /// begun (10). A change made *as the turn begins* (CR 611.2b: the return of
+    /// a "until your next turn" control effect, flags bit
+    /// [`control_flag::AS_TURN_BEGINS`]) to that turn's active seat is the
+    /// exception: the permanent has been its controller's since the turn began,
+    /// so the fold clears its summoning sickness instead of setting it (302.6).
     ///
     /// `ctl_base` keeps the controller layer 2 starts from (CR 110.2): the
     /// first change away from it saves it (seat + 1), a change back to it
@@ -287,6 +300,11 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(x, slot_at::STATUS, 2, ev.batch)?;
         self.save_slot(x, slot_at::CTL_BASE, 1, ev.batch)?;
         let sick = self.turn_plan.turn_no != 0;
+        // CR 611.2b, 302.6: a change made as the turn begins, to that turn's
+        // active seat, leaves the permanent its new controller's since the turn
+        // began; any other change is mid-turn and makes it summoning sick.
+        let as_begins =
+            ev.flags() & control_flag::AS_TURN_BEGINS != 0 && seat == self.turn_plan.active;
         if let Some(s) = self.slots.get_mut(x) {
             s.ctl_base = match s.ctl_base & 0xF {
                 0 => (prior as u8 + 1) | (s.ctl_base & 0xF0),
@@ -294,7 +312,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 _ => s.ctl_base,
             };
             s.set_controller(seat);
-            if sick {
+            if as_begins {
+                s.status &= !status::SICK;
+            } else if sick {
                 s.status |= status::SICK;
             }
             // 506.4: removed from combat, so no longer attacking or blocking.
