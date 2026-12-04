@@ -1,0 +1,47 @@
+# To attach a permanent is to move it onto the object it is attached to: an
+# Equipment on the battlefield attaches to the creature it is equipped to,
+# and equipping it to a second creature moves the attachment there, one
+# attach and one unattach event (CR 701.3, 701.3a).
+scenario attaching-a-permanent-moves-it-to-the-new-host
+cites 701.3 701.3a
+source cr-rule 701.3a
+seats 2
+format duel
+tag attach equip
+def "Iron Spur" artifact equipment equip {1}
+def "Moss Cub" creature 2/2
+def "Stone Ox" creature 2/4
+
+[setup]
+card p1 battlefield "Moss Cub" as @cub
+card p1 battlefield "Stone Ox" as @ox
+card p1 battlefield "Iron Spur" as @spur
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}{1}
+turn p1 main1
+priority p1
+
+[expect]
+zone @spur battlefield
+
+[actions]
+p1 activate @spur target @cub
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @cub
+events Attach 1
+events Unattach 0
+
+[actions]
+p1 activate @spur target @ox
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @ox
+events Attach 2
+events Unattach 0
+zone @cub battlefield

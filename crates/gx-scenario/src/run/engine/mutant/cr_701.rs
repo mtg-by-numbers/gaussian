@@ -1,7 +1,8 @@
 //! `gx-scenario::run::engine::mutant::cr_701`: keyword-action mutations
-//! (CR 701.8, 701.13, 701.17, 701.26): the store broken after an action by
-//! moving cards back or elsewhere, or flipping the tapped status, outside
-//! `emit`.
+//! (CR 701.3, 701.6, 701.8, 701.13, 701.17, 701.18, 701.26, 701.37): the store
+//! broken after an action by moving cards back or elsewhere, restoring an
+//! attachment the action moved, dropping a designation, or flipping the
+//! tapped status, outside `emit`.
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
@@ -16,6 +17,9 @@ group! {
     /// A destroyed permanent goes to its controller's graveyard, not its
     /// owner's (CR 701.8a).
     DestroyToControllersYard,
+    /// A mill that would empty the library stops one card short: the last
+    /// card stays in the library (CR 701.17d).
+    MillShortStops,
     /// An object exiled from a hand or a graveyard stays there (CR 701.13a).
     ExileOnlyFromPlay,
     /// A permanent exiled from the battlefield goes to its owner's
@@ -41,6 +45,22 @@ group! {
     /// An untapped permanent is tapped again by the action that untapped it
     /// (CR 701.26b).
     UntapIgnored,
+    /// Playing a card is always casting it as a spell: a land card played
+    /// from a hand resolves into its owner's graveyard like a spell that is
+    /// no permanent, and the turn's land play is not used (CR 701.18b).
+    PlayAlwaysSpell,
+    /// The monstrous designation is not recorded: a permanent that becomes
+    /// monstrous is not monstrous afterwards (CR 701.37a).
+    MonstrousNotDesignated,
+    /// A countered spell goes to its controller's graveyard, not its owner's
+    /// (CR 701.6b).
+    CounterToControllersYard,
+    /// An indestructible permanent is not sacrificed: a sacrifice that moves
+    /// one leaves it on the battlefield (CR 701.8c).
+    IndestructibleStopsSacrifice,
+    /// Attaching a permanent to a host does not move it: the attachment the
+    /// action changed is put back where it was (CR 701.3, 701.3a).
+    AttachReverted,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -55,17 +75,32 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CounteredToExile, &["701.6", "701.6a"]),
     (M::MillOneCard, &["701.17", "701.17a"]),
     (M::MillShortDoesNothing, &["701.17b"]),
+    (M::MillShortStops, &["701.17d"]),
     (M::TapIgnored, &["701.26", "701.26a"]),
     (M::UntapIgnored, &["701.26", "701.26b"]),
+    (M::PlayAlwaysSpell, &["701.18b"]),
+    (M::MonstrousNotDesignated, &["701.37a"]),
+    (M::IndestructibleStopsSacrifice, &["701.8c"]),
+    (M::AttachReverted, &["701.3", "701.3a"]),
 ];
 
 /// Claim-scoped wrong engines for clauses that only trigger on a specific
 /// setup (here a permanent whose controller differs from its owner).
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DestroyToControllersYard,
-    &["701.8", "701.8a"],
-    &["destroy-moves-to-the-owners-graveyard"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DestroyToControllersYard,
+        &["701.8", "701.8a"],
+        &["destroy-moves-to-the-owners-graveyard"],
+    ),
+    // Only the scenario whose countered spell is controlled by another seat
+    // can see the wrong graveyard; the sibling counter scenario has the owner
+    // and the controller as one seat and must stay unaffected.
+    (
+        M::CounterToControllersYard,
+        &["701.6", "701.6b"],
+        &["a-countered-spell-goes-to-its-owners-graveyard"],
+    ),
+];
 
 /// The zone a moved card ends in under the mutation: `now.zone` when the
 /// mutation leaves the move alone. `milled` counts mill moves seen so far.
@@ -76,6 +111,9 @@ fn destination(m: Mutation, n: usize, old: &Slot, now: &Slot, ctx: &mut Moves) -
     let mill = moved && is_library(old.zone, n) && yard;
     let from_stack = moved && old.zone == stack && yard;
     let from_bf = moved && old.zone == bf && yard;
+    if let Some(z) = played_or_milled(m, n, old, now, ctx) {
+        return z;
+    }
     match m {
         Mutation::DestroyKept | Mutation::CounterIgnored if from_bf || from_stack => old.zone,
         Mutation::DestroyToControllersYard
@@ -101,9 +139,34 @@ fn destination(m: Mutation, n: usize, old: &Slot, now: &Slot, ctx: &mut Moves) -
             ctx.milled += 1;
             if ctx.milled > 1 { old.zone } else { now.zone }
         }
-        Mutation::MillShortDoesNothing if mill && ctx.empties => old.zone,
         _ => now.zone,
     }
+}
+
+/// The destination under the play, counter, sacrifice and short-mill
+/// mutations, or `None` for every other mutation.
+fn played_or_milled(m: Mutation, n: usize, old: &Slot, now: &Slot, ctx: &mut Moves) -> Option<u8> {
+    let (bf, stack) = (zone::battlefield(n), zone::stack(n));
+    let moved = now.zone != old.zone && old.zone != zone::NONE;
+    let yard = is_yard(now.zone, n);
+    let mill = moved && is_library(old.zone, n) && yard;
+    let from_stack = moved && old.zone == stack && yard;
+    let from_bf = moved && old.zone == bf && yard;
+    Some(match m {
+        Mutation::PlayAlwaysSpell if moved && now.zone == bf && is_hand(old.zone, n) => {
+            zone::graveyard(usize::from(now.owner()))
+        }
+        Mutation::CounterToControllersYard if from_stack => {
+            zone::graveyard(usize::from(old.controller()))
+        }
+        Mutation::IndestructibleStopsSacrifice if from_bf => old.zone,
+        Mutation::MillShortStops if mill && ctx.empties => {
+            ctx.milled += 1;
+            if ctx.milled == 1 { old.zone } else { now.zone }
+        }
+        Mutation::MillShortDoesNothing if mill && ctx.empties => old.zone,
+        _ => return None,
+    })
 }
 
 /// Facts a pass over the slots shares.
@@ -116,20 +179,36 @@ impl<G: Layout> Game<G> {
     /// Breaks the store after an action under a `cr_701` mutation.
     pub(super) fn cr_701_after(&mut self, b: &Before) -> Result<(), Refusal> {
         let n = self.n();
-        let empties = self.mutation == Mutation::MillShortDoesNothing && {
+        let empties = matches!(
+            self.mutation,
+            Mutation::MillShortDoesNothing | Mutation::MillShortStops
+        ) && {
             let r = self.g.regions();
             (0..n).any(|s| {
                 let lib = zone::library(s);
                 b.slots.iter().any(|o| o.zone == lib) && !r.slots.iter().any(|x| x.zone == lib)
             })
         };
-        let mut ctx = Moves { milled: 0, empties };
+        let mut ctx = Moves {
+            milled: 0,
+            empties,
+        };
         for (i, old) in b.slots.iter().enumerate() {
             let now = self.g.regions().slots.get(i).copied();
             let Some(now) = now else {
                 continue;
             };
             let to = destination(self.mutation, n, old, &now, &mut ctx);
+            if self.mutation == Mutation::PlayAlwaysSpell
+                && now.zone == zone::battlefield(n)
+                && is_hand(old.zone, n)
+            {
+                // The land play is a cast, so the turn's land play is not used.
+                let seat = usize::from(now.owner());
+                if let Some(x) = self.g.regions().seats.get_mut(seat) {
+                    x.lands_played = x.lands_played.saturating_sub(1);
+                }
+            }
             if to != now.zone {
                 self.move_slot_dirty(i, now.zone, to, Pos::Top)?;
             }
@@ -143,8 +222,37 @@ impl<G: Layout> Game<G> {
             if flip && now.zone == old.zone {
                 self.write_slot(i, |s| s.status ^= status::TAPPED);
             }
+            if self.mutation == Mutation::AttachReverted
+                && now.zone == old.zone
+                && now.attached != old.attached
+            {
+                self.write_slot(i, |s| s.attached = old.attached);
+            }
+        }
+        if self.mutation == Mutation::MonstrousNotDesignated {
+            self.clear_monstrous();
         }
         Ok(())
+    }
+
+    /// Drops the monstrous designation from every slot that carries it: the
+    /// wrong engine that never records it (CR 701.37a).
+    fn clear_monstrous(&mut self) {
+        let marked: Vec<usize> = {
+            let r = self.g.regions();
+            (0..r.facts.len())
+                .filter(|&i| gx_state::facts::get(r.facts[i], gx_state::facts::MONSTROUS) != 0)
+                .collect()
+        };
+        for i in marked {
+            {
+                let r = self.g.regions();
+                if let Some(w) = r.facts.get_mut(i) {
+                    *w = gx_state::facts::put(*w, gx_state::facts::MONSTROUS, 0);
+                }
+            }
+            self.touched(Some(i), None, gx_state::event::facet::DESIGNATION);
+        }
     }
 }
 
