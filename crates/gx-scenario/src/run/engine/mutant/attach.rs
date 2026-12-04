@@ -83,6 +83,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraUntargeted, "gx-compile::keyword"),
     // The Aura spell's `Attach` is undone as it enters (`attach_after`).
     (M::AuraEntersUnattached, "event"),
+    // An Aura is no Aura to the state-based attachment check (`program`).
+    (M::AuraNotAura, "gx-view::sba_cand"),
+    // The Aura's enchant controller is dropped: its spell target keeps the
+    // patch, but the host test the state-based check and the attach op read
+    // (`sba_cand::attach`) and the compiled enchant row lose it.
+    (M::AuraHostControllerIgnored, "gx-view::sba_cand"),
+    (M::AuraHostControllerIgnored, "gx-compile::keyword"),
 ];
 
 /// State altered before an action by Role SBA mutations and restored afterwards.
