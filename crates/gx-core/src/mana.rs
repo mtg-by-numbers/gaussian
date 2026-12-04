@@ -120,6 +120,8 @@ struct Match<const N: usize> {
     masks: [u8; N],
     left: [u16; N],
     take: [[u16; N]; GROUPS],
+    /// Some admitted node holds a unit under a non-zero restriction class.
+    restricted: bool,
 }
 
 /// A breadth-first search's state over the nodes (one augmenting path).
@@ -160,6 +162,7 @@ impl<const N: usize> Match<N> {
             // Built row by row: a nested repeat over the const `N` is
             // zeroed in a temporary and copied.
             take: core::array::from_fn(|_| [0; N]),
+            restricted: false,
         }
     }
 
@@ -224,9 +227,12 @@ impl<const N: usize> Match<N> {
     }
 
     /// A free node group `g` can take, colourless first for generic pips
-    /// (a canonical payment keeps coloured mana a later cost may need);
-    /// cells come before flexible units, so a flexible unit pays only
-    /// what fixed mana cannot.
+    /// (a canonical payment keeps coloured mana a later cost may need), then
+    /// a unit admitted under a restriction class before an unrestricted one
+    /// of the same type (the restricted unit can pay fewer later costs, so
+    /// keeping the unrestricted one serves the same principle, CR 106.6);
+    /// lowest index within each group, and cells come before flexible units,
+    /// so a flexible unit pays only what fixed mana cannot.
     fn direct(&self, g: usize) -> Option<usize> {
         let colourless = (mana::TYPES - 1) as u8;
         let free = |c: &usize| self.free(*c) > 0 && self.accepts(g, *c);
@@ -234,6 +240,14 @@ impl<const N: usize> Match<N> {
             && let Some(c) = (0..self.n())
                 .filter(free)
                 .find(|&c| mana::ty(self.key(c)) == colourless)
+        {
+            return Some(c);
+        }
+        // Folded away when no admitted unit carries a class (`admit == 0`).
+        if self.restricted
+            && let Some(c) = (0..self.n())
+                .filter(free)
+                .find(|&c| mana::class(self.key(c)) != 0)
         {
             return Some(c);
         }
@@ -368,6 +382,7 @@ impl Match<{ mana::CELLS }> {
                 *l = mana::count(*c);
             }
         }
+        m.restricted = true;
         m
     }
 }
@@ -397,6 +412,9 @@ impl Match<NODES> {
             m.set(mana::CELLS + i, k, mask, cap, admit);
         }
         m.len = mana::CELLS + n;
+        // A non-zero `admit` is the only way a unit with a class gets a
+        // non-zero `left`; the flag is a hint for `direct`'s order.
+        m.restricted = admit != 0;
         m
     }
 }
