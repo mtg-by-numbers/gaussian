@@ -1,0 +1,286 @@
+//! The result document: one JSON object, written by hand so the harness adds
+//! no dependency and the field order is a property of this file.
+//!
+//! No wall time and no host name anywhere: a result is compared by its
+//! `commit`, its `command` and its `seats`, and a clock or a machine name
+//! would make two runs of the same commit look different.
+
+use crate::stats::Estimate;
+
+/// The document's schema version. A field's meaning changing bumps it.
+pub const SCHEMA: u32 = 1;
+
+/// Where a run's decks came from, as the document prints it.
+#[derive(Clone, Copy, Debug)]
+pub enum Decks<'a> {
+    /// `gx-bench`'s fixed decks.
+    Fixed,
+    /// Deck lists by file stem.
+    Lists(&'a [String]),
+}
+
+/// One seat's share of the candidate's games (rotation `seat`).
+#[derive(Clone, Debug)]
+pub struct SeatRow {
+    /// The seat the candidate sat in.
+    pub seat: usize,
+    /// Games played by the candidate at that seat (stalled ones excluded).
+    pub games: u64,
+    /// Its mean win share there.
+    pub win_share: Option<f64>,
+}
+
+/// Everything the document says.
+#[derive(Clone, Debug)]
+pub struct Report<'a> {
+    /// The commit the run measured; the harness runs no git, so it is given.
+    pub commit: &'a str,
+    /// The argument list, as invoked.
+    pub command: &'a [String],
+    /// Decks per game.
+    pub seats: usize,
+    /// Where the decks came from.
+    pub decks: Decks<'a>,
+    /// The arm the scores are about.
+    pub candidate: &'a str,
+    /// The arm filling the other seats.
+    pub field: &'a str,
+    /// The seed range, both ends inclusive.
+    pub seeds: (u64, u64),
+    /// Decisions a game may pose before it counts as capped.
+    pub cap: u64,
+    /// Games played, stalled ones included.
+    pub games: u64,
+    /// Games still posing decisions at the cap.
+    pub capped: u64,
+    /// Games excluded for a stall.
+    pub stalled: u64,
+    /// Decisions answered across the games that finished or capped.
+    pub decisions: u64,
+    /// The candidate's win share over the seed blocks.
+    pub win_share: Estimate,
+    /// The candidate's place over the seed blocks.
+    pub place: Estimate,
+    /// The candidate's win share at each seat.
+    pub by_seat: &'a [SeatRow],
+}
+
+/// `s` as a JSON string literal: quotes, backslashes and control characters
+/// escaped, every other character (UTF-8 included) as it stands.
+pub fn quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A number, or `null` when there is none (or it is not finite).
+pub fn num(v: Option<f64>) -> String {
+    match v {
+        Some(x) if x.is_finite() => format!("{x:?}"),
+        _ => "null".to_owned(),
+    }
+}
+
+/// A list of strings.
+fn strings(v: &[String]) -> String {
+    let parts: Vec<String> = v.iter().map(|s| quote(s)).collect();
+    format!("[{}]", parts.join(", "))
+}
+
+/// An [`Estimate`] as its object, one line: `mean`, `lo`, `hi`, `null`.
+fn estimate(e: &Estimate) -> String {
+    format!(
+        "{{\"mean\": {}, \"lo\": {}, \"hi\": {}, \"null\": {}}}",
+        num(e.mean),
+        num(e.lo),
+        num(e.hi),
+        num(Some(e.null))
+    )
+}
+
+/// The document, pretty-printed, in the field order this file lists.
+pub fn render(r: &Report<'_>) -> String {
+    let mut o = String::with_capacity(1024);
+    o.push_str("{\n");
+    o.push_str(&format!("  \"schema\": {SCHEMA},\n"));
+    o.push_str(&format!("  \"commit\": {},\n", quote(r.commit)));
+    o.push_str(&format!("  \"command\": {},\n", strings(r.command)));
+    o.push_str(&format!("  \"seats\": {},\n", r.seats));
+    o.push_str("  \"decks\": ");
+    match r.decks {
+        Decks::Fixed => o.push_str("{\"source\": \"fixed\"}"),
+        Decks::Lists(stems) => {
+            o.push_str(&format!(
+                "{{\"source\": \"lists\", \"stems\": {}}}",
+                strings(stems)
+            ));
+        }
+    }
+    o.push_str(",\n");
+    o.push_str(&format!("  \"candidate\": {},\n", quote(r.candidate)));
+    o.push_str(&format!("  \"field\": {},\n", quote(r.field)));
+    o.push_str(&format!("  \"seeds\": [{}, {}],\n", r.seeds.0, r.seeds.1));
+    o.push_str(&format!("  \"cap\": {},\n", r.cap));
+    o.push_str(&format!("  \"games\": {},\n", r.games));
+    o.push_str(&format!("  \"capped\": {},\n", r.capped));
+    o.push_str(&format!("  \"stalled\": {},\n", r.stalled));
+    o.push_str(&format!("  \"decisions\": {},\n", r.decisions));
+    o.push_str(&format!("  \"win_share\": {},\n", estimate(&r.win_share)));
+    o.push_str(&format!("  \"place\": {},\n", estimate(&r.place)));
+    o.push_str("  \"by_seat\": [");
+    for (i, row) in r.by_seat.iter().enumerate() {
+        if i > 0 {
+            o.push(',');
+        }
+        o.push_str(&format!(
+            "\n    {{\"seat\": {}, \"games\": {}, \"win_share\": {}}}",
+            row.seat,
+            row.games,
+            num(row.win_share)
+        ));
+    }
+    if !r.by_seat.is_empty() {
+        o.push_str("\n  ");
+    }
+    o.push_str("]\n}\n");
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stats::estimate as interval;
+
+    fn sample() -> String {
+        let command = vec![
+            "pair".to_owned(),
+            "--candidate".to_owned(),
+            "heu\"ristic".to_owned(),
+            "a\\b\nc".to_owned(),
+        ];
+        let by_seat = vec![
+            SeatRow {
+                seat: 0,
+                games: 50,
+                win_share: Some(0.24),
+            },
+            SeatRow {
+                seat: 1,
+                games: 49,
+                win_share: None,
+            },
+        ];
+        render(&Report {
+            commit: "c45df1eae9",
+            command: &command,
+            seats: 4,
+            decks: Decks::Fixed,
+            candidate: "heuristic",
+            field: "random",
+            seeds: (1, 50),
+            cap: 20_000,
+            games: 200,
+            capped: 3,
+            stalled: 1,
+            decisions: 12_345,
+            win_share: interval(&[0.0, 0.5], 0.25),
+            place: interval(&[2.0, 3.0], 2.5),
+            by_seat: &by_seat,
+        })
+    }
+
+    #[test]
+    fn the_fields_print_in_the_documents_order() {
+        let text = sample();
+        let keys: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("  \""))
+            .filter_map(|l| l.trim().split('"').nth(1))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "schema",
+                "commit",
+                "command",
+                "seats",
+                "decks",
+                "candidate",
+                "field",
+                "seeds",
+                "cap",
+                "games",
+                "capped",
+                "stalled",
+                "decisions",
+                "win_share",
+                "place",
+                "by_seat",
+            ]
+        );
+    }
+
+    #[test]
+    fn quotes_backslashes_and_controls_are_escaped() {
+        assert_eq!(quote("a\"b"), "\"a\\\"b\"");
+        assert_eq!(quote("a\\b"), "\"a\\\\b\"");
+        assert_eq!(quote("a\nb\tc\rd"), "\"a\\nb\\tc\\rd\"");
+        assert_eq!(quote("\u{1}"), "\"\\u0001\"");
+        assert_eq!(quote("é — ok"), "\"é — ok\"");
+    }
+
+    #[test]
+    fn the_command_is_escaped_where_it_appears() {
+        let text = sample();
+        assert!(
+            text.contains(r#""heu\"ristic""#),
+            "the quote in an argument is escaped: {text}"
+        );
+        assert!(
+            text.contains(r#""a\\b\nc""#),
+            "a backslash and a newline too"
+        );
+    }
+
+    #[test]
+    fn a_number_is_json_and_a_missing_one_is_null() {
+        assert_eq!(num(Some(0.25)), "0.25");
+        assert_eq!(num(Some(2.5)), "2.5");
+        assert_eq!(num(Some(2.0)), "2.0");
+        assert_eq!(num(None), "null");
+        assert_eq!(num(Some(f64::NAN)), "null");
+    }
+
+    #[test]
+    fn the_estimate_object_keeps_its_four_keys() {
+        let text = sample();
+        let line = text
+            .lines()
+            .find(|l| l.trim_start().starts_with("\"win_share\""))
+            .expect("a win_share line");
+        for key in ["mean", "lo", "hi", "null"] {
+            assert!(line.contains(&format!("\"{key}\": ")), "{key} in {line}");
+        }
+        assert!(line.contains("\"null\": 0.25"), "{line}");
+    }
+
+    #[test]
+    fn the_document_is_one_object_with_no_trailing_comma() {
+        let text = sample();
+        assert!(text.starts_with("{\n"));
+        assert!(text.ends_with("]\n}\n"));
+        assert!(!text.contains(",\n}"), "no trailing comma: {text}");
+    }
+}
