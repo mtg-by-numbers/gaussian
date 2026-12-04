@@ -205,6 +205,7 @@ fn decision(kind: DecisionKind, count: u16) -> Decision {
 #[test]
 fn a_pass_or_a_one_option_answer_keeps_the_count_and_a_choice_clears_it() {
     let mut w = World::new(1);
+    w.cx(|cx| cx.set_pc(0, game::pc::PLAYING).unwrap());
     w.set_forced(16);
     let pass = decision(DecisionKind::Priority, 3);
     w.cx(|cx| on_answer(cx, pass, code(class::PASS, 0)).unwrap());

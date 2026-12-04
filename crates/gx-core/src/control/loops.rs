@@ -4,14 +4,12 @@
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md) "Loop detection".
 //!
 //! The `Game` frame's `forced` counts `Resolve` pops since the last real
-//! choice ([`on_resolve`], at most 16 writes); a pass or a one-option answer
-//! is no choice, any other answer clears it ([`on_answer`], CR 104.4b: a
-//! loop with an optional action is no draw). At 16 the detector is armed:
-//! each priority grant that follows a resolution ([`check`]) hashes the
-//! canonical state ([`fingerprint`]) into the frame's ring of 8; the same
-//! value at distance `d`, `2d` back means the sequence repeats, and with no
-//! choice in it the game is a draw. The hash is FNV-1a over 64-bit words
-//! (no store digest exists in this crate to reuse). Nothing here allocates.
+//! choice ([`on_resolve`]); a pass or a one-option answer is no choice, any
+//! other clears it ([`on_answer`]; a "may" is a choice). At 16 the detector
+//! is armed: each priority grant after a resolution ([`check`]) hashes the
+//! canonical state ([`fingerprint`], FNV-1a over 64-bit words; this crate has
+//! no store digest to reuse) into the frame's ring of 8; a value equal at
+//! distance `d` and `2d` back is a loop with no choice in it. No allocation.
 
 use core::mem::offset_of;
 
@@ -25,7 +23,7 @@ use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, END};
 
 use super::game::{act_error, pc};
-use super::{Ctx, Decision, DecisionKind, GameStore, StepError};
+use super::{Ctx, Decision, DecisionKind, FrameKind, GameStore, StepError};
 use crate::legal::{class, class_of};
 
 /// Resolves without a real choice after which the detector is armed.
@@ -36,13 +34,21 @@ const RING: usize = offset_of!(FrameGame, ring);
 // `forced`, `ring_n` and `ring_at` are one 4-byte run: one read, one write.
 const _: () = assert!(RING_N == FORCED + 2 && offset_of!(FrameGame, ring_at) == FORCED + 3);
 
+/// Whether the base frame is a `Game` at `PLAYING` (other bases have other bytes).
+fn base_plays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    cx.read(frame::KIND, 1) == FrameKind::Game as u64
+        && cx.read(frame::PC, 2) == u64::from(pc::PLAYING)
+}
+
 /// A `Resolve` frame popped (CR 608.2): one more resolution without a choice,
 /// once turns have begun (the mulligans keep their bytes in the same frame).
 pub fn on_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     let n = cx.read(FORCED, 2);
-    if n < ARM && cx.read(frame::PC, 2) == u64::from(pc::PLAYING) {
+    if n < ARM && base_plays(cx) {
         cx.set(FORCED, 2, n + 1)?;
     }
     Ok(())
@@ -56,7 +62,7 @@ pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     code: u32,
 ) -> Result<(), StepError> {
     let pass = dec.kind == DecisionKind::Priority && class_of(code) == class::PASS;
-    if !pass && dec.count != 1 && cx.read(FORCED, 4) != 0 {
+    if !pass && dec.count != 1 && base_plays(cx) && cx.read(FORCED, 4) != 0 {
         cx.set(FORCED, 4, 0)?;
     }
     Ok(())
@@ -124,17 +130,9 @@ fn pos<B: MarkOps>(r: &Regions<'_, B>, v: u32) -> u64 {
     }
 }
 
-/// The canonical state's 64-bit fingerprint (module doc; hld 04 "Loop
-/// detection" says what is kept and masked). Kept: the header's seat bytes,
-/// RNG, day and night; the turn plan; per seat its record and facts;
-/// every zone in order with each object's identity, status, counters
-/// (spill chain too), facts word, attachment, stack fields; the stack
-/// objects' targets and choice words; effects in timestamp rank; shields,
-/// links, delayed and trigger records; frame kinds and pcs; the combat
-/// header. Hashed raw, for want of a reader that decodes them: seat
-/// commander bytes, the `ce` scope and `until` words, the locked sets,
-/// commander damage. Masked: incarnations, timestamps, history tallies, the
-/// batch counter, LKI, the mark buffer, the Game frame's own loop bytes.
+/// The canonical state's 64-bit fingerprint: what is kept, masked and hashed
+/// raw is listed in hld 04 "Loop detection". References are hashed as zone
+/// positions, effects by timestamp rank; incarnations and timestamps never.
 pub fn fingerprint<G: EmitStore>(g: &mut G) -> u64 {
     let r = g.regions();
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
