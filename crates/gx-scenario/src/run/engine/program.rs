@@ -31,6 +31,7 @@ mod facts;
 mod flow;
 mod keyword_counters;
 mod mana;
+mod manatrig;
 mod names;
 mod pips;
 mod player_rule;
@@ -249,6 +250,8 @@ impl ScenarioProgram {
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
         p.facts();
+        // After `facts`, which rebuilds the set. CR 106.12a.
+        p.has.mana_trigger = manatrig::flag(defs, mutation);
         Ok(p)
     }
 
@@ -529,6 +532,9 @@ impl Program for ScenarioProgram {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_mana_trigger(&self) -> bool {
+        self.has.mana_trigger
     }
     fn has_restricted_mana(&self) -> bool {
         self.restricted

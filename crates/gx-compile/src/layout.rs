@@ -38,6 +38,8 @@ mod colours;
 use colours::ability_colours;
 pub(crate) mod copy;
 mod keyword;
+mod manatrig;
+mod nth;
 pub use keyword::keyword_bit;
 mod paid;
 pub(crate) mod parts;
@@ -335,34 +337,13 @@ fn ability_row(
     })
 }
 
-/// The trigger-time condition of "the Nth time this turn" (CR 603.2): the
-/// seat's tally of the event, `gx_prog::spell::tally_nth`. A draw counts one
-/// per card (CR 121.2), so the card that makes the count `n` fires it; a life
-/// gain counts its points (CR 119.9), so only `n == 1` — "the first time" —
-/// has a meaning (the tally equals the gain's own amount), and a body that
-/// already tests an intervening "if" keeps that one test (CR 603.4).
-fn nth_cond(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refusal> {
-    if n == 0 {
-        return Err("engine:nth each turn".into());
-    }
-    let id = match on {
-        On::Draw => spell::tally::DRAWS,
-        On::GainLife if n == 1 => spell::tally::LIFE_GAINED,
-        // No M1 card gains life a second or later time in a turn: the tally
-        // counts points, so "the second time" is not the tally's `2`.
-        On::GainLife => return Err("engine:nth life gain".into()),
-        _ => return Err("engine:nth each turn".into()),
-    };
-    if routine::trigger_cond_on(body, on, st)?.kind != spell::cond::NONE {
-        return Err("engine:nth each turn with an intervening if".into());
-    }
-    Ok(spell::tally_nth(id, i16::from(n)))
-}
-
 /// Compiles one triggered ability (CR 603.1): event, relations, filter and
-/// routine. A trigger never reaches here from a mana-ability event (the front
-/// lowers none), so a routine that adds mana is an ordinary triggered ability
-/// (CR 605.1b, 605.5); stray event-group reads are refused.
+/// routine. A trigger on a permanent being tapped for mana is a triggered
+/// mana ability (CR 605.1b) that the engine runs at once, with no stack
+/// (605.4a), so it is refused when it could not be one: with a target, with
+/// an intervening "if", or with a routine that adds no mana; any other
+/// trigger whose routine adds mana is an ordinary triggered ability (CR
+/// 605.5). Stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
@@ -378,6 +359,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         other => (other, None),
     };
     let counters = counters::marks(ev, batch, nth)?;
+    // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
+    let for_mana = manatrig::marks(ev, batch, nth)?;
     let any = Filter::Any;
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
@@ -416,6 +399,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
         // Seam M1-IR2 (CHUNK-m1state): built by that lane.
         T::State(_) => return Err("engine:trigger event not built".into()),
+        // CR 106.12a, 605.1b: an `On::Tapped` carrier read as a mana
+        // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
+        T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
     };
@@ -433,9 +419,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x {
-        return Err("compile:X in a trigger".into());
-    }
+    manatrig::row_shape(&c, targets.len(), for_mana)?;
     if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
     }
@@ -452,6 +436,16 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
+    let cond = if counters && nth.is_some() {
+        // CR 603.2h: the once-each-turn mark is on the row, not a tally.
+        spell::Cond::NONE
+    } else {
+        match nth {
+            Some(n) => nth::nth_cond(on, n, body, st)?,
+            None => routine::trigger_cond_on(body, on, st)?,
+        }
+    };
+    let this = manatrig::finish(this, cond, for_mana)?;
     Ok(TriggerRow {
         on,
         seat,
@@ -462,15 +456,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
-        cond: if counters && nth.is_some() {
-            // CR 603.2h: the once-each-turn mark is on the row, not a tally.
-            spell::Cond::NONE
-        } else {
-            match nth {
-                Some(n) => nth_cond(on, n, body, st)?,
-                None => routine::trigger_cond_on(body, on, st)?,
-            }
-        },
+        cond,
         batch,
         modes,
         mode_targets,

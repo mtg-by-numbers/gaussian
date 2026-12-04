@@ -120,6 +120,12 @@ pub trait Program {
     fn has_flex_mana(&self) -> bool {
         false
     }
+    /// Whether any card has a "tapped for mana" trigger (CR 106.12a,
+    /// precomputed): false, the engine's tap-for-mana hook and the mana
+    /// potential's extra term cost one flag test and nothing else.
+    fn has_mana_trigger(&self) -> bool {
+        false
+    }
     /// Whether some face has landwalk ([`Face::landwalk`]): the block check
     /// reads faces for it only when this is true (10 "Landwalk"). False by
     /// default.

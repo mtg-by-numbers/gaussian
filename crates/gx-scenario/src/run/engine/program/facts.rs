@@ -25,6 +25,9 @@ pub(super) struct Has {
     pub(super) dynamic_static_conds: bool,
     pub(super) ascend: bool,
     pub(super) hand_abilities: bool,
+    /// Any def's "tapped for mana" trigger (`Program::has_mana_trigger`, CR
+    /// 106.12a), set by `manatrig::flag` once the table is built.
+    pub(super) mana_trigger: bool,
 }
 
 impl ScenarioProgram {
@@ -60,6 +63,7 @@ impl ScenarioProgram {
                     .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
             }),
             hand_abilities: any(|r| r.hand_abilities != 0),
+            mana_trigger: false,
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());

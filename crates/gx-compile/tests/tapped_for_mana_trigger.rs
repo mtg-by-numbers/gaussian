@@ -1,0 +1,172 @@
+//! A "tapped for mana" trigger compiles as a triggered mana ability
+//! (`TriggerEvent::TappedForMana`, CR 106.12a, 605.1b, 605.4a): its row is an
+//! `On::Tapped` one marked `this::FOR_MANA`, and the shapes that could not be
+//! such an ability — a target, a limit, a routine that adds other than one
+//! colourless mana — refuse by their engine reason.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_prog::spell::{On, this};
+
+/// A 2/2 artifact whose one ability is the trigger below; `body` and `limits`
+/// are spliced in.
+fn card(body: &str, limits: &str, targets: &str) -> String {
+    format!(
+        r#"{{
+    "characteristics": {{
+        "card_types": ["Artifact"],
+        "supertypes": [],
+        "subtypes": [],
+        "mana_cost": [{{"Generic": 2}}]
+    }},
+    "abilities": [
+        {{"kind": "Triggered", "args": {{
+            "intervening_if": null,
+            "limits": {limits},
+            "event": {{"TappedForManaOf": {{
+                "by": {{"kind": "One", "args": {{"kind": "AbilityController"}}}},
+                "mana": {{"kind": "Term", "args": {{
+                    "family": "ManaProduce", "form": "ManaProduceC", "operands": []}}}},
+                "objects": {{"kind": "Any"}}}}}},
+            "announcement": {{"modes": null, "targets": {targets}}},
+            "body": {{"instructions": [
+                {{"kind": "Effect", "args": {{"operation": {body}}}}}
+            ]}}
+        }}}}
+    ]
+}}"#
+    )
+}
+
+/// One `AddMana` effect of `n` colourless mana.
+fn add_colourless(n: u32) -> String {
+    format!(
+        r#"{{"kind":"AddMana","args":{{
+        "players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},
+        "restriction":null,
+        "mana":{{"Amount":{{"amount":{{"kind":"Constant","args":{n}}},"color":"Colorless"}}}}}}}}"#
+    )
+}
+
+/// One `AddMana` effect of one green mana.
+const ADD_GREEN: &str = r#"{"kind":"AddMana","args":{
+    "players":{"kind":"One","args":{"kind":"AbilityController"}},
+    "restriction":null,
+    "mana":{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Green"}}}}"#;
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000060513".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card_json.as_bytes()).expect("valid json"),
+    }
+}
+
+fn compile(text: &str) -> Result<gx_compile::layout::Row, String> {
+    let card = lower::lower(&face_rec(text))?;
+    layout::compile(&card, &Subtypes::default())
+}
+
+/// CR 106.12a, 605.1b: the release's shape compiles to one `Tap` row, marked
+/// for the at-once engine, whose routine adds one colourless unit.
+#[test]
+fn the_release_compiles_to_a_marked_tap_row() {
+    let row = compile(&card(
+        &add_colourless(1),
+        r#"{"per_turn":null,"total":null}"#,
+        "[]",
+    ))
+    .expect("the trigger compiles");
+    assert_eq!(row.triggers.len(), 1, "one trigger row");
+    let t = &row.triggers[0];
+    assert_eq!(t.on, On::Tapped, "a tap row");
+    assert_eq!(
+        t.this & this::FOR_MANA,
+        this::FOR_MANA,
+        "marked for the at-once engine (CR 605.4a)"
+    );
+    assert_eq!(t.adds, vec![(5, 1)], "one colourless unit");
+    assert!(
+        t.targets.is_empty(),
+        "a triggered mana ability has no target"
+    );
+}
+
+/// CR 605.1b: a routine that adds another type is not this shape; the
+/// potential counts one unit of the type the trigger hears.
+#[test]
+fn a_routine_that_adds_another_type_refuses() {
+    assert_eq!(
+        compile(&card(ADD_GREEN, r#"{"per_turn":null,"total":null}"#, "[]"))
+            .err()
+            .as_deref(),
+        Some("engine:tapped for mana shape")
+    );
+}
+
+/// CR 605.1b: two units are not the one unit the potential counts.
+#[test]
+fn a_routine_that_adds_two_units_refuses() {
+    assert_eq!(
+        compile(&card(
+            &add_colourless(2),
+            r#"{"per_turn":null,"total":null}"#,
+            "[]"
+        ))
+        .err()
+        .as_deref(),
+        Some("engine:tapped for mana shape")
+    );
+}
+
+/// CR 605.1b: an ability with a target is not a mana ability.
+#[test]
+fn a_trigger_with_a_target_refuses() {
+    let target = r#"[{
+        "slot": 0,
+        "count": {"Exactly": {"kind": "Constant", "args": 1}},
+        "kind": "DamageRecipient",
+        "filter": {"kind": "Any"},
+        "chooser": null,
+        "constraints": [],
+        "distribute": null,
+        "players": null
+    }]"#;
+    assert_eq!(
+        compile(&card(
+            &add_colourless(1),
+            r#"{"per_turn":null,"total":null}"#,
+            target
+        ))
+        .err()
+        .as_deref(),
+        Some("engine:tapped for mana shape")
+    );
+}
+
+/// CR 603.2h: a once-each-turn triggered mana ability is a later shape; the
+/// row refuses the limit rather than carry an unread mark.
+#[test]
+fn a_trigger_with_a_limit_refuses() {
+    assert_eq!(
+        compile(&card(
+            &add_colourless(1),
+            r#"{"per_turn":1,"total":null}"#,
+            "[]"
+        ))
+        .err()
+        .as_deref(),
+        Some("engine:tapped for mana trigger limit")
+    );
+}

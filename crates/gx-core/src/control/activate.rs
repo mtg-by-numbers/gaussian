@@ -65,6 +65,7 @@ pub(super) mod costs;
 mod hand;
 mod identity;
 mod listing;
+mod mana_trigger;
 mod pay;
 mod potential;
 mod sacrifice;
@@ -594,6 +595,9 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ab.effect.ops.len() > MAX_MANA_OPS {
         return Err(StepError::Exec(0));
     }
+    // CR 106.12a: the pool before the routine runs is what its mana is
+    // measured against, for the "tapped for mana" triggers below.
+    let pool = crate::mana::pool(cx.g, seat);
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = super::step::active(cx.g);
     let mut ctx = Context::seats(seat, active);
@@ -640,6 +644,14 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Flow::Continue);
         }
         Err(e) => return crate::exec::choice::activate(cx, f, e, pc),
+    }
+    // CR 106.12a, 605.1b, 605.4a: a mana ability with `{T}` in its cost was
+    // activated, so the controller's triggered mana abilities that hear the
+    // mana it produced run now, before the payment this activation serves
+    // continues.
+    if ab.tap {
+        let produced = mana_trigger::produced(cx.g, seat, &pool);
+        mana_trigger::tap_for_mana(cx, seat, src, produced)?;
     }
     // Every part is paid and the mana is added: the activation stands (CR
     // 605.3b), so a marked mana ability's mark closes.

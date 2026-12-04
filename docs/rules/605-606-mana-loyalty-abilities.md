@@ -78,14 +78,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605 | Group title | none | `definition` | none |
 | 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | n/a |
 | 605.1a | Activated mana ability criteria: no target, could add mana, not loyalty, and its own cost and effect move no card to or from a library; only self-replacement effects are considered | `gx-compile::routine` mana-ability bit from the IR, library test over the cost parts and routine ops; `gx-core::control::activate::potential::free` admits an "activate only if ..." leg, a restriction and not a payment (CR 602.5) | `compile` | follows: the library gate and its tests |
-| 605.1b | Triggered mana ability criteria: no target, triggers from the activation or resolution of a mana ability or from mana being added, and could add mana | `gx-compile::routine` bit on a trigger from a mana ability; a trigger from a non-mana event that adds mana compiles as an ordinary trigger, never a mana ability (`crates/gx-compile/tests/trigger_adds_mana.rs`, M1R-1) | `compile` | partial: tap-for-mana shape only, no triggered mana |
+| 605.1b | Triggered mana ability criteria: no target, triggers from the activation or resolution of a mana ability or from mana being added, and could add mana | `gx-compile::layout` refuses a `TriggerEvent::TappedForMana` row with a target, an intervening "if" or a routine that adds other than the one unit of the mana type it hears, and marks the row `this::FOR_MANA`; a trigger from a non-mana event that adds mana compiles as an ordinary trigger, never a mana ability (`crates/gx-compile/tests/trigger_adds_mana.rs`, M1R-1) | `compile` | follows: the tap-for-mana shape (a mana ability with `{T}` in its cost producing one colourless mana; `crates/gx-compile/tests/tapped_for_mana_trigger.rs`); a trigger on mana being added (`EventSpec::ManaAdded`) and a production of any other type refuse by kind |
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
 | 605.3 | Activating a mana ability follows 602.2 with exceptions | `gx-core::control::activate` `no_stack` | `frame` | follows |
 | 605.3a | When a mana ability may be activated | `gx-core::legal` lists them at priority, in Cast stage 6, in Activate stage 9 (`control::pay`) and in resolution payments; `control::activate::potential` credits the arm a conditional ability's own predicate proves from the layer walk (`potential::branch::cond`, a `COUNT` over `chars` and the register arithmetic over it), the guaranteed minimum of both arms when no proof is possible, and nothing for an `ADD_MANA` inside a loop (`FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `FOR_EACH_IN`: it may run zero times; `crates/gx-core/tests/loop_mana_potential.rs`, `crates/gx-core/tests/mana_potential_branch.rs`, `crates/gx-core/tests/conditional_mana_potential.rs`); automatic payment (`control::cast::autopay`) follows the canonical set rule | `decision` | partial: window gated |
 | 605.3b | No stack; resolves at once | `control::activate` `no_stack` runs the routine inline; a mana ability has no stack object, so `ctx.x` reads the activation frame's cost plan `x`, where a cost that sacrifices a permanent for its power records it (`costs::power_x`, CR 400.7j) | `frame` | follows |
 | 605.3c | Not again until it has resolved | `control::activate` active bit on the ability instance | `check` | follows |
 | 605.4 | Triggered mana abilities follow trigger rules with exceptions | `gx-core::trigger` mana-trigger bit | `index` | follows |
-| 605.4a | Triggered mana ability resolves at once after its event | `gx-core::trigger` runs it before the next op | `index` | follows |
+| 605.4a | Triggered mana ability resolves at once after its event | `gx-core::control::activate::mana_trigger` runs the row's routine inside the activating `Activate` frame, before the payment it serves continues, and the `Tap` event never pends it (`crates/gx-core/src/trigger/program.rs`) | `index` | follows: the tap-for-mana shape; a replacement on the mana it adds needs a frame this at-once path has no state for and stalls counted rather than dropping a unit |
 | 605.5 | Other abilities and spells are not mana abilities; an ability that adds mana but moves a library card is one of them | `gx-compile::routine` bit cleared, and a trigger whose routine adds mana is compiled as an ordinary trigger rather than refused (`crates/gx-compile/tests/trigger_adds_mana.rs`, `crates/gx-bench/tests/real_trigger_mana.rs`, M1R-1) | `compile` | follows |
 | 605.5a | An ability with a target is not a mana ability | `gx-compile::routine` targets clear the bit; a triggered ability that adds mana without a target is no mana ability either, so it compiles as an ordinary trigger (`crates/gx-compile/tests/trigger_adds_mana.rs`, cited here for contrast, M1R-1) | `compile` | follows |
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
@@ -108,11 +108,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
-| "Whenever a land is tapped for mana, its controller adds one more": the extra mana arrives before the payment continues | 605.1b, 605.4a |
+| An artifact's "whenever you tap a permanent for {C}, add an additional {C}": the extra {C} arrives at once, with nothing on the stack, and a tap for {G} or an opponent's tap adds nothing | 605.1b, 605.4a |
+| The same artifact in a payment: one {C} land alone pays a {2} spell, its tap adding two mana before the payment continues | 605.1b, 605.4a |
 | A mana ability with a target is put on the stack | 605.5a |
 | An invented artifact whose mana ability sacrifices another creature adds mana equal to its power: the value the cost takes rides the activation frame, and the mana arrives before anyone gets priority | 400.7j, 605.3b |
 | Planned: an invented artifact with "tap: add one mana of any colour, then mill a card" is activated only with priority and goes on the stack; it is not offered in `Cast` stage 6 and `mana_potential` does not count it | 605.1a, 605.5 |

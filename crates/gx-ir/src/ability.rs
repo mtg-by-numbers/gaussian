@@ -124,6 +124,18 @@ pub enum TriggerEvent {
         /// What the Class must be (`SameObject(Source)` for "this Class").
         objects: Filter,
     },
+    /// A permanent passing `objects` that a player of `by` taps for mana is
+    /// tapped for mana — a mana ability with `{T}` in its cost was activated
+    /// (CR 106.12a) — and that activation produced at least one `produced`:
+    /// "whenever you tap a permanent for `{C}`" (CR 605.1b, 605.4a).
+    TappedForMana {
+        /// Who taps it, relative to the trigger's controller.
+        by: PlayerSet,
+        /// What the permanent must be.
+        objects: Filter,
+        /// A mana type the activation produced at least one of.
+        produced: crate::effect::Mana,
+    },
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

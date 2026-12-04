@@ -59,6 +59,14 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(t) = prog.trigger_by_routine(e.ability) else {
         return false;
     };
+    // CR 106.12a, 605.4a: a "tapped for mana" row is a triggered mana ability,
+    // run at once by `control::activate::mana_trigger`; the `Tap` event a
+    // plain trigger hears carries no for-mana fact, so this path never pends
+    // it. The bit is shared with the damage row's, so the `Tap` event is part
+    // of the test.
+    if t.on == gx_prog::spell::On::Tapped && t.this & this::FOR_MANA != 0 {
+        return false;
+    }
     if !event_ok(g, d, prog, &t, e, at, ctl) {
         return false;
     }

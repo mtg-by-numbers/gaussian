@@ -1,0 +1,55 @@
+# The same deck-004 artifact in a payment: "Whenever you tap a permanent for
+# {C}, add an additional {C}". The cast is paid from an empty pool, the caster
+# names the one land that taps for {C}, and the triggered mana ability adds its
+# {C} at once, before the payment continues (CR 106.12a, 605.1b, 605.4a): the
+# {2} cost is met by that land alone (CR 601.2g, 601.2h). A land tapped for {G}
+# afterwards adds nothing extra: the trigger hears {C} only.
+scenario a-tapped-land-alone-pays-a-two-cost-spell
+cites 605.1b 605.4a 106.12a
+source cr-rule 106.12a
+seats 2
+format duel
+tag mana trigger cast
+def "Hollow Idol" artifact triggered-tapped-for-mana "MUL r0, #256, #293; ADD_MANA ctx.controller, r0; RET"
+def "Waste Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Wood Land" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Gray Jab" instant cost {2} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 battlefield "Hollow Idol" as @idol
+card p1 battlefield "Waste Land" as @waste
+card p1 battlefield "Wood Land" as @wood
+card p1 hand "Gray Jab" as @jab
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 106.12a, 605.4a: the land's tap adds two mana, its {C} and the idol's,
+# before the payment continues, and the {2} cost is paid.
+[actions]
+p1 cast @jab target p2 pay @waste
+
+[expect]
+tapped @waste
+pool p1 0
+zone @jab stack
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @jab graveyard
+
+# CR 106.12a: the trigger hears {C} only, so the {G} land adds one mana and no
+# more.
+[actions]
+p1 activate @wood
+
+[expect]
+tapped @wood
+pool p1 1
