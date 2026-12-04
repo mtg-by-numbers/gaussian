@@ -14,7 +14,9 @@
 //! A `Conditional` (CR 611.3a) lowers through [`conditional`] to its one
 //! `Static` carrying the one condition it names (CR 110.5, 611.3a, 903.3,
 //! 119.1); an "unless" on that static's own attack and block restrictions is
-//! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b). A second static in its
+//! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b), and a `Compare` of the
+//! controller's life against their `StartingLife` plus a constant is
+//! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4). A second static in its
 //! `then`, any `otherwise` branch and every condition this module does not
 //! read keep their refusals.
 //! Everything else refuses by its kind name:
@@ -44,8 +46,10 @@ use std::cell::RefCell;
 /// The parser kinds this module has a case for (joined to `LOWERED`).
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
 /// listed in `LOWERED`); `ObjectRef::AttachedToCurrentOrLastKnown` stays
-/// refused by name everywhere.
-pub const KINDS: [&str; 11] = [
+/// refused by name everywhere. `Expr::StartingLife` is read only as the
+/// `Add` base of a `Compare` test ([`starting_bonus`]); it is never a number
+/// expression in the IR (CR 119.1, 103.4).
+pub const KINDS: [&str; 12] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
@@ -57,6 +61,7 @@ pub const KINDS: [&str; 11] = [
     "Condition::Controls",
     "Condition::Compare",
     "Condition::Not",
+    "Expr::StartingLife",
 ];
 
 std::thread_local! {
@@ -438,16 +443,26 @@ fn compare(c: &Value) -> Result<StaticCond, Refusal> {
     let refuse = || "Condition::Compare".to_owned();
     cond_keys(a, &["left", "test"])?;
     let t = a.get("test").unwrap_or(&Value::Null);
-    let n = (kind(t) == Some("Compare"))
-        .then(|| at_least(args(t)))
-        .flatten()
-        .ok_or_else(refuse)?;
-    let left = a.get("left").unwrap_or(&Value::Null);
-    match kind(left) {
-        Some("CountObjects") => counted_control(left, n),
-        Some("PlayerNumber") => life_at_least(args(left), n),
-        _ => Err(refuse()),
+    if kind(t) != Some("Compare") {
+        return Err(refuse());
     }
+    let left = a.get("left").unwrap_or(&Value::Null);
+    if let Some(n) = at_least(args(t)) {
+        return match kind(left) {
+            Some("CountObjects") => counted_control(left, n),
+            Some("PlayerNumber") => life_at_least(args(left), n),
+            _ => Err(refuse()),
+        };
+    }
+    // A threshold over the seat's recorded start (CR 119.1, 103.4): the bonus
+    // is a constant, and only the controller's own life total reads it.
+    let Some(k) = starting_bonus(args(t)) else {
+        return Err(refuse());
+    };
+    if kind(left) != Some("PlayerNumber") || !controller_life(args(left)) {
+        return Err(refuse());
+    }
+    Ok(StaticCond::LifeOverStart(k))
 }
 
 /// The constant `n` a `Compare` test asserts at least, or `None` for any other
@@ -463,6 +478,31 @@ fn at_least(t: &Value) -> Option<u8> {
         .then(|| v.get("args")?.int())
         .flatten()
         .and_then(|n| u8::try_from(n).ok())
+}
+
+/// The constant `k` a `Compare` test adds to the seat's starting life, or
+/// `None` for any other value (CR 119.1, 103.4): "at least `k` more life than
+/// your starting life total" is always the one constant over the recorded
+/// start, so a start for another player, a difference or a second term is no
+/// condition this lowering reads.
+fn starting_bonus(t: &Value) -> Option<u8> {
+    if !keys_are(t, &["comparison", "value"])
+        || t.get("comparison").and_then(Value::str) != Some("GreaterOrEqual")
+    {
+        return None;
+    }
+    let v = t.get("value")?;
+    let [base, bonus] = (kind(v) == Some("Add")).then(|| args(v).arr()).flatten()? else {
+        return None;
+    };
+    if kind(base) != Some("StartingLife") || kind(args(base)) != Some("AbilityController") {
+        return None;
+    }
+    if kind(bonus) != Some("Constant") {
+        return None;
+    }
+    let k = bonus.get("args")?.int()?;
+    u8::try_from(k).ok().filter(|k| *k != 0)
 }
 
 /// A battlefield set of one card type its controller controls, as a
@@ -503,12 +543,17 @@ fn counted_control(v: &Value, n: u8) -> Result<StaticCond, Refusal> {
     }
 }
 
+/// Whether `a` is `PlayerNumber` `Life` for the ability's controller
+/// (CR 119.1).
+fn controller_life(a: &Value) -> bool {
+    keys_are(a, &["number", "player"])
+        && a.get("number").and_then(Value::str) == Some("Life")
+        && kind(a.get("player").unwrap_or(&Value::Null)) == Some("AbilityController")
+}
+
 /// "You have at least `n` life" (CR 119.1).
 fn life_at_least(a: &Value, n: u8) -> Result<StaticCond, Refusal> {
-    if !keys_are(a, &["number", "player"])
-        || a.get("number").and_then(Value::str) != Some("Life")
-        || kind(a.get("player").unwrap_or(&Value::Null)) != Some("AbilityController")
-    {
+    if !controller_life(a) {
         return Err("Condition::Compare".to_owned());
     }
     Ok(StaticCond::LifeAtLeast(n))

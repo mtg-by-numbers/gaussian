@@ -118,6 +118,7 @@ impl<G: Layout> Game<G> {
         } else {
             for s in 0..sc.seats as usize {
                 gm.set_life(s, life);
+                gm.record_start_life(s, life);
             }
             gm.position(sc)?;
             gm.replace_setup();
@@ -184,6 +185,20 @@ impl<G: Layout> Game<G> {
         if let Some(s) = self.g.regions().seats.get_mut(seat) {
             s.life = life;
             self.touched(None, Some(seat), facet::LIFE);
+        }
+    }
+
+    /// Records `seat`'s starting life total in its facts (`START_LIFE`,
+    /// `gx_state::facts`), as the `GameSetup` batch does in a dealt game
+    /// (CR 103.4, 119.1): a written position has no `GameSetup`, so a
+    /// condition over the start needs the base recorded here.
+    pub(super) fn record_start_life(&mut self, seat: usize, life: i32) {
+        let Ok(life) = u8::try_from(life) else {
+            return;
+        };
+        if let Some(f) = self.g.regions().seat_facts.get_mut(seat) {
+            f.start_life = life;
+            self.touched(None, Some(seat), facet::DESIGNATION);
         }
     }
 

@@ -57,6 +57,9 @@ pub enum StaticCond {
     /// Applies only while its source is an attacking creature (CR 506.4,
     /// 611.3a): read at a combat declaration, like [`Self::SourceUntapped`].
     SourceAttacking,
+    /// Applies only while the static's controller has at least `n` more life
+    /// than their starting life total (CR 611.3a, 119.1, 103.4).
+    LifeOverStart(u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

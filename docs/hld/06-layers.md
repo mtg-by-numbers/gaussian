@@ -598,6 +598,11 @@ refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic con
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
 static index into `CeEntry.reserve`, so `chars` widens R to the battlefield and decides
 the condition inside `Walk::live` against layer-4 types and layer-2 control.
+`LIFE_AT_LEAST` and `LIFE_OVER_START` are packed the same way and read a seat, not a
+slot: the first compares the controller's life total with `n`, the second compares it
+with `n` over the starting life total the seat facts record (`START_LIFE`,
+`gx_state::facts`, CR 611.3a, 119.1, 103.4), so both carry `FULL_WALK` and both re-walk
+`chars` when the seat's `LIFE` facet moves.
 
 ### Read-sets and write-sets
 

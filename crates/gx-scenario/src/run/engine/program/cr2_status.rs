@@ -131,14 +131,17 @@ pub(super) fn row(
 /// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
 /// (`SOURCE_UNTAPPED`), `while-controls-at-least` (`CONTROLS_AT_LEAST`
 /// with its `(type_mask, n)` argument), `while-controls-commander`
-/// (`CONTROLS_COMMANDER`) and `while-life-at-least` (`LIFE_AT_LEAST` with
-/// its `(0, n)` argument, CR 119.1), as `mutation` reads them.
+/// (`CONTROLS_COMMANDER`), `while-life-at-least` (`LIFE_AT_LEAST` with
+/// its `(0, n)` argument, CR 119.1) and `while-life-over-start`
+/// (`LIFE_OVER_START` with its `(0, n)` argument, CR 611.3a, 119.1, 103.4),
+/// as `mutation` reads them.
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     let w = &d.cr2_status;
     if w.untapped_statics.is_empty()
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
+        && w.start_life_statics.is_empty()
     {
         return;
     }
@@ -175,12 +178,23 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         (static_cond::CONTROLS_COMMANDER, (0, 0))
     };
     let life = u8::from(mutation == Mutation::Cr2Status(M::LifeConditionExclusive));
+    // The mutant reads the life total alone, dropping the starting-life base
+    // (CR 119.1, 103.4).
+    let over_start = if mutation == Mutation::Cr2Status(M::LifeOverStartUsesTotal) {
+        static_cond::LIFE_AT_LEAST
+    } else {
+        static_cond::LIFE_OVER_START
+    };
     let all = w.commander_statics.iter().map(|&idx| (idx, commander));
     let lives = w.life_statics.iter().map(|&(idx, n)| {
         let cond = (static_cond::LIFE_AT_LEAST, (0, n.saturating_add(life)));
         (idx, cond)
     });
-    for (idx, (code, a)) in all.chain(lives) {
+    let starts = w
+        .start_life_statics
+        .iter()
+        .map(|&(idx, n)| (idx, (over_start, (0, n))));
+    for (idx, (code, a)) in all.chain(lives).chain(starts) {
         if let (Some(cell), Some(arg)) = (
             row.static_conds.get_mut(off + idx),
             row.static_args.get_mut(off + idx),

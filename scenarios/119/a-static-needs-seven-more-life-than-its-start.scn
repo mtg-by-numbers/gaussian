@@ -1,0 +1,59 @@
+# A static ability gated on "as long as you have at least seven more life than
+# your starting life total" compares the controller's life total with the
+# starting total the game recorded for that seat (CR 611.3a, 119.1, 103.4). In
+# a Commander game every seat starts at 40 (CR 119.1c), so the Angel's bonus is
+# off at 46 life (six more), on at 47 (seven more), and off again back at 40;
+# the seat that is not the controller is at 47 the whole time and turns
+# nothing on, and the bonus reaches only the creature type it names.
+scenario a-static-needs-seven-more-life-than-its-start
+cites 119.1c 611.3a 103.4c
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers
+def "Vesper Choir" creature 1/1 subtype Angel static pump +1/+1 your-creatures where subtype Angel while-life-over-start 7
+def "Chalk Drifter" creature 1/1 subtype Merfolk
+
+[setup]
+card p1 battlefield "Vesper Choir" as @angel
+card p1 battlefield "Chalk Drifter" as @drifter
+life p2 47
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Six more than the recorded 40: the condition does not hold, and the other
+# seat's 47 life is not the controller's.
+[actions]
+p1 pass
+p1 op GAIN_LIFE p1 6
+
+[expect]
+life p1 46
+power @angel 1
+toughness @angel 1
+power @drifter 1
+
+# One more life (CR 119.3) makes it exactly seven more: the condition holds,
+# and only the Angel, the type the static names, is pumped.
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+life p1 47
+power @angel 2
+toughness @angel 2
+power @drifter 1
+
+# Back at the starting total: zero more is not seven more, so it is off again.
+[actions]
+p1 op LOSE_LIFE p1 7
+
+[expect]
+life p1 40
+power @angel 1
+toughness @angel 1
+power @drifter 1

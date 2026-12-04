@@ -293,9 +293,9 @@ impl Walk<'_, '_> {
 
     /// Whether a walk-time static condition recorded in `e.reserve` holds
     /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c,
-    /// 903.3, 119.1). Low byte is the condition code; for `CONTROLS_AT_LEAST`
-    /// and `LIFE_AT_LEAST`, the high byte is the static's printed index on the
-    /// source's printed face.
+    /// 903.3, 119.1, 103.4). Low byte is the condition code; for
+    /// `CONTROLS_AT_LEAST`, `LIFE_AT_LEAST` and `LIFE_OVER_START`, the high
+    /// byte is the static's printed index on the source's printed face.
     #[cold]
     #[inline(never)]
     pub(super) fn cond_holds(&self, e: &CeEntry) -> bool {
@@ -326,6 +326,23 @@ impl Walk<'_, '_> {
                     .seats
                     .get(usize::from(ctl))
                     .is_some_and(|s| s.life >= i32::from(n))
+            }
+            static_cond::LIFE_OVER_START => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                // The seat's life total over the one it started at (CR 119.1,
+                // 103.4): `i32`, so a total below the start is negative and
+                // fails every `n` of one or more, never a wrapped positive.
+                self.f
+                    .seats
+                    .get(usize::from(ctl))
+                    .zip(self.f.seat_facts.get(usize::from(ctl)))
+                    .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
             }
             _ => true,
         }
