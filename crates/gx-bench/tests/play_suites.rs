@@ -324,6 +324,7 @@ fn search_settings_reach_the_search_config() {
             cpuct: 163_840,
             stop_early: true,
             diverge_siblings: true,
+            ..Config::DEFAULT
         },
     };
     assert!(rf.seats.iter().all(|s| s.search == Some(want)));

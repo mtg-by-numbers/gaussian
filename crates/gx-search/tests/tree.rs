@@ -25,7 +25,10 @@
 //!   (`tree/sibling.rs`);
 //! - (n) a search deals each held world once and copies it after, the copy
 //!   plays exactly as a rebuilt world, and the ring allocates only when a
-//!   search starts (`tree/held.rs`).
+//!   search starts (`tree/held.rs`);
+//! - (o) the transposition table behind `Config::tt`: off is main, on links
+//!   transpositions and still adds up, and `backup_path` is `backup`
+//!   (`tree/tt.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -53,6 +56,8 @@ mod perm;
 mod roots;
 #[path = "tree/sibling.rs"]
 mod sibling;
+#[path = "tree/tt.rs"]
+mod tt;
 
 use std::sync::RwLock;
 

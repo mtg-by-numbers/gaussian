@@ -148,12 +148,17 @@ pub struct Config {
     /// the edge's Q instead of counting a visit the edge never sees. `false`
     /// is the single-child rule. The flat strategy ignores it.
     pub diverge_siblings: bool,
+    /// Link a new child to the node the transposition table already holds for
+    /// the same seat-masked position, so two orders reaching one position
+    /// share its statistics (`tree::tt`, experiment X1). Off by default, and
+    /// off too when no table was reserved (`Searcher::tt_reserve`).
+    pub tt: bool,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
-    /// stop and diverged siblings on.
+    /// stop and diverged siblings on, no transposition table.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -162,6 +167,7 @@ impl Config {
         cpuct: crate::tree::node::C_PUCT as u32,
         stop_early: true,
         diverge_siblings: true,
+        tt: false,
     };
 }
 

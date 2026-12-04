@@ -136,6 +136,7 @@ impl RawSearch {
                 cpuct,
                 stop_early: self.stop_early.unwrap_or(d.stop_early),
                 diverge_siblings: self.diverge_siblings.unwrap_or(d.diverge_siblings),
+                ..Config::DEFAULT
             },
         })
     }
