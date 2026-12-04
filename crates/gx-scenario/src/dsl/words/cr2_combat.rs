@@ -4,7 +4,7 @@
 
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, Scope, Tok, err, is_mana};
-use gx_prog::combat::{Kind as CheckKind, Scope as CheckScope};
+use gx_prog::combat::{Kind as CheckKind, Scope as CheckScope, flags};
 
 /// A rules effect on combat (CR 613.11): what its objects can't do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +34,9 @@ pub struct Cant {
 pub struct CombatCheckWord {
     pub kind: CheckKind,
     pub scope: CheckScope,
+    /// Its game-state condition (`gx_prog::combat::flags`): 0 for none, else
+    /// `while-untapped` or `while-attacking` (CR 611.3a).
+    pub flags: u8,
     pub pips: Option<String>,
 }
 
@@ -170,14 +173,33 @@ fn check_scope(c: &mut Cur<'_>) -> Result<CheckScope, Problem> {
     })
 }
 
-fn optional_check_scope(c: &mut Cur<'_>) -> CheckScope {
-    if let Some(Tok::Word(w)) = c.toks.get(c.i)
-        && let Some(s) = check_scope_word(w)
-    {
+/// The game-state condition a tax word takes: "as long as this is untapped"
+/// or "as long as this is attacking" (CR 110.5, 506.4, 611.3a).
+fn check_cond_word(w: &str) -> Option<u8> {
+    Some(match w {
+        "while-untapped" => flags::SOURCE_UNTAPPED,
+        "while-attacking" => flags::SOURCE_ATTACKING,
+        _ => return None,
+    })
+}
+
+/// The scope and condition words after a tax's mana cost, in any order: a
+/// scope (`attacking-you-or-yours`, `all`, ...) and at most one condition
+/// (`CR 611.3a`). Anything else is the next def word.
+fn optional_check_tail(c: &mut Cur<'_>) -> (CheckScope, u8) {
+    let mut scope = CheckScope::SelfOnly;
+    let mut cond = 0u8;
+    while let Some(Tok::Word(w)) = c.toks.get(c.i) {
+        if let Some(s) = check_scope_word(w) {
+            scope = s;
+        } else if let Some(f) = check_cond_word(w) {
+            cond = f;
+        } else {
+            break;
+        }
         c.i += 1;
-        return s;
     }
-    CheckScope::SelfOnly
+    (scope, cond)
 }
 
 fn mana_str(c: &mut Cur<'_>, what: &str) -> Result<String, Problem> {
@@ -194,6 +216,7 @@ fn must_block(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::BlockRequire,
         scope,
+        flags: 0,
         pips: None,
     });
     Ok(())
@@ -204,6 +227,7 @@ fn must_be_blocked(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::BeBlockedRequire,
         scope,
+        flags: 0,
         pips: None,
     });
     Ok(())
@@ -214,6 +238,7 @@ fn lure(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::LureRequire,
         scope,
+        flags: 0,
         pips: None,
     });
     Ok(())
@@ -221,10 +246,11 @@ fn lure(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn attack_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let pips = mana_str(c, "an attack mana cost")?;
-    let scope = optional_check_scope(c);
+    let (scope, flags) = optional_check_tail(c);
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::AttackCost,
         scope,
+        flags,
         pips: Some(pips),
     });
     Ok(())
@@ -232,10 +258,11 @@ fn attack_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn block_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let pips = mana_str(c, "a block mana cost")?;
-    let scope = optional_check_scope(c);
+    let (scope, flags) = optional_check_tail(c);
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::BlockCost,
         scope,
+        flags,
         pips: Some(pips),
     });
     Ok(())
@@ -266,12 +293,12 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "attack-cost",
         parse: attack_cost,
-        help: "attack-cost \"{1}\" [SCOPE]: mana cost per attacking creature (CR 508.1g-508.1j); scope attacking-you-or-yours taxes the seat and its planeswalkers (CR 508.1h)",
+        help: "attack-cost \"{1}\" [SCOPE] [while-untapped|while-attacking]: mana cost per attacking creature (CR 508.1g-508.1j); scope attacking-you-or-yours taxes the seat and its planeswalkers (CR 508.1h); a condition gates the tax on its source at the declaration (CR 611.3a)",
     },
     Word {
         name: "block-cost",
         parse: block_cost,
-        help: "block-cost \"{1}\" [SCOPE]: mana cost per blocking creature (CR 509.1d-509.1f)",
+        help: "block-cost \"{1}\" [SCOPE] [while-untapped|while-attacking]: mana cost per blocking creature (CR 509.1d-509.1f); a condition gates the tax on its source at the declaration (CR 611.3a)",
     },
     Word {
         name: "goad",

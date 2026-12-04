@@ -3,13 +3,16 @@
 //! becomes one `AttackCost`/`AttackingYou` check of generic 2 in the face's
 //! `Row::combat`, the seat-and-planeswalkers shape `AttackingYouOrYours`, and a
 //! block tax `BlockCost`/`AllCreatures`. Any other static scope refuses
-//! `engine:combat tax scope`; a conditional tax `engine:combat tax condition`
-//! (M1L-5b adds conditions); `{X}` `engine:combat tax cost`.
+//! `engine:combat tax scope`; a tax gated on any condition other than "as long
+//! as this is untapped" or "as long as this is attacking" refuses
+//! `engine:combat tax condition`, and the two the engine serves ride on the
+//! check's `flags` (CR 611.3a); `{X}` `engine:combat tax cost`.
 
 gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
+use gx_compile::statics::cond;
 use gx_front::ir::change::Change;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -165,11 +168,7 @@ fn a_conditional_tax_refuses() {
         walkers: false,
     }));
     let stat = StaticAbility {
-        scope: IrScope::Objects(gx_ir::filter::ObjSet::Zone {
-            zone: gx_ir::filter::Zone::Battlefield,
-            players: None,
-            filter: gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature),
-        }),
+        scope: every_creature(),
         changes: vec![tax],
         cond: Some(StaticCond::Monarch),
     };
@@ -179,6 +178,85 @@ fn a_conditional_tax_refuses() {
         "engine:combat tax condition"
     );
     assert!(out.is_empty());
+}
+
+/// Every creature on the battlefield (the one scope a tax serves).
+fn every_creature() -> IrScope {
+    IrScope::Objects(gx_ir::filter::ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature),
+    })
+}
+
+/// A `{1}` attack tax on every creature's attack on the source's controller.
+fn attack_tax() -> Change {
+    Change::Rule(Box::new(Rule::AttackTax {
+        cost: ManaCost {
+            generic: 1,
+            ..ManaCost::default()
+        },
+        walkers: true,
+    }))
+}
+
+/// CR 611.3a, 110.5: "as long as this is untapped" is not a layer condition
+/// on a tax: it is the check's `SOURCE_UNTAPPED` flag, read at the
+/// declaration, and the static row takes no condition code.
+#[test]
+fn an_untapped_tax_sets_the_source_untapped_flag() {
+    let stat = StaticAbility {
+        scope: every_creature(),
+        changes: vec![attack_tax()],
+        cond: Some(StaticCond::SourceUntapped),
+    };
+    let mut out = Vec::new();
+    let r = gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect("compiles");
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].kind, Kind::AttackCost);
+    assert_eq!(out[0].flags, 1);
+    assert_eq!(out[0].flags, gx_prog::combat::flags::SOURCE_UNTAPPED);
+    assert_eq!(r.cond, cond::NONE);
+    assert!(r.parts.is_empty());
+}
+
+/// CR 611.3a, 506.4: "as long as this is attacking" is the check's
+/// `SOURCE_ATTACKING` flag.
+#[test]
+fn an_attacking_tax_sets_the_source_attacking_flag() {
+    let stat = StaticAbility {
+        scope: every_creature(),
+        changes: vec![attack_tax()],
+        cond: Some(StaticCond::SourceAttacking),
+    };
+    let mut out = Vec::new();
+    let r = gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect("compiles");
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].flags, 2);
+    assert_eq!(out[0].flags, gx_prog::combat::flags::SOURCE_ATTACKING);
+    assert_eq!(r.cond, cond::NONE);
+}
+
+/// CR 611.3a: the layer walk has no "while attacking" condition, so a static
+/// that would need one for a part of its own refuses rather than drop it.
+#[test]
+fn an_attacking_condition_over_a_layer_part_refuses() {
+    let stat = StaticAbility {
+        scope: every_creature(),
+        changes: vec![
+            attack_tax(),
+            Change::Pump {
+                power: gx_ir::change::Amount::Fixed(1),
+                toughness: gx_ir::change::Amount::Fixed(1),
+            },
+        ],
+        cond: Some(StaticCond::SourceAttacking),
+    };
+    let mut out = Vec::new();
+    assert_eq!(
+        gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
+        "engine:static cond"
+    );
 }
 
 /// `{X}` has no served pips: the check would charge nothing.

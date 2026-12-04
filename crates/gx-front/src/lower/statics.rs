@@ -269,15 +269,17 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     let a = args(c);
     match kind(c) {
-        // "As long as this is untapped" (CR 110.5).
+        // "As long as this is untapped" (CR 110.5) or "as long as this is
+        // attacking" (CR 506.4, 611.3a): a source-state condition the engine
+        // reads at each declaration.
         Some("ObjectMatches") => {
             cond_keys(a, &["object", "filter"])?;
             let f = a.get("filter").unwrap_or(&Value::Null);
-            if kind(a.get("object").unwrap_or(&Value::Null)) == Some("Source")
-                && kind(f) == Some("Not")
-                && kind(args(f)) == Some("Tapped")
-            {
+            let source = kind(a.get("object").unwrap_or(&Value::Null)) == Some("Source");
+            if source && kind(f) == Some("Not") && kind(args(f)) == Some("Tapped") {
                 Ok(StaticCond::SourceUntapped)
+            } else if source && kind(f) == Some("Attacking") {
+                Ok(StaticCond::SourceAttacking)
             } else {
                 Err(refuse())
             }

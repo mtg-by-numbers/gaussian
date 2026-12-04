@@ -209,3 +209,72 @@ fn a_concession_during_an_open_attack_mark_rolls_back_only_the_leavers() {
     let o = w.step();
     assert!(matches!(o, Outcome::Decision(_)));
 }
+
+/// CR 611.3a, 110.5, 508.1g: an attack tax gated on its source being untapped
+/// is collected only while that source is untapped. The taxed seat costs {1}
+/// while its warden is untapped and is free once the warden taps.
+#[test]
+fn an_attack_tax_gated_on_its_source_being_untapped() {
+    let mut w = W::new(19);
+    let a = w.active();
+    let taxed = next_seat(a);
+    let raider = w.create(BEAR, a);
+    let ward = w.create(GATE_WARD, taxed);
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let attack_taxed = W::attack_code(raider, u32::from(taxed));
+    assert!(!w.codes(&d).contains(&attack_taxed), "untapped: taxed");
+    w.g.slots[usize::from(ward.slot)].status |= status::TAPPED;
+    assert!(w.codes(&d).contains(&attack_taxed), "tapped: free");
+}
+
+/// CR 611.3a, 506.4, 509.1d: a block tax gated on its source being an
+/// attacking creature is collected only while that source attacks. While it
+/// attacks, a seat with no mana is offered no block; once it stays home, the
+/// same block is free.
+#[test]
+fn a_block_tax_gated_on_its_source_attacking() {
+    // The taxing creature attacks: the block is taxed, and choosing it opens
+    // the 509.1e mana window (CR 509.1d-509.1e).
+    let mut w = W::new(20);
+    let a = w.active();
+    let def = next_seat(a);
+    let warden = w.create(GATE_GUARD, a);
+    let raider = w.create(BEAR, a);
+    let guard = w.create(BEAR, def);
+    w.create(SPRING_G, def);
+    let o = w.declare_attackers(&[(warden, def), (raider, def)]);
+    let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers) else {
+        panic!("expected declare blockers");
+    };
+    let taxed = w.block_code(guard, raider);
+    assert!(w.codes(&d).contains(&taxed), "attacking: taxed");
+    let Outcome::Decision(d) = w.pick(&d, taxed) else {
+        panic!("expected the 509.1e mana window");
+    };
+    assert_eq!(d.kind, DecisionKind::Choose);
+    assert_eq!(d.topic, Topic::Mana);
+
+    // The taxing creature stays home: the same block costs nothing and no
+    // mana window opens.
+    let mut w = W::new(21);
+    let a = w.active();
+    let def = next_seat(a);
+    w.create(GATE_GUARD, a);
+    let raider = w.create(BEAR, a);
+    let guard = w.create(BEAR, def);
+    let o = w.declare_attackers(&[(raider, def)]);
+    let Outcome::Decision(d) = w.until(o, |_, d| d.kind == DecisionKind::DeclareBlockers) else {
+        panic!("expected declare blockers");
+    };
+    let free = w.block_code(guard, raider);
+    assert!(w.codes(&d).contains(&free), "home: free");
+    let o = w.pick(&d, free);
+    assert!(
+        !matches!(&o, Outcome::Decision(d) if d.topic == Topic::Mana),
+        "no mana window for a free block"
+    );
+    assert_ne!(
+        w.g.slots[usize::from(guard.slot)].status & status::BLOCKING,
+        0
+    );
+}

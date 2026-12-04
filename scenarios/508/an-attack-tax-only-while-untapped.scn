@@ -1,0 +1,66 @@
+# A combat tax that is "as long as this is untapped" applies only while its
+# source is untapped (CR 611.3a, 611.3b): the taxes are not locked in, they
+# read the source's state at the declaration. While the taxing creature is
+# untapped, a creature attacking the seat it taxes costs its controller {1},
+# so the seat with no mana in its pool is not offered; once the source taps,
+# attacking that seat is free (CR 508.1g, 508.1h).
+scenario an-attack-tax-only-while-untapped
+cites 508.1g 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag combat multiplayer
+def "Toll Warden" creature 1/4 attack-cost "{1}" attacking-you-or-yours while-untapped activated {T} "GAIN_LIFE ctx.controller, #0; RET"
+def "Raider" creature 2/2
+
+[setup]
+card p1 battlefield "Raider" as @raider
+card p2 battlefield "Toll Warden" as @ward
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+untapped @ward
+not-offered attack @raider p2
+offered attack @raider p3
+offered attack @raider p4
+
+[actions]
+p1 attack done
+
+[expect]
+untapped @raider
+out-of-combat @raider
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 activate @ward
+
+[expect]
+tapped @ward
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+tapped @ward
+offered attack @raider p2
+offered attack @raider p3
+offered attack @raider p4

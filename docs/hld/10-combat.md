@@ -188,6 +188,10 @@ never forked ([D2](00-decisions.md)).
 restriction, requirement and cost into a check record of one of these kinds, and
 `gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
 `AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d).
+A check's `flags` carry a game-state condition (CR 611.3a): `SOURCE_UNTAPPED`
+(CR 110.5) and `SOURCE_ATTACKING` (CR 506.4) are read by `combat::checks` when it
+collects the checks at a declaration step, and a check whose condition fails is
+not collected at all, so it neither forbids, requires nor charges.
 
 <details>
 <summary>Full numbers: algorithms, 10 rows</summary>

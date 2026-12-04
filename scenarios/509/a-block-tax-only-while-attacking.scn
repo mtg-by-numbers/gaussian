@@ -1,0 +1,97 @@
+# A combat tax that is "as long as this is attacking" applies only while its
+# source is an attacking creature (CR 611.3a, 506.4): the tax reads the
+# source's combat role at the block declaration (CR 509.1d). While the taxing
+# creature attacks, each creature blocking costs its controller {1} and a
+# payer is asked for it in the 509.1e mana window; in a later combat in which
+# the source stays home, blocking costs nothing and no window opens.
+scenario a-block-tax-only-while-attacking
+cites 509.1d 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag combat mana multiplayer
+def "Shield Warden" creature 1/4 block-cost "{1}" all while-attacking
+def "Raider" creature 2/2
+def "Guard" creature 0/4
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Shield Warden" as @ward
+card p1 battlefield "Raider" as @raider
+card p2 battlefield "Guard" as @guard
+card p2 battlefield "Clear Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ward p2
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+attacking @ward
+offered block @guard @raider
+offered block @guard @ward
+
+[actions]
+p2 block @guard @raider
+
+[expect]
+decision p2 choose blockers
+offered activate @spring 0
+
+[actions]
+p2 activate @spring
+
+[expect]
+blocking @guard
+blocked @raider
+tapped @spring
+pool p2 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass-to p4 begin-combat
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+out-of-combat @ward
+offered block @guard @raider
+
+[actions]
+p2 block @guard @raider
+
+[expect]
+decision p1 priority blockers
+blocking @guard
+blocked @raider
+pool p2 0

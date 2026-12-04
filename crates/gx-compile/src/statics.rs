@@ -337,11 +337,19 @@ pub fn row(
     {
         return Err(atom("keyword"));
     }
-    // A check carries no game-state condition: a conditional tax would be
-    // charged always (CR 604.3, 611.3a). M1L-5b builds the conditions.
+    // A check carries a game-state condition on its own flags, read at the
+    // declaration (CR 604.3, 611.3a): "while this is untapped" and "while
+    // this is attacking" are the two the engine serves, and any other
+    // condition would be charged always.
     let taxed = |c: &Change| matches!(c, Change::Rule(x) if crate::combat::is_tax(x));
-    if s.cond.is_some() && s.changes.iter().any(taxed) {
-        return Err("engine:combat tax condition".to_owned());
+    let mut tax_flags = 0u8;
+    if s.changes.iter().any(taxed) {
+        tax_flags = match s.cond {
+            None => 0,
+            Some(StaticCond::SourceUntapped) => gx_prog::combat::flags::SOURCE_UNTAPPED,
+            Some(StaticCond::SourceAttacking) => gx_prog::combat::flags::SOURCE_ATTACKING,
+            Some(_) => return Err("engine:combat tax condition".to_owned()),
+        };
     }
     let mut parts = Vec::new();
     for c in &s.changes {
@@ -376,7 +384,7 @@ pub fn row(
             }
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
-                combat.push(crate::combat::check(x, &sc)?);
+                combat.push(crate::combat::check(x, &sc, tax_flags)?);
                 continue;
             }
             Change::Rule(ref x) => {
@@ -390,7 +398,17 @@ pub fn row(
         None => (cond::NONE, (0, 0)),
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        // A tax reads "while this is untapped" and "while this is attacking"
+        // off its checks' flags, never off the layer walk; a static that
+        // would need one there refuses.
+        Some(StaticCond::SourceUntapped) if parts.is_empty() && tax_flags != 0 => {
+            (cond::NONE, (0, 0))
+        }
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
+        Some(StaticCond::SourceAttacking) if parts.is_empty() && tax_flags != 0 => {
+            (cond::NONE, (0, 0))
+        }
+        Some(StaticCond::SourceAttacking) => return Err("engine:static cond".to_owned()),
         Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
         Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
         Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
