@@ -32,6 +32,7 @@ use gx_prog::op::{Arg, Instr, Opcode, Slot};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
@@ -90,6 +91,21 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for _ in 0..WALK {
         pc = pc.checked_sub(1)?;
         let op = *ops.get(pc)?;
+        // A `MAX`/`ADD` fold over a set (`Expr::Most`, `Expr::Sum`) is a loop
+        // that leaves its total in the accumulator: read it, or step over the
+        // whole loop when `r` is not what it writes.
+        if op.opcode == Opcode::Next as u8
+            && let Some(f) = fold_at(ops, pc)
+        {
+            if r == f.acc {
+                return fold_value(cx, consts, seat, &f);
+            }
+            if r == f.obj || r == f.val {
+                return None;
+            }
+            pc = f.head;
+            continue;
+        }
         if is_flow_op(op.opcode)
             || op.opcode == Opcode::Ret as u8
             || op.opcode == Opcode::Return as u8
@@ -102,6 +118,107 @@ fn reg_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     None
+}
+
+/// A pure fold loop as `gx-compile::routine::arith` emits it for `Expr::Most`
+/// and `Expr::Sum` over a set with no owner or exclusion guard (CR 208.1,
+/// 202.3):
+///
+/// ```text
+/// head-1: LOAD acc, #0
+/// head:   FOR_EACH_OBJ obj, #filter, #end
+///         GET val, obj, #prop
+///         MAX | ADD acc, acc, val
+/// next:   NEXT #head            ; end = next + 1
+/// ```
+pub(super) struct Fold {
+    head: usize,
+    acc: u8,
+    obj: u8,
+    val: u8,
+    filter: usize,
+    prop: u8,
+    max: bool,
+}
+
+/// The fold loop whose `NEXT` is at `next`, when its ops are exactly the shape
+/// above; any other loop is not one this proof reads.
+pub(super) fn fold_at(ops: &[Op], next: usize) -> Option<Fold> {
+    let n = Instr::decode(*ops.get(next)?).ok()?;
+    let (Opcode::Next, Some(&Arg::Imm(head))) = (n.op, n.args.first()) else {
+        return None;
+    };
+    let head = usize::from(head);
+    let ins = |pc: usize| Instr::decode(*ops.get(pc)?).ok();
+    let h = ins(head)?;
+    let (Opcode::ForEachObj, [Arg::Reg(obj), Arg::Imm(k), Arg::Imm(end)]) = (h.op, h.args) else {
+        return None;
+    };
+    if usize::from(end) != next + 1 || head + 3 != next {
+        return None;
+    }
+    let l = ins(head.checked_sub(1)?)?;
+    let (Opcode::Load, [Arg::Reg(acc), Arg::Imm(0), _]) = (l.op, l.args) else {
+        return None;
+    };
+    let g = ins(head + 1)?;
+    let (Opcode::Get, [Arg::Reg(val), Arg::Reg(o), Arg::Imm(prop)]) = (g.op, g.args) else {
+        return None;
+    };
+    let m = ins(head + 2)?;
+    let (Opcode::Max | Opcode::Add, [Arg::Reg(a), Arg::Reg(b), Arg::Reg(c)]) = (m.op, m.args)
+    else {
+        return None;
+    };
+    let prop = u8::try_from(prop).ok()?;
+    let known = [pf::prop::POWER, pf::prop::TOUGHNESS, pf::prop::MANA_VALUE];
+    let distinct = acc != obj && acc != val && obj != val;
+    (o == obj && a == acc && b == acc && c == val && distinct && known.contains(&prop)).then_some(
+        Fold {
+            head,
+            acc,
+            obj,
+            val,
+            filter: usize::from(k),
+            prop,
+            max: m.op == Opcode::Max,
+        },
+    )
+}
+
+/// The index just past the fold loop headed at `head`, when it is a [`Fold`].
+pub(super) fn fold_end(ops: &[Op], head: usize) -> Option<usize> {
+    let h = Instr::decode(*ops.get(head)?).ok()?;
+    let Some(&Arg::Imm(end)) = h.args.get(2) else {
+        return None;
+    };
+    let end = usize::from(end);
+    (fold_at(ops, end.checked_sub(1)?)?.head == head).then_some(end)
+}
+
+/// What the fold leaves in its accumulator: the greatest (signed, from 0) or
+/// the wrapping total of the property over the matching objects, as `GET`
+/// reads it (`crate::exec::each`).
+fn fold_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    consts: &[u32],
+    seat: u8,
+    f: &Fold,
+) -> Option<u32> {
+    let mut acc = 0u32;
+    scan(cx, consts, seat, f.filter, |e| {
+        let v = match f.prop {
+            pf::prop::POWER => e.power as i32 as u32,
+            pf::prop::TOUGHNESS => e.toughness as i32 as u32,
+            _ => u32::from(e.mana_value),
+        };
+        acc = if f.max {
+            (acc as i32).max(v as i32) as u32
+        } else {
+            acc.wrapping_add(v)
+        };
+    })?;
+    Some(acc)
 }
 
 /// The value of `a` read at the op `at`, with the arithmetic exactly as
@@ -182,6 +299,21 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     seat: u8,
     k: usize,
 ) -> Option<u32> {
+    let mut n = 0u32;
+    scan(cx, consts, seat, k, |_| n = n.saturating_add(1))?;
+    Some(n)
+}
+
+/// Calls `each` on the `chars` entry of every object the filter at
+/// `consts[k..]` matches for `seat`, in slot order; `None` when the filter
+/// cannot be answered from `chars` and the seat alone.
+fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    consts: &[u32],
+    seat: u8,
+    k: usize,
+    mut each: impl FnMut(&ChEntry),
+) -> Option<()> {
     let f = pf::Filter::decode(consts.get(k..)?)?;
     if reads_context(&f) {
         return None;
@@ -191,15 +323,14 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx.pull(ViewId::Chars).ok()?;
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
-    // CR 109.5: `COUNT` counts for the ability's controller, the seat the
-    // scan is building the supply for.
+    // CR 109.5: `COUNT` and `FOR_EACH_OBJ` run for the ability's controller,
+    // the seat the scan is building the supply for.
     let cx_f = FilterCx {
         controller: seat,
         ..FilterCx::default()
     };
     let r = cx.g.regions();
     let free = zone::NONE;
-    let mut n = 0u32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == free || s.status & status::PHASED_OUT != 0 {
             continue;
@@ -213,10 +344,10 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         .to_u32();
         if pf::test(&f, &chars::candidate(prog, &e, o, &f, Some(s)), &cx_f) {
-            n = n.saturating_add(1);
+            each(&e);
         }
     }
-    Some(n)
+    Some(())
 }
 
 /// Whether `f` reads what only a resolving frame holds: an event group, or an
