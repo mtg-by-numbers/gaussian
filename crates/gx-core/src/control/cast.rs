@@ -17,6 +17,7 @@
 //! | 6 | mana window: mana abilities, then pay | 601.2g, 605.3a |
 //! | 7 | pay: the pool pays the plan, else rollback | 601.2h |
 //! | 8 | become cast: `CastCommitted`, close the mark, priority to the caster | 601.2i, 117.3c |
+//! | 9 | costs: the alternative cost's tap part (run after 5, before 6) | 601.2b, 601.2h |
 //!
 //! Stage 6 is the mana window (601.2g): when the caster has a mana ability
 //! (the compile-time bit, 605.1a) it may activate, a `Choose`-class decision
@@ -50,6 +51,7 @@ pub mod autopay;
 pub mod candidates;
 pub mod convoke;
 mod costmods;
+pub(crate) mod costs;
 mod facedown;
 mod faces;
 mod flex;
@@ -117,6 +119,9 @@ pub mod stage {
     pub const PAY: u16 = 7;
     /// 601.2i.
     pub const COMMIT: u16 = 8;
+    /// 601.2b, 601.2h: the alternative cost's non-mana parts, between
+    /// `TOTAL` and the mana window.
+    pub const COSTS: u16 = 9;
 }
 
 /// A target code's operand: seat `s` is `s`, slot `i` is `i + 16`.
@@ -483,6 +488,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
+        stage::COSTS => costs::run(cx, f, o, seat),
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
@@ -575,6 +581,12 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::COMMITTED == 0 {
+        // CR 601.2b, 118.9: a spell cast by its alternative cost designates
+        // which one (D-ARCH1 rule 2); the stack object keeps it through the
+        // carry mask when it resolves into a permanent.
+        if fl & flag::ALT != 0 {
+            origin::designate_alt(cx, o)?;
+        }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = cx.read(at + FROM, 1) as u8;
         let ev = Event::new(K::CastCommitted, 0)
@@ -619,6 +631,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind == DecisionKind::Choose && f.pc == stage::MANA {
         return pay::window(cx, f, sink);
     }
+    if kind == DecisionKind::Choose && f.pc == stage::COSTS {
+        return costs::list(cx, f, sink);
+    }
     if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_list(cx, f, sink);
     }
@@ -652,6 +667,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if f.pc == stage::MANA {
         return pay::answer(cx, f, action);
+    }
+    if f.pc == stage::COSTS {
+        return costs::answer(cx, f, action);
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);

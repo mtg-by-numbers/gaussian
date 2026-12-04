@@ -259,7 +259,7 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         || spell.x
         || spell.gift
         || super::kick::has_kicker(cx.g, cx.env.derive.prog, o.slot)
-        || super::origin::wants_announce(cx, o)
+        || super::origin::wants_announce(cx, f, o)
         || wants_announce(cx, f, o)
 }
 

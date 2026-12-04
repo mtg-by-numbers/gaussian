@@ -122,7 +122,7 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 }
 
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
-pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Ok(match part {
