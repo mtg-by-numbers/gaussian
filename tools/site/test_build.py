@@ -182,9 +182,12 @@ class ComplianceTiles(unittest.TestCase):
         os.makedirs(SPIKE, exist_ok=True)
         cls.build, _ = _load_build()
 
-    def _row(self, **led):
+    def setUp(self):
+        # Skip before a test reads self.build.compliance_tiles: a skip inside _row came too late.
         if self.build is None:
             self.skipTest("markdown package unavailable in this Python environment")
+
+    def _row(self, **led):
         return {"commit": "a" * 40, "scenarios": 5, "mutants": 4,
                 "ledger": {"ids": 3_329, "follows": 600, "deferred": 300, **led}}
 
