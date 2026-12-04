@@ -30,6 +30,10 @@ struct CmdrW {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
+    /// The answer listing's buffer, zeroed once: a fresh `[0u32; 1024]` each
+    /// decision cost 4 KB of zeroing (D-PERF-ZERO), harness cost the rows read
+    /// as engine cost. `cw_list` writes the `n` entries the policy reads.
+    codes: Box<[u32; 1024]>,
 }
 
 impl CmdrW {
@@ -38,6 +42,7 @@ impl CmdrW {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
+            codes: Box::new([0; 1024]),
         }
     }
 }
@@ -98,17 +103,28 @@ fn cw_common(d: &Decision) -> bool {
 /// The world's own listing of `d`'s actions, the list `policy_cost` answers
 /// over: the posed memo, else a fresh enumeration truncated to `d.count`.
 fn cw_list(w: &mut CmdrW, cmdr: &RealCmdr, d: &Decision, out: &mut [u32]) -> usize {
-    if let Some(codes) = legal::posed(&*w.x, &*w.g, d)
+    cw_list_in(&mut w.g, &mut w.d, &mut w.x, cmdr, d, out)
+}
+
+/// [`cw_list`] over the world's parts, so a caller can list into `w.codes`.
+fn cw_list_in(
+    g: &mut St,
+    dv: &mut Dv,
+    x: &mut Scratch,
+    cmdr: &RealCmdr,
+    d: &Decision,
+    out: &mut [u32],
+) -> usize {
+    if let Some(codes) = legal::posed(&*x, &*g, d)
         && let Some(dst) = out.get_mut(..codes.len())
     {
         dst.copy_from_slice(codes);
         return codes.len();
     }
     let mut src = StoreRng;
-    let mut env = Env::new(&mut src, &cmdr.book, &mut *w.x);
+    let mut env = Env::new(&mut src, &cmdr.book, x);
     let mut log = ();
-    let mut cx =
-        Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(g, dv, &mut log, &mut env);
     let Some(f) = cx.frame(d.frame) else {
         return 0;
     };
@@ -193,14 +209,13 @@ fn cw_answer<J: Journal>(
     if let Some(o) = pols.ords.get_mut(s) {
         *o = o.saturating_add(1);
     }
-    let mut codes = [0u32; 1024];
-    let n = cw_list(w, cmdr, d, &mut codes);
+    let n = cw_list_in(&mut w.g, &mut w.d, &mut w.x, cmdr, d, &mut w.codes[..]);
     let ans = answer_with_names(
         pol,
         &mut *w.g,
         None,
         d,
-        &codes[..n],
+        &w.codes[..n],
         &cx,
         cmdr.book.choosable_names(),
     );
