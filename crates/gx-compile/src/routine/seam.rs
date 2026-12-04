@@ -19,6 +19,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             upto,
             tapped,
         } => put_from_hand::line(filter, *upto, *tapped, c, t),
+        // SK-CHOOSE: the lane that builds it replaces this refusal.
+        Effect::ChooseMove { .. } => Err("engine:choose move not built".into()),
         Effect::CreateTokensTapped(k) => tokens::line_tapped(k, c, t),
         Effect::ReturnAfter { objects, until } => {
             crate::effects::return_after(objects, *until, c, t)

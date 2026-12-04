@@ -542,6 +542,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
         | Effect::Proliferate(_)
+        | Effect::ChooseMove { .. }
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,

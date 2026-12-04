@@ -466,6 +466,22 @@ fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
     obj_ref(until, seen);
 }
 
+/// The planned effects (seams M1T-IR, SK-CHOOSE) that read players or sets.
+fn planned(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::SacrificeAny { players, set } => {
+            player_set(players, seen);
+            obj_set(set, seen);
+        }
+        Effect::PutFromHand { filter: f, .. } => filter(f, seen),
+        Effect::ChooseMove { player, set, .. } => {
+            player_ref(*player, seen);
+            obj_set(set, seen);
+        }
+        _ => {}
+    }
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -563,16 +579,14 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::PlayHidden { .. } => {}
             // CR 603.12: the reflexive trigger's body is the controller's own.
             Effect::Reflexive { body, .. } => effects(&body.effects, seen),
-            Effect::SacrificeAny { players, set } => {
-                player_set(players, seen);
-                obj_set(set, seen);
-            }
-            Effect::PutFromHand { filter: f, .. } => filter(f, seen),
             // CR 610.3a (M1S-11, seam M1-IR2).
             Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
             // CR 701.34a: proliferate reads no target; its player is the
             // ability's controller.
             Effect::Proliferate(_) => {}
+            Effect::SacrificeAny { .. }
+            | Effect::PutFromHand { .. }
+            | Effect::ChooseMove { .. } => planned(e, seen),
         }
     }
 }
