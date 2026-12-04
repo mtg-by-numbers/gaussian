@@ -29,6 +29,7 @@ use super::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE, Tree};
 use super::tt::Tt;
 
 mod leaf;
+mod widen;
 
 /// Every seat's searched points stop the tree's walks (D2 (c)).
 const ALL_SEATS: u8 = ((1u16 << SEATS) - 1) as u8;
@@ -371,7 +372,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let mut trail = Trail::EMPTY;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
-            let (a, cut) = self.tree.visit(node, pt.cands.keys(), sim.cap, &mut avail);
+            let n_cand = usize::from(pt.cands.n);
+            let pass = self.offered(node, n_cand, sim, out);
+            let (a, cut) = self
+                .tree
+                .visit(node, pt.cands.keys().take(pass), sim.cap, &mut avail);
             out.cut += cut;
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;

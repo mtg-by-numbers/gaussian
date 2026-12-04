@@ -57,17 +57,21 @@
 //! `parent`/`via` ([`node::Tree::backup_path`]). Off, the search is
 //! bit-identical to a tree with no table: the same simulation, the same sums.
 //!
-//! A leaf is read after the stack (or the turn) is settled when
-//! `Config::leaf_settle` asks for it (off by default): the tree decides the
-//! node's `(seat, kind)` at the point it reached and only the value moves.
+//! Progressive widening (`Config::prior_top_k`, off by default) offers a node
+//! only its first `k` candidates and admits each later one as the node's
+//! visits grow ([`crate::sim::width`]), so the candidate order is a prior that
+//! narrows the tree without cutting its tail for good. A leaf is read after
+//! the stack (or the turn) is settled when `Config::leaf_settle` asks for it
+//! (off by default): the tree decides the node's `(seat, kind)` at the point
+//! it reached and only the value moves.
 //!
 //! Slabs are sized from the budget and allocated inside
 //! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]); the
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
-//! brief: progressive widening, tree reuse across decisions, a learned prior,
-//! paranoid backup, opponent narrowing (`Config::opponent_nodes` and
-//! `opponent_limit` are the SRCH-N2 brief, which this lane did not reach).
+//! brief: tree reuse across decisions, a learned prior, paranoid backup,
+//! opponent narrowing (`Config::opponent_nodes` and `opponent_limit` are the
+//! SRCH-N2 brief, which this lane did not reach).
 
 pub mod key;
 pub mod macros;

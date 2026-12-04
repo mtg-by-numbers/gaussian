@@ -58,6 +58,8 @@ pub struct RawSearch {
     stop_early: Option<bool>,
     diverge_siblings: Option<bool>,
     leaf_settle: Option<SettleMode>,
+    prior_top_k: Option<u8>,
+    widen_visits: Option<u32>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -70,7 +72,6 @@ pub struct RawSearch {
     name_keys: Option<bool>,
     noise: Option<bool>,
     temp: Option<f64>,
-    prior_top_k: Option<u32>,
     discount: Option<f64>,
     max_n: Option<bool>,
     opponent_nodes: Option<bool>,
@@ -129,6 +130,15 @@ impl RawSearch {
             let m = format!("`limit` is 1..={MAX_CANDIDATES}");
             return Err(("limit", m));
         }
+        let prior_top_k = self.prior_top_k.unwrap_or(d.prior_top_k);
+        if prior_top_k > MAX_CANDIDATES as u8 {
+            let m = format!("`prior_top_k` is 0..={MAX_CANDIDATES}");
+            return Err(("prior_top_k", m));
+        }
+        let widen_visits = self.widen_visits.unwrap_or(d.widen_visits);
+        if !(1..=1024).contains(&widen_visits) {
+            return Err(("widen_visits", "`widen_visits` is 1..=1024".into()));
+        }
         let cpuct = match self.cpuct {
             None => d.cpuct,
             Some(c) if c.is_finite() && c > 0.0 && c <= 1000.0 => {
@@ -147,7 +157,6 @@ impl RawSearch {
         reserved("name_keys", self.name_keys, false)?;
         reserved("noise", self.noise, false)?;
         reserved("temp", self.temp, 0.0)?;
-        reserved("prior_top_k", self.prior_top_k, 0)?;
         reserved("discount", self.discount.filter(|&g| g != 1.0), 0.0)?;
         reserved("max_n", self.max_n, true)?;
         reserved("opponent_nodes", self.opponent_nodes, true)?;
@@ -164,6 +173,8 @@ impl RawSearch {
                 leaf_settle: self
                     .leaf_settle
                     .map_or(d.leaf_settle, SettleMode::into_settle),
+                prior_top_k,
+                widen_visits,
                 ..Config::DEFAULT
             },
         })
@@ -186,6 +197,12 @@ pub fn label(policy: &str, s: &Search) -> String {
         ("max_steps", c.walk_cap, dc.walk_cap),
         ("limit", u32::from(c.candidates), u32::from(dc.candidates)),
         ("cpuct_q16", c.cpuct, dc.cpuct),
+        (
+            "prior_top_k",
+            u32::from(c.prior_top_k),
+            u32::from(dc.prior_top_k),
+        ),
+        ("widen_visits", c.widen_visits, dc.widen_visits),
     ] {
         if v != dv {
             parts.push(format!("{k}={v}"));

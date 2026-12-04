@@ -23,7 +23,7 @@
 //! the crate's own types, re-exported or imported below.
 
 pub use gx_search::sim::{
-    CODES, Config, MAX_CANDIDATES, Never, SEATS, SearchCtx, Settle, Stop, leaf, world_index,
+    CODES, Config, MAX_CANDIDATES, Never, SEATS, SearchCtx, Settle, Stop, leaf, width, world_index,
 };
 
 use gx_core::control::{Decision, DecisionKind};
