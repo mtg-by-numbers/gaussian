@@ -1,0 +1,74 @@
+# An activated ability's cost follows the casting steps (CR 602.2b): as the
+# activation begins, its controller announces how each hybrid or Phyrexian
+# symbol is paid (CR 601.2b, 118.13), and the total locked from those choices
+# is what is paid (CR 601.2f). A hybrid symbol is paid with either of its
+# colours (CR 107.4e); a Phyrexian symbol with its colour or 2 life
+# (CR 107.4f, 119.4).
+scenario a-hybrid-or-phyrexian-symbol-in-an-activated-cost-is-announced
+cites 107.4e 107.4f
+source cr-rule 107.4e
+seats 4
+format commander
+tag activate cost multiplayer
+def "Twin Keeper" creature 1/1 activated {W/U}{W/U} "GAIN_LIFE ctx.controller, #3; RET"
+def "Ichor Keeper" creature 1/1 activated {1}{B/P} "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Twin Keeper" as @twin
+card p1 battlefield "Ichor Keeper" as @ichor
+mana p1 {W}{U}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: each {W/U} is announced, white or blue (CR 107.4e); one white and
+# one blue take both of p1's coloured mana and leave the {1}.
+[actions]
+p1 activate @twin
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 1
+life p1 43
+
+# Case 2: {B/P} paid with 2 life (CR 107.4f, 119.4) leaves only the {1} to
+# pay from p1's pool.
+[actions]
+p1 activate @ichor
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+life p1 46
+

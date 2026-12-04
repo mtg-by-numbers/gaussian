@@ -30,7 +30,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-state::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
 | 107.3p | Y follows X | `gx-compile::routine` | `compile` | follows |
 | 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells | `table` | follows |
-| 107.4e-107.4h | Hybrid, Phyrexian, {H}, snow | `gx-core::mana` payment alternatives | `op` | follows |
+| 107.4e-107.4h | Hybrid, Phyrexian, {H}, snow | `gx-core::mana` payment alternatives; in a spell's cost the `Cast` frame's announcement (`gx-core::control::cast::flex`), in an activated cost one `leg::FLEX_PIP` per symbol announced at the `Activate` frame's stage 10 and added to the locked total, a life option paid in the cost stage (`gx-core::control::activate::flex`, CR 602.2b; `scenarios/107/a-hybrid-or-phyrexian-symbol-in-an-activated-cost-is-announced.scn`, `FlexSymbolDropped`); a mana ability's or a special action's symbols are refused by name (`engine:flex pip in ability cost`) | `op` | follows |
 | 107.5 | Tap symbol | `gx-core::cost` | `op` | follows |
 | 107.6 | Untap symbol | `gx-core::cost` | `op` | follows |
 | 107.7 | Loyalty symbols | `gx-core::cost` | `op` | follows |
@@ -71,7 +71,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -80,6 +80,7 @@ xychart-beta
 | A copy of an X creature made by another effect enters with X = 0 | 107.3i, 107.3m |
 | "Put -2 +1/+1 counters": nothing happens | 107.1b |
 | Paying a Phyrexian cost with 2 life | 107.4f |
+| An activated cost's hybrid symbols are announced white or blue, and its Phyrexian symbol paid with 2 life | 107.4e, 107.4f |
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
 
 </details>

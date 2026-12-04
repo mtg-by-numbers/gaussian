@@ -10,9 +10,9 @@ use gx_front::lower::ability::mana_cost;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart, FlexPip as IrFlex, ManaCost};
-use gx_ir::effect::Body;
+use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::{CardType, Colour};
-use gx_prog::spell::FlexPip;
+use gx_prog::spell::{FlexPip, leg};
 
 fn creature_with(cost: ManaCost) -> Card {
     Card {
@@ -66,20 +66,68 @@ fn ordinary_card_has_empty_side_list() {
     assert_eq!(row.colours, 1 << 4);
 }
 
-#[test]
-fn flex_pip_in_activated_ability_cost_refuses_by_name() {
-    let mut mc = ManaCost::default();
-    assert!(mc.flex.push(IrFlex::Phyrexian(Colour::B)));
+fn with_ability(cost: ManaCost, effects: Vec<Effect>) -> Card {
     let mut c = creature_with(ManaCost::default());
     c.abilities.push(Ability::Activated {
         cost: Cost {
-            parts: vec![CostPart::Mana(mc)],
+            parts: vec![CostPart::Mana(cost), CostPart::Tap],
         },
         limits: Limits::default(),
-        body: Body::default(),
+        body: Body {
+            effects,
+            ..Body::default()
+        },
     });
+    c
+}
+
+/// CR 107.4e, 107.4f, 602.2b: an activated cost's hybrid and Phyrexian
+/// symbols compile to announced legs, in printed order, beside its fixed
+/// pips. On main this refused `engine:flex pip in ability cost`.
+#[test]
+fn flex_pips_in_an_activated_cost_compile_to_announced_legs() {
+    let mut mc = ManaCost {
+        generic: 1,
+        ..ManaCost::default()
+    };
+    assert!(mc.flex.push(IrFlex::Hybrid(Colour::W, Colour::U)));
+    assert!(mc.flex.push(IrFlex::Phyrexian(Colour::B)));
+    let c = with_ability(mc, Vec::new());
+    let row = layout::compile(&c, &Subtypes::default()).unwrap();
+    let ab = &row.abilities[0];
+    assert_eq!(ab.cost, [0, 0, 0, 0, 0, 0, 0, 1]);
+    assert!(ab.tap);
+    let flex: Vec<_> = ab
+        .legs
+        .iter()
+        .filter(|l| l.kind == leg::FLEX_PIP)
+        .map(|l| FlexPip::unpack(l.n))
+        .collect();
+    assert_eq!(flex, vec![FlexPip::hybrid(0, 1), FlexPip::phyrexian(2)]);
+}
+
+/// A mana ability resolves inside a payment, where nothing is announced
+/// (CR 605.3a, 605.3b): its flex symbols still refuse by name.
+#[test]
+fn flex_pips_in_a_mana_ability_cost_refuse_by_name() {
+    let mut mc = ManaCost::default();
+    assert!(mc.flex.push(IrFlex::Phyrexian(Colour::B)));
+    let c = with_ability(mc, vec![Effect::AddMana(vec![(Mana::B, 1)])]);
     assert_eq!(
         layout::compile(&c, &Subtypes::default()).unwrap_err(),
         "engine:flex pip in ability cost"
     );
+}
+
+/// Every [`FlexPip`] shape survives its leg's packing.
+#[test]
+fn a_flex_pip_packs_into_a_leg() {
+    for p in [
+        FlexPip::hybrid(0, 4),
+        FlexPip::two_generic(3),
+        FlexPip::phyrexian(2),
+        FlexPip::hybrid_phyrexian(1, 4),
+    ] {
+        assert_eq!(FlexPip::unpack(p.pack()), p);
+    }
 }

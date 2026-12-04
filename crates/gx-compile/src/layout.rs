@@ -52,6 +52,9 @@ pub mod types;
 pub const MAX_ABILITIES: usize = 8;
 /// Targets a spell may have (CR 601.2c; `Spell::targets`, at most 8).
 pub const MAX_TARGETS: usize = 8;
+/// Hybrid and Phyrexian symbols one activated cost may carry: the
+/// `Activate` frame packs eight choices (`gx-core::control::activate::announce`).
+pub const MAX_FLEX: usize = 8;
 
 /// One activated ability row.
 #[derive(Clone, Debug, Default)]
@@ -260,13 +263,16 @@ fn ability_row(
     for part in &cost.parts {
         match part {
             CostPart::Mana(m) if m.x > 0 => return Err("engine:activated X".into()),
-            CostPart::Mana(m) if !m.flex.is_empty() => {
-                return Err("engine:flex pip in ability cost".into());
-            }
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }
+                // CR 107.4e, 107.4f, 602.2b: each symbol is announced.
+                legs.extend(crate::mech::flex_pips(m).iter().map(|f| spell::Leg {
+                    kind: spell::leg::FLEX_PIP,
+                    n: f.pack(),
+                    filter: gx_prog::filter::Filter::ANY,
+                }));
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => return Err("engine:cost untap".into()),
@@ -315,6 +321,15 @@ fn ability_row(
         })
     {
         return Err("engine:may in a mana ability".into());
+    }
+    // A flex symbol is announced (CR 601.2b), which a mana ability, resolved
+    // inside a payment, has no stage for; eight fill the frame's choices.
+    let flex = legs
+        .iter()
+        .filter(|l| l.kind == spell::leg::FLEX_PIP)
+        .count();
+    if (mana && flex > 0) || flex > MAX_FLEX {
+        return Err("engine:flex pip in ability cost".into());
     }
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {

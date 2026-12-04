@@ -187,6 +187,7 @@ ext_groups! {
     core_copy::CoreCopy,
     core_trig::CoreTrig,
     core_value::CoreValue,
+    cgap_costs::CgapCosts,
 }
 
 #[cfg(test)]

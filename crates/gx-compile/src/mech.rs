@@ -32,7 +32,7 @@
 //!   and disguise flag in [`Mech::morph`] (the face-down cast cost is always
 //!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
 //!   refuses `engine:morph variant`; a flex pip refuses
-//!   `engine:flex pip in ability cost`.
+//!   `engine:flex pip in ability cost` (turning face up is a special action).
 //! - Ward (702.21a): the bit plus the ward cost in [`Mech::ward`] (mana) or
 //!   [`Mech::ward_life`] (pay N life), which the engine's ward trigger reads
 //!   (`Program::ward_cost`, `Program::ward_life`). A second ward on the face
@@ -165,7 +165,16 @@ pub(crate) fn flex_pips(m: &gx_ir::cost::ManaCost) -> Vec<spell::FlexPip> {
 /// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
 /// target of `host` types its controller controls, attach the source.
 fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusal> {
-    if !m.flex.is_empty() {
+    // CR 107.4e, 107.4f, 602.2b: each symbol is announced, as any ability's.
+    let legs = flex_pips(m)
+        .iter()
+        .map(|f| spell::Leg {
+            kind: spell::leg::FLEX_PIP,
+            n: f.pack(),
+            filter: gx_prog::filter::Filter::ANY,
+        })
+        .collect::<Vec<_>>();
+    if legs.len() > crate::layout::MAX_FLEX {
         return Err("engine:flex pip in ability cost".into());
     }
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
@@ -176,6 +185,7 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
         targets: vec![Target::plain(battlefield | Target::YOURS, host, false)],
         regs: 1,
         sorcery: true,
+        legs,
         ..AbilityRow::default()
     })
 }

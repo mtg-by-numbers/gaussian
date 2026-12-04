@@ -347,7 +347,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
-            leg::INSTANT_ONLY => {}
+            // CR 118.13: its options are tested together by `flex::pays`.
+            leg::INSTANT_ONLY | leg::FLEX_PIP => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -453,6 +454,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::SACRIFICE_SELF => {
             cx.set(at + PART, 1, next(i))?;
             sacrifice(cx, f, src)?;
+        }
+        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here.
+        leg::FLEX_PIP => {
+            let n = super::flex::life_at(cx, f, ab, usize::from(i));
+            return pay_life(cx, f, src, seat, n, nx);
         }
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),

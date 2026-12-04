@@ -44,6 +44,10 @@ pub mod stage {
     pub const COSTS: u16 = 6;
     /// 602.2b, 601.2h.
     pub const PAY: u16 = 7;
+    /// 602.2b, 601.2b: how each hybrid or Phyrexian symbol of the cost is
+    /// paid, a `Choose` decision each ([`super::flex`]), before the targets.
+    /// A new number, so no earlier frame changes meaning.
+    pub const ANNOUNCE: u16 = 10;
     /// 602.2b, 601.2i (605.3b: a mana ability's effect).
     pub const COMMIT: u16 = 8;
 }
