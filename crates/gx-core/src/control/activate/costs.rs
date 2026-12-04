@@ -42,10 +42,12 @@ use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod identity_life;
+mod lost;
 mod loyalty;
 mod power_x;
 mod requires;
 mod tap;
+pub(super) use lost::{lost, lost_with};
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 
 const PART: usize = offset_of!(CastFrame, part);
@@ -401,52 +403,6 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }),
         _ => pool_ok(cx, who, ab.costs, false) && pool_ok(cx, who, ab.costs, true),
     }
-}
-
-/// The mana sources `ab` cannot use: its own source when it sacrifices it as
-/// "this", and the mana sources that `ab`'s chosen and tap legs need as
-/// candidates. A source in the first set, once sacrificed by a mana ability
-/// paid for `ab`'s activation, leaves a leg short; one in the second, once
-/// tapped by its `{T}`, leaves a tap leg short (CR 602.2b, 601.2h). `None`
-/// when there are none, which is every ability with no chosen or tap leg.
-pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    ab: &Ability<'_>,
-) -> Result<Option<super::bar::Lost>, StepError> {
-    let mine = sacrifices_self(ab);
-    if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
-        return Ok(None);
-    }
-    let mut out = [0u32; 2 * super::SLOT_WORDS];
-    let mut any = false;
-    // An activation that sacrifices its source as "this" cannot pay with that
-    // source's own sacrificing mana ability (CR 601.2h, 701.21a).
-    if mine && let Some(w) = out.get_mut(usize::from(slot) / 32) {
-        *w |= 1 << (slot % 32);
-        any = true;
-    }
-    if !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
-        return Ok(any.then_some(out));
-    }
-    let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
-    let sources = super::try_controlled(cx, seat, true)?;
-    for s in super::bits(&sources) {
-        if !payable_without(cx, seat, slot, ab, (Some(s), None)) {
-            if let Some(w) = out.get_mut(usize::from(s) / 32) {
-                *w |= 1 << (s % 32);
-            }
-            any = true;
-        }
-        if tap_leg && !payable_without(cx, seat, slot, ab, (None, Some(s))) {
-            if let Some(w) = out.get_mut(super::SLOT_WORDS + usize::from(s) / 32) {
-                *w |= 1 << (s % 32);
-            }
-            any = true;
-        }
-    }
-    Ok(any.then_some(out))
 }
 
 /// What the cost stage did.

@@ -1,0 +1,163 @@
+//! `gx-core::control::activate::costs::lost`: the mana sources an activation
+//! cannot use, and which of them a reader acts on (CR 602.2b, 601.2h).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md),
+//! "Mana potential".
+//!
+//! Two kinds of source are lost to an activation: one a chosen cost leg needs
+//! as a candidate, which a mana ability that sacrifices it would take away
+//! (CR 602.2b), and one a tap leg needs, whose `{T}` would leave the leg short
+//! (CR 601.2h, 702.122a). [`lost`] answers with the two sets back to back, and
+//! a reader acts on a bit only through
+//! [`bar::lost_bars`](super::super::bar::lost_bars), which reads the first set
+//! for a mana ability that sacrifices its source and the second for one with
+//! `{T}`. A source with no mana ability of the matching kind is therefore
+//! barred in nothing anyone looks at, so [`barrable`] collects the sources that
+//! have one, once per listing, and [`lost_with`] asks the payment test of those
+//! alone.
+
+use gx_prog::spell::Ability;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::act_sets;
+use gx_view::derive::Buffer;
+
+use super::super::super::{Ctx, GameStore, StepError};
+use super::super::bar::{self, Lost};
+use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
+use super::{needs_candidates, payable_without, sacrifices_self, tap};
+
+/// The mana sources of `seat` whose bit of a [`Lost`] set some reader acts on:
+/// those with a mana ability that sacrifices it (the first set) and those with
+/// one that has `{T}` (the second). Every mana ability the slot's mask names is
+/// decoded, tapped or not: whether a source is barred may not depend on its
+/// tapped state, which is `ready`'s test alone (CR 602.5a), and a slot's
+/// [`act_sets::masks`] names those of a tapped permanent too — `mana_mask` does
+/// not.
+fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<Lost, StepError> {
+    let mut out = [0u32; 2 * SLOT_WORDS];
+    let sources = try_controlled(cx, seat, true)?;
+    let prog = cx.env.derive.prog;
+    for slot in bits(&sources) {
+        let v = cx.d.view();
+        let mut want = act_sets::masks(&v, usize::from(slot))[1];
+        let mut halves = [false; 2];
+        while want != 0 && !(halves[0] && halves[1]) {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            let [sacs, taps] = bar::lost_halves(&ab);
+            halves = [halves[0] | sacs, halves[1] | taps];
+        }
+        for (half, &on) in halves.iter().enumerate() {
+            if on && let Some(w) = out.get_mut(half * SLOT_WORDS + usize::from(slot) / 32) {
+                *w |= 1 << (slot % 32);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The mana sources `ab` cannot use: its own source when it sacrifices it as
+/// "this", and the mana sources that `ab`'s chosen and tap legs need as
+/// candidates. A source in the first set, once sacrificed by a mana ability
+/// paid for `ab`'s activation, leaves a chosen leg short; one in the second,
+/// once tapped by its `{T}`, leaves a tap leg short (CR 602.2b, 601.2h). `None`
+/// when there are none, which is every ability with no chosen or tap leg.
+///
+/// `among` carries [`barrable`] across one listing: only the sources it holds
+/// can be barred in a bit a reader acts on, so the payment test is asked of
+/// those alone, and an answer holding no such bit is `None` rather than an
+/// all-zero set.
+///
+/// # Why leaving the other bits out is exact
+///
+/// Every reader of a [`Lost`] set tests a bit through
+/// [`bar::lost_bars`](super::super::bar::lost_bars): the first set for a mana
+/// ability that sacrifices its source only (CR 602.2b), the second for one with
+/// `{T}` only (CR 601.2h). A source with neither ability has a bit that changes
+/// no answer any reader computes, so [`barrable`] drops exactly those.
+///
+/// In `afford::pays_with_admit`, when the old set held only such bits and
+/// nothing was reserved, the old path built
+/// `try_potential_into_without(([None, None], lost))`, which is the walk the
+/// listing had already cached in its `pot` — no `lost_ab` is true for any
+/// ability, so it is `try_potential_into`'s walk — and answered `mana::pays` of
+/// that supply. The new path answers `af.exact || mana::pays(pot, ...)` over the
+/// same supply, and with `af.exact` the SP4 prefilter above it has already
+/// returned `true` whenever `pays` is true, so both answer alike.
+/// `env.mana_approx` counts fewer of those re-walks: it is a report counter, not
+/// store state, and no hash or decision reads it.
+pub(in super::super) fn lost_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    among: &mut Option<Lost>,
+) -> Result<Option<Lost>, StepError> {
+    let mine = sacrifices_self(ab);
+    if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
+        return Ok(None);
+    }
+    let mut out = [0u32; 2 * SLOT_WORDS];
+    let mut any = false;
+    // An activation that sacrifices its source as "this" cannot pay with that
+    // source's own sacrificing mana ability (CR 601.2h, 701.21a).
+    if mine && let Some(w) = out.get_mut(usize::from(slot) / 32) {
+        *w |= 1 << (slot % 32);
+        any = true;
+    }
+    if !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
+        return Ok(any.then_some(out));
+    }
+    let among = match among {
+        Some(among) => *among,
+        None => {
+            let set = barrable(cx, seat)?;
+            *among = Some(set);
+            set
+        }
+    };
+    let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
+    let sources = try_controlled(cx, seat, true)?;
+    for s in bits(&sources) {
+        // CR 601.2h, 701.21a: a source sacrificed as a candidate, and
+        // CR 601.2h, 702.122a: one tapped as a candidate of a tap leg.
+        if bar::lost_bit(&among, 0, s) && !payable_without(cx, seat, slot, ab, (Some(s), None)) {
+            if let Some(w) = out.get_mut(usize::from(s) / 32) {
+                *w |= 1 << (s % 32);
+            }
+            any = true;
+        }
+        if tap_leg
+            && bar::lost_bit(&among, 1, s)
+            && !payable_without(cx, seat, slot, ab, (None, Some(s)))
+            && let Some(w) = out.get_mut(SLOT_WORDS + usize::from(s) / 32)
+        {
+            *w |= 1 << (s % 32);
+            any = true;
+        }
+    }
+    Ok(any.then_some(out))
+}
+
+/// [`lost_with`] with nothing cached: the whole answer, as
+/// `bar::try_frame_bar` asks it once per frame.
+pub(in super::super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<Option<Lost>, StepError> {
+    lost_with(cx, seat, slot, ab, &mut None)
+}

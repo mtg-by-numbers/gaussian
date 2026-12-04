@@ -31,6 +31,10 @@ pub(super) struct Afford {
     /// Whether `pot` is the whole potential with nothing dropped by a declared
     /// limit (see [`is_exact`]).
     exact: bool,
+    /// The mana sources `costs::lost_with` may bar for this listing's seat
+    /// (its `barrable` set, computed once: the seat's sources and their
+    /// abilities do not change while a listing is walked).
+    barrable: Option<super::bar::Lost>,
 }
 
 impl Afford {
@@ -39,6 +43,7 @@ impl Afford {
         Self {
             pot: None,
             exact: true,
+            barrable: None,
         }
     }
 }
@@ -147,7 +152,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
-    let lost = costs::lost(cx, seat, slot, ab)?;
+    let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
     let reserved = (ab.tap && is_source(cx, seat, slot)?).then_some(slot);
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
