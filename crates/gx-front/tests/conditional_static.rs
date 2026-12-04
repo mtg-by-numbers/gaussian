@@ -1,17 +1,28 @@
 //! A `Conditional` static ability (CR 604.1, 611.3a) lowers to the one
 //! condition the engine reads, and every other arrangement keeps its refusal.
+//! A `then` of several statics is one static per item, each carrying that same
+//! condition (CR 611.3a: its effect applies while the condition holds).
 //! Invented JSON only (no card text, no card names).
 
 gx_alloc::install!();
 
 use gx_front::json;
-use gx_front::lower::{ability, statics};
+use gx_front::lower::{self, ability, statics};
+use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::change::{Amount, Change};
 use gx_ir::filter::CardType;
-use gx_ir::statics::StaticCond;
+use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 /// The affected subject: the ability's own source.
 const SCOPE_SELF: &str = r#"{"Objects":{"kind":"One","args":{"kind":"Source"}}}"#;
+/// The affected subject: creatures the ability's controller controls.
+const SCOPE_YOUR_CREATURES: &str = r#"{"Objects":{"kind":"Zone","args":{"scope":{"Shared":"Battlefield"},"kind":"Permanent","filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}"#;
+/// A grant of vigilance (layer 6, CR 613.1f).
+const VIGILANCE: &str = r#"{"kind":"GrantKeyword","args":{"kind":"Vigilance"}}"#;
+/// "As long as you control a commander you own" (CR 903.3).
+const COMMANDER_YOU_OWN: &str = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]},"minimum":1}}"#;
 /// A pump by 1/1 (CR 613.4c).
 const PUMP: &str = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}}"#;
 /// "This creature can't attack" (CR 508.1c).
@@ -27,14 +38,63 @@ fn fill(text: &str, token: &str, with: &str) -> String {
     text.replace(token, with)
 }
 
-/// One `Static` of this card, over its own source, whose changes are `text`.
-fn ordinary(text: &str) -> String {
+/// One `Static` over `scope` whose changes are `text`.
+fn static_over(scope: &str, text: &str) -> String {
     let s = fill(
         r#"{"kind":"Static","args":{"kind":"Ordinary","affected":@SCOPE@,"changes":[@CHANGES@]}}"#,
         "@SCOPE@",
-        SCOPE_SELF,
+        scope,
     );
     fill(&s, "@CHANGES@", text)
+}
+
+/// One `Static` of this card, over its own source, whose changes are `text`.
+fn ordinary(text: &str) -> String {
+    static_over(SCOPE_SELF, text)
+}
+
+/// A pump by `n`/`n` (CR 613.4c).
+fn pump(n: i32) -> String {
+    fill(
+        r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":@N@},"toughness":{"kind":"Constant","args":@N@}}}"#,
+        "@N@",
+        &n.to_string(),
+    )
+}
+
+/// An invented 1/1 creature whose abilities are `abilities`, for the
+/// whole-card path.
+fn face(abilities: &[String]) -> FaceRec {
+    let card = format!(
+        r#"{{"characteristics":{{"card_types":["Creature"],"supertypes":[],"subtypes":[],
+            "color_indicator":[],"mana_cost":[{{"Generic":1}}],
+            "power_toughness":[1,1]}},
+            "abilities":[{}]}}"#,
+        abilities.join(",")
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-4000-8000-000000000000".into(),
+        name: "Stub Conditional".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: parse(&card),
+    }
+}
+
+/// The static abilities a face's whole card lowers to.
+fn card_statics(abilities: &[String]) -> Vec<StaticAbility> {
+    let card = lower::lower(&face(abilities)).expect("the card lowers");
+    card.abilities
+        .into_iter()
+        .filter_map(|a| match a {
+            Ability::Static(s) => Some(s),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The `WithPresentation` wrapper around a `Conditional` whose `then` is
@@ -128,8 +188,10 @@ fn controls_at_least_from_a_count() {
 /// CR 903.3: "as long as you control a commander you own".
 #[test]
 fn controls_a_commander() {
-    let c = r#"{"kind":"Controls","args":{"player":{"kind":"AbilityController"},"filter":{"kind":"AllOf","args":[{"kind":"State","args":"Commander"},{"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]},"minimum":1}}"#;
-    assert_eq!(lower_cond(c), Ok(StaticCond::ControlsCommander));
+    assert_eq!(
+        lower_cond(COMMANDER_YOU_OWN),
+        Ok(StaticCond::ControlsCommander)
+    );
 }
 
 /// CR 119.1: "as long as you have at least N life".
@@ -272,7 +334,63 @@ fn another_refuses_when_the_source_is_of_the_type() {
     assert_eq!(got, Err("Condition::Controls".to_owned()));
 }
 
-/// A `then` list of two statics is not one condition on one static.
+/// CR 611.3a: one printed sentence with two static effects under one
+/// condition is two statics, each carrying that condition; the card path
+/// splits the list ([`statics::conditional_list`]).
+#[test]
+fn a_list_of_two_statics_splits_into_one_static_each() {
+    let then = [
+        static_over(SCOPE_SELF, &pump(2)),
+        static_over(SCOPE_YOUR_CREATURES, VIGILANCE),
+    ];
+    let statics = card_statics(&[wrapped(COMMANDER_YOU_OWN, &then, "[]")]);
+    let [pump_static, grant_static] = statics.as_slice() else {
+        panic!("expected two statics, got {statics:?}");
+    };
+    assert_eq!(pump_static.scope, Scope::This);
+    assert_eq!(pump_static.cond, Some(StaticCond::ControlsCommander));
+    assert_eq!(
+        pump_static.changes,
+        vec![Change::Pump {
+            power: Amount::Fixed(2),
+            toughness: Amount::Fixed(2),
+        }]
+    );
+    assert_eq!(grant_static.cond, Some(StaticCond::ControlsCommander));
+    assert_eq!(
+        grant_static.changes,
+        vec![Change::GrantKeyword(Keyword::Vigilance)]
+    );
+}
+
+/// A `then` of one static is still the one static [`lower_cond`] reads, the
+/// path `statics::conditional` keeps.
+#[test]
+fn a_list_of_one_static_still_lowers_alone() {
+    let statics = card_statics(&[wrapped(COMMANDER_YOU_OWN, &[ordinary(PUMP)], "[]")]);
+    let [one] = statics.as_slice() else {
+        panic!("expected one static, got {statics:?}");
+    };
+    assert_eq!(one.cond, Some(StaticCond::ControlsCommander));
+}
+
+/// CR 611.3a: an item of the list that is not a static keeps its kind
+/// refusal, never silently dropped.
+#[test]
+fn a_list_item_that_is_not_a_static_refuses_by_its_kind() {
+    let v = parse(&wrapped(
+        COMMANDER_YOU_OWN,
+        &[ordinary(PUMP), r#"{"kind":"Triggered"}"#.to_owned()],
+        "[]",
+    ));
+    let err = statics::conditional_list(&v)
+        .expect("the list is this family's")
+        .expect_err("the list is refused");
+    assert_eq!(err, "Ability::Triggered");
+}
+
+/// The direct ability path still takes one static: a list of two is the card
+/// path's ([`a_list_of_two_statics_splits_into_one_static_each`]).
 #[test]
 fn two_statics_refuse() {
     let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"Tapped"}}}}"#;
