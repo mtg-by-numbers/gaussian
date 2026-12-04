@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..04e5835433
+index 0000000000..d004d3a3c0
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,712 @@
+@@ -0,0 +1,756 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -35,6 +35,10 @@ index 0000000000..04e5835433
 +//   - Trigger order is one placement per decision.
 +//   - A decision with no canonical form stops the game with an X unencodable
 +//     record.
++//   - With -pay-follow a cast is begun with Intent.Announce instead, so gorge
++//     poses its CR 601.2g window and the driver pays that window from a leader
++//     trace's M records; the header then carries pay=follow
++//     (canon_payfollow.go).
 +//
 +// k, the canonical ordinal, counts the decisions posed (elided ones do not
 +// advance it). S records are written at the game's start, before every posed
@@ -71,6 +75,10 @@ index 0000000000..04e5835433
 +	// pay turns on payment recording (-pay-trace): the run leads, so it
 +	// writes one M record per payment it made (canon_pay.go).
 +	pay bool
++	// payFollow is the leader trace to follow (-pay-follow): every payment
++	// is made from its M records (canon_payfollow.go). Empty means no
++	// follower, and the run pays its own way as a leader does.
++	payFollow string
 +}
 +
 +// canonStats summarizes a canonical run.
@@ -86,8 +94,14 @@ index 0000000000..04e5835433
 +	PaymentNotes       int
 +	PayRecords         int
 +	PayUnknown         int
-+	Errors             int
-+	StopDetails        []string `json:",omitempty"`
++	// PayPolicyDiff counts the followed casts whose own first plan tapped a
++	// different set of sources than the leader's (canon_payfollow.go).
++	PayPolicyDiff int
++	// Follow counts the X follow records written: a payment the follower
++	// could not take (design §4.1).
++	Follow      int
++	Errors      int
++	StopDetails []string `json:",omitempty"`
 +}
 +
 +// canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -148,10 +162,13 @@ index 0000000000..04e5835433
 +
 +	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 +	// read from the log or buffered when it is false. payMark is the payment
-+	// in progress, and psteps/payUnits/payOrd* the recorder's reusable state.
++	// in progress, and psteps/pparts/payUnits/payOrd* the recorder's reusable
++	// state.
 +	payTrace  bool
 +	payMark   payMark
++	follow    *payFollow
 +	psteps    []byte
++	pparts    []byte
 +	payUnits  [6]int32
 +	payOrdSet bool
 +	payOrdK   uint32
@@ -178,6 +195,8 @@ index 0000000000..04e5835433
 +		c.st.Stalls++
 +	case xcanon.ClassUnencodable:
 +		c.st.Unencodable++
++	case xcanon.ClassFollow:
++		c.st.Follow++
 +	default:
 +		c.st.Errors++
 +	}
@@ -477,7 +496,9 @@ index 0000000000..04e5835433
 +		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
 +		return false
 +	}
-+	c.native++
++	if !c.followQuiet() {
++		c.native++
++	}
 +	// Mint created refs at every decision point, the granularity dirac's own
 +	// refTracker.sync runs at (canon_state.go's syncCreated).
 +	c.deal.syncCreated()
@@ -493,6 +514,12 @@ index 0000000000..04e5835433
 +// starting-player ask, the payment windows (the cast or ability cost is paid
 +// by gorge's auto-fill) and the colour asks of a mana ability being paid.
 +func (c *canonGame) internal(d *decision.Decision) bool {
++	if c.followOn() && followIsWindow(d) {
++		// A follower pays from the leader's script, never from auto-fill or
++		// option 0 (canon_payfollow.go).
++		c.followWindow(d)
++		return true
++	}
 +	switch {
 +	case d.Kind == decision.KStartingPlayer:
 +		pick := 0
@@ -567,6 +594,9 @@ index 0000000000..04e5835433
 +		c.loop()
 +	}()
 +	c.paySettle(nil)
++	if c.followOn() {
++		c.followSettle(nil)
++	}
 +	g := c.e.G
 +	if !c.stopped && g.Over {
 +		c.emitSync()
@@ -615,6 +645,9 @@ index 0000000000..04e5835433
 +			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
 +		}
 +		c.paySettle(d)
++		if c.followOn() {
++			c.followSettle(d)
++		}
 +		if c.stopped {
 +			return
 +		}
@@ -646,6 +679,14 @@ index 0000000000..04e5835433
 +	if err != nil {
 +		return err
 +	}
++	// The follower's script is the leader trace read once, before the first
++	// game (canon_payfollow.go).
++	var script *payScript
++	if o.payFollow != "" {
++		if script, err = loadPayScript(o.payFollow); err != nil {
++			return err
++		}
++	}
 +	n := len(o.start.games)
 +	if o.games >= 0 && o.games < n {
 +		n = o.games
@@ -672,7 +713,7 @@ index 0000000000..04e5835433
 +		hdr := xcanon.AppendHeader(nil, xcanon.Header{
 +			Engine: "gorge", Commit: commit, Policy: o.policy, View: xcanon.ViewMasked,
 +			Start: hex.EncodeToString(sum[:]), Seats: len(o.start.games[0].Seats),
-+			Pay: payHeader(o.pay),
++			Pay: payHeader(o.pay, script != nil),
 +		})
 +		sink.w.Write(hdr)
 +		sink.w.WriteByte('\n')
@@ -686,6 +727,9 @@ index 0000000000..04e5835433
 +			deal: deals[g], game: sg.Game, seed: sg.Seed,
 +			facts: o.facts, heuristic: heuristic,
 +			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
++		}
++		if script != nil {
++			c.follow = newPayFollow(script)
 +		}
 +		if !heuristic {
 +			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
@@ -718,10 +762,10 @@ index 0000000000..04e5835433
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..3b383e4edc
+index 0000000000..0df9d3ed40
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,1083 @@
+@@ -0,0 +1,1096 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -1513,11 +1557,24 @@ index 0000000000..3b383e4edc
 +	if u.Act == xcanon.ActCast {
 +		if ch.aux >= 0 {
 +			pa := &d.PaymentActions[ch.aux]
++			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
++			if c.followOn() {
++				// A follower cannot submit a plan gorge did not offer, so it
++				// begins the cast with no payment witness and pays in the CR
++				// 601.2g window gorge then poses (canon_payfollow.go).
++				c.followPlanDiff(d.Player, pa)
++				// The payment is a planned cast's in everything but the
++				// witness, so the record keeps the plan's locked cost: a
++				// cast the floating pool pays opens no window to fill it in.
++				c.payBeginPlan(d, pa, &pa.Plans[0])
++				c.submit(d, decision.Intent{Seq: d.Seq, Player: d.Player,
++					Announce: &decision.AnnounceSelection{ActionID: pa.ID}})
++				return
++			}
 +			pi, matched := c.canonicalPlanFor(d.Player, pa)
 +			if !matched {
 +				c.st.PaymentNotes++
 +			}
-+			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
 +			c.payBeginPlan(d, pa, &pa.Plans[pi])
 +			c.submit(d, decision.Intent{
 +				Seq: d.Seq, Player: d.Player,
@@ -2176,10 +2233,10 @@ index 0000000000..b16b5fa898
 +}
 diff --git a/cmd/enginebench/canon_pay.go b/cmd/enginebench/canon_pay.go
 new file mode 100644
-index 0000000000..eb884b2713
+index 0000000000..8fb4582b0e
 --- /dev/null
 +++ b/cmd/enginebench/canon_pay.go
-@@ -0,0 +1,554 @@
+@@ -0,0 +1,575 @@
 +// Payment recording for -pay-trace: the `M` records a lead run writes, so a
 +// follower run can repeat the leader's payments (design §4.4, lane XPAY3a of
 +// the cross-engine parity program, D13).
@@ -2483,7 +2540,11 @@ index 0000000000..eb884b2713
 +//     (convoke, improvise, a tap cost);
 +//   - a graveyard-to-exile move is a delve cost "~exile:ref";
 +//   - a battlefield permanent that left for its owner's graveyard is a
-+//     sacrifice "~sac:ref" (CR 701.3a: the cost's own victim);
++//     sacrifice "~sac:ref" (CR 701.3a: the cost's own victim). A source whose
++//     own mana ability's cost sacrifices THAT source keeps the mana of the
++//     activation it is part of, and the sacrifice is written as a part after
++//     that step: the ability is one activation (CR 605.3a), so ending the step
++//     at the sacrifice would drop the mana the ability makes into "~unknown";
 +//   - life paid is "~life:N".
 +//
 +// Anything else the payer spent is "~unknown" and counted: a record that is
@@ -2495,6 +2556,7 @@ index 0000000000..eb884b2713
 +// payment is over and what follows belongs to the resolution, not the cost.
 +func (c *canonGame) payRead(m *payMark) (steps []byte, moved bool, unknown int) {
 +	c.psteps = c.psteps[:0]
++	c.pparts = c.pparts[:0]
 +	c.payUnits = [6]int32{}
 +	var open state.ObjID
 +	var counts [6]int32
@@ -2521,6 +2583,10 @@ index 0000000000..eb884b2713
 +			c.psteps = append(c.psteps, "~tap:"...)
 +			c.psteps = payAppendRef(c.psteps, r)
 +		}
++		// The parts of the step that happened before its mana did (a source
++		// sacrificed to pay for its own ability).
++		c.psteps = append(c.psteps, c.pparts...)
++		c.pparts = c.pparts[:0]
 +		open, counts = 0, [6]int32{}
 +	}
 +	drop := func() {
@@ -2573,12 +2639,21 @@ index 0000000000..eb884b2713
 +			if !payCostMove(e) || !c.payOwn(e, m.payer) {
 +				continue
 +			}
-+			flush()
 +			tag := "~sac:"
 +			if e.From == state.ZGraveyard {
 +				tag = "~exile:"
 +			}
 +			r, ok := c.deal.ref(e.Obj)
++			if open != 0 && e.Obj == open && ok && r != xcanon.RefNone {
++				// The source pays for its own ability: the step ends when its
++				// mana has been counted, not here (see the doc comment).
++				c.pparts = append(c.pparts, ',')
++				c.pparts = append(c.pparts, tag...)
++				c.pparts = payAppendRef(c.pparts, r)
++				moved = true
++				continue
++			}
++			flush()
 +			if ok && r != xcanon.RefNone {
 +				sep()
 +				c.psteps = append(c.psteps, tag...)
@@ -2725,21 +2800,24 @@ index 0000000000..eb884b2713
 +	return state.MC
 +}
 +
-+// payHeader is the trace header's pay key: "lead" on a recording run, and
-+// empty (no key at all) otherwise, so a run without -pay-trace writes a header
-+// byte-identical to the older format.
-+func payHeader(on bool) string {
-+	if on {
++// payHeader is the trace header's pay key: "follow" on a follower run, "lead"
++// on a recording run, and empty (no key at all) otherwise, so a run without
++// either flag writes a header byte-identical to the older format.
++func payHeader(on, follow bool) string {
++	switch {
++	case follow:
++		return xcanon.PayFollow
++	case on:
 +		return xcanon.PayLead
 +	}
 +	return ""
 +}
 diff --git a/cmd/enginebench/canon_pay_test.go b/cmd/enginebench/canon_pay_test.go
 new file mode 100644
-index 0000000000..62cfde40b2
+index 0000000000..7288465050
 --- /dev/null
 +++ b/cmd/enginebench/canon_pay_test.go
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,417 @@
 +// Tests for the -pay-trace payment recorder (canon_pay.go): a planned cast's
 +// payment read back out of the event log, an activation's payment recorded the
 +// same way, and a run without the flag writing byte-identical bytes.
@@ -2798,6 +2876,10 @@ index 0000000000..62cfde40b2
 +	c     *canonGame
 +	start *xcanon.StartGame
 +	buf   *bytes.Buffer
++	// onDeal runs once the engine has dealt, before the first decision: a
++	// follower test mints refs for a seat the fixture leaves to the engine's
++	// own deal, so its payments can be followed too.
++	onDeal func()
 +}
 +
 +// payTestGame builds the deal and the canonical game over it. Seat 1's deck is
@@ -2885,6 +2967,9 @@ index 0000000000..62cfde40b2
 +	if err := c.deal.checkDealt(c.e.G); err != nil {
 +		t.Fatalf("deal: %v", err)
 +	}
++	if d.onDeal != nil {
++		d.onDeal()
++	}
 +	c.emitSync()
 +	for !c.stopped && !c.e.G.Over {
 +		pending := c.e.Pending()
@@ -2904,10 +2989,19 @@ index 0000000000..62cfde40b2
 +			}
 +		}
 +		c.paySettle(pending)
++		if c.followOn() {
++			c.followSettle(pending)
++		}
++		if c.stopped {
++			break
++		}
 +		if c.internal(pending) {
 +			continue
 +		}
 +		c.handle(pending)
++	}
++	if c.followOn() {
++		c.followSettle(nil)
 +	}
 +	return d.traceLines(t), plan
 +}
@@ -3140,6 +3234,1196 @@ index 0000000000..62cfde40b2
 +	if taxes == 0 {
 +		t.Fatalf("[expect] the fixture game to pay an attack tax, got no purpose-0 record")
 +	}
++}
+diff --git a/cmd/enginebench/canon_payfollow.go b/cmd/enginebench/canon_payfollow.go
+new file mode 100644
+index 0000000000..6019fb2448
+--- /dev/null
++++ b/cmd/enginebench/canon_payfollow.go
+@@ -0,0 +1,744 @@
++// Following a leader's payments (-pay-follow): design §4.2 and §4.3, lane
++// XPAY3b of the cross-engine parity program (D13).
++//
++// A leader run (-pay-trace, canon_pay.go) writes one M record per payment it
++// made. A follower run reads those records once, sorts them by
++// (game, k, seat, purpose, n) and answers every payment window from the row it
++// finds, so two legal payments that differ stop being a difference (CR 601.2g,
++// 601.2h, 605.3a). Gorge can only pay by hand through its own announce-then-pay
++// path: the cast is begun with Intent.Announce and carries no payment witness,
++// so the engine poses the CR 601.2g window after the cast's modes, targets and
++// X, and that window offers one "mana" option per (source, ability, colour)
++// which announcedActivate resolves exactly (engine/rules/announce_pay.go). The
++// two window shapes a driver can meet without a plan -- the legacy "activate"
++// window and the block/attack tax asks -- are answered by source ref the same
++// way.
++//
++// Whatever the follower cannot follow is an X record of class follow: a real
++// first difference (design §4.1). There is no greedy fallback, because a
++// fallback would bring back exactly the payment noise this design removes.
++// pay_policy_diff counts the casts where gorge's own first plan tapped a
++// different source set than the leader: the old noise as a statistic of the
++// run, never a difference.
++//
++// Reading the script happens once, before the first game. A window costs one
++// binary search and no allocation unless it has to probe several fixed-yield
++// abilities of one source, which resolves each on Engine.Clone() and reads the
++// ManaAdd out of the clone's log (design §4.3 step 3).
++package main
++
++import (
++	"fmt"
++	"os"
++	"sort"
++	"strconv"
++	"strings"
++
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/events"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// payManaTypes is the number of mana types a step or a pool counts, one count
++// per type in WUBRGC order (CR 106.1), the M grammar's spelling.
++const payManaTypes = 6
++
++// followStep is one step of a leader's payment, in activation order: a mana
++// step ("ref/WUBRGC") or a part of the cost the mana window does not pose.
++type followStep struct {
++	// ref is the source of a mana step, or the object a non-mana part moved.
++	ref uint16
++	// mana is what a mana step made, one count per type in WUBRGC order.
++	mana [payManaTypes]int32
++	// tag is empty for a mana step, else the part's tag: tap, exile, sac,
++	// life or unknown.
++	tag string
++	// life is the life a "life" part paid.
++	life int32
++}
++
++// parseFollowSteps decodes an M record's steps field (the grammar ParsePay
++// already checked): a comma list of "ref/WUBRGC" mana steps and "~tag[:arg]"
++// parts, or "-" for a payment that moved nothing named.
++//
++// A part the mana window does not pose (a convoke tap, a delve exile, a
++// sacrifice, life for a Phyrexian pip) is kept in the list but skipped when
++// the window takes its next step: gorge settles it through the cast's own
++// canonical decisions or inside its payment, on both sides of the comparison.
++func parseFollowSteps(s string) ([]followStep, error) {
++	if s == "-" {
++		return nil, nil
++	}
++	parts := strings.Split(s, ",")
++	out := make([]followStep, 0, len(parts))
++	for _, part := range parts {
++		if rest, ok := strings.CutPrefix(part, "~"); ok {
++			tag, arg, hasArg := strings.Cut(rest, ":")
++			if !hasArg {
++				if tag != "unknown" {
++					return nil, fmt.Errorf("step %q has no argument", part)
++				}
++				// The bare "~unknown": a part of the payment the leader could
++				// not name, and so a part this window cannot take.
++				out = append(out, followStep{tag: tag})
++				continue
++			}
++			step := followStep{tag: tag}
++			if tag == "life" {
++				n, err := strconv.ParseInt(arg, 10, 32)
++				if err != nil {
++					return nil, fmt.Errorf("step %q: %w", part, err)
++				}
++				step.life = int32(n)
++			} else {
++				r, err := strconv.ParseUint(arg, 16, 16)
++				if err != nil {
++					return nil, fmt.Errorf("step %q: %w", part, err)
++				}
++				step.ref = uint16(r)
++			}
++			out = append(out, step)
++			continue
++		}
++		refText, counts, ok := strings.Cut(part, "/")
++		if !ok {
++			return nil, fmt.Errorf("step %q is not ref/counts", part)
++		}
++		r, err := strconv.ParseUint(refText, 16, 16)
++		if err != nil {
++			return nil, fmt.Errorf("step %q: %w", part, err)
++		}
++		step := followStep{ref: uint16(r)}
++		for i := 0; i < payManaTypes && i < len(counts); i++ {
++			n, err := strconv.ParseInt(counts[i:i+1], 16, 32)
++			if err != nil {
++				return nil, fmt.Errorf("step %q: %w", part, err)
++			}
++			step.mana[i] = int32(n)
++		}
++		out = append(out, step)
++	}
++	return out, nil
++}
++
++// budget is what the follower compares a step against: the mana one activation
++// makes.
++func (s followStep) budget() [payManaTypes]int32 { return s.mana }
++
++// colour is the single colour a step makes, or 0 when it makes none or more
++// than one: the ManaSymbol an announced-window option must carry.
++func (s followStep) colour() byte {
++	const symbols = "WUBRGC"
++	col := byte(0)
++	for i := 0; i < payManaTypes; i++ {
++		if s.mana[i] == 0 {
++			continue
++		}
++		if col != 0 {
++			return 0
++		}
++		col = symbols[i]
++	}
++	return col
++}
++
++// payWindowKey is the window a payment belongs to: the leader groups its
++// ordinals within (game, k), and the purpose names the cast or activation.
++type payWindowKey struct {
++	game uint32
++	k    uint32
++	seat uint8
++	n    uint16
++}
++
++// payKey is the full search key of one M record, (game, k, seat, purpose, n).
++type payKey struct {
++	game    uint32
++	k       uint32
++	seat    uint8
++	purpose uint64
++	n       uint16
++}
++
++func lessPayKey(a, b payKey) bool {
++	if a.game != b.game {
++		return a.game < b.game
++	}
++	if a.k != b.k {
++		return a.k < b.k
++	}
++	if a.seat != b.seat {
++		return a.seat < b.seat
++	}
++	if a.purpose != b.purpose {
++		return a.purpose < b.purpose
++	}
++	return a.n < b.n
++}
++
++// payFound is what a window lookup found.
++type payFound int
++
++const (
++	// payFoundRow is the record of this window.
++	payFoundRow payFound = iota
++	// payFoundPurpose is a record for this (game, k, seat, n) whose purpose
++	// names another cast or activation: the leader and the follower disagree
++	// about which one opened the window (design §4.3 step 1).
++	payFoundPurpose
++	// payFoundNone is no record of this window at all.
++	payFoundNone
++)
++
++// payScript is every M record of one leader trace, sorted by
++// (game, k, seat, purpose, n), with a second index by (game, seat, purpose) for
++// the cast a pay_policy_diff is counted on (its payment's k is not known yet at
++// the priority answer).
++type payScript struct {
++	rows   []xcanon.PayRec
++	byCast []int
++}
++
++// loadPayScript reads every M line of a leader trace. A trace with no M record
++// is an empty script, and every payment then stops with no-script.
++func loadPayScript(path string) (*payScript, error) {
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		return nil, err
++	}
++	s := &payScript{}
++	for _, line := range strings.Split(string(raw), "\n") {
++		if !strings.HasPrefix(line, "M\t") {
++			continue
++		}
++		rec, err := xcanon.ParsePay(line)
++		if err != nil {
++			return nil, fmt.Errorf("%s: %w", path, err)
++		}
++		s.rows = append(s.rows, rec)
++	}
++	s.sort()
++	return s, nil
++}
++
++// sort orders the rows by (game, k, seat, purpose, n) and builds the
++// (game, seat, purpose) index.
++func (s *payScript) sort() {
++	sort.SliceStable(s.rows, func(i, j int) bool {
++		return lessPayKey(recKey(&s.rows[i]), recKey(&s.rows[j]))
++	})
++	s.byCast = make([]int, len(s.rows))
++	for i := range s.byCast {
++		s.byCast[i] = i
++	}
++	sort.SliceStable(s.byCast, func(i, j int) bool {
++		a, b := &s.rows[s.byCast[i]], &s.rows[s.byCast[j]]
++		if a.Game != b.Game {
++			return a.Game < b.Game
++		}
++		if a.Seat != b.Seat {
++			return a.Seat < b.Seat
++		}
++		return a.Purpose < b.Purpose
++	})
++}
++
++func recKey(r *xcanon.PayRec) payKey {
++	return payKey{game: r.Game, k: r.K, seat: r.Seat, purpose: r.Purpose, n: r.N}
++}
++
++// find looks a payment window up by its key. A row for the same
++// (game, k, seat, n) under another purpose is reported as such, with the
++// purpose the leader recorded.
++func (s *payScript) find(key payKey) (*xcanon.PayRec, payFound, uint64) {
++	lo := sort.Search(len(s.rows), func(i int) bool { return !lessPayKey(recKey(&s.rows[i]), key) })
++	if lo < len(s.rows) && recKey(&s.rows[lo]) == key {
++		return &s.rows[lo], payFoundRow, 0
++	}
++	window := payWindowKey{game: key.game, k: key.k, seat: key.seat}
++	at := sort.Search(len(s.rows), func(i int) bool {
++		r := &s.rows[i]
++		w := payWindowKey{game: r.Game, k: r.K, seat: r.Seat}
++		return !lessPayWindow(w, window)
++	})
++	for i := at; i < len(s.rows); i++ {
++		r := &s.rows[i]
++		if (payWindowKey{game: r.Game, k: r.K, seat: r.Seat}) != window {
++			break
++		}
++		if r.N == key.n {
++			return nil, payFoundPurpose, r.Purpose
++		}
++	}
++	return nil, payFoundNone, 0
++}
++
++func lessPayWindow(a, b payWindowKey) bool {
++	if a.game != b.game {
++		return a.game < b.game
++	}
++	if a.k != b.k {
++		return a.k < b.k
++	}
++	return a.seat < b.seat
++}
++
++// byPurpose finds the payment of the cast named by purpose in game and seat:
++// the row a pay_policy_diff is counted against, looked up before the payment's
++// k is known.
++func (s *payScript) byPurpose(game uint32, seat uint8, purpose uint64) *xcanon.PayRec {
++	lo := sort.Search(len(s.byCast), func(i int) bool {
++		r := &s.rows[s.byCast[i]]
++		if r.Game != game {
++			return r.Game >= game
++		}
++		if r.Seat != seat {
++			return r.Seat >= seat
++		}
++		return r.Purpose >= purpose
++	})
++	if lo >= len(s.byCast) {
++		return nil
++	}
++	r := &s.rows[s.byCast[lo]]
++	if r.Game != game || r.Seat != seat || r.Purpose != purpose {
++		return nil
++	}
++	return r
++}
++
++// manaRefs is the ref of every mana step of a record, sorted: the source set a
++// plan is compared against.
++func manaRefs(rec *xcanon.PayRec) []uint16 {
++	steps, err := parseFollowSteps(rec.Steps)
++	if err != nil {
++		return nil
++	}
++	refs := make([]uint16, 0, len(steps))
++	for _, s := range steps {
++		if s.tag == "" {
++			refs = append(refs, s.ref)
++		}
++	}
++	sort.Slice(refs, func(i, j int) bool { return refs[i] < refs[j] })
++	return refs
++}
++
++// payFollow is one game's follower: the leader's script and the payment it is
++// paying right now.
++type payFollow struct {
++	script *payScript
++	// open is the payment the follower is in the middle of paying.
++	open    bool
++	row     *xcanon.PayRec
++	steps   []followStep
++	step    int // the next step to take
++	last    followStep
++	haveLst bool
++	payer   state.PlayerID
++	card    state.ObjID
++	// quiet is set while a cast's own payment is being paid: the leader pays
++	// it with one plan answer and the follower with one per source, so those
++	// answers are not counted as native intents and the E records agree.
++	quiet bool
++	// verify is the step whose mana the log has not been read back for yet.
++	verify bool
++	at     int
++	mana   [payManaTypes]int32
++	// n is the ordinal of the next payment in k, and k the k it counts in.
++	n  uint16
++	nk uint32
++}
++
++// newPayFollow is a follower over script, with no payment open.
++func newPayFollow(script *payScript) *payFollow { return &payFollow{script: script} }
++
++// followOn reports whether this run follows a leader's payments.
++func (c *canonGame) followOn() bool { return c.follow != nil }
++
++// followStop ends the game with an X record of class follow (design §4.1).
++func (c *canonGame) followStop(detail string) { c.stop(xcanon.ClassFollow, detail) }
++
++// followIsWindow reports whether d is a payment window this follower answers:
++// the announced CR 601.2g window and its colour ask, a plan's fallback window
++// (which gorge asks with "activate" options, so its sources are taken by ref
++// like any other), and the block and attack tax asks.
++//
++// The bare legacy "activate" window -- a cast no payment plan covers -- is not
++// one, because the leader's driver stops on it unencodable, so there is no
++// record to follow and a follower that answered it would report a difference
++// the leader never made.
++//
++// A mana ability's "unless" ask (a KModes decision) is not one either: it is a
++// canonical mode decision both runs answer with the same policy, and gorge pays
++// that cost inside the answer, so there is no window to drive (see the lane's
++// PR body).
++func followIsWindow(d *decision.Decision) bool {
++	if d.ManaPayment != nil || d.PaymentFallback != nil {
++		return true
++	}
++	if d.Kind != decision.KChoose || len(d.Options) == 0 {
++		return false
++	}
++	switch d.Options[0].Kind {
++	case "mana", "block_mana", "attack_mana",
++		decision.OptAutoFill, decision.OptUndoTap, decision.OptCancelCast:
++		return true
++	}
++	return false
++}
++
++// followIsColourAsk reports whether d is the colour ask of a mana ability being
++// paid inside a window: a KChoose made only of "mana" options, with no window
++// readout. It is answered from the step in flight, never from the script,
++// because the step is already being taken (design §4.3 step 3e).
++func followIsColourAsk(d *decision.Decision) bool {
++	if d.ManaPayment != nil || d.Kind != decision.KChoose || len(d.Options) == 0 {
++		return false
++	}
++	for i := range d.Options {
++		if d.Options[i].Kind != "mana" {
++			return false
++		}
++	}
++	return true
++}
++
++// followSettle closes the open payment at the first decision that is not its
++// own window (or at the end of the game), then checks what the close of a
++// payment owes: every scripted step was taken, and the pool is the leader's
++// (design §4.3 steps 4).
++func (c *canonGame) followSettle(d *decision.Decision) {
++	f := c.follow
++	if !f.open {
++		return
++	}
++	if d != nil && c.followContinues(d) {
++		return
++	}
++	if !c.followVerify() {
++		return
++	}
++	if _, ok := f.nextMana(); ok {
++		c.followClose()
++		c.followStop("extra-step")
++		return
++	}
++	got, want := c.payPool(f.payer), f.row.Pool
++	c.followClose()
++	if got == want {
++		return
++	}
++	if followPoolTotal(got) != followPoolTotal(want) {
++		c.followStop("pool")
++		return
++	}
++	c.followStop("pool-mix")
++}
++
++// followContinues reports whether d belongs to the payment in progress rather
++// than closing it: a window of the same seat, and -- when both name the spell
++// being paid for -- of the same spell.
++func (c *canonGame) followContinues(d *decision.Decision) bool {
++	f := c.follow
++	if !followIsWindow(d) || d.Player != f.payer {
++		return false
++	}
++	if d.ManaPayment != nil && f.card != 0 && d.ManaPayment.Card != f.card {
++		return false
++	}
++	return true
++}
++
++// followWindow answers one payment window from the script: the readout's cost
++// on the first window of a payment, then one step per window, and the colour of
++// the step in flight for a colour ask inside it.
++func (c *canonGame) followWindow(d *decision.Decision) {
++	f := c.follow
++	if !f.open && !c.followOpen(d) {
++		return
++	}
++	if followIsColourAsk(d) {
++		c.followColour(d)
++		return
++	}
++	if !c.followVerify() {
++		return
++	}
++	step, ok := f.nextMana()
++	if !ok {
++		// The pool does not pay what the script's last step should have made.
++		c.followStop("short")
++		return
++	}
++	c.followTake(d, step)
++}
++
++// followOpen looks the window's record up and takes the window's ordinal. The
++// three things it checks now are the three the close of the window would
++// otherwise only discover late: the record exists, its purpose is this cast or
++// activation, and the locked cost is the leader's (design §4.3 steps 1 and 2).
++func (c *canonGame) followOpen(d *decision.Decision) bool {
++	f := c.follow
++	if f.nk != c.k {
++		f.nk, f.n = c.k, 0
++	}
++	key := payKey{game: c.game, k: c.k, seat: uint8(d.Player), purpose: c.payPurpose(), n: f.n}
++	rec, found, other := f.script.find(key)
++	switch found {
++	case payFoundPurpose:
++		c.followStop(fmt.Sprintf("script-mismatch p%016x", other))
++		return false
++	case payFoundNone:
++		c.followStop(fmt.Sprintf("no-script (game %d k %d seat %d, %d records read)",
++			c.game, c.k, d.Player, len(f.script.rows)))
++		return false
++	}
++	steps, err := parseFollowSteps(rec.Steps)
++	if err != nil {
++		c.followStop("script " + err.Error())
++		return false
++	}
++	f.open, f.row, f.steps = true, rec, steps
++	f.step, f.verify = 0, false
++	f.payer = d.Player
++	f.quiet = xcanon.Unpack(c.payPurpose()).Act == xcanon.ActCast
++	f.card = 0
++	if d.ManaPayment != nil {
++		f.card = d.ManaPayment.Card
++		if got, want := payCost(d.ManaPayment.Cost), rec.Cost; got != want {
++			f.open = false
++			c.followStop("cost " + got + " vs " + want)
++			return false
++		}
++	}
++	f.n++
++	return true
++}
++
++// nextMana is the next step the window takes, skipping the parts of the cost
++// the mana window does not pose. ok is false when the scripted mana is used up.
++func (f *payFollow) nextMana() (followStep, bool) {
++	for f.step < len(f.steps) {
++		s := f.steps[f.step]
++		if s.tag == "" {
++			return s, true
++		}
++		f.step++
++	}
++	return followStep{}, false
++}
++
++// followVerify reads the step in flight back out of the log: the mana the
++// window's answer made must be the mana the leader's step made. Gorge records
++// its own payments the same way (canon_pay.go), so a step that cannot be read
++// back is a wrong payment, not a wrong record.
++func (c *canonGame) followVerify() bool {
++	f := c.follow
++	if !f.verify {
++		return true
++	}
++	f.verify = false
++	if c.e == nil || c.e.L == nil {
++		return true
++	}
++	var got [payManaTypes]int32
++	for i := f.at; i < len(c.e.L.Events); i++ {
++		e := &c.e.L.Events[i]
++		if e.Kind != events.ManaAdd || int(e.Player) != int(f.payer) || e.Amount <= 0 {
++			continue
++		}
++		got[payManaSlot(e.Counter)] += e.Amount
++	}
++	if got != f.mana {
++		c.followStop(fmt.Sprintf("wrong-mana %04x", f.last.ref))
++		return false
++	}
++	return true
++}
++
++// followColour answers the colour ask of the mana ability in flight with the
++// step's colour (design §4.3 step 3e). Such an ask appears before the ability
++// adds its mana, so it never consumes a step and never starts the verify.
++func (c *canonGame) followColour(d *decision.Decision) {
++	f := c.follow
++	if !f.haveLst {
++		c.followStop("wrong-mana 0000")
++		return
++	}
++	col := f.last.colour()
++	if col == 0 || d.Min > 1 {
++		c.followStop(fmt.Sprintf("wrong-mana %04x", f.last.ref))
++		return
++	}
++	for i := range d.Options {
++		if sym := d.Options[i].ManaSymbol; len(sym) == 1 && sym[0] == col {
++			c.payBeginWindow(d)
++			c.choose(d, i)
++			return
++		}
++	}
++	c.followStop(fmt.Sprintf("wrong-mana %04x", f.last.ref))
++}
++
++// followManaKind reports whether an option kind activates a mana source.
++func followManaKind(kind string) bool {
++	switch kind {
++	case "mana", "activate", "block_mana", "attack_mana":
++		return true
++	}
++	return false
++}
++
++// followTake takes one scripted step: the offered option of that source which
++// makes the step's mana, in the order the leader activated (design §4.3
++// step 3).
++func (c *canonGame) followTake(d *decision.Decision, s followStep) {
++	col := s.colour()
++	var offered, cands []int
++	for i := range d.Options {
++		o := &d.Options[i]
++		if o.Obj == 0 || !followManaKind(o.Kind) || c.ref(o.Obj) != s.ref {
++			continue
++		}
++		offered = append(offered, i)
++		// An announced-window option names the colour it makes; an option of
++		// another colour cannot be this step. No symbol at all is a source
++		// whose yield is only known once it runs.
++		sym := o.ManaSymbol
++		if len(sym) == 0 || (col != 0 && len(sym) == 1 && sym[0] == col) {
++			cands = append(cands, i)
++		}
++	}
++	if c.stopped {
++		return
++	}
++	if len(offered) == 0 {
++		c.followStop(fmt.Sprintf("not-offered %04x", s.ref))
++		return
++	}
++	if len(cands) == 0 {
++		c.followStop(fmt.Sprintf("wrong-mana %04x", s.ref))
++		return
++	}
++	pick := cands[0]
++	if len(cands) > 1 {
++		pick = -1
++		for _, i := range cands {
++			if c.followProbe(d, i, s) {
++				pick = i
++				break
++			}
++		}
++		if pick < 0 {
++			c.followStop(fmt.Sprintf("wrong-mana %04x", s.ref))
++			return
++		}
++	}
++	c.payBeginWindow(d)
++	c.followArm(s)
++	c.choose(d, pick)
++}
++
++// followArm records the step the answer is about to take: the verify reads its
++// mana back out of the log once the ability has run.
++func (c *canonGame) followArm(s followStep) {
++	f := c.follow
++	f.last, f.haveLst = s, true
++	f.mana = s.budget()
++	f.step++
++	f.verify = true
++	f.at = 0
++	if c.e != nil && c.e.L != nil {
++		f.at = len(c.e.L.Events)
++	}
++}
++
++// followProbe reports whether answering option i would make the step's mana,
++// by answering it on a clone and reading the ManaAdd the clone's log gains
++// (design §4.3 step 3). It never touches the game being played.
++func (c *canonGame) followProbe(d *decision.Decision, i int, s followStep) bool {
++	if c.e == nil || c.e.L == nil {
++		return false
++	}
++	clone := c.e.Clone()
++	if clone == nil || clone.L == nil {
++		return false
++	}
++	at := len(clone.L.Events)
++	if err := clone.Submit(decision.Intent{Seq: d.Seq, Player: d.Player, Choices: []int{i}}); err != nil {
++		return false
++	}
++	var got [payManaTypes]int32
++	for j := at; j < len(clone.L.Events); j++ {
++		e := &clone.L.Events[j]
++		if e.Kind != events.ManaAdd || int(e.Player) != int(d.Player) || e.Amount <= 0 {
++			continue
++		}
++		got[payManaSlot(e.Counter)] += e.Amount
++	}
++	return got == s.budget()
++}
++
++// followQuiet reports whether the answer about to be submitted is one step of a
++// followed cast's own payment: the leader paid that cast with one intent and the
++// follower with one per source, and the E record's native-intent count must see
++// the same payment on both sides.
++func (c *canonGame) followQuiet() bool {
++	return c.follow != nil && c.follow.open && c.follow.quiet
++}
++
++// followClose ends the payment in progress.
++func (c *canonGame) followClose() {
++	f := c.follow
++	f.open, f.row, f.steps = false, nil, nil
++	f.step, f.haveLst, f.verify, f.quiet = 0, false, false, false
++}
++
++// followPoolTotal sums every count of a pool field, both groups: the totals a
++// pool and a pool-mix differ on (design §4.3 step 4).
++func followPoolTotal(s string) int {
++	total := 0
++	for i := 0; i < len(s); i++ {
++		c := s[i]
++		switch {
++		case c >= '0' && c <= '9':
++			total += int(c - '0')
++		case c >= 'a' && c <= 'f':
++			total += int(c-'a') + 10
++		}
++	}
++	return total
++}
++
++// followPlanDiff counts pay_policy_diff when the payment action's own first
++// plan taps a different set of sources than the leader's payment of the same
++// cast: the old payment noise, as a statistic of the run and never a difference
++// (design §4.3 step 5).
++func (c *canonGame) followPlanDiff(seat state.PlayerID, pa *decision.PaymentAction) {
++	purpose := xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, 0, c.ownerFlags(pa.Cast.Object))
++	var own []uint16
++	if len(pa.Plans) > 0 {
++		own = make([]uint16, 0, len(pa.Plans[0].Activations))
++		for i := range pa.Plans[0].Activations {
++			own = append(own, c.ref(pa.Plans[0].Activations[i].Source))
++		}
++	}
++	sort.Slice(own, func(i, j int) bool { return own[i] < own[j] })
++	rec := c.follow.script.byPurpose(c.game, uint8(seat), purpose)
++	if rec == nil {
++		if len(own) != 0 {
++			c.st.PayPolicyDiff++
++		}
++		return
++	}
++	want := manaRefs(rec)
++	same := len(own) == len(want)
++	for i := 0; same && i < len(own); i++ {
++		same = own[i] == want[i]
++	}
++	if !same {
++		c.st.PayPolicyDiff++
++	}
++}
+diff --git a/cmd/enginebench/canon_payfollow_test.go b/cmd/enginebench/canon_payfollow_test.go
+new file mode 100644
+index 0000000000..80f33ab924
+--- /dev/null
++++ b/cmd/enginebench/canon_payfollow_test.go
+@@ -0,0 +1,434 @@
++// Tests for the follower (-pay-follow, canon_payfollow.go): the leader's
++// recorded sources are the ones gorge taps, a source the window does not offer
++// stops the run instead of paying something else, a flexible source makes the
++// leader's colour, and a follower of gorge's own trace reproduces it byte for
++// byte.
++//
++// The fixtures are hand-built cards and a scripted start (no card corpus
++// needed), except the last test, which plays the corpus pod the canonical row
++// uses when a card corpus is present.
++package main
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/adams-shaun/gorge/engine/cards"
++	"github.com/adams-shaun/gorge/engine/events"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// payDual is a land that makes blue or red: the announced window offers one
++// option per colour (its ManaSymbol), which is the choice a follower has to
++// make from the leader's step alone.
++const payDual = "Name:Test Lake\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ Combo U R | SpellDescription$ Blue or red mana.\nOracle:x\n"
++
++// payPebble costs {1}, which one two-colour land pays in either colour: the
++// colour is the leader's to choose and the follower's to repeat.
++const payPebble = "Name:Test Pebble\nManaCost:1\nTypes:Sorcery\nOracle:x\n"
++
++// newTestPayScript is a follower script over recs, sorted the way a loaded
++// leader trace is.
++func newTestPayScript(recs ...xcanon.PayRec) *payScript {
++	s := &payScript{rows: recs}
++	s.sort()
++	return s
++}
++
++// payFollowGame is the follower game over a fixture, driven by script: seat 0's
++// cards are scripted and seat 1's own deal gets refs, so both seats' payments
++// can be followed.
++func payFollowGame(t *testing.T, deck []*cards.Card, hand, battlefield []int, script *payScript) *payTestDeal {
++	t.Helper()
++	d := payTestGame(t, deck, hand, battlefield, true)
++	d.onDeal = func() { payDealSeatOne(t, d) }
++	d.c.follow = newPayFollow(script)
++	return d
++}
++
++// payDealSeatOne mints the dealt refs of a seat payTestGame leaves to the
++// engine's own deal (it scripts seat 0 only), so that seat's payments are
++// recorded and followed like any other. The leader and the follower mint them
++// from the same zones in the same order, so both runs agree on every ref.
++func payDealSeatOne(t *testing.T, d *payTestDeal) {
++	t.Helper()
++	g := d.c.e.G
++	pos := 0
++	for _, zone := range []state.Zone{state.ZHand, state.ZLibrary} {
++		for _, id := range g.Zone(zone, 1) {
++			if int(id) < 1 || int(id) > len(d.c.deal.dealt) {
++				t.Fatalf("seat 1's object %d is outside the deal", id)
++			}
++			d.c.deal.dealt[int(id)-1] = xcanon.DealtRef(1, uint8(pos))
++			pos++
++		}
++	}
++}
++
++// payIsleDeck is the standard fixture deck: card 0 is the spell, every other
++// card is an Island.
++func payIsleDeck(t *testing.T, spell *cards.Card, land string) []*cards.Card {
++	t.Helper()
++	isle := payTestCard(t, land)
++	deck := make([]*cards.Card, 40)
++	deck[0] = spell
++	for i := 1; i < len(deck); i++ {
++		deck[i] = isle
++	}
++	return deck
++}
++
++// stepRefs is the source of every mana step of an M record's steps field.
++func stepRefs(t *testing.T, steps string) []uint16 {
++	t.Helper()
++	parsed, err := parseFollowSteps(steps)
++	if err != nil {
++		t.Fatalf("steps %q: %v", steps, err)
++	}
++	var refs []uint16
++	for _, s := range parsed {
++		if s.tag == "" {
++			refs = append(refs, s.ref)
++		}
++	}
++	return refs
++}
++
++// tappedOnce reports whether the log holds a Tap of the object of a battlefield
++// card. The object itself says nothing once the game is over (its zone is
++// ceased), and a tap is exactly what the payment recorded.
++func tappedOnce(t *testing.T, d *payTestDeal, card int) bool {
++	t.Helper()
++	if d.c.e == nil || d.c.e.L == nil {
++		t.Fatalf("card %d: no event log", card)
++	}
++	id := d.c.deal.firstObj[0] + state.ObjID(card)
++	for i := range d.c.e.L.Events {
++		if e := &d.c.e.L.Events[i]; e.Kind == events.Tap && e.Obj == id {
++			return true
++		}
++	}
++	return false
++}
++
++// onlyRecord is the single M record of a trace.
++func onlyRecord(t *testing.T, lines []string) xcanon.PayRec {
++	t.Helper()
++	recs := payRecords(t, lines)
++	if len(recs) != 1 {
++		t.Fatalf("[expect] one recorded payment, got %d:\n%s", len(recs), strings.Join(lines, "\n"))
++	}
++	return recs[0]
++}
++
++// seatRecord is the first M record of a seat: the payment this test rewrites.
++func seatRecord(t *testing.T, lines []string, seat uint8) xcanon.PayRec {
++	t.Helper()
++	for _, rec := range payRecords(t, lines) {
++		if rec.Seat == seat {
++			return rec
++		}
++	}
++	t.Fatalf("[expect] a recorded payment by seat %d:\n%s", seat, strings.Join(lines, "\n"))
++	return xcanon.PayRec{}
++}
++
++// noFollowStop fails the test when the run wrote an X record or counted a
++// follow stop: a follower that could not take a step must never look like a
++// pass.
++func noFollowStop(t *testing.T, d *payTestDeal, lines []string) {
++	t.Helper()
++	for _, line := range lines {
++		if strings.HasPrefix(line, "X\t") {
++			t.Fatalf("[expect] no X record, got %q", line)
++		}
++	}
++	if n := d.c.st.Follow; n != 0 {
++		t.Fatalf("[expect] no follow stop, got %d (%v)", n, d.c.st.StopDetails)
++	}
++}
++
++// TestFollowerPaysTheScriptedSourcesThroughTheAnnouncedWindow is the lane's
++// test: the driver cannot submit a plan gorge did not offer, so it begins the
++// cast with Intent.Announce and pays the CR 601.2g window from the leader's
++// record. Three untapped lands, a two-pip spell: gorge's own plan taps the two
++// lowest refs, and the record names the last two.
++func TestFollowerPaysTheScriptedSourcesThroughTheAnnouncedWindow(t *testing.T) {
++	widget := payTestCard(t, payWidget)
++	deck := payIsleDeck(t, widget, payIsle)
++	hand, battlefield := []int{0, 5, 6, 7, 8, 9, 10}, []int{1, 2, 3}
++	lead := payTestGame(t, deck, hand, battlefield, true)
++	lead.onDeal = func() { payDealSeatOne(t, lead) }
++	leadLines, plan := lead.play(t)
++	if plan == nil {
++		t.Fatalf("[expect] the leader to be offered a plan for the two-pip cast:\n%s", strings.Join(leadLines, "\n"))
++	}
++	own := stepRefs(t, seatRecord(t, leadLines, 0).Steps)
++	if len(own) != 2 {
++		t.Fatalf("[expect] the leader's own payment to be two lands, got %v", own)
++	}
++	// The script: the middle and the last land, in that order, one blue each.
++	scripted := []uint16{lead.ref(t, 0, 2), lead.ref(t, 0, 3)}
++	if sameRefs(own, scripted) {
++		t.Fatalf("[expect] the script to name another source set than the leader's own plan, got the same")
++	}
++	steps := payStepColour(scripted[0], 'U') + "," + payStepColour(scripted[1], 'U')
++	recs := payRecords(t, leadLines)
++	for i := range recs {
++		if recs[i].Seat == 0 {
++			recs[i].Steps = steps
++		}
++	}
++
++	d := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
++	lines, _ := d.play(t)
++	noFollowStop(t, d, lines)
++	// Exactly the scripted lands were tapped, and the leader's own first
++	// source was left alone.
++	if !tappedOnce(t, d, 2) || !tappedOnce(t, d, 3) {
++		t.Fatalf("[expect] the scripted lands (cards 2 and 3) tapped, got card2=%v card3=%v",
++			tappedOnce(t, d, 2), tappedOnce(t, d, 3))
++	}
++	if tappedOnce(t, d, 1) {
++		t.Fatalf("[expect] card 1 (the leader's own first source) to stay untapped")
++	}
++	// The cast resolved: the log moves the spell off the stack into its owner's
++	// graveyard (the zones are ceased once the game is over, so the log is the
++	// record of what happened).
++	if !resolvedToGraveyard(t, d.c.deal.firstObj[0], d.c.e.L.Events) {
++		t.Fatalf("[expect] the cast to resolve into the graveyard")
++	}
++	// The follower's own record is the script it was given, and its own plan
++	// tapped another set: the old payment noise, counted and never a stop.
++	if got := seatRecord(t, lines, 0).Steps; got != steps {
++		t.Fatalf("[expect] the follower's own record to be %q, got %q", steps, got)
++	}
++	if n := d.c.st.PayPolicyDiff; n < 1 {
++		t.Fatalf("[expect] pay_policy_diff to count the cast's own plan tapping another set, got %d", n)
++	}
++}
++
++// TestAnUnofferedScriptedSourceStopsWithFollowNotOffered checks the refusal: the
++// record names its source twice, so the second step asks for a source the first
++// step already tapped. The window does not offer it, and the run stops with
++// X follow instead of paying from another source.
++func TestAnUnofferedScriptedSourceStopsWithFollowNotOffered(t *testing.T) {
++	widget := payTestCard(t, payWidget)
++	deck := payIsleDeck(t, widget, payIsle)
++	hand, battlefield := []int{0, 5, 6, 7, 8, 9, 10}, []int{1, 2, 3}
++	lead := payTestGame(t, deck, hand, battlefield, true)
++	lead.onDeal = func() { payDealSeatOne(t, lead) }
++	leadLines, _ := lead.play(t)
++	rec := seatRecord(t, leadLines, 0)
++	own := stepRefs(t, rec.Steps)
++	if len(own) != 2 {
++		t.Fatalf("[expect] the leader's own payment to be two lands, got %q", rec.Steps)
++	}
++	once := payStepColour(own[0], 'U')
++	recs := payRecords(t, leadLines)
++	for i := range recs {
++		if recs[i].Seat == 0 {
++			recs[i].Steps = once + "," + once
++		}
++	}
++
++	d := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
++	lines, _ := d.play(t)
++	if !hasFollowStop(t, lines, "not-offered") {
++		t.Fatalf("[expect] X follow not-offered %04x, got:\n%s", own[0], strings.Join(lines, "\n"))
++	}
++}
++
++// TestAFlexibleSourcePaysTheScriptedColour checks the ManaSymbol choice: one
++// two-colour land pays a {1} spell in either colour, gorge's own plan settles
++// one colour and the record names the other, and the follower makes the
++// recorded colour.
++func TestAFlexibleSourcePaysTheScriptedColour(t *testing.T) {
++	pebble := payTestCard(t, payPebble)
++	deck := payIsleDeck(t, pebble, payDual)
++	hand, battlefield := []int{0, 4, 5, 6, 7, 8, 9}, []int{1}
++	lead := payTestGame(t, deck, hand, battlefield, true)
++	lead.onDeal = func() { payDealSeatOne(t, lead) }
++	leadLines, _ := lead.play(t)
++	rec := seatRecord(t, leadLines, 0)
++	own := stepRefs(t, rec.Steps)
++	if len(own) != 1 {
++		t.Fatalf("[expect] the land to be the payment's only step, got %q", rec.Steps)
++	}
++	// gorge's own plan settles the colour one way; the script settles it the
++	// other, so following the script has to show.
++	leader := stepColour(t, rec.Steps)
++	theirs := byte('U')
++	if leader == theirs {
++		theirs = 'R'
++	}
++	want := payStepColour(own[0], theirs)
++	recs := payRecords(t, leadLines)
++	for i := range recs {
++		if recs[i].Seat == 0 {
++			recs[i].Steps = want
++		}
++	}
++
++	d := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
++	lines, _ := d.play(t)
++	noFollowStop(t, d, lines)
++	if got := seatRecord(t, lines, 0).Steps; got != want {
++		t.Fatalf("[expect] the follower's own record to make %c (%q), got %q", theirs, want, got)
++	}
++}
++
++// TestSelfFollowReproducesTheLeaderTrace is the guard that the announce path
++// itself adds no noise: gorge records a trace, gorge follows it, and every line
++// but the header (whose pay key names the role) is the leader's -- D, S, E, M
++// and an identical X included. A difference here is an announce-path finding,
++// never something to paper over.
++func TestSelfFollowReproducesTheLeaderTrace(t *testing.T) {
++	w, pod := canonTestPod(t)
++	startPath := filepath.Join(t.TempDir(), "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 4))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	leadPath := filepath.Join(t.TempDir(), "lead.trace")
++	lead := payRunTrace(t, w, sf.canon, leadPath, "", 4)
++	follow := payRunTrace(t, w, sf.canon, leadPath, leadPath, 4)
++	if !strings.HasSuffix(lead[0], " pay=lead") {
++		t.Fatalf("[expect] the leader's header to end pay=lead: %q", lead[0])
++	}
++	if !strings.HasSuffix(follow[0], " pay=follow") {
++		t.Fatalf("[expect] the follower's header to end pay=follow: %q", follow[0])
++	}
++	records := 0
++	for i := 1; i < len(lead) && i < len(follow); i++ { // index 0 is the header, whose pay key differs by design
++		if strings.HasPrefix(lead[i], "M\t") {
++			records++
++		}
++		if lead[i] != follow[i] {
++			t.Fatalf("[expect] line %d to be the leader's:\nleader   %q\nfollower %q", i+1, lead[i], follow[i])
++		}
++	}
++	if len(lead) != len(follow) {
++		t.Fatalf("[expect] the follower's trace to hold the leader's %d lines, got %d:\nleader tail   %q\nfollower tail %q",
++			len(lead), len(follow), tail(lead), tail(follow))
++	}
++	if records == 0 {
++		t.Fatalf("[expect] the fixture games to pay for something, got no M record")
++	}
++}
++
++// tail is the last line of a trace, for a length failure's message.
++func tail(lines []string) string {
++	if len(lines) == 0 {
++		return ""
++	}
++	return lines[len(lines)-1]
++}
++
++// payRunTrace plays the corpus starts once, writing its trace to tracePath and
++// following followPath when that is not empty, and returns the trace's lines.
++func payRunTrace(t *testing.T, w workload, start *canonStartFile, tracePath, followPath string, games int) []string {
++	t.Helper()
++	opts := canonRunOpts{
++		pair: "fdc-common", policy: "canon-fixed", start: start,
++		games: games, trace: tracePath, pay: true, payFollow: followPath,
++	}
++	var r result
++	if err := runCanon(&r, w, opts); err != nil {
++		t.Fatal(err)
++	}
++	raw, err := os.ReadFile(tracePath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
++}
++
++// payStepText is one M step making one unit of the colour at index col (WUBRGC
++// order), the grammar's "RRRR/WUBRGC".
++func payStepText(ref uint16, col int) string {
++	var b strings.Builder
++	const digits = "0123456789abcdef"
++	for shift := 12; shift >= 0; shift -= 4 {
++		b.WriteByte(digits[(ref>>uint(shift))&0x0F])
++	}
++	b.WriteByte('/')
++	for i := 0; i < 6; i++ {
++		if i == col {
++			b.WriteByte('1')
++			continue
++		}
++		b.WriteByte('0')
++	}
++	return b.String()
++}
++
++// payStepColour is payStepText for a colour symbol.
++func payStepColour(ref uint16, sym byte) string {
++	return payStepText(ref, strings.IndexByte("WUBRGC", sym))
++}
++
++// resolvedToGraveyard reports whether the log moved obj from the stack into its
++// owner's graveyard: a spell resolving (CR 608.2).
++func resolvedToGraveyard(t *testing.T, obj state.ObjID, evs []events.Event) bool {
++	t.Helper()
++	for i := range evs {
++		if e := &evs[i]; e.Kind == events.MoveZone && e.Obj == obj &&
++			e.From == state.ZStack && e.To == state.ZGraveyard {
++			return true
++		}
++	}
++	return false
++}
++
++// stepColour is the single colour one mana step of an M record makes.
++func stepColour(t *testing.T, steps string) byte {
++	t.Helper()
++	parsed, err := parseFollowSteps(steps)
++	if err != nil || len(parsed) != 1 {
++		t.Fatalf("steps %q: want one step, got %v (%v)", steps, parsed, err)
++	}
++	col := parsed[0].colour()
++	if col == 0 {
++		t.Fatalf("[expect] the step %q to make exactly one colour", steps)
++	}
++	return col
++}
++
++// sameRefs reports whether two ref lists hold the same set.
++func sameRefs(a, b []uint16) bool {
++	if len(a) != len(b) {
++		return false
++	}
++	used := make([]bool, len(b))
++	for _, x := range a {
++		found := false
++		for i, y := range b {
++			if !used[i] && x == y {
++				used[i], found = true, true
++				break
++			}
++		}
++		if !found {
++			return false
++		}
++	}
++	return true
++}
++
++// hasFollowStop reports whether the trace holds an X follow record whose detail
++// starts with detail.
++func hasFollowStop(t *testing.T, lines []string, detail string) bool {
++	t.Helper()
++	for _, line := range lines {
++		f := strings.Split(line, "\t")
++		if len(f) >= 5 && f[0] == "X" && f[3] == xcanon.ClassFollow && strings.HasPrefix(f[4], detail) {
++			return true
++		}
++	}
++	return false
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
 new file mode 100644
@@ -7711,7 +8995,7 @@ index 0000000000..24ca5e791b
 +	t.Logf("pair-common 2-seat fixed 2 games:\n%s", strings.TrimSpace(string(b1)))
 +}
 diff --git a/cmd/enginebench/main.go b/cmd/enginebench/main.go
-index 7fcf87b9e4..fc930d2d00 100644
+index 7fcf87b9e4..2c9302cb2d 100644
 --- a/cmd/enginebench/main.go
 +++ b/cmd/enginebench/main.go
 @@ -67,6 +67,12 @@ type result struct {
@@ -7727,7 +9011,7 @@ index 7fcf87b9e4..fc930d2d00 100644
  	Games     int     `json:"games,omitempty"`
  	Turns     int     `json:"turns,omitempty"`
  	Decisions int     `json:"decisions,omitempty"`
-@@ -96,13 +102,23 @@ type result struct {
+@@ -96,13 +102,24 @@ type result struct {
  }
  
  func main() {
@@ -7751,12 +9035,13 @@ index 7fcf87b9e4..fc930d2d00 100644
 +	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
 +	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 +	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
++	payFollow := flag.String("pay-follow", "", "canon row: pay every mana window from the M records of this leader trace (the run follows), through gorge's announce-then-pay window; the header carries pay=follow")
 +	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 +	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
  	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
  	autopay := flag.Bool("autopay", false, "bot row: the auto-pay bot (EnableAutoPayMana) instead of manual taps; random row: draw over the auto-pay candidates (plans, no mana taps), recorded as row random-autopay")
  	paidManaCensus := flag.Bool("paid-mana-census", true, "the paid-cost mana census (default on); =false sets rules.Config.DisablePaidManaCensus for every game")
-@@ -116,6 +132,72 @@ func main() {
+@@ -116,6 +133,76 @@ func main() {
  	walkstats := flag.Bool("walkstats", false, "random/bot rows: also print the priority legal-walk reuse table to stderr")
  	quietstats := flag.Bool("quietstats", false, "print the quiet-seat proof counters at exit (needs -ldflags \"-X github.com/adams-shaun/gorge/engine/rules.quietStatsFlag=1\")")
  	flag.Parse()
@@ -7826,10 +9111,14 @@ index 7fcf87b9e4..fc930d2d00 100644
 +		fmt.Fprintln(os.Stderr, "enginebench: -policy canon-heuristic needs -facts FILE")
 +		os.Exit(2)
 +	}
++	if *payFollow != "" && !canonPolicy {
++		fmt.Fprintln(os.Stderr, "enginebench: -pay-follow needs -policy canon-fixed, canon-random or canon-heuristic")
++		os.Exit(2)
++	}
  	walkStatsFlag = *walkstats
  	quietStatsFlag = *quietstats
  	setupQuietStats()
-@@ -154,9 +236,13 @@ func main() {
+@@ -154,9 +241,13 @@ func main() {
  
  	r := result{Label: *label, Row: *row, Pair: *pair, Rep: *rep, Unix: time.Now().Unix(), Load1: load1(), Procs: runtime.GOMAXPROCS(0), provenance: readProvenance()}
  	err := func() error {
@@ -7846,7 +9135,7 @@ index 7fcf87b9e4..fc930d2d00 100644
  		}
  		reg, err := openCorpus(*cardsDir, names)
  		if err != nil {
-@@ -173,12 +259,60 @@ func main() {
+@@ -173,12 +264,61 @@ func main() {
  		r.HeapObjects = int64(ms.HeapObjects)
  		r.Corpus = corpusMode
  		startProfiles()
@@ -7895,14 +9184,15 @@ index 7fcf87b9e4..fc930d2d00 100644
 +				}
 +			}
 +			return runCanon(&r, w, canonRunOpts{
-+				pair:    *pair,
-+				policy:  *policy,
-+				start:   sf.canon,
-+				facts:   facts,
-+				games:   *games,
-+				trace:   *tracePath,
-+				verbose: *traceVerbose,
-+				pay:     *payTrace,
++				pair:      *pair,
++				policy:    *policy,
++				start:     sf.canon,
++				facts:     facts,
++				games:     *games,
++				trace:     *tracePath,
++				verbose:   *traceVerbose,
++				pay:       *payTrace,
++				payFollow: *payFollow,
 +			})
  		case "clone":
  			return runClone(&r, w, *seed, *copies, false)
