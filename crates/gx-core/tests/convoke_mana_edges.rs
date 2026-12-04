@@ -65,6 +65,7 @@ const CLEAR_SPROUT: u16 = 15; // G body, {T}: add {C}
 const UB_SPROUT: u16 = 16; // G body, {T}: add {U} or {T}: add {B}
 const LOCK_TAP: u16 = 17; // permanents can't become tapped
 const SKIP_TAP: u16 = 18; // optional skip tap
+const DROP_TAP: u16 = 24; // mandatory: tapping is replaced by nothing
 const SAC_SHARD: u16 = 19; // {T}, Sac ~: add {G}
 const LIFE_SHARD: u16 = 20; // {T}, Pay 1 life: add {G}
 const COND_SHARD: u16 = 21; // {T}: add {G} (requires control >= 2 permanents)
@@ -107,26 +108,21 @@ const REQ_TWO: [Leg; 1] = [Leg {
     filter: Filter::ANY,
 }];
 
-const CANT_TAP_REPL: [ReplDef; 1] = [ReplDef {
-    kind: K::Tap,
-    zq: 0,
-    qualifier: 0,
-    class: rclass::CANT,
-    flags: 0,
-    routine: routine::code(routine::DROP, 0),
-    affected: rfilter::ANY,
-    source: rfilter::ANY,
-}];
-const MAY_SKIP_TAP_REPL: [ReplDef; 1] = [ReplDef {
-    kind: K::Tap,
-    zq: 0,
-    qualifier: 0,
-    class: rclass::OTHER,
-    flags: rflags::OPTIONAL,
-    routine: routine::code(routine::DROP, 0),
-    affected: rfilter::ANY,
-    source: rfilter::ANY,
-}];
+const fn tap_drop(class: u8, flags: u8) -> [ReplDef; 1] {
+    [ReplDef {
+        kind: K::Tap,
+        zq: 0,
+        qualifier: 0,
+        class,
+        flags,
+        routine: routine::code(routine::DROP, 0),
+        affected: rfilter::ANY,
+        source: rfilter::ANY,
+    }]
+}
+const CANT_TAP_REPL: [ReplDef; 1] = tap_drop(rclass::CANT, 0);
+const MAY_SKIP_TAP_REPL: [ReplDef; 1] = tap_drop(rclass::OTHER, rflags::OPTIONAL);
+const MUST_DROP_TAP_REPL: [ReplDef; 1] = tap_drop(rclass::OTHER, 0);
 
 struct Book {
     ret: [Op; 2],
@@ -199,7 +195,7 @@ impl Program for Book {
             CHANT_2G | CHANT_2W => (SORCERY, 0, 0),
             SPROUT | RESTR_SPROUT | CLEAR_SPROUT | UB_SPROUT => (CREATURE, 1 << 4, 1),
             WISP => (CREATURE, 1 << 0, 1),
-            WHITE_SHARD | CLEAR_SHARD | LOCK_TAP | SKIP_TAP | SAC_SHARD | LIFE_SHARD
+            WHITE_SHARD | CLEAR_SHARD | LOCK_TAP | SKIP_TAP | DROP_TAP | SAC_SHARD | LIFE_SHARD
             | COND_SHARD | DUAL_SHARD | PLAIN_SHARD => (ARTIFACT, 0, 0),
             _ => (0, 0, 0),
         };
@@ -239,6 +235,7 @@ impl Program for Book {
         match card {
             LOCK_TAP => &CANT_TAP_REPL,
             SKIP_TAP => &MAY_SKIP_TAP_REPL,
+            DROP_TAP => &MUST_DROP_TAP_REPL,
             _ => &[],
         }
     }
@@ -615,6 +612,29 @@ fn item2_optional_tap_replacement_suspends_and_respects_outcome() {
         "completed tap must decrement PLAN[G]"
     );
     assert_eq!(w.step_dec().kind, DecisionKind::Priority);
+}
+
+/// #1620 (CR 118.11): a mandatory replacement that drops the tap still pays
+/// the convoke pip; the creature stays untapped, the action is not offered again.
+#[test]
+fn item2_mandatory_dropped_tap_still_pays_the_pip() {
+    let mut w = World::new(true);
+    let bf = zone::battlefield(4);
+    let spell = w.add_card(0, zone::hand(0), BIG_1G);
+    let sprout = w.add_card(0, bf, SPROUT);
+    let _drop = w.add_card(0, bf, DROP_TAP);
+    w.add_mana(0, 5, 1);
+    let d = w.enter_main1();
+    w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
+    let win = w.step_dec();
+    let cast_frame = win.frame;
+    let pick = code(class::CHOOSE, convoke::encode(sprout, 4));
+    assert_eq!(w.cast_plan(cast_frame)[4], 1);
+    w.apply_code(win, pick);
+    let after = w.step_dec();
+    assert!(!w.tapped(sprout), "the replaced tap does not happen");
+    assert_eq!(w.cast_plan(cast_frame)[4], 0, "CR 118.11: pip still paid");
+    assert!(!w.list(after).contains(&pick), "paid pip offered again");
 }
 
 /// #1397 item 4: during a convoke spell's mana window, a self-sacrificing mana
