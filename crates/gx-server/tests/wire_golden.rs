@@ -86,6 +86,7 @@ fn game(shape: &mut Shape, r: &Real) {
         pins: Pins::current(&r.names),
         seats: vec!["human".into(); N],
         setup: s.setup().clone(),
+        source: None,
     };
     note(shape, "file", &header_line(&h));
 }

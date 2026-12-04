@@ -70,6 +70,7 @@ fn header<P: gx_view::ce::part::Program>(game: &str, s: &Session<P>, names: &[St
         pins: Pins::current(names),
         seats: vec!["random".into(); N],
         setup: s.setup().clone(),
+        source: None,
     }
 }
 
@@ -226,7 +227,7 @@ fn a_torn_tail_is_cut_and_a_diverging_record_is_held() {
     std::fs::write(&p, bad).unwrap_or_else(|e| panic!("{e}"));
     let e = record::resume(book, names.clone(), &pins, &p, false).err();
     assert!(
-        e.as_deref().is_some_and(|e| e.contains("divergence alarm")),
+        e.as_deref().is_some_and(|e| e.contains("diverged")),
         "{e:?}"
     );
     let other = Pins {
@@ -237,6 +238,196 @@ fn a_torn_tail_is_cut_and_a_diverging_record_is_held() {
     let e = record::resume(book, names, &other, &p, false).err();
     assert!(
         e.as_deref().is_some_and(|e| e.contains("pins differ")),
+        "{e:?}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Owner order 12-04: a finished record replays with its pins and every
+/// entry's hash checked, and ends where the live game ended.
+#[test]
+fn a_finished_record_replays_to_its_final_hash() {
+    let Some((mut s, book, names)) = game(11) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let d = dir("finished");
+    let sink = FileSink::create(&d, &header("g-finished", &s, &names), false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    s.set_sink(Box::new(sink));
+    drive(&mut s, &mut random4(11), 20_000);
+    let l = record::load(&record::path(&d, "g-finished")).unwrap_or_else(|e| panic!("{e}"));
+    let Some(over) = l.over else {
+        panic!("the game ended within 20000 decisions")
+    };
+    println!(
+        "record: finished after {} entries, winners {over:#06b}",
+        l.rows.len()
+    );
+    let last = l.rows.last().map_or(0, |r| r.chain);
+    let r = record::replay_checked(book, names, &l, usize::MAX).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r.chain(), last, "the replay ends at the record's last hash");
+    assert_eq!(r.chain(), s.chain(), "the same game as the live one");
+    assert_eq!(r.winners(), over, "the recorded winners");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A recorded hash that differs from the replay's is refused at its entry,
+/// naming it (the divergence alarm of `resume`), and the record file is not
+/// touched.
+#[test]
+fn a_changed_hash_is_refused_at_its_entry() {
+    let Some((mut s, book, names)) = game(11) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let d = dir("changed");
+    let sink = FileSink::create(&d, &header("g-changed", &s, &names), false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    s.set_sink(Box::new(sink));
+    drive(&mut s, &mut random4(11), 6);
+    let p = record::path(&d, "g-changed");
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{e}"));
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let row = lines.get_mut(3).unwrap_or_else(|| panic!("line 4"));
+    let v = wire::read(row).unwrap_or_else(|e| panic!("{e}"));
+    let h = v.get("h").and_then(wire::Value::str).unwrap_or_default();
+    let other = if h == "0000000000000001" {
+        "0000000000000002"
+    } else {
+        "0000000000000001"
+    };
+    *row = row.replace(h, other);
+    std::fs::write(&p, lines.join("\n") + "\n").unwrap_or_else(|e| panic!("{e}"));
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    assert!(l.rows.len() > 3, "the record has a line 4");
+    let e = record::replay_checked(book, names, &l, usize::MAX).err();
+    assert!(
+        e.as_deref()
+            .is_some_and(|e| e.contains("diverged: entry 2")),
+        "{e:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&p).unwrap_or_default(),
+        lines.join("\n") + "\n",
+        "a replay writes nothing"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Owner order 12-04: the header's `source` is the member's JSON text,
+/// written as it was given and read back the same; absent when `None`, so a
+/// record without one keeps its keys.
+#[test]
+fn the_source_member_round_trips() {
+    let Some((s, _, names)) = game(5) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let d = dir("source");
+    let mut h = header("g-source", &s, &names);
+    h.source = Some(r#"{"kind":"cmdr"}"#.into());
+    FileSink::create(&d, &h, false).unwrap_or_else(|e| panic!("{e}"));
+    let p = record::path(&d, "g-source");
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(l.header.source.as_deref(), Some(r#"{"kind":"cmdr"}"#));
+    let first = std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    let setup = first
+        .find("\"setup\":")
+        .unwrap_or_else(|| panic!("{first}"));
+    let src = first
+        .find("\"source\":")
+        .unwrap_or_else(|| panic!("{first}"));
+    assert!(setup < src, "source follows setup: {first}");
+    assert!(
+        first.contains(r#""source":{"kind":"cmdr"}"#),
+        "the member is the text it was given: {first}"
+    );
+    let h = header("g-plain", &s, &names);
+    FileSink::create(&d, &h, false).unwrap_or_else(|e| panic!("{e}"));
+    let p = record::path(&d, "g-plain");
+    let first = std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    assert!(!first.contains("\"source\""), "{first}");
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(l.header.source, None);
+    // A nested object, and a `}` inside a string: the member's own text.
+    let mut h = header("g-nested", &s, &names);
+    h.source = Some(r#"{"decks":[["a"],["b","}" ]],"kind":"cmdr"}"#.into());
+    FileSink::create(&d, &h, false).unwrap_or_else(|e| panic!("{e}"));
+    let l = record::load(&record::path(&d, "g-nested")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        l.header.source.as_deref(),
+        Some(r#"{"decks":[["a"],["b","}" ]],"kind":"cmdr"}"#)
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A prefix replay stops at `upto`: the finished game's first five entries
+/// are played and nothing after them.
+#[test]
+fn a_prefix_replay_stops_at_upto() {
+    let Some((mut s, book, names)) = game(11) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let d = dir("prefix");
+    let sink = FileSink::create(&d, &header("g-prefix", &s, &names), false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    s.set_sink(Box::new(sink));
+    drive(&mut s, &mut random4(11), 8);
+    let p = record::path(&d, "g-prefix");
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    assert!(l.rows.len() > 5, "the record has entries past 5");
+    let r = record::replay_checked(book, names, &l, 5).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r.recorded(), 5);
+    assert_eq!(r.chain(), l.rows[4].chain);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A record replayed under another program (its pin differs: another card
+/// release, or another table's deck lists) or under another protocol
+/// version is refused before an entry is played.
+#[test]
+fn a_foreign_program_or_protocol_pin_is_refused() {
+    let Some((mut s, book, names)) = game(5) else {
+        println!("record: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let d = dir("pins");
+    let sink = FileSink::create(&d, &header("g-pins", &s, &names), false)
+        .unwrap_or_else(|e| panic!("{e}"));
+    s.set_sink(Box::new(sink));
+    drive(&mut s, &mut random4(5), 4);
+    let p = record::path(&d, "g-pins");
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    let mut short = names.clone();
+    short.pop();
+    let e = record::replay_checked(book, short, &l, usize::MAX).err();
+    assert!(
+        e.as_deref()
+            .is_some_and(|e| e.contains("program pin differs")),
+        "{e:?}"
+    );
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{e}"));
+    let pin = format!("\"protocol\":{}", l.header.pins.protocol);
+    let bad = text.replacen(&pin, "\"protocol\":0", 1);
+    assert_ne!(bad, text, "the header states the protocol pin");
+    std::fs::write(&p, &bad).unwrap_or_else(|e| panic!("{e}"));
+    let l = record::load(&p).unwrap_or_else(|e| panic!("{e}"));
+    let e = record::replay_checked(book, names, &l, usize::MAX).err();
+    assert!(
+        e.as_deref()
+            .is_some_and(|e| e.contains("protocol pin differs")),
         "{e:?}"
     );
     let _ = std::fs::remove_dir_all(&d);

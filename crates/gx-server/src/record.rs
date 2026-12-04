@@ -14,10 +14,15 @@
 //!
 //! Every entry carries the session's event hash after it ([`Session::chain`]),
 //! so a resume compares at every entry and a difference is the divergence
-//! alarm. A session appends through a [`Sink`] after it applies an answer and
+//! alarm. A table whose program is linked from its four deck lists writes
+//! that linkage as the header's `source` member (a JSON object text, kept as
+//! it was given): the setup's card ids alone do not say what program they
+//! index. A session appends through a [`Sink`] after it applies an answer and
 //! before it publishes a line (18 "Write order"); a failed append undoes the
 //! answer. A torn last line (a crash during a write) is cut off on resume:
-//! no seat was told of it.
+//! no seat was told of it. [`resume`] takes an unfinished game on by
+//! replay; [`replay_checked`] replays a finished one (or a prefix of any
+//! record) with the same pins and the same hash check.
 //!
 //! Design: [18-production-service.md](../../../docs/hld/18-production-service.md),
 //! [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md).
@@ -183,6 +188,11 @@ pub struct Header {
     pub seats: Vec<String>,
     /// The setup.
     pub setup: Setup,
+    /// What the table was linked from, as a JSON object text written
+    /// verbatim after `setup` (the deck lists a web table built its program
+    /// from: the setup's card ids alone do not say what program they index).
+    /// Absent from the line when `None`.
+    pub source: Option<String>,
 }
 
 /// The header line.
@@ -203,6 +213,9 @@ pub fn header_line(h: &Header) -> String {
     }
     o.end_arr();
     wire::write_setup(&mut o, &h.setup);
+    if let Some(src) = &h.source {
+        o.raw("source", src);
+    }
     o.end_obj();
     o.finish()
 }
@@ -311,7 +324,100 @@ pub struct Loaded {
     pub whole: u64,
 }
 
-fn read_header(v: &Value) -> Result<Header, String> {
+/// The index after the horizontal space at `i`.
+fn skip_ws(b: &[u8], mut i: usize) -> Option<usize> {
+    while matches!(b.get(i)?, b' ' | b'\t' | b'\r') {
+        i += 1;
+    }
+    Some(i)
+}
+
+/// The index after the JSON string starting at `b[i] == b'"'`.
+fn skip_str(b: &[u8], mut i: usize) -> Option<usize> {
+    i += 1;
+    while i < b.len() {
+        i += match b[i] {
+            b'\\' => 2,
+            b'"' => return Some(i + 1),
+            _ => 1,
+        }
+    }
+    None
+}
+
+/// The index after the JSON value starting at `i` (its text's end).
+fn skip_value(b: &[u8], i: usize) -> Option<usize> {
+    match *b.get(i)? {
+        b'"' => skip_str(b, i),
+        b'{' | b'[' => {
+            let (mut d, mut j) = (0usize, i);
+            while j < b.len() {
+                match b[j] {
+                    b'"' => {
+                        j = skip_str(b, j)?;
+                        continue;
+                    }
+                    b'{' | b'[' => d += 1,
+                    b'}' | b']' => {
+                        d -= 1;
+                        if d == 0 {
+                            return Some(j + 1);
+                        }
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+            None
+        }
+        _ => {
+            let mut j = i;
+            while j < b.len() && !matches!(b[j], b',' | b'}' | b']') {
+                j += 1;
+            }
+            Some(j)
+        }
+    }
+}
+
+/// Member `k` of the JSON object `line`, as the text it was written as (the
+/// record's `source`: a table's linkage, kept byte for byte so a replay is
+/// given the same program). `None` when the object has no such member.
+fn member_text(line: &str, k: &str) -> Option<String> {
+    let b = line.as_bytes();
+    let key = format!("\"{k}\"");
+    let mut i = skip_ws(b, 0)?;
+    if *b.get(i)? != b'{' {
+        return None;
+    }
+    i += 1;
+    loop {
+        i = skip_ws(b, i)?;
+        match b.get(i)? {
+            b'}' => return None,
+            b',' => {
+                i += 1;
+                continue;
+            }
+            b'"' => {}
+            _ => return None,
+        }
+        let end = skip_str(b, i)?;
+        let this = line[i..end] == key[..];
+        i = skip_ws(b, end)?;
+        if *b.get(i)? != b':' {
+            return None;
+        }
+        i = skip_ws(b, i + 1)?;
+        let v = skip_value(b, i)?;
+        if this {
+            return Some(line[i..v].trim_end().to_string());
+        }
+        i = v;
+    }
+}
+
+fn read_header(v: &Value, line: &str) -> Result<Header, String> {
     if wire::kind(v) != "record" || wire::int(v, "v") != Some(VERSION) {
         return Err("not a version 2 game record".into());
     }
@@ -332,6 +438,7 @@ fn read_header(v: &Value) -> Result<Header, String> {
             .map(|k| k.str().map(String::from).ok_or("record: a seat kind"))
             .collect::<Result<_, _>>()?,
         setup: wire::read_setup(v.get("setup").ok_or("record: no setup")?)?,
+        source: member_text(line, "source"),
     })
 }
 
@@ -359,8 +466,8 @@ pub fn load(p: &Path) -> Result<Loaded, String> {
     let text = std::str::from_utf8(bytes.get(..whole).unwrap_or_default())
         .map_err(|_| "record: not UTF-8")?;
     let mut lines = text.lines();
-    let first = wire::read(lines.next().ok_or("record: empty")?)?;
-    let header = read_header(&first)?;
+    let first = lines.next().ok_or("record: empty")?;
+    let header = read_header(&wire::read(first)?, first)?;
     let mut rows = Vec::new();
     let mut over = None;
     for (k, l) in lines.enumerate() {
@@ -376,6 +483,46 @@ pub fn load(p: &Path) -> Result<Loaded, String> {
         rows,
         over,
         whole: whole as u64,
+    })
+}
+
+/// Replays the finished or unfinished game `l` over the program `prog`
+/// whose cards are `names`: the record's program pin must be this
+/// program's (the setup's card ids mean nothing under another release or
+/// another table's deck lists), its protocol pin must be this build's, and
+/// after every entry the replay's event hash must equal the recorded one
+/// (the divergence alarm, returned as the error). The first
+/// `upto.min(l.rows.len())` entries are played: a finished record replays
+/// to its result, a prefix replay stops at `upto`. Nothing is appended to
+/// and no sink is set.
+pub fn replay_checked<P: Program>(
+    prog: P,
+    names: Vec<String>,
+    l: &Loaded,
+    upto: usize,
+) -> Result<Session<P>, String> {
+    if Pins::current(&names).program != l.header.pins.program {
+        return Err("record: program pin differs: another card release or deck source".into());
+    }
+    if l.header.pins.protocol != crate::session::VERSION {
+        return Err(format!(
+            "record: protocol pin differs: recorded {}, this build {}",
+            l.header.pins.protocol,
+            crate::session::VERSION
+        ));
+    }
+    let n = upto.min(l.rows.len());
+    let entries: Vec<Entry> = l.rows.iter().take(n).map(|r| r.entry).collect();
+    replay(prog, names, l.header.setup.clone(), &entries, |k, s| {
+        let want = l.rows.get(k).map_or(0, |r| r.chain);
+        if s.chain() == want {
+            Ok(())
+        } else {
+            Err(format!(
+                "diverged: entry {k}: replay hash {:016x}, recorded {want:016x}: recorded on another build or card release",
+                s.chain()
+            ))
+        }
     })
 }
 
@@ -401,18 +548,7 @@ pub fn resume<P: Program>(
             l.header.pins, pins
         ));
     }
-    let entries: Vec<Entry> = l.rows.iter().map(|r| r.entry).collect();
-    let mut s = replay(prog, names, l.header.setup.clone(), &entries, |k, s| {
-        let want = l.rows.get(k).map_or(0, |r| r.chain);
-        if s.chain() == want {
-            Ok(())
-        } else {
-            Err(format!(
-                "divergence alarm: entry {k}: replay hash {:016x}, recorded {want:016x}",
-                s.chain()
-            ))
-        }
-    })?;
+    let mut s = replay_checked(prog, names, &l, usize::MAX)?;
     let f = OpenOptions::new()
         .write(true)
         .open(p)

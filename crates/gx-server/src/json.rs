@@ -124,6 +124,15 @@ impl Out {
         self
     }
 
+    /// Member `k` written as it is: `v` is JSON text already (the record's
+    /// `source`, kept as the caller gave it). It must hold no raw newline:
+    /// one message is one line.
+    pub fn raw(&mut self, k: &str, v: &str) -> &mut Self {
+        self.key(k);
+        self.s.push_str(v);
+        self
+    }
+
     /// An integer as an array element.
     pub fn item(&mut self, v: i64) -> &mut Self {
         self.comma();
