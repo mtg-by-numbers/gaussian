@@ -1,6 +1,6 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..52c12eec66
+index 0000000000..82daebed4f
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
 @@ -0,0 +1,681 @@
@@ -147,7 +147,7 @@ index 0000000000..52c12eec66
 +	c.emit()
 +}
 +
-+// stop ends the game with an X record of class (unencodable, error, stall).
++// stop ends the game with an X record of class (unencodable, error, stall, panic).
 +func (c *canonGame) stop(class, detail string) {
 +	if c.stopped {
 +		return
@@ -520,7 +520,7 @@ index 0000000000..52c12eec66
 +		defer func() {
 +			if x := recover(); x != nil {
 +				panicked = true
-+				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
++				c.stop(xcanon.ClassPanic, xcanon.PanicDetail(uint32(c.e.G.Turn), x))
 +			}
 +		}()
 +		c.e.Advance()
@@ -1904,10 +1904,10 @@ index 0000000000..0264f6f027
 +}
 diff --git a/cmd/enginebench/canon_test.go b/cmd/enginebench/canon_test.go
 new file mode 100644
-index 0000000000..1c1dd800ee
+index 0000000000..0a98138d0f
 --- /dev/null
 +++ b/cmd/enginebench/canon_test.go
-@@ -0,0 +1,1416 @@
+@@ -0,0 +1,1480 @@
 +// Tests for the canonical-policy row of cmd/enginebench: canonical start
 +// lines load, and a short game from a two-line start plays to its end twice
 +// with byte-equal traces.
@@ -3323,6 +3323,70 @@ index 0000000000..1c1dd800ee
 +			t.Fatalf("cast discard cost after replacement: purpose = %016x, want %016x", got, wantCast)
 +		}
 +	})
++}
++
++// panicOnPick panics on its first canonical decision: a test-only stand-in
++// for a driver bug inside a decision handler, injected through the existing
++// per-decision policy seam.
++type panicOnPick struct{ value any }
++
++func (panicOnPick) Reset(uint64, uint8) {}
++
++func (p panicOnPick) Pick([]uint64, uint8, uint64, *xcanon.CanonCtx) uint16 {
++	panic(p.value)
++}
++
++// TestARecoveredPanicIsItsOwnClass checks that a panic recovered by play is an
++// X record of class panic, not one of the encoding classes, and that it counts
++// as an error rather than an unencodable decision. A parity run must be able to
++// tell a crashed driver from a real engine gap.
++func TestARecoveredPanicIsItsOwnClass(t *testing.T) {
++	w, pod := canonTestPod(t)
++	games := canonTestStarts(pod, 1)
++	deal, err := resolveDeal(w, pod, &games[0])
++	if err != nil {
++		t.Fatal(err)
++	}
++	var buf bytes.Buffer
++	c := &canonGame{
++		deal: deal, game: games[0].Game, seed: games[0].Seed,
++		sink: &canonSink{w: bufio.NewWriter(&buf)},
++		st:   &canonStats{},
++	}
++	c.pol = make([]xcanon.CanonPolicy, len(games[0].Seats))
++	for s := range c.pol {
++		c.pol[s] = panicOnPick{"injected panic " + strings.Repeat("x", 300)}
++	}
++	c.play(nil)
++	if err := c.sink.w.Flush(); err != nil {
++		t.Fatal(err)
++	}
++	turn := c.e.G.Turn
++	var rec []string
++	for _, line := range strings.Split(strings.TrimRight(buf.String(), "\n"), "\n") {
++		if f := strings.Split(line, "\t"); f[0] == "X" {
++			rec = f
++		}
++	}
++	if rec == nil {
++		t.Fatalf("no X record in the trace:\n%s", buf.String())
++	}
++	if rec[3] != xcanon.ClassPanic {
++		t.Fatalf("recovered panic X class = %q, want %q", rec[3], xcanon.ClassPanic)
++	}
++	want := fmt.Sprintf("panic at turn %d: injected panic", turn)
++	if !strings.HasPrefix(rec[4], want) {
++		t.Fatalf("recovered panic X detail = %q, want it to start %q", rec[4], want)
++	}
++	if len(rec[4]) > 200 {
++		t.Fatalf("recovered panic X detail is %d bytes, want at most 200", len(rec[4]))
++	}
++	if c.st.Errors != 1 || c.st.Unencodable != 0 {
++		t.Fatalf("errors=%d unencodable=%d, want 1 and 0", c.st.Errors, c.st.Unencodable)
++	}
++	if len(c.st.StopDetails) != 1 || !strings.Contains(c.st.StopDetails[0], "panic: panic at turn") {
++		t.Fatalf("StopDetails = %q, want one panic stop detail", c.st.StopDetails)
++	}
 +}
 diff --git a/cmd/enginebench/canon_view.go b/cmd/enginebench/canon_view.go
 new file mode 100644
@@ -5879,7 +5943,7 @@ index aa908e5ee9..25c0f48b01 100644
  	for i := 0; i < b.N; i++ {
 diff --git a/dirac/cmd/dpod/canon.go b/dirac/cmd/dpod/canon.go
 new file mode 100644
-index 0000000000..10f159dab8
+index 0000000000..019c5e30f0
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon.go
 @@ -0,0 +1,609 @@
@@ -6320,7 +6384,7 @@ index 0000000000..10f159dab8
 +	func() {
 +		defer func() {
 +			if x := recover(); x != nil {
-+				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.s.Turn(), x))
++				c.stop(xcanon.ClassPanic, xcanon.PanicDetail(uint32(c.s.Turn()), x))
 +			}
 +		}()
 +		c.s.InitNStart(c.deal.ct.tbl, c.deal.decks, uint8(c.deal.nSeats), c.deal.gseed, c.deal.cfg, c.deal.kStart)
@@ -7690,10 +7754,10 @@ index 0000000000..9f75f50f80
 +}
 diff --git a/dirac/cmd/dpod/canon_test.go b/dirac/cmd/dpod/canon_test.go
 new file mode 100644
-index 0000000000..2867bdcc63
+index 0000000000..ab3b6c54da
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_test.go
-@@ -0,0 +1,1271 @@
+@@ -0,0 +1,1340 @@
 +// Tests for dirac/cmd/dpod's canonical-policy adapter: canonical start
 +// loading, byte-equal deterministic traces, and line-by-line agreement with
 +// cmd/enginebench on the same two-line start fixture.
@@ -7703,6 +7767,7 @@ index 0000000000..2867bdcc63
 +package main
 +
 +import (
++	"bufio"
 +	"bytes"
 +	"encoding/hex"
 +	"encoding/json"
@@ -8965,6 +9030,74 @@ index 0000000000..2867bdcc63
 +// canonHeuristicAllocPerDecision is the per-decision allocation budget of a
 +// canon-heuristic game in perf mode.
 +const canonHeuristicAllocPerDecision = 35.0
++
++// panicOnPick panics on its first canonical decision: a test-only stand-in
++// for a driver bug inside a decision handler, injected through the existing
++// per-decision policy seam.
++type panicOnPick struct{ value any }
++
++func (panicOnPick) Reset(uint64, uint8) {}
++
++func (p panicOnPick) Pick([]uint64, uint8, uint64, *xcanon.CanonCtx) uint16 {
++	panic(p.value)
++}
++
++// TestARecoveredPanicIsItsOwnClass checks that a panic recovered by play is an
++// X record of class panic, not one of the encoding classes, and that it counts
++// as an error rather than an unencodable decision. A parity run must be able to
++// tell a crashed driver from a real engine gap.
++func TestARecoveredPanicIsItsOwnClass(t *testing.T) {
++	_, reg, deckDir, names, lens, cmds := canonTestDecks(t)
++	games := canonTestStarts(names, lens, cmds, []uint64{11})
++	lib, err := buildCanonLibrary(reg, deckDir, games)
++	if err != nil {
++		t.Fatal(err)
++	}
++	deal, err := resolveCanonDeal(lib, &games[0])
++	if err != nil {
++		t.Fatal(err)
++	}
++	var buf bytes.Buffer
++	c := &canonGame{
++		deal: deal, game: games[0].Game, seed: games[0].Seed,
++		sink: &canonSink{w: bufio.NewWriter(&buf)},
++		st:   &canonStats{},
++	}
++	c.pol = make([]xcanon.CanonPolicy, len(games[0].Seats))
++	for s := range c.pol {
++		c.pol[s] = panicOnPick{"injected panic " + strings.Repeat("x", 300)}
++	}
++	c.play()
++	if err := c.sink.w.Flush(); err != nil {
++		t.Fatal(err)
++	}
++	turn := c.s.Turn()
++	var rec []string
++	for _, line := range strings.Split(strings.TrimRight(buf.String(), "\n"), "\n") {
++		if f := strings.Split(line, "\t"); f[0] == "X" {
++			rec = f
++		}
++	}
++	if rec == nil {
++		t.Fatalf("no X record in the trace:\n%s", buf.String())
++	}
++	if rec[3] != xcanon.ClassPanic {
++		t.Fatalf("recovered panic X class = %q, want %q", rec[3], xcanon.ClassPanic)
++	}
++	want := fmt.Sprintf("panic at turn %d: injected panic", turn)
++	if !strings.HasPrefix(rec[4], want) {
++		t.Fatalf("recovered panic X detail = %q, want it to start %q", rec[4], want)
++	}
++	if len(rec[4]) > 200 {
++		t.Fatalf("recovered panic X detail is %d bytes, want at most 200", len(rec[4]))
++	}
++	if c.st.Errors != 1 || c.st.Unencodable != 0 {
++		t.Fatalf("errors=%d unencodable=%d, want 1 and 0", c.st.Errors, c.st.Unencodable)
++	}
++	if len(c.st.StopDetails) != 1 || !strings.Contains(c.st.StopDetails[0], "panic: panic at turn") {
++		t.Fatalf("StopDetails = %q, want one panic stop detail", c.st.StopDetails)
++	}
++}
 diff --git a/dirac/cmd/dpod/canon_view.go b/dirac/cmd/dpod/canon_view.go
 new file mode 100644
 index 0000000000..95ee4a9495
@@ -12829,13 +12962,16 @@ index 0000000000..45e1bc0e6b
 +}
 diff --git a/internal/xcanon/trace.go b/internal/xcanon/trace.go
 new file mode 100644
-index 0000000000..a604e2e5a2
+index 0000000000..6f40362876
 --- /dev/null
 +++ b/internal/xcanon/trace.go
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,247 @@
 +package xcanon
 +
-+import "strconv"
++import (
++	"fmt"
++	"strconv"
++)
 +
 +// Trace record formats (TSV, one record per line), a port of
 +// crates/gx-oracle/src/trace.rs. Hashes and canonical actions are always 16
@@ -12846,7 +12982,7 @@ index 0000000000..a604e2e5a2
 +//	D g k seat kind purpose n options-hash chosen action
 +//	S g k projection-hash
 +//	E g winner turns canonical-decisions native-decisions elided
-+//	X g k class detail          (class: chance, stall, unencodable, error)
++//	X g k class detail          (class: chance, stall, unencodable, error, panic)
 +//	O g k action,action,...     (verbose: sorted options)
 +//	P g k projection-bytes-hex  (verbose: raw projection bytes)
 +//	B g k view-hash             (bot view hash, before the D it informed)
@@ -12858,7 +12994,22 @@ index 0000000000..a604e2e5a2
 +	ClassStall       = "stall"
 +	ClassUnencodable = "unencodable"
 +	ClassError       = "error"
++	ClassPanic       = "panic"
 +)
++
++// panicDetailLimit bounds a recovered panic's X detail, in bytes, so a huge
++// panic value cannot bloat a trace.
++const panicDetailLimit = 200
++
++// PanicDetail is the X detail of a recovered panic: the turn it ended and the
++// recovered value, truncated to panicDetailLimit bytes.
++func PanicDetail(turn uint32, value any) string {
++	s := fmt.Sprintf("panic at turn %d: %v", turn, value)
++	if len(s) > panicDetailLimit {
++		s = s[:panicDetailLimit]
++	}
++	return s
++}
 +
 +// View modes of a trace header.
 +const (
@@ -14277,10 +14428,10 @@ index 0000000000..395f8d8194
 +    main()
 diff --git a/scripts/perf-compare-decks-test.sh b/scripts/perf-compare-decks-test.sh
 new file mode 100644
-index 0000000000..aa2e5e5a0b
+index 0000000000..452b9edfde
 --- /dev/null
 +++ b/scripts/perf-compare-decks-test.sh
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,373 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks-test.sh: unit tests for scripts/perf-compare-decks.sh
 +# zero-stand-in rules (no basic-land swaps, no 60% threshold, drop any deck
@@ -14560,13 +14711,106 @@ index 0000000000..aa2e5e5a0b
 +assert "pod write refused" in why, why
 +PY
 +
-+printf 'perf-compare-decks-test: PASS (7/7 checks)\n'
++# 8. When census blockers leave fewer than 4 clean decks, 4-seat dpod -write is skipped:
++# no synthetic pod/- refusal row is emitted and pod_check_failed stays false.
++mock_dpod_census_drop="$out_abs/mock-dpod-census-drop"
++cat > "$mock_dpod_census_drop" <<'SH'
++#!/usr/bin/env python3
++import os, sys
++args = sys.argv[1:]
++opts = {}
++for i in range(0, len(args) - 1, 2):
++    opts[args[i].lstrip("-")] = args[i + 1]
++if "census-out" in opts:
++    os.makedirs(opts["census-out"], exist_ok=True)
++    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
++        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
++        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
++    sys.exit(0)
++print("mock dpod: -write must not run when fewer than 4 census-clean decks remain", file=sys.stderr)
++sys.exit(1)
++SH
++chmod +x "$mock_dpod_census_drop"
++t8_rc=0
++"$SCRIPT" --out "$out_abs/census-skip-write" --seats 4 --decks "$pool4" --dpod "$mock_dpod_census_drop" \
++	>"$out_abs/t8.out" 2>"$out_abs/t8.err" || t8_rc=$?
++[[ "$t8_rc" -ne 3 ]] || die "t8 must not exit 3 (dpod_failed=1) when <4 clean decks remain: $(cat "$out_abs/t8.err")"
++[[ -f "$out_abs/census-skip-write/report.json" ]] || die "t8 wrote no report.json: $(cat "$out_abs/t8.err")"
++python3 -I - "$out_abs/census-skip-write/report.json" "$out_abs/census-skip-write/work/refusals/dirac.tsv" <<'PY'
++import json, sys
++rep = json.load(open(sys.argv[1]))
++assert rep["pod_check_failed"] is False, f"t8 pod_check_failed must be False: {rep}"
++rows = [ln.split("\t") for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
++assert len(rows) == 1, f"t8 unexpected dirac.tsv rows: {rows}"
++assert rows[0][0] == "deck-1" and rows[0][1] == "Standin Card 1-01", rows[0]
++assert not any(r[0] == "pod" and r[1] == "-" for r in rows), f"t8 emitted synthetic pod/- row: {rows}"
++PY
++
++# 9. When >= 4 census-clean decks remain in a 5-deck pool, only the clean decks are handed
++# to 4-seat dpod -write (census-blocked decks are excluded).
++pool5="$out_abs/pool5-in"
++mkdir -p "$pool5"
++python3 -I - "$pool5" <<'PY'
++import json, os, sys
++
++dst = sys.argv[1]
++for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub", "005-sub"), 1):
++    cmd = f"Standin Leader {idx}"
++    cards = [{"count": 1, "name": cmd}] + [
++        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
++    ]
++    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
++        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
++    ]
++    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
++        fh.writelines(txt_lines)
++    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
++    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
++        json.dump(doc, fh, indent=2)
++        fh.write("\n")
++PY
++t9_seen="$out_abs/t9-write-decks.txt"
++mock_dpod_clean_only="$out_abs/mock-dpod-clean-only"
++cat > "$mock_dpod_clean_only" <<'SH'
++#!/usr/bin/env python3
++import os, sys
++args = sys.argv[1:]
++opts = {}
++for i in range(0, len(args) - 1, 2):
++    opts[args[i].lstrip("-")] = args[i + 1]
++if "census-out" in opts:
++    os.makedirs(opts["census-out"], exist_ok=True)
++    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
++        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
++        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
++    sys.exit(0)
++seen = sorted(f for f in os.listdir(opts["decks"]) if f.endswith(".json"))
++with open(os.environ["T9_SEEN"], "w") as fh:
++    fh.write("\n".join(seen) + "\n")
++os.makedirs(opts["write"], exist_ok=True)
++with open(os.path.join(opts["write"], "substitutions.tsv"), "w") as fh:
++    fh.write("deck\tcard\tcopies\treplacement\twhy\n")
++sys.exit(0)
++SH
++chmod +x "$mock_dpod_clean_only"
++T9_SEEN="$t9_seen" "$SCRIPT" --out "$out_abs/census-clean-write" --seats 4 --decks "$pool5" --dpod "$mock_dpod_clean_only" \
++	>"$out_abs/t9.out" 2>"$out_abs/t9.err" || true
++[[ -f "$t9_seen" ]] || die "t9 dpod -write did not run on 4 clean decks: $(cat "$out_abs/t9.err")"
++python3 -I - "$t9_seen" "$out_abs/census-clean-write/report.json" <<'PY'
++import json, sys
++seen = [ln for ln in open(sys.argv[1]).read().splitlines() if ln.strip()]
++assert seen == ["deck-2.json", "deck-3.json", "deck-4.json", "deck-5.json"], f"t9 handed wrong decks: {seen}"
++rep = json.load(open(sys.argv[2]))
++assert rep["pod_check_failed"] is False, f"t9 pod_check_failed must be False: {rep}"
++PY
++
++printf 'perf-compare-decks-test: PASS (9/9 checks)\n'
 diff --git a/scripts/perf-compare-decks.sh b/scripts/perf-compare-decks.sh
 new file mode 100644
-index 0000000000..8d510b522c
+index 0000000000..a1de3d496c
 --- /dev/null
 +++ b/scripts/perf-compare-decks.sh
-@@ -0,0 +1,767 @@
+@@ -0,0 +1,791 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks.sh: verify and stage unmodified common deck lists across
 +# engines with ZERO stand-ins (no basic-land swaps, no retention threshold).
@@ -14949,21 +15193,45 @@ index 0000000000..8d510b522c
 +			if [[ -f "$census_out/blockers.tsv" ]]; then
 +				awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
 +			fi
-+			if [[ "$num_staged" -ge 4 ]]; then
++			# Stage only census-clean decks (not listed in blockers.tsv) for 4-seat dpod -write.
++			local dpod_clean_in="$out_dir/work/dpod-clean-in"
++			rm -rf "$dpod_clean_in"
++			mkdir -p "$dpod_clean_in"
++			local num_clean=0
++			local base stem
++			for f in "${staged_decks[@]}"; do
++				base=${f##*/}
++				stem=${base%.json}
++				if [[ -f "$census_out/blockers.tsv" ]] && awk -F'\t' -v d="$stem" 'NR > 1 && tolower($1) == tolower(d) { found = 1; exit } END { exit !found }' "$census_out/blockers.tsv"; then
++					continue
++				fi
++				cp "$f" "$dpod_clean_in/$base"
++				num_clean=$((num_clean + 1))
++			done
++			if [[ "$num_clean" -ge 4 ]]; then
 +				local dpod_out="$out_dir/work/dpod-out"
-+				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
++				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$dpod_clean_in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
 +					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
 +						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
 +					fi
 +				else
-+					# A failed pod write is one refusal row (the report is still written and
-+					# the caller ends 3 with per-engine counts), never an abort before
-+					# gaussian and gorge are checked.
-+					local why
-+					why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
-+					[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
-+					printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
-+					dpod_failed=1
++					local write_rows=0
++					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
++						write_rows=$(awk -F'\t' 'NR > 1 { n++ } END { print n + 0 }' "$dpod_out/substitutions.tsv")
++						if [[ "$write_rows" -gt 0 ]]; then
++							awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
++						fi
++					fi
++					if [[ "$write_rows" -eq 0 ]]; then
++						# A failed pod write with no per-card rows is one refusal row (the report
++						# is still written and the caller ends 3 with per-engine counts), never an
++						# abort before gaussian and gorge are checked.
++						local why
++						why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
++						[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
++						printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
++						dpod_failed=1
++					fi
 +				fi
 +			fi
 +			if [[ -s "$dpod_refusals" ]]; then
@@ -15336,10 +15604,10 @@ index 0000000000..8d510b522c
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100644
-index 0000000000..2a8a3da4dd
+index 0000000000..d78aa1178d
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1856 @@
+@@ -0,0 +1,1868 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -15966,6 +16234,18 @@ index 0000000000..2a8a3da4dd
 +    return ""
 +
 +
++_REFUSAL_PLACEHOLDERS = frozenset({"", "-", "*"})
++
++
++def _distinct_refused_cards(rows):
++    """Return distinct refused card names (lowercased), excluding placeholder tokens."""
++    return {
++        p[1].strip().lower()
++        for p in rows
++        if len(p) >= 2 and p[1].strip() not in _REFUSAL_PLACEHOLDERS
++    }
++
++
 +def _read_refusal_rows(path):
 +    """Read non-empty, non-header TSV rows from a refusals file."""
 +    rows = []
@@ -16050,12 +16330,12 @@ index 0000000000..2a8a3da4dd
 +    for eng in engines_order:
 +        rpath = os.path.join(refusals_dir, f"{eng}.tsv")
 +        rows = _read_refusal_rows(rpath)
-+        distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
++        distinct_cards = _distinct_refused_cards(rows)
 +        rep_total = sum(
 +            d.get("per_engine", {}).get(eng, {}).get("refused_total", 0)
 +            for d in rep.get("decks", [])
 +        )
-+        refused_counts[eng] = len(distinct_cards) if distinct_cards else rep_total
++        refused_counts[eng] = len(distinct_cards) if rows else rep_total
 +        if rows:
 +            non_empty_refusals.append((eng, rpath))
 +
@@ -16073,8 +16353,8 @@ index 0000000000..2a8a3da4dd
 +            if rows:
 +                non_empty_refusals.append((eng, rpath))
 +                if eng not in refused_counts:
-+                    distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
-+                    refused_counts[eng] = len(distinct_cards) or len(rows)
++                    distinct_cards = _distinct_refused_cards(rows)
++                    refused_counts[eng] = len(distinct_cards)
 +                    engines_order.append(eng)
 +
 +    any_refusal = (

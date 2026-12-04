@@ -146,6 +146,15 @@ V11 = (
 )
 
 
+class ExceptionClassFixtures(unittest.TestCase):
+    def test_panic_is_its_own_class_and_reason(self):
+        rec = parity._exception(["2", "1", "panic", "panic at turn 3: boom"])
+        self.assertEqual(rec, ("X", 2, 1, "panic", "panic at turn 3: boom"))
+        self.assertIn("panic", parity.X_CLASSES)
+        self.assertIn("panic", parity.EXCLUDE)
+        self.assertEqual(parity._exclusion(([rec], []), None), (0, "panic"))
+
+
 class BotviewFixtures(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

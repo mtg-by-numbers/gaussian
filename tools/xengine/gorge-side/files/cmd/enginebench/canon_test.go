@@ -1414,3 +1414,67 @@ func TestCanonPurpose(t *testing.T) {
 		}
 	})
 }
+
+// panicOnPick panics on its first canonical decision: a test-only stand-in
+// for a driver bug inside a decision handler, injected through the existing
+// per-decision policy seam.
+type panicOnPick struct{ value any }
+
+func (panicOnPick) Reset(uint64, uint8) {}
+
+func (p panicOnPick) Pick([]uint64, uint8, uint64, *xcanon.CanonCtx) uint16 {
+	panic(p.value)
+}
+
+// TestARecoveredPanicIsItsOwnClass checks that a panic recovered by play is an
+// X record of class panic, not one of the encoding classes, and that it counts
+// as an error rather than an unencodable decision. A parity run must be able to
+// tell a crashed driver from a real engine gap.
+func TestARecoveredPanicIsItsOwnClass(t *testing.T) {
+	w, pod := canonTestPod(t)
+	games := canonTestStarts(pod, 1)
+	deal, err := resolveDeal(w, pod, &games[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	c := &canonGame{
+		deal: deal, game: games[0].Game, seed: games[0].Seed,
+		sink: &canonSink{w: bufio.NewWriter(&buf)},
+		st:   &canonStats{},
+	}
+	c.pol = make([]xcanon.CanonPolicy, len(games[0].Seats))
+	for s := range c.pol {
+		c.pol[s] = panicOnPick{"injected panic " + strings.Repeat("x", 300)}
+	}
+	c.play(nil)
+	if err := c.sink.w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	turn := c.e.G.Turn
+	var rec []string
+	for _, line := range strings.Split(strings.TrimRight(buf.String(), "\n"), "\n") {
+		if f := strings.Split(line, "\t"); f[0] == "X" {
+			rec = f
+		}
+	}
+	if rec == nil {
+		t.Fatalf("no X record in the trace:\n%s", buf.String())
+	}
+	if rec[3] != xcanon.ClassPanic {
+		t.Fatalf("recovered panic X class = %q, want %q", rec[3], xcanon.ClassPanic)
+	}
+	want := fmt.Sprintf("panic at turn %d: injected panic", turn)
+	if !strings.HasPrefix(rec[4], want) {
+		t.Fatalf("recovered panic X detail = %q, want it to start %q", rec[4], want)
+	}
+	if len(rec[4]) > 200 {
+		t.Fatalf("recovered panic X detail is %d bytes, want at most 200", len(rec[4]))
+	}
+	if c.st.Errors != 1 || c.st.Unencodable != 0 {
+		t.Fatalf("errors=%d unencodable=%d, want 1 and 0", c.st.Errors, c.st.Unencodable)
+	}
+	if len(c.st.StopDetails) != 1 || !strings.Contains(c.st.StopDetails[0], "panic: panic at turn") {
+		t.Fatalf("StopDetails = %q, want one panic stop detail", c.st.StopDetails)
+	}
+}

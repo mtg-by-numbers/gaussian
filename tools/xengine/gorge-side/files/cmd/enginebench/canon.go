@@ -141,7 +141,7 @@ func (c *canonGame) exception(class, detail string) {
 	c.emit()
 }
 
-// stop ends the game with an X record of class (unencodable, error, stall).
+// stop ends the game with an X record of class (unencodable, error, stall, panic).
 func (c *canonGame) stop(class, detail string) {
 	if c.stopped {
 		return
@@ -514,7 +514,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		defer func() {
 			if x := recover(); x != nil {
 				panicked = true
-				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
+				c.stop(xcanon.ClassPanic, xcanon.PanicDetail(uint32(c.e.G.Turn), x))
 			}
 		}()
 		c.e.Advance()

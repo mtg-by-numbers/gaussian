@@ -1,6 +1,9 @@
 package xcanon
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 // Trace record formats (TSV, one record per line), a port of
 // crates/gx-oracle/src/trace.rs. Hashes and canonical actions are always 16
@@ -11,7 +14,7 @@ import "strconv"
 //	D g k seat kind purpose n options-hash chosen action
 //	S g k projection-hash
 //	E g winner turns canonical-decisions native-decisions elided
-//	X g k class detail          (class: chance, stall, unencodable, error)
+//	X g k class detail          (class: chance, stall, unencodable, error, panic)
 //	O g k action,action,...     (verbose: sorted options)
 //	P g k projection-bytes-hex  (verbose: raw projection bytes)
 //	B g k view-hash             (bot view hash, before the D it informed)
@@ -23,7 +26,22 @@ const (
 	ClassStall       = "stall"
 	ClassUnencodable = "unencodable"
 	ClassError       = "error"
+	ClassPanic       = "panic"
 )
+
+// panicDetailLimit bounds a recovered panic's X detail, in bytes, so a huge
+// panic value cannot bloat a trace.
+const panicDetailLimit = 200
+
+// PanicDetail is the X detail of a recovered panic: the turn it ended and the
+// recovered value, truncated to panicDetailLimit bytes.
+func PanicDetail(turn uint32, value any) string {
+	s := fmt.Sprintf("panic at turn %d: %v", turn, value)
+	if len(s) > panicDetailLimit {
+		s = s[:panicDetailLimit]
+	}
+	return s
+}
 
 // View modes of a trace header.
 const (
