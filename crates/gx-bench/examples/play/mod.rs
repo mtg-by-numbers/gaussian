@@ -4,11 +4,14 @@
 #![allow(dead_code)]
 
 mod decks;
+mod evidence;
 mod game;
 mod report;
 mod rows;
 mod runfile;
 mod runner;
+mod soak;
+mod trace;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -20,6 +23,8 @@ use std::process::ExitCode;
 pub use decks::{IdsSource, PrepError, prepare};
 pub use rows::Row;
 pub use runfile::RunFile;
+#[allow(unused_imports)]
+pub use soak::{SoakDone, soak};
 
 use runner::{Item, Shared, play_items};
 
@@ -31,9 +36,17 @@ pub const POLICIES: &[&str] = &["commander"];
 const SAME_ITEMS: usize = 40;
 
 /// Options of a run.
+#[derive(Default)]
 pub struct Opts {
     pub workers: usize,
     pub resume: bool,
+    /// Continuous mode: the directory every soak path is relative to
+    /// (`GX_SOAK_DIR`).
+    pub soak_dir: Option<std::path::PathBuf>,
+    /// Tests only: panic at this decision of every game.
+    pub fault_panic_at: Option<u64>,
+    /// Tests only: stop the soak after this many games, as a stop request would.
+    pub stop_after_games: Option<u64>,
 }
 
 /// A run that could not finish: its exit code (2 bad run file or out file, 3
@@ -155,6 +168,8 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         cap: rf.run.cap,
         commit: &commit,
         seats: &seats,
+        stop: None,
+        fault: opts.fault_panic_at,
     };
     let items = items_of(orders.len(), rf.run.seeds);
     let keys: BTreeMap<(String, u64), usize> = items
@@ -303,6 +318,10 @@ pub fn cli(args: &[String]) -> ExitCode {
         workers: std::thread::available_parallelism()
             .map_or(1, |n| n.get().saturating_sub(2).max(1)),
         resume: false,
+        soak_dir: std::env::var_os("GX_SOAK_DIR")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from),
+        ..Opts::default()
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -338,6 +357,21 @@ pub fn cli(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if rf.soak.is_some() {
+        return match soak(&rf, &opts, &ids_from_disk(path)) {
+            Ok(done) => {
+                for f in &done.failures {
+                    println!("{f}");
+                }
+                println!("{}", done.summary);
+                ExitCode::from(done.code)
+            }
+            Err(f) => {
+                eprintln!("play: {}", f.msg);
+                ExitCode::from(f.code)
+            }
+        };
+    }
     match execute(&rf, &opts, &ids_from_disk(path)) {
         Ok(done) => {
             for f in &done.failures {

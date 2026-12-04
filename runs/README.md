@@ -69,7 +69,16 @@ file is bad, 3 the card data is missing (never a silent pass).
 | Suite | Tables and seeds | Expectations | When it runs |
 |---|---|---|---|
 | `smoke.toml` | id lists, cyclic orders, seeds 1..16 | no loops, no panics, same at 1 and 4 workers | played by `tests/play_suites.rs` |
+| `continuous.toml` | three tables, 2000 seeds per table, order and cycle, forever | no loops, panics, errors or replay mismatches | a local service (see "Continuous soak" in `docs/bench/methods.md`) |
 | `m1-soak.toml` | id lists, cyclic orders, seeds 1..2000 | no loops, panics or errors | by hand |
 | `m1-soak-names.toml` | name lists, all 24 orders, seeds 1..300 | the same | by hand |
 
 None is wired into CI. Output lands in `runs/out/` (ignored by git).
+
+## Continuous mode
+
+`[run] mode = "continuous"` plays forever from a cursor instead of one seed range. It takes
+`batch`, `cursor`, `evidence`, `evidence_max_mb`, `rebase_seeds`, `replay_every` and
+`[[table]]` entries (each: `name`, `decks`, `lists`, `standins`, `orders`, `seats`) in place of
+`decks`, `seeds` and `[[seat]]`. Every path is relative to `GX_SOAK_DIR`, and the runner
+refuses to start without it. `[expect]` adds `replay_mismatches`. See `continuous.toml`.

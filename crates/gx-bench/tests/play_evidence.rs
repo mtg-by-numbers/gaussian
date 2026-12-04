@@ -1,0 +1,297 @@
+//! GP2: the continuous soak and its evidence bundles (`examples/play/soak.rs`).
+//! Each test plays a handful of games of the committed deck lists with a fault
+//! injected or a tiny cap, so every bad game here is made on purpose.
+
+gx_alloc::install!();
+
+#[path = "../examples/play/mod.rs"]
+mod play;
+
+use std::path::{Path, PathBuf};
+
+use play::{Fail, Opts, Row, RunFile, execute, soak};
+
+const IDS: [(&str, &str); 4] = [
+    ("001", include_str!("m1/001.ids.tsv")),
+    ("002", include_str!("m1/002.ids.tsv")),
+    ("004", include_str!("m1/004.ids.tsv")),
+    ("005", include_str!("m1/005.ids.tsv")),
+];
+
+fn ids(stem: &str) -> Result<String, String> {
+    IDS.iter()
+        .find(|(s, _)| *s == stem)
+        .map(|(_, t)| (*t).to_owned())
+        .ok_or_else(|| format!("no list {stem}"))
+}
+
+/// A fresh scratch directory for one test.
+fn scratch(name: &str) -> PathBuf {
+    let base = option_env!("CARGO_TARGET_TMPDIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("TEST_TMPDIR").map(PathBuf::from))
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("play_evidence").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    dir
+}
+
+/// A continuous run file with one table of `orders`.
+fn run_file(batch: u64, cap: u64, orders: &str, extra: &str) -> RunFile {
+    let text = format!(
+        "[run]\nname = \"t\"\nmode = \"continuous\"\nbatch = {batch}\ncursor = \"state/c.cursor\"\n\
+         out = \"out/c.jsonl\"\nevidence = \"evidence\"\nrebase_seeds = 0\nreplay_every = 100000\n\
+         cap = {cap}\n{extra}\n[[table]]\nname = \"t1\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\n\
+         standins = true\norders = {orders}\n"
+    );
+    RunFile::parse(Path::new("runs/test.toml"), &text, play::POLICIES).expect("a valid run file")
+}
+
+fn opts(dir: &Path) -> Opts {
+    Opts {
+        workers: 2,
+        soak_dir: Some(dir.to_path_buf()),
+        ..Opts::default()
+    }
+}
+
+/// Runs the soak, or `None` (a printed SKIP) when the card data is absent.
+fn run(rf: &RunFile, o: &Opts) -> Option<play::SoakDone> {
+    match soak(rf, o, &ids) {
+        Ok(d) => Some(d),
+        Err(Fail { code: 3, msg }) => {
+            println!("play_evidence: SKIP: {msg}");
+            None
+        }
+        Err(f) => panic!("{f:?}"),
+    }
+}
+
+fn rows_of(dir: &Path) -> Vec<Row> {
+    std::fs::read_to_string(dir.join("out/c.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| Row::parse(l).expect("every line is a whole row"))
+        .collect()
+}
+
+/// The bundle directories under `evidence/`.
+fn bundles(dir: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    let Ok(sigs) = std::fs::read_dir(dir.join("evidence")) else {
+        return v;
+    };
+    for s in sigs.flatten().filter(|s| s.path().is_dir()) {
+        for b in std::fs::read_dir(s.path()).expect("sig dir").flatten() {
+            v.push(b.path());
+        }
+    }
+    v.sort();
+    v
+}
+
+fn index_lines(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("evidence/index.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Plays the repro file of `bundle` and returns its row.
+fn replay(bundle: &Path, fault: Option<u64>) -> Row {
+    let rf = RunFile::read(&bundle.join("repro.toml"), play::POLICIES).expect("repro parses");
+    let mut o = Opts {
+        workers: 1,
+        ..Opts::default()
+    };
+    o.fault_panic_at = fault;
+    let done = match execute(&rf, &o, &ids) {
+        Ok(d) => d,
+        Err(f) => panic!("{f:?}"),
+    };
+    done.rows.into_iter().next().expect("one game")
+}
+
+#[test]
+fn a_forced_panic_leaves_a_bundle_that_replays_to_the_same_site() {
+    let dir = scratch("panic");
+    let rf = run_file(1, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
+    let mut o = opts(&dir);
+    o.fault_panic_at = Some(30);
+    let Some(done) = run(&rf, &o) else { return };
+    assert_eq!((done.games, done.bad), (1, 1));
+    let b = bundles(&dir);
+    assert_eq!(b.len(), 1, "one bundle");
+    for f in [
+        "repro.toml",
+        "meta.json",
+        "events.log",
+        "decisions.tsv",
+        "panic.txt",
+    ] {
+        assert!(b[0].join(f).is_file(), "{f} is in the bundle");
+    }
+    assert!(!b[0].join("cycle.txt").exists(), "cycle.txt is for loops");
+    let panic = std::fs::read_to_string(b[0].join("panic.txt")).unwrap();
+    assert!(panic.contains("forced panic at decision 30"), "{panic}");
+    assert!(
+        panic.contains("game.rs:"),
+        "the panic site is recorded: {panic}"
+    );
+    let row = replay(&b[0], Some(30));
+    assert_eq!(row.outcome, "panic");
+    assert_eq!(row.message.as_deref(), panic.lines().next());
+    assert!(
+        std::fs::read_to_string(b[0].join("repro.toml"))
+            .unwrap()
+            .contains("panics = 1")
+    );
+}
+
+#[test]
+fn a_decision_capped_game_leaves_its_whole_trace_and_replays_to_the_same_hashes() {
+    let dir = scratch("loop");
+    let rf = run_file(1, 200, "[\"0123\"]", "stop_after_cycles = 1");
+    let Some(done) = run(&rf, &opts(&dir)) else {
+        return;
+    };
+    assert_eq!((done.games, done.bad), (1, 1));
+    let played = rows_of(&dir);
+    assert_eq!(played[0].outcome, "deccap");
+    let b = bundles(&dir);
+    assert_eq!(b.len(), 1);
+    assert!(b[0].join("cycle.txt").is_file());
+    let tsv = std::fs::read_to_string(b[0].join("decisions.tsv")).unwrap();
+    assert_eq!(
+        tsv.lines().count(),
+        1 + 200,
+        "the whole game, a header and 200 decisions"
+    );
+    let row = replay(&b[0], None);
+    assert_eq!((row.outcome.as_str(), row.hash), ("deccap", played[0].hash));
+    assert!(
+        std::fs::read_to_string(b[0].join("repro.toml"))
+            .unwrap()
+            .contains("loops = 1")
+    );
+}
+
+#[test]
+fn eight_identical_panics_keep_five_bundles_and_count_all_eight() {
+    let dir = scratch("dedupe");
+    let rf = run_file(4, 20_000, "[\"0123\", \"1230\"]", "stop_after_cycles = 1");
+    let mut o = opts(&dir);
+    o.fault_panic_at = Some(30);
+    let Some(done) = run(&rf, &o) else { return };
+    assert_eq!((done.games, done.bad), (8, 8));
+    assert_eq!(bundles(&dir).len(), 5);
+    let index = index_lines(&dir);
+    assert_eq!(index.len(), 8);
+    assert_eq!(
+        index
+            .iter()
+            .filter(|l| l.contains("\"path\":\"counted\""))
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn the_cursor_advances_and_resumes_across_two_runs() {
+    let dir = scratch("cursor");
+    let rf = run_file(2, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
+    let Some(_) = run(&rf, &opts(&dir)) else {
+        return;
+    };
+    let seeds = |d: &Path| rows_of(d).iter().map(|r| r.seed).collect::<Vec<_>>();
+    assert_eq!(seeds(&dir), [1, 2]);
+    assert!(
+        std::fs::read_to_string(dir.join("state/c.cursor"))
+            .unwrap()
+            .contains("next=3")
+    );
+    run(&rf, &opts(&dir));
+    assert_eq!(seeds(&dir), [1, 2, 3, 4]);
+    assert!(
+        std::fs::read_to_string(dir.join("state/c.cursor"))
+            .unwrap()
+            .contains("next=5")
+    );
+}
+
+#[test]
+fn a_stop_request_leaves_whole_rows_and_a_cursor_that_resumes_the_block() {
+    let dir = scratch("stop");
+    let rf = run_file(6, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
+    let mut o = opts(&dir);
+    o.workers = 1;
+    o.stop_after_games = Some(2);
+    let Some(done) = run(&rf, &o) else { return };
+    let part = rows_of(&dir);
+    assert!(
+        part.len() < 6 && part.len() >= 2,
+        "stopped inside the block: {}",
+        part.len()
+    );
+    assert!(done.summary.contains("\"stopped\":true"));
+    let cursor = std::fs::read_to_string(dir.join("state/c.cursor")).unwrap();
+    let len = std::fs::metadata(dir.join("out/c.jsonl")).unwrap().len();
+    assert!(cursor.contains(&format!("rows_len={len}")), "{cursor}");
+    assert!(
+        cursor.contains(&format!("block_done={}", part.len())),
+        "{cursor}"
+    );
+    // A kill mid-write leaves a torn row past the cursor: a start cuts it off.
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(dir.join("out/c.jsonl"))
+        .unwrap();
+    std::io::Write::write_all(&mut f, b"{\"commit\":\"torn").unwrap();
+    drop(f);
+    run(&rf, &opts(&dir));
+    let all: Vec<u64> = rows_of(&dir).iter().map(|r| r.seed).collect();
+    assert_eq!(all, [1, 2, 3, 4, 5, 6], "no row twice, none lost");
+}
+
+#[test]
+fn continuous_mode_refuses_to_start_without_a_soak_dir() {
+    let rf = run_file(1, 100, "[\"0123\"]", "stop_after_cycles = 1");
+    let o = Opts {
+        workers: 1,
+        ..Opts::default()
+    };
+    match soak(&rf, &o, &ids) {
+        Err(Fail { code: 2, msg }) => assert!(msg.contains("GX_SOAK_DIR"), "{msg}"),
+        Ok(_) => panic!("started without a directory"),
+        Err(f) => panic!("{f:?}"),
+    }
+}
+
+#[test]
+fn replaying_every_ended_game_finds_no_difference() {
+    let dir = scratch("replay");
+    let text = include_str!("../../../runs/continuous.toml");
+    let mut rf = RunFile::parse(Path::new("runs/continuous.toml"), text, play::POLICIES)
+        .expect("the committed soak file parses");
+    assert_eq!(rf.soak.as_ref().map(|s| s.tables.len()), Some(3));
+    let cfg = rf.soak.as_mut().unwrap();
+    (
+        cfg.batch,
+        cfg.replay_every,
+        cfg.rebase_seeds,
+        cfg.stop_after_cycles,
+    ) = (3, 1, 0, Some(1));
+    cfg.tables.truncate(1);
+    let Some(done) = run(&rf, &opts(&dir)) else {
+        return;
+    };
+    assert_eq!(
+        (done.games, done.bad),
+        (12, 0),
+        "four cyclic orders of three seeds"
+    );
+    assert_eq!(done.code, 0, "{:?}", done.failures);
+    assert!(bundles(&dir).is_empty());
+}

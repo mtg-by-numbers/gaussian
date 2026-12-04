@@ -19,6 +19,9 @@ pub struct Row {
     pub casts: u32,
     pub commander_casts: u32,
     pub stalls: u32,
+    /// Allocations the play loop made outside a signed-off scope (emitted
+    /// only when nonzero).
+    pub allocs: u32,
     /// The panic or error text.
     pub message: Option<String>,
 }
@@ -61,6 +64,9 @@ impl Row {
             self.commander_casts,
             self.stalls,
         );
+        if self.allocs > 0 {
+            o += &format!(",\"allocs\":{}", self.allocs);
+        }
         if let Some(m) = &self.message {
             o += &format!(",\"message\":{}", quote(m));
         }
@@ -112,6 +118,7 @@ impl Row {
             casts: n("casts")? as u32,
             commander_casts: n("commander_casts")? as u32,
             stalls: n("stalls")? as u32,
+            allocs: n("allocs").unwrap_or(0) as u32,
             message: s("message").ok(),
         })
     }
