@@ -393,6 +393,141 @@ fn filled<T>(slots: &[OnceLock<Option<T>>]) -> usize {
         .count()
 }
 
+/// A table's games: the four lists link once, and each seed's world is built
+/// from that one link ([`play`]). The program ([`RealBook`]) is read-only
+/// during a game, so a finished world hands it back to seat the next seed;
+/// nothing about a seed's game depends on the games before it.
+pub(super) mod table {
+    use gx_core::control::{Outcome, game::Options};
+    use gx_prog::card::DeckFacts;
+
+    use super::{Linked, List, Pool};
+    use crate::real::{Real, RealBook};
+    use crate::real_cmdr::playable::{SeedRun, seed_run};
+    use crate::transition::n4::{Policy, RealWorld, Seating};
+
+    /// The census family per card id of a linked program (index = id - 1):
+    /// its cards are the lists' distinct pool cards in Oracle-id order.
+    fn families_of(pool: &Pool, lists: &[List], book: &RealBook) -> Vec<&'static str> {
+        let mut chosen: Vec<usize> = lists
+            .iter()
+            .flat_map(|x| x.main.iter().map(|(c, _)| c).chain(x.commanders.iter()))
+            .filter_map(|line| pool.resolve(line).and_then(|id| pool.position(id)))
+            .collect();
+        chosen.sort_unstable();
+        chosen.dedup();
+        chosen
+            .iter()
+            .zip(&book.rows)
+            .map(|(&i, row)| {
+                pool.lowered(i)
+                    .map_or("?", |c| gx_compile::family::family(&c.card, &c.kinds, row))
+            })
+            .collect()
+    }
+
+    /// What a linked four-seat table keeps the same for every seed, apart from
+    /// the program: decks, commanders (CR 903.6: each seat's in the command zone;
+    /// [`crate::real_cmdr::playable::play`] refuses a seat with two), colours and facts.
+    struct Table {
+        libraries: [Vec<u16>; 4],
+        commanders: [Option<u16>; 4],
+        colours: [u8; 4],
+        names: Vec<String>,
+        facts: Vec<DeckFacts>,
+        lowerable: usize,
+    }
+
+    impl Table {
+        fn of(l: &Linked) -> Self {
+            let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
+            Self {
+                libraries: core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default()),
+                commanders: core::array::from_fn(cmdr),
+                colours: core::array::from_fn(|k| {
+                    cmdr(k)
+                        .and_then(|c| l.facts.get(usize::from(c)))
+                        .map_or(0, |f| f.identity.bits().trailing_zeros() as u8)
+                }),
+                names: l.names.clone(),
+                facts: l.facts.clone(),
+                lowerable: l.book.len(),
+            }
+        }
+
+        /// The world's program and seating for `seed`.
+        fn seating(&self, book: RealBook, seed: u64) -> (Real, Seating) {
+            let seating = Seating {
+                libraries: self.libraries.clone(),
+                commanders: self.commanders,
+                seed,
+                commander: true,
+                options: Options::DEFAULT,
+                policy: Policy::Commander,
+                record: true,
+            };
+            let real = Real {
+                lowerable: self.lowerable,
+                decks: self.libraries.clone(),
+                names: self.names.clone(),
+                colours: self.colours,
+                spells: [crate::real_cmdr::SPELLS; 4],
+                facts: self.facts.clone(),
+                book,
+            };
+            (real, seating)
+        }
+    }
+
+    /// One seeded game, played to its end or `turns`; the program comes back.
+    fn game(
+        real: Real,
+        seating: Seating,
+        families: &[&'static str],
+        turns: u32,
+    ) -> Result<(SeedRun, RealBook), String> {
+        let seed = seating.seed;
+        let (mut w, mut d) = RealWorld::seat(real, seating).map_err(|e| format!("{e:?}"))?;
+        let a = gx_alloc::check::arm();
+        let mut r = Ok(());
+        while w.stats.turns <= turns {
+            match w.play_j::<gx_state::journal::Full>(&d) {
+                Ok(Outcome::Decision(next)) => d = next,
+                Ok(_) => break,
+                Err(e) => {
+                    r = Err(e);
+                    break;
+                }
+            }
+        }
+        let allocs = a.disarm();
+        r.map_err(|e| format!("seed {seed}: {e:?}"))?;
+        let run = seed_run(&w, seed, allocs, families);
+        Ok((run, w.real.book))
+    }
+
+    /// The games of `seeds` of the linked four lists, one link for all.
+    pub(in crate::real_cmdr) fn play(
+        pool: &Pool,
+        four: &[List],
+        linked: Linked,
+        seeds: &[u64],
+        turns: u32,
+    ) -> Result<Vec<SeedRun>, String> {
+        let families = families_of(pool, four, &linked.book);
+        let table = Table::of(&linked);
+        let mut book = linked.book;
+        let mut runs = Vec::with_capacity(seeds.len());
+        for &seed in seeds {
+            let (real, seating) = table.seating(book, seed);
+            let (run, back) = game(real, seating, &families, turns)?;
+            runs.push(run);
+            book = back;
+        }
+        Ok(runs)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

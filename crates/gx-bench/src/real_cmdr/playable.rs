@@ -477,7 +477,12 @@ pub fn play(
     if let Some(k) = four.iter().position(|l| l.commanders.len() > 1) {
         return Err(format!("seat {k}: {TWO_COMMANDERS}"));
     }
-    seeds.iter().map(|&s| game(pool, &four, s, turns)).collect()
+    if seeds.is_empty() {
+        return Ok(Vec::new());
+    }
+    // One link per table: every seed's world is built from it.
+    let linked = link::link(pool, &four).map_err(|r| refused(&r))?;
+    link::table::play(pool, &four, linked, seeds, turns)
 }
 
 /// The refusal: blocked cards, reasons, and the eight reasons blocking
@@ -494,86 +499,7 @@ fn refused(r: &link::Refused) -> String {
     )
 }
 
-/// The census family per card id of a linked program (index = id - 1):
-/// its cards are the lists' distinct pool cards in Oracle-id order.
-fn families_of(pool: &Pool, lists: &[List], l: &link::Linked) -> Vec<&'static str> {
-    let mut chosen: Vec<usize> = lists
-        .iter()
-        .flat_map(|x| x.main.iter().map(|(c, _)| c).chain(x.commanders.iter()))
-        .filter_map(|line| pool.resolve(line).and_then(|id| pool.position(id)))
-        .collect();
-    chosen.sort_unstable();
-    chosen.dedup();
-    chosen
-        .iter()
-        .zip(&l.book.rows)
-        .map(|(&i, row)| {
-            pool.lowered(i)
-                .map_or("?", |c| gx_compile::family::family(&c.card, &c.kinds, row))
-        })
-        .collect()
-}
-
-/// The world's program and seating for a linked four-seat table: each
-/// seat's commander in the command zone (CR 903.6); [`play`] refuses a
-/// seat with two (they are not seated yet).
-fn seating_of(l: link::Linked, seed: u64) -> (crate::real::Real, crate::transition::n4::Seating) {
-    use crate::transition::n4;
-    let libraries: [Vec<u16>; 4] =
-        core::array::from_fn(|k| l.decks.get(k).cloned().unwrap_or_default());
-    let cmdr = |k: usize| l.commanders.get(k).and_then(|c| c.first()).copied();
-    let colours: [u8; 4] = core::array::from_fn(|k| {
-        cmdr(k)
-            .and_then(|c| l.facts.get(usize::from(c)))
-            .map_or(0, |f| f.identity.bits().trailing_zeros() as u8)
-    });
-    let seating = n4::Seating {
-        libraries: libraries.clone(),
-        commanders: core::array::from_fn(cmdr),
-        seed,
-        commander: true,
-        options: gx_core::control::game::Options::DEFAULT,
-        policy: n4::Policy::Commander,
-        record: true,
-    };
-    let real = crate::real::Real {
-        lowerable: l.book.len(),
-        decks: libraries,
-        names: l.names,
-        colours,
-        spells: [super::SPELLS; 4],
-        facts: l.facts,
-        book: l.book,
-    };
-    (real, seating)
-}
-
-/// One seeded game of the four lists, played to its end or `turns`.
-fn game(pool: &Pool, four: &[List], seed: u64, turns: u32) -> Result<SeedRun, String> {
-    use crate::transition::n4;
-    use gx_core::control::Outcome;
-    let l = link::link(pool, four).map_err(|r| refused(&r))?;
-    let families = families_of(pool, four, &l);
-    let (real, seating) = seating_of(l, seed);
-    let (mut w, mut d) = n4::RealWorld::seat(real, seating).map_err(|e| format!("{e:?}"))?;
-    let a = gx_alloc::check::arm();
-    let mut r = Ok(());
-    while w.stats.turns <= turns {
-        match w.play_j::<gx_state::journal::Full>(&d) {
-            Ok(Outcome::Decision(next)) => d = next,
-            Ok(_) => break,
-            Err(e) => {
-                r = Err(e);
-                break;
-            }
-        }
-    }
-    let allocs = a.disarm();
-    r.map_err(|e| format!("seed {seed}: {e:?}"))?;
-    Ok(seed_run(&w, seed, allocs, &families))
-}
-
-fn seed_run(
+pub(super) fn seed_run(
     w: &crate::transition::n4::RealWorld,
     seed: u64,
     allocs: u32,
