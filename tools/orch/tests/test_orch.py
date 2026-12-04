@@ -509,12 +509,13 @@ class PrepData(GitSandbox):
         super().setUp()
         write_exe(os.path.join(self.bin, "cargo"), PREP_CARGO)
         d = self.worktree("p1")
-        os.makedirs(os.path.join(d, "crates", "foo", "tests"))
+        os.makedirs(os.path.join(d, "crates", "foo", "tests", "nested"))
         os.makedirs(os.path.join(d, "crates", "bar", "tests"))
         for f, text in (("foo/tests/data.rs", "fn t() { default_dir(); }\n"), ("foo/tests/plain.rs", "fn t() {}\n"),
                         ("foo/tests/other.rs", "const X: &str = ABSENT;\n"),
                         ("foo/tests/skipper.rs", 'fn t() { println!("x: SKIP: no card release"); }\n'),
-                        ("bar/tests/b.rs", "fn t() {}\n")):
+                        ("bar/tests/b.rs", "fn t() {}\n"),
+                        ("foo/tests/nested/harness.rs", "fn t() { default_dir(); }\n")):
             with open(os.path.join(d, "crates", f), "w") as fh:
                 fh.write(text)
         with open(os.path.join(d, "Cargo.toml"), "w") as fh:
@@ -547,7 +548,7 @@ class PrepData(GitSandbox):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(
             self.calls(),
-            ["cargo test -q -p foo --test data --test other --test skipper -- --nocapture"],
+            ["cargo test -q -p foo --test data --test nested --test other --test skipper -- --nocapture"],
         )
         self.assertIn("prep: OK p1", r.stdout)
 
@@ -568,6 +569,7 @@ class PrepData(GitSandbox):
         for msg in (
             "support: SKIP: GX_SUPPORT_OUT is unset",
             "GX_ORACLE_REQUIRE=1 and no release at /nonexistent: oracle-grammar release absent",
+            "GX_ORACLE_REQUIRE is set to anything but empty or 0 and no release at /nonexistent: oracle-grammar release absent",
         ):
             r = self.run_script("prep.sh", "--no-gate", "p1", CARGO_OUT=msg)
             self.assertEqual(r.returncode, 0, f"{msg}: {r.stdout}{r.stderr}")
