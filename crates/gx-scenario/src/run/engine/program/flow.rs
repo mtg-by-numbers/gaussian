@@ -13,7 +13,9 @@
 //! - `intervening count "F" CMP N`: the same test, `JUMP_IF r7, #next`,
 //!   `RET`, then the routine (603.4: false on resolution, nothing), and the
 //!   trigger's [`Cond`] (`Program::trigger_cond`) the same count, tested
-//!   when the event occurs.
+//!   when the event occurs; `power "F"` sums the objects' power in a loop
+//!   and `life you|that-player` reads a life total (`GET ..., #LIFE`), with
+//!   the [`Cond`] of that kind.
 //!
 //! Each filter takes a `MAX_WORDS` slot after the routine's pool. Under the
 //! `mutant::flow` engines the shape is wrong: `IfIgnored` drops the jump,
@@ -55,6 +57,27 @@ fn put(pool: &mut Vec<u32>, f: &Filter) -> usize {
     at
 }
 
+/// The lines that leave in [`COUNT`] what `w` measures (its `kind`): the
+/// number of objects passing the filter at `k`, their total power (CR
+/// 208.1), or a life total (CR 119.1), the controller's or the event's seat's.
+fn measure(w: &CountWords, k: usize) -> Vec<String> {
+    use gx_prog::filter::prop;
+    match w.kind {
+        cond::LIFE => vec![format!("GET {COUNT}, ctx.controller, #{}", prop::LIFE)],
+        cond::EVENT_LIFE => vec![format!("GET {COUNT}, ctx.event_a, #{}", prop::LIFE)],
+        // A loop from line 1 to its `NEXT` at line 4: it sits first in the
+        // routine (an intervening "if" wraps everything else).
+        cond::SUM_POWER_AT_LEAST => vec![
+            format!("LOAD {COUNT}, #0"),
+            format!("FOR_EACH_OBJ r5, #{k}, #5"),
+            format!("GET r4, r5, #{}", prop::POWER),
+            format!("ADD {COUNT}, {COUNT}, r4"),
+            "NEXT #1".into(),
+        ],
+        _ => vec![format!("COUNT {COUNT}, #{k}")],
+    }
+}
+
 /// The lines that leave 1 in [`TEST`] when the count of the filter at `k`
 /// compares with `n` by `c`.
 fn test(k: usize, c: u8, n: i16) -> Result<Vec<String>, String> {
@@ -71,6 +94,13 @@ fn test(k: usize, c: u8, n: i16) -> Result<Vec<String>, String> {
         format!("COUNT {COUNT}, #{k}"),
         format!("{name} {TEST}, {x}, {y}"),
     ])
+}
+
+/// [`test`] of what `w` measures ([`measure`]).
+fn test_of(w: &CountWords, k: usize) -> Result<Vec<String>, String> {
+    let mut lines = measure(w, k);
+    lines.extend(test(k, w.cmp, w.n)?.into_iter().skip(1));
+    Ok(lines)
 }
 
 /// `lines` assembled, then `body` with each pc operand moved past them,
@@ -136,7 +166,7 @@ fn compile(
         let fl = filter(w, ids, m)?;
         let k = put(pool, &fl);
         if m != Mutation::InterveningOnEventOnly {
-            let mut head = test(k, w.cmp, w.n)?;
+            let mut head = test_of(w, k)?;
             let next = head.len() + 2;
             head.push(format!("JUMP_IF {TEST}, #{next}"));
             head.push("RET".into());
@@ -144,7 +174,7 @@ fn compile(
         }
         if m != Mutation::InterveningOnResolveOnly {
             at_event = Cond {
-                kind: cond::COUNT,
+                kind: m.intervening_kind(w.kind),
                 filter: fl,
                 cmp: w.cmp,
                 value: w.n,

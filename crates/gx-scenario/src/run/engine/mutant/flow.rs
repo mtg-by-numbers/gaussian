@@ -21,6 +21,12 @@ group! {
     /// An intervening "if" tested only when the event occurs, never again
     /// on resolution (CR 608.2a).
     InterveningOnEventOnly,
+    /// An intervening "if" on "that player's" life total reads the trigger
+    /// controller's life when the event occurs (CR 603.4, 119.1 broken).
+    InterveningLifeReadsController,
+    /// An intervening "if" on a total power counts the objects when the event
+    /// occurs instead of adding their power (CR 603.4, 208.1 broken).
+    InterveningPowerCountsObjects,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -31,3 +37,31 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::InterveningOnResolveOnly, &["603.4"]),
     (M::InterveningOnEventOnly, &["608.2a"]),
 ];
+
+/// Claim-scoped wrong engines: CR ids and the scenario file stems each
+/// must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::InterveningLifeReadsController,
+        &["603.4"],
+        &["an-intervening-if-reads-a-life-total-or-a-total-power"],
+    ),
+    (
+        M::InterveningPowerCountsObjects,
+        &["603.4"],
+        &["an-intervening-if-reads-a-life-total-or-a-total-power"],
+    ),
+];
+
+impl super::Mutation {
+    /// The [`Cond`](gx_prog::spell::Cond) kind an intervening "if" of kind
+    /// `k` is tested by when its event occurs, as this engine reads it.
+    pub(in crate::run::engine) fn intervening_kind(self, k: u8) -> u8 {
+        use gx_prog::spell::cond;
+        match (self, k) {
+            (super::Mutation::InterveningLifeReadsController, cond::EVENT_LIFE) => cond::LIFE,
+            (super::Mutation::InterveningPowerCountsObjects, cond::SUM_POWER_AT_LEAST) => cond::COUNT,
+            _ => k,
+        }
+    }
+}

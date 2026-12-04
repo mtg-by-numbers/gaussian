@@ -8,7 +8,9 @@
 //! `ge`, `gt`, `le`, `lt`, `eq` or `ne`); `may` runs it only when its
 //! controller answers yes; `intervening count "FILTER" CMP N`, after a
 //! `triggered` word only, is that trigger's intervening "if", tested when
-//! the event occurs and again on resolution. A routine takes each word at
+//! the event occurs and again on resolution (`power "FILTER"` in place of
+//! `count` compares the objects' total power, and `life you|that-player`
+//! a life total; CR 603.4). A routine takes each word at
 //! most once. Parsing is tooling: it allocates.
 
 use super::Word;
@@ -33,6 +35,10 @@ fn cmp_code(w: &str) -> Option<u8> {
 /// filter, compared with `n`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CountWords {
+    /// What is compared, a `gx_prog::spell::cond` kind: `COUNT` (the
+    /// filter's objects), `SUM_POWER_AT_LEAST` (their total power), `LIFE`
+    /// or `EVENT_LIFE` (a life total; no filter).
+    pub kind: u8,
     pub filter: FilterWords,
     /// A `gx_prog::filter::cmp` code.
     pub cmp: u8,
@@ -73,13 +79,27 @@ impl FlowWords {
     }
 }
 
-/// `count "FILTER" CMP N`, after the word that names it.
-fn count_words(c: &mut Cur<'_>) -> Result<CountWords, Problem> {
+/// `count "FILTER" CMP N`, after the word that names it; with `measures`
+/// (an intervening "if", CR 603.4) also `power "FILTER" CMP N` (the
+/// objects' total power, CR 208.1) and `life you|that-player CMP N` (the
+/// controller's or the event's seat's life total, CR 119.1).
+fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
+    use gx_prog::spell::cond;
     let line = c.line;
-    if c.word("count")? != "count" {
-        return err(line, "expected `count \"FILTER\" CMP N`");
-    }
-    let filter = filter_words(line, &c.string("the counted filter")?)?;
+    let (kind, filter) = match c.word("count")? {
+        "count" => (cond::COUNT, None),
+        "power" if measures => (cond::SUM_POWER_AT_LEAST, None),
+        "life" if measures => match c.word("you or that-player")? {
+            "you" => (cond::LIFE, Some(FilterWords::default())),
+            "that-player" => (cond::EVENT_LIFE, Some(FilterWords::default())),
+            w => return err(line, format!("life {w:?}: you or that-player")),
+        },
+        _ => return err(line, "expected `count \"FILTER\" CMP N`"),
+    };
+    let filter = match filter {
+        Some(f) => f,
+        None => filter_words(line, &c.string("the counted filter")?)?,
+    };
     let w = c.word("a comparison (ge, gt, le, lt, eq, ne)")?;
     let Some(cmp) = cmp_code(w) else {
         return err(line, format!("comparison {w:?}: ge, gt, le, lt, eq or ne"));
@@ -88,12 +108,17 @@ fn count_words(c: &mut Cur<'_>) -> Result<CountWords, Problem> {
     let Ok(n) = i16::try_from(n) else {
         return err(line, "the number compared with does not fit");
     };
-    Ok(CountWords { filter, cmp, n })
+    Ok(CountWords {
+        kind,
+        filter,
+        cmp,
+        n,
+    })
 }
 
 fn if_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let w = count_words(c)?;
+    let w = count_words(c, false)?;
     let f = d.flow.at(d.last);
     if f.cond.replace(w).is_some() {
         return err(line, "one `if` per routine");
@@ -115,7 +140,7 @@ fn intervening_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !matches!(d.last, Owner::Triggered(_)) {
         return err(line, "`intervening` follows a `triggered` word (CR 603.4)");
     }
-    let w = count_words(c)?;
+    let w = count_words(c, true)?;
     let f = d.flow.at(d.last);
     if f.intervening.replace(w).is_some() {
         return err(line, "one `intervening` per triggered ability");
@@ -138,6 +163,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "intervening",
         parse: intervening_word,
-        help: "intervening count \"FILTER\" CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
+        help: "intervening count|power \"FILTER\" CMP N, or intervening life you|that-player CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
     },
 ];

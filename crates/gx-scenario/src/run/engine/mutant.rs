@@ -205,7 +205,7 @@ groups! {
     tokens::Tokens,
     effects::Effects,
     mana::Mana + SCOPED,
-    flow::Flow,
+    flow::Flow + SCOPED,
     cr_1a::Cr1a,
     cr_1b::Cr1b + HOMES,
     cr_2_3::Cr23 + HOMES,

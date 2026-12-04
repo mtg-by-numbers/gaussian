@@ -33,7 +33,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.3b | APNAP placement, each player orders their own | `gx-core::control::trigger` with the `TriggerOrder` frame | `frame` | partial: no SBA recheck between rounds |
 | 603.3c | Modes chosen as it is put on the stack | `gx-core::control::trigger::targets` mode stage (`MODE_PC`, listing only modes whose targets exist), beside `gx-core::control::cast`'s for spells | `frame` | follows |
 | 603.3d | The rest is like casting; no legal target removes it | `gx-core::control::cast` target stage | `frame` | follows |
-| 603.4 | Intervening "if": checked at trigger and at resolution | `gx-core::trigger` condition at probe; `control::resolve` recheck; a negated object test compiles into the filter, so a gone object fails it at resolution as at trigger time | `check` | follows |
+| 603.4 | Intervening "if": checked at trigger and at resolution | `gx-core::trigger` condition at probe; `control::resolve` recheck; a negated object test compiles into the filter, so a gone object fails it at resolution as at trigger time; a life total (the controller's, or the event's seat's) or a total power compared with a number is a row condition of its own (`cond::LIFE`, `cond::EVENT_LIFE`, `cond::SUM_POWER_AT_LEAST`) | `check` | follows |
 | 603.5 | Optional effects: the choice is made at resolution | `gx-core::control::resolve` may choice | `decision` | follows |
 | 603.6 | Zone-change triggers | `gx-view::trig_index` zone-move buckets by destination | `index` | follows |
 | 603.6a | Enters-the-battlefield triggers | `gx-view::trig_index` to-battlefield bucket, after write | `index` | partial: event batch entries timing |
