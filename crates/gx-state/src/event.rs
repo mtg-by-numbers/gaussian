@@ -168,7 +168,7 @@ pub mod designation {
     /// `ZoneMove` (CR 400.7).
     pub const PROTECTOR: u8 = 11;
 
-    // Ids 12 to 42 belong to the facts registry (`crate::facts::id`): the
+    // Ids 12 to 44 belong to the facts registry (`crate::facts::id`): the
     // object designations of the facts word and the seat facts (D-ARCH1).
     pub use crate::facts::id::*;
 }
