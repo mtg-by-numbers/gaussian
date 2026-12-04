@@ -32,6 +32,7 @@ gx_tests(
     card_data = [
         "conformance",
         "convoke_and_name_decode",
+        "object_keywords",
     ],
     census_data = ["conformance"],
     oracle = ORACLE,

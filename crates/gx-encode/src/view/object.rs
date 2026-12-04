@@ -55,6 +55,8 @@ impl SeatView<'_> {
             attached,
             commander: known && s.cmdr & 3 != 0,
             types: ch.map_or(0, |e| chars::types(&e)),
+            keywords: ch.map_or(0, |e| chars::keywords(&e)),
+            colours: ch.map_or(0, |e| chars::colours(&e)),
             power: ch.filter(|_| on_bf).map_or(0, |e| e.power),
             toughness: ch.filter(|_| on_bf).map_or(0, |e| e.toughness),
             mana_value: ch.map_or(0, |e| e.mana_value),
