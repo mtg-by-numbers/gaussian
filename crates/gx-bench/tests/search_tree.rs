@@ -1,0 +1,119 @@
+//! The tree at a budget (`gx-bench::transition::n4`'s `search_tree.rs`): each
+//! report-only row runs its units, two report runs print the same hashes, a
+//! second run at one budget allocates nothing, and the sixteen roots at 64
+//! simulations refuse nothing and stall nowhere. The rows are report-only and
+//! in no gate, so this test is their guard.
+
+gx_alloc::install!();
+
+use gx_bench::suite;
+use gx_bench::transition::n4::{
+    Reuse, TreeCmdr, absent, search_tree_cmdr_report, search_tree_cmdr_reuse,
+    search_tree_cmdr_roots,
+};
+
+/// Serialises the allocation test against every other test: the `search.node`
+/// scope counters it reads are process-wide, not per thread.
+static GATE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+/// The four rows this lane adds, at four seats.
+const ROWS: [&str; 4] = [
+    "search_tree_cmdr_s64",
+    "search_tree_cmdr_s100",
+    "search_tree_cmdr_s400",
+    "search_redeal_cmdr",
+];
+
+/// Whether the card release is absent (every row then skips).
+fn absent_release() -> bool {
+    match TreeCmdr::new() {
+        Ok(Some(_)) => false,
+        Ok(None) => {
+            println!("search_tree: SKIP: {}", absent());
+            true
+        }
+        Err(e) => panic!("search_tree: {e:?}"),
+    }
+}
+
+#[test]
+fn each_row_runs_two_units() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    if absent_release() {
+        return;
+    }
+    for name in ROWS {
+        let b = suite::find(name, 4).unwrap_or_else(|| panic!("{name} is not a four-seat bench"));
+        let r = (b.run)(2).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(r.work > 0, "{name}: two units did no work: {r:?}");
+        assert_eq!(r.allocs, 0, "{name}: an allocation outside a scope");
+    }
+}
+
+#[test]
+fn two_reports_print_the_same_hashes() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(a) = search_tree_cmdr_report().unwrap_or_else(|e| panic!("{e:?}")) else {
+        println!("search_tree: SKIP: {}", absent());
+        return;
+    };
+    let b = search_tree_cmdr_report()
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .expect("the second report");
+    assert!(a.contains("outcome "), "the report has no outcome hash");
+    assert!(a.contains("totals "), "the report has no totals");
+    assert_eq!(a, b, "two report runs disagreed");
+}
+
+#[test]
+fn a_second_run_at_one_budget_allocates_nothing() {
+    let _g = GATE.write().unwrap_or_else(|e| e.into_inner());
+    let Some(r) = search_tree_cmdr_reuse(64).unwrap_or_else(|e| panic!("{e:?}")) else {
+        println!("search_tree: SKIP: {}", absent());
+        return;
+    };
+    let Reuse {
+        unscoped,
+        allocs,
+        bytes,
+        first,
+        second,
+    } = r;
+    assert_eq!(unscoped, 0, "the second run allocated outside a scope");
+    assert_eq!(allocs, 0, "the second run took search.node memory");
+    assert_eq!(bytes, 0, "the second run took search.node bytes");
+    assert_eq!(first, second, "the reused slabs changed the outcome");
+}
+
+#[test]
+fn sixteen_roots_at_64_simulations_refuse_nothing_and_stall_nowhere() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(outs) = search_tree_cmdr_roots(64).unwrap_or_else(|e| panic!("{e:?}")) else {
+        println!("search_tree: SKIP: {}", absent());
+        return;
+    };
+    assert_eq!(outs.len(), 16, "the game gave {} roots", outs.len());
+    let mut bad = Vec::new();
+    for (r, o) in &outs {
+        if o.failures() > 0 {
+            bad.push(format!(
+                "root {r}: refused_mark {} refused_list {} stalled {} ({o:?})",
+                o.refused_mark, o.refused_list, o.stalled
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "a search that silently refuses is worse than no search:\n{}",
+        bad.join("\n")
+    );
+    for (r, o) in &outs {
+        assert!(o.searched, "root {r}: not searched: {o:?}");
+        assert_eq!(o.sims, 64, "root {r}: not the whole budget");
+        assert_eq!(
+            o.scored + o.failures(),
+            o.sims,
+            "root {r}: the simulations are unaccounted for"
+        );
+    }
+}

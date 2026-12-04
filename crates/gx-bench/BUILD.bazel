@@ -12,6 +12,7 @@ DEPS = [
     "//crates/gx-policy:gx_policy",
     "//crates/gx-prog:gx_prog",
     "//crates/gx-state:gx_state",
+    "//crates/gx-search:gx_search",
     "//crates/gx-view:gx_view",
 ]
 
@@ -104,6 +105,7 @@ gx_tests(
         "replay_cmdr",
         "replay_game",
         "search_sim_cmdr",
+        "search_tree",
         "seat_balance",
         "standins",
         "suite",
@@ -159,6 +161,7 @@ gx_tests(
         "replay_cmdr",
         "replay_game",
         "search_sim_cmdr",
+        "search_tree",
         "seat_balance",
         "standins",
         "suite",

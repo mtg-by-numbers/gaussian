@@ -91,6 +91,19 @@ COUNTS = {
     "search_sim_cmdr_d32_fork": (0, 528),
     "search_sim_cmdr_d48_mark": (0, 528),
     "search_sim_cmdr_d48_fork": (0, 528),
+    # The tree at a simulation budget: the same card-release open as the sim
+    # rows above, so the measured body has to stay small (the open is about 49 s
+    # of every Callgrind run and the body may take about 8 s). 16 units is one
+    # pass over the 16 roots at 64 and 100 simulations (0.06 and 0.10 GIr a
+    # unit, about 2 s and 3 s a pass); 4 units is a quarter pass at 400
+    # simulations (0.5 GIr a unit, about 4 s); 64 units is four passes of the
+    # redeal, a world being 0.0001 GIr. n_small = 0 differences the whole pass
+    # against the bare setup, the same root sequence `--search-tree-cmdr`
+    # reports.
+    "search_tree_cmdr_s64": (0, 16),
+    "search_tree_cmdr_s100": (0, 16),
+    "search_tree_cmdr_s400": (0, 4),
+    "search_redeal_cmdr": (0, 64),
 }
 # Every (bench, seats) `gx-bench --list` prints, in its order (crates/gx-bench/src/suite.rs `all()`): the
 # pins workflow reads this where it cannot build gx-bench. tools/bench/test_run.py checks it against the list.
@@ -102,6 +115,8 @@ _SUITE = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replac
           "search_sim_d8_fork_autopay", "search_sim_d32_mark_autopay", "search_sim_d32_fork_autopay"]
 _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_sim_cmdr_d32_mark",
                   "search_sim_cmdr_d32_fork", "search_sim_cmdr_d48_mark", "search_sim_cmdr_d48_fork",
+                  "search_tree_cmdr_s64", "search_tree_cmdr_s100", "search_tree_cmdr_s400",
+                  "search_redeal_cmdr",
                   "statics_dirty1"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
 # Benches whose top symbols the report lists (14 "Measured").
