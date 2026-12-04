@@ -15,8 +15,11 @@
 //! * `steps` — a comma list in activation order, `-` when empty. A mana step
 //!   is `RRRR/WUBRGC`: four hex digits of object ref, then six hex digits, one
 //!   count per mana type in `W`, `U`, `B`, `R`, `G`, `C` order. A non-mana
-//!   part of the payment is `~tap:RRRR`, `~exile:RRRR`, `~sac:RRRR` or
-//!   `~life:N` (`N` decimal).
+//!   part of the payment is `~tap:RRRR`, `~exile:RRRR`, `~sac:RRRR`,
+//!   `~life:N` (`N` decimal), or the bare `~unknown` for a part the leader
+//!   could not name: a leader counts those (`pay_unknown`) and never drops
+//!   one, so a follower sees that the record is incomplete rather than
+//!   silently short.
 //! * `cost` — the locked cost `GG/WUBRGC` (two hex digits generic, then the six
 //!   counts), after the hybrid and Phyrexian announcement.
 //! * `pool` — the pool after payment: the comma-separated groups `WUBRGC` for
@@ -91,6 +94,9 @@ fn is_hex(s: &str, digits: usize) -> bool {
 
 /// One mana step `RRRR/WUBRGC`, or one `~tag` non-mana part of a payment.
 fn valid_step(step: &str) -> bool {
+    if step == "~unknown" {
+        return true;
+    }
     if let Some(rest) = step.strip_prefix('~') {
         let Some((tag, arg)) = rest.split_once(':') else {
             return false;
@@ -167,6 +173,7 @@ mod tests {
         for (steps, cost, pool) in [
             ("-", "00/000000", "000000"),
             ("~life:2", "02/000000", "000000"),
+            ("~unknown", "01/000000", "000000"),
             (
                 "~tap:0114,~sac:0200,~exile:0300",
                 "ff/012345",
@@ -208,6 +215,10 @@ mod tests {
             ),
             (GOLDEN.replace("~life:2", "~life:x"), TraceError::InvalidPay),
             (GOLDEN.replace("~life:2", "~burn:2"), TraceError::InvalidPay),
+            (
+                GOLDEN.replace("~life:2", "~unknown:0"),
+                TraceError::InvalidPay,
+            ),
             (
                 GOLDEN.replace("01/000100", "1/000100"),
                 TraceError::InvalidPay,

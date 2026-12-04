@@ -701,8 +701,16 @@ class FollowAndPayFixtures(unittest.TestCase):
         self.assertEqual(parity.compare_game(game, plain["games"][0]),
                          {"status": "identical", "depth": 1.0})
 
+    def test_an_unnamed_part_parses_as_unknown(self):
+        m = ("M\t0\t1\t0\t3000000000140001\t0\t0114/010000,~unknown\t01/000100"
+             "\t000000\n")
+        body = "S\t0\t0\t0000000000000010\n" + m + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        trace = parity.parse_trace("a.tsv", self.HEAD + body)
+        self.assertEqual(trace["games"][0]["M"][(1, 0)][6], "0114/010000,~unknown")
+
     def test_malformed_m_names_the_line(self):
         for bad in ("M\t0\t1\t0\t3000000000140001\t0\t-\t00/000000",
+                    "M\t0\t1\t0\t3000000000140001\t0\t~unknown:0\t00/000000\t000000",
                     "M\t0\t1\t0\t3000000000140001\t0\t0114/01000\t00/000000\t000000"):
             with self.assertRaises(parity.ParseError) as cm:
                 parity.parse_trace("t.tsv", self.HEAD + bad + "\n")

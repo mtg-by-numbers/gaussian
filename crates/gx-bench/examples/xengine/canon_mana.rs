@@ -190,15 +190,25 @@ impl<P: Program> CanonSession<'_, P> {
         // only fail and roll the frame back (732.1). Say so once and stop the
         // game rather than answer the same window to the decision cap.
         if codes.iter().any(|&c| matches!(decode(c), Action::Abandon)) {
+            // XPAY2a: a window that rolls back pays nothing and writes no `M`.
+            self.pay_discard();
             self.stop_with(ExceptionClass::Unencodable, "mana plan unpayable");
             return Ok(Outcome::Decision(d));
         }
+        // XPAY2a: one `M` record per window, opened here so every path below
+        // (planned, greedy fallback, or paid from the pool with no step) is
+        // recorded the same way.
+        self.pay_open(&d);
         if let Some(i) = codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Done))
         {
             self.mana_plan.clear();
-            return self.apply_native(&d, i as u16);
+            let out = self.apply_native(&d, i as u16)?;
+            // The cost is spent by now: the pool the store holds is the one
+            // this payment left.
+            self.pay_left(&d, &out);
+            return Ok(out);
         }
         if self.mana_plan.frame != d.frame {
             self.mana_plan.clear();
@@ -208,7 +218,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if !self.mana_plan.fallback {
             if let Some(idx) = self.next_planned_mana(codes) {
-                return self.apply_native(&d, idx);
+                return self.pay_step(&d, idx, codes);
             }
             self.note_mana_fallback(d.frame);
         }
@@ -217,14 +227,14 @@ impl<P: Program> CanonSession<'_, P> {
             .and_then(|p| self.short_mana_type(d.seat, &p));
         if let Some((idx, code)) = self.pick_canonical_mana(codes, want) {
             self.used_mana.push(code);
-            return self.apply_native(&d, idx);
+            return self.pay_step(&d, idx, codes);
         }
         self.mana_plan.clear();
         let fallback = codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Abandon))
             .unwrap_or(0) as u16;
-        self.apply_native(&d, fallback)
+        self.pay_step(&d, fallback, codes)
     }
 
     fn note_mana_fallback(&mut self, frame: u16) {
@@ -435,7 +445,7 @@ impl<P: Program> CanonSession<'_, P> {
         best_match.or(best_any).map(|(_, _, _, i, c)| (i, c))
     }
 
-    fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
+    pub(super) fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
         let off = match f.kind {

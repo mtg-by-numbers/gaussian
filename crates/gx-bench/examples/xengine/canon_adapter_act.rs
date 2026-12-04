@@ -95,7 +95,13 @@ impl<P: Program> CanonSession<'_, P> {
             act::CAST => self.casts += 1,
             _ => {}
         }
-        self.apply_native(&d, ch.native_idx)
+        let out = self.apply_native(&d, ch.native_idx)?;
+        // XPAY2a: the mana window this cast or activation opens carries this
+        // decision's Grain Rule 10 code as its `M` record's `purpose`.
+        if matches!(unpack(ch.code).act, act::CAST | act::ACTIVATE) {
+            self.pay_note_action(ch.code);
+        }
+        Ok(out)
     }
 
     pub(super) fn handle_mulligan(&mut self, d: Decision) -> Result<Outcome, StepError> {
