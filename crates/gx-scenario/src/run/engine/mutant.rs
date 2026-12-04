@@ -280,6 +280,7 @@ groups! {
     core_value::CoreValue + HOMES + SCOPED + PLAN,
     cgap_costs::CgapCosts + HOMES + SCOPED + PLAN,
     pb1::Pb1 + HOMES + SCOPED + PLAN,
+    pb2::Pb2 + HOMES + SCOPED + PLAN,
 }
 
 mod ext;
