@@ -1,13 +1,14 @@
 //! `gx-search::sim::flat`: the flat strategy, the loop's first user.
 //!
 //! One root, `cfg.sims` simulations, no tree: candidate `j % n` is applied at
-//! the root of world `j % worlds`, the walk answers until the searching seat's
-//! next searched point (or the game's end, or `cfg.walk_cap`), the leaf is
-//! scored there, and the candidate with the best mean for the searching seat
-//! wins. Candidates are the base policy's own answer first, then the root's
-//! other codes in the engine's canonical order, cut to `cfg.candidates`: ties
-//! go to the lower candidate index, so the base answer wins them (D-SEARCH1's
-//! "attackers, blockers and single targets", D1 (b)).
+//! the root of world [`world_for`]`(j, n, cfg.worlds)`, the walk answers until
+//! the searching seat's next searched point (or the game's end, or
+//! `cfg.walk_cap`), the leaf is scored there, and the candidate with the best
+//! mean for the searching seat wins. Candidates are the base policy's own
+//! answer first, then the root's other codes in the engine's canonical order,
+//! cut to `cfg.candidates`: ties go to the lower candidate index, so the base
+//! answer wins them (D-SEARCH1's "attackers, blockers and single targets",
+//! D1 (b)).
 //!
 //! The budget is counted in simulations and nothing else (D4 (a)): a driver's
 //! wall cap arrives as a [`Stop`], and a run that stops early — or that scores
@@ -23,6 +24,15 @@
 //! `j`'s policy seed is `stream(cx.seed, SIMULATION, j)`, and every policy is
 //! one clone per seat, restored with `clone_from` and `reset` before each
 //! simulation, so policies carry no state between simulations.
+//!
+//! Held worlds never replay a `(candidate, world)` pair: [`world_for`] rotates
+//! them, one block of `lcm(n, cfg.worlds)` simulations at a time, so the next
+//! block deals fresh worlds rather than the same deal and the same chance
+//! stream again, which a run would otherwise count as new evidence (the base
+//! policies barely use their seed: [`Heuristic::reset`] ignores it and it draws
+//! only to break ties, D-SR4). A duplicate is not cached either: a cached
+//! repeat is still a sample with no new information, and a new policy seed
+//! would only move the tie draws.
 
 use gx_core::control::Decision;
 use gx_policy::seed::{self, tag};
@@ -36,6 +46,44 @@ use super::leaf;
 use super::walk::{self, At, Tallies, WalkCfg};
 use super::world::{Refuse, World};
 use super::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop};
+
+/// The world simulation `j` plays over `n` candidates, with `worlds` worlds
+/// held: `j` when no world is held (one fresh world per simulation, D3's
+/// default), else the `worlds` worlds of block `j / lcm(n, worlds)`. Within one
+/// block every `(candidate `j % n`, world)` pair occurs once (the block is
+/// `lcm`, so `j % n` and `j % worlds` run through every pair), and the next
+/// block takes the next `worlds` world indices: a fresh deal each time.
+///
+/// `lcm` saturates at `u32::MAX`: a product that does not fit is one block.
+pub const fn world_for(j: u32, n: u32, worlds: u32) -> u32 {
+    if worlds == 0 {
+        return j;
+    }
+    if n == 0 {
+        return j % worlds;
+    }
+    let block = j / lcm(n, worlds);
+    block.saturating_mul(worlds).saturating_add(j % worlds)
+}
+
+/// `lcm(a, b)` (`a >= 1`), saturating at `u32::MAX` rather than wrapping.
+const fn lcm(a: u32, b: u32) -> u32 {
+    let step = a / gcd(a, b);
+    match step.checked_mul(b) {
+        Some(p) => p,
+        None => u32::MAX,
+    }
+}
+
+/// The greatest common divisor of `a` and `b`, `b != 0`.
+const fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
 
 /// What one run decided, and what it saw on the way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,7 +240,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             }
             out.sims += 1;
             let c = (j as usize) % n_cand;
-            let ws = world_seed(cx.seed, super::world_index(j, cfg.worlds));
+            let ws = world_seed(cx.seed, world_for(j, n_cand as u32, cfg.worlds));
             self.reset(seed::stream(cx.seed, tag::SIMULATION, j as u64));
             let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
                 Ok(dec) => dec,

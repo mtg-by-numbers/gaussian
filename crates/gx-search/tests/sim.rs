@@ -13,7 +13,8 @@
 //! - 100 simulations of every root fit the test budget (h).
 //!
 //! The children carry the leaf's units (`sim/leaf.rs`), the fairness test
-//! (`sim/fair.rs`) and the counters and the budget (`sim/cost.rs`).
+//! (`sim/fair.rs`), the counters and the budget (`sim/cost.rs`) and held
+//! worlds (`sim/rotate.rs`).
 
 gx_alloc::install!();
 
@@ -27,6 +28,8 @@ mod leaf;
 mod perm;
 #[path = "sim/roots.rs"]
 mod roots;
+#[path = "sim/rotate.rs"]
+mod rotate;
 
 use gx_policy::Policy;
 use gx_search::sim::flat::{Outcome, Searcher};

@@ -126,8 +126,10 @@ pub struct SearchCtx {
 pub struct Config {
     /// Simulations to run, dealt over the candidates.
     pub sims: u32,
-    /// Worlds per search: simulation `j` plays world `j % worlds`, rebuilt
-    /// each time. `0` means one world per simulation (D3's default).
+    /// Worlds per search, rebuilt each time. `0` means one world per
+    /// simulation (D3's default). The tree plays world `j % worlds`
+    /// ([`world_index`]); the flat strategy rotates them, so no `(candidate,
+    /// world)` pair ever repeats ([`flat::world_for`]).
     pub worlds: u32,
     /// Decisions one simulation's walk may answer before it is `Capped`.
     pub walk_cap: u32,
@@ -175,8 +177,9 @@ impl Stop for Never {
     }
 }
 
-/// The world simulation `j` plays: one per simulation when `worlds` is `0`
-/// (D3's default), else `j % worlds`.
+/// The world the tree's simulation `j` plays: one per simulation when
+/// `worlds` is `0` (D3's default), else `j % worlds`. The flat strategy rotates
+/// the held worlds instead, so a pair never repeats ([`flat::world_for`]).
 pub const fn world_index(j: u32, worlds: u32) -> u32 {
     if worlds == 0 { j } else { j % worlds }
 }
