@@ -213,3 +213,27 @@ fn two_concessions_during_one_cast_leave_in_seat_order() {
     let seats: Vec<u8> = leaves(&s).iter().map(|&(_, seat)| seat).collect();
     assert_eq!(seats, [a.min(b), a.max(b)], "seat order");
 }
+
+/// CR 104.3a (#433, #1635): a seat concedes during another seat's cast
+/// (pending), then the caster itself concedes. Its rollback closes the
+/// mark, so the pending seat's concession takes effect at once: both
+/// leave, the pending one after the caster, and the record replays.
+#[test]
+fn a_leavers_rollback_flushes_the_other_pending_concessions() {
+    let (caster, mut s) = to_target(3);
+    let pending = (caster + 2) % 4;
+    s.concede(pending)
+        .unwrap_or_else(|e| panic!("refused: {}", e.reason()));
+    assert!(leaves(&s).is_empty(), "nothing is recorded yet");
+    s.concede(caster)
+        .unwrap_or_else(|e| panic!("refused: {}", e.reason()));
+    let seats: Vec<u8> = leaves(&s).iter().map(|&(_, seat)| seat).collect();
+    assert_eq!(seats, [caster, pending], "the pending leave follows");
+    assert!(
+        matches!(s.concede(pending), Err(Refusal::Left { .. })),
+        "the pending seat is out of the live mask"
+    );
+    let again = Session::replay(book(), vec![String::new(); 2], &s.export())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(again.chain(), s.chain(), "the record replays");
+}
