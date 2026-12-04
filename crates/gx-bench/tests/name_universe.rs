@@ -7,6 +7,7 @@
 //! Design: `DESIGN-blocked-bugs-1204`, section "#1607". Prints counts only;
 //! skips, saying so, when the release is absent (it fails under
 //! `GX_ORACLE_REQUIRE=1`).
+gx_alloc::install!();
 
 use gx_bench::real::{self, Missing};
 use gx_core::control::choose::name::NAME_MAX;
