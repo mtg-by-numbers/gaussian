@@ -8,7 +8,7 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md) ("Dependency order").
 
 use super::{Entry, MAX, trial};
-use crate::ce::part::{Op, Part, Program, layer};
+use crate::ce::part::{Op, Part, Program, layer, static_cond};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, ch_flag, subtype, types};
 use crate::derive::{self, DeriveError};
@@ -49,11 +49,12 @@ pub(crate) const fn writes(op: Op) -> FieldMask {
 
 /// Layer-4 characteristics fields read by `e`'s scope filter or subtype output.
 pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
-    let mut mask = if subtype_output_reads_types(p.op) {
-        cf::CHARS_TYPES
-    } else {
-        0
-    };
+    let mut mask =
+        if subtype_output_reads_types(p.op) || e.reserve as u8 == static_cond::CONTROLS_AT_LEAST {
+            cf::CHARS_TYPES
+        } else {
+            0
+        };
     if e.scope == ce_scope::NONE && (p.filter.attached || (!p.filter.self_only && !p.cda)) {
         if p.filter.types_any != 0 {
             mask |= cf::CHARS_TYPES;
@@ -291,7 +292,7 @@ fn group_rw(
         xm &= xm - 1;
         if let Some(ex) = buf.get(xi)
             && let Some(px) = ex.part
-            && w.live(&ex.ce)
+            && w.present(&ex.ce)
         {
             xr |= reads(w.prog, &ex.ce, &px);
             sub_out |= subtype_output_reads_types(px.op);
@@ -327,7 +328,7 @@ fn slot_depends(
         let Some(px) = ex.part else {
             continue;
         };
-        if !w.live(&ex.ce) {
+        if !w.present(&ex.ce) {
             continue;
         }
         let (was, now) = match multi_mem {
@@ -396,11 +397,47 @@ pub(super) fn provides(
         derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some();
     let (yw, xr, sub_out) = group_rw(w, buf, y_mask, x_mask);
     let output_check = sub_out && yw & cf::CHARS_TYPES != 0;
+    // CR 613.8a: a conditional entry's existence depends on a layer-4 type
+    // change that flips its count. Its condition reads card types, which are
+    // final after layer 4, so the trial "as if `y` applied" decides it.
+    let mut cond_x = 0u32;
+    let mut xm = x_mask;
+    while xm != 0 {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm - 1;
+        if let Some(ex) = buf.get(xi)
+            && w.present(&ex.ce)
+            && !derive::has(w.started, ex.ce.effect as usize)
+            && ex.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
+        {
+            cond_x |= 1 << xi;
+        }
+    }
+    let mut copies = [trial::Copy::ZERO; MAX];
+    let mut n = 0;
+    let mut tried = false;
+    if yw & cf::CHARS_TYPES != 0 && cond_x != 0 {
+        n = trial::applies_group(w, buf, y_mask, &mut copies)?;
+        tried = true;
+        let over = copies.get(..n).unwrap_or(&[]);
+        let mut xm = cond_x;
+        while xm != 0 {
+            let xi = xm.trailing_zeros() as usize;
+            xm &= xm - 1;
+            let Some(ex) = buf.get(xi) else {
+                continue;
+            };
+            if w.cond_holds(&ex.ce) != w.cond_holds_over(&ex.ce, over) {
+                return Ok(true);
+            }
+        }
+    }
     if (fixed && !output_check) || yw & xr == 0 {
         return Ok(false);
     }
-    let mut copies = [trial::Copy::ZERO; MAX];
-    let n = trial::applies_group(w, buf, y_mask, &mut copies)?;
+    if !tried {
+        n = trial::applies_group(w, buf, y_mask, &mut copies)?;
+    }
     for c in copies.iter().take(n) {
         let si = usize::from(c.slot);
         let Some(before) = w.walk.get(si) else {
