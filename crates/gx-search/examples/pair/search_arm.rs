@@ -23,6 +23,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gx_core::control::{Decision, DecisionKind};
+use gx_core::legal::class_of;
 use gx_policy::Ctx as PolCtx;
 use gx_search::sim::flat;
 use gx_search::sim::walk::searched;
@@ -73,6 +74,9 @@ static WALKED: AtomicU64 = AtomicU64::new(0);
 static REPLAYED: AtomicU64 = AtomicU64::new(0);
 static DIVERGED: AtomicU64 = AtomicU64::new(0);
 static MACRO_STEPS: AtomicU64 = AtomicU64::new(0);
+/// Searches whose choice is not the heuristic's, by the high nibble of the
+/// base code's class and of the chosen code's class (`legal::class`).
+static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
 
 /// The settings a search arm name asks for: `None` when it is not a `search-`
 /// name, `Some(Err)` when it is one in no accepted form.
@@ -129,15 +133,37 @@ pub fn report() -> Option<String> {
         return None;
     }
     let per = |a: &AtomicU64| a.load(Ordering::Relaxed) as f64 / n as f64;
-    Some(format!(
-        "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
+    Some(
+        format!(
+            "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
          {:.1} replayed, {:.2} diverged; {} declaration steps played by macro",
-        per(&NODES),
-        per(&WALKED),
-        per(&REPLAYED),
-        per(&DIVERGED),
-        MACRO_STEPS.load(Ordering::Relaxed),
-    ))
+            per(&NODES),
+            per(&WALKED),
+            per(&REPLAYED),
+            per(&DIVERGED),
+            MACRO_STEPS.load(Ordering::Relaxed),
+        ) + &changed(),
+    )
+}
+
+/// The searches whose choice left the heuristic's, as `base class -> chosen
+/// class: count` (class bytes as `legal::class` names them, high nibble).
+fn changed() -> String {
+    let mut out = String::from("; changed from the heuristic:");
+    let mut any = false;
+    for (b, row) in CHANGED.iter().enumerate() {
+        for (c, n) in row.iter().enumerate() {
+            let n = n.load(Ordering::Relaxed);
+            if n > 0 {
+                any = true;
+                out += &format!(" {:#04x}->{:#04x} {n}", b << 4, c << 4);
+            }
+        }
+    }
+    if !any {
+        out += " none";
+    }
+    out
 }
 
 fn count(o: &tree::Outcome) {
@@ -191,6 +217,11 @@ impl SearchArm<'_> {
         let root = Root::new(&*pos.g, &*pos.d, pos.program, *dec, codes).after(self.prev.as_ref());
         let o = s.run(&root, &SearchCtx { seed: cx.seed }, &self.cfg, &mut Never);
         count(&o);
+        if o.choice != o.base {
+            let class =
+                |i: u16| usize::from(codes.get(usize::from(i)).map_or(0, |&c| class_of(c)) >> 4);
+            CHANGED[class(o.base)][class(o.choice)].fetch_add(1, Ordering::Relaxed);
+        }
         if decl && o.searched {
             self.decl = o.variant;
         }
