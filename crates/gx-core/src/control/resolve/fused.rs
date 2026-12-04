@@ -1,0 +1,173 @@
+//! `gx-core::control::resolve::fused`: a fused split spell's resolution (CR
+//! 702.102d, 608.2b). Its stack object is the card's face 0 cast as
+//! [`cast_as::FUSED`], whose spell row only holds the combined cost and both
+//! halves' target specs (the left half's, then the right's); the `Resolve`
+//! frame runs the left half's routine, then the right half's, over one
+//! targets run.
+//!
+//! The frame rechecks every target as for any spell (608.2b: "no target is
+//! legal" is decided over the whole spell). [`split_dead`] then keeps the left
+//! half's dead bits in `dead` and moves the right half's, shifted down, into
+//! `half_dead`, because the right half's registers are loaded only once the
+//! left half has ended ([`to_right`]), and the left half's scratch registers
+//! start past its own targets. [`flag::RIGHT_HALF`] says which half a
+//! suspension resumes in.
+//!
+//! Cost: `run` reads one slot byte (`cast_as`, with the slot it already has);
+//! everything here is out of line and runs only for a fused spell.
+
+use gx_prog::spell::Spell;
+use gx_state::event::emit::{cast_as, set_tail};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_view::derive::Program;
+
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, cast};
+use super::{AUX, DEAD, FLAGS, HALF_DEAD, ITER, flag, reg_at};
+
+/// The card of `s` when it is a fused split spell (CR 702.102a).
+#[inline]
+pub(super) fn card_of(s: &Slot) -> Option<u16> {
+    (s.cast_as == cast_as::FUSED).then_some(s.card)
+}
+
+/// What `run` reads of stack object `o` in one slot read: the slot, the
+/// routine it resolves with, whether it is an ability, and its card when it is
+/// a fused split spell (one byte compare).
+pub(super) fn lookup<'p, G: GameStore>(
+    g: &mut G,
+    prog: &'p dyn Program,
+    o: ObjRef,
+) -> (Option<usize>, Option<Spell<'p>>, bool, Option<u16>) {
+    let r = g.regions();
+    match gx_state::store::resolve(r.slots, o)
+        .and_then(|si| r.slots.get(si as usize).map(|s| (si, s)))
+    {
+        Some((si, s)) => (
+            Some(si as usize),
+            super::effect_of(prog, s),
+            s.stack_source != 0,
+            card_of(s),
+        ),
+        None => (None, None, false, None),
+    }
+}
+
+/// The half a fused spell's frame runs: the left (face 1) until
+/// [`flag::RIGHT_HALF`] is set, then the right (face 2); `whole` (the lone
+/// `RET` row of face 0) when the card has no such half.
+#[cold]
+#[inline(never)]
+pub(super) fn half<'p>(prog: &'p dyn Program, card: u16, fl: u8, whole: Spell<'p>) -> Spell<'p> {
+    prog.spell(card, if fl & flag::RIGHT_HALF == 0 { 1 } else { 2 })
+        .unwrap_or(whole)
+}
+
+/// The routine a `Resolve` frame with flags `fl` runs now for stack object
+/// `s`, for a reader that finds the suspended op by its pc (`exec::choice`):
+/// the current half of a fused spell, else [`super::effect_of`].
+pub(crate) fn effect_in<'p>(prog: &'p dyn Program, s: &Slot, fl: u8) -> Option<Spell<'p>> {
+    let whole = super::effect_of(prog, s)?;
+    Some(card_of(s).map_or(whole, |card| half(prog, card, fl, whole)))
+}
+
+/// First entry, after the recheck: the left half's dead bits stay in `dead`
+/// (bits `0..n1`, `n1` its target count), the right half's move shifted down
+/// into `half_dead` (CR 608.2b).
+#[cold]
+#[inline(never)]
+pub(super) fn split_dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    card: u16,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let n1 = targets_of_half(cx.env.derive.prog, card, 1);
+    let dead = u16::from(cx.read(at + DEAD, 1) as u8);
+    let (left, right) = (dead & ((1 << n1) - 1), dead >> n1);
+    if right != 0 {
+        cx.set(at + HALF_DEAD, 1, u64::from(right))?;
+    }
+    if left != dead {
+        cx.set(at + DEAD, 1, u64::from(left))?;
+    }
+    Ok(())
+}
+
+/// How many targets half `face` of `card` has.
+fn targets_of_half(prog: &dyn Program, card: u16, face: u8) -> usize {
+    prog.spell(card, face).map_or(0, |s| s.targets.len().min(8))
+}
+
+/// The left half has ended: the frame turns to the right half (CR 702.102d).
+/// Registers `0..n2` take the stack object's targets `n1..n1 + n2` that are
+/// still legal, the dead mask becomes the right half's, `pc`, `iter` and `aux`
+/// restart, and the set registers are emptied. The frame runs again.
+#[cold]
+#[inline(never)]
+pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    card: u16,
+) -> Result<Flow, StepError> {
+    let (at, prog) = (f.at as usize, cx.env.derive.prog);
+    let (n1, n2) = (
+        targets_of_half(prog, card, 1),
+        targets_of_half(prog, card, 2),
+    );
+    let t = cast::targets_of(cx.g, o, n1 + n2);
+    let dead = cx.read(at + HALF_DEAD, 1) as u8;
+    for i in 0..8 {
+        let live = i < n2 && dead >> i & 1 == 0;
+        let v = t.get(n1 + i).filter(|_| live).copied().unwrap_or(0);
+        if cx.read(at + reg_at(i), 4) as u32 != v {
+            cx.set(at + reg_at(i), 4, u64::from(v))?;
+        }
+    }
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    cx.set(at + FLAGS, 1, u64::from(fl | flag::RIGHT_HALF))?;
+    for (off, w, v) in [
+        (DEAD, 1, u64::from(dead)),
+        (HALF_DEAD, 1, 0),
+        (ITER, 2, 0),
+        (AUX, 4, 0),
+    ] {
+        if cx.read(at + off, w) != v {
+            cx.set(at + off, w, v)?;
+        }
+    }
+    if f.pc != 0 {
+        cx.set_pc(f.at, 0)?;
+    }
+    empty_sets(cx, f)?;
+    Ok(Flow::Continue)
+}
+
+/// Empties the frame's set registers and its collect target, for the right
+/// half's own `regs` (the tail was sized for the larger half).
+fn empty_sets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if !super::has_tail(f) {
+        return Ok(());
+    }
+    let tail = f.at as usize + FrameResolve::SIZE;
+    let k = cx.read(tail + set_tail::K, 1) as usize;
+    let len = cx.g.regions().slots.len() / 8;
+    for off in (0..k * len).step_by(8) {
+        let at = tail + set_tail::SETS + off;
+        if cx.read(at, 8) != 0 {
+            cx.set(at, 8, 0)?;
+        }
+    }
+    cx.set(
+        tail + set_tail::COLLECT,
+        1,
+        u64::from(gx_state::event::emit::COLLECT_NONE),
+    )
+}

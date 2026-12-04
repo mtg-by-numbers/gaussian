@@ -50,6 +50,7 @@ use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::target;
 
 pub(crate) mod battle;
+pub(crate) mod fused;
 mod levels;
 mod linked;
 mod tail;
@@ -64,6 +65,7 @@ const REGS: usize = offset_of!(FrameResolve, regs);
 const ITER: usize = offset_of!(FrameResolve, iter);
 const AUX: usize = offset_of!(FrameResolve, aux);
 const DEAD: usize = offset_of!(FrameResolve, dead);
+const HALF_DEAD: usize = offset_of!(FrameResolve, half_dead);
 
 /// Ops one resolution may run before it is a stall-like error.
 pub const BUDGET: u32 = 1 << 16;
@@ -84,6 +86,8 @@ pub mod flag {
     /// A resolving Siege spell's protector choice has been answered (`aux` low
     /// byte holds `seat + 1`).
     pub const PROTECTOR_CHOSEN: u8 = 16;
+    /// A fused split spell runs its right half (CR 702.102d).
+    pub const RIGHT_HALF: u8 = 32;
 }
 
 fn reg_at(i: usize) -> usize {
@@ -102,15 +106,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return done(cx);
     }
     let prog = cx.env.derive.prog;
-    let (si, found, ability) = {
-        let r = cx.g.regions();
-        match gx_state::store::resolve(r.slots, o)
-            .and_then(|si| r.slots.get(si as usize).map(|s| (si, s)))
-        {
-            Some((si, s)) => (Some(si as usize), effect_of(prog, s), s.stack_source != 0),
-            None => (None, None, false),
-        }
-    };
+    let (si, found, ability, fused) = fused::lookup(cx.g, prog, o);
     if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) != 0 {
         let targets = found.as_ref().map_or(0, |s| s.targets.len().min(8));
         return finish(cx, f, o, targets, false);
@@ -118,18 +114,22 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(spell) = found else {
         return stub(cx, f, o, ability, fl);
     };
-    if fl & flag::RECHECKED == 0
-        && let Some(flow) = recheck(cx, f, o, si, ability, &spell)?
-    {
-        return Ok(flow);
+    if fl & flag::RECHECKED == 0 {
+        if let Some(flow) = recheck(cx, f, o, si, ability, &spell)? {
+            return Ok(flow);
+        }
+        if let Some(card) = fused {
+            fused::split_dead(cx, f, card)?;
+        }
     }
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
     let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
+    let half = fused.map_or(spell, |card| fused::half(prog, card, fl, spell));
     let rt = Routine {
-        ops: spell.ops,
-        consts: spell.consts,
+        ops: half.ops,
+        consts: half.consts,
     };
     let env = &mut *cx.env;
     let mut ex = Exec::new(
@@ -156,7 +156,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         ex.since = Some(s.timestamp);
         if triggered && s.choice_at != 0 {
-            ex.group = ability_group_handle(cx.g, si);
+            ex.group = linked::group_handle(cx.g, si);
         }
     }
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
@@ -165,6 +165,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Ok(_) => {
             if super::turn_end::ending(cx) {
                 return done(cx);
+            }
+            if let Some(card) = fused.filter(|_| fl & flag::RIGHT_HALF == 0) {
+                return fused::to_right(cx, f, o, card);
             }
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
                 apply_class_level(cx, si, (source, f.at))?;
@@ -188,14 +191,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
-}
-
-/// Event-group targets-pool handle of stack ability slot `si`, if any (CR 603.2c).
-#[cold]
-#[inline(never)]
-fn ability_group_handle<G: GameStore>(g: &mut G, si: usize) -> Option<u16> {
-    let r = g.regions();
-    gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
 }
 
 /// 608.2g: pushes the `Cast` frame for a cast during resolution.
