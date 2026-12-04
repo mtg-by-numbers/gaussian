@@ -8,12 +8,24 @@ use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use crate::control::cast::origin::leave_to_slot;
 
 use super::{Exec, ExecError, Routine, position, zone_code, zone_of};
+
+/// The zone a spell in slot `s` is exiled to when an effect moves it off the
+/// stack (CR 702.34a: exiled instead of put anywhere else any time it would
+/// leave the stack), `None` for any other object.
+pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
+    if s.zone == zone::stack(n) {
+        leave_to_slot(s, n)
+    } else {
+        None
+    }
+}
 
 impl Exec<'_> {
     /// Runs `MOVE`.
@@ -58,11 +70,7 @@ impl Exec<'_> {
             };
             // CR 702.34a: a spell cast from a graveyard is exiled instead of
             // being put anywhere else any time it would leave the stack.
-            let exit = if s.zone == zone::stack(n) {
-                leave_to_slot(s, n)
-            } else {
-                None
-            };
+            let exit = stack_exit(s, n);
             (
                 ObjRef {
                     slot: si as u16,
