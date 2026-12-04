@@ -143,9 +143,11 @@ step() {
 	CUR_STEP=$name
 	t0=$SECONDS
 	if [ -n "$LANE_STATUS" ]; then
+		# The lane's running step: the file exists exactly while CMD runs (lanes_stop reads it).
 		echo "$name" >"${LANE_STATUS%.status}.cur"
 		"$@"
 		rc=$?
+		rm -f "${LANE_STATUS%.status}.cur"
 	elif [ "${FG:-}" = 1 ]; then
 		"$@"
 		rc=$?
@@ -235,24 +237,25 @@ lanes_print() {
 	done
 }
 
-# The deadline inside lanes: stop each lane and what it runs, print the lanes' output, and name the
-# steps that had not ended in CUR_STEP.
+# The deadline inside lanes: name the running steps in CUR_STEP, then stop each lane and what it runs,
+# and print the lanes' output. The names are read before any signal: a step killed first would let its
+# lane print its rc and go on. Each lane shell is stopped before its children (listed first), so it
+# cannot start its next step.
 lanes_stop() {
-	local pid lane running=()
-	for pid in "${LANE_PIDS[@]}"; do
-		pkill -TERM -P "$pid" 2>/dev/null
-		kill -TERM "$pid" 2>/dev/null
+	local pid lane name kids=() running=()
+	for lane in "${LANE_NAMES[@]}"; do
+		name=$(cat "$LANE_DIR/$lane.cur" 2>/dev/null) && [ -n "$name" ] && running+=("$name")
 	done
+	for pid in "${LANE_PIDS[@]}"; do
+		mapfile -t -O "${#kids[@]}" kids < <(pgrep -P "$pid")
+	done
+	kill -TERM "${LANE_PIDS[@]}" 2>/dev/null
+	[ ${#kids[@]} -eq 0 ] || kill -TERM "${kids[@]}" 2>/dev/null
 	for pid in "${LANE_PIDS[@]}"; do
 		wait "$pid" 2>/dev/null
 	done
 	LANE_PIDS=()
 	lanes_print
-	for lane in "${LANE_NAMES[@]}"; do
-		[ -s "$LANE_DIR/$lane.cur" ] || continue
-		grep -q "^== $(cat "$LANE_DIR/$lane.cur"): rc=" "$LANE_DIR/$lane.log" 2>/dev/null ||
-			running+=("$(cat "$LANE_DIR/$lane.cur")")
-	done
 	[ ${#running[@]} -eq 0 ] || CUR_STEP=$(IFS=,; echo "${running[*]}")
 	rm -rf "$LANE_DIR"
 }
