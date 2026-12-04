@@ -23,6 +23,8 @@ orders = "cyclic"                      # cyclic | all | ["0123", "1032"]
 seeds = [1, 2000]                      # inclusive
 cap = 20000                            # decisions per game; past it the game is a loop
 out = "out/m1-soak.jsonl"              # relative to the run file unless absolute
+metrics = false                        # true: per-seat metrics tables on stderr (actions, attack and target matrices,
+                                       # life lost by turn, library out, turns, starts, wins, eliminations)
 
 [[seat]]                               # one entry = all four seats; otherwise exactly four
 policy = "commander"                   # see below

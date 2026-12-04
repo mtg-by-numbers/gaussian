@@ -6,6 +6,7 @@
 mod decks;
 mod evidence;
 pub mod game;
+pub mod metrics;
 mod report;
 mod rows;
 pub mod runfile;
@@ -244,6 +245,20 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         }
         Ok(())
     });
+    if rf.run.metrics {
+        // One more pass on this thread, in item order: the tables never
+        // depend on the worker count.
+        let mut m = metrics::Metrics::default();
+        let mut cache = None;
+        for it in &items {
+            let mut x = game::Extras {
+                metrics: Some(&mut m),
+                ..game::Extras::default()
+            };
+            runner::one_game_x(&sh, &mut cache, it, &mut x);
+        }
+        eprintln!("{}", m.table());
+    }
     let verdicts = report::verdicts(rf, &rows, same);
     let failures: Vec<String> = verdicts
         .iter()

@@ -330,6 +330,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             orders: t.orders.clone(),
             seeds: (1, 1),
             cap: rf.run.cap,
+            metrics: false,
             out: out.clone(),
         };
         let prep = match decks::prepare(&run, ids) {

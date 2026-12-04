@@ -73,6 +73,16 @@ fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
 /// Plays one item on this thread's cached table. With `trace`, the game is
 /// recorded and a panic is caught inside the game, its site in the trace.
 pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Trace>) -> Played {
+    let mut x = Extras {
+        panic_at: sh.fault,
+        trace,
+        metrics: None,
+    };
+    one_game_x(sh, cache, it, &mut x)
+}
+
+/// [`one_game`] with `x`: a trace to fill, metrics to add to.
+pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> Played {
     if cache
         .as_ref()
         .is_none_or(|c| c.order != it.order || c.book.is_none())
@@ -91,12 +101,8 @@ pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Tr
     let Some(book) = l.book.take() else {
         return Played::error("no program".into());
     };
-    let mut x = Extras {
-        panic_at: sh.fault,
-        trace,
-    };
     match catch_unwind(AssertUnwindSafe(|| {
-        l.table.play_ex(book, it.seed, sh.cap, &mut x)
+        l.table.play_ex(book, it.seed, sh.cap, x)
     })) {
         Ok((played, back)) => {
             l.book = back;
