@@ -29,7 +29,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept, `SEAT_STATUS` left; `gx-core::exec::each::life_of` reads retained `seats[s].life`; `GAIN_LIFE`, `LOSE_LIFE`, `PAY_LIFE`, `SET_LIFE` and `EXCHANGE_LIFE` (`gx-core::exec` `each::left`, `exec/game_end.rs`) change no departed seat's life | `table` | follows: departed record retained; gx follows (3 scn) |
 | 800.4j | A departed active player's turn continues without them | `gx-core::control::turn` `active_left` | `frame` | follows; gx follows (2 scn) |
 | 800.4k | A departed player's turn does not begin | `gx-core::control::turn` next living seat | `frame` | follows; gx follows (2 scn) |
-| 800.4m | Effects lasting until a departed player's turn end at once | `gx-view::ce` duration check on `SEAT_STATUS` | `view` | partial: continuous-effect durations fall back to source-leaves without extra-turn adjustment; gx unbuilt |
+| 800.4m | Effects lasting until a departed player's next turn last until that turn would have begun | `gx-core::control::leave::would_begin` (the `Game` frame ends a departed seat's "until your next turn" `ce` records and shield rows where its skipped turn would have begun, through `control::step::end_turn_start`) | `frame` | partial: continuous-effect durations fall back to source-leaves without extra-turn adjustment; gx follows (1 scn) |
 | 800.4n | Ante zone objects stay | `gx-state::zone` reserved ante zone ([15](../hld/15-everything-in.md)) | `deferred` | n/a: no ante zone |
 | 800.4p | Planar controller passes on (Planechase) | `gx-core::control::game` `Leave` passes the planar controller to the next seat ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no planar controller transfer on departure (Planechase); gx unbuilt |
 | 800.5 | Seating order by agreement | `gx-core::control::game` start: seat order from the table | `frame` | follows; gx unbuilt |
@@ -66,7 +66,7 @@ xychart-beta
 | "Target opponent chooses" with the chosen opponent departed: the controller picks another | 800.4g |
 | Active seat concedes while two live seats' step replacements apply to its step: choice passes to the next live seat in turn order (and on again if that seat concedes) | 800.4h, 800.4j, 616.1 |
 | Active seat concedes in main phase 1: turn reaches cleanup, next turn is the next living seat | 800.4j, 800.4k |
-| "Until your next turn" effect of a departed seat ends at departure | 800.4m |
+| "Until your next turn" effect of a departed seat survives the departure and ends where that seat's turn would have begun | 800.4m |
 | Four-seat game: first mulligan puts no card on the bottom; starting player draws | 800.6, 800.7 |
 
 </details>

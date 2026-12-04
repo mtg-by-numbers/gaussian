@@ -68,6 +68,7 @@ mod grantees;
 mod shields;
 mod walk;
 mod withdraw;
+mod would_begin;
 
 pub(super) use batch::rest;
 use batch::{Batch, header_flags, push_leaves, tail_state};
@@ -76,6 +77,7 @@ use grantees::grantees;
 pub use shields::{Ends, shield_ends, stage_shield_ends};
 pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
 use withdraw::{drop_mana_abilities, withdraw};
+pub use would_begin::end_skipped_turns;
 
 /// The rows of one departure batch, staged into a caller's buffer: the
 /// caller proposes them as one event batch through `act`, alone or after
