@@ -265,6 +265,38 @@ fn reduce_per_counter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `cost-reduce-where MANA SCOPE "FILTER"`: spells that pass the filter cost
+/// less, a fixed amount (CR 601.2f, 118.7); the filter may read the source's
+/// choice (`chosen-type`, CR 607.2).
+fn cost_reduce_where(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let pips = mana(c, "a mana amount")?;
+    let scope = match c.word("you, opponents or all")? {
+        "you" => 1,
+        "opponents" => 2,
+        "all" => 3,
+        w => {
+            return err(
+                line,
+                format!("cost modifier scope {w:?}: you, opponents or all"),
+            );
+        }
+    };
+    let filter = Some(super::ability::filter_words(line, &c.string("a filter")?)?);
+    if d.cr2_costs.mods.len() >= gx_prog::costmod::MAX_PER_FACE {
+        return err(line, "a def has at most 2 cost modifiers");
+    }
+    d.cr2_costs.mods.push(CostModWord {
+        increase: false,
+        scope,
+        pips,
+        types: 0,
+        filter,
+        per_counter: 0,
+    });
+    Ok(())
+}
+
 /// `activate-only-if-controls N "FILTER"` after an activated ability.
 fn activate_only_if_controls(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
@@ -376,6 +408,11 @@ pub const WORDS: &[Word] = &[
         name: "cost-reduce",
         parse: cost_reduce,
         help: "cost-reduce \"{1}\" you|opponents|all [\"TYPES\"]: spells cost less (CR 118.7)",
+    },
+    Word {
+        name: "cost-reduce-where",
+        parse: cost_reduce_where,
+        help: "cost-reduce-where \"{1}\" you|opponents|all \"FILTER\": spells that pass the filter cost less (CR 601.2f, 118.7)",
     },
     Word {
         name: "cost-increase",

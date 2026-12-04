@@ -308,6 +308,9 @@ fn reduction_mutants(m: M, row: &mut Row) {
                 c.per_counter = 0;
             }
         }
+        // CR 601.2f, 607.2 broken: a modifier that reads its source's chosen
+        // type is built with the choice unread, so it applies to nothing.
+        M::ChosenCostModUnfilled => row.cost_mods.retain(|c| !c.filter.reads_chosen()),
         // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
@@ -378,6 +381,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::AffinityFirstOnly
         | M::AffinitySubtypeCountsAll
         | M::PerCounterOnce
+        | M::ChosenCostModUnfilled
         | M::PowerReductionCountsNothing
         | M::ConvokeIgnored
         | M::ConvokeAsReduction
