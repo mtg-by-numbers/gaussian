@@ -25,9 +25,10 @@ For `policy` when both sides have O and U at k, `detail.repro` carries the input
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
-unencodable or error sits at or before the divergence (or anywhere in an identical game) on
-either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
-or when one engine has no trace for it (class `missing`).
+unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
+on either side, when an `error` X detail starts with `refused` (class `refused`: a refused deck),
+or when one engine has no trace for it (class `missing`). `panic` is a recovered driver panic,
+counted on its own so a crashed game is never read as an engine that cannot encode a decision.
 """
 import json
 import os
@@ -43,9 +44,9 @@ from botview_diff import (BF_FIELDS, PERM_FIELDS, VIEW_VERSION, _decode_projecti
 __all__ = ("BF_FIELDS", "PERM_FIELDS", "VIEW_VERSION", "_decode_projection",
            "_decode_view", "_diff_projection", "projection_fields", "view_fields")
 
-EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "missing")
+EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "panic", "missing")
 CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "terminal")
-X_CLASSES = ("chance", "stall", "unencodable", "error")
+X_CLASSES = ("chance", "stall", "unencodable", "error", "panic")
 KEEP = 10
 SCHEMA = "parity/1"
 

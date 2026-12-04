@@ -435,7 +435,7 @@ func (c *canonGame) play() {
 	func() {
 		defer func() {
 			if x := recover(); x != nil {
-				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.s.Turn(), x))
+				c.stop(xcanon.ClassPanic, xcanon.PanicDetail(uint32(c.s.Turn()), x))
 			}
 		}()
 		c.s.InitNStart(c.deal.ct.tbl, c.deal.decks, uint8(c.deal.nSeats), c.deal.gseed, c.deal.cfg, c.deal.kStart)
