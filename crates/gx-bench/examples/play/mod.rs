@@ -5,13 +5,13 @@
 
 mod decks;
 mod evidence;
-mod game;
+pub mod game;
 mod report;
 mod rows;
-mod runfile;
-mod runner;
+pub mod runfile;
+pub mod runner;
 mod soak;
-mod trace;
+pub mod trace;
 
 use std::collections::BTreeMap;
 use std::io::Write;

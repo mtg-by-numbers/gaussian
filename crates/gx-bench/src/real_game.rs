@@ -216,7 +216,7 @@ impl RealWorld {
             active: u8::MAX,
             stats: RealStats::default(),
             policy: s.policy,
-            cmdr: CmdrStats::default(),
+            cmdr: CmdrStats { memo: Memory::seeded(s.seed), ..CmdrStats::default() },
             reach,
             acts_turn: (u32::MAX, 0),
         };
@@ -412,7 +412,7 @@ impl RealWorld {
                 }
             }
             DecisionKind::DeclareAttackers if self.declared_before(d.seat) => at(find(class::DONE)),
-            DecisionKind::DeclareAttackers => match find(class::ATTACK) {
+            DecisionKind::DeclareAttackers => match self.attack_pick(d.seat, codes) {
                 Some(i) => {
                     self.stats.attacks += 1;
                     i as u16
@@ -497,7 +497,7 @@ impl RealWorld {
             {
                 return Some(1);
             }
-            DecisionKind::Choose if d.topic != Topic::Mana => return Some(0),
+            DecisionKind::Choose if d.topic != Topic::Mana => return Some(self.choose_first(d, codes)),
             DecisionKind::Choose => return self.free_mana(d, codes),
             DecisionKind::Priority => {}
             _ => return None,

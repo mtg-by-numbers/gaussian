@@ -27,9 +27,16 @@ pub struct Memory {
     pending: Option<(u8, u16, u32)>,
     /// The seat whose attack declaration the policy has answered, and the turn.
     declared: Option<(u8, u32)>,
+    /// The game seed: the key of the target draws ([`tie_word`]).
+    seed: u64,
 }
 
 impl Memory {
+    /// An empty memory for the game of `seed`.
+    fn seeded(seed: u64) -> Self {
+        Memory { seed, ..Memory::default() }
+    }
+
     fn roll(&mut self, turn: u32) {
         if self.turn != turn {
             self.turn = turn;
@@ -116,5 +123,169 @@ impl RealWorld {
         let s = EmitStore::regions(&mut *self.g).slots.get(usize::from(slot))?;
         let ab = self.real.book.row(s.card)?.abilities.get(usize::from(ability))?;
         ab.adds.first().map(|&(ty, _)| ty)
+    }
+}
+
+/// The tie-break draw: the splitmix64 finalizer over the game `seed`, the
+/// choosing `seat` and the `turn`. No random stream is read, so a replay
+/// agrees and one combat (one turn) gets one word.
+fn tie_word(seed: u64, seat: u8, turn: u32) -> u64 {
+    let mut z = seed
+        .wrapping_add(u64::from(turn).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .wrapping_add(u64::from(seat).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Seats an attack can name (the table size of [`attack_target`]).
+const SEATS: usize = 16;
+
+/// The opponent a combat attacks (CR 508.1, 802.1): of the seats `lives` lists
+/// (`None`: not attackable), one at the lowest life, the tie drawn by a hash of
+/// the game `seed`, the attacker and the `turn`, so a combat names one seat
+/// and no seat position is favoured. Always taking the first listed would aim
+/// every attacker at the next seat in turn order and let the last seat in
+/// the order win.
+fn attack_target(lives: &[Option<i32>; SEATS], seed: u64, seat: u8, turn: u32) -> Option<u8> {
+    let low = lives.iter().flatten().copied().min()?;
+    let tied = lives.iter().filter(|l| **l == Some(low)).count() as u64;
+    let mut k = tie_word(seed, seat, turn) % tied;
+    for (i, l) in lives.iter().enumerate() {
+        if *l == Some(low) {
+            if k == 0 {
+                return u8::try_from(i).ok();
+            }
+            k -= 1;
+        }
+    }
+    None
+}
+
+impl RealWorld {
+    /// The Commander policy's attack answer for `seat`: the first listed attack
+    /// on the opponent [`attack_target`] names (`None` when none is listed).
+    fn attack_pick(&self, seat: u8, codes: &[u32]) -> Option<usize> {
+        let mut lives = [None; SEATS];
+        for &x in codes {
+            if let legal::operand::Action::Attack {
+                target: legal::operand::Ref::Seat(t),
+                ..
+            } = legal::operand::decode(x)
+                && let Some(cell) = lives.get_mut(usize::from(t))
+                && let Some(s) = self.g.seats.get(usize::from(t))
+            {
+                *cell = Some(s.life);
+            }
+        }
+        let t = attack_target(&lives, self.cmdr.memo.seed, seat, self.turn)?;
+        codes.iter().position(|&x| {
+            matches!(
+                legal::operand::decode(x),
+                legal::operand::Action::Attack { target: legal::operand::Ref::Seat(s), .. } if s == t
+            )
+        })
+    }
+}
+
+impl RealWorld {
+    /// A `Choose` that is not a mana window: the first listed option, except
+    /// a target (CR 601.2c, 115.1): an opponent seat if one is listed, else an
+    /// object an opponent owns, else any listed option, one of them drawn by
+    /// [`tie_word`]. The list runs seats, then slots, ascending, so the first
+    /// would put every player target on seat 0 and most object targets on
+    /// seat 0's permanents.
+    fn choose_first(&mut self, d: &Decision, codes: &[u32]) -> u16 {
+        if d.topic != Topic::Target {
+            return 0;
+        }
+        let me = u32::from(d.seat);
+        let mut opp_seats = 0u64;
+        let mut opp_objects = 0u64;
+        let mut any = 0u64;
+        for &x in codes {
+            if class_of(x) != class::CHOOSE {
+                continue;
+            }
+            any += 1;
+            let a = arg_of(x);
+            if a < 16 {
+                opp_seats += u64::from(a != me);
+            } else if self.owner_of(a - 16) != d.seat {
+                opp_objects += 1;
+            }
+        }
+        let word = tie_word(self.cmdr.memo.seed, d.seat, self.turn);
+        let (tier, n) = match (opp_seats, opp_objects) {
+            (0, 0) => (2u8, any),
+            (0, n) => (1, n),
+            (n, _) => (0, n),
+        };
+        if n == 0 {
+            return 0;
+        }
+        let mut k = word % n;
+        for (i, &x) in codes.iter().enumerate() {
+            if class_of(x) != class::CHOOSE {
+                continue;
+            }
+            let a = arg_of(x);
+            let hit = match tier {
+                0 => a < 16 && a != me,
+                1 => a >= 16 && self.owner_of(a - 16) != d.seat,
+                _ => true,
+            };
+            if hit {
+                if k == 0 {
+                    return i as u16;
+                }
+                k -= 1;
+            }
+        }
+        0
+    }
+}
+
+#[cfg(test)]
+mod attack_target_tests {
+    use super::{SEATS, attack_target};
+
+    fn lives(l: [Option<i32>; 4]) -> [Option<i32>; SEATS] {
+        let mut a = [None; SEATS];
+        a[..4].copy_from_slice(&l);
+        a
+    }
+
+    /// CR 802.1, 508.1: at equal life the opponent is drawn, so over many games
+    /// every seat is attacked about as often (the old first-listed answer
+    /// aimed everyone at the next seat and 0, 4, 30 and 66 percent won).
+    #[test]
+    fn equal_life_spreads_the_attacks_over_every_opponent() {
+        let l = lives([None, Some(40), Some(40), Some(40)]);
+        let mut hits = [0u32; 4];
+        for seed in 0..900 {
+            let t = attack_target(&l, seed, 0, 5).unwrap();
+            hits[usize::from(t)] += 1;
+        }
+        assert_eq!(hits[0], 0, "never the attacker");
+        for h in &hits[1..] {
+            assert!((240..=360).contains(h), "even spread: {hits:?}");
+        }
+    }
+
+    /// The lowest life is attacked whatever the tie draw says (CR 119.1).
+    #[test]
+    fn the_lowest_life_is_always_the_target() {
+        let l = lives([None, Some(40), Some(12), Some(40)]);
+        for seed in 0..50 {
+            assert_eq!(attack_target(&l, seed, 1, 9), Some(2));
+        }
+    }
+
+    /// One combat names one seat: the same seed, attacker and turn answer the same.
+    #[test]
+    fn one_combat_names_one_seat() {
+        let l = lives([None, Some(40), Some(40), Some(40)]);
+        assert_eq!(attack_target(&l, 7, 3, 11), attack_target(&l, 7, 3, 11));
     }
 }

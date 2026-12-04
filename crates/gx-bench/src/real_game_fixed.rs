@@ -91,7 +91,7 @@ impl RealWorld {
         self.active = u8::MAX;
         self.stats = RealStats::default();
         self.stats.commanders = commanders.iter().filter(|c| !c.is_empty()).count() as u32;
-        self.cmdr = CmdrStats::default();
+        self.cmdr = CmdrStats { memo: Memory::seeded(seed), ..CmdrStats::default() };
         self.acts_turn = (u32::MAX, 0);
         // The reset game is unrecorded (`NoJournal`); a kept `Reach` would
         // run it under `Full` and add to the previous game's counts.
