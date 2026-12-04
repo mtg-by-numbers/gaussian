@@ -29,6 +29,10 @@ use crate::op::spec::facet::{self as f, FacetSet};
 pub const MAX_CLAUSES: usize = 4;
 /// Residual atoms a filter holds, at most.
 pub const MAX_ATOMS: usize = 4;
+/// Value operands a filter holds, at most ([`cmp::OPND0`], [`cmp::OPND1`]).
+pub const MAX_OPERANDS: usize = 2;
+/// Earlier targets a filter's context names ([`atom::TARGET_REF`]).
+pub const MAX_TARGET_REFS: usize = 4;
 
 /// Bit positions of the 02-signature fields in the 128-bit signature.
 pub mod sig {
@@ -120,10 +124,14 @@ pub struct Clause {
 }
 
 pub mod atom;
+mod codec;
 mod codes;
 pub mod needs;
+pub mod operand;
 mod subs;
+pub use codec::MAX_WORDS;
 pub use codes::{prop, seats};
+pub use operand::Operand;
 pub use subs::MAX_SUBS;
 
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
@@ -165,9 +173,17 @@ pub mod cmp {
     pub const GT: u8 = 4;
     /// Greater than or equal.
     pub const GE: u8 = 5;
-    /// Flag on a code: the right side is the announced X plus the value
-    /// ([`FilterCx::x`], CR 107.3a).
-    pub const X: u8 = 8;
+    /// Flag on a code: the right side is operand 0 plus the value
+    /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
+    /// operand names another value).
+    pub const OPND0: u8 = 8;
+    /// Flag on a code: the right side is operand 1 plus the value
+    /// ([`FilterCx::x1`]).
+    pub const OPND1: u8 = 16;
+    /// [`OPND0`] under its first name: the announced X.
+    pub const X: u8 = OPND0;
+    /// Both operand flags.
+    pub const OPND_MASK: u8 = OPND0 | OPND1;
 }
 
 /// One residual predicate: `property cmp value`, for the clauses in
@@ -207,6 +223,11 @@ pub struct Filter {
     pub subs: [u16; MAX_SUBS],
     /// Subtype ids used.
     pub subs_n: u8,
+    /// The value operands atoms compare against ([`cmp::OPND0`], [`cmp::OPND1`]);
+    /// the first `ops_n` are used. An operand 0 that is not stored is the announced X.
+    pub ops: [Operand; MAX_OPERANDS],
+    /// Operands used.
+    pub ops_n: u8,
 }
 
 impl Filter {
@@ -231,6 +252,8 @@ impl Filter {
         ctx_reads: 0,
         subs: [0; MAX_SUBS],
         subs_n: 0,
+        ops: [Operand::NONE; MAX_OPERANDS],
+        ops_n: 0,
     };
 
     /// The filter that selects the resolving batch trigger's event group
@@ -322,7 +345,22 @@ impl Filter {
         self.atoms
             .iter()
             .take(usize::from(self.atoms_n))
-            .fold(0, |n, a| n | needs::of_atom(a.kind, a.cmp))
+            .fold(0, |n, a| {
+                n | needs::of_atom(a.kind) | self.operand_needs(a.cmp)
+            })
+    }
+
+    /// The [`needs`] of the operands a comparison code selects: the announced
+    /// X (an unstored operand 0, or one of kind X) or a computed value.
+    fn operand_needs(&self, code: u8) -> u16 {
+        let mut n = 0;
+        for (i, flag) in [cmp::OPND0, cmp::OPND1].into_iter().enumerate() {
+            if code & flag != 0 {
+                let computed = i < usize::from(self.ops_n) && self.ops[i].is_computed();
+                n |= if computed { needs::OPERANDS } else { needs::X };
+            }
+        }
+        n
     }
 
     /// The read-sets of the bits in `mask` and of the atoms, as 02
@@ -388,6 +426,8 @@ impl Filter {
                     ctx |= f::DESIGNATION;
                 }
                 atom::EVENT_GROUP => ctx |= f::STACK,
+                // CR 115.3: compares the candidate's reference with the context's.
+                atom::TARGET_REF => {}
                 _ => chars |= cf::CHARS_PT,
             }
         }
@@ -463,8 +503,14 @@ pub struct FilterCx {
     /// [`NO_PROTECTOR`] for a source with no protector: a filter with no
     /// [`atom::PROTECTOR`] atom never reads it.
     pub protector: u8,
-    /// The announced X (CR 107.3a; [`X_UNANNOUNCED`] before it), for [`cmp::X`].
+    /// Operand 0's value ([`cmp::OPND0`]): the announced X (CR 107.3a;
+    /// [`X_UNANNOUNCED`] before it) unless the filter's operand names another value.
     pub x: i16,
+    /// Operand 1's value ([`cmp::OPND1`]), [`X_UNANNOUNCED`] when not yet known.
+    pub x1: i16,
+    /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
+    /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
+    pub targets: [u32; MAX_TARGET_REFS],
 }
 
 impl FilterCx {
@@ -479,6 +525,8 @@ impl FilterCx {
         chosen_colour: NO_CHOSEN_COLOUR,
         protector: NO_PROTECTOR,
         x: 0,
+        x1: 0,
+        targets: [0; MAX_TARGET_REFS],
     };
 }
 
@@ -570,6 +618,18 @@ fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
         // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
         // not attacking.
         atom::ATTACKING_SEAT => (i16::from(c.defender), a.value),
+        // CR 115.3: the candidate is (or is not) the earlier target `value`;
+        // a target not chosen yet (0) matches nothing.
+        atom::TARGET_REF => (
+            i16::from(
+                c.obj != 0
+                    && cx
+                        .targets
+                        .get(a.value as u16 as usize)
+                        .is_some_and(|&t| t == c.obj),
+            ),
+            1,
+        ),
         _ => return false,
     };
     let Some((c, k)) = x::side(a.cmp, k, cx) else {
@@ -614,95 +674,4 @@ fn atoms_hold(f: &Filter, c: &Candidate, cx: &FilterCx, bit: u8, every: bool) ->
         .iter()
         .take(usize::from(f.atoms_n))
         .all(|a| (!every && a.clauses & bit == 0) || holds(f, a, c, cx))
-}
-
-/// Words of the longest encoded filter: a count word, nine per clause and
-/// two per atom and one per two subtype ids ([`Filter::encode`]).
-pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS + MAX_SUBS / 2;
-
-impl Filter {
-    /// Words [`Filter::encode`] writes for this filter.
-    pub const fn words(&self) -> usize {
-        1 + 9 * self.n as usize + 2 * self.atoms_n as usize + (self.subs_n as usize).div_ceil(2)
-    }
-
-    /// Writes the filter into a routine's constant pool (D14: constants in
-    /// the program), so an op's `filter` operand names its first word
-    /// (02 "Filters in routines"): a count word (`n`, `atoms_n << 8`), then
-    /// per clause its mask and want as four little-endian words each and its
-    /// patch, then per atom (kind, cmp << 8, clauses << 16) and its value, then
-    /// the subtype ids two per word (`subs_n` is in bits 16 to 24 of the count word).
-    /// Returns the words written, 0 when `out` is too short.
-    pub fn encode(&self, out: &mut [u32]) -> usize {
-        let len = self.words();
-        let Some(out) = out.get_mut(..len) else {
-            return 0;
-        };
-        let mut it = out.iter_mut();
-        let mut put = |v: u32| {
-            if let Some(w) = it.next() {
-                *w = v;
-            }
-        };
-        put(u32::from(self.n) | u32::from(self.atoms_n) << 8 | u32::from(self.subs_n) << 16);
-        for c in self.clauses.iter().take(usize::from(self.n)) {
-            for x in [c.mask, c.want] {
-                for k in 0..4 {
-                    put((x >> (32 * k)) as u32);
-                }
-            }
-            put(u32::from(c.patch));
-        }
-        for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            put(u32::from(a.kind) | u32::from(a.cmp) << 8 | u32::from(a.clauses) << 16);
-            put(a.value as u16 as u32);
-        }
-        for pair in self.subs[..usize::from(self.subs_n)].chunks(2) {
-            put(u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16);
-        }
-        len
-    }
-
-    /// Reads a filter [`Filter::encode`] wrote at the start of `words`;
-    /// `None` when the words are short or name too many clauses or atoms.
-    /// Its read-sets are left empty: a routine's test reads no index.
-    pub fn decode(words: &[u32]) -> Option<Filter> {
-        let head = *words.first()?;
-        let (n, an) = ((head & 0xff) as usize, (head >> 8 & 0xff) as usize);
-        let sn = (head >> 16 & 0xff) as usize;
-        if n > MAX_CLAUSES || an > MAX_ATOMS || sn > MAX_SUBS {
-            return None;
-        }
-        let mut f = Filter::ANY;
-        let mut it = words.get(1..)?.iter().copied();
-        let wide = |it: &mut dyn Iterator<Item = u32>| -> Option<u128> {
-            let mut x = 0u128;
-            for k in 0..4 {
-                x |= u128::from(it.next()?) << (32 * k);
-            }
-            Some(x)
-        };
-        for c in f.clauses.iter_mut().take(n) {
-            c.mask = wide(&mut it)?;
-            c.want = wide(&mut it)?;
-            c.patch = it.next()? as u8;
-        }
-        for a in f.atoms.iter_mut().take(an) {
-            let w = it.next()?;
-            (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
-            a.value = it.next()? as u16 as i16;
-        }
-        for k in 0..sn.div_ceil(2) {
-            let w = it.next()?;
-            f.subs[2 * k] = w as u16;
-            if let Some(hi) = f.subs.get_mut(2 * k + 1).filter(|_| 2 * k + 1 < sn) {
-                *hi = (w >> 16) as u16;
-            }
-        }
-        f.subs_n = sn as u8;
-        f.n = n as u8;
-        f.atoms_n = an as u8;
-        f.needs = f.atom_needs();
-        Some(f)
-    }
 }

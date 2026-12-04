@@ -1,0 +1,57 @@
+//! `gx-prog::filter::operand`: the value an atom compares against besides its
+//! constant (design-filters section 2). A filter holds two [`Operand`]s; an atom
+//! whose code carries [`cmp::OPND0`](super::cmp::OPND0) or
+//! [`cmp::OPND1`](super::cmp::OPND1) reads the matching one's value from the
+//! [`FilterCx`](super::FilterCx), which the site fills once before it scans
+//! candidates: the value never depends on the candidate.
+
+/// What an [`Operand`] names; the site that fills the context evaluates it.
+pub mod kind {
+    /// No operand (an unused slot).
+    pub const NONE: u8 = 0;
+    /// The announced X (CR 107.3a, 601.2b).
+    pub const X: u8 = 1;
+    /// Routine register `reg`, filled at the op from the frame (CR 608.2h).
+    pub const REG: u8 = 2;
+    /// A count of objects; `arg` is the packed count of `gx-compile::count`.
+    pub const COUNT: u8 = 3;
+    /// A property (`prop`, an `atom::POWER`, `TOUGHNESS` or `MANA_VALUE`) of
+    /// reference `reg`: 0 the source, 1 + i target i, 9 the object the
+    /// source is attached to.
+    pub const PROP_OF: u8 = 4;
+    /// A life total: `arg` 0 the controller ("you"), 1 + i target player i.
+    pub const LIFE: u8 = 5;
+    /// The greatest `prop` over the packed set `arg` on the battlefield.
+    pub const MOST: u8 = 6;
+    /// The total `prop` over the resolving or pending trigger's event group.
+    pub const SUM_GROUP: u8 = 7;
+}
+
+/// One value operand of a filter: a [`kind`], and what the kind reads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Operand {
+    /// A [`kind`].
+    pub kind: u8,
+    /// The property a `PROP_OF`, `MOST` or `SUM_GROUP` operand reads.
+    pub prop: u8,
+    /// A register, or the reference of a `PROP_OF` operand.
+    pub reg: u8,
+    /// The packed argument of a `COUNT`, `LIFE` or `MOST` operand.
+    pub arg: u64,
+}
+
+impl Operand {
+    /// The unused slot.
+    pub const NONE: Operand = Operand {
+        kind: kind::NONE,
+        prop: 0,
+        reg: 0,
+        arg: 0,
+    };
+
+    /// Whether the operand is a value the site must evaluate into the
+    /// context (any kind but `NONE` and the announced X).
+    pub const fn is_computed(&self) -> bool {
+        !matches!(self.kind, kind::NONE | kind::X)
+    }
+}

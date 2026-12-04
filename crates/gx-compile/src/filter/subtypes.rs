@@ -1,0 +1,95 @@
+//! `gx-compile::filter::subtypes`: the program's subtype ids (CR 205.3).
+
+use super::Refusal;
+
+/// The program's subtype ids (CR 205.3): the card data's own vocabulary,
+/// numbered from 1 in the order the program's cards first name them, so
+/// faces and filters compiled with one table agree (02 "Subtypes in faces
+/// and filters"). The store never holds a name.
+///
+/// The table also numbers the program's restricted-mana spell subtypes
+/// (`gx_ir::mana::ManaMore::spell_subtype`, CR 106.6): the `k`th distinct one
+/// compiled with this table carries restriction class `64 + k` in its mana
+/// words, and the program lists its ids in that order
+/// ([`Self::mana_subtypes`], `Program::mana_subtypes`).
+#[derive(Debug, Default)]
+pub struct Subtypes {
+    ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
+    mana: std::cell::RefCell<Vec<String>>,
+}
+
+impl Subtypes {
+    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3):
+    /// `64 + k` for `k` its place in the program's restricted-mana subtypes,
+    /// one new place per distinct name in compile order. More than 64 distinct
+    /// subtypes refuse `compile:mana subtypes` (the class byte holds 0 to 255
+    /// and the payment mask `u128` holds classes 0 to 127).
+    pub fn mana_class(&self, name: &str) -> Result<u8, Refusal> {
+        let mut list = self.mana.borrow_mut();
+        let k = match list.iter().position(|n| n == name) {
+            Some(k) => k,
+            None => {
+                let k = list.len();
+                if k >= 64 {
+                    return Err("compile:mana subtypes".to_owned());
+                }
+                list.push(name.to_owned());
+                k
+            }
+        };
+        Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
+    }
+
+    /// The program's restricted-mana subtype ids in class order (class
+    /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
+    /// faces (`Program::mana_subtypes`).
+    pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
+        let names = self.mana.borrow().clone();
+        names
+            .iter()
+            .map(|n| self.id(n))
+            .collect::<Result<Vec<_>, _>>()
+    }
+
+    /// The id of subtype `name`, given a new one on first use.
+    pub fn id(&self, name: &str) -> Result<u16, Refusal> {
+        let mut ids = self.ids.borrow_mut();
+        if let Some(&i) = ids.get(name) {
+            return Ok(i);
+        }
+        // Atom values are i16: ids stay below 2^15.
+        let i = u16::try_from(ids.len() + 1)
+            .ok()
+            .filter(|&i| i < 0x8000)
+            .ok_or_else(|| "compile:subtype ids".to_owned())?;
+        ids.insert(name.to_owned(), i);
+        Ok(i)
+    }
+
+    /// The id of subtype `name`, or `0` if no card has named it.
+    pub fn lookup(&self, name: &str) -> u16 {
+        self.ids.borrow().get(name).copied().unwrap_or(0)
+    }
+
+    /// Every name given so far with its id, in id order.
+    pub fn names(&self) -> Vec<(String, u16)> {
+        let mut v: Vec<_> = self
+            .ids
+            .borrow()
+            .iter()
+            .map(|(n, i)| (n.clone(), *i))
+            .collect();
+        v.sort_by_key(|x| x.1);
+        v
+    }
+
+    /// Ids given so far.
+    pub fn len(&self) -> usize {
+        self.ids.borrow().len()
+    }
+
+    /// Whether no id was given.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}

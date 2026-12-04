@@ -23,16 +23,17 @@ pub const SOURCE_CARD: u16 = 1 << 6;
 pub const PROTECTOR: u16 = 1 << 7;
 /// An atom that compares against the announced X (CR 107.3a).
 pub const X: u16 = 1 << 8;
-/// Reserved for filters that read operand objects.
+/// An operand of a kind other than X: the site evaluates it into the context.
 pub const OPERANDS: u16 = 1 << 9;
-/// Reserved for filters that read chosen targets.
+/// An [`atom::TARGET_REF`](super::atom::TARGET_REF) atom: the context names the
+/// earlier targets (CR 115.3).
 pub const TARGETS: u16 = 1 << 10;
 
-/// The needs of one atom kind and comparison code.
-pub(super) const fn of_atom(kind: u8, cmp_code: u8) -> u16 {
-    use super::{atom, cmp};
-    let mut n = if cmp_code & cmp::X != 0 { X } else { 0 };
-    n |= match kind {
+/// The needs of one atom kind; the operands an atom's comparison code
+/// selects are added by the filter ([`Filter::with_reads`](super::Filter::with_reads)).
+pub(super) const fn of_atom(kind: u8) -> u16 {
+    use super::atom;
+    match kind {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
@@ -42,7 +43,7 @@ pub(super) const fn of_atom(kind: u8, cmp_code: u8) -> u16 {
         atom::COMMANDER => COMMANDER,
         atom::ATTACKING_SEAT => DEFENDER,
         atom::EVENT_GROUP => EVENT_GROUP,
+        atom::TARGET_REF => TARGETS,
         _ => 0,
-    };
-    n
+    }
 }
