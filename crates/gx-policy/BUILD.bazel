@@ -93,6 +93,7 @@ gx_tests(
         ],
         "hbot_cast": ["tests/hbot/harness.rs"],
         "hbot_choose": ["tests/hbot/harness.rs"],
+        "hbot_strength": ["tests/hbot/harness.rs"],
     },
     compile_data = [
         "src/lib.rs",
