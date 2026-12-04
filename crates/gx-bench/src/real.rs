@@ -112,6 +112,8 @@ pub struct RealBook {
     rules: rule::Rules,
     /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
     combat: rule::Combat,
+    /// Player rules (`Program::has_player_rules`, `Program::player_rules`).
+    players: rule::Players,
     /// Replacement and prevention definitions (`Program::has_repl_defs`,
     /// `Program::repl_defs`).
     replace: replace::Replaces,
@@ -357,6 +359,12 @@ impl Program for RealBook {
     fn combat_checks(&self, card: u16, _: u8) -> &[gx_prog::combat::Check] {
         self.row(card).map_or(&[], |r| &r.combat)
     }
+    fn has_player_rules(&self) -> bool {
+        self.players.any()
+    }
+    fn player_rules(&self, card: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
+        self.row(card).map_or(&[], |r| &r.player_rules)
+    }
     fn name_count(&self) -> u32 {
         self.len() as u32
     }
@@ -443,6 +451,7 @@ impl RealBook {
             rule::Rules::of(&rows),
         );
         let combat = rule::Combat::of(&rows);
+        let players = rule::Players::of(&rows);
         let replace = replace::Replaces::of(&rows)?;
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
@@ -481,6 +490,7 @@ impl RealBook {
             mana,
             rules,
             combat,
+            players,
             replace,
         })
     }

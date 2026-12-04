@@ -63,6 +63,8 @@ pub(super) struct Row {
     pub(super) rules: bool,
     /// Its combat requirement and cost checks (`Program::combat_checks`).
     pub(super) combat_checks: Vec<CombatCheck>,
+    /// Its rules whose subject is a seat (`Program::player_rules`).
+    pub(super) player_rules: Vec<gx_prog::player_rule::PlayerRule>,
     /// Printed ward mana cost (CR 702.21a).
     pub(super) ward: Pips,
     /// Printed "ward - pay N life" (CR 702.21a, 119.4), 0 for none.

@@ -327,6 +327,9 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
+        // A seat subject is not a layer scope: it compiles to a player rule
+        // (`crate::player_rule`) or, under this path, refuses.
+        IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),
     })
 }
 
@@ -439,6 +442,13 @@ pub fn row(
                 parts.push(crate::cda::part(x, &sc, st)?);
                 continue;
             }
+            // A rule of a seat is not a layer part (`crate::player_rule`); its
+            // subject must be the player, which this path is not.
+            Change::Rule(ref x) if crate::player_rule::is_seat_rule(x) => {
+                return Err("engine:player rule scope".to_owned());
+            }
+            // A flash grant's subject is a seat too (CR 601.3e).
+            Change::FlashFor(_) => return Err("engine:player rule scope".to_owned()),
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);

@@ -15,6 +15,7 @@ pub(super) struct Has {
     pub(super) rules: bool,
     pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
+    pub(super) player_rules: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
     pub(super) entries: bool,
@@ -41,6 +42,7 @@ impl ScenarioProgram {
         self.has = Has {
             rules: rule_part || any(|r| r.rules),
             combat_checks: any(|r| !r.combat_checks.is_empty()),
+            player_rules: any(|r| !r.player_rules.is_empty()),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE),

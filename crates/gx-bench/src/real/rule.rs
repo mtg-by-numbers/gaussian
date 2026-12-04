@@ -1,13 +1,16 @@
-//! `gx-bench::real::rule`: the real-card program's rule changes of the game (CR 613.11)
-//! and its combat checks (CR 508.1g-508.1h, 509.1d), as `Program::has_rules` and
-//! `Program::has_combat_checks` of [`super::RealBook`] read them.
+//! `gx-bench::real::rule`: the real-card program's rule changes of the game (CR 613.11),
+//! its combat checks (CR 508.1g-508.1h, 509.1d) and its player rules
+//! (CR 402.2, 305.2, 601.3e, 702.11c), as `Program::has_rules`,
+//! `Program::has_combat_checks` and `Program::has_player_rules` of
+//! [`super::RealBook`] read them.
 //!
-//! Two facts: whether some card has a rule part, in a static or in an
-//! effect a spell or an ability makes, and whether some card carries a combat
-//! requirement or cost check. The parts themselves are read like any layer
-//! part (`super::statics`, `super::effects`: `layer::RULES`); the checks are
-//! the row's `Row::combat` (`gx_compile::combat`), served by
-//! `Program::combat_checks`.
+//! Three facts: whether some card has a rule part, in a static or in an
+//! effect a spell or an ability makes; whether some card carries a combat
+//! requirement or cost check; and whether some card carries a rule of a seat.
+//! The parts themselves are read like any
+//! layer part (`super::statics`, `super::effects`: `layer::RULES`); the checks
+//! are the row's `Row::combat` (`gx_compile::combat`), and the player rules the
+//! row's `Row::player_rules` (`gx_compile::player_rule`).
 //!
 //! Cost: built once with the program; a read is one flag.
 
@@ -64,6 +67,25 @@ impl Combat {
     }
 
     /// Whether some card has one (`Program::has_combat_checks`).
+    pub fn any(&self) -> bool {
+        self.any
+    }
+}
+
+/// Whether the program has any player rule (CR 402.2, 305.2, 601.3e, 702.11c).
+pub struct Players {
+    any: bool,
+}
+
+impl Players {
+    /// The player-rule fact of `rows`.
+    pub fn of(rows: &[Row]) -> Self {
+        Self {
+            any: rows.iter().any(|r| !r.player_rules.is_empty()),
+        }
+    }
+
+    /// Whether some card has one (`Program::has_player_rules`).
     pub fn any(&self) -> bool {
         self.any
     }

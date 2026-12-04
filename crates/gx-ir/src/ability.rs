@@ -163,4 +163,8 @@ pub enum Ability {
     /// A replacement or prevention effect that is not how a permanent enters
     /// (CR 614.1, 615.1; [`Repl`]).
     Replacement(Repl),
+    /// The spell can't be countered (CR 101.2): a static ability of the card
+    /// on the stack, lowered from the `Scoped` static that names it, and read
+    /// by the `COUNTER` op.
+    CantBeCountered,
 }

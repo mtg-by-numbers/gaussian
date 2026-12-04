@@ -38,13 +38,21 @@ pub enum Rule {
     MustAttack,
     /// The objects do not untap during their controller's untap step (CR 502.3).
     CantUntap,
+    /// The seat has no maximum hand size (CR 402.2).
+    NoMaxHandSize,
+    /// The seat may play `n` additional lands each turn (CR 305.2).
+    ExtraLands(u8),
+    /// The seat has hexproof: an opponent's spell or ability can't target it
+    /// (CR 702.11c).
+    Hexproof,
 }
 
 impl Rule {
     /// A small number that orders the variants (`crate::statics::key`): the
     /// variant in the low nibble (3 and 4 for the two taxes, 5 for
-    /// [`Self::MustAttack`], 6 for [`Self::CantUntap`]), and for a tax the
-    /// whole cost above it, so two taxes with different costs differ.
+    /// [`Self::MustAttack`], 6 for [`Self::CantUntap`], 7 to 9 for the three
+    /// player rules), and for a payload the whole value above it, so two rules
+    /// with different payloads differ.
     ///
     /// The payload is the 64 bits of the two words: bits 0 to 3 the variant
     /// (3 and 4, so the low byte reads as one of them), bit 7 `walkers`, bits
@@ -58,6 +66,9 @@ impl Rule {
             Self::CantBlock => return (1, 0),
             Self::CantBeBlocked => return (2, 0),
             Self::CantUntap => return (6, 0),
+            Self::NoMaxHandSize => return (7, 0),
+            Self::ExtraLands(n) => return (8, i32::from(n)),
+            Self::Hexproof => return (9, 0),
             Self::AttackTax { cost, walkers } => (3u64, cost, walkers),
             Self::BlockTax(cost) => (4u64, cost, false),
             Self::MustAttack => return (5, 0),

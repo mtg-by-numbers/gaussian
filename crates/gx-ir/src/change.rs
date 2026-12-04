@@ -32,4 +32,7 @@ pub enum Change {
     /// (CR 509.1b): boxed because a filter is not `Copy`, while every other
     /// change is.
     BlockedBy(Box<crate::filter::Filter>),
+    /// The seat may cast the spells the filter passes as though they had
+    /// flash (CR 601.3e, 702.8a): boxed because a filter is not `Copy`.
+    FlashFor(Box<crate::filter::Filter>),
 }

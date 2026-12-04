@@ -1,0 +1,59 @@
+# "You have no maximum hand size" (CR 402.2): the cleanup step discards down
+# to the maximum hand size (CR 514.1), and a seat with no maximum discards
+# nothing at all, whatever its hand holds. The seat without the permanent, at
+# the same eleven cards, discards down to seven.
+scenario no-maximum-hand-size
+cites 402.2 514.1
+source cr-rule 402.2
+seats 2
+format duel
+tag turn choose hand
+def "Endless Ledger" artifact player-rule no-max-hand
+
+[setup]
+card p1 battlefield "Endless Ledger" as @ledger
+card p1 hand "Filler Card" x 11
+card p2 hand "Slate Shard" as @d1
+card p2 hand "Chalk Bead" as @d2
+card p2 hand "Iron Marble" as @d3
+card p2 hand "Glass Token" as @d4
+card p2 hand "Filler Card" x 6
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+# Eleven cards at p1's cleanup, and no maximum: nothing is discarded.
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 11
+count p1 graveyard 0
+zone @ledger battlefield
+# Nothing was discarded, so the cleanup ends and the next turn's upkeep begins.
+decision p2 priority upkeep
+
+# p2 has no such permanent: its own cleanup discards four, down to seven.
+[actions]
+p1 pass-to p2 end
+
+[expect]
+count p2 hand 11
+decision p2 priority end
+
+[actions]
+p2 pass
+p1 pass
+p2 choose @d1
+p2 choose @d2
+p2 choose @d3
+p2 choose @d4
+
+[expect]
+count p2 hand 7
+count p2 graveyard 4
+zone @d1 graveyard
+zone @d4 graveyard
+count p1 hand 11

@@ -33,6 +33,7 @@ mod keyword_counters;
 mod mana;
 mod names;
 mod pips;
+mod player_rule;
 mod repl;
 mod routine;
 mod row;
@@ -49,6 +50,7 @@ use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
+use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
@@ -109,6 +111,7 @@ ext_program! {
     cr2_tokens,
     cr2_keywords,
     cr2_layouts,
+    player_rule,
 }
 
 /// The card table of one scenario.
@@ -624,6 +627,15 @@ impl Program for ScenarioProgram {
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         self.face_at(card, face)
             .map_or(&[], |r| r.combat_checks.as_slice())
+    }
+    fn has_player_rules(&self) -> bool {
+        self.has.player_rules
+            && self.mutation
+                != Mutation::Cr402Players(mutant::cr_402_players::M::PlayerRulesIgnored)
+    }
+    fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
+        self.face_at(card, face)
+            .map_or(&[], |r| r.player_rules.as_slice())
     }
     fn has_cost_mods(&self) -> bool {
         self.has.cost_mods

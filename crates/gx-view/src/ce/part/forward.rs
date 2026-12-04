@@ -169,6 +169,15 @@ macro_rules! forward_program {
         fn combat_checks(&$s, card: u16, face: u8) -> &[gx_prog::combat::Check] {
             $inner.combat_checks(card, face)
         }
+        fn has_player_rules(&$s) -> bool {
+            $inner.has_player_rules()
+        }
+        fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
+            $inner.player_rules(card, face)
+        }
+        fn cant_be_countered(&$s, card: u16, face: u8) -> bool {
+            $inner.cant_be_countered(card, face)
+        }
         fn has_class_levels(&$s) -> bool {
             $inner.has_class_levels()
         }

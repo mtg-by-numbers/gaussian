@@ -49,6 +49,7 @@ pub mod discard;
 pub mod dmgtrig;
 pub mod mana;
 pub mod pay;
+pub mod player_rule;
 pub mod players;
 pub mod rule;
 pub mod sacrifice;

@@ -16,6 +16,7 @@ pub mod enter;
 pub mod filter;
 pub mod format;
 pub mod op;
+pub mod player_rule;
 pub mod spell;
 pub mod subtype_kinds;
 pub mod table;

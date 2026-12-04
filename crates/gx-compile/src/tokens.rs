@@ -134,6 +134,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Scoped(_)
             | Ability::Casting(_)
             | Ability::Prototype { .. }
+            | Ability::CantBeCountered
             | Ability::Replacement(_) => {}
         }
     }

@@ -246,6 +246,13 @@ const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     by: gx_prog::filter::Filter::ANY,
 }];
 
+const SAMPLE_PLAYER_RULES: [gx_prog::player_rule::PlayerRule; 1] =
+    [gx_prog::player_rule::PlayerRule {
+        kind: gx_prog::player_rule::kind::EXTRA_LANDS,
+        n: 2,
+        filter: gx_prog::filter::Filter::ANY,
+    }];
+
 const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
     types_any: 1 << 3,
     subtype: 7,
@@ -380,6 +387,15 @@ impl Program for NonDefault {
     fn combat_checks(&self, _: u16, _: u8) -> &[gx_prog::combat::Check] {
         &SAMPLE_CHECKS
     }
+    fn has_player_rules(&self) -> bool {
+        true
+    }
+    fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
+        &SAMPLE_PLAYER_RULES
+    }
+    fn cant_be_countered(&self, _: u16, _: u8) -> bool {
+        true
+    }
     fn has_class_levels(&self) -> bool {
         true
     }
@@ -479,6 +495,9 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_unless_rules());
     assert!(p.has_combat_checks());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
+    assert!(p.has_player_rules());
+    assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
+    assert!(p.cant_be_countered(1, 0));
     assert!(p.has_class_levels());
     assert_eq!(p.static_min_level(1, 0, 0), 2);
     assert_eq!(p.trigger_min_level(1, 0, 0), 3);
