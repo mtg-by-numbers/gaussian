@@ -22,6 +22,16 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         help: "not-castable-yard @h: the pending decision does not list casting the card from its owner's graveyard (CR 601.3)",
     },
     ExtWord {
+        name: "castable-turn",
+        parse: handle,
+        help: "castable-turn @h: the pending decision lists casting the card from its owner's graveyard by a permission granted this turn (CR 601.3)",
+    },
+    ExtWord {
+        name: "not-castable-turn",
+        parse: handle,
+        help: "not-castable-turn @h: the pending decision does not list casting the card from its owner's graveyard by a permission granted this turn (CR 601.3)",
+    },
+    ExtWord {
         name: "gift-promised",
         parse: handle,
         help: "gift-promised @h: the object's spell had its gift promised (CR 702.174b)",

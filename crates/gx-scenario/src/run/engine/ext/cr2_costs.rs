@@ -17,6 +17,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("castable-yard" | "not-castable-yard", [Arg::Handle(h)]) => {
             yard_castable(g, h, f.word == "castable-yard")
         }
+        ("castable-turn" | "not-castable-turn", [Arg::Handle(h)]) => {
+            mode_castable(g, h, TURN, f.word == "castable-turn")
+        }
         ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
             gift_fact(g, h, f.word == "gift-promised")
         }
@@ -29,19 +32,25 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
 /// its owner's graveyard by a permission at its own cost (mode [`YARD`],
 /// CR 601.3).
 fn yard_castable<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
+    mode_castable(g, h, YARD, want)
+}
+
+/// Whether the pending decision lists casting the card the handle names from
+/// its owner's graveyard in the cast-as `mode` (CR 601.3, 702.34a).
+fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> Observed {
     let Some(si) = g.follow(h) else {
         return Observed::Differs("the card is in no zone".into());
     };
     let action = code(
         class::CAST,
-        gx_core::control::cast::operand(si as u16, 0, YARD),
+        gx_core::control::cast::operand(si as u16, 0, mode),
     );
     match g.listed(action) {
         Ok(l) if l == want => Observed::Holds,
         Ok(l) => Observed::Differs(format!("castable from the graveyard {l}")),
         Err(e) => Observed::Broken(format!(
             "{}: the engine failed while observing: {e}",
-            if want { "castable-yard" } else { "not-castable-yard" }
+            if want { "castable" } else { "not-castable" }
         )),
     }
 }
@@ -119,7 +128,12 @@ const FLASHBACK: u8 = 8;
 /// own cost (`gx_core::control::cast::origin::YARD`, CR 601.3).
 const YARD: u8 = 9;
 
-/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard [x N]
+/// The cast-as mode of a spell cast from the graveyard by a permission a
+/// resolving ability granted until the turn ends
+/// (`gx_core::control::cast::origin::TURN`, CR 601.3).
+const TURN: u8 = 10;
+
+/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard|turn [x N]
 /// [target SEAT|@h]... [pay @h [N]]...`, the cast by the permission the card
 /// has from its owner's graveyard (CR 118.9, 601.2b, 601.3); `None` for every
 /// other verb.
@@ -139,6 +153,7 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     let mode = match how.as_str() {
         "flashback" => FLASHBACK,
         "yard" => YARD,
+        "turn" => TURN,
         _ => return None,
     };
     Some(cast_mode(g, h, how, mode, rest))

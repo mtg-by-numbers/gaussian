@@ -483,6 +483,7 @@ ops! {
         emits [ZoneMove TurnFaceDown LinkSet];
     Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
         emits [ZoneMove TurnFaceUp];
+    MayCast = 0x8E "MAY_CAST" Effect [Obj None None] reads [LINK ZONE] chars [] emits [LinkSet];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];

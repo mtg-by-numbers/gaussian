@@ -26,6 +26,8 @@ mod exchange;
 mod game_end;
 #[path = "hideaway.rs"]
 mod hideaway;
+#[path = "may_cast.rs"]
+mod may_cast;
 #[path = "query.rs"]
 mod query;
 #[path = "status.rs"]
@@ -101,6 +103,8 @@ impl Exec<'_> {
             Opcode::Hideaway | Opcode::Hidden => {
                 self.hideaway_step::<J, L, G>(g, d, log, at)?;
             }
+            // CR 601.3: a this-turn cast permission on one card.
+            Opcode::MayCast => self.may_cast_step(g, at)?,
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // The set family's; a random order draws from `chance` (CR 401.4).
             Opcode::MoveSet => self.move_set_step::<J, L, G, C>(g, d, log, chance, at)?,

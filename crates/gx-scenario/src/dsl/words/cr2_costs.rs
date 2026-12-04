@@ -13,6 +13,10 @@
 //! - `yard-cast-while "Subtype"`: the card may be cast from its owner's
 //!   graveyard at its own mana cost while its controller controls a permanent
 //!   with that subtype (CR 601.3, 113.6). The cast verb is `cast @h as yard`.
+//! - a card a resolving ability granted a this-turn cast permission is cast
+//!   the same way from its owner's graveyard, at its own mana cost, with the
+//!   cast verb `cast @h as turn` and the expectations `castable-turn` and
+//!   `not-castable-turn` (CR 601.3).
 //! - `modes-pick MIN MAX`: a modal spell chooses MIN to MAX of its modes, each
 //!   at most once (CR 700.2, 700.2d; "choose two", "choose one or more").
 //! - `surcharge {G}`: after `modes-pick`, the cost of each mode chosen past
