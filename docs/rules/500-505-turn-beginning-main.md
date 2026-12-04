@@ -95,7 +95,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 505 | Group title | none | `definition` | none |
 | 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows |
 | 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows |
-| 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached; gx partial: ordinary turns keep first main precombat (scenario `only-the-first-main-phase-is-precombat`); extra mains not counted |
+| 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached; gx follows (scenario `the-second-main-phase-is-postcombat`); extra mains not counted |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main `actions` (not built: `id::MAIN1` is unhandled, so no Saga lore-counter turn-based action) | `frame` | follows; gx unbuilt |

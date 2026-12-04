@@ -1,0 +1,88 @@
+# Damage is dealt and its results applied in one event, in order: the
+# damage event first, then each result by recipient. Damage marked on a
+# creature destroys nothing by itself; the state-based check destroys a
+# creature whose marked damage is lethal. Wither and infect change the
+# result, not the damage: -1/-1 counters on a creature, poison on a seat
+# (CR 120.4, 120.4b, 120.4c, 120.4d, 120.5, 120.3b, 120.3d, 120.3e).
+scenario damage-to-a-creature-does-not-destroy-it-until-the-check
+cites 120.4 120.4b 120.4c 120.4d 120.5 120.3b 120.3d
+source cr-rule 120.5
+seats 2
+format duel
+tag damage
+def "Brass Urn" artifact
+def "Moss Bear" creature 2/4
+def "Marsh Vole" creature 2/2
+def "Moss Ox" creature 2/4
+def "Blight Wisp" creature 0/1 keywords wither
+def "Plague Mite" creature 0/1 keywords infect
+
+[setup]
+card p1 battlefield "Brass Urn" as @urn
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Marsh Vole" as @vole
+card p2 battlefield "Moss Ox" as @ox
+card p2 battlefield "Stub Prevent Self" as @wall
+card p1 battlefield "Blight Wisp" as @wisp
+card p1 battlefield "Plague Mite" as @mite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# 120.4, 120.4d, 120.5: the damage event happens, the creature is marked,
+# and nonlethal damage destroys nothing.
+[actions]
+p1 op DEAL_DAMAGE @urn @bear 2
+
+[expect]
+zone @bear battlefield
+damage @bear 2
+events DamageDealt 1
+events MarkDamage 1
+
+# 120.5: the same amount is lethal on a 2/2, but the damage event only
+# marks it; the state-based check at the next priority destroys it.
+[actions]
+p1 op DEAL_DAMAGE @urn @vole 2
+
+[expect]
+zone @vole battlefield
+damage @vole 2
+events DamageDealt 2
+events MarkDamage 2
+
+[actions]
+p1 pass
+
+[expect]
+zone @vole graveyard
+
+# 120.4b: the prevention replacement applies before the damage event, so
+# the event never happens and nothing is marked.
+[actions]
+p1 op DEAL_DAMAGE @urn @wall 3
+
+[expect]
+zone @wall battlefield
+damage @wall 0
+events DamageDealt 2
+events MarkDamage 2
+
+# 120.4c, 120.3d: a wither source's result is a -1/-1 counter, not damage.
+[actions]
+p1 op DEAL_DAMAGE @wisp @ox 2
+
+[expect]
+zone @ox battlefield
+counter @ox -1/-1 2
+damage @ox 0
+events DamageDealt 3
+
+# 120.3b: an infect source dealt to a seat gives poison, not life loss.
+[actions]
+p1 op DEAL_DAMAGE @mite p2 2
+
+[expect]
+poison p2 2
+life p2 20
