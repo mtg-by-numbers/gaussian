@@ -48,6 +48,7 @@ func (c *canonGame) handle(d *decision.Decision) {
 			return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
 		})
 	case decision.KModes:
+		c.payBeginUnless(d)
 		c.pickList(d, func(i int) (uint64, bool) {
 			o := &d.Options[i]
 			if o.Kind == "discard" {
@@ -793,6 +794,7 @@ func (c *canonGame) priority(d *decision.Decision) {
 				c.st.PaymentNotes++
 			}
 			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
+			c.payBeginPlan(d, pa, &pa.Plans[pi])
 			c.submit(d, decision.Intent{
 				Seq: d.Seq, Player: d.Player,
 				Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
@@ -800,11 +802,13 @@ func (c *canonGame) priority(d *decision.Decision) {
 			return
 		}
 		c.ctxAct, c.ctxSrc = xcanon.ActCast, d.Options[ch.idx].Obj
+		c.payBeginCast(d, d.Options[ch.idx].Obj)
 		c.choose(d, ch.idx)
 		return
 	}
 	if u.Act == xcanon.ActActivate {
 		c.ctxAct, c.ctxSrc = xcanon.ActActivate, d.Options[ch.idx].Obj
+		c.payBeginAbility(d, d.Options[ch.idx].Obj)
 	}
 	c.choose(d, ch.idx)
 }

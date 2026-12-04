@@ -116,6 +116,7 @@ func main() {
 	factsPath := flag.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
 	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
 	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
+	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
 	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
 	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
@@ -310,6 +311,7 @@ func main() {
 				games:   *games,
 				trace:   *tracePath,
 				verbose: *traceVerbose,
+				pay:     *payTrace,
 			})
 		case "clone":
 			return runClone(&r, w, *seed, *copies, false)

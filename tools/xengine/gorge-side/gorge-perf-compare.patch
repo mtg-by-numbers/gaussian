@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..c5053c6476
+index 0000000000..04e5835433
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,688 @@
+@@ -0,0 +1,712 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -68,6 +68,9 @@ index 0000000000..c5053c6476
 +	games   int // >= 0 caps the games played; < 0 plays every start line
 +	trace   string
 +	verbose bool
++	// pay turns on payment recording (-pay-trace): the run leads, so it
++	// writes one M record per payment it made (canon_pay.go).
++	pay bool
 +}
 +
 +// canonStats summarizes a canonical run.
@@ -81,6 +84,8 @@ index 0000000000..c5053c6476
 +	Unencodable        int
 +	Chance             int
 +	PaymentNotes       int
++	PayRecords         int
++	PayUnknown         int
 +	Errors             int
 +	StopDetails        []string `json:",omitempty"`
 +}
@@ -140,6 +145,17 @@ index 0000000000..c5053c6476
 +	view        xcanon.BotView
 +	proj        canonProjector
 +	bfObjs      []bfObj
++
++	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
++	// read from the log or buffered when it is false. payMark is the payment
++	// in progress, and psteps/payUnits/payOrd* the recorder's reusable state.
++	payTrace  bool
++	payMark   payMark
++	psteps    []byte
++	payUnits  [6]int32
++	payOrdSet bool
++	payOrdK   uint32
++	payOrdN   uint16
 +}
 +
 +// emit writes the record in c.line to the sink.
@@ -491,6 +507,7 @@ index 0000000000..c5053c6476
 +	case d.ManaPayment != nil || d.PaymentFallback != nil:
 +		for i := range d.Options {
 +			if d.Options[i].Kind == decision.OptAutoFill {
++				c.payBeginWindow(d)
 +				c.choose(d, i)
 +				return true
 +			}
@@ -505,6 +522,7 @@ index 0000000000..c5053c6476
 +			}
 +		}
 +		if k := d.Options[0].Kind; allMana || k == "block_mana" || k == "attack_mana" {
++			c.payBeginWindow(d)
 +			c.choose(d, 0)
 +			return true
 +		}
@@ -548,6 +566,7 @@ index 0000000000..c5053c6476
 +		}
 +		c.loop()
 +	}()
++	c.paySettle(nil)
 +	g := c.e.G
 +	if !c.stopped && g.Over {
 +		c.emitSync()
@@ -594,6 +613,10 @@ index 0000000000..c5053c6476
 +			c.noted = true
 +			c.st.Chance++
 +			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
++		}
++		c.paySettle(d)
++		if c.stopped {
++			return
 +		}
 +		if c.internal(d) {
 +			continue
@@ -649,6 +672,7 @@ index 0000000000..c5053c6476
 +		hdr := xcanon.AppendHeader(nil, xcanon.Header{
 +			Engine: "gorge", Commit: commit, Policy: o.policy, View: xcanon.ViewMasked,
 +			Start: hex.EncodeToString(sum[:]), Seats: len(o.start.games[0].Seats),
++			Pay: payHeader(o.pay),
 +		})
 +		sink.w.Write(hdr)
 +		sink.w.WriteByte('\n')
@@ -661,7 +685,7 @@ index 0000000000..c5053c6476
 +		c := &canonGame{
 +			deal: deals[g], game: sg.Game, seed: sg.Seed,
 +			facts: o.facts, heuristic: heuristic,
-+			sink: sink, verbose: o.verbose, st: &st,
++			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
 +		}
 +		if !heuristic {
 +			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
@@ -694,10 +718,10 @@ index 0000000000..c5053c6476
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..726607834b
+index 0000000000..3b383e4edc
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,1079 @@
+@@ -0,0 +1,1083 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -748,6 +772,7 @@ index 0000000000..726607834b
 +			return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
 +		})
 +	case decision.KModes:
++		c.payBeginUnless(d)
 +		c.pickList(d, func(i int) (uint64, bool) {
 +			o := &d.Options[i]
 +			if o.Kind == "discard" {
@@ -1493,6 +1518,7 @@ index 0000000000..726607834b
 +				c.st.PaymentNotes++
 +			}
 +			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
++			c.payBeginPlan(d, pa, &pa.Plans[pi])
 +			c.submit(d, decision.Intent{
 +				Seq: d.Seq, Player: d.Player,
 +				Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
@@ -1500,11 +1526,13 @@ index 0000000000..726607834b
 +			return
 +		}
 +		c.ctxAct, c.ctxSrc = xcanon.ActCast, d.Options[ch.idx].Obj
++		c.payBeginCast(d, d.Options[ch.idx].Obj)
 +		c.choose(d, ch.idx)
 +		return
 +	}
 +	if u.Act == xcanon.ActActivate {
 +		c.ctxAct, c.ctxSrc = xcanon.ActActivate, d.Options[ch.idx].Obj
++		c.payBeginAbility(d, d.Options[ch.idx].Obj)
 +	}
 +	c.choose(d, ch.idx)
 +}
@@ -2144,6 +2172,973 @@ index 0000000000..b16b5fa898
 +	}
 +	if c.elided != 1 {
 +		t.Fatalf("elided = %d, want 1 (the last occurrence is a single option)", c.elided)
++	}
++}
+diff --git a/cmd/enginebench/canon_pay.go b/cmd/enginebench/canon_pay.go
+new file mode 100644
+index 0000000000..eb884b2713
+--- /dev/null
++++ b/cmd/enginebench/canon_pay.go
+@@ -0,0 +1,554 @@
++// Payment recording for -pay-trace: the `M` records a lead run writes, so a
++// follower run can repeat the leader's payments (design §4.4, lane XPAY3a of
++// the cross-engine parity program, D13).
++//
++// A payment is recorded by OBSERVING gorge's own event log, never by reading
++// the plan back: the same code covers a planned cast (the PaymentSelection the
++// priority answer carries), an activation answered from priority, and a mana
++// or tax window (the auto-fill and fallback windows, block/attack and the
++// "unless" ask). Every payment is then recorded the same way, and no answer
++// changes: nothing here is read back by the engine.
++//
++// The log is the whole truth about a payment because every state change is an
++// event: a mana ability's Tap and its ManaAdd, a convoke tap that makes no
++// mana, a delve exile, the life a cost takes, and the negative ManaAdd that
++// spends the pool. events.Event.ManaAdd carries no source object (its Obj is
++// unset, see events.ManaAdd's own doc), so a ManaAdd belongs to the Tap that
++// precedes it -- activation order is log order.
++//
++// Recording allocates only when the flag is on: every entry point returns
++// before touching the log or a buffer when canonGame.payTrace is false, so a
++// run without -pay-trace is byte-identical and pays nothing.
++package main
++
++import (
++	"strconv"
++
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/events"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// payMark is one payment in progress: the event-log length it started at, who
++// paid, and the purpose and locked cost known when it started.
++type payMark struct {
++	// on is false when no payment is in progress.
++	on bool
++	// at is len(e.L.Events) when the payment's answer was submitted; the
++	// record is read from e.L.Events[at:] when the payment ends.
++	at int
++	// payer is the seat whose mana, life and cards the payment came from.
++	payer state.PlayerID
++	// purpose is grain rule 10's value for the cast or activation (from
++	// payPurpose), 0 for a tax window that belongs to no cast.
++	purpose uint64
++	// cost is the locked cost "gg/WUBRGC" the payment started with. Empty
++	// when the ask carries none (a window on an unpriced cost), and then the
++	// units the payment moved name the amount asked.
++	cost string
++	// spell is the object a cast put on the stack (0 for an activation or a
++	// window); src is the permanent an activation activated (0 for a cast or
++	// a window). wait holds the payment open until something is actually
++	// paid, because a cast pays at CR 601.2g, after its modes, targets and X,
++	// and an activation the same way.
++	spell state.ObjID
++	src   state.ObjID
++	wait  bool
++}
++
++// payOn reports whether the recorder is armed for this run (-pay-trace) and
++// the engine has a log to read.
++func (c *canonGame) payOn() bool { return c.payTrace && c.e != nil && c.e.L != nil }
++
++// payBeginPlan marks the payment of a planned cast: the priority answer that
++// submits the PaymentSelection (canon_decide.go) pays the plan's cost, and the
++// plan says whether it expects mana activations at all (a {0} cost pays none).
++func (c *canonGame) payBeginPlan(d *decision.Decision, pa *decision.PaymentAction, plan *decision.PaymentPlan) {
++	if !c.payOn() || c.payMark.on || c.stopped {
++		return
++	}
++	c.payMark = payMark{
++		on:      true,
++		at:      len(c.e.L.Events),
++		payer:   d.Player,
++		purpose: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, 0, c.ownerFlags(pa.Cast.Object)),
++		cost:    payCost(plan.Cost),
++		spell:   pa.Cast.Object,
++		wait:    len(plan.Activations) > 0,
++	}
++}
++
++// payBeginCast marks the payment of a cast the priority answer makes directly,
++// with no plan (a {0} spell, or one no PaymentAction covers). The cost is
++// unpriced here; a window the cast then opens fills it in (payBeginWindow).
++func (c *canonGame) payBeginCast(d *decision.Decision, id state.ObjID) {
++	if !c.payOn() || c.payMark.on || c.stopped {
++		return
++	}
++	c.payMark = payMark{
++		on:      true,
++		at:      len(c.e.L.Events),
++		payer:   d.Player,
++		purpose: xcanon.Pack(xcanon.ActCast, c.ref(id), 0, 0, c.ownerFlags(id)),
++		spell:   id,
++		wait:    true,
++	}
++}
++
++// payBeginAbility marks the payment of an activation answered from priority.
++// Gorge pays an activation's cost inside that answer (it poses no mana window
++// for an ability), so this is the only place its payment can be observed.
++func (c *canonGame) payBeginAbility(d *decision.Decision, src state.ObjID) {
++	if !c.payOn() || c.payMark.on || c.stopped {
++		return
++	}
++	c.payMark = payMark{
++		on:      true,
++		at:      len(c.e.L.Events),
++		payer:   d.Player,
++		purpose: xcanon.Pack(xcanon.ActActivate, c.ref(src), 0, 0, c.ownerFlags(src)),
++		src:     src,
++		wait:    true,
++	}
++}
++
++// payBeginWindow marks the payment a mana or tax window's answer makes: the
++// auto-fill window and the fallback window, a block/attack tax, and the
++// "unless" payment ask.
++//
++// A payment already in progress is not restarted -- the colour ask inside it, a
++// tax's per-source asks, and a fallback to the manual window after a cast are
++// all the same payment -- but a window that names a locked cost fills in one
++// the mark had none for.
++func (c *canonGame) payBeginWindow(d *decision.Decision) {
++	if !c.payOn() || c.stopped {
++		return
++	}
++	if d.ManaPayment != nil && c.payMark.on && c.payMark.cost == "" {
++		c.payMark.cost = payCost(d.ManaPayment.Cost)
++		return
++	}
++	if c.payMark.on {
++		return
++	}
++	m := payMark{on: true, at: len(c.e.L.Events), payer: d.Player, purpose: c.payPurpose()}
++	if d.ManaPayment != nil {
++		m.cost = payCost(d.ManaPayment.Cost)
++	}
++	c.payMark = m
++}
++
++// payBeginUnless marks the payment an "unless" ask is about: the payer may pay
++// a cost instead of the ability's effect. purpose() clears the cast/activation
++// context for that ask (canon.go), so the payment belongs to no cast on the
++// canonical surface and the record's purpose is 0, like a tax window's. A
++// decline pays nothing and writes nothing.
++func (c *canonGame) payBeginUnless(d *decision.Decision) {
++	if d.ResumeKind != "mana_unless" || !c.payOn() || c.payMark.on || c.stopped {
++		return
++	}
++	c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
++	c.payBeginWindow(d)
++}
++
++// payPurpose is grain rule 10's value for the cast or activation whose payment
++// this is -- what canonGame.purpose reports for that cast's own choices
++// (canon.go). A tax window that belongs to no cast carries 0.
++func (c *canonGame) payPurpose() uint64 {
++	if c.ctxAct == 0 || c.ctxSrc == 0 {
++		return 0
++	}
++	return xcanon.Pack(c.ctxAct, c.ref(c.ctxSrc), 0, 0, c.ownerFlags(c.ctxSrc))
++}
++
++// paySettle ends the marked payment at the first decision posed after it, and
++// writes its M record. d is the decision about to be answered, or nil when the
++// game is over (a payment can be a game's last act).
++//
++// The payment is not over while the engine still asks about it (another mana
++// window, a colour ask, a tax's next source), nor -- for a cast or activation
++// that has not paid anything yet -- while the spell or ability is still being
++// announced: it pays at CR 601.2g, after its modes, targets and X.
++func (c *canonGame) paySettle(d *decision.Decision) {
++	m := c.payMark
++	if !m.on {
++		return
++	}
++	if d != nil {
++		if payAsksMana(d) {
++			return
++		}
++		if m.wait && !c.payMoved(&m) && c.payStillComing(&m) {
++			return
++		}
++	}
++	c.payMark = payMark{}
++	steps, moved, unknown := c.payRead(&m)
++	if !moved {
++		// Reversed or declined: nothing was paid, so there is nothing to
++		// repeat and no record.
++		return
++	}
++	cost := m.cost
++	if cost == "" {
++		cost = payCostFromUnits(c.payUnits)
++	}
++	c.line = xcanon.AppendPay(c.line[:0], xcanon.PayRec{
++		Game:    c.game,
++		K:       c.k,
++		Seat:    uint8(m.payer),
++		Purpose: m.purpose,
++		N:       c.payOrdinal(),
++		Steps:   string(steps),
++		Cost:    cost,
++		Pool:    c.payPool(m.payer),
++	})
++	c.emit()
++	c.st.PayRecords++
++	c.st.PayUnknown += unknown
++}
++
++// payOrdinal numbers the payments recorded at one canonical decision count:
++// the n of the M grammar, counting from 0 within (game, k).
++func (c *canonGame) payOrdinal() uint16 {
++	if !c.payOrdSet || c.k != c.payOrdK {
++		c.payOrdSet, c.payOrdK, c.payOrdN = true, c.k, 0
++	} else {
++		c.payOrdN++
++	}
++	return c.payOrdN
++}
++
++// payAsksMana reports whether d is itself an ask about a payment in progress:
++// the announced mana window, a fallback to the manual window, a "mana" /
++// "block_mana" / "attack_mana" choose (the window's per-ability asks, and the
++// block and attack tax's own source asks), or an "unless" ask the payer's own
++// mana ability raised while it is being paid.
++func payAsksMana(d *decision.Decision) bool {
++	if d.ManaPayment != nil || d.PaymentFallback != nil {
++		return true
++	}
++	if d.Kind == decision.KModes {
++		return d.ResumeKind == "mana_unless"
++	}
++	if d.Kind != decision.KChoose || len(d.Options) == 0 {
++		return false
++	}
++	switch d.Options[0].Kind {
++	case "mana", "block_mana", "attack_mana":
++		return true
++	}
++	return false
++}
++
++// payStillComing reports whether the marked cast or activation is still being
++// announced, so its payment has not happened yet: the spell is still on the
++// stack, or an activated ability of the marked source still is.
++func (c *canonGame) payStillComing(m *payMark) bool {
++	if m.spell != 0 {
++		o := c.e.G.Obj(m.spell)
++		return o != nil && o.Zone == state.ZStack
++	}
++	if m.src == 0 {
++		return false
++	}
++	for _, id := range c.e.G.Stack {
++		if o := c.e.G.Obj(id); o != nil && o.Source == m.src &&
++			state.StackKindOf(c.e.G, o) == state.StackKindActivated {
++			return true
++		}
++	}
++	return false
++}
++
++// payMoved reports whether anything has been paid since the mark: mana made or
++// spent, life, or a card a cost moved. A cast whose payment has not started yet
++// has none of these. It reads the same walk the record does, so "nothing paid
++// yet" and "nothing to record" can never disagree.
++func (c *canonGame) payMoved(m *payMark) bool {
++	_, moved, _ := c.payRead(m)
++	return moved
++}
++
++// payOwn reports whether the object an event names belongs to the payer: the
++// only test available for the events that carry no Player (events.Tap and a
++// cost's MoveZone). An object the game no longer holds belongs to nobody, so
++// the part is read as the payer's own -- a payment is the only thing happening
++// between the mark and its end, and a step that cannot be attributed is better
++// written than dropped.
++func (c *canonGame) payOwn(e *events.Event, payer state.PlayerID) bool {
++	if o := c.e.G.Obj(e.Obj); o != nil {
++		return o.Owner == payer
++	}
++	return true
++}
++
++// payCostMove reports whether a zone move is part of a cost: a card leaving a
++// graveyard for exile (delve, CR 702.66a) or a permanent sacrificed (CR 701.3a).
++func payCostMove(e *events.Event) bool {
++	if e.From == state.ZGraveyard && e.To == state.ZExile {
++		return true
++	}
++	return e.From == state.ZBattlefield && e.To == state.ZGraveyard
++}
++
++// payRead reads the events the payment produced and appends the M record's
++// steps into the recorder's buffer, in activation order:
++//
++//   - a Tap followed by the ManaAdd(s) it made is one step "ref/WUBRGC";
++//   - a Tap that made no mana is a non-mana part of the cost "~tap:ref"
++//     (convoke, improvise, a tap cost);
++//   - a graveyard-to-exile move is a delve cost "~exile:ref";
++//   - a battlefield permanent that left for its owner's graveyard is a
++//     sacrifice "~sac:ref" (CR 701.3a: the cost's own victim);
++//   - life paid is "~life:N".
++//
++// Anything else the payer spent is "~unknown" and counted: a record that is
++// incomplete must say so, never be silently short. moved reports whether the
++// payment did anything at all.
++//
++// The read stops at the first Resolve event: a payment is made while its spell
++// or ability is still on the stack, so a resolution in the slice means the
++// payment is over and what follows belongs to the resolution, not the cost.
++func (c *canonGame) payRead(m *payMark) (steps []byte, moved bool, unknown int) {
++	c.psteps = c.psteps[:0]
++	c.payUnits = [6]int32{}
++	var open state.ObjID
++	var counts [6]int32
++	var life int32
++	sep := func() {
++		if len(c.psteps) > 0 {
++			c.psteps = append(c.psteps, ',')
++		}
++	}
++	flush := func() {
++		if open == 0 {
++			return
++		}
++		r, ok := c.deal.ref(open)
++		sep()
++		switch {
++		case !ok || r == xcanon.RefNone:
++			c.psteps = append(c.psteps, "~unknown"...)
++			unknown++
++		case counts != [6]int32{}:
++			c.psteps = payAppendStep(c.psteps, r, counts)
++		default:
++			// A Tap that made no mana: a convoke, improvise or tap cost.
++			c.psteps = append(c.psteps, "~tap:"...)
++			c.psteps = payAppendRef(c.psteps, r)
++		}
++		open, counts = 0, [6]int32{}
++	}
++	drop := func() {
++		sep()
++		c.psteps = append(c.psteps, "~unknown"...)
++		unknown++
++	}
++	for i := m.at; i < len(c.e.L.Events); i++ {
++		e := &c.e.L.Events[i]
++		if e.Kind == events.Resolve {
++			break
++		}
++		// events.Tap and a cost's MoveZone carry no Player (only ManaAdd and
++		// LifeChange name the seat), so a Tap counts when the permanent it
++		// taps is the payer's and a move when the card that moved is;
++		// everything else is filtered by the seat it names.
++		switch e.Kind {
++		case events.Tap:
++			if !c.payOwn(e, m.payer) {
++				continue
++			}
++			flush()
++			open, moved = e.Obj, true
++		case events.ManaAdd:
++			if int(e.Player) != int(m.payer) {
++				continue
++			}
++			switch {
++			case e.Amount > 0:
++				if open == 0 {
++					// Mana from a source this log does not name.
++					drop()
++				} else {
++					counts[payManaSlot(e.Counter)] += e.Amount
++				}
++				c.payUnits[payManaSlot(e.Counter)] += e.Amount
++				moved = true
++			case e.Amount < 0:
++				moved = true
++			}
++		case events.LifeChange:
++			if int(e.Player) != int(m.payer) {
++				continue
++			}
++			if e.Amount < 0 {
++				life += -e.Amount
++				moved = true
++			}
++		case events.MoveZone:
++			if !payCostMove(e) || !c.payOwn(e, m.payer) {
++				continue
++			}
++			flush()
++			tag := "~sac:"
++			if e.From == state.ZGraveyard {
++				tag = "~exile:"
++			}
++			r, ok := c.deal.ref(e.Obj)
++			if ok && r != xcanon.RefNone {
++				sep()
++				c.psteps = append(c.psteps, tag...)
++				c.psteps = payAppendRef(c.psteps, r)
++			} else {
++				drop()
++			}
++			moved = true
++		}
++	}
++	flush()
++	if life > 0 {
++		sep()
++		c.psteps = append(c.psteps, "~life:"...)
++		c.psteps = strconv.AppendInt(c.psteps, int64(life), 10)
++	}
++	if len(c.psteps) == 0 {
++		c.psteps = append(c.psteps, '-')
++	}
++	return c.psteps, moved, unknown
++}
++
++// payPool formats the payer's pool after the payment: six hex digits, one per
++// mana type in W/U/B/R/G/C order, for the mana it may spend anywhere, and then
++// -- only when the seat still holds restricted units -- a second group
++// prefixed "r" for them (the M grammar's restricted group).
++//
++// Gorge tracks a batch's spend restriction in state.Player.RestrictedMana,
++// whose Valid field names the restriction the batch's units carry (an empty
++// Valid is a batch that only carries provenance, spendable anywhere). A
++// restricted unit is therefore counted in the "r" group and taken out of the
++// unrestricted one, so the two groups partition the pool.
++func (c *canonGame) payPool(p state.PlayerID) string {
++	var pool [6]int32
++	var restricted [6]int32
++	if int(p) < len(c.e.G.Players) {
++		pl := &c.e.G.Players[p]
++		pool = pl.Pool
++		for i := range pl.RestrictedMana {
++			b := &pl.RestrictedMana[i]
++			if b.Valid == "" || b.Amount <= 0 {
++				continue
++			}
++			restricted[payManaSlot(b.Color)] += b.Amount
++		}
++	}
++	var b []byte
++	any := false
++	for i := 0; i < 6; i++ {
++		free := pool[i] - restricted[i]
++		if free < 0 {
++			free = 0
++		}
++		b = payAppendNibble(b, free)
++		any = any || restricted[i] > 0
++	}
++	if any {
++		b = append(b, ',', 'r')
++		for i := 0; i < 6; i++ {
++			b = payAppendNibble(b, restricted[i])
++		}
++	}
++	return string(b)
++}
++
++// payCost formats a locked cost as the M grammar's "gg/WUBRGC": two hex digits
++// of generic, then the six colour counts.
++func payCost(cost decision.PaymentCost) string {
++	b := make([]byte, 0, 9)
++	b = payAppendNibble(b, int32(cost.Generic/16))
++	b = payAppendNibble(b, int32(cost.Generic%16))
++	b = append(b, '/')
++	for i := 0; i < 6; i++ {
++		b = payAppendNibble(b, int32(cost.Mana[i]))
++	}
++	return string(b)
++}
++
++// payCostFromUnits names a payment's amount when the ask carried no locked cost
++// (a window on an unpriced cost): the units the payment moved, as generic mana.
++// Such an ask is a "{N}: pay or else" tax, whose amount is generic by
++// construction.
++func payCostFromUnits(units [6]int32) string {
++	var total int32
++	for i := range units {
++		total += units[i]
++	}
++	b := make([]byte, 0, 9)
++	b = payAppendNibble(b, total/16)
++	b = payAppendNibble(b, total%16)
++	return string(append(b, "/000000"...))
++}
++
++// payAppendStep appends one mana step "RRRR/WUBRGC".
++func payAppendStep(dst []byte, ref uint16, counts [6]int32) []byte {
++	dst = payAppendRef(dst, ref)
++	dst = append(dst, '/')
++	for i := 0; i < 6; i++ {
++		dst = payAppendNibble(dst, counts[i])
++	}
++	return dst
++}
++
++// payAppendRef appends a canonical object ref as four lower-case hex digits.
++func payAppendRef(dst []byte, ref uint16) []byte {
++	const digits = "0123456789abcdef"
++	for shift := 12; shift >= 0; shift -= 4 {
++		dst = append(dst, digits[(ref>>uint(shift))&0x0F])
++	}
++	return dst
++}
++
++// payAppendNibble appends one mana count as a single hex digit. The M grammar
++// gives each count one hex digit, so a count past 15 is written as f: a
++// saturating digit is a wrong count, a wrapped one is a wrong payment.
++func payAppendNibble(dst []byte, v int32) []byte {
++	const digits = "0123456789abcdef"
++	if v < 0 {
++		v = 0
++	}
++	if v > 15 {
++		v = 15
++	}
++	return append(dst, digits[v])
++}
++
++// payManaSlot is the pool slot a ManaAdd counter credits, mirroring events'
++// own manaAddSlot: a snow "S<colour>", a typed "<Tag><colour>", the composed
++// snow-artifact "SArtifact<colour>", a bare WUBRGC letter, or colourless for
++// the empty default.
++func payManaSlot(counter string) int {
++	if len(counter) == 2 && counter[0] == 'S' {
++		return state.ManaIndex(counter[1])
++	}
++	if _, slot, ok := state.TypedManaCounter(counter); ok {
++		return slot
++	}
++	if slot, ok := state.SnowTypedCounter(counter); ok {
++		return slot
++	}
++	if counter != "" {
++		return state.ManaIndex(counter[0])
++	}
++	return state.MC
++}
++
++// payHeader is the trace header's pay key: "lead" on a recording run, and
++// empty (no key at all) otherwise, so a run without -pay-trace writes a header
++// byte-identical to the older format.
++func payHeader(on bool) string {
++	if on {
++		return xcanon.PayLead
++	}
++	return ""
++}
+diff --git a/cmd/enginebench/canon_pay_test.go b/cmd/enginebench/canon_pay_test.go
+new file mode 100644
+index 0000000000..62cfde40b2
+--- /dev/null
++++ b/cmd/enginebench/canon_pay_test.go
+@@ -0,0 +1,401 @@
++// Tests for the -pay-trace payment recorder (canon_pay.go): a planned cast's
++// payment read back out of the event log, an activation's payment recorded the
++// same way, and a run without the flag writing byte-identical bytes.
++//
++// The fixtures are hand-built cards and a scripted start (no card corpus
++// needed), so the two payments a test asserts on are a fixed, tiny game: seat 0
++// opens with two untapped lands on the battlefield and one two-pip sorcery in
++// hand, and a {U} activated ability is the only other thing to pay for.
++package main
++
++import (
++	"bufio"
++	"bytes"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/adams-shaun/gorge/engine/cards"
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/rules"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++const (
++	// payIsle is one blue mana from a tap.
++	payIsle = "Name:Test Isle\nTypes:Basic Land Island\nA:AB$ Mana | Cost$ T | Produced$ U | SpellDescription$ Blue mana.\nOracle:x\n"
++	// payWidget costs {U}{U}, so paying it is two separate land activations:
++	// the smallest payment two steps can be.
++	payWidget = "Name:Test Widget\nManaCost:U U\nTypes:Sorcery\nOracle:x\n"
++	// payEngine is a permanent whose activation costs {U}: the payment an
++	// activation makes, which gorge settles inside the answer that activates
++	// it (an activation never poses the announced mana window -- that window
++	// belongs to a cast).
++	payEngine = "Name:Test Engine\nManaCost:1\nTypes:Artifact\nA:AB$ GainLife | Cost$ U | LifeAmount$ 1 | SpellDescription$ Gain 1 life.\nOracle:x\n"
++)
++
++// payTestCard parses one hand-written card.
++func payTestCard(t *testing.T, src string) *cards.Card {
++	t.Helper()
++	c, diags := cards.ParseBytes("pay.txt", []byte(src))
++	if len(diags) != 0 {
++		t.Fatalf("card diagnostics: %v", diags)
++	}
++	c.Link()
++	for _, f := range c.Faces {
++		f.ApplyIntrinsics()
++	}
++	return c
++}
++
++// payTestDeal is one scripted two-seat game: seat 0's deck is the fixture, and
++// the deal names which of its cards open in hand and on the battlefield.
++type payTestDeal struct {
++	c     *canonGame
++	start *xcanon.StartGame
++	buf   *bytes.Buffer
++}
++
++// payTestGame builds the deal and the canonical game over it. Seat 1's deck is
++// the same list and its position is the default one, so it has nothing to do.
++func payTestGame(t *testing.T, deck []*cards.Card, hand, battlefield []int, payTrace bool) *payTestDeal {
++	t.Helper()
++	const seats = 2
++	taken := make([]bool, len(deck))
++	for _, i := range append(append([]int{}, hand...), battlefield...) {
++		if i < 0 || i >= len(deck) || taken[i] {
++			t.Fatalf("fixture card %d is out of range or dealt twice", i)
++		}
++		taken[i] = true
++	}
++	// Every other card is the library, below the battlefield cards (which are
++	// placed on the battlefield even though their deal position is a library
++	// one: a scripted start places a card once, best zone first).
++	library := append([]int{}, battlefield...)
++	for i := range deck {
++		if !taken[i] {
++			library = append(library, i)
++		}
++	}
++	life := int32(20)
++	cfg := rules.Config{
++		Seed: rules.SeedForStarter(1, seats, 0), Names: []string{"a", "b"},
++		Decks:        [][]*cards.Card{deck, deck},
++		StartingLife: 20, Mulligans: 0,
++		Start: &rules.StartSpec{Seats: []rules.StartSeat{
++			{Hand: hand, Battlefield: battlefield, Library: library, Life: &life},
++			{Life: &life},
++		}},
++	}
++	sg := &xcanon.StartGame{Schema: 1, Game: 0, Seed: 1, First: 0, Life: 20,
++		Seats: []xcanon.StartSeat{{Deck: "a.json"}, {Deck: "b.json"}}}
++	for _, v := range hand {
++		sg.Seats[0].Hand = append(sg.Seats[0].Hand, uint16(v))
++	}
++	for _, v := range library {
++		sg.Seats[0].Library = append(sg.Seats[0].Library, uint16(v))
++	}
++	n := seats * len(deck)
++	d := &canonDeal{cfg: cfg, start: sg, firstObj: make([]state.ObjID, seats), nDealt: n}
++	d.firstObj[0] = 1
++	d.firstObj[1] = state.ObjID(len(deck) + 1)
++	d.dealt = make([]uint16, n)
++	for p := range sg.Seats {
++		for pos, idx := range sg.Seats[p].Cards() {
++			d.dealt[int(d.firstObj[p])-1+int(idx)] = xcanon.DealtRef(uint8(p), uint8(pos))
++		}
++	}
++	buf := &bytes.Buffer{}
++	c := &canonGame{deal: d, game: 0, seed: 1, st: &canonStats{}, payTrace: payTrace,
++		sink: &canonSink{w: bufio.NewWriter(buf)}}
++	c.pol = make([]xcanon.CanonPolicy, seats)
++	for s := range c.pol {
++		c.pol[s] = xcanon.NewCanonFixed()
++		c.pol[s].Reset(sg.Seed, uint8(s))
++	}
++	return &payTestDeal{c: c, start: sg, buf: buf}
++}
++
++// ref is card index's canonical ref: its position in the seat's deal.
++func (d *payTestDeal) ref(t *testing.T, seat, card int) uint16 {
++	t.Helper()
++	for pos, idx := range d.start.Seats[seat].Cards() {
++		if int(idx) == card {
++			return xcanon.DealtRef(uint8(seat), uint8(pos))
++		}
++	}
++	t.Fatalf("card %d of seat %d is not dealt", card, seat)
++	return 0
++}
++
++// play runs the game to its end through the same hooks loop() and play() call,
++// so a test can also see the payment plans the driver was offered -- the
++// witness the first record is compared against. It returns the trace lines and
++// the first offered plan (nil when the game offered none).
++func (d *payTestDeal) play(t *testing.T) (lines []string, plan *decision.PaymentPlan) {
++	t.Helper()
++	c := d.c
++	c.e = rules.New(c.deal.cfg)
++	c.e.Advance()
++	c.deal.g = c.e.G
++	if err := c.deal.checkDealt(c.e.G); err != nil {
++		t.Fatalf("deal: %v", err)
++	}
++	c.emitSync()
++	for !c.stopped && !c.e.G.Over {
++		pending := c.e.Pending()
++		if pending == nil {
++			t.Fatal("no pending decision in a live game")
++		}
++		if plan == nil && pending.Kind == decision.KPriority {
++			// The plan extension is lazy: the driver builds it off the ask
++			// (canon_decide.go's priority), so the test must ask too.
++			c.e.EnsurePaymentActions()
++			for i := range pending.PaymentActions {
++				if len(pending.PaymentActions[i].Plans) > 0 {
++					p := decision.ClonePaymentPlan(pending.PaymentActions[i].Plans[0])
++					plan = &p
++					break
++				}
++			}
++		}
++		c.paySettle(pending)
++		if c.internal(pending) {
++			continue
++		}
++		c.handle(pending)
++	}
++	return d.traceLines(t), plan
++}
++
++// traceLines flushes the trace sink and splits it into lines (header first,
++// though a hand-driven game writes none).
++func (d *payTestDeal) traceLines(t *testing.T) []string {
++	t.Helper()
++	if err := d.c.sink.w.Flush(); err != nil {
++		t.Fatal(err)
++	}
++	return strings.Split(d.buf.String(), "\n")
++}
++
++// payRecords returns the M records of a trace, parsed.
++func payRecords(t *testing.T, lines []string) []xcanon.PayRec {
++	t.Helper()
++	var out []xcanon.PayRec
++	for _, line := range lines {
++		if !strings.HasPrefix(line, "M\t") {
++			continue
++		}
++		rec, err := xcanon.ParsePay(line)
++		if err != nil {
++			t.Fatalf("ParsePay(%q): %v", line, err)
++		}
++		out = append(out, rec)
++	}
++	return out
++}
++
++// payAmount is the M grammar's "WUBRGC" spelling of a mana vector.
++func payAmount(m decision.ManaAmount) string {
++	var b strings.Builder
++	for i := 0; i < 6; i++ {
++		b.WriteByte("0123456789abcdef"[m[i]&0xF])
++	}
++	return b.String()
++}
++
++// TestPlannedCastWritesOneMRecordFromTheLog is the red test of the lane: a
++// planned two-pip cast under -pay-trace writes one M record whose steps are the
++// two lands the log shows gorge tapping (each one {U}), whose cost is the plan's
++// locked cost and whose pool is the plan's PoolAfter.
++func TestPlannedCastWritesOneMRecordFromTheLog(t *testing.T) {
++	isle, widget := payTestCard(t, payIsle), payTestCard(t, payWidget)
++	deck := make([]*cards.Card, 40)
++	deck[0] = widget
++	for i := 1; i < len(deck); i++ {
++		deck[i] = isle
++	}
++	d := payTestGame(t, deck, []int{0, 4, 5, 6, 7, 8, 9}, []int{2, 3}, true)
++	lines, plan := d.play(t)
++	if plan == nil {
++		t.Fatalf("[expect] the driver is offered a payment plan for the two-pip cast, got none:\n%s",
++			strings.Join(lines, "\n"))
++	}
++	recs := payRecords(t, lines)
++	if len(recs) == 0 {
++		t.Fatalf("[expect] one M record for the planned cast, got none:\n%s", strings.Join(lines, "\n"))
++	}
++	rec := recs[0]
++	if u := xcanon.Unpack(rec.Purpose); u.Act != xcanon.ActCast {
++		t.Fatalf("[expect] the first record to be a cast, got purpose %016x (%+v)", rec.Purpose, u)
++	}
++	if got, want := rec.Cost, payCost(plan.Cost); got != want {
++		t.Fatalf("[expect] cost %q (the plan's locked cost), got %q", want, got)
++	}
++	if got, want := rec.Pool, payAmount(plan.PoolAfter); got != want {
++		t.Fatalf("[expect] pool %q (the plan's PoolAfter), got %q", want, got)
++	}
++	// The steps are the two lands seat 0 opens with, in activation order, each
++	// making one blue mana.
++	want := map[uint16]bool{d.ref(t, 0, 2): true, d.ref(t, 0, 3): true}
++	steps := strings.Split(rec.Steps, ",")
++	if len(steps) != 2 {
++		t.Fatalf("[expect] two steps (one per land), got %q", rec.Steps)
++	}
++	for _, step := range steps {
++		ref, counts, ok := strings.Cut(step, "/")
++		if !ok || len(ref) != 4 || counts != "010000" {
++			t.Fatalf("[expect] a step ref/010000 for {U}, got %q", step)
++		}
++		r := uint16(0)
++		for i := 0; i < 4; i++ {
++			r = r<<4 | uint16(strings.IndexByte("0123456789abcdef", ref[i]))
++		}
++		if !want[r] {
++			t.Fatalf("[expect] step %q to be one of the two untapped lands, got neither", step)
++		}
++		delete(want, r)
++	}
++	if len(want) != 0 {
++		t.Fatalf("[expect] both lands tapped, %d missing", len(want))
++	}
++	if c := d.c.st; c.PayUnknown != 0 {
++		t.Fatalf("[expect] no ~unknown step in a plain two-land payment, got %d", c.PayUnknown)
++	}
++}
++
++// TestActivationPaymentIsRecordedTheSameWay checks that an activated ability's
++// payment is recorded by the same log walk: gorge pays an activation inside the
++// answer that activates it, so the record carries the activation's purpose, the
++// source's step and the cost the engine locked.
++func TestActivationPaymentIsRecordedTheSameWay(t *testing.T) {
++	isle, engine := payTestCard(t, payIsle), payTestCard(t, payEngine)
++	deck := make([]*cards.Card, 40)
++	deck[0] = engine
++	for i := 1; i < len(deck); i++ {
++		deck[i] = isle
++	}
++	d := payTestGame(t, deck, []int{4, 5, 6, 7, 8, 9, 10}, []int{2, 0}, true)
++	lines, _ := d.play(t)
++	recs := payRecords(t, lines)
++	if len(recs) == 0 {
++		t.Fatalf("[expect] the activation's payment recorded, got no M record:\n%s", strings.Join(lines, "\n"))
++	}
++	rec := recs[0]
++	u := xcanon.Unpack(rec.Purpose)
++	if u.Act != xcanon.ActActivate {
++		t.Fatalf("[expect] an activation, got purpose %016x (%+v)", rec.Purpose, u)
++	}
++	if want := d.ref(t, 0, 0); u.A != want {
++		t.Fatalf("[expect] purpose to name the activated permanent (ref %04x), got %04x", want, u.A)
++	}
++	if rec.Cost == "" || rec.Cost == "00/000000" {
++		t.Fatalf("[expect] the activation's {U} cost, got %q", rec.Cost)
++	}
++	if d.c.st.PayUnknown != 0 {
++		t.Fatalf("[expect] no ~unknown step, got %d of %d records", d.c.st.PayUnknown, d.c.st.PayRecords)
++	}
++}
++
++// payCorpusTrace plays one corpus game under -pay-trace on or off and returns
++// its trace lines.
++func payCorpusTrace(t *testing.T, w workload, start *canonStartFile, pay bool) []string {
++	t.Helper()
++	path := filepath.Join(t.TempDir(), "pay.trace")
++	var r result
++	if err := runCanon(&r, w, canonRunOpts{
++		pair: "fdc-common", policy: "canon-fixed", start: start,
++		games: 1, trace: path, pay: pay,
++	}); err != nil {
++		t.Fatal(err)
++	}
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
++}
++
++// TestNoMRecordWithoutTheFlag checks that -pay-trace is invisible unless asked
++// for: the same game under both flags differs only in the header's pay key and
++// the M records, and every record is one the grammar accepts.
++func TestNoMRecordWithoutTheFlag(t *testing.T) {
++	w, pod := canonTestPod(t)
++	startPath := filepath.Join(t.TempDir(), "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 1))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	plain := payCorpusTrace(t, w, sf.canon, false)
++	paying := payCorpusTrace(t, w, sf.canon, true)
++	if !strings.Contains(plain[0], " seats=") || strings.Contains(plain[0], " pay=") {
++		t.Fatalf("a run without -pay-trace must write no pay key: %q", plain[0])
++	}
++	if !strings.HasSuffix(paying[0], " pay=lead") {
++		t.Fatalf("[expect] the header of a lead run to end pay=lead: %q", paying[0])
++	}
++	var kept []string
++	records := 0
++	for _, line := range paying[1:] {
++		if strings.HasPrefix(line, "M\t") {
++			if _, err := xcanon.ParsePay(line); err != nil {
++				t.Fatalf("[expect] every record to parse, %q: %v", line, err)
++			}
++			records++
++			continue
++		}
++		kept = append(kept, line)
++	}
++	if records == 0 {
++		t.Fatal("[expect] a corpus game to pay for something, got no M record")
++	}
++	want := strings.Join(plain[1:], "\n")
++	if got := strings.Join(kept, "\n"); got != want {
++		t.Fatalf("[expect] recording to change nothing but the added M records, the traces differ")
++	}
++}
++
++// TestTaxWindowRecordsTheAmountItAsked checks a tax window's record: an attack
++// or block tax belongs to no cast, so its purpose is 0, and its cost is the
++// amount the window asked -- a generic one, since every "pay {N} or else" tax
++// is charged in generic mana. The fixture is the first corpus game, whose seat 0
++// pays an attack tax with two lands.
++func TestTaxWindowRecordsTheAmountItAsked(t *testing.T) {
++	w, pod := canonTestPod(t)
++	startPath := filepath.Join(t.TempDir(), "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 1))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	lines := payCorpusTrace(t, w, sf.canon, true)
++	taxes := 0
++	for _, rec := range payRecords(t, lines) {
++		if rec.Purpose != 0 {
++			continue
++		}
++		taxes++
++		generic, mana, ok := strings.Cut(rec.Cost, "/")
++		if !ok || len(generic) != 2 || mana != "000000" {
++			t.Fatalf("[expect] a tax record's cost to be generic only (gg/000000), got %q", rec.Cost)
++		}
++		if generic == "00" {
++			t.Fatalf("[expect] the tax window's amount asked, got no generic units in %q", rec.Cost)
++		}
++		if generic != "02" {
++			t.Fatalf("[expect] the {2} the window asked, got %q", rec.Cost)
++		}
++		if strings.Contains(rec.Steps, "~unknown") {
++			t.Fatalf("[expect] the two lands that paid, got %q", rec.Steps)
++		}
++		if n := len(strings.Split(rec.Steps, ",")); n != 2 {
++			t.Fatalf("[expect] two mana steps for {2}, got %d in %q", n, rec.Steps)
++		}
++	}
++	if taxes == 0 {
++		t.Fatalf("[expect] the fixture game to pay an attack tax, got no purpose-0 record")
 +	}
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
@@ -6716,7 +7711,7 @@ index 0000000000..24ca5e791b
 +	t.Logf("pair-common 2-seat fixed 2 games:\n%s", strings.TrimSpace(string(b1)))
 +}
 diff --git a/cmd/enginebench/main.go b/cmd/enginebench/main.go
-index 7fcf87b9e4..edc4500ebb 100644
+index 7fcf87b9e4..fc930d2d00 100644
 --- a/cmd/enginebench/main.go
 +++ b/cmd/enginebench/main.go
 @@ -67,6 +67,12 @@ type result struct {
@@ -6732,7 +7727,7 @@ index 7fcf87b9e4..edc4500ebb 100644
  	Games     int     `json:"games,omitempty"`
  	Turns     int     `json:"turns,omitempty"`
  	Decisions int     `json:"decisions,omitempty"`
-@@ -96,13 +102,22 @@ type result struct {
+@@ -96,13 +102,23 @@ type result struct {
  }
  
  func main() {
@@ -6755,12 +7750,13 @@ index 7fcf87b9e4..edc4500ebb 100644
 +	factsPath := flag.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
 +	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
 +	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
++	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
 +	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 +	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
  	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
  	autopay := flag.Bool("autopay", false, "bot row: the auto-pay bot (EnableAutoPayMana) instead of manual taps; random row: draw over the auto-pay candidates (plans, no mana taps), recorded as row random-autopay")
  	paidManaCensus := flag.Bool("paid-mana-census", true, "the paid-cost mana census (default on); =false sets rules.Config.DisablePaidManaCensus for every game")
-@@ -116,6 +131,72 @@ func main() {
+@@ -116,6 +132,72 @@ func main() {
  	walkstats := flag.Bool("walkstats", false, "random/bot rows: also print the priority legal-walk reuse table to stderr")
  	quietstats := flag.Bool("quietstats", false, "print the quiet-seat proof counters at exit (needs -ldflags \"-X github.com/adams-shaun/gorge/engine/rules.quietStatsFlag=1\")")
  	flag.Parse()
@@ -6833,7 +7829,7 @@ index 7fcf87b9e4..edc4500ebb 100644
  	walkStatsFlag = *walkstats
  	quietStatsFlag = *quietstats
  	setupQuietStats()
-@@ -154,9 +235,13 @@ func main() {
+@@ -154,9 +236,13 @@ func main() {
  
  	r := result{Label: *label, Row: *row, Pair: *pair, Rep: *rep, Unix: time.Now().Unix(), Load1: load1(), Procs: runtime.GOMAXPROCS(0), provenance: readProvenance()}
  	err := func() error {
@@ -6850,7 +7846,7 @@ index 7fcf87b9e4..edc4500ebb 100644
  		}
  		reg, err := openCorpus(*cardsDir, names)
  		if err != nil {
-@@ -173,12 +258,59 @@ func main() {
+@@ -173,12 +259,60 @@ func main() {
  		r.HeapObjects = int64(ms.HeapObjects)
  		r.Corpus = corpusMode
  		startProfiles()
@@ -6906,6 +7902,7 @@ index 7fcf87b9e4..edc4500ebb 100644
 +				games:   *games,
 +				trace:   *tracePath,
 +				verbose: *traceVerbose,
++				pay:     *payTrace,
 +			})
  		case "clone":
  			return runClone(&r, w, *seed, *copies, false)
@@ -14563,10 +15560,10 @@ index 0000000000..45e1bc0e6b
 +}
 diff --git a/internal/xcanon/trace.go b/internal/xcanon/trace.go
 new file mode 100644
-index 0000000000..44775f44fd
+index 0000000000..b7984bdb37
 --- /dev/null
 +++ b/internal/xcanon/trace.go
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,426 @@
 +package xcanon
 +
 +import (
@@ -14855,9 +15852,13 @@ index 0000000000..44775f44fd
 +	return true
 +}
 +
-+// validStep reports whether step is one mana step RRRR/WUBRGC or one of
-+// ~tap:RRRR, ~exile:RRRR, ~sac:RRRR, ~life:N.
++// validStep reports whether step is one mana step RRRR/WUBRGC, one of
++// ~tap:RRRR, ~exile:RRRR, ~sac:RRRR, ~life:N, or the bare ~unknown for a part
++// of the payment the leader could not name (trace/pay.rs's grammar).
 +func validStep(step string) bool {
++	if step == "~unknown" {
++		return true
++	}
 +	if rest, ok := strings.CutPrefix(step, "~"); ok {
 +		tag, arg, ok := strings.Cut(rest, ":")
 +		if !ok {
@@ -15256,10 +16257,10 @@ index 0000000000..5a3766d1c5
 +}
 diff --git a/internal/xcanon/xcanon_test.go b/internal/xcanon/xcanon_test.go
 new file mode 100644
-index 0000000000..2205bae9c0
+index 0000000000..33f2e21831
 --- /dev/null
 +++ b/internal/xcanon/xcanon_test.go
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,419 @@
 +package xcanon
 +
 +import (
@@ -15592,6 +16593,7 @@ index 0000000000..2205bae9c0
 +		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000",
 +		"M\t3\t12\t2\t3000000000140001\t0\t~life:2\t02/000000\t000000",
 +		"M\t3\t12\t2\t3000000000140001\t0\t~tap:0114,~sac:0200,~exile:0300\tff/012345\t000000,r000110",
++		"M\t3\t12\t2\t3000000000140001\t0\t0114/010000,~unknown\t01/000100\t000000",
 +	} {
 +		rec, err := ParsePay(line)
 +		if err != nil {
