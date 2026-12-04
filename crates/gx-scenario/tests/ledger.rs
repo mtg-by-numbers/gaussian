@@ -707,3 +707,23 @@ fn departed_life_reads_zero_fails_at_life_expectation() {
         Outcome::Pass
     );
 }
+
+/// CR 701.20a: the reveal-to-first-seat mutant rewrites a routine's `REVEAL`
+/// into a `LOOK_AT` the engine assembles, so a routine that reveals a card to
+/// every seat is killed on its `known` facts, never by a refused setup.
+#[test]
+fn reveal_to_first_seat_mutant_fails_a_routine_reveal_at_expect() {
+    use gx_scenario::run::engine::Mutation;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let rel = "scenarios/701/explore-a-nonland-gives-a-counter-and-may-bin-it.scn";
+    let path = root.join(rel);
+    let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, Outcome::Pass, "{rel}");
+    let m = Mutation::by_name("RevealToFirstSeat").expect("mutant");
+    let mut bad_e = run::CoreEngine::mutant(m);
+    let (bad, why) = run::run_file_traced(&root, &path, &inputs.pin, &mut bad_e);
+    assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad:?}");
+    let msg = format!("{:?}", bad.outcome);
+    assert!(msg.contains("known mask"), "{rel}: {msg}");
+}
