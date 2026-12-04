@@ -230,7 +230,7 @@ F 04-frame-resolve flags off=120 bits=8 kind=stack
 F 04-frame-resolve regs[8] off=128 bits=256 kind=stack
 F 04-frame-resolve iter off=384 bits=16 kind=stack
 F 04-frame-resolve dead off=400 bits=8 kind=stack
-F 04-frame-resolve pad off=408 bits=8 kind=reserve
+F 04-frame-resolve half_dead off=408 bits=8 kind=stack
 F 04-frame-resolve aux off=416 bits=32 kind=stack
 R 04-frame-step size=16
 F 04-frame-step header off=0 bits=64 kind=control
