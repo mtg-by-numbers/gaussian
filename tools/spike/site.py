@@ -85,7 +85,26 @@ def title_of(text, rel):
 def inline_svg(path):
     """A byte-layout SVG for inlining: its own dark-mode block dropped, so the page's tokens theme it."""
     svg = open(path).read()
-    return re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+    svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+    return cap_width(svg)
+
+
+def cap_width(svg):
+    """Never draw a figure wider than it was drawn: the column scales a figure down to fit,
+    never up, so a 460-unit figure keeps its 13px labels instead of growing to 1.7x."""
+    head = re.search(r"<svg\b[^>]*>", svg)
+    if not head or "max-width" in head.group(0):
+        return svg
+    tag = head.group(0)
+    m = re.search(r'\swidth="([0-9.]+)(?:px)?"', tag) or re.search(r'viewBox="[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)', tag)
+    if not m:
+        return svg
+    cap = f"max-width:min(100%,{float(m.group(1)):g}px)"
+    if ' style="' in tag:
+        tag2 = tag.replace(' style="', f' style="{cap};', 1)
+    else:
+        tag2 = tag[:4] + f' style="{cap}"' + tag[4:]
+    return svg[:head.start()] + tag2 + svg[head.end():]
 
 
 def render(rel, known, link=None, md=None, text=None):
