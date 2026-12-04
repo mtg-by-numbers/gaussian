@@ -311,6 +311,10 @@ figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; 
 
 /* Compliance: the commit line under the tiles, and the ledger chart's status colours. */
 .asof { margin: -12px 0 18px; font-size: var(--s-0); color: var(--muted); }
+/* Bench numbers measured at a commit (tools/site/build.py writes the line): muted, and past two days an
+   amber edge, the colour the site already warns with. */
+.bench-age { margin: 4px 0 0; font-size: var(--s-0); color: var(--muted); }
+.bench-age.stale { padding-left: 12px; border-left: 3px solid var(--dg-decision); }
 .ledchart { font: 12px var(--f-text); }
 .ledchart .lt { fill: var(--fg); font-size: 12px; }
 .ledchart .lm { fill: var(--muted); font-size: 12px; }

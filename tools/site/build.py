@@ -20,7 +20,8 @@ The build fails on a broken link or anchor, a table cell too wide for its box, a
 over nav.NAV_MAX characters, a `<details>` and `<summary>` written on one line, and a `## `
 heading of a page with no `<h2 id>` in its built page (nav.py has the last three).
 """
-import glob, html, importlib.util, json, os, re, shutil, sys
+import glob, html, importlib.util, json, os, re, shutil, subprocess, sys
+from datetime import date
 
 import markdown
 from markdown.extensions.toc import TocExtension
@@ -381,6 +382,64 @@ def invariants():
     return [re.sub(r"[`*]", "", m.group(1)).rstrip(".") for m in re.finditer(r"^\d+\. \*\*(.+?)\*\*", text, re.M)]
 
 
+# ---------------------------------------------------------------- bench age
+
+# docs/bench/README.md is generated from the bot's baseline and cannot say how old that baseline is:
+# the page is rebuilt from main on every push, so the build knows. Both dates are the commits' own, never
+# the wall clock, so the same two commits always print the same line.
+STALE_DAYS = 2  # the page's numbers are the baseline's; past two days the bot has not re-measured them
+
+
+def bench_baseline():
+    """bench-baseline.json's commit and date: what every number on the bench page was measured at."""
+    with open(bench_page.BASELINE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def bench_head():
+    """(commit, date) of the commit this site is built from, from `git log -1 --format=%H %cI`,
+    which needs the commit itself and no history (a shallow checkout has that). None when git is
+    missing, fails, or the output is not a commit and a date."""
+    try:
+        p = subprocess.run(["git", "-C", ROOT, "log", "-1", "--format=%H %cI"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parts = p.stdout.split()
+    return (parts[0], parts[1]) if p.returncode == 0 and len(parts) >= 2 else None
+
+
+def bench_age_days(measured, built):
+    """Whole days from the baseline's date to the build's date (each a timestamp's `YYYY-MM-DD`), so a
+    build N calendar days after the measurement prints N."""
+    return (date.fromisoformat(built[:10]) - date.fromisoformat(measured[:10])).days
+
+
+def bench_freshness(baseline, head_commit, head_date):
+    """One line for the bench page: when the numbers were measured, and the commit the site was built
+    from with how long ago that is. `stale` past STALE_DAYS, so a page that shows old numbers says so.
+    With no head commit (git failed) the line names only the baseline."""
+    measured = (f'Bench numbers measured at <code>{html.escape(str(baseline["commit"])[:10])}</code> '
+                f'on {baseline["date"][:10]}')
+    if not (head_commit and head_date):
+        return f'<p class="bench-age">{measured}.</p>'
+    days = bench_age_days(baseline["date"], head_date)
+    n, when = abs(days), "later" if days >= 0 else "earlier"
+    span = "the same day" if n == 0 else f"{n} day{'s' if n != 1 else ''} {when}"
+    stale = " stale" if days > STALE_DAYS else ""
+    return (f'<p class="bench-age{stale}">{measured}; this site built from '
+            f'<code>{html.escape(str(head_commit)[:10])}</code> ({head_date[:10]}), {span}.</p>')
+
+
+def with_bench_age(body, baseline, head):
+    """The freshness line right after the bench page's first paragraph (its intro), before the tiles."""
+    commit, head_date = head if head else (None, None)
+    end = body.find("</p>")
+    if end < 0:
+        return body
+    return body[:end + 4] + "\n" + bench_freshness(baseline, commit, head_date) + body[end + 4:]
+
+
 class Site:
     def __init__(self, out=None, offline=False):
         self.out = out
@@ -452,6 +511,8 @@ class Site:
             body = body.replace(COMPLIANCE_CHART, f'<figure class="chart scroll" tabindex="0" role="region" '
                                  f'aria-label="CR ledger chart (scrolls sideways on a narrow screen)">{compliance_chart(row)}</figure>')
         body = tiles(body)
+        if rel == "bench/README.md":
+            body = with_bench_age(body, bench_baseline(), bench_head())
         body = re.sub(r'<div class="tw"><table>(.*?)</table></div>', self.table, body, flags=re.S)
         for run in unbreakable(body):
             self.errors.append(f"docs/{rel}: a table cell holds a run of over {CELL_RUN} characters with no break "
