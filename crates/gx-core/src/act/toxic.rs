@@ -10,6 +10,8 @@
 //! Design: [10-combat.md](../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::MAX_RESULTS;
+use crate::marks::link;
+use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::{EmitStore, Event, EventKind as K, counter};
 use gx_state::store::d06_layers::ChEntry;
 use gx_view::ce::part::{Program, copy_val};
@@ -78,6 +80,17 @@ pub(super) fn seat_results<G: EmitStore + ?Sized>(
             k += 1;
         }
     };
+    // The combat-damage record (CR 510.2, 120.3a; D-M1S-1): this row is what
+    // was really dealt, so its settlement writes the seat mask in one per-turn
+    // link row. `LinkSet` allocates the row or rewrites the same (owner, link),
+    // so a second recipient accumulates into the one row.
+    if n != 0 && ev.flags() & DEALT_COMBAT != 0 {
+        let seat = 1u16 << (to & 15);
+        let mask = crate::marks::damage_seats(g, src) | seat;
+        put(Event::new(K::LinkSet, ev.batch)
+            .with_a(src)
+            .with_b(u32::from(link::DAMAGE_SEAT) | u32::from(mask) << 16));
+    }
     put(hit);
     if kw & chars::kw::TOXIC != 0
         && ev.flags() & 1 != 0

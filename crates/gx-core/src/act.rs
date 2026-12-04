@@ -577,9 +577,9 @@ where
 }
 
 /// The most results one damage row stages (CR 120.3): counters, a
-/// deathtouch flag, lost loyalty on a creature planeswalker, and lifelink's
-/// life gain.
-pub const MAX_RESULTS: usize = 4;
+/// deathtouch flag, lost loyalty on a creature planeswalker, lifelink's
+/// life gain, and the per-turn combat-damage seat record (D-M1S-1).
+pub const MAX_RESULTS: usize = 5;
 
 /// Card-type bit of a battle (02-signature `types` bit 1).
 const BATTLE: u16 = 1 << 1;

@@ -1,0 +1,257 @@
+//! A per-source combat damage record for the current turn (D-M1S-1): the
+//! settlement of a combat `DamageDealt` row whose recipient is a seat writes
+//! one per-turn link row (`gx_core::marks::link::DAMAGE_SEAT`) holding the
+//! seat mask this source dealt combat damage to, and a later turn's sweep
+//! frees it (CR 510.2, 120.3a). Every run is armed: zero allocations.
+
+gx_alloc::install!();
+
+use gx_compile::layout::types::CREATURE;
+use gx_core::act;
+use gx_core::exec;
+use gx_core::marks::{damage_seats, link};
+use gx_state::event::emit::open_mark_logged;
+use gx_state::event::{Event, EventKind as K, rollback};
+use gx_state::journal::{FullLog, FullLogError, FullMark, MarkHandle, Undo};
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// The card id of [`Faces`]' one creature face.
+const FIGHTER: u16 = 1;
+
+/// A program whose one face is a creature (02-signature `types` bit 3).
+struct Faces;
+
+impl Program for Faces {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face {
+            types: CREATURE,
+            ..Default::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+}
+
+/// Keeps every emitted row.
+struct Rows {
+    rows: [Event; 64],
+    n: usize,
+}
+
+impl FullLog for Rows {
+    fn append(&mut self, ev: &Event) {
+        if let Some(r) = self.rows.get_mut(self.n) {
+            *r = *ev;
+        }
+        self.n += 1;
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+struct Game {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<gx_state::scratch::n4::Scratch>,
+    log: Rows,
+    next: u16,
+}
+
+impl Game {
+    fn new() -> Self {
+        let mut g = Box::new(St::EMPTY);
+        g.header.seat_fields[0] = 2;
+        for s in 0..2 {
+            g.seats[s].life = 20;
+        }
+        Self {
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
+            log: Rows {
+                rows: [Event::ZERO; 64],
+                n: 0,
+            },
+            next: 0,
+        }
+    }
+
+    /// Card `card` onto the battlefield under `owner`.
+    fn bf(&mut self, card: u16, owner: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let ev = Event::zone_move(0, slot as u32, to, Cause::Create)
+            .with_b(u32::from(card) | (owner as u32) << 24);
+        let mut quiet = Rows {
+            rows: [Event::ZERO; 64],
+            n: 0,
+        };
+        gx_state::event::emit::<gx_state::journal::NoJournal, Rows, St>(
+            &mut self.g,
+            &mut self.d,
+            &mut quiet,
+            &ev,
+            &[],
+        )
+        .unwrap()
+    }
+
+    /// One `act` call over `rows`; returns the rows it emitted.
+    fn act(&mut self, rows: &[Event]) -> u32 {
+        let mut pcx = PullCx::new(&Faces, &mut *self.x);
+        let armed = gx_alloc::check::arm();
+        let r = act::act::<gx_state::journal::NoJournal, Rows, St>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut pcx,
+            rows,
+            &[],
+            &[],
+        )
+        .expect("act");
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        match r {
+            act::Acted::Done { emitted, .. } => u32::from(emitted),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// One `act` call over `rows` under an open `Undo` mark.
+    fn act_undo(&mut self, rows: &[Event]) {
+        let mut pcx = PullCx::new(&Faces, &mut *self.x);
+        let armed = gx_alloc::check::arm();
+        act::act::<Undo, Rows, St>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut pcx,
+            rows,
+            &[],
+            &[],
+        )
+        .expect("act");
+        assert_eq!(armed.disarm(), 0, "act allocated under a mark");
+    }
+
+    /// Rolls the store back to mark `h`.
+    fn rollback_to(&mut self, h: MarkHandle) {
+        let mut keeps = [Event::ZERO; 16];
+        rollback::<Undo, Rows, St>(&mut self.g, &mut self.d, &mut self.log, h, &mut keeps, &[])
+            .expect("rollback");
+    }
+
+    /// The seat mask the record names for `source`.
+    fn mask(&mut self, source: u32) -> u16 {
+        damage_seats(&mut *self.g, source)
+    }
+
+    /// The live `DAMAGE_SEAT` rows in the links pool, as (row, owner, value).
+    fn rows(&self) -> Vec<(usize, u32, u16)> {
+        (0..self.g.links.len())
+            .filter(|&i| self.g.links_free[i / 32] & (1 << (i % 32)) == 0)
+            .filter_map(|i| {
+                let r = self.g.links[i];
+                (r.link == link::DAMAGE_SEAT).then_some((i, r.owner, r.value))
+            })
+            .collect()
+    }
+}
+
+/// A combat `DamageDealt` row from a creature to a seat settles into one
+/// per-turn link row naming that seat (CR 510.2, 120.3a; D-M1S-1).
+#[test]
+fn combat_damage_to_a_seat_sets_its_bit() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0);
+    assert_eq!(t.mask(src.to_u32()), 0, "no record before the damage");
+    t.act(&[exec::damage(src.to_u32(), 1, 2, true)]);
+    assert_eq!(t.g.seats[1].life, 18, "the damage is dealt");
+    assert_eq!(t.mask(src.to_u32()), 0b10);
+    assert_eq!(t.rows(), vec![(0, src.to_u32(), 0b10)]);
+}
+
+/// The record is per source and accumulates: damage to a second seat joins
+/// the same row instead of allocating another (the pool holds one row per
+/// owner and link).
+#[test]
+fn a_second_recipient_accumulates_in_one_row() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0);
+    t.act(&[exec::damage(src.to_u32(), 1, 2, true)]);
+    t.act(&[exec::damage(src.to_u32(), 0, 1, true)]);
+    assert_eq!((t.g.seats[0].life, t.g.seats[1].life), (19, 18));
+    assert_eq!(t.mask(src.to_u32()), 0b11);
+    assert_eq!(t.rows(), vec![(0, src.to_u32(), 0b11)], "one row");
+}
+
+/// Only combat damage writes the record: a row with `flags` bit 0 clear is
+/// still dealt (CR 120.3a, 120.4b) but names no turn's combat, and a
+/// zero-amount combat row is not dealt at all (CR 120.8).
+#[test]
+fn non_combat_and_zero_damage_write_nothing() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0);
+    t.act(&[exec::damage(src.to_u32(), 1, 2, false)]);
+    assert_eq!(t.g.seats[1].life, 18, "non-combat damage is dealt");
+    assert_eq!(t.mask(src.to_u32()), 0, "non-combat: no combat record");
+    t.act(&[exec::damage(src.to_u32(), 1, 0, true)]);
+    assert_eq!(t.g.seats[1].life, 18, "zero damage is not dealt");
+    assert_eq!(t.mask(src.to_u32()), 0);
+    assert!(t.rows().is_empty());
+}
+
+/// The record is an ordinary link row: `LinkClear` frees it, and a rolled
+/// back batch leaves the mask exactly as it was (03 "Undo marks").
+#[test]
+fn link_clear_and_rollback_undo_the_record() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0);
+    t.act(&[exec::damage(src.to_u32(), 1, 2, true)]);
+    let row = t.rows()[0].0;
+    let mut quiet = Rows {
+        rows: [Event::ZERO; 64],
+        n: 0,
+    };
+    gx_state::event::emit::<gx_state::journal::NoJournal, Rows, St>(
+        &mut t.g,
+        &mut t.d,
+        &mut quiet,
+        &Event::new(K::LinkClear, 0).with_c(row as u32),
+        &[],
+    )
+    .expect("LinkClear");
+    assert_eq!(t.mask(src.to_u32()), 0, "the row is freed");
+    assert!(t.rows().is_empty());
+
+    // A batch that is rolled back leaves no trace: the mark's undo records
+    // restore the pool's free word and the row's prior bytes.
+    let h = open_mark_logged::<Undo, Rows, St>(&mut t.g, &mut t.log).expect("mark");
+    t.act_undo(&[exec::damage(src.to_u32(), 1, 2, true)]);
+    assert_eq!(t.mask(src.to_u32()), 0b10, "the marked batch wrote it");
+    t.rollback_to(h);
+    assert_eq!(
+        t.mask(src.to_u32()),
+        0,
+        "the rolled back batch wrote nothing"
+    );
+    assert!(t.rows().is_empty());
+}
