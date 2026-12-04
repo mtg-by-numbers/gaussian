@@ -84,7 +84,6 @@ type and colour, and the announced X.
 | "a [one of five creature types] you control", with other conditions | 5 clauses, one per subtype: refused |
 | "a commander you own and control" | two patches in one clause: refused |
 | "target creature with power at most the number of [type] you control" | the right-hand side is a count: refused |
-| "target creature and another target creature" | the second filter names the first target: refused |
 
 ## Where the engine checks one
 
@@ -95,9 +94,8 @@ wrong.
 |---|---|---|
 | Targeting (CR 115.1, 601.2c, 608.2b) | may this object be chosen, and is it still legal on resolution | `legal_chars` ([`target.rs:159-250`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/target.rs#L159-L250)) |
 | Castability | does each target spec have at least one legal candidate, before payment | `targets_feasible` ([`candidates.rs:218-238`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/control/cast/candidates.rs#L218-L238)) |
-| Scans and counts | which objects does a search, a choice or a for-each reach | [`each.rs:137`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/each.rs#L137), [`query.rs:234`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/query.rs#L234), [`choice.rs:213`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/choice.rs#L213) |
+| Scans, counts and triggers | which objects does a search, a choice or a for-each reach; does an event's subject or an intervening condition qualify | [`each.rs:137`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/each.rs#L137), [`query.rs:234`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/query.rs#L234), [`choice.rs:213`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/exec/choice.rs#L213), [`program.rs:204`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/trigger/program.rs#L204), [`cond.rs:112`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/trigger/cond.rs#L112) |
 | Statics and layers (CR 611.3a, 613) | which objects does a continuous effect apply to, on every walk | [`scope.rs:117-162`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-view/src/chars/scope.rs#L117-L162) |
-| Triggers | does the event's subject qualify, and an intervening condition | [`program.rs:204`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/trigger/program.rs#L204), [`cond.rs:112`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/trigger/cond.rs#L112) |
 | Costs, blocking, protection | may this object be sacrificed or discarded, may this creature block, does this quality protect | [`costs.rs:107`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/control/cast/costs.rs#L107), [`checks.rs:404`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-core/src/control/combat/checks.rs#L404), [`protect.rs:53`](https://github.com/mtg-by-numbers/gaussian/blob/c0eb79eebee30e69beacd32b5636dddff6b931a9/crates/gx-view/src/chars/protect.rs#L53) |
 
 Counting has a second path. A static power or toughness amount ("+1/+1 for each Elf you
@@ -283,7 +281,6 @@ per-candidate test only compares. When that "once" happens is a rules question.
 | Target choice | as each target is announced; X is the announced value | 601.2b, 601.2c, 602.2b, 603.3d |
 | Recheck on resolution | as the spell or ability starts to resolve | 608.2b, 113.7a |
 | Castability | each listing; offer a cast only if some payable X leaves a legal target | 601.2f, 601.2h |
-| Costs ("sacrifice a creature with mana value X") | at payment, with the announced X | 601.2b, 601.2h |
 | Routine sets and searches | once, when the effect is applied | 608.2h |
 | Enchant legality | targeting, entering without being cast, every state-based check | 702.5a, 303.4a, 704.5m |
 
