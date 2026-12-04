@@ -654,6 +654,34 @@ fn single_controller_filtered_control_entry_leaves_control_reached_clear() {
     );
 }
 
+/// CR 613.8a: a controller-filtered control static `x` depends on a static `y`
+/// when `y` moves some object into `x`'s set; the walk must find the same
+/// order when only a creature `y` leaves alone is dirty. Here `y` gives every
+/// creature to seat 2, so it flips the seat-1 creature (not dirty) into the set
+/// of `x`, which takes opponents' creatures for seat 1.
+#[test]
+fn control_dependency_sees_members_outside_the_dirty_set() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let quiet = create(&mut g, &mut d, 0, 1, 1);
+    let dirty = create(&mut g, &mut d, 1, 1, 2);
+    let _x = create(&mut g, &mut d, 2, 16, 1);
+    let _y = create(&mut g, &mut d, 3, 15, 0);
+    pull_all(&g, &mut d, &mut w);
+    assert!(rebuilt_same(&g, &d, &mut w));
+    assert_eq!(entry(&d, 0).controller(), 1, "x applies after y");
+    let _ = quiet;
+    let counters = Event::new(K::AddCounters, 0)
+        .with_seat(SEAT_NONE)
+        .with_a(dirty)
+        .with_c(1 | 1 << 8);
+    em::<NoJournal>(&mut g, &mut d, counters, &[]);
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(entry(&d, 0).controller(), 1, "incremental walk agrees");
+    assert!(rebuilt_same(&g, &d, &mut w), "incremental equals rebuild");
+}
+
 /// Gives `seat` the city's blessing (CR 702.131c).
 fn bless(g: &mut St, d: &mut Dv, seat: u8) {
     let ev = Event::new(K::Designate, 0)
