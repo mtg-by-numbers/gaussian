@@ -240,9 +240,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
             event_group: true,
         });
     }
-    // CHUNK-m1thisway (seam M1-IR2): built by that lane.
+    // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
+    // set or a filter's.
     if matches!(s, ObjSet::Moved(_)) {
-        return Err("engine:moved this way not built".into());
+        return Err("compile:this way set".into());
     }
     let ObjSet::Zone {
         zone,

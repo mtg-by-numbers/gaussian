@@ -153,6 +153,8 @@ pub(crate) struct Text<'s> {
     /// The two scratch registers of a single-object arm in a union batch
     /// (its compare and its target copy), taken on first use.
     pub(super) arm_regs: [Option<u8>; 2],
+    /// The moves a later "this way" count reads (`routine::sacrifice`).
+    this_way: sacrifice::ThisWay,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -266,6 +268,9 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok("ctx.x".into())
         }
         Value::Count(s) => {
+            if let ObjSet::Moved(k) = **s {
+                return sacrifice::count_this_way(k, t);
+            }
             let zs = set_filter_owner(s)?;
             if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
                 let f = if zs.event_group {
@@ -461,6 +466,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
             damage::line(e, c, t)?
         }
+        Effect::Destroy(s) if t.this_way.read() => sacrifice::destroy_this_way(s, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
@@ -659,6 +665,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         prologue: 0,
         token_dest: None,
         arm_regs: [None; 2],
+        this_way: sacrifice::ThisWay::new(b),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
@@ -681,6 +688,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     for (i, e) in b.effects.iter().enumerate() {
         // CR 111.1: the tokens a later fight pairs, or the next instruction
         // reads, are collected as made.
+        t.this_way.at = i;
         if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }

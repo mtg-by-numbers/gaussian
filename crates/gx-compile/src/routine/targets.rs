@@ -22,6 +22,8 @@ struct Seen {
     mask: u8,
     info: u8,
     moved: u8,
+    /// Bit mask of effect indexes `k` read as `ObjSet::Moved(k)`.
+    this_way: u8,
     returned: u8,
     info_after_return: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
@@ -95,6 +97,14 @@ pub(super) fn moved_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.moved
+}
+
+/// Bit mask of effect indexes `k` `0..8` the body reads as `ObjSet::Moved(k)`:
+/// "for each creature sacrificed this way" (CR 608.2c, 400.7j).
+pub(super) fn this_way_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.this_way
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -196,7 +206,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) => {}
+        ObjSet::EventGroup | ObjSet::Created(_) => {}
+        ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
     }

@@ -1,13 +1,266 @@
-//! `gx-front::lower::lanes::m1_thisway`: the CHUNK-m1thisway lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_thisway`: the CHUNK-m1thisway lane's lowering:
+//! what an earlier instruction of the same body did, read by a later one
+//! (CR 608.2c).
+//!
+//! | Parser kind | IR | CR |
+//! |---|---|---|
+//! | `Transition { phase: Before, result: r }` over a sacrifice or a destroy | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j |
+//! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
+//!
+//! The release names the earlier instruction by its `result` id; the IR names
+//! it by its index in the body's effects. The shared lowering keeps no id map,
+//! so the `ability` hook resolves every id of a spell, a trigger or an
+//! activated ability's own body before the shared lowering runs: it finds the
+//! moving instruction, lowers the prefix ending at it to learn its effect
+//! index (the lowering of an instruction may be zero or several effects), and
+//! hands the shared lowering a copy of the ability whose nodes carry that
+//! index in an `effect` member. The `set` hook then reads the member; a node
+//! without one (no such instruction, a mover that is not a sacrifice or a
+//! destroy, a reference inside a nested body, or the "after" phase) refuses
+//! `shape:this way source`. A `Matching` the mover's filter does not imply
+//! refuses `shape:matching this way`.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::Hooks;
+use super::{Answer, Hooks};
+use crate::json::Value;
+use crate::lower::ability::{ability as lower_ability, instructions};
+use crate::lower::{Refusal, args, kind, null, shape};
+use gx_ir::ability::Ability;
+use gx_ir::filter::ObjSet;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &["ObjectSet::Transition", "ObjectSet::Matching"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    ability: Some(ability),
+    set: Some(set),
+    ..Hooks::NONE
+};
+
+/// A rewrite's answer: a replacement, `None` for no change, or a refusal.
+type Swap<T> = Result<Option<T>, Refusal>;
+
+/// The member a resolved node carries: the moving effect's index.
+const EFFECT: &str = "effect";
+
+/// An ability whose body names an earlier instruction's result: lowered from
+/// a copy whose references carry the effect index; `None` for any other.
+fn ability(a: &Value) -> Answer<Ability> {
+    if !refers(a) {
+        return None;
+    }
+    match body_map(a, rewrite) {
+        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// An `ObjectSet` that reads what an earlier instruction moved.
+fn set(v: &Value) -> Answer<ObjSet> {
+    match kind(v) {
+        Some("Transition") => Some(moved(v)),
+        // A `Matching` around a reference the ability hook did not resolve.
+        Some("Matching")
+            if kind(args(v).get("objects").unwrap_or(&Value::Null)) == Some("Transition") =>
+        {
+            Some(Err(shape("this way source")))
+        }
+        _ => None,
+    }
+}
+
+/// The set a resolved `Transition` node names.
+fn moved(v: &Value) -> Result<ObjSet, Refusal> {
+    v.get(EFFECT)
+        .and_then(Value::int)
+        .and_then(|i| u8::try_from(i).ok())
+        .map(ObjSet::Moved)
+        .ok_or_else(|| shape("this way source"))
+}
+
+/// Whether `v` holds an unresolved `Transition` node anywhere.
+fn refers(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            (kind(v) == Some("Transition") && v.get(EFFECT).is_none())
+                || m.iter().any(|(_, x)| refers(x))
+        }
+        Value::Arr(xs) => xs.iter().any(refers),
+        _ => false,
+    }
+}
+
+/// `a` with its body's instructions replaced by `f`'s answer, when `a` is a
+/// spell, a trigger or an activated ability (through a presentation wrapper)
+/// whose body is its own (a modal spell, an intervening if or a filtered
+/// event shift the effect indexes: `None`). `Ok(None)` when nothing changed.
+fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+    let x = args(a);
+    match kind(a) {
+        Some("WithPresentation") => {
+            let inner = x.get("ability").unwrap_or(&Value::Null);
+            Ok(body_map(inner, f)?.map(|v| with(a, "args", with(x, "ability", v))))
+        }
+        Some("Spell" | "Activated" | "Triggered") => {
+            let own = match kind(a) {
+                Some("Spell") => null(x.get("announcement").and_then(|n| n.get("modes"))),
+                Some("Triggered") => {
+                    null(x.get("intervening_if"))
+                        && crate::lower::flow::filtered(x.get("event").unwrap_or(&Value::Null))
+                            .is_none()
+                }
+                _ => true,
+            };
+            let body = x.get("body").unwrap_or(&Value::Null);
+            let Some(ins) = body
+                .get("instructions")
+                .and_then(Value::arr)
+                .filter(|_| own)
+            else {
+                return Ok(None);
+            };
+            Ok(f(ins)?.map(|new| {
+                let body = with(body, "instructions", Value::Arr(new));
+                with(a, "args", with(x, "body", body))
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `v` (an object) with member `k` set to `new`.
+fn with(v: &Value, k: &str, new: Value) -> Value {
+    let Value::Obj(m) = v else {
+        return v.clone();
+    };
+    let mut m = m.clone();
+    match m.iter_mut().find(|(n, _)| n == k) {
+        Some((_, x)) => *x = new,
+        None => m.push((k.to_owned(), new)),
+    }
+    Value::Obj(m)
+}
+
+/// The body's instructions with every resolvable reference marked.
+fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+    let mut out = ins.to_vec();
+    let mut changed = false;
+    for (j, inst) in ins.iter().enumerate() {
+        if kind(inst) != Some("Effect") {
+            continue;
+        }
+        let a = args(inst);
+        let op = a.get("operation").unwrap_or(&Value::Null);
+        let mut at = |n: &Value| resolve(ins, j, n);
+        if let Some(new) = map_node(op, &mut at)? {
+            out[j] = with(inst, "args", with(a, "operation", new));
+            changed = true;
+        }
+    }
+    Ok(changed.then_some(out))
+}
+
+/// `v` with `f`'s replacement of each node it answers for (the first node on a
+/// path wins), not descending into a nested body (`instructions`): its
+/// references are another body's. `None` when nothing was replaced.
+fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> {
+    if let Some(new) = f(v)? {
+        return Ok(Some(new));
+    }
+    match v {
+        Value::Obj(m) => {
+            let mut out = m.clone();
+            let mut changed = false;
+            for (k, x) in &mut out {
+                if k == "instructions" {
+                    continue;
+                }
+                if let Some(new) = map_node(x, f)? {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Obj(out)))
+        }
+        Value::Arr(xs) => {
+            let mut out = xs.clone();
+            let mut changed = false;
+            for x in &mut out {
+                if let Some(new) = map_node(x, f)? {
+                    *x = new;
+                    changed = true;
+                }
+            }
+            Ok(changed.then_some(Value::Arr(out)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The marked replacement of node `n`, read by instruction `j` of `ins`: a
+/// `Transition` of an earlier sacrifice or destroy, or a `Matching` around one
+/// whose filter that mover implies (CR 608.2c). `Ok(None)` leaves the node for
+/// the `set` hook's refusal.
+fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+    let (t, filter) = match kind(n) {
+        Some("Transition") => (n, None),
+        Some("Matching") => {
+            let t = args(n).get("objects").unwrap_or(&Value::Null);
+            if kind(t) != Some("Transition") {
+                return Ok(None);
+            }
+            (t, Some(args(n).get("filter").unwrap_or(&Value::Null)))
+        }
+        _ => return Ok(None),
+    };
+    if t.get(EFFECT).is_some() || args(t).get("phase").and_then(Value::str) != Some("Before") {
+        return Ok(None);
+    }
+    let Some(r) = args(t).get("result").and_then(Value::int) else {
+        return Ok(None);
+    };
+    let Some(i) = ins[..j].iter().position(|x| {
+        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
+    }) else {
+        return Ok(None);
+    };
+    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    if !matches!(kind(op), Some("Sacrifice" | "Destroy")) {
+        return Ok(None);
+    }
+    // The mover must be exactly one effect for its index to name it.
+    let before = instructions(&ins[..i])?.len();
+    if instructions(&ins[..=i])?.len() != before + 1 {
+        return Ok(None);
+    }
+    if let Some(g) = filter
+        && !implied(g, args(op))
+    {
+        return Err(shape("matching this way"));
+    }
+    let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
+    Ok(Some(with(t, EFFECT, Value::Int(idx))))
+}
+
+/// Whether the moving operation's own object filter implies `g`: every atom of
+/// `g` (an `AllOf`'s members, or `g` itself) is an atom of the mover's filter.
+fn implied(g: &Value, op_args: &Value) -> bool {
+    let objects = op_args.get("objects").unwrap_or(&Value::Null);
+    if kind(objects) != Some("Zone") {
+        return false;
+    }
+    let have = atoms(args(objects).get("filter").unwrap_or(&Value::Null));
+    atoms(g).iter().all(|a| have.contains(a))
+}
+
+/// A filter's conjuncts.
+fn atoms(f: &Value) -> Vec<&Value> {
+    match (kind(f), args(f).arr()) {
+        (Some("AllOf"), Some(xs)) => xs.iter().collect(),
+        _ => vec![f],
+    }
+}
