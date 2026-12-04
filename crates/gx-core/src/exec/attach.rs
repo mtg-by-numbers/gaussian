@@ -89,7 +89,17 @@ impl Exec<'_> {
             return Ok(());
         };
         let prog = self.work.derive.prog;
-        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he) {
+        // CR 607.2: the host's own entry choice, for a protection quality that
+        // asks for it (702.16c, 702.16d).
+        let chosen = {
+            let r = g.regions();
+            if gx_view::chars::protection(&he) & gx_view::chars::PROTECTION_CHOSEN != 0 {
+                gx_view::chars::chosen::marks_in(r.links, r.links_free, host.to_u32())
+            } else {
+                gx_view::chars::chosen::Marks::EMPTY
+            }
+        };
+        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen) {
             return Ok(());
         }
         let ev = Event::new(K::Attach, 0)

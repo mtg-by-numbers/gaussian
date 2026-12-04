@@ -10,7 +10,10 @@
 //!   [`Row::protection_filters`] at [`Site::Other`] (matched in any zone), at
 //!   most [`MAX_PROTECTION_FILTERS`] a face: a further one refuses
 //!   `engine:protection quality`, as does a quality whose filter reads the
-//!   ability's source or entry choice. A quality matching every object sets
+//!   ability's source, attachment or event group. A quality that reads the
+//!   source's entry choice (607.2: "the creature type of your choice") also
+//!   sets bit 7 ([`PROTECTED_BY_CHOSEN`]), because every protection check
+//!   fills the choice before it tests. A quality matching every object sets
 //!   [`PROTECTED_FROM_EVERYTHING`] instead (702.16j).
 //! - Enchant (702.5a, 303.4a): the face is an Aura, its enchant restriction
 //!   is the hosts' card types, and the Aura spell targets such a permanent
@@ -70,6 +73,12 @@ pub mod attach {
 /// `gx_view::chars::PROTECTION_FILTERED`, which the engine tests.
 pub const PROTECTED_BY_FILTER: u8 = 1 << 6;
 
+/// Bit 7 of a face's protection byte: one of its [`Row::protection_filters`]
+/// reads the source's entry choice, so a protection check fills its filter
+/// context from the protected permanent's own choice (CR 607.2). Equal to
+/// `gx_view::chars::PROTECTION_CHOSEN`.
+pub const PROTECTED_BY_CHOSEN: u8 = 1 << 7;
+
 /// Bit 5 of a face's protection byte: protection from everything (CR
 /// 702.16j). Equal to `gx_view::chars::PROTECTION_EVERYTHING`.
 pub const PROTECTED_FROM_EVERYTHING: u8 = 1 << 5;
@@ -86,7 +95,10 @@ pub struct Mech {
     pub attach: u8,
     /// An Aura's enchant restriction: host card type bits, 0 any permanent.
     pub enchant: u16,
-    /// Colours the face has protection from (W U B R G bits 0 to 4).
+    /// The protection byte (CR 702.16a, 702.16j): the colours the face has
+    /// protection from (W U B R G bits 0 to 4), plus bits 5 to 7
+    /// ([`PROTECTED_FROM_EVERYTHING`], [`PROTECTED_BY_FILTER`],
+    /// [`PROTECTED_BY_CHOSEN`]).
     pub protection: u8,
     /// Basic land types the face has landwalk for (Plains, Island, Swamp,
     /// Mountain, Forest bits 0 to 4).
@@ -210,10 +222,12 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
 /// colour. A quality that matches every object is protection from everything
 /// ([`PROTECTED_FROM_EVERYTHING`], tested inline, no filter). Any other
 /// quality is compiled onto [`Row::protection_filters`] with bit 6 set; one
-/// whose atoms read the ability's source, attachment, event group or entry
-/// choice refuses, because every protection check fills only the protected
-/// permanent's controller (`FilterCx::controller`) and such a filter would
-/// silently match nothing. A face past [`MAX_PROTECTION_FILTERS`] refuses.
+/// whose atoms read the ability's source, attachment or event group refuses,
+/// because every protection check fills only the protected permanent's
+/// controller and its entry choice (`FilterCx::controller`, `chosen_*`). One
+/// whose atoms read the entry choice sets bit 7 as well
+/// ([`PROTECTED_BY_CHOSEN`]), so a check reads the choice before it tests. A
+/// face past [`MAX_PROTECTION_FILTERS`] refuses.
 fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
     let compiled = compile(f, Site::Other, st)?;
     if compiled == gx_prog::filter::Filter::ANY {
@@ -233,12 +247,17 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
                     | atom::SUBTYPE
                     | atom::TYPE_ANY
                     | atom::COMMANDER
+                    | atom::CHOSEN_TYPE
+                    | atom::CHOSEN_COLOUR
             )
         });
     if contextual || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
         return Err("engine:protection quality".into());
     }
     row.mech.protection |= PROTECTED_BY_FILTER;
+    if compiled.reads_chosen() {
+        row.mech.protection |= PROTECTED_BY_CHOSEN;
+    }
     row.protection_filters.push(compiled);
     Ok(())
 }

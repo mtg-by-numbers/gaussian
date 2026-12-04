@@ -8,7 +8,9 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::types;
 use gx_compile::layout::{Row, compile};
-use gx_compile::mech::{MAX_PROTECTION_FILTERS, PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING};
+use gx_compile::mech::{
+    MAX_PROTECTION_FILTERS, PROTECTED_BY_CHOSEN, PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING,
+};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::Change;
@@ -16,7 +18,7 @@ use gx_ir::filter::{CardType, Colour, Filter, Prop};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::{Cmp, Value as Num};
-use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, sig};
+use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, sig, status};
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 fn case(card: &Card) -> Result<Row, String> {
@@ -153,6 +155,36 @@ fn matches(row: &Row, src: &Candidate) -> bool {
     pf::test(&row.protection_filters[0], src, &FilterCx::default())
 }
 
+/// Whether the row's one compiled quality matches `src` in context `cx`.
+fn matches_cx(row: &Row, src: &Candidate, cx: &FilterCx) -> bool {
+    assert_eq!(row.protection_filters.len(), 1);
+    pf::test(&row.protection_filters[0], src, cx)
+}
+
+/// A source with colour indexes `cs` (CR 105.1: W U B R G are 0 to 4), and
+/// the colourless and multicoloured bits `chars`' colour byte derives.
+fn coloured(cs: &[u32]) -> Candidate {
+    let mut sig = cs.iter().fold(0u128, |s, &i| s | 1 << (sig::COLOURS + i));
+    if cs.is_empty() {
+        sig |= 1 << (sig::COLOURS + 5);
+    }
+    if cs.len() >= 2 {
+        sig |= 1 << (sig::COLOURS + 6);
+    }
+    Candidate {
+        sig,
+        ..Candidate::default()
+    }
+}
+
+/// A source with status bit `b` set (02-signature order).
+fn statused(b: u32) -> Candidate {
+    Candidate {
+        sig: 1u128 << (sig::STATUS + b),
+        ..Candidate::default()
+    }
+}
+
 const RED: Option<u32> = Some(3);
 const GREEN: Option<u32> = Some(4);
 
@@ -201,18 +233,91 @@ fn a_quality_matching_every_object_is_protection_from_everything() {
 }
 
 #[test]
-fn a_quality_that_reads_the_entry_choice_refuses() {
-    // The protection checks fill only the protected permanent's controller, so
-    // a chosen-type atom would match nothing: refuse rather than drop it.
-    let card = Card {
-        types: vec![CardType::Creature],
-        abilities: vec![Ability::Keyword(Keyword::ProtectionFrom(Box::new(
-            Filter::ChosenType,
-        )))],
-        ..Card::default()
-    };
+fn a_multicoloured_quality_reads_the_colour_count() {
+    // CR 105.2b: two or more colours, and neither one colour nor none.
+    let row = protected_from(Filter::Multicoloured);
+    assert_eq!(row.mech.protection, PROTECTED_BY_FILTER);
+    assert!(matches(&row, &coloured(&[3, 4])));
+    assert!(!matches(&row, &coloured(&[3])));
+    assert!(!matches(&row, &coloured(&[])));
+}
+
+#[test]
+fn a_monocoloured_quality_reads_exactly_one_colour() {
+    // CR 105.2a: "monocoloured" is one colour: not multicoloured, not
+    // colourless.
+    let row = protected_from(Filter::AllOf(vec![
+        Filter::Not(Box::new(Filter::Multicoloured)),
+        Filter::Not(Box::new(Filter::Colourless)),
+    ]));
+    assert!(matches(&row, &coloured(&[4])));
+    assert!(!matches(&row, &coloured(&[3, 4])));
+    assert!(!matches(&row, &coloured(&[])));
+}
+
+#[test]
+fn a_spell_quality_reads_the_stack_status() {
+    // CR 109.2, 112.1: an instant spell is on the stack and an instant.
+    let row = protected_from(Filter::AllOf(vec![
+        Filter::Spell,
+        Filter::Type(CardType::Instant),
+    ]));
+    let mut instant = statused(status::SPELL);
+    instant.sig |= u128::from(types::INSTANT) << sig::TYPES;
+    assert!(matches(&row, &instant));
+    let mut creature = statused(status::SPELL);
+    creature.sig |= u128::from(types::CREATURE) << sig::TYPES;
+    assert!(!matches(&row, &creature));
+    let mut card = statused(status::PERMANENT);
+    card.sig |= u128::from(types::INSTANT) << sig::TYPES;
+    assert!(!matches(&row, &card));
+}
+
+#[test]
+fn a_permanent_quality_reads_the_permanent_status() {
+    // CR 110.1: a permanent, and not a card in another zone.
+    let row = protected_from(Filter::Permanent);
+    assert!(matches(&row, &statused(status::PERMANENT)));
+    assert!(!matches(&row, &statused(status::CARD)));
+}
+
+#[test]
+fn a_chosen_colour_quality_reads_the_chosen_colour() {
+    // CR 607.2, 105.1: the source is the colour the protected permanent chose.
+    let row = protected_from(Filter::ChosenColour);
     assert_eq!(
-        case(&card).err(),
-        Some("engine:protection quality".to_owned())
+        row.mech.protection,
+        PROTECTED_BY_FILTER | PROTECTED_BY_CHOSEN
     );
+    let chosen = FilterCx {
+        chosen_colour: 3,
+        ..FilterCx::default()
+    };
+    assert!(matches_cx(&row, &coloured(&[3]), &chosen));
+    assert!(!matches_cx(&row, &coloured(&[4]), &chosen));
+    assert!(!matches_cx(&row, &coloured(&[3]), &FilterCx::default()));
+}
+
+#[test]
+fn a_quality_that_reads_the_entry_choice_compiles_and_marks_the_byte() {
+    // CR 607.2: the protection checks fill their filter context from the
+    // protected permanent's own choice, so a chosen-type atom is kept and the
+    // byte carries the bit that says the checks must read it.
+    let row = protected_from(Filter::ChosenType);
+    assert_eq!(
+        row.mech.protection,
+        PROTECTED_BY_FILTER | PROTECTED_BY_CHOSEN
+    );
+    let chosen = FilterCx {
+        chosen_type: 1,
+        ..FilterCx::default()
+    };
+    let wall = source(types::CREATURE, None, 1);
+    assert!(matches_cx(&row, &wall, &chosen));
+    assert!(!matches_cx(&row, &wall, &FilterCx::default()));
+    assert!(!matches_cx(
+        &row,
+        &source(types::CREATURE, None, 2),
+        &chosen
+    ));
 }

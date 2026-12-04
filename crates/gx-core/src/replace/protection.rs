@@ -56,10 +56,16 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
                 .then(|| crate::act::held_lki(g, None, ev.a))
                 .flatten()
         });
-    let cx = FilterCx {
+    let mut cx = FilterCx {
         controller: prot.controller(),
+        source: ev.b,
         ..FilterCx::default()
     };
+    // CR 607.2: a quality that asks for the protected permanent's own entry
+    // choice reads it here, before the filter tests the source.
+    if chars::protection(&prot) & chars::PROTECTION_CHOSEN != 0 {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
     match source {
         Some(s) => chars::protected_from(prog, &prot, &s, ev.a, &cx),
         // No source image: only protection from everything (CR 702.16j) holds.

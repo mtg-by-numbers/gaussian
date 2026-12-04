@@ -16,6 +16,7 @@
 use crate::ce::part::{Op, Part};
 use crate::derive::Facts;
 use crate::repl_index::unearth::has_live_links;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type; must equal `gx_core::chosen::CHOSEN_TYPE_LINK` (CR 614.1c, 205.3m).
@@ -49,22 +50,27 @@ impl Marks {
 /// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): one pass
 /// over the live link rows for both links.
 pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
-    if !has_live_links(facts.links_free, facts.links.len()) {
+    marks_in(facts.links, facts.links_free, obj)
+}
+
+/// [`marks`] read from the links pool slices, for a caller that holds the
+/// regions rather than a [`Facts`].
+pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
+    if !has_live_links(links_free, links.len()) {
         return Marks::EMPTY;
     }
     let (mut ty, mut col) = (None, None);
-    for (i, rec) in facts.links.iter().enumerate() {
+    for (i, rec) in links.iter().enumerate() {
         if rec.owner != obj || (rec.link != CHOSEN_TYPE_LINK && rec.link != CHOSEN_COLOUR_LINK) {
             continue;
         }
-        let free = facts
-            .links_free
+        let free = links_free
             .get(i / 32)
             .is_some_and(|w| w & (1 << (i % 32)) != 0);
         if free {
             continue;
         }
-        // The first live row of each link wins, as `mark` reads it.
+        // The first live row of each link wins.
         if rec.link == CHOSEN_TYPE_LINK {
             ty = ty.or(Some(rec.value));
         } else {
@@ -80,6 +86,15 @@ pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
         .and_then(|v| u8::try_from(v).ok())
         .filter(|&v| v < COLOURS);
     Marks { ty, col }
+}
+
+/// Fills `cx`'s chosen marks from `m`, so a filter with a
+/// [`CHOSEN_TYPE`](gx_prog::filter::atom::CHOSEN_TYPE) or
+/// [`CHOSEN_COLOUR`](gx_prog::filter::atom::CHOSEN_COLOUR) atom answers from
+/// the choice the ability is linked to (CR 607.2).
+pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
+    cx.chosen_type = m.ty;
+    cx.chosen_colour = m.col.unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
 }
 
 /// The creature type the source object `src` chose as it entered, `None` when

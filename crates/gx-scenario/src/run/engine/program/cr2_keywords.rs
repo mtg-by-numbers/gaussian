@@ -365,7 +365,9 @@ pub(super) fn link(
 /// Compiles every def's `protection-from "FILTER"` words (CR 702.16a): the
 /// filters `Program::protection_filters` serves, matched in any zone, and
 /// the face's `PROTECTION_FILTERED` bit (left clear under
-/// `ProtectionFiltersIgnored`, so the filters are never read).
+/// `ProtectionFiltersIgnored`, so the filters are never read); a filter that
+/// reads the source's entry choice also sets `PROTECTION_CHOSEN`, so a
+/// protection check fills the choice before it tests (CR 607.2).
 fn link_protection(
     p: &mut ScenarioProgram,
     defs: &[&Def],
@@ -383,11 +385,17 @@ fn link_protection(
             .map(|f| words::words_filter(f, 0, ids, Mutation::None))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| (i, e))?;
+        let chosen = fs
+            .iter()
+            .any(|f| f.reads_chosen() && w != Some(M::ProtectionChosenIgnored));
         p.protection_filters.insert(i, fs);
         if w != Some(M::ProtectionFiltersIgnored)
             && let Some(r) = p.rows.get_mut(i)
         {
             r.face.protection |= gx_view::chars::PROTECTION_FILTERED;
+            if chosen {
+                r.face.protection |= gx_view::chars::PROTECTION_CHOSEN;
+            }
         }
     }
     Ok(())

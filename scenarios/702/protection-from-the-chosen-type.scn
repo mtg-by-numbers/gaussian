@@ -1,0 +1,106 @@
+# Protection from a quality that reads the protected permanent's own choice
+# (CR 702.16a, 607.2): "protection from the creature type of your choice" makes
+# the type its controller chose as it entered, so an ability of a creature of
+# that type cannot target it (702.16b) and one of another type can. A second
+# permanent that chose the other type proves the choice is read per object.
+scenario protection-from-the-chosen-type
+cites 702.16a 702.16b 607.2
+source cr-rule 702.16a
+seats 2
+format duel
+tag keyword target choice
+def "Watchful Warden" creature 2/2 cost {0} enters-choose-type protection-from "chosen-type" activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Patient Warden" creature 2/2 cost {0} enters-choose-type protection-from "chosen-type"
+def "Cinder Recruit" creature 2/2 subtype Goblin activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Tide Recruit" creature 2/2 subtype Merfolk activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Cinder Recruit" as @goblin
+card p1 battlefield "Tide Recruit" as @merfolk
+card p1 hand "Watchful Warden" as @warden
+card p1 hand "Patient Warden" as @patient
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# As it enters, its controller chooses a creature type (CR 614.1c, 614.12), and
+# the choice is the permanent's own (607.2).
+[actions]
+p1 cast @warden
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @warden battlefield
+chosen-type @warden Goblin
+
+# A Goblin's ability cannot target it (702.16b), a Merfolk's can.
+[actions]
+p1 activate @goblin
+
+[expect]
+not-offered target @warden
+offered target @merfolk
+
+[actions]
+p1 choose target @merfolk
+p1 pass
+p2 pass
+p1 activate @merfolk
+
+[expect]
+offered target @warden
+offered target @goblin
+
+[actions]
+p1 choose target @warden
+p1 pass
+p2 pass
+
+# A second warden that chose the other type reads its own choice, not the
+# first one's (607.2): the Merfolk can target it, the Goblin cannot.
+[actions]
+p1 cast @patient
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Merfolk
+
+[expect]
+chosen-type @patient Merfolk
+chosen-type @warden Goblin
+
+[actions]
+p1 activate @merfolk
+
+[expect]
+not-offered target @patient
+offered target @warden
+
+[actions]
+p1 choose target @warden
+p1 pass
+p2 pass
+p1 activate @goblin
+
+[expect]
+offered target @patient
+not-offered target @warden
+
+[actions]
+p1 choose target @patient
+p1 pass
+p2 pass

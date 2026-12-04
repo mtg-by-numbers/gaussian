@@ -71,29 +71,62 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host_fits_face(prog, &face, e, &he) {
+    if host_fits_face(
+        prog,
+        &face,
+        e,
+        &he,
+        host_marks(f, host, chars::protection(&he)),
+    ) {
         0
     } else {
         illegal(kind)
     }
 }
 
+/// The entry choice of the host in `slot`, when its protection byte `p` says a
+/// quality reads it (CR 607.2, 702.16a): no link row is read for a host
+/// without the bit.
+fn host_marks(f: &Facts<'_>, slot: Option<usize>, p: u8) -> chars::chosen::Marks {
+    if p & chars::PROTECTION_CHOSEN == 0 {
+        return chars::chosen::Marks::EMPTY;
+    }
+    let Some(o) = slot.and_then(|h| {
+        let s = f.slots.get(h)?;
+        Some(
+            ObjRef {
+                slot: h as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32(),
+        )
+    }) else {
+        return chars::chosen::Marks::EMPTY;
+    };
+    chars::chosen::marks(f, o)
+}
+
 /// Whether the attachment with face `f` and `chars` entry `e` may be attached
 /// to the permanent with entry `he`: an Aura to what its enchant restriction
 /// allows (CR 303.4a), Equipment to a creature (301.5), a Fortification to a
 /// land (301.6), and never to a permanent with protection from one of its
-/// colours (702.16c, 702.16d). A non-attachment fits nothing.
+/// colours (702.16c, 702.16d). `chosen` is the host's entry choice, read only
+/// by a quality that asks for it (607.2). A non-attachment fits nothing.
 fn host_fits_face(
     prog: &dyn Program,
     f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
+    chosen: chars::chosen::Marks,
 ) -> bool {
     let ht = chars::types(he);
-    let cx = gx_prog::filter::FilterCx {
+    let mut cx = gx_prog::filter::FilterCx {
         controller: he.controller(),
         ..Default::default()
     };
+    if chars::protection(he) & chars::PROTECTION_CHOSEN != 0 {
+        chars::chosen::set_cx(&mut cx, chosen);
+    }
     let protected = chars::protected_from(prog, he, e, 0, &cx);
     let fits = match f.attach {
         attach::AURA => {
@@ -114,11 +147,14 @@ fn host_fits_face(
 /// copiable values name, `e.copy`: CR 707.2, 613.2a, 708.2a) may be attached
 /// to the permanent with entry `he` (CR 303.4a, 301.5, 301.6, 702.16c,
 /// 702.16d). Shared by the state-based checks and the attach op
-/// (`gx-core::exec`, CR 701.3b).
+/// (`gx-core::exec`, CR 701.3b); `chosen` is the host's entry choice, which a
+/// caller with the store reads and a caller without passes as
+/// [`Marks::EMPTY`](chars::chosen::Marks::EMPTY).
 pub fn host_fits(
     prog: &dyn Program,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
+    chosen: chars::chosen::Marks,
 ) -> bool {
-    host_fits_face(prog, &chars::face_of(prog, e.copy), e, he)
+    host_fits_face(prog, &chars::face_of(prog, e.copy), e, he, chosen)
 }
