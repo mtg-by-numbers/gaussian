@@ -255,4 +255,15 @@ pub enum Ability {
     /// on the stack, lowered from the `Scoped` static that names it, and read
     /// by the `COUNTER` op.
     CantBeCountered,
+    /// An ability preceded by anchor word `word`: it functions only while its
+    /// object's word choice is `word` (CR 607.2m, 614.12b). The index counts
+    /// the words of the face's [`Choose::Word`] from 0.
+    ///
+    /// [`Choose::Word`]: crate::enter::Choose::Word
+    Anchored {
+        /// The index of the anchor word in the face's choice.
+        word: u8,
+        /// The ability the word anchors.
+        ability: Box<Ability>,
+    },
 }

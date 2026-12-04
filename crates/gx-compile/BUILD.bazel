@@ -25,6 +25,7 @@ gx_census(
 gx_tests(
     lib = ":gx_compile",
     card_data = [
+        "anchor_words",
         "census",
         "census_mech",
         "census_target_reads",

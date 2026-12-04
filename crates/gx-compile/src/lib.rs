@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 pub mod case;
 pub mod casting;
 pub mod cda;
@@ -38,6 +39,7 @@ pub mod walk;
 /// family classification (e.g. `gx-bench::real_cmdr::lists_cache_path`).
 /// Kept in sync with `src/` by `tests/compile_sources.rs`.
 pub const COMPILE_SOURCES: &[(&str, &str)] = &[
+    ("anchor.rs", include_str!("anchor.rs")),
     ("casting.rs", include_str!("casting.rs")),
     ("cda.rs", include_str!("cda.rs")),
     ("case.rs", include_str!("case.rs")),

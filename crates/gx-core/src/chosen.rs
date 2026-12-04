@@ -17,8 +17,8 @@
 //! chosen colour moves to the facts word (D-ARCH1) while the chosen type
 //! stays a link (16 bits).
 //!
-//! Cost: [`chosen_type`] and [`chosen_colour`] return `None` in O(1) when no
-//! link row is live, else one pass over the live rows.
+//! Cost: [`chosen_type`], [`chosen_colour`] and [`chosen_word`] return `None`
+//! in O(1) when no link row is live, else one pass over the live rows.
 
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -31,6 +31,16 @@ pub use crate::marks::link::CHOSEN_TYPE as CHOSEN_TYPE_LINK;
 /// `LinkSet` link id on an entering permanent holding its chosen colour (an
 /// index W U B R G; CR 614.1c, 105.1), from the engine mark registry.
 pub use crate::marks::link::CHOSEN_COLOUR as CHOSEN_COLOUR_LINK;
+
+/// `LinkSet` link id on an entering permanent holding the index of the word
+/// its controller chose for it (0 first; CR 614.1c, 614.12b, 607.2f), from the
+/// engine mark registry.
+pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
+
+/// How many words an entering permanent's choice offers: the front lowers only
+/// a two-word choice (CR 607.2f; `gx_ir::enter::Choose::Word`), so the engine
+/// offers exactly two, `0` first.
+pub const WORD_COUNT: u8 = 2;
 
 /// The value a staged mark row holds until the controller answers: no stage
 /// after the answer reads it, and no subtype id or colour is past
@@ -121,6 +131,17 @@ pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8
     marks(g, obj).col
 }
 
+/// The word the permanent in `slot` had chosen as it entered, as the index of
+/// its option (CR 614.1c, 614.12b, 607.2f), or `None` when it chose none. The
+/// abilities anchored to a word read it (CR 607.2m): one of theirs functions
+/// only while the mark is its own word (`gx_prog::spell::cond::CHOSEN_WORD`).
+pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
+    let obj = obj_of(g, slot)?;
+    let r = g.regions();
+    let v = mark(r.links, r.links_free, obj, CHOSEN_WORD_LINK)?;
+    u8::try_from(v).ok().filter(|&i| i < WORD_COUNT)
+}
+
 /// Both marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): the
 /// creature type it chose (0 for none) and the colour it chose (`None` for
 /// none). One pass over the live rows, and none when no row is live.
@@ -180,5 +201,5 @@ pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
 
 /// Whether live link record `rec` is a mark of ours (CR 614.1c).
 pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
-    rec.link == CHOSEN_TYPE_LINK || rec.link == CHOSEN_COLOUR_LINK
+    rec.link == CHOSEN_TYPE_LINK || rec.link == CHOSEN_COLOUR_LINK || rec.link == CHOSEN_WORD_LINK
 }

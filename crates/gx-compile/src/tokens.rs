@@ -139,7 +139,16 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Casting(_)
             | Ability::Prototype { .. }
             | Ability::CantBeCountered
+            // CR 607.2m: an anchored ability contributes the body of the
+            // trigger it wraps, in the row `layout::compile` numbers it by; an
+            // anchored ability of another kind carries no table and is
+            // refused by `crate::anchor` where the face is compiled.
             | Ability::Replacement(Repl::PreventCombatDamageToSelf | Repl::GainLifePlus(_)) => {}
+            Ability::Anchored { ability, .. } => {
+                if let Ability::Triggered { body: b, .. } = &**ability {
+                    r.triggers.push(body(b, st)?);
+                }
+            }
             Ability::Replacement(Repl::DiesExileInstead { token, .. }) => {
                 if let Value::Fixed(1) = token.count {
                     r.repl.push(face(&token.face, st)?);

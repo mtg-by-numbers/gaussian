@@ -43,6 +43,7 @@ gx_census(
 gx_tests(
     lib = ":gx_front",
     card_data = [
+        "anchor_words",
         "case_layout",
         "census",
         "census_out",

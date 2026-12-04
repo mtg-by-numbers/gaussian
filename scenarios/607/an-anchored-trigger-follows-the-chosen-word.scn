@@ -1,0 +1,109 @@
+# A choice between two words with no rules meaning is linked to the abilities
+# that refer to that choice (CR 607.2f, 607.2m): "as this enters, choose A or B"
+# (CR 614.12b) marks the word its controller chose, and each ability preceded
+# by a word functions only while its own object's word choice is that word. The
+# test is the choice at the moment the event occurs, not an intervening "if"
+# (CR 603.4 does not apply), so a trigger already on the stack still resolves
+# after its source has left the battlefield.
+scenario an-anchored-trigger-follows-the-chosen-word
+cites 607.2m 614.12b
+source cr-rule 607.2m
+seats 2
+format duel
+tag triggers choice
+def "Stand-in Siege" enchantment cost {0} enters-choose-word anchored 0 triggered end "GAIN_LIFE ctx.controller, #2; RET" anchored 1 triggered upkeep "GAIN_LIFE ctx.controller, #5; RET"
+def "Stand-in Sunder" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Siege" as @siege
+card p1 hand "Stand-in Sunder" as @sunder
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# The choice offers exactly two answers, the indexes of the words, and no
+# "done" (CR 614.12b).
+[actions]
+p1 cast @siege
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @siege battlefield
+chosen-word @siege 0
+
+# The first case: at the end step the word this object chose anchors exactly
+# one trigger, so its controller gains 2 and not 5, and no other seat's life
+# moves.
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+life p2 20
+
+# The next turn's upkeep: the ability anchored to the word this object did not
+# choose does not function (CR 607.2m), so nothing is gained there either.
+[actions]
+p1 pass-to p2 end
+
+[expect]
+decision p2 priority end
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+life p1 22
+
+# The second case: the trigger is on the stack and the seige is destroyed with
+# it still there. The ability still resolves, because the word is tested when
+# the event occurs and not again as the ability resolves (CR 607.2m; 603.4
+# does not apply).
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 cast @sunder target @siege
+p1 pass
+p2 pass
+
+[expect]
+zone @siege graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+life p2 20

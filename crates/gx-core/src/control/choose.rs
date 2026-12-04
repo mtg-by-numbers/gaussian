@@ -114,6 +114,10 @@ macro_rules! family {
                 use self::chosen as $m;
                 $e
             }
+            kind::WORD => {
+                use self::chosen as $m;
+                $e
+            }
             _ => $other,
         }
     };
@@ -337,7 +341,7 @@ pub(crate) fn ckind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     byte(cx.g, f.at as usize + CKIND)
 }
 
-/// Whether `Choose` frame `f` is an entry choice (`TYPE` or `COLOUR`).
+/// Whether `Choose` frame `f` is an entry choice (`TYPE`, `COLOUR` or `WORD`).
 pub(in crate::control) fn is_entry_choice<
     J: Journal,
     L: FullLog + ?Sized,
@@ -347,7 +351,7 @@ pub(in crate::control) fn is_entry_choice<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
-    matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR)
+    matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD)
 }
 
 /// Whether a program has anything to offer in the entry choice of `link`:
@@ -365,10 +369,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let ck = byte(cx.g, at + CKIND);
-    // CR 614.1c, 614.12: an entering permanent's "as this enters, choose
-    // ..." answers itself, then hands the answer to the `Replace` frame
+    // CR 614.1c, 614.12, 614.12b: an entering permanent's "as this enters,
+    // choose ..." answers itself, then hands the answer to the `Replace` frame
     // below it (`choose/chosen.rs`).
-    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR) {
+    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
         return chosen::run(cx, f);
     }
     let seat = byte(cx.g, at + SEAT);
@@ -623,7 +627,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::OPTION {
         return option::answer(cx, f, action);
     }
-    if matches!(k, kind::TYPE | kind::COLOUR) {
+    if matches!(k, kind::TYPE | kind::COLOUR | kind::WORD) {
         return chosen::answer(cx, f, action);
     }
     pull_chars(cx)?;
@@ -696,7 +700,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         option::list(cx, f, sink);
         return Ok(());
     }
-    if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR) {
+    if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
         chosen::list(cx, f, sink);
         return Ok(());
     }

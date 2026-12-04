@@ -100,7 +100,7 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
 
 /// Refuses `compile:paid object` when a body outside an activated ability
 /// reads a paid object: only an activation has cost parts (CR 400.7j).
-pub(super) fn none(body: &Body) -> Result<(), Refusal> {
+pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
     if paid_mask(body) != 0 || paid_other(body) {
         return Err(PAID_OBJECT.into());
     }

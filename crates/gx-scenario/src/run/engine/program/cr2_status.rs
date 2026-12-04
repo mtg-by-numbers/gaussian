@@ -7,6 +7,7 @@
 use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, routine, words};
 use crate::dsl::{Def, LayerScope};
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::core_word::M as W;
 use crate::run::engine::mutant::cr2_status::M;
 use gx_core::control::combat::require::{
     OBJ_SUSPECT, RING_BEARER, RING_TEMPT_ACT, RING_TEMPT_STEP, SUSPECT,
@@ -47,6 +48,10 @@ fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
     }
     if d.cr2_status.enters_choose_colour {
         row.entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+    }
+    // CR 614.12b, 607.2f: a choice between two words with no rules meaning.
+    if d.cr2_status.enters_choose_word {
+        row.entry.flags |= gx_prog::enter::flags::CHOOSE_WORD;
     }
 }
 
@@ -244,6 +249,56 @@ fn link_ascend(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
     }
 }
 
+/// CR 607.2m, 614.12b: each `anchored N` ability of a def is the trigger it
+/// opens, with the source's word choice (`cond::CHOSEN_WORD`) as its
+/// trigger-time condition, so only the abilities preceded by the chosen word
+/// function (CR 607.2f). A trigger that already carries a condition of its own
+/// (`if` on a triggered ability) refuses: an anchored trigger's condition is
+/// the word's alone.
+fn link_anchors(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    mutation: Mutation,
+) -> Result<(), (usize, String)> {
+    // `ChosenWordShared`: every row takes the value of the lowest word any
+    // def's abilities are anchored to, as though one choice served every
+    // object (CR 607.2f: each object's own choice does).
+    let lowest = defs
+        .iter()
+        .flat_map(|d| d.cr2_status.anchors.iter().map(|&(_, w)| w))
+        .min()
+        .unwrap_or(0);
+    for (i, d) in defs.iter().enumerate() {
+        for &(k, word) in &d.cr2_status.anchors {
+            // `AnchorIgnored`: the abilities function whatever the object chose.
+            if mutation == Mutation::CoreWord(W::AnchorIgnored) {
+                continue;
+            }
+            let value = if mutation == Mutation::CoreWord(W::ChosenWordShared) {
+                lowest
+            } else {
+                word
+            };
+            let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+            if p.conds.contains_key(&trig_rid) {
+                return Err((
+                    i,
+                    format!("anchored {word}: the trigger already has a condition"),
+                ));
+            }
+            p.conds.insert(
+                trig_rid,
+                Cond {
+                    kind: cond::CHOSEN_WORD,
+                    value: i16::from(value),
+                    ..Cond::NONE
+                },
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The `status` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -252,6 +307,7 @@ pub(super) fn link(
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     link_ascend(p, defs, mutation);
+    link_anchors(p, defs, mutation)?;
     let any_filter = Filter::default();
     for (i, d) in defs.iter().enumerate() {
         let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);

@@ -452,7 +452,7 @@ impl<G: Layout> Game<G> {
             .filter(|&c| {
                 matches!(
                     c & 0x0f,
-                    ctl::choose::kind::TYPE | ctl::choose::kind::COLOUR
+                    ctl::choose::kind::TYPE | ctl::choose::kind::COLOUR | ctl::choose::kind::WORD
                 )
             })
             .map(|c| c & 0x0f))

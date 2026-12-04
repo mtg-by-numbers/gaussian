@@ -409,7 +409,12 @@ type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
-    flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
+    // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
+    // words of its own face's entry choice (CORE-3, `lanes::core_word`).
+    let words = lanes::core_word::face_words(abs);
+    lanes::core_word::with_words(words, || {
+        flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
+    })
 }
 
 /// [`lower_face`] with the face's kicker costs known to the flow family, its

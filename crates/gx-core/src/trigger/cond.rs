@@ -8,8 +8,10 @@
 //! filter (its zone literal names the battlefield for "you control N or
 //! more X") on their `chars` entries, phased-out permanents excepted (CR
 //! 702.26b), and compares the count with the row's value. A
-//! [`cond::SOURCE`] tests the source's own entry, and a [`cond::OPPONENTS`]
-//! counts the controller's opponents still in the game. The filter reads the
+//! [`cond::SOURCE`] tests the source's own entry, a [`cond::OPPONENTS`]
+//! counts the controller's opponents still in the game, and a
+//! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b).
+//! The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
 //! "another" are the ability's.
 //!
@@ -159,6 +161,45 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>)
         .is_some_and(|s| compare(s.life, c.cmp, c.value))
 }
 
+/// Whether the seat's this-turn tally of `c`'s kind equals its value (CR
+/// 603.2): a draw is one card (121.2), and life gained is the event's points
+/// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
+/// amount.
+fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Event>) -> bool {
+    let Some(id) = c.tally_id().map(usize::from) else {
+        return false;
+    };
+    let counted = g
+        .regions()
+        .history
+        .get(usize::from(ctl))
+        .and_then(|row| row.get(id))
+        .copied();
+    let Some(counted) = counted else { return false };
+    match id as u16 {
+        tally::DRAWS => i32::from(counted) == i32::from(c.value),
+        tally::LIFE_GAINED => ev.is_some_and(|e| {
+            // CR 119.9: a gain of 0 is no gain event, so it is never "the
+            // first time" either.
+            e.event_kind() == Some(K::GainLife)
+                && e.b != 0
+                && i32::from(counted) == e.b.min(i32::MAX as u32) as i32
+        }),
+        _ => false,
+    }
+}
+
+/// Whether the object `source` chose the word `value` as it entered
+/// (CR 607.2f, 607.2m): its own mark, one index per word of its face's choice.
+/// A source whose slot now holds another object reads no word (CR 400.7), and
+/// a look-back event is matched before the batch is written, so the mark is
+/// still there (CR 603.10a).
+fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
+    si.and_then(|si| crate::chosen::chosen_word(g, usize::from(si)))
+        .is_some_and(|w| i16::from(w) == value)
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `ev` is
@@ -238,6 +279,15 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
         }),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
+        // CR 607.2m, 614.12b: an ability anchored to a word functions only
+        // while its object's word choice is that word (CR 607.2f). The mark
+        // names the object (CR 400.7), so a source whose slot now holds
+        // another object reads no word and the condition fails. The test runs
+        // when the event occurs, never again as the ability resolves (CR 603.4
+        // does not apply): an anchored trigger still resolves from a source
+        // that has left the battlefield, and a look-back event is matched
+        // before the batch is written, while the mark is still there.
+        cond::CHOSEN_WORD => chosen_word(g, source, c.value),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
@@ -247,29 +297,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // gained is the event's points (119.9), so a first gain (n = 1) holds
         // when nothing was gained before it, i.e. when the tally is this
         // gain's own amount.
-        cond::TALLY_NTH => {
-            let Some(id) = c.tally_id().map(usize::from) else {
-                return false;
-            };
-            let counted = g
-                .regions()
-                .history
-                .get(usize::from(ctl))
-                .and_then(|row| row.get(id))
-                .copied();
-            let Some(counted) = counted else { return false };
-            match id as u16 {
-                tally::DRAWS => i32::from(counted) == i32::from(c.value),
-                tally::LIFE_GAINED => ev.is_some_and(|e| {
-                    // CR 119.9: a gain of 0 is no gain event, so it is never
-                    // "the first time" either.
-                    e.event_kind() == Some(K::GainLife)
-                        && e.b != 0
-                        && i32::from(counted) == e.b.min(i32::MAX as u32) as i32
-                }),
-                _ => false,
-            }
-        }
+        cond::TALLY_NTH => tally_nth(g, ctl, c, ev),
         _ => false,
     }
 }

@@ -290,6 +290,17 @@ fn is_convoke_pip(w: &str) -> bool {
     matches!(w, "W" | "U" | "B" | "R" | "G" | "generic")
 }
 
+/// `chosen-word @h N`: the index of the word the handle's permanent chose as
+/// it entered, 0 first (CR 614.12b, 607.2f).
+fn chosen_word(c: &mut Cur<'_>) -> Result<Expect, Problem> {
+    let h = c.handle()?;
+    let n = c.uint("a word index")?;
+    match u8::try_from(n) {
+        Ok(n) => Ok(Expect::ChosenWord(h, n)),
+        Err(_) => crate::dsl::err(c.line, format!("chosen-word {n}: at most 255")),
+    }
+}
+
 /// An op name of gx-prog's op set (16: `op NAME`, NAME from `gx-prog::op`).
 pub fn is_op_name(w: &str) -> bool {
     gx_prog::op::Opcode::from_name(w).is_some()
@@ -441,6 +452,8 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "chosen-type" => Expect::ChosenType(c.handle()?, c.word("a subtype")?.into()),
         // `chosen-colour @h W|U|B|R|G`: the colour it chose (CR 105.1).
         "chosen-colour" => Expect::ChosenColour(c.handle()?, c.word("a colour")?.into()),
+        // `chosen-word @h N`: the index of the word it chose (CR 607.2f).
+        "chosen-word" => chosen_word(c)?,
         "deck" => Expect::Deck(c.seat()?, c.word("verdict")?.to_string()),
         "controller" => Expect::Controller(c.handle()?, c.seat()?),
         "mode" => {
