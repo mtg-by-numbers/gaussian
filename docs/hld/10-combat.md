@@ -372,9 +372,10 @@ order, the rest to the last, a trampler's excess to what it attacks. All
 assignments form one event batch (510.2); the step frame then runs the
 `Sba` frame, triggers and priority (510.3). In the damage results stage
 (`act::damage_results`), combat damage dealt to a player by a creature with
-printed toxic (`kw::TOXIC`) also stages poison counters equal to its printed
-total toxic value (`Face::toxic`, CR 702.164a-c, 120.3g; granted toxic is not
-counted). Trample over planeswalkers
+toxic (`kw::TOXIC`) also stages poison counters equal to its total toxic
+value: the printed value (`Face::toxic`) plus each layer-6 grant that reaches
+it, replayed in walk order at the event (CR 702.164a-c, 613.1f, 120.3g; see
+[06-layers](06-layers.md)). Trample over planeswalkers
 (702.19c, 702.19e) has no keyword bit yet and is not built.
 
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a

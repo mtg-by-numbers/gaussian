@@ -197,7 +197,11 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L4, op, u64::from(ty), 0, 0)
         }
-        LayerOp::LoseAll if w == Some(M::LoseAllDropped) => return None,
+        LayerOp::LoseAll
+            if w == Some(M::LoseAllDropped) || m == Mutation::ToxicRemoveAllIgnored =>
+        {
+            return None;
+        }
         LayerOp::LoseAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
         // A copy word is [`copy_part`]'s; `part` never sees one.
         LayerOp::CopyOf { .. } => return copy_part(l, m),

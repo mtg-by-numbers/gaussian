@@ -1,0 +1,31 @@
+# Two instances of toxic add into one total toxic value (CR 702.164b): a
+# printed toxic 1 creature carrying a banner that grants toxic 2 has total
+# toxic value 3, so its combat damage to a player gives 3 poison counters
+# (CR 702.164c, 613.1f, 120.3g).
+scenario toxic-instances-add-printed-and-granted
+cites 702.164b 702.164a 613.1f 120.3g
+source cr-rule 702.164b
+seats 2
+format duel
+tag combat keyword layer
+def "Brood Gnawer" creature 2/2 toxic 1
+def "Toxic Banner" enchantment aura cost {0} target creature static grants-toxic 2 attached
+
+[setup]
+card p1 battlefield "Brood Gnawer" as @gnawer
+card p1 battlefield "Toxic Banner" attached @gnawer as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @gnawer p2
+p1 pass-to p1 main2
+
+[expect]
+attached @banner @gnawer
+has-keyword @gnawer toxic
+life p2 18
+poison p2 3

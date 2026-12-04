@@ -309,6 +309,13 @@ their result is the copiable values (613.2c). Layer 6 applies grants, removals
 and keyword counters by stamp; statics that exist after layer 6 become live at
 later layers (613.6).
 
+A granted keyword that carries a value (ward's cost, toxic's N) is never stored
+in a `ChEntry` field: the grant's value lives in the `AddKeywords` part's `arg`,
+and the reader replays the layer-6 entries in walk order at the event that needs
+the total, as ward and toxic do (`gx-core::trigger::keyword`, 702.21a,
+702.164a-b). A `RemoveAll` or a `RemoveKeywords` in that replay clears the
+running total, and a later grant applies after it (613.1f, 613.7).
+
 #### Started is per effect (613.6)
 
 An effect that starts to apply in one layer keeps applying to the same objects
