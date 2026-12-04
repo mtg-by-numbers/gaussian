@@ -1,0 +1,40 @@
+# A search seat at a small budget against three Commander seats: the test
+# plays it (well under a minute) to show `[seat.search]` reaches a real search.
+[run]
+name = "search-smoke"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = ["0123", "1230"]
+seeds = [1, 2]
+cap = 20000
+out = "out/search-smoke.jsonl"
+
+[game]
+autopay = false
+
+[[seat]]
+policy = "search"
+
+[seat.search]
+strategy = "tree"
+sims = 8
+worlds = 0
+max_steps = 32
+limit = 4
+cpuct = 1.25
+
+[[seat]]
+policy = "commander"
+
+[[seat]]
+policy = "commander"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
+same_at_workers = [1, 2]

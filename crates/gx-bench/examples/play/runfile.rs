@@ -493,6 +493,9 @@ fn continuous(
         };
         let mut seats: Vec<SeatSpec> = Vec::new();
         for p in policy_names {
+            if p == SEARCH {
+                return Err(tl("continuous mode plays no search seat yet"));
+            }
             if !policies.contains(&p.as_str()) {
                 return Err(tl(&format!(
                     "unknown policy `{p}`; valid: {}",

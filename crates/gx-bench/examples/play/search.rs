@@ -37,7 +37,9 @@ pub struct RawSearch {
     rollout_random: Option<bool>,
     dedupe_rollouts: Option<bool>,
     node_cache: Option<u32>,
-    transpositions: Option<bool>,
+    tt: Option<bool>,
+    tt_entries: Option<u32>,
+    edge_state: Option<bool>,
     name_keys: Option<bool>,
     noise: Option<bool>,
     temp: Option<f64>,
@@ -112,7 +114,9 @@ impl RawSearch {
         reserved("rollout_random", self.rollout_random, false)?;
         reserved("dedupe_rollouts", self.dedupe_rollouts, false)?;
         reserved("node_cache", self.node_cache, 0)?;
-        reserved("transpositions", self.transpositions, false)?;
+        reserved("tt", self.tt, false)?;
+        reserved("tt_entries", self.tt_entries, 4096)?;
+        reserved("edge_state", self.edge_state, false)?;
         reserved("name_keys", self.name_keys, false)?;
         reserved("noise", self.noise, false)?;
         reserved("temp", self.temp, 0.0)?;

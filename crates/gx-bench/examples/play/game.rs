@@ -13,6 +13,8 @@ use gx_state::journal::Full;
 use gx_state::store::n4::Store;
 
 use super::metrics::Metrics;
+use super::search::Search;
+use super::seat;
 use super::trace::{Trace, quiet, reapply, take_panic};
 
 /// The turn cap per game (`gx-bench --decks`' default).
@@ -24,8 +26,11 @@ pub const TURNS: u32 = 240;
 pub struct Setup {
     /// The engine's game options.
     pub options: Options,
-    /// The engine policy the four seats play ([`policy_of`]).
+    /// The engine policy the four seats play ([`policy_of`]); a search
+    /// seat's unsearched decisions too.
     pub policy: Policy,
+    /// Per seat position: the `[seat.search]` settings of a search seat.
+    pub search: [Option<Search>; 4],
 }
 
 impl Default for Setup {
@@ -33,6 +38,7 @@ impl Default for Setup {
         Setup {
             options: Options::DEFAULT,
             policy: Policy::Commander,
+            search: [None; 4],
         }
     }
 }
@@ -44,6 +50,7 @@ impl Setup {
             options: Options {
                 autopay: rf.run.game.autopay,
             },
+            search: core::array::from_fn(|k| rf.seats[k].search),
             ..Setup::default()
         }
     }
@@ -163,6 +170,12 @@ struct Drive {
     allocs: u32,
     outcome: &'static str,
     message: Option<String>,
+    /// The run's setup: which seats search.
+    setup: Setup,
+    /// The game seed (a search seat's decision seeds derive from it).
+    seed: u64,
+    /// Each search seat's memory.
+    mem: [seat::Memory; 4],
 }
 
 fn drive(
@@ -193,9 +206,19 @@ fn drive(
         if let Some(m) = x.metrics.as_deref_mut() {
             m.before(w, &d);
         }
-        let armed = gx_alloc::check::arm();
-        let r = w.play_j::<Full>(&d);
-        st.allocs = st.allocs.saturating_add(armed.disarm());
+        let r = match st.setup.search[usize::from(d.answerer) % 4] {
+            // A search allocates its worlds: its seat's steps are not armed.
+            Some(s) => {
+                let m = &mut st.mem[usize::from(d.answerer) % 4];
+                seat::play(w, &d, &s, m, st.seed)
+            }
+            None => {
+                let armed = gx_alloc::check::arm();
+                let r = w.play_j::<Full>(&d).map_err(|e| format!("{e:?}"));
+                st.allocs = st.allocs.saturating_add(armed.disarm());
+                r
+            }
+        };
         if let Some(m) = x.metrics.as_deref_mut() {
             m.after(w, &d, w.stats.chosen);
         }
@@ -215,7 +238,7 @@ fn drive(
             }
             Err(e) => {
                 st.outcome = "error";
-                st.message = Some(format!("{e:?}"));
+                st.message = Some(e);
                 break;
             }
         }
@@ -274,6 +297,9 @@ impl Table {
             allocs: 0,
             outcome: "turncap",
             message: None,
+            setup: *setup,
+            seed,
+            mem: Default::default(),
         };
         let caught = if x.trace.is_some() {
             quiet(true);

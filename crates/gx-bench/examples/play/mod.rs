@@ -12,6 +12,7 @@ mod rows;
 pub mod runfile;
 pub mod runner;
 pub mod search;
+mod seat;
 mod soak;
 pub mod trace;
 
@@ -33,10 +34,11 @@ pub use trace::reapply;
 use runner::{Item, Shared, play_items};
 
 /// The policies a `[[seat]]` may name: the Commander policy that
-/// `gx-bench --decks --play` plays, and `uniform` (uniform over the posed
-/// list). The four seats name one. Others register here by name
-/// (`game::policy_of` maps a name to the engine's policy).
-pub const POLICIES: &[&str] = &["commander", "uniform"];
+/// `gx-bench --decks --play` plays, `uniform` (uniform over the posed list)
+/// and `search` (`seat.rs`, over the other seats' policy). The seats that
+/// do not search name one. Others register here by name (`game::policy_of`
+/// maps a name to the engine's policy).
+pub const POLICIES: &[&str] = &["commander", "uniform", runfile::SEARCH];
 
 /// Items replayed for `same_at_workers`.
 const SAME_ITEMS: usize = 40;
@@ -170,6 +172,7 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
     let names = rf
         .seats
         .iter()
+        .filter(|s| s.search.is_none())
         .map(|s| s.policy.as_str())
         .collect::<Vec<_>>()
         .join(",");

@@ -12,6 +12,7 @@ pub mod n4 {
     include!("world.rs");
     include!("benches.rs");
     include!("real_game.rs");
+    include!("real_game_answer.rs");
     include!("real_game_fixed.rs");
     include!("search_sim.rs");
     include!("search_sim_cmdr.rs");
@@ -28,6 +29,7 @@ pub mod n8 {
     include!("world.rs");
     include!("benches.rs");
     include!("real_game.rs");
+    include!("real_game_answer.rs");
     include!("real_game_fixed.rs");
     include!("search_sim.rs");
     include!("scale.rs");
