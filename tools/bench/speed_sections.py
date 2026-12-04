@@ -1,10 +1,12 @@
-"""The four-seat Commander section and the stat tiles of docs/bench/README.md.
+"""The sections of docs/bench/README.md that page.py lays out: the stat tiles, the four-seat Commander
+and search sections, and the history of the bot's baselines.
 
 Split out of page.py so the page generator stays small. Every function takes page.py's helpers as
-arguments (`image`, `chart`, `ratio_words`, `short_num`, `num`) so this module imports nothing from
-page.py, which also runs as `__main__`. Every printed number is a loaded JSON value (or arithmetic on
-one), so `page.py --numbers` traces it to its source; nothing is typed in here.
+arguments (`image`, `chart`, `ratio_words`, `short_num`, `num`, `load`) so this module imports nothing
+from page.py, which also runs as `__main__`. Every printed number is a loaded JSON value (or arithmetic
+on one), so `page.py --numbers` traces it to its source; nothing is typed in here.
 """
+import json
 import os
 import sys
 
@@ -23,6 +25,15 @@ WAITING = "waiting"
 WAIT_LINE = "One whole Commander game: waiting for the bot's first measurement."
 ANCHOR = "what-does-a-four-seat-commander-game-cost"
 OWN_POD = "dirac (own pod)"
+GATE_ROWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate-rows.json")
+RELEASE = "release profile"
+# The moved-since threshold, stated: a row has to move more than this much to be drawn or named.
+MOVED = manifest.stated(2, "tools/bench/speed_sections.py", "the moved-since threshold")
+HISTORY_ABOUT = (
+    "The bot's baselines, oldest first: the commit and date each was measured at, its build, and the rows it "
+    "published in Callgrind instructions per unit. Every number here is already in "
+    "docs/hld/spec/bench-baseline.json or docs/hld/spec/bench-reference.json; tools/bench/page.py appends the "
+    "baseline it is rendering and writes this file, so nobody edits it by hand.")
 
 
 def _inst(rows, key):
@@ -168,4 +179,84 @@ def search_section(rows, sim, image, ratio_words, num):
                  f"{title}: " + "; ".join(f"{g} " + ", ".join(f"{e} {num(v[e])}" for e in v) for g, v in pay)) + [""]
     out += ["Plain roots are the two-deck real game; Commander roots are the four-seat Commander game. Explicit payment "
             "poses one decision per mana ability; automatic payment lets the engine pay itself.", "", "</details>", ""]
+    return out
+
+
+def history(doc, ref, path, read=manifest.load):
+    """The bot's baselines, oldest first: {commit, date, build, rows}. Read from `path` (through `read`,
+    so page.py passes its own `load` and every number carries the baseline's commit), or seeded while
+    the file does not exist yet from bench-reference.json's release-profile baselines that keep their
+    rows (the earlier baselines predate the release profile, so their rows do not compare). The
+    baseline being published is appended when it is not the last entry. Pure: writes nothing."""
+    if os.path.exists(path):
+        hist = list(read(path).get("baselines") or [])
+    else:
+        hist = [{"commit": h["commit"], "date": h.get("date"), "build": h.get("build"), "rows": dict(h["rows"])}
+                for h in (ref.get("history") or {}).get("baselines") or []
+                if (h.get("build") or "").startswith(RELEASE) and h.get("rows")]
+    if not hist or str(hist[-1]["commit"]) != str(doc["commit"]):
+        hist.append({"commit": doc["commit"], "date": doc.get("date"), "build": doc.get("build"),
+                     "rows": {f"{r['bench']}@{r['seats']}": r["instructions"] for r in doc.get("results") or []}})
+    return hist
+
+
+def _gate():
+    """The rows the merge queue gates on (tools/bench/gate-rows.json, read only)."""
+    with open(GATE_ROWS, encoding="utf-8") as f:
+        return list(json.load(f)["rows"])
+
+
+def _ir(v):
+    """One row's count as printed in the fold: thousands separators and one decimal, or a dash for a
+    baseline that did not measure the row."""
+    return "\u2013" if v is None else f"{v:,.1f}"
+
+
+def history_section(hist, image):
+    """Markdown lines of "How has it moved?": the gated rows over the bot's baselines as a share of the
+    first, what moved since the previous baseline, and every baseline in a closed fold. [] until two
+    baselines have been published (there is nothing to compare)."""
+    if len(hist) < 2:
+        return []
+    gate = _gate()
+    rows = [k for k in gate if all(k in (h.get("rows") or {}) for h in hist)]
+    labels = [str(h["commit"])[:7] for h in hist]
+    out = ["## How has it moved?", "",
+           "The bot re-measures against the committed baseline and publishes the result as the next one; each baseline "
+           "keeps the rows it measured. The rows charted here are the gated ones, the same rows the merge queue watches "
+           "for a regression, each as a share of the first release-profile baseline below. A dash in the fold is a row "
+           "that baseline did not measure.", ""]
+    if rows:
+        base = {k: hist[0]["rows"][k] for k in rows}
+        series = {k: [round(100 * h["rows"][k] / base[k], 1) for h in hist] for k in rows}
+        title = "Gated rows over the bot's baselines, first release baseline = 100"
+        out += image(title, charts.trend(title, "percent of the first release baseline", labels, series, log=False),
+                     f"{title}: " + "; ".join(f"{k} {vs[0]:.0f} to {vs[-1]:.1f}" for k, vs in series.items())) + [""]
+    prev, now = hist[-2], hist[-1]
+    tag = str(prev["commit"])[:7]
+    old_rows, new_rows = prev.get("rows") or {}, now.get("rows") or {}
+    moved = []
+    for k in [k for k in gate if k in old_rows and k in new_rows]:
+        old, new = old_rows[k], new_rows[k]
+        if old and new is not None:
+            pct = 100 * (new - old) / old
+            if abs(pct) > MOVED:
+                moved.append((k, pct))
+    moved.sort(key=lambda m: m[1])  # the biggest drop (the most improvement) first
+    out += [f"Change against the previous baseline, `{tag}`, on each gated row more than {MOVED:.0f}% away from it: "
+            "Callgrind `Ir`, so a positive change is more instructions, which is worse.", ""]
+    if moved:
+        title = "Moved since the previous baseline"
+        out += image(title, charts.delta_bars(title, moved),
+                     f"{title} (`{tag}`): " + ", ".join(f"{k} {p:+.1f}%" for k, p in moved)) + [""]
+    else:
+        out += [f"No row moved more than {MOVED:.0f}% since `{tag}`.", ""]
+    out += ["<details>", "<summary>Full numbers: every baseline</summary>", "",
+            "| Commit | Date | " + " | ".join(f"`{k}`" for k in gate) + " |",
+            "|---|---|" + "---:|" * len(gate)]
+    for h in hist:
+        got = h.get("rows") or {}
+        out.append(f"| `{str(h['commit'])[:10]}` | {h.get('date') or 'not recorded'} | "
+                   + " | ".join(_ir(got.get(k)) for k in gate) + " |")
+    out += ["", "</details>", ""]
     return out

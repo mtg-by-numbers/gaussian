@@ -1,5 +1,7 @@
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -131,6 +133,104 @@ class SearchSection(unittest.TestCase):
 
     def test_empty_without_plain_sim(self):
         self.assertEqual(ss.search_section({}, SIM, img, words, num), [])
+
+
+REL = "release profile (fat link-time optimisation, 1 codegen unit)"
+DOC = {"commit": "b" * 40, "date": "2026-12-01 20:20 UTC", "build": REL,
+       "results": [row("search_mark", 50.0), row("fork", 100.0), row("blob", 1000.0)]}
+HIST_REF = {"history": {"baselines": [
+    {"commit": "a" * 40, "date": "2026-11-29", "build": "cargo's default release settings, before #283",
+     "transition": 58509.2},
+    {"commit": "c" * 40, "date": "2026-11-29", "build": REL, "transition": 14756.1},
+    {"commit": "d" * 40, "date": "2026-11-29", "build": REL,
+     "rows": {"search_mark@4": 100.0, "fork@4": 200.0, "blob@4": 1000.0}},
+]}}
+
+
+class History(unittest.TestCase):
+    """`history`: seeded from bench-reference.json while the file is missing, then appended with the
+    baseline being published; never twice for one commit."""
+
+    def path(self):
+        d = tempfile.mkdtemp(prefix="gx-history-")
+        return os.path.join(d, "history.json")
+
+    def test_seeds_only_release_profile_baselines_that_keep_their_rows(self):
+        hist = ss.history(DOC, HIST_REF, self.path())
+        self.assertEqual([h["commit"] for h in hist], ["d" * 40, "b" * 40])
+        self.assertEqual(hist[0]["rows"], {"search_mark@4": 100.0, "fork@4": 200.0, "blob@4": 1000.0})
+
+    def test_appends_every_result_row_of_the_baseline(self):
+        hist = ss.history(DOC, HIST_REF, self.path())
+        self.assertEqual(hist[-1]["date"], DOC["date"])
+        self.assertEqual(hist[-1]["build"], REL)
+        self.assertEqual(hist[-1]["rows"], {"search_mark@4": 50.0, "fork@4": 100.0, "blob@4": 1000.0})
+
+    def test_the_same_commit_is_appended_once(self):
+        path = self.path()
+        first = ss.history(DOC, HIST_REF, path)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"baselines": first}, f)
+        self.assertEqual(ss.history(DOC, HIST_REF, path), first)
+
+    def test_a_new_baseline_appends_behind_the_ones_on_file(self):
+        path = self.path()
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"baselines": [{"commit": "d" * 40, "date": "2026-11-29", "build": REL,
+                                      "rows": {"search_mark@4": 100.0}}]}, f)
+        hist = ss.history(DOC, HIST_REF, path)
+        self.assertEqual([h["commit"] for h in hist], ["d" * 40, "b" * 40])
+
+
+def hist_entry(commit, search_mark, fork, blob):
+    return {"commit": commit, "date": "2026-11-29", "build": REL,
+            "rows": {"search_mark@4": search_mark, "fork@4": fork, "blob@4": blob}}
+
+
+class HistorySection(unittest.TestCase):
+    """`history_section`: the gated rows as a share of the first, what moved past the threshold, the fold."""
+
+    def section(self, hist):
+        del IMGS[:]
+        return ss.history_section(hist, img)
+
+    def test_needs_two_baselines(self):
+        self.assertEqual(self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0)]), [])
+
+    def test_shares_are_of_the_first_baseline(self):
+        out = self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0),
+                            hist_entry("e" * 40, 50.0, 202.0, 1000.0)])
+        self.assertEqual(out[0], "## How has it moved?")
+        self.assertEqual(IMGS[0][0], "Gated rows over the bot's baselines, first release baseline = 100")
+        self.assertIn("search_mark@4 100 to 50.0", IMGS[0][2])
+        self.assertIn("fork@4 100 to 101.0", IMGS[0][2])
+
+    def test_only_rows_past_the_threshold_are_drawn(self):
+        self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0),
+                      hist_entry("e" * 40, 50.0, 202.0, 1000.0)])
+        title, _, alt = IMGS[1]
+        self.assertEqual(title, "Moved since the previous baseline")
+        self.assertIn("search_mark@4 -50.0%", alt)   # 50% down: drawn
+        self.assertNotIn("fork@4", alt)              # 1% up: under the threshold
+        self.assertNotIn("blob@4", alt)              # unmoved
+
+    def test_the_line_when_nothing_moved(self):
+        out = self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0),
+                            hist_entry("e" * 40, 100.0, 201.0, 1000.0)])
+        self.assertEqual(len(IMGS), 1)  # the trend only
+        self.assertIn(f"No row moved more than 2% since `{'d' * 7}`.", out)
+
+    def test_the_fold_is_closed_and_names_every_gated_row(self):
+        out = "\n".join(self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0),
+                                      hist_entry("e" * 40, 50.0, 202.0, 1000.0)]))
+        self.assertIn("<details>\n<summary>Full numbers: every baseline</summary>", out)
+        self.assertTrue(out.rstrip().endswith("</details>"))
+        self.assertIn("| Commit | Date |", out)
+        with open(ss.GATE_ROWS, encoding="utf-8") as f:
+            for key in json.load(f)["rows"]:
+                self.assertIn(f"`{key}`", out)
+        self.assertIn(f"| `{'d' * 10}` | 2026-11-29 | 100.0 |", out)
+        self.assertIn("| \u2013 |", out)  # a gated row these baselines do not carry
 
 
 if __name__ == "__main__":

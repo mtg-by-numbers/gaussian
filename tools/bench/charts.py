@@ -6,9 +6,10 @@ docs/bench/img/ that the markdown references as an image. The site inlines it
 and themes it with the page's tokens (tools/spike/site.py `inline_svg`); on its
 own (GitHub's file view) it follows the reader's colour scheme.
 
-  from charts import engine_bars, grouped_bars, trend
+  from charts import delta_bars, engine_bars, grouped_bars, trend
   svg = engine_bars("One decision, everyone passes", "instructions",
                     [("gaussian", 15982), ("dirac", 17823), ("gorge", 149243)])
+  svg = delta_bars("Moved since the previous baseline", [("search_mark@4", -29.8), ("derive_full@8", 2.5)])
 
 Rules the charts keep (docs/README.md rule on charts; dataviz practice):
 - An engine has ONE colour everywhere. It is never the only cue: the name is
@@ -18,6 +19,7 @@ Rules the charts keep (docs/README.md rule on charts; dataviz practice):
   positive one, and the chart says so; bars on a log scale start at the axis
   minimum, so length reads as orders of magnitude, not as a ratio of areas.
 - Numbers carry thousands separators; axis ticks are 1, 10, 100 ... or round steps.
+- A change is never colour alone: a bar's sign and its side of the zero line say the same thing.
 """
 import html
 import math
@@ -31,6 +33,12 @@ ENGINES = {
     "gorge": "#009a7c",
 }
 SPARE = ["#d28e05", "#e24d8b"]  # the next reference engines, in this order
+
+# The two directions of a change (delta_bars): a colour each, never the only cue (the sign and the
+# side of the zero line say the same thing). Distinct from every engine colour, so no bar reads as a
+# third engine.
+WORSE = "#b93a54"   # more instructions than the previous baseline
+BETTER = "#2f8f6f"  # fewer instructions
 
 FONT = "ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,monospace"
@@ -148,6 +156,15 @@ def _bar(x, y, w, h, fill, tip):
     r = min(3.0, h / 2, w)
     d = (f"M{x:.1f},{y:.1f}h{w - r:.1f}a{r},{r} 0 0 1 {r},{r}v{h - 2 * r:.1f}"
          f"a{r},{r} 0 0 1 -{r},{r}h-{w - r:.1f}z")
+    return f'<path d="{d}" fill="{fill}"><title>{html.escape(tip)}</title></path>'
+
+
+def _bar_left(x, y, w, h, fill, tip):
+    """`_bar` mirrored: the data end (its left) rounded, its anchor end square."""
+    w = max(w, 2.0)
+    r = min(3.0, h / 2, w)
+    d = (f"M{x + w:.1f},{y:.1f}h-{w - r:.1f}a{r},{r} 0 0 0 -{r},{r}v{h - 2 * r:.1f}"
+         f"a{r},{r} 0 0 0 {r},{r}h{w - r:.1f}z")
     return f'<path d="{d}" fill="{fill}"><title>{html.escape(tip)}</title></path>'
 
 
@@ -294,6 +311,53 @@ def trend(title, unit, labels, series, log=None, note=None):
                    f'<tspan class="gxv">{num(v)}</tspan></text>')
     if note:
         out.append(f'<text class="gxm" x="0" y="{top + plot_h + 38}">{html.escape(note)}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def delta_bars(title, rows, note=None):
+    """Bars diverging from a zero line: `rows` is [(label, percent)]. A positive value (more
+    instructions than the previous baseline, so worse) grows to the right in WORSE's colour, a negative
+    one to the left in BETTER's; both print their value with its sign and one decimal, so colour is
+    never the only cue. Labels sit right-aligned in the left column."""
+    rows = [(str(lab), v) for lab, v in (rows or [])]
+    left, plot_w, right, bar_h, gap, legend = 120, 470, 24, 14, 12, 22
+    # room for the longest row label (about 7 px a character at the label size), so none is cut off
+    left = max(left, int(7 * max((len(lab) for lab, _ in rows), default=0)) + 16)
+    half = plot_w / 2
+    room = 56  # beyond a bar's data end: its printed value, about 7 px a character
+    rows_h = len(rows) * (bar_h + gap)
+    out, top, _, _ = _frame(title, "change", False, rows_h + legend, left, plot_w, right, note)
+    # legend: a swatch and the words for each direction, in text ink
+    out.append(f'<rect x="{left}" y="{top - 14}" width="10" height="10" rx="2" fill="{WORSE}"/>')
+    out.append(f'<text class="gxn" x="{left + 15}" y="{top - 5}">more instructions (worse)</text>')
+    out.append(f'<rect x="{left + 200}" y="{top - 14}" width="10" height="10" rx="2" fill="{BETTER}"/>')
+    out.append(f'<text class="gxn" x="{left + 215}" y="{top - 5}">fewer instructions (better)</text>')
+    top += legend
+    zero = left + half
+    to_x, ticks, _ = scale([abs(v) for _, v in rows] or [0.0], False, half - room)
+    for t in ticks:
+        if not t:
+            continue  # the zero line is drawn on its own, heavier
+        for x in (zero - to_x(t), zero + to_x(t)):
+            out.append(f'<line class="gxg" x1="{x:.1f}" y1="{top - 4}" x2="{x:.1f}" y2="{top + rows_h}"/>')
+            out.append(f'<text class="gxa" x="{x:.1f}" y="{top + rows_h + 14}" text-anchor="middle">{short(t)}</text>')
+    out.append(f'<text class="gxa" x="{zero:.1f}" y="{top + rows_h + 14}" text-anchor="middle">0</text>')
+    out.append(f'<line class="gxb" x1="{zero:.1f}" y1="{top - 4}" x2="{zero:.1f}" y2="{top + rows_h}"/>')
+    for i, (lab, v) in enumerate(rows):
+        y = top + i * (bar_h + gap) + gap / 2
+        out.append(f'<text class="gxn" x="{left - 10}" y="{y + bar_h - 3}" text-anchor="end">{html.escape(lab)}</text>')
+        w = to_x(abs(v))
+        text = f"{v:+.1f}%"
+        if v >= 0:
+            out.append(_bar(zero, y, w, bar_h, WORSE, f"{lab}: {text} more instructions"))
+            out.append(f'<text class="gxv" x="{zero + max(w, 2) + 8:.1f}" y="{y + bar_h - 3}">{html.escape(text)}</text>')
+        else:
+            out.append(_bar_left(zero - w, y, w, bar_h, BETTER, f"{lab}: {text} more instructions"))
+            out.append(f'<text class="gxv" x="{zero - max(w, 2) - 8:.1f}" y="{y + bar_h - 3}" '
+                       f'text-anchor="end">{html.escape(text)}</text>')
+    if note:
+        out.append(f'<text class="gxm" x="0" y="{top + rows_h + 34}">{html.escape(note)}</text>')
     out.append("</svg>")
     return "".join(out)
 
