@@ -1,0 +1,33 @@
+# A spell cast from its owner's hand carries no flashback exile: an effect that
+# moves it from the stack to its owner's hand leaves it there (CR 702.34a).
+scenario a-spell-cast-from-hand-returned-to-hand-stays-there
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag cast keyword flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+def "Bounce Snare" instant cost {U} target spell does "MOVE r0, #1, #0; RET"
+
+[setup]
+card p1 hand "Ember Verse" as @verse
+card p2 hand "Bounce Snare" as @bounce
+mana p2 {U}
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse target p2
+p1 pass
+p2 cast @bounce target @verse
+p2 pass
+p1 pass
+
+[expect]
+zone @verse hand
+count p1 hand 1
+zone @bounce graveyard
+life p2 20

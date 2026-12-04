@@ -194,6 +194,7 @@ ext_groups! {
     pb9::Pb9,
     pb12::Pb12,
     adventures::Adventures,
+    stack_exits::StackExits,
 }
 
 #[cfg(test)]

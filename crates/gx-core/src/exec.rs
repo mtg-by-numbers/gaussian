@@ -52,6 +52,7 @@ mod pay;
 mod route;
 mod seat_ops;
 mod sets;
+mod zone_move;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
@@ -606,52 +607,7 @@ impl<'w> Exec<'w> {
                 self.set(a, n as u32);
             }
             // ---------------- zone moves (CR 400, 701)
-            Opcode::Move => {
-                let Some(si) = self.find_for_action(g, get!(a)) else {
-                    return Ok(None);
-                };
-                let zop = Self::imm(b);
-                let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
-                if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
-                    || Self::imm(c) > 0xff
-                {
-                    return Err(bad);
-                }
-                let n = g.regions().n;
-                let (obj, owner) = {
-                    let r = g.regions();
-                    let Some(s) = r.slots.get(si) else {
-                        return Ok(None);
-                    };
-                    (
-                        ObjRef {
-                            slot: si as u16,
-                            incarnation: s.incarnation,
-                        },
-                        s.owner() as usize,
-                    )
-                };
-                let to = zone_of(zop as u8, owner, n).ok_or(bad)?;
-                let pos = match (zop >> 8) as u8 {
-                    position::TOP => Pos::Top,
-                    position::BOTTOM => Pos::Bottom,
-                    position::SHUFFLED_IN if zop as u8 == zone_code::LIBRARY => {
-                        self.need_flush(pc)?;
-                        Pos::Top
-                    }
-                    _ => return Err(bad),
-                };
-                self.stage(
-                    Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause),
-                    pc,
-                )?;
-                if (zop >> 8) as u8 == position::SHUFFLED_IN {
-                    // The move first, then the shuffle of the library it joined.
-                    self.flush::<J, L, G>(g, d, log, pc)?;
-                    self.shuffle(g, chance, owner as u8, pc)?;
-                }
-                self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
-            }
+            Opcode::Move => self.move_step::<J, L, G, C>(g, d, log, chance, routine, ins, pc)?,
             // CR 701.9: a player discards (`discard`; the discard family's).
             Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
                 self.discard_step(g, d, routine, ins, pc)?
