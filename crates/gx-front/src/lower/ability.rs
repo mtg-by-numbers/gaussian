@@ -471,6 +471,11 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             let op = field(a, "operation");
             if kind(op) == Some("BindValue") {
                 out.push(super::arith::bind_value(a)?);
+            } else if kind(op) == Some("FightEach") {
+                out.push(super::tokens::fight_each(
+                    args(op),
+                    i.checked_sub(1).map(|j| &ins[j]),
+                )?);
             } else {
                 out.extend(effects_of(op)?);
             }

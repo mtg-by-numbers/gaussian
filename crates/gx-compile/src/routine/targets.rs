@@ -174,7 +174,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup => {}
+        ObjSet::EventGroup | ObjSet::Created(_) => {}
     }
 }
 
@@ -390,6 +390,10 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 value(amount, seen);
             }
             Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
+            Effect::FightEach { fighters, others } => {
+                obj_set(fighters, seen);
+                obj_set(others, seen);
+            }
             Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => {
                 note_moved(s, seen);
                 obj_set(s, seen);
