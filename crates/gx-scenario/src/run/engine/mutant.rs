@@ -295,6 +295,7 @@ groups! {
     pb9::Pb9 + HOMES + SCOPED + PLAN,
     pb12::Pb12 + HOMES + SCOPED + PLAN,
     pb13b::Pb13b + HOMES + SCOPED + PLAN,
+    rules_lists::RulesLists + HOMES + SCOPED + PLAN,
 }
 
 mod ext;

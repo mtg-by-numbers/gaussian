@@ -170,7 +170,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PrototypeShown, &["719.4"]),
     (M::PrototypeIgnoredOnBattlefield, &["719.3b"]),
     (M::PrototypeAbilitiesLost, &["719.5"]),
-    (M::ClassLevelsIgnored, &["717.2a"]),
+    (M::ClassLevelsIgnored, &["717.2", "717.2a"]),
     (M::ClassBarAtInstantSpeed, &["717.2a"]),
     (M::ClassBarSkipsLevels, &["717.2a"]),
     (M::ClassStartsAtZero, &["717.1", "717.2d"]),

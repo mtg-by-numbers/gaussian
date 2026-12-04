@@ -1,8 +1,10 @@
 # A face-down permanent that moves from the battlefield to another zone is
 # revealed to all players as it moves (CR 708.9): in the graveyard every
-# seat knows what it is, though only its controller could look before.
+# seat knows what it is, though only its controller could look before. What
+# is revealed is the card's own face-up characteristics (CR 708.12): it reads
+# 5/6 in the graveyard, not as the face-down 2/2.
 scenario a-face-down-permanent-is-revealed-as-it-leaves
-cites 708.9
+cites 708.9 708.12
 source cr-rule 708.9
 seats 2
 format duel
@@ -27,3 +29,5 @@ p1 op DESTROY @c
 zone @c graveyard
 known-to @c p2
 known-to @c p1
+face-up @c
+stats @c 5 6

@@ -2,7 +2,7 @@
 # active once its level-2 bar resolves, while its level-1 abilities remain
 # active (CR 717.2a).
 scenario a-class-level-gates-its-later-abilities
-cites 717.2a
+cites 717.2 717.2a
 source cr-rule 717.2a
 seats 2
 format duel

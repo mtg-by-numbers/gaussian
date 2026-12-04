@@ -202,6 +202,7 @@ ext_groups! {
     pb8::Pb8,
     pb9::Pb9,
     pb12::Pb12,
+    rules_lists::RulesLists,
 }
 
 #[cfg(test)]
