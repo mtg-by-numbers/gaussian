@@ -10,7 +10,7 @@ use crate::journal::region::{FACTS, SEAT_FACTS};
 
 impl<B: MarkOps> Regions<'_, B> {
     /// Journals the facts word of slot `si` (8 bytes, offset 0).
-    fn save_facts(&mut self, si: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_facts(&mut self, si: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }

@@ -84,6 +84,16 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
     }
 }
 
+const _: () =
+    assert!(facts::MARK_SRC.shift == 48 && facts::MARK_SRC.width == 1 && !facts::MARK_SRC.carry);
+
+#[test]
+fn mark_src_is_an_uncarried_reserve_hint() {
+    let m = mask(facts::MARK_SRC);
+    assert_eq!(m & mask(facts::RESERVE), m, "MARK_SRC outside reserve");
+    assert_eq!(m & CARRY_MASK, 0, "MARK_SRC is not carried by a zone move");
+}
+
 #[test]
 fn designation_ids_are_unique_and_appended() {
     let mut ids: Vec<u8> = OBJECT.iter().map(|e| e.id).collect();

@@ -5,6 +5,7 @@
 use super::choice_edges::snap_host_at;
 use super::{Parts, PartsMut, W, item, until_is_obj, used};
 use gx_state::event::emit::ce_scope;
+use gx_state::facts;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, END};
 
@@ -52,6 +53,11 @@ fn permute_bits(src: &[u32], inv: &[u16], out: &mut [u32]) {
 /// engine noise, 12 "Decisions": zone order).
 pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
+    // The trigger-record sweep's hint is engine bookkeeping, not game state:
+    // game-equal stores give one blob (08 "Lifetimes").
+    for x in o.facts.iter_mut() {
+        *x &= !facts::MARK_SRC.mask();
+    }
     for (s, r) in o.slots.iter_mut().zip(w.rank.iter()) {
         s.attached = re(s.attached, inv);
         s.stack_source = re(s.stack_source, inv);

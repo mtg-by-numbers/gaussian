@@ -196,6 +196,34 @@ macro_rules! suite {
                 );
             }
 
+            /// The trigger-record sweep's hint is engine bookkeeping (08
+            /// "Lifetimes"): it never reaches the canonical blob, so two
+            /// game-equal stores whose hint differs give one blob.
+            pub(super) fn run_canon_blob_masks_mark_src() {
+                let make = |hint: bool| {
+                    let mut g = Box::new(St::EMPTY);
+                    let mut d = Box::new(Dv::ZERO);
+                    create_bf(&mut g, &mut d, 0, 500, 0);
+                    create_bf(&mut g, &mut d, 1, 501, 0);
+                    if hint {
+                        g.facts[0] |= facts::MARK_SRC.mask();
+                    }
+                    canon_export(&g)
+                };
+
+                let (plain, _) = make(false);
+                let (hinted, _) = make(true);
+                assert_eq!(
+                    hash(&hinted),
+                    hash(&plain),
+                    "MARK_SRC must not change the canonical blob hash"
+                );
+                assert_eq!(hinted, plain, "MARK_SRC must not change the canonical blob");
+                let mut decoded = Box::new(St::EMPTY);
+                decoded.decode(&hinted).unwrap();
+                assert_eq!(decoded.facts[0], 0, "the canonical blob drops the hint");
+            }
+
             pub(super) fn run_decode_rejects_nonzero_facts_past_slot_high() {
                 let mut g = Box::new(St::EMPTY);
                 let mut d = Box::new(Dv::ZERO);
@@ -248,6 +276,12 @@ fn canon_ring_bearer_permutation_invariant() {
 fn canon_facts_word_is_permutation_invariant() {
     n4::run_canon_facts_word_is_permutation_invariant();
     n8::run_canon_facts_word_is_permutation_invariant();
+}
+
+#[test]
+fn canon_blob_masks_mark_src() {
+    n4::run_canon_blob_masks_mark_src();
+    n8::run_canon_blob_masks_mark_src();
 }
 
 #[test]

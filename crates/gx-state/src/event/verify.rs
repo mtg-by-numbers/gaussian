@@ -401,7 +401,14 @@ macro_rules! touched {
                         }
                     }
                 }
-                cmp!(f, a, b, facet::DESIGNATION, facts, seat_facts);
+                if a.facts
+                    .iter()
+                    .zip(b.facts.iter())
+                    .any(|(x, y)| (x ^ y) & !crate::facts::MARK_SRC.mask() != 0)
+                {
+                    f |= facet::DESIGNATION;
+                }
+                cmp!(f, a, b, facet::DESIGNATION, seat_facts);
                 cmp!(f, a, b, facet::CMDR_DAMAGE, cmd_damage);
                 cmp!(f, a, b, facet::ZONE, free);
                 cmp!(f, a, b, facet::ORDER, order, zones);

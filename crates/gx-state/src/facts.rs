@@ -6,8 +6,10 @@
 //! and of their designation ids: a new per-object fact of 8 bits or less takes
 //! the next free bits of the word's reserve and the next id after the last
 //! entry of [`id`]; a new per-seat fact takes reserve bytes of the seat record.
-//! `Designate` / `Undesignate` write both (`event/emit/facts.rs`); nothing
-//! else does.
+//! `Designate` / `Undesignate` write the designations of both
+//! (`event/emit/facts.rs`); the one exception is [`MARK_SRC`], the
+//! trigger-record sweep's engine hint, which the trigger-record fold writes
+//! (08 "Lifetimes") and which owns no designation id.
 
 use crate::store::d01_store_identity_zones::SeatFacts;
 
@@ -110,6 +112,14 @@ pub const ECHO_SEAT: Field = field(28, 4, false);
 pub const DESIG: Field = field(32, 16, false);
 /// Bits 48-63: free, carved field by field by later briefs.
 pub const RESERVE: Field = field(48, 16, false);
+
+/// Bit 48: a trigger record names this slot as its source (08 "Lifetimes").
+/// A hint for the record sweep of a zone move and a cast: set when a record
+/// naming the slot is written, cleared by the object's zone move (not
+/// carried), never cleared by a sweep and never relied on to be exact.
+/// Engine bookkeeping, not a designation: no view reads it, and the canonical
+/// blob masks it out.
+pub const MARK_SRC: Field = field(48, 1, false);
 
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;

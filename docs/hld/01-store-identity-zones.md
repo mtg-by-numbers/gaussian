@@ -434,7 +434,8 @@ follows the N records.
 <a id="facts-word"></a>**Facts word and seat facts** (D-ARCH1). A per-object fact of 8 bits or
 less that lasts as long as its object has one home, the facts word: 8 bytes a
 slot (`facts[slot]`, layout `layouts/01-slot-facts.toml`), little-endian, written
-only by `Designate` and `Undesignate`. A per-seat fact for the whole game has
+by `Designate` and `Undesignate`, and by the trigger-record fold for the
+`MARK_SRC` hint (08 "Lifetimes"). A per-seat fact for the whole game has
 one home too, the seat facts record: 16 bytes a seat
 (`layouts/01-seat-facts.toml`). The registry, `gx-state::facts`, is the only
 allocator of fields and designation ids; it is where a new fact is added, and a
@@ -467,7 +468,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
 | 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g); 43 to 47 reserve |
-| 48-63 | `reserve` | no | free, carved field by field by later briefs |
+| 48-63 | `reserve` | no | free, carved field by field by later briefs; bit 48 `MARK_SRC`: a trigger record names this slot as its source (hint, 08; not a designation) |
 
 </details>
 
@@ -475,7 +476,9 @@ Facts word, v1 (bit numbers within the 64-bit word):
 clears it), so the live-bytes fork stops at the mark. `Designate` journals the
 old word under undo region `FACTS` (14); a `ZoneMove` journals it only when it
 changes, and a copy takes bits 0 to 27 of its original's word (`CopyStack`,
-CR 707.10). An object that leaves with a nonzero word keeps it in one entry of
+CR 707.10). Bit 48 `MARK_SRC` is engine bookkeeping: the trigger-record fold
+sets it when a record naming the slot is written, a zone move clears it (it is
+not carried), and the facet report and the canonical blob mask it out. An object that leaves with a nonzero word keeps it in one entry of
 the store's LKI spill pool ([06](06-layers.md)), so a trigger that resolves
 after its source left reads it (CR 608.2h, [08](08-triggers.md)). Seat facts, v1 (bytes): `turns_taken` u16 at 0, `ring_bearer` u16 (slot
 + 1) at 2, `ring_level` u8 at 4, `room` u8 at 5, `dungeon` u16 at 6,
