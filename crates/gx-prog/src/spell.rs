@@ -467,6 +467,27 @@ pub mod cond {
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
+    /// Some opponent of the controller has more life than the controller (CR
+    /// 603.4, 119.1). Unused until M1L-17.
+    pub const OPP_MORE_LIFE: u8 = 8;
+    /// Some opponent of the controller controls more battlefield objects
+    /// passing the filter than the controller does (CR 603.4). Unused until
+    /// M1L-17.
+    pub const OPP_MORE_COUNT: u8 = 9;
+    /// The controller controls an object passing the filter whose mana value is
+    /// the greatest among all battlefield objects passing it, ties included
+    /// (CR 603.4, 202.3). Unused until M1L-17.
+    pub const HIGHEST_OF: u8 = 10;
+    /// The total power of the controller's battlefield objects passing the
+    /// filter is at least `value` (CR 603.4, 208.1). Unused until M1L-17.
+    pub const SUM_POWER_AT_LEAST: u8 = 11;
+    /// The controller's this-turn tally whose id the filter slot carries equals
+    /// `value` after the event (first and nth each turn, CR 603.2). Unused
+    /// until M1L-14.
+    pub const TALLY_NTH: u8 = 12;
+    /// The object the event names had at least one counter as it last existed
+    /// (CR 603.10a, 603.4). Unused until M1L-22.
+    pub const SUBJECT_HAD_COUNTERS: u8 = 13;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
@@ -588,4 +609,27 @@ pub mod leg {
     /// decision, and the activator may stop once the total is reached. No
     /// summoning sickness test (CR 302.6).
     pub const TAP_POWER: u8 = 14;
+    /// Not paid: reduces the mana cost's generic part by `n` for each permanent
+    /// the activator controls that passes the filter (CR 601.2f); `n` is
+    /// the per-object amount. Counted when the total is locked. Unused
+    /// until the re-land of #1647 (M1R-5a).
+    pub const REDUCE_EACH: u8 = 15;
+    /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR
+    /// 118.3, 602.2b), in the cost stage under the activation's undo mark.
+    /// Unused until M1L-9a.
+    pub const ADD_COUNTERS_SELF: u8 = 16;
+    /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
+    /// cost (CR 118.3, 602.2b); unpayable while it has fewer. Unused until
+    /// M1L-9a.
+    pub const REMOVE_COUNTERS_SELF: u8 = 17;
+    /// Return `n` permanents the activator controls that pass the filter to
+    /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,
+    /// 602.2b). Unused until M1S-1.
+    pub const MOVE: u8 = 18;
+    /// [`MOVE`], to exile (CR 118.3, 406.2). Unused until M1S-1.
+    pub const MOVE_EXILE: u8 = 19;
+    /// Never paid: activate only if the activator controls at least `n`
+    /// permanents that pass the filter and share one name (CR 602.5b,
+    /// 201.2). Unused until M1R-7.
+    pub const REQUIRES_SAME_NAME: u8 = 20;
 }

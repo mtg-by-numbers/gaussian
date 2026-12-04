@@ -137,6 +137,14 @@ pub mod atom {
     /// [`FilterCx::chosen_colour`](super::FilterCx::chosen_colour); a source
     /// with no choice matches nothing (`EQ` false, `NE` true).
     pub const CHOSEN_COLOUR: u8 = 12;
+    /// `value` packs the counter kind in the low byte and the threshold in the
+    /// high byte (CR 122.1); compares `Candidate::counters`. Unused until
+    /// M1L-25.
+    pub const COUNTERS: u8 = 13;
+    /// The candidate's controller is a seat in the source's per-turn mark mask:
+    /// the ability's source dealt that player combat damage this turn (CR
+    /// 510.2). Unused until M1S-7.
+    pub const DEALT_TO_CONTROLLER: u8 = 14;
 }
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
