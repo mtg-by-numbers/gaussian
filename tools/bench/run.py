@@ -80,6 +80,15 @@ COUNTS = {
     "search_sim_d0_fork_autopay": (336, 672),
     "search_sim_d8_fork_autopay": (336, 672),
     "search_sim_d32_fork_autopay": (336, 672),
+    # The Commander search sim: the card release open is about 47 s of every
+    # Callgrind run (as it is for the plain search_sim rows), so one pass of
+    # the root sequence (33 roots x 16 = 528 simulations) is the largest count
+    # that stays under a minute; n_small = 0 differences that whole pass
+    # against the bare setup, the same sequence `--search-sim-cmdr` reports.
+    "search_sim_cmdr_d8_mark": (0, 528),
+    "search_sim_cmdr_d8_fork": (0, 528),
+    "search_sim_cmdr_d32_mark": (0, 528),
+    "search_sim_cmdr_d32_fork": (0, 528),
 }
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]

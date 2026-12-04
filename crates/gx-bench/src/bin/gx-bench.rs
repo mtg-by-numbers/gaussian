@@ -15,6 +15,25 @@ gx_alloc::install!();
 
 use std::process::ExitCode;
 
+/// A report mode's result: the report on stdout, `SKIP` when the release is
+/// absent, the error on stderr.
+fn report(r: Result<Option<String>, gx_bench::suite::Error>, what: &str) -> ExitCode {
+    match r {
+        Ok(Some(text)) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Ok(None) => {
+            println!("{what}: SKIP: {}", gx_bench::transition::n4::absent());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("gx-bench: {what} failed at {}: {}", e.at, e.what);
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn list(benches: impl Iterator<Item = &'static gx_bench::suite::Bench>) -> ExitCode {
     for b in benches {
         println!(
@@ -71,20 +90,16 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("--search-sim") {
         let autopay = args.get(1).map(String::as_str) == Some("autopay");
-        return match gx_bench::transition::n4::search_sim_report_with(autopay) {
-            Ok(Some(r)) => {
-                print!("{r}");
-                ExitCode::SUCCESS
-            }
-            Ok(None) => {
-                println!("search_sim: SKIP: {}", gx_bench::transition::n4::absent());
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                eprintln!("gx-bench: search sim failed at {}: {}", e.at, e.what);
-                ExitCode::FAILURE
-            }
-        };
+        return report(
+            gx_bench::transition::n4::search_sim_report_with(autopay),
+            "search_sim",
+        );
+    }
+    if args.first().map(String::as_str) == Some("--search-sim-cmdr") {
+        return report(
+            gx_bench::transition::n4::search_sim_cmdr_report(),
+            "search_sim_cmdr",
+        );
     }
     let (Some(name), Some(n)) = (
         args.first(),
