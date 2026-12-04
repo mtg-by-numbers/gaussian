@@ -544,11 +544,12 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
         .map(Event::seat)
         .collect();
     assert_eq!(draws, vec![a, a, a]);
-    // Pinned (206 events, FNV-1a over every Event::to_bytes; updated for
+    // Pinned (207 events, FNV-1a over every Event::to_bytes; updated for
     // SeatLeaves cause CONCEDE = 1 on the two concessions, #423, then for
     // each concession's `SeatLeaves` batch with `TailOwed` 1 before its
     // departure batch with `TailOwed` 0: four rows more, #423 part 2; then for
     // the starting-life `Designate` row each seat writes at setup: four rows
-    // more at four seats, CR 103.4, 119.1).
-    assert_eq!(w.log_digest(), (206, 4_927_848_753_903_342_914));
+    // more at four seats, CR 103.4, 119.1; then for the seat's turns-begun
+    // `Designate` row the turn begin writes, CR 500.1).
+    assert_eq!(w.log_digest(), (207, 1_712_337_320_170_543_877));
 }

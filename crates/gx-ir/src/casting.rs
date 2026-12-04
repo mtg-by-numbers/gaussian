@@ -6,10 +6,11 @@
 //! cost while its controller controls a permanent with a subtype (CR 601.3,
 //! 113.6), it costs less (CR 601.2f, 118.7), it costs more mana (an
 //! additional cost, CR 601.2b), or its controller may pay an alternative cost
-//! instead of its mana cost (CR 118.9). Amounts are constants; an amount that
-//! counts, a cost with a part that is not mana (nor, for an alternative cost,
-//! one tap of untapped permanents) and a condition on the way to cast are
-//! refused when lowering.
+//! instead of its mana cost (CR 118.9); or it may be cast only from its
+//! caster's `n`-th turn on (CR 601.3, 117.1a). Amounts are constants; an amount
+//! that counts, a cost with a part that is not mana (nor, for an alternative
+//! cost, one tap of untapped permanents) and a condition on the way to cast
+//! other than the turns-begun restriction are refused when lowering.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -65,4 +66,7 @@ pub enum Casting {
     /// CR 601.2b, 118.9: its controller may pay this cost instead of its mana
     /// cost; each part is mana or a tap of untapped permanents they control.
     AlternativeCost(Box<crate::cost::Cost>),
+    /// CR 601.3, 117.1a: the caster may cast it only from their `n`-th turn on
+    /// (the turns begun count of the seat that casts it).
+    OnlyAfterTurn(u8),
 }

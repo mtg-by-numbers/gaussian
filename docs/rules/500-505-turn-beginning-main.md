@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 500 | Group title | none | `definition` | none |
-| 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table` | follows |
+| 500.1 | Five phases in order; steps within them | `gx-prog::table` base turn plan | `table`; `gx-core::control::turn` writes the seat's `turns_taken` seat fact (`gx-state::facts::id::TURNS_TAKEN`) as each of its turn begins resolves | follows |
 | 500.2 | A step with priority ends when the stack is empty and all pass | `gx-core::control::priority` pass counter | `frame` | follows |
 | 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows |
 | 500.4 | Effects lasting until a step or phase end as it begins | `gx-core::control::step` Begin: `CeEnd` by duration | `frame` | partial: until-your-next-turn expiry timing |

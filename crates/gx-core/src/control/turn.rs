@@ -35,6 +35,7 @@
 use core::mem::offset_of;
 
 use gx_state::event::{Event, EventKind as K};
+use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
@@ -533,7 +534,8 @@ pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// The turn is known to have begun: the seat's "until your next turn"
 /// durations end (611.2), the control they return follows as the turn begins
-/// (611.2b, 302.6) and the turn marks clear. The `PROPOSED` bit covers
+/// (611.2b, 302.6), the seat's turns-begun count grows (500.1) and the turn
+/// marks clear. The `PROPOSED` bit covers
 /// a `CeEnd` batch as well as a `TurnBegin`: a batch that waits in a `Replace`
 /// frame leaves it set, so the next run re-enters through [`after_proposed`]
 /// and ends the rest (an ended record is not live).
@@ -560,6 +562,21 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ended {
         super::follow::sync_as_turn_begins(cx)?;
     }
+    // CR 500.1: the seat's turns begun is this turn, the one that began. The
+    // write is after the proposal and its turn-number test, so a `TurnBegin` a
+    // replacement drops (614.10) counts nothing, and before the turn's own
+    // steps run. The field only grows: no `Undesignate`.
+    let old =
+        cx.g.regions()
+            .seat_facts
+            .get(usize::from(seat))
+            .map_or(0, |f| f.turns_taken);
+    let next = old.saturating_add(1);
+    let b = cx.batch()?;
+    let ev = Event::new(K::Designate, b)
+        .with_seat(seat)
+        .with_c(u32::from(facts::id::TURNS_TAKEN) | (u32::from(next) << 8));
+    cx.emit_with(&ev, &[])?;
     // `BEGUN` is already set (`begin` wrote it before the proposal, and
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;

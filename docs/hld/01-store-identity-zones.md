@@ -492,7 +492,10 @@ after its source left reads it (CR 608.2h, [08](08-triggers.md)). Seat facts, v1
 `dungeons_done` u8 at 8, `start_life` u8 at 9 (the starting life total, CR
 103.4 and 119.1, set once by `GameSetup`; the byte was `reserve0`, so the
 record size does not move), `experience` u16 at 10, `tickets`
-u16 at 12, two reserve bytes at 14.
+u16 at 12, two reserve bytes at 14. `turns_taken` is written at each of the
+seat's own turn begins (CR 500.1, by `gx-core::control::turn`) and read by the
+cast restriction `Casting::OnlyAfterTurn` (CR 601.3, in
+`gx-core::control::cast`).
 
 <a id="counter-cell"></a>A slot holds three counter cells inline (kind 8,
 count 24); a fourth kind, and every keyword counter, goes to the counter spill pool.

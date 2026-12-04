@@ -99,6 +99,9 @@ pub struct Casting {
     /// (`TAP_UNTAPPED`), `n` the count, `filter` the set (CR 601.2b, 118.9);
     /// kind 0 when the record is no alternative cost.
     pub alt: Leg,
+    /// Cast only from the caster's `min_turns`-th turn on (CR 601.3, 117.1a),
+    /// reading the seat's turns-begun count; 0 when there is no turn bound.
+    pub min_turns: u8,
 }
 
 impl Default for Casting {
@@ -120,6 +123,7 @@ impl Casting {
             n: 0,
             filter: crate::filter::Filter::ANY,
         },
+        min_turns: 0,
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
@@ -182,6 +186,12 @@ impl Casting {
     /// and [`Self::alt`] its remaining parts.
     pub const fn alternative(&self) -> bool {
         self.flags & flag::ALTERNATIVE != 0
+    }
+
+    /// The first turn the caster may cast from (CR 601.3, 117.1a); 0 when the
+    /// record has no turn bound.
+    pub const fn after_turn(&self) -> u8 {
+        self.min_turns
     }
 
     /// The cost this record names for a card whose mana cost is `printed`
