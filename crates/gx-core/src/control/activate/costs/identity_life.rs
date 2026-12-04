@@ -30,8 +30,12 @@ pub(super) fn amount<G: GameStore>(g: &mut G, seat: u8) -> Option<u32> {
     // A colourless commander's identity is 0, the same byte a seat with no
     // commander reads: a commander marker on a card the seat owns says it
     // has one, so the cost pays 0 rather than being unpayable.
+    // Only slots below the allocation high-water mark can hold a marker; the
+    // rest are zero, so the scan stops there instead of covering the table.
+    let hi = usize::from(r.header.slot_high);
     r.slots
         .iter()
+        .take(hi)
         .any(|sl| {
             usize::from(sl.owner()) == usize::from(seat) && commander::index_of(sl.cmdr).is_some()
         })
