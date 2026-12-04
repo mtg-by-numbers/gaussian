@@ -55,6 +55,18 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("enter.rs", include_str!("enter.rs")),
     ("family.rs", include_str!("family.rs")),
     ("filter.rs", include_str!("filter.rs")),
+    ("filter/operand.rs", include_str!("filter/operand.rs")),
+    (
+        "filter/operand_read.rs",
+        include_str!("filter/operand_read.rs"),
+    ),
+    (
+        "filter/operand_reg.rs",
+        include_str!("filter/operand_reg.rs"),
+    ),
+    ("filter/operand_x.rs", include_str!("filter/operand_x.rs")),
+    ("filter/relation.rs", include_str!("filter/relation.rs")),
+    ("filter/subtypes.rs", include_str!("filter/subtypes.rs")),
     ("keyword.rs", include_str!("keyword.rs")),
     ("layout.rs", include_str!("layout.rs")),
     ("layout/colours.rs", include_str!("layout/colours.rs")),

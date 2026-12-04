@@ -62,3 +62,9 @@ pub const ATTACKING_SEAT: u8 = 15;
 /// the battle's stored protector (CR 310.9); a source with no protector
 /// matches nothing (`EQ` false, `NE` true).
 pub const PROTECTOR: u8 = 16;
+/// Has any subtype in the run `value` names (`start | len << 8` into
+/// `Filter.subs`, CR 205.3): `EQ` has at least one, `NE` has none.
+pub const SUBTYPE_IN: u8 = 17;
+/// Is the earlier target `value` (`value` < 4, CR 115.3): `EQ` is, `NE` is
+/// not ("another target"). Read against [`FilterCx::targets`](super::FilterCx::targets).
+pub const TARGET_REF: u8 = 18;

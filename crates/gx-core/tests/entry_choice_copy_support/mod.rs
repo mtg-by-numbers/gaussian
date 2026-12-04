@@ -111,7 +111,8 @@ const GOBLIN_FILTER: ProgFilter = ProgFilter {
     ],
     atoms_n: 1,
     ..ProgFilter::ANY
-};
+}
+.with_needs();
 const GRANTS: [Grant; 1] = [Grant {
     types_any: ty_bits::CREATURE,
     subtype: 0,

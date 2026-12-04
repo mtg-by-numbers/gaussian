@@ -24,100 +24,16 @@ use gx_prog::filter::{
 
 use crate::layout::keyword_bit;
 
+mod operand;
+mod operand_read;
+mod operand_reg;
+mod operand_x;
+mod relation;
+mod subtypes;
+pub use subtypes::Subtypes;
+
 /// A compile refusal: an `engine:` or `compile:` kind name.
 pub type Refusal = String;
-
-/// The program's subtype ids (CR 205.3): the card data's own vocabulary,
-/// numbered from 1 in the order the program's cards first name them, so
-/// faces and filters compiled with one table agree (02 "Subtypes in faces
-/// and filters"). The store never holds a name.
-///
-/// The table also numbers the program's restricted-mana spell subtypes
-/// (`gx_ir::mana::ManaMore::spell_subtype`, CR 106.6): the `k`th distinct one
-/// compiled with this table carries restriction class `64 + k` in its mana
-/// words, and the program lists its ids in that order
-/// ([`Self::mana_subtypes`], `Program::mana_subtypes`).
-#[derive(Debug, Default)]
-pub struct Subtypes {
-    ids: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
-    mana: std::cell::RefCell<Vec<String>>,
-}
-
-impl Subtypes {
-    /// The restriction class of a spell subtype `name` (CR 106.6, 205.3):
-    /// `64 + k` for `k` its place in the program's restricted-mana subtypes,
-    /// one new place per distinct name in compile order. More than 64 distinct
-    /// subtypes refuse `compile:mana subtypes` (the class byte holds 0 to 255
-    /// and the payment mask `u128` holds classes 0 to 127).
-    pub fn mana_class(&self, name: &str) -> Result<u8, Refusal> {
-        let mut list = self.mana.borrow_mut();
-        let k = match list.iter().position(|n| n == name) {
-            Some(k) => k,
-            None => {
-                let k = list.len();
-                if k >= 64 {
-                    return Err("compile:mana subtypes".to_owned());
-                }
-                list.push(name.to_owned());
-                k
-            }
-        };
-        Ok(64 + u8::try_from(k).map_err(|_| "compile:mana subtypes".to_owned())?)
-    }
-
-    /// The program's restricted-mana subtype ids in class order (class
-    /// `64 + k` is `mana_subtypes()[k]`), the ids the same table numbers for
-    /// faces (`Program::mana_subtypes`).
-    pub fn mana_subtypes(&self) -> Result<Vec<u16>, Refusal> {
-        let names = self.mana.borrow().clone();
-        names
-            .iter()
-            .map(|n| self.id(n))
-            .collect::<Result<Vec<_>, _>>()
-    }
-
-    /// The id of subtype `name`, given a new one on first use.
-    pub fn id(&self, name: &str) -> Result<u16, Refusal> {
-        let mut ids = self.ids.borrow_mut();
-        if let Some(&i) = ids.get(name) {
-            return Ok(i);
-        }
-        // Atom values are i16: ids stay below 2^15.
-        let i = u16::try_from(ids.len() + 1)
-            .ok()
-            .filter(|&i| i < 0x8000)
-            .ok_or_else(|| "compile:subtype ids".to_owned())?;
-        ids.insert(name.to_owned(), i);
-        Ok(i)
-    }
-
-    /// The id of subtype `name`, or `0` if no card has named it.
-    pub fn lookup(&self, name: &str) -> u16 {
-        self.ids.borrow().get(name).copied().unwrap_or(0)
-    }
-
-    /// Every name given so far with its id, in id order.
-    pub fn names(&self) -> Vec<(String, u16)> {
-        let mut v: Vec<_> = self
-            .ids
-            .borrow()
-            .iter()
-            .map(|(n, i)| (n.clone(), *i))
-            .collect();
-        v.sort_by_key(|x| x.1);
-        v
-    }
-
-    /// Ids given so far.
-    pub fn len(&self) -> usize {
-        self.ids.borrow().len()
-    }
-
-    /// Whether no id was given.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
 
 /// Where a filter is tested: what "this object" can be there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -125,7 +41,18 @@ pub enum Site {
     /// A spell's target: the source is on the stack, so "another" holds
     /// for any object outside the stack (CR 115.5).
     SpellTarget,
-    /// Anywhere else.
+    /// A routine op's filter operand (a search, a choice, a test): its
+    /// registers and the announced X are in the frame (CR 608.2h).
+    Routine,
+    /// A cost's object filter ("sacrifice a creature with mana value X").
+    Cost,
+    /// A static ability's scope, walked on every state change (CR 611.3a).
+    Static,
+    /// A trigger's subject filter (CR 603.2).
+    TriggerSubject,
+    /// A combat restriction or requirement (CR 508.1, 509.1).
+    Combat,
+    /// Anywhere else: an ability's target, or a filter with no site of its own.
     Other,
 }
 
@@ -142,6 +69,10 @@ pub(crate) enum Lit {
 }
 
 type Dnf = Vec<Vec<Lit>>;
+
+/// The subtype sets one filter's [`atom::SUBTYPE_IN`] literals name, by index
+/// until placement turns each into a run of the filter (CR 205.3).
+type Sets = std::cell::RefCell<Vec<Vec<u16>>>;
 
 /// A residual atom before placement: kind, comparison, constant.
 type RawAtom = (u8, u8, i16);
@@ -293,13 +224,13 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
             let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
             Lit::Atom(k, cmp_code(c), v)
         }
-        // CR 107.3a, 601.2b: the X the spell or ability announced, read
-        // through the filter context ([`cmp::X`]).
-        Filter::Compare(p, c, Value::X) => {
+        // A right side that is not a constant: an operand the site reads
+        // through the filter context ([`cmp::OPND0`], CR 107.3a, 601.2b).
+        Filter::Compare(p, c, v) => {
             let c = if neg { invert(*c) } else { *c };
-            Lit::Atom(prop_atom(*p), cmp_code(c) | cmp::X, 0)
+            let code = operand::compile(v, site)?;
+            Lit::Atom(prop_atom(*p), cmp_code(c) | code, 0)
         }
-        Filter::Compare(..) => return Err("engine:filter number".into()),
         // CR 205.3: a residual atom on the subtype's program id.
         Filter::Subtype(s) => {
             let id = i16::try_from(table.id(s)?).map_err(|_| "compile:subtype ids".to_owned())?;
@@ -319,6 +250,7 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::SameObject(ObjRef::SourceCard) => {
             Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
+        Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
         Filter::SameObject(_) => return Err("engine:filter same object".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
@@ -436,11 +368,36 @@ fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
     Ok(out)
 }
 
-fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal> {
+/// The literal for a set of `Subtype` arms: `EQ` any of them, `NE` none.
+fn subtype_set(subs: &[Filter], neg: bool, st: &Subtypes, sets: &Sets) -> Result<Lit, Refusal> {
+    let mut ids = Vec::new();
+    for x in subs {
+        if let Filter::Subtype(n) = x {
+            ids.push(st.id(n)?);
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.len() > pf::MAX_SUBS {
+        return Err("compile:filter subtypes".into());
+    }
+    let mut all = sets.borrow_mut();
+    let at = all.iter().position(|s| *s == ids).unwrap_or_else(|| {
+        all.push(ids);
+        all.len() - 1
+    });
+    Ok(Lit::Atom(
+        atom::SUBTYPE_IN,
+        if neg { cmp::NE } else { cmp::EQ },
+        at as i16,
+    ))
+}
+
+fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<Dnf, Refusal> {
     let conj = |v: &[Filter]| -> Result<Dnf, Refusal> {
         let mut acc: Dnf = vec![Vec::new()];
         for x in v {
-            acc = product(acc, dnf(x, neg, site, st)?)?;
+            acc = product(acc, dnf(x, neg, site, st, sets)?)?;
         }
         Ok(acc)
     };
@@ -455,23 +412,38 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal>
             }
             if let Some(folded) = work {
                 for x in &folded {
-                    acc.extend(dnf(x, false, site, st)?);
+                    acc.extend(dnf(x, false, site, st, sets)?);
                 }
                 return Ok(acc);
             }
         }
         let mut acc: Dnf = Vec::new();
         for x in v {
-            acc.extend(dnf(x, neg, site, st)?);
+            acc.extend(dnf(x, neg, site, st, sets)?);
         }
         Ok(acc)
     };
     Ok(match f {
         Filter::Any if neg => Vec::new(),
         Filter::Any => vec![Vec::new()],
-        Filter::Not(x) => dnf(x, !neg, site, st)?,
+        Filter::Not(x) => dnf(x, !neg, site, st, sets)?,
         Filter::AllOf(v) if neg => disj(v)?,
         Filter::AllOf(v) => conj(v)?,
+        // CR 205.3: two or more subtypes fold to one set atom; the rest stay arms.
+        Filter::AnyOf(v) if v.iter().filter(|x| matches!(x, Filter::Subtype(_))).count() > 1 => {
+            let (subs, rest): (Vec<_>, Vec<_>) = v
+                .iter()
+                .cloned()
+                .partition(|x| matches!(x, Filter::Subtype(_)));
+            let lit = vec![subtype_set(&subs, neg, st, sets)?];
+            if neg {
+                product(vec![lit], conj(&rest)?)?
+            } else {
+                let mut acc = vec![lit];
+                acc.extend(disj(&rest)?);
+                acc
+            }
+        }
         Filter::AnyOf(v) if neg => conj(v)?,
         Filter::AnyOf(v) => disj(v)?,
         other => vec![vec![literal(other, neg, site, st)?]],
@@ -529,6 +501,27 @@ fn simplify(mut list: Vec<Conj>) -> Vec<Conj> {
     keep
 }
 
+/// The patch holding both `p` and `q`, `None` when a controller (or an owner)
+/// half of one contradicts the other's.
+fn merge_patch(p: u8, q: u8) -> Option<u8> {
+    let half = |has: fn(u8) -> bool, ne: fn(u8) -> bool| match (has(p), has(q)) {
+        (true, true) if ne(p) != ne(q) => Err(()),
+        (true, _) => Ok(Some(ne(p))),
+        (_, true) => Ok(Some(ne(q))),
+        _ => Ok(None),
+    };
+    let c = half(patch::has_ctrl, patch::ctrl_ne).ok()?;
+    let o = half(patch::has_owner, patch::owner_ne).ok()?;
+    Some(match (c, o) {
+        (Some(false), None) => patch::CTRL_EQ,
+        (Some(true), None) => patch::CTRL_NE,
+        (None, Some(false)) => patch::OWNER_EQ,
+        (None, Some(true)) => patch::OWNER_NE,
+        (Some(c), Some(o)) => patch::CTRL_EQ_OWNER_EQ + 2 * u8::from(c) + u8::from(o),
+        (None, None) => patch::NONE,
+    })
+}
+
 /// One conjunction as a clause and its atoms, None when contradictory.
 fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     let (mut mask, mut want, mut p) = (0u128, 0u128, patch::NONE);
@@ -543,13 +536,12 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
                 want |= w;
             }
             Lit::Patch(q) if p == patch::NONE || p == q => p = q,
-            Lit::Patch(q) => {
-                let ctl = |x| matches!(x, patch::CTRL_EQ | patch::CTRL_NE);
-                if ctl(p) == ctl(q) {
-                    return Ok(None);
-                }
-                return Err("compile:filter patches".into());
-            }
+            // CR 108.3, 109.4: a controller and an owner relation combine; two
+            // of one kind that differ contradict.
+            Lit::Patch(q) => match merge_patch(p, q) {
+                Some(both) => p = both,
+                None => return Ok(None),
+            },
             Lit::Atom(k, c, v) => atoms.push((k, c, v)),
             Lit::True => {}
         }
@@ -596,7 +588,8 @@ pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refu
 /// X with none would pose an empty target choice.
 pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
-    for lits in dnf(f, false, site, st)? {
+    let sets = Sets::default();
+    for lits in dnf(f, false, site, st, &sets)? {
         if let Some(conj) = clause(&lits)? {
             if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
                 return Ok(pf::Filter::ANY);
@@ -617,7 +610,17 @@ pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Re
             .get_mut(n)
             .ok_or_else(|| "compile:filter clauses".to_owned())?;
         *slot = c;
-        for (kind, cmp, value) in a {
+        for (kind, cmp, mut value) in a {
+            if kind == atom::SUBTYPE_IN {
+                let ids = sets
+                    .borrow()
+                    .get(value as usize)
+                    .cloned()
+                    .unwrap_or_default();
+                value = out
+                    .push_subs(&ids)
+                    .ok_or_else(|| "compile:filter subtypes".to_owned())?;
+            }
             if let Some(x) = atoms
                 .iter_mut()
                 .find(|x| (x.kind, x.cmp, x.value) == (kind, cmp, value))
