@@ -356,10 +356,12 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         ev
     };
     // CR 603.2: "the Nth time this turn" is the inner event's row plus a
-    // trigger-time count of the seat's this-turn tally.
-    let (ev, nth) = match ev {
-        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n)),
-        other => (other, None),
+    // trigger-time count of the seat's this-turn tally; CR 603.2h: "only
+    // once each turn" is the inner row with the once-each-turn mark.
+    let (ev, nth, once) = match ev {
+        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n), false),
+        T::OnceEachTurn(inner) => (inner.as_ref(), Some(1), true),
+        other => (other, None, false),
     };
     let counters = counters::marks(ev, batch, nth)?;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a triggered mana ability.
@@ -415,6 +417,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         | T::Mutates(_) => {
             return Err(pending::trigger(ev));
         }
+        T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
     };
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -447,7 +450,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
-    let (cond, once) = nth::cond(on, nth, counters, body, st)?;
+    let (cond, once) = nth::cond(on, nth, once, counters, body, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,

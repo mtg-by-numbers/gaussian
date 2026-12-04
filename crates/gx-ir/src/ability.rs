@@ -99,8 +99,8 @@ pub enum TriggerEvent {
     /// One or more counters of `counter` are put on an object of `objects`, by
     /// a player of `by` (any when `None`): "whenever one or more +1/+1
     /// counters are put on this creature, ..." (CR 603.2, 122.1a). A
-    /// once-each-turn limit is [`NthEachTurn`](Self::NthEachTurn) with `1`
-    /// (CR 603.2h).
+    /// once-each-turn limit is [`OnceEachTurn`](Self::OnceEachTurn) (CR
+    /// 603.2h).
     CountersPut {
         /// What the object must be.
         objects: Filter,
@@ -156,6 +156,11 @@ pub enum TriggerEvent {
     /// "Whenever this creature mutates" (CR 702.140d): a mutating creature
     /// spell merges with an object passing the filter.
     Mutates(Filter),
+    /// "This ability triggers only once each turn" around the inner event
+    /// (CR 603.2h): an occurrence triggers it unless it already triggered
+    /// this turn, whatever happened before its source arrived. Not [`NthEachTurn`](Self::NthEachTurn) with `1`, "the
+    /// first time each turn", which counts every occurrence this turn.
+    OnceEachTurn(Box<TriggerEvent>),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while

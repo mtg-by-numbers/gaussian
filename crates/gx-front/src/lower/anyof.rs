@@ -196,7 +196,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Mutates(_) => Class::Other(16),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
-        T::NthEachTurn(inner, _) => class(inner),
+        T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
         T::Batch(inner) => class(inner),
     }
 }
@@ -208,7 +208,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::Leaves(f) | T::Attacks(f) | T::Blocks(f) | T::BecomesTapped(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
         T::CountersPut { objects, .. } => Some(objects),
-        T::NthEachTurn(inner, _) => objects(inner),
+        T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => objects(inner),
         T::Batch(inner) => objects(inner),
         _ => None,
     }

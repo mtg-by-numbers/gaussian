@@ -132,3 +132,70 @@ fn a_once_each_turn_trigger_carries_the_mark() {
     .expect("compiles");
     assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
 }
+
+/// CR 603.2h: "whenever you gain life, ... This ability triggers only once
+/// each turn" and its draw twin are the plain gain and draw rows plus the
+/// once-each-turn mark, never the "first time each turn" tally: a permanent
+/// that arrives after its controller gained life or drew that turn still
+/// triggers once.
+#[test]
+fn a_once_each_turn_life_gain_or_draw_is_the_mark_not_the_tally() {
+    let you = || PlayerSet::One(PlayerRef::You);
+    for (ev, on) in [
+        (TriggerEvent::GainsLife(you()), On::GainLife),
+        (TriggerEvent::Draws(you()), On::Draw),
+    ] {
+        let row = row_of(TriggerEvent::OnceEachTurn(Box::new(ev))).expect("compiles");
+        assert_eq!(row.on, on);
+        assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
+        assert_eq!(row.cond.kind, cond::NONE, "no tally for {on:?}");
+    }
+}
+
+/// The two compiled cards with "triggers only once each turn" on a life gain
+/// or a draw (Oracle ids below) lower to the limit and compile to the mark,
+/// with no "first time each turn" tally (CR 603.2h).
+#[test]
+fn the_compiled_once_each_turn_gain_and_draw_cards_carry_the_mark() {
+    use gx_front::census::Schema;
+    use gx_front::{lower, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 2] = [
+        "b7040175-7411-43a8-9b46-dba1d7c2135d",
+        "75810ce7-328c-4512-8e36-fd3badbd3997",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let st = Subtypes::default();
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        let card = lower::judge(&schema, f)
+            .unwrap_or_else(|r| panic!("{} refuses: {r:?}", f.oracle_id))
+            .card;
+        let r = layout::compile(&card, &st).unwrap_or_else(|e| panic!("{}: {e}", f.oracle_id));
+        let rows: Vec<_> = r
+            .triggers
+            .iter()
+            .filter(|t| matches!(t.on, On::GainLife | On::Draw))
+            .collect();
+        assert!(!rows.is_empty(), "{}: a gain or draw row", f.oracle_id);
+        for t in rows {
+            assert_eq!(
+                t.this & this::ONCE_EACH_TURN,
+                this::ONCE_EACH_TURN,
+                "{}",
+                f.oracle_id
+            );
+            assert_eq!(t.cond.kind, cond::NONE, "{}: no tally", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 2, "both cards are in the release");
+}

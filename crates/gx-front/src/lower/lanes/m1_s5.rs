@@ -152,9 +152,10 @@ fn without_per_turn(x: &Value) -> Value {
     Value::Obj(members)
 }
 
-/// A triggered ability's `per_turn: 1` (CR 603.2h) as the one-count
-/// [`TriggerEvent::NthEachTurn`] wrapper around its event, after the shared
-/// lowering has lowered the rest.
+/// A triggered ability's `per_turn: 1` (CR 603.2h) as the
+/// [`TriggerEvent::OnceEachTurn`] wrapper around its event, after the shared
+/// lowering has lowered the rest: its own limit, never "the first time each
+/// turn" ([`TriggerEvent::NthEachTurn`] with one).
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let l = field(x, "limits");
     if l.get("per_turn").and_then(Value::int) != Some(1) || !null(l.get("total")) {
@@ -164,7 +165,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let ev2 = subject_batch_inner(ev).unwrap_or_else(|| ev.clone());
     Some(shared_triggered(&x2, &ev2).map(|a| match a {
         Ability::Triggered { event, body } => Ability::Triggered {
-            event: TriggerEvent::NthEachTurn(Box::new(event), 1),
+            event: TriggerEvent::OnceEachTurn(Box::new(event)),
             body,
         },
         other => other,
