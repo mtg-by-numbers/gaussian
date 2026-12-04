@@ -453,6 +453,13 @@ pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u16
     if *pips == [0; 8] {
         return Some([0; mana::CELLS]);
     }
+    // An empty pool pays no non-zero cost: every pip is a count of units to
+    // match (W U B R G C, {S}, generic; `gx_prog::spell::Pips`), and with no
+    // unit in any cell the first augmenting step finds no path. Returns the
+    // same `None` without building the matching (IL2).
+    if cells.iter().all(|&c| mana::count(c) == 0) {
+        return None;
+    }
     // Specialise the common unrestricted case (`admit == 0`) so LLVM folds
     // the constant mask and packs the 12 cell-key loads/stores instead of
     // spilling them one by one (#791).
