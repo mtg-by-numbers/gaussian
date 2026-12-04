@@ -218,7 +218,7 @@ pre.mermaid.err::before { content: "Diagram could not render; source shown"; dis
 figure.lay, figure.chart { margin: 22px 0; padding: 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); overflow-x: auto; }
 figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; }
 .prose figure.lay:has(svg[role="img"]) { padding: 18px 18px 12px; }
-.prose figure.lay svg[role="img"] { width: 100%; max-width: 780px; height: auto; display: block; }
+.prose figure.lay svg[role="img"] { width: 100%; max-width: 780px; height: auto; display: block; margin-inline: auto; }
 .prose > p + figure, .prose > p + .dia { margin-top: 12px; }
 
 /* Stat tiles (the speed page): one panel, four answers, each a link to its chart. */
