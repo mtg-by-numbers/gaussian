@@ -1332,7 +1332,7 @@ xychart-beta
   bar [13, 16, 15, 8, 24, 12, 13, 16, 12, 3]
 ```
 
-131 ops, against the 120 target of the vocabulary chart below. Every op that
+132 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
