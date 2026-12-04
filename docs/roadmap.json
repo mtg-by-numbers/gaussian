@@ -58,6 +58,7 @@
         },
         {
           "id": "M1",
+          "links": {"issues": [1548]},
           "name": "M1: verdict MET, owner closes issue #1548",
           "start": "2026-12-12",
           "end": "2026-12-12",
@@ -124,6 +125,7 @@
         },
         {
           "id": "P-STORIES",
+          "links": {"label": "kind/story"},
           "name": "Rule stories: reached rules first",
           "start": "2026-12-04",
           "end": "2026-12-31",
@@ -183,6 +185,7 @@
         },
         {
           "id": "X-PAY",
+          "links": {"branch": "^agy-qxpay", "expect": 7},
           "name": "One written payment rule, every engine",
           "start": "2026-12-04",
           "end": "2026-12-09",
@@ -223,6 +226,7 @@
         },
         {
           "id": "B1",
+          "links": {"label": "bug"},
           "name": "Open findings burned down, engine first",
           "start": "2026-12-04",
           "end": "2026-12-08",
@@ -260,6 +264,7 @@
         },
         {
           "id": "B4",
+          "links": {"issues": [426]},
           "name": "Control returning at turn start (#426)",
           "start": "2026-12-04",
           "end": "2026-12-04T03:48",
@@ -322,6 +327,7 @@
         },
         {
           "id": "M1-SHARED",
+          "links": {"branch": "^agy-m1s-"},
           "name": "Shared pieces: kinds blocking 3 or more cards",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -344,6 +350,7 @@
         },
         {
           "id": "M1-STALL",
+          "links": {"issues": [1771], "branch": "^agy-soak-"},
           "name": "No stall: rollback loop, pool capacity",
           "start": "2026-12-04",
           "end": "2026-12-06",
@@ -355,6 +362,7 @@
         },
         {
           "id": "M1-TAIL",
+          "links": {"branch": "^(agy-m1t-|bd-batch-m1t)"},
           "name": "Long tail: items ranked by cards cleared",
           "start": "2026-12-06",
           "end": "2026-12-10",
@@ -398,6 +406,7 @@
         },
         {
           "id": "WS",
+          "links": {"branch": "^agy-s-[abc]"},
           "name": "Seams 3: cut the shared lines",
           "start": "2026-12-04",
           "end": "2026-12-05",
@@ -606,6 +615,7 @@
         },
         {
           "id": "HBOT",
+          "links": {"branch": "^agy-hb\\d"},
           "name": "Default policy port: the in-walk heuristic as hbot",
           "start": "2026-12-04T10:43",
           "end": "2026-12-12",
@@ -619,6 +629,7 @@
         },
         {
           "id": "S0",
+          "links": {"branch": "^agy-(sp0|sp1|sb0|sb1)-", "expect": 4},
           "name": "Search S0: tree-simulation bench and counters",
           "start": "2026-12-04",
           "end": "2026-12-09",
@@ -630,6 +641,7 @@
         },
         {
           "id": "S1",
+          "links": {"branch": "^agy-(sr3b-redeal|sh1-)", "expect": 2},
           "name": "Search S1: redeal by known masks, leak test",
           "start": "2026-12-04T09:31",
           "end": "2026-12-04T10:18",
@@ -641,6 +653,7 @@
         },
         {
           "id": "S2",
+          "links": {"branch": "^agy-sr[12]b-"},
           "name": "Search S2: tree core with a heuristic leaf",
           "start": "2026-12-04T11:49",
           "end": "2026-12-14",
@@ -796,6 +809,7 @@
         },
         {
           "id": "HUM-1",
+          "links": {"milestone": 13},
           "name": "Server and web findings fixed, unparked",
           "start": "2026-12-12",
           "end": "2026-12-17",
@@ -837,6 +851,7 @@
         },
         {
           "id": "VARIANTS",
+          "links": {"issues": [15]},
           "name": "Everything in: subgames, team variants",
           "start": "2026-12-31",
           "end": "2026-12-31",
@@ -868,6 +883,7 @@
         },
         {
           "id": "SP-LEVERS",
+          "links": {"branch": "^agy-(sp[234]|cg\\d)-"},
           "name": "Search-speed levers: listing, fork, chars, start-up",
           "start": "2026-12-04",
           "end": "2026-12-08",
