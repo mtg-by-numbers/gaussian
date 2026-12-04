@@ -606,9 +606,8 @@ fn game_seats_two_plays_a_two_seat_limited_game() {
         "two seats played the four-seat games"
     );
     let bad = SMOKE.replace("[[seat]]", "[game]\nseats = 3\n\n[[seat]]");
-    let e = RunFile::parse(Path::new("f.toml"), &bad, play::POLICIES)
-        .err()
-        .expect("seats = 3 accepted");
+    let e =
+        RunFile::parse(Path::new("f.toml"), &bad, play::POLICIES).expect_err("seats = 3 accepted");
     assert!(e.contains("`[game] seats` is 2 or 4"), "{e}");
 }
 
