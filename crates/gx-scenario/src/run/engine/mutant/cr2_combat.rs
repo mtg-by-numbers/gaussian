@@ -60,6 +60,9 @@ group! {
     AttackCostDropped,
     /// Block costs are dropped from the card table (CR 509.1d-509.1f).
     BlockCostDropped,
+    /// "Can't be blocked by objects that pass the filter" is dropped from the
+    /// card table, so every blocker may block (CR 509.1b).
+    BlockedByIgnored,
     /// A tax on "you or planeswalkers you control" is served as a tax on the
     /// seat alone, so attacking a planeswalker that seat controls is free
     /// (CR 508.1h).
@@ -180,6 +183,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "an-attack-tax-only-while-untapped",
             "a-block-tax-only-while-attacking",
+        ],
+    ),
+    // `BlockedByIgnored` drops one check of one kind, so it claims only the
+    // scenarios written for it: every other scenario citing 509.1b tests the
+    // rule bit, the Ring-bearer or an "unless" static, which it leaves alone.
+    (
+        M::BlockedByIgnored,
+        &["509.1b"],
+        &[
+            "cant-be-blocked-by-small-creatures",
+            "a-static-forbids-only-the-blockers-it-names",
         ],
     ),
 ];

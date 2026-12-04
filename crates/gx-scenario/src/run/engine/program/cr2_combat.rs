@@ -5,12 +5,13 @@
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
 use super::ability::{ABILITIES, ABILITY_ROUTINES};
-use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routine};
+use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routine, words};
 use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
+use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::{On, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
 use gx_view::chars::ch_flag;
@@ -128,7 +129,7 @@ fn damage_on(m: Mutation) -> On {
 pub(super) fn row(
     d: &Def,
     _i: usize,
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
@@ -161,6 +162,8 @@ pub(super) fn row(
             }
             CheckKind::AttackCost => mutation == Mutation::Cr2Combat(M::AttackCostDropped),
             CheckKind::BlockCost => mutation == Mutation::Cr2Combat(M::BlockCostDropped),
+            // `BlockedByIgnored`: the check never reaches the declaration.
+            CheckKind::CantBeBlockedBy => mutation == Mutation::Cr2Combat(M::BlockedByIgnored),
             CheckKind::None => true,
         };
         if drop {
@@ -193,6 +196,14 @@ pub(super) fn row(
             scope,
             flags,
             pips: cost,
+            who: match &c.who {
+                Some(w) => words::words_filter(w, zone_bit::BATTLEFIELD, ids, mutation)?,
+                None => ProgFilter::ANY,
+            },
+            by: match &c.by {
+                Some(b) => words::words_filter(b, zone_bit::BATTLEFIELD, ids, mutation)?,
+                None => ProgFilter::ANY,
+            },
         });
     }
     Ok(())

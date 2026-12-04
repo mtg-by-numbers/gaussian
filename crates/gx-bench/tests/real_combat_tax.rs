@@ -68,6 +68,8 @@ fn the_real_book_serves_the_seat_tax() {
             scope: Scope::AttackingYou,
             flags: 0,
             pips: generic(2),
+            who: gx_prog::filter::Filter::ANY,
+            by: gx_prog::filter::Filter::ANY,
         }]
     );
     // The vanilla creature carries none, and the fact is per program.

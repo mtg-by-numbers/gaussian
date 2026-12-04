@@ -85,18 +85,22 @@ fn unless_restricts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.env.has_unless_rules && unless::restricted(cx, u, bit, &mut cache.0)
 }
 
-/// Whether attacker `a` may be blocked by `b` (CR 509.1b, 701.54c).
+/// Whether attacker `a` may be blocked by `b` (CR 509.1b, 701.54c): its own
+/// "can't be blocked" bit, a "can't be blocked by ..." check that covers the
+/// pair (`active`, collected once per declaration), and the Ring-bearer's
+/// power restriction.
 #[inline]
 pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
     b: &Unit,
     bearers: &super::require::RingBearers,
+    active: &super::checks::Active,
 ) -> bool {
-    if !cx.env.derive.prog.has_rules() {
+    if !cx.env.derive.prog.has_rules() && !active.has_block_filters() {
         return true;
     }
-    if has(cx, a, ch_flag::CANT_BE_BLOCKED) {
+    if has(cx, a, ch_flag::CANT_BE_BLOCKED) || active.blocks_forbidden(cx, a, b) {
         return false;
     }
     // CR 701.54c (level 1): a Ring-bearer can't be blocked by creatures with greater power.

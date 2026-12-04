@@ -84,20 +84,44 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoHorsemanship, &["702.31b"]),
     (M::NoFear, &["702.36b"]),
     (M::NoSkulk, &["702.118b"]),
-    (M::EvasionIgnored, &["509.1b"]),
     (M::StubSpellStays, &["608.3a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DepartedSourceHarmless,
-    &["608.2h"],
-    &[
-        "damage-from-a-departed-source",
-        "sacrificed-source-damage-triggers-filtered-watcher",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DepartedSourceHarmless,
+        &["608.2h"],
+        &[
+            "damage-from-a-departed-source",
+            "sacrificed-source-damage-triggers-filtered-watcher",
+        ],
+    ),
+    // `EvasionIgnored` breaks the two mechanisms CR 509.1b had when the row
+    // was written, an evasion keyword and an effect's "can't be blocked" rule
+    // bit, so it is scoped to the scenarios that use one of them: a
+    // "can't be blocked by ..." check (M1L-7) is neither.
+    (
+        M::EvasionIgnored,
+        &["509.1b"],
+        &[
+            "a-block-restriction-with-an-unless-reads-current-power",
+            "a-menace-attacker-is-never-left-with-one-blocker",
+            "an-unblockable-grant-on-one-target-follows-it",
+            "unpayable-taxed-blocker-cannot-cover-menace-requirement",
+            "fear-blocked-by-black-or-artifact",
+            "fear-twice-blocked-by-black-or-artifact",
+            "horsemanship-blocked-only-by-riders",
+            "horsemanship-twice-blocked-only-by-riders",
+            "intimidate-needs-a-shared-colour",
+            "shadow-blocked-only-by-shadow",
+            "shadow-twice-blocked-only-by-shadow",
+            "skulk-not-blocked-by-greater-power",
+            "skulk-twice-not-blocked-by-greater-power",
+        ],
+    ),
+];
 
 /// The declare attackers, combat damage and end of combat indexes of `dsl::STEPS`.
 const ATTACKERS: u8 = 5;

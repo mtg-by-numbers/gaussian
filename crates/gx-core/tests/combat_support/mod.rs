@@ -66,6 +66,11 @@ pub const DUAL_WR: u16 = 116;
 pub const MUST_FREE: u16 = 117;
 pub const GATE_WARD: u16 = 118;
 pub const GATE_GUARD: u16 = 119;
+/// An enchantment whose static forbids small creatures from blocking yours
+/// (CR 509.1b).
+pub const VEIL: u16 = 120;
+/// A 3/3 creature, the blocker the veil does not forbid.
+pub const TOWERING_OX: u16 = 121;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 const MANA_ROUTINES: u16 = 200;
@@ -91,42 +96,56 @@ const CHK_MUST_BLK: [Check; 1] = [Check {
     scope: Scope::SelfOnly,
     flags: 0,
     pips: [0; 8],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_LURE: [Check; 1] = [Check {
     kind: Kind::LureRequire,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: [0; 8],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_BE_BLOCKED: [Check; 1] = [Check {
     kind: Kind::BeBlockedRequire,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: [0; 8],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_ATK_1: [Check; 1] = [Check {
     kind: Kind::AttackCost,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: generic_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_ATK_W: [Check; 1] = [Check {
     kind: Kind::AttackCost,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: white_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_BLK_1: [Check; 1] = [Check {
     kind: Kind::BlockCost,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: generic_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_BLK_W: [Check; 1] = [Check {
     kind: Kind::BlockCost,
     scope: Scope::SelfOnly,
     flags: 0,
     pips: white_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const CHK_MUST_BLK_COST_1: [Check; 2] = [
     Check {
@@ -134,12 +153,16 @@ const CHK_MUST_BLK_COST_1: [Check; 2] = [
         scope: Scope::SelfOnly,
         flags: 0,
         pips: [0; 8],
+        who: gx_prog::filter::Filter::ANY,
+        by: gx_prog::filter::Filter::ANY,
     },
     Check {
         kind: Kind::BlockCost,
         scope: Scope::SelfOnly,
         flags: 0,
         pips: generic_pips(1),
+        who: gx_prog::filter::Filter::ANY,
+        by: gx_prog::filter::Filter::ANY,
     },
 ];
 const CHK_TAX_YOU_2: [Check; 1] = [Check {
@@ -147,6 +170,8 @@ const CHK_TAX_YOU_2: [Check; 1] = [Check {
     scope: Scope::AttackingYou,
     flags: 0,
     pips: generic_pips(2),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 /// An attack tax that applies only while its source is untapped (CR 611.3a).
 const CHK_GATED_ATK_1: [Check; 1] = [Check {
@@ -154,6 +179,8 @@ const CHK_GATED_ATK_1: [Check; 1] = [Check {
     scope: Scope::AttackingYou,
     flags: flags::SOURCE_UNTAPPED,
     pips: generic_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 /// A block tax that applies only while its source is attacking (CR 611.3a).
 const CHK_GATED_BLK_1: [Check; 1] = [Check {
@@ -161,6 +188,41 @@ const CHK_GATED_BLK_1: [Check; 1] = [Check {
     scope: Scope::AllCreatures,
     flags: flags::SOURCE_ATTACKING,
     pips: generic_pips(1),
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
+}];
+/// The empty atom cell of a filter constant.
+const NO_ATOM: gx_prog::filter::Atom = gx_prog::filter::Atom {
+    kind: 0,
+    cmp: 0,
+    value: 0,
+    clauses: 0,
+};
+/// Power 2 or less, the only atom the veil's `by` filter reads (CR 208.1).
+const SMALL_BLOCKER: gx_prog::filter::Filter = gx_prog::filter::Filter {
+    atoms: [
+        gx_prog::filter::Atom {
+            kind: gx_prog::filter::atom::POWER,
+            cmp: gx_prog::filter::cmp::LE,
+            value: 2,
+            clauses: 0xff,
+        },
+        NO_ATOM,
+        NO_ATOM,
+        NO_ATOM,
+    ],
+    atoms_n: 1,
+    ..gx_prog::filter::Filter::ANY
+};
+/// "Creatures you control can't be blocked by creatures with power 2 or less"
+/// (CR 509.1b).
+const CHK_BLOCKED_BY_SMALL: [Check; 1] = [Check {
+    kind: Kind::CantBeBlockedBy,
+    scope: Scope::YourCreatures,
+    flags: 0,
+    pips: [0; 8],
+    who: gx_prog::filter::Filter::ANY,
+    by: SMALL_BLOCKER,
 }];
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
@@ -214,6 +276,18 @@ impl Program for Book {
             },
             TAX_WARD | GATE_WARD => Face {
                 types: ty::ENCHANTMENT,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            VEIL => Face {
+                types: ty::ENCHANTMENT,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            TOWERING_OX => Face {
+                types: ty::CREATURE,
+                power: 3,
+                toughness: 3,
                 name: u32::from(card),
                 ..Face::default()
             },
@@ -280,6 +354,7 @@ impl Program for Book {
             TAX_WARD => &CHK_TAX_YOU_2,
             GATE_WARD => &CHK_GATED_ATK_1,
             GATE_GUARD => &CHK_GATED_BLK_1,
+            VEIL => &CHK_BLOCKED_BY_SMALL,
             _ => &[],
         }
     }

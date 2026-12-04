@@ -236,6 +236,8 @@ const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     scope: gx_prog::combat::Scope::SelfOnly,
     flags: 0,
     pips: [0; 8],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 
 const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {

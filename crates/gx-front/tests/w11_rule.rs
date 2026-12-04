@@ -1,5 +1,5 @@
 //! The rule family (`gx_front::lower::rule`, CR 613.11, 508.1c, 509.1b,
-//! 508.1g-508.1h, 509.1d, 508.1d): it is registered at version `rule/4` with its
+//! 508.1g-508.1h, 509.1d, 508.1d): it is registered at version `rule/5` with its
 //! kinds, lowers a `Prohibit` of attacking, blocking or being blocked with no
 //! filter, and refuses the rest by name. The rule family edits this file
 //! alone; `combat_tax.rs` holds the combat costs it lowers.
@@ -7,6 +7,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::change::Change;
+use gx_front::ir::filter::Filter;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
 use gx_front::lower::{families, rule};
@@ -25,7 +26,7 @@ fn rule_of(text: &str) -> Rule {
 
 #[test]
 fn rule_registers_its_kinds_at_its_version() {
-    assert_eq!(rule::VERSION, "rule/4");
+    assert_eq!(rule::VERSION, "rule/5");
     for k in [
         "Change::Rule",
         "RuleChange::Prohibit",
@@ -47,7 +48,7 @@ fn rule_registers_its_kinds_at_its_version() {
         .find(|f| f.name == "rule")
         .expect("the family is registered");
     assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, "rule/4");
+    assert_eq!(f.version, "rule/5");
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.
@@ -62,16 +63,32 @@ fn an_unconditional_prohibition_lowers() {
     );
 }
 
+/// CR 509.1b: "can't be blocked by <filter>" lowers to the one rule a `chars`
+/// bit cannot hold, its filter carried to the compiler as the blocker filter.
+#[test]
+fn a_blocked_by_filter_lowers_to_the_blocked_by_change() {
+    let c = |body: &str| {
+        let mut text = String::from(r#"{"kind":"Rule","args":{"Prohibit":{"BeBlocked":"#);
+        text.push_str(body);
+        text.push_str("}}}");
+        change(&text)
+    };
+    match c(r#"{"kind":"Subtype","args":"Wall"}"#) {
+        Some(Ok(Change::BlockedBy(f))) => assert_eq!(*f, Filter::Subtype("Wall".to_owned())),
+        other => panic!("not a blocked-by change: {other:?}"),
+    }
+}
+
 /// A prohibition with a filter, a requirement and the other rule changes
 /// refuse by name; another change kind is not this family's.
 #[test]
 fn the_rest_refuses_by_name() {
     let c = |args: &str| change(&format!(r#"{{"kind":"Rule","args":{args}}}"#));
     let refused = |r: Option<Result<Change, String>>| r.expect("asked").expect_err("refused");
+    // A "can't be blocked" filter the lowering has no form for keeps the
+    // shape refusal.
     assert_eq!(
-        refused(c(
-            r#"{"Prohibit":{"BeBlocked":{"args":"Wall","kind":"Subtype"}}}"#
-        )),
+        refused(c(r#"{"Prohibit":{"BeBlocked":{"kind":"Counters"}}}"#)),
         "shape:blocked except"
     );
     assert_eq!(

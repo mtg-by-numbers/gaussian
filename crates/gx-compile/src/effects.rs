@@ -164,6 +164,9 @@ fn parts(
                     op: crate::rule::op(x).ok_or("engine:combat tax effect")?,
                     from_regs: false,
                 },
+                // A check of a face's statics too: an effect that made one has
+                // no home either (a layer part is per object, CR 509.1b).
+                Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,

@@ -73,6 +73,8 @@ pub struct StaticAbility {
 
 /// A total order key of one change, consistent with its equality: the
 /// variant, the two amounts (X above every fixed number) and the keyword.
+/// Two changes whose payload has no bits in the key (`PumpExpr`'s values,
+/// `BlockedBy`'s filter) order alike.
 pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
     let n = |a: Amount| match a {
         Amount::Fixed(n) => i32::from(n),
@@ -93,6 +95,9 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         }
         Change::PumpExpr { .. } => (5, 0, 0, None),
         Change::Double => (6, 0, 0, None),
+        // The boxed filter holds no bits in the key (as `PumpExpr`'s values do
+        // not): it has no number or keyword that orders it.
+        Change::BlockedBy(_) => (7, 0, 0, None),
     }
 }
 

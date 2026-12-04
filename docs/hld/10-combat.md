@@ -187,14 +187,16 @@ never forked ([D2](00-decisions.md)).
 **Checks.** `gx-compile::keyword` and `gx-compile::routine` turn every combat
 restriction, requirement and cost into a check record of one of these kinds, and
 `gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
-`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d).
+`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d),
+and a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
+restriction whose filter has no `chars` bit left to hold.
 A check's `flags` carry a game-state condition (CR 611.3a): `SOURCE_UNTAPPED`
 (CR 110.5) and `SOURCE_ATTACKING` (CR 506.4) are read by `combat::checks` when it
 collects the checks at a declaration step, and a check whose condition fails is
 not collected at all, so it neither forbids, requires nor charges.
 
 <details>
-<summary>Full numbers: algorithms, 10 rows</summary>
+<summary>Full numbers: algorithms, 11 rows</summary>
 
 | Kind | Scope | Example rules | Solver model |
 |---|---|---|---|
@@ -208,6 +210,7 @@ not collected at all, so it neither forbids, requires nor charges.
 | `CountBound(side, max)` | declaration | "no more than two creatures can attack" | sink capacity |
 | `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
+| `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ..." (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker |
 
 </details>
 

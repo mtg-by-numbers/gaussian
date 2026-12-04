@@ -10,6 +10,7 @@
 //! test reads this small stack table instead of scanning slots repeatedly.
 
 use gx_prog::combat::{Check, Kind, Scope, flags};
+use gx_prog::filter::{self as pf, Filter, FilterCx};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
@@ -38,13 +39,53 @@ pub(super) enum Defending {
 /// Most active combat check records collected from one battlefield.
 const MAX_ACTIVE: usize = 32;
 
+/// The part of a check a declaration reads for every candidate: what it
+/// requires or taxes, whom, its game-state condition and its pips.
+///
+/// A [`Kind::CantBeBlockedBy`] row's two filters are not kept here: a copy of
+/// them would make every row pay for a check it never has, and the collected
+/// table is built for every declaration step. [`Active::blocks_forbidden`]
+/// reads them from the program, once per pair it tests (CR 509.1b).
+#[derive(Clone, Copy, Debug, Default)]
+struct Summary {
+    kind: Kind,
+    scope: Scope,
+    flags: u8,
+    pips: Pips,
+}
+
+impl Summary {
+    /// The summary of a check that does nothing.
+    const NONE: Self = Self {
+        kind: Kind::None,
+        scope: Scope::SelfOnly,
+        flags: 0,
+        pips: [0; 8],
+    };
+
+    /// The declaration's part of `c`.
+    const fn of(c: &Check) -> Self {
+        Self {
+            kind: c.kind,
+            scope: c.scope,
+            flags: c.flags,
+            pips: c.pips,
+        }
+    }
+}
+
 /// One active combat check from a battlefield permanent.
 #[derive(Clone, Copy, Default)]
 struct Row {
     slot: u16,
     attached: u16,
     ctl: u8,
-    check: Check,
+    check: Summary,
+    /// Where the check sits: `Program::combat_checks(card, face)[chk]`. Read
+    /// only for its two filters (CR 509.1b).
+    card: u16,
+    face: u8,
+    chk: u8,
     /// The source permanent's status at this declaration step: a tax that is
     /// "as long as this is untapped" reads it (CR 110.5, 611.3a).
     tapped: bool,
@@ -57,6 +98,9 @@ pub(super) struct Active {
     attack_costs: bool,
     block_costs: bool,
     block_reqs: bool,
+    /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
+    /// none, a block pair pays one bool test and reads no `chars` entry.
+    block_filters: bool,
 }
 
 impl Active {
@@ -66,13 +110,17 @@ impl Active {
             slot: 0,
             attached: u16::MAX,
             ctl: 0,
-            check: Check::NONE,
+            check: Summary::NONE,
+            card: 0,
+            face: 0,
+            chk: 0,
             tapped: false,
         }; MAX_ACTIVE],
         n: 0,
         attack_costs: false,
         block_costs: false,
         block_reqs: false,
+        block_filters: false,
     };
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
@@ -133,12 +181,15 @@ impl Active {
         let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
         let ctl = e.controller();
         let tapped = s.status & status::TAPPED != 0;
-        for &check in list {
+        for (chk, check) in list.iter().enumerate() {
             self.push_row(Row {
                 slot: si,
                 attached,
                 ctl,
-                check,
+                check: Summary::of(check),
+                card,
+                face,
+                chk: chk as u8,
                 tapped,
             });
         }
@@ -173,6 +224,7 @@ impl Active {
                 Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
                     self.block_reqs = true;
                 }
+                Kind::CantBeBlockedBy => self.block_filters = true,
                 _ => {}
             }
         }
@@ -195,6 +247,12 @@ impl Active {
     #[inline]
     pub(super) const fn has_block_reqs(&self) -> bool {
         self.block_reqs
+    }
+
+    /// Whether any active check forbids a block by a filter (CR 509.1b).
+    #[inline]
+    pub(super) const fn has_block_filters(&self) -> bool {
+        self.block_filters
     }
 
     /// Total mana cost for creature `u` to attack `d` (CR 508.1g-508.1h).
@@ -260,6 +318,50 @@ impl Active {
         self.count_creature(Kind::LureRequire, a)
     }
 
+    /// Whether any active check forbids the block of attacker `a` by blocker
+    /// `b` (CR 509.1b): a [`Kind::CantBeBlockedBy`] row whose scope covers
+    /// `a`, whose `who` it passes and whose `by` `b` passes. One bool when the
+    /// declaration holds no such row.
+    pub(super) fn blocks_forbidden<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+        b: &Unit,
+    ) -> bool {
+        if !self.block_filters {
+            return false;
+        }
+        for row in self.rows.iter().take(self.n) {
+            if row.check.kind != Kind::CantBeBlockedBy
+                || !matches_creature(row.check.scope, row.slot, row.attached, row.ctl, a)
+            {
+                continue;
+            }
+            // The row keeps no copy of the two filters (they would make every
+            // row 50 times its size): read them where the check lives.
+            let prog = cx.env.derive.prog;
+            let Some(c) = prog
+                .combat_checks(row.card, row.face)
+                .get(usize::from(row.chk))
+                .copied()
+            else {
+                continue;
+            };
+            if !passes(cx, &c.who, a, row.ctl) {
+                continue;
+            }
+            if passes(cx, &c.by, b, row.ctl) {
+                return true;
+            }
+        }
+        false
+    }
+
     fn count_creature(&self, kind: Kind, u: &Unit) -> u16 {
         if !self.block_reqs {
             return 0;
@@ -274,6 +376,32 @@ impl Active {
         }
         c
     }
+}
+
+/// Whether creature `u` passes filter `f` with `ctl` as "you" (CR 109.5),
+/// read from its current characteristics (CR 613.4c): `true` for
+/// [`Filter::ANY`] without reading anything.
+fn passes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    u: &Unit,
+    ctl: u8,
+) -> bool {
+    if f.is_any() {
+        return true;
+    }
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let Some(e) = chars::get(&v, usize::from(u.obj.slot)) else {
+        return false;
+    };
+    let slot = cx.g.regions().slots.get(usize::from(u.obj.slot));
+    let c = chars::candidate(prog, &e, u.obj.to_u32(), f, slot);
+    let fcx = FilterCx {
+        controller: ctl,
+        ..FilterCx::EMPTY
+    };
+    pf::test(f, &c, &fcx)
 }
 
 impl Row {

@@ -391,6 +391,16 @@ pub fn row(
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);
                 continue;
             }
+            // "The objects can't be blocked by objects that pass the filter"
+            // (CR 509.1b): a combat check, never a layer part, since every
+            // `chars` bit this would need is taken.
+            Change::BlockedBy(ref f) => {
+                if s.cond.is_some() {
+                    return Err("engine:blocked by condition".to_owned());
+                }
+                combat.push(crate::combat::blocked_by(f, &s.scope, st)?);
+                continue;
+            }
             Change::Rule(ref x) => {
                 parts.push(crate::rule::part(x, &sc)?);
                 continue;

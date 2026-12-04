@@ -28,4 +28,8 @@ pub enum Change {
     /// Layer 7c: power and toughness each become twice their current value, the
     /// value the walk holds for that object (CR 613.4c, 701.10a).
     Double,
+    /// The objects can't be blocked by objects that pass the filter
+    /// (CR 509.1b): boxed because a filter is not `Copy`, while every other
+    /// change is.
+    BlockedBy(Box<crate::filter::Filter>),
 }
