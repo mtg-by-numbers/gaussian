@@ -225,7 +225,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let rc = if declaration(&root.dec) {
             macro_candidates(&self.world.g, &root.dec, seat, root.codes, out.base, cap)
         } else {
-            candidates(&self.world.g, &root.dec, seat, root.codes, out.base, cap)
+            candidates(
+                &self.world.g,
+                &root.dec,
+                seat,
+                root.codes,
+                out.base,
+                cap,
+                cfg.edge_state,
+            )
         };
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
@@ -436,7 +444,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// The candidates at a searched point of this world: the base answer is
     /// asked of a probe clone of the acting seat's policy.
     fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> Cands {
-        let (searching, cap) = (sim.searching, sim.cap);
+        let (searching, cap, state) = (sim.searching, sim.cap, sim.cfg.edge_state);
         let s = usize::from(dec.answerer);
         self.probe.clone_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
@@ -451,7 +459,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if declaration(dec) {
             macro_candidates(&self.world.g, dec, searching, codes, base, cap)
         } else {
-            candidates(&self.world.g, dec, searching, codes, base, cap)
+            candidates(&self.world.g, dec, searching, codes, base, cap, state)
         }
     }
 

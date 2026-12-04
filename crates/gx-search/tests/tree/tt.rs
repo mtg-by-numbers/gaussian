@@ -44,6 +44,7 @@ fn unarmed(o: &Outcome) -> Outcome {
 /// switch off is main node for node, not only outcome for outcome.
 #[test]
 fn backup_path_is_backup() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let v = [POT / 2, POT / 4, POT / 8, POT / 3];
     let mut want = Tree::new();
     want.reserve(4);

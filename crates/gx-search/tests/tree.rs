@@ -32,7 +32,11 @@
 //! - (p) a leaf settle scores no leaf on a stack under `Settle::Stack`, and the
 //!   mode off is today (`tree/settle.rs`);
 //! - (q) progressive widening starts a node at `prior_top_k` candidates and
-//!   admits the tail as its visits grow (`tree/widen.rs`).
+//!   admits the tail as its visits grow (`tree/widen.rs`);
+//! - (r) two same-card permanents of which the actor sees a different public
+//!   state are two edges, one public state is one edge, the digest is the same
+//!   in every world, and `edge_state: false` is main's keys
+//!   (`tree/key_state.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -50,6 +54,8 @@ mod gap;
 mod hand;
 #[path = "tree/held.rs"]
 mod held;
+#[path = "tree/key_state.rs"]
+mod key_state;
 #[path = "tree/macro_root.rs"]
 mod macro_root;
 #[path = "tree/mana.rs"]
@@ -100,7 +106,15 @@ fn root_cands(g: &gx_search::determinise::St, r: &roots::Root, codes: &[u32], ba
     if declaration(&r.dec) {
         macro_candidates(g, &r.dec, r.dec.answerer, codes, base, MAX_CANDIDATES)
     } else {
-        candidates(g, &r.dec, r.dec.answerer, codes, base, MAX_CANDIDATES)
+        candidates(
+            g,
+            &r.dec,
+            r.dec.answerer,
+            codes,
+            base,
+            MAX_CANDIDATES,
+            Config::DEFAULT.edge_state,
+        )
     }
 }
 
@@ -117,7 +131,15 @@ fn candidate_order_is_a_function_of_the_key_set() {
     let mut rng = Xoshiro256::from_seed(0xa11);
     for (i, r) in fx.all().enumerate() {
         let base = r.codes.len() as u16 / 2;
-        let straight = candidates(&r.g, &r.dec, r.dec.answerer, &r.codes, base, MAX_CANDIDATES);
+        let straight = candidates(
+            &r.g,
+            &r.dec,
+            r.dec.answerer,
+            &r.codes,
+            base,
+            MAX_CANDIDATES,
+            Config::DEFAULT.edge_state,
+        );
         assert!(straight.n >= 1, "root {i} ({}): no candidate", r.label);
         for k in 0..5 {
             let mut idx: Vec<usize> = (0..r.codes.len()).collect();
@@ -127,7 +149,15 @@ fn candidate_order_is_a_function_of_the_key_set() {
             }
             let shuffled: Vec<u32> = idx.iter().map(|&a| r.codes[a]).collect();
             let sb = idx.iter().position(|&a| a == usize::from(base)).unwrap() as u16;
-            let got = candidates(&r.g, &r.dec, r.dec.answerer, &shuffled, sb, MAX_CANDIDATES);
+            let got = candidates(
+                &r.g,
+                &r.dec,
+                r.dec.answerer,
+                &shuffled,
+                sb,
+                MAX_CANDIDATES,
+                Config::DEFAULT.edge_state,
+            );
             assert_eq!(
                 keys(&straight),
                 keys(&got),
