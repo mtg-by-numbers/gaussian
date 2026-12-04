@@ -153,6 +153,8 @@ pub struct Target {
     pub filter: Filter,
     /// Chosen only if the gift was promised (CR 702.174m).
     pub gift_only: bool,
+    /// Chosen only if the spell was kicked (CR 702.33g, 601.2c).
+    pub kicked_only: bool,
 }
 
 impl Target {
@@ -164,6 +166,7 @@ impl Target {
             players,
             filter: Filter::ANY,
             gift_only: false,
+            kicked_only: false,
         }
     }
 }

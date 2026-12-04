@@ -1,0 +1,248 @@
+//! Seam 12-04 (D-LABEL, D-LAY-1, D-LAY-20, D-FILT-1, D-AP2): the appended IR
+//! variants of the wave are reachable, and each is refused by its own name
+//! until the lane that builds it replaces the refusal (and this assertion).
+//! The three counter kinds are correct at once: each compiles to its id.
+//!
+//! Sections follow the seam PR: Saga (LAY-S1), split (LAY-P1), double-faced
+//! (LAY-T1), Layouts II (LAY-X1), the lowering seam (SEAM-LOW-1), the event
+//! subject (SK-E1) and the enchant filter (D-FILT-1).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_compile::routine::counter as ids;
+use gx_compile::routine::{assemble_text, compile};
+use gx_ir::ability::{Ability, CounterBand, TriggerEvent};
+use gx_ir::arith::Expr;
+use gx_ir::card::Card;
+use gx_ir::cost::ManaCost;
+use gx_ir::effect::{Body, Counter, Effect, Recipient, Target, TargetBase, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
+use gx_ir::value::Value;
+
+/// The refusal compiling `effect` alone produces, `None` when it compiles.
+fn refusal(effect: Effect) -> Option<String> {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![effect],
+    };
+    compile(&body, &Subtypes::default()).err()
+}
+
+/// The refusal compiling a creature card with `ability` alone produces.
+fn face(ability: Ability) -> Option<String> {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![ability],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default()).err()
+}
+
+/// A triggered ability on `event` that gains one life.
+fn on(event: TriggerEvent) -> Ability {
+    Ability::Triggered {
+        event,
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![gain()],
+        },
+    }
+}
+
+fn gain() -> Effect {
+    Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(1))
+}
+
+fn this() -> ObjSet {
+    ObjSet::One(ObjRef::Source)
+}
+
+fn kw(k: Keyword) -> Option<String> {
+    face(Ability::Keyword(k))
+}
+
+fn want(s: &str) -> Option<String> {
+    Some(s.to_owned())
+}
+
+/// A counter kind put on the source compiles to its id (CR 122.1).
+fn counter_compiles(k: Counter, id: u8) {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::AddCounters {
+            on: this(),
+            counter: k,
+            count: Value::Fixed(1),
+        }],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("compiles");
+    let w = assemble_text(&format!("ADD_COUNTERS ctx.self, #{id}, #1\nRET")).expect("ops");
+    assert_eq!(format!("{:?}", c.ops), format!("{w:?}"), "{k:?}");
+}
+
+// --- Saga (LAY-S1): CR 715.2a-c, 702.155a, 122.1.
+
+#[test]
+fn saga_variants_refuse_by_name() {
+    assert_eq!(
+        face(on(TriggerEvent::Chapter(1))),
+        want("engine:chapter ability")
+    );
+    assert_eq!(kw(Keyword::ReadAhead), want("engine:read ahead"));
+}
+
+#[test]
+fn lore_level_and_charge_counters_compile_to_their_ids() {
+    assert_eq!((ids::LORE, ids::LEVEL, ids::CHARGE), (10, 11, 12));
+    counter_compiles(Counter::Lore, ids::LORE);
+    counter_compiles(Counter::Level, ids::LEVEL);
+    counter_compiles(Counter::Charge, ids::CHARGE);
+}
+
+// --- Split (LAY-P1): CR 702.102a, 702.127a.
+
+#[test]
+fn split_keywords_refuse_by_name() {
+    assert_eq!(kw(Keyword::Fuse), want("engine:fuse"));
+    assert_eq!(kw(Keyword::Aftermath), want("engine:aftermath"));
+}
+
+// --- Double-faced (LAY-T1): CR 204.2, 701.27, 701.28, 702.145a.
+
+#[test]
+fn double_faced_variants_refuse_by_name() {
+    assert_eq!(
+        face(Ability::ColourIndicator(0b1)),
+        want("engine:colour indicator")
+    );
+    assert_eq!(refusal(Effect::Transform(this())), want("engine:transform"));
+    assert_eq!(refusal(Effect::Convert(this())), want("engine:transform"));
+    assert_eq!(
+        face(on(TriggerEvent::Transforms(Filter::SameObject(
+            ObjRef::Source
+        )))),
+        want("engine:transforms trigger")
+    );
+    let dies = Effect::Destroy(ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: Filter::Transformed,
+    });
+    assert_eq!(refusal(dies), want("engine:transformed filter"));
+    assert_eq!(kw(Keyword::Daybound), want("engine:daybound"));
+    assert_eq!(kw(Keyword::Nightbound), want("engine:daybound"));
+}
+
+// --- Layouts II (LAY-X1): CR 709.5f-i, 711.2, 722.2, 723.3, 702.140.
+
+#[test]
+fn layouts_two_variants_refuse_by_name() {
+    assert_eq!(
+        face(on(TriggerEvent::UnlocksThisDoor)),
+        want("engine:room trigger")
+    );
+    assert_eq!(
+        face(on(TriggerEvent::FullyUnlocks(Filter::Any))),
+        want("engine:room trigger")
+    );
+    assert_eq!(
+        face(on(TriggerEvent::Mutates(Filter::Any))),
+        want("engine:mutates trigger")
+    );
+    let band = CounterBand {
+        counter: Counter::Level,
+        min: 1,
+        max: Some(3),
+        pt: Some((2, 2)),
+        creature: false,
+        abilities: Vec::new(),
+    };
+    assert_eq!(
+        face(Ability::CounterBand(Box::new(band))),
+        want("engine:counter band")
+    );
+    assert_eq!(
+        face(Ability::EntersPrepared),
+        want("engine:enters prepared")
+    );
+    assert_eq!(
+        refusal(Effect::UnlockDoor(this())),
+        want("engine:door effect")
+    );
+    assert_eq!(
+        refusal(Effect::LockOrUnlockDoor(this())),
+        want("engine:door effect")
+    );
+    assert_eq!(refusal(Effect::Prepare(this())), want("engine:prepare"));
+    assert_eq!(refusal(Effect::Unprepare(this())), want("engine:prepare"));
+    assert_eq!(
+        kw(Keyword::Mutate(ManaCost::default())),
+        want("engine:mutate")
+    );
+    let n = Effect::GainLife(
+        PlayerSet::One(PlayerRef::You),
+        Value::Expr(Box::new(Expr::TimesMutated)),
+    );
+    assert_eq!(refusal(n), want("engine:times mutated"));
+}
+
+// --- Lowering seam (SEAM-LOW-1): CR 702.84a, 702.33g.
+
+#[test]
+fn unearth_and_kicked_only_targets_refuse_by_name() {
+    assert_eq!(
+        kw(Keyword::Unearth(ManaCost::default())),
+        want("engine:unearth")
+    );
+    let body = Body {
+        targets: vec![Target {
+            kind: TargetKind::KickedOnly(TargetBase::Any),
+            filter: Filter::Any,
+            players: Default::default(),
+        }],
+        effects: vec![Effect::Damage {
+            to: Recipient::Target(0),
+            amount: Value::Fixed(1),
+        }],
+    };
+    let card = Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(body)],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).err(),
+        want("engine:kicked target")
+    );
+}
+
+// --- Event subject (SK-E1): CR 603.2, 608.2h.
+
+#[test]
+fn the_event_subject_refuses_by_name() {
+    assert_eq!(
+        refusal(Effect::Tap(ObjSet::One(ObjRef::EventSubject))),
+        want("engine:event subject")
+    );
+}
+
+// --- Enchant filter (D-FILT-1): CR 702.5a, 303.4a.
+
+#[test]
+fn an_enchant_filter_refuses_by_name() {
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Aura".into()],
+        abilities: vec![Ability::Keyword(Keyword::EnchantWhere(Box::new(
+            Filter::Tapped,
+        )))],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).err(),
+        want("engine:enchant filter")
+    );
+}
