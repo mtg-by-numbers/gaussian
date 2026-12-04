@@ -50,8 +50,13 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new
   violations in the code; never add a baseline line. A line the code no longer has
   prints `stale, remove me`: delete it in any PR.
-- **report** (never fails): `test-times` in the gate (`tools/static/test_times.py`:
-  timed-out tests, then tests over half their Bazel timeout); outside it,
+- **hard on the pull request check, report in the merge group**: `test-times`
+  (`tools/static/test_times.py`: timed-out tests, then tests over half their Bazel timeout,
+  from this run's build events). A test this run executed that took over 60% of its Bazel
+  timeout fails the pull request check: split it or speed it up, and a slowdown from the pull
+  request is reverted, not split. The only waiver is a line in
+  `tools/static/baseline/test-times-waivers.txt` (label, a ceiling in seconds, why).
+- **report** (never fails): outside the gate,
   `tools/static/report.sh` (coverage per crate, cargo-mutants over the changed code,
   advisories), the `report` CI workflow.
 

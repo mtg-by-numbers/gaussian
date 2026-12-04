@@ -373,6 +373,8 @@ group_static() {
 	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
+	# The slow-test check of the test group (tools/static/test_times.py --strict on a pull request).
+	step test-times-tests python3 -m unittest tools/static/test_test_times.py
 	# The merge-group culprit report (.github/workflows/culprit.yml), on a fake gh.
 	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
@@ -439,8 +441,14 @@ group_test() {
 	test_targets || fail test-targets
 	[ -z "${SKIP_REASON:-}" ] || return 0
 	step bazel-test bazel_test
-	# Timed-out tests, then tests over half their Bazel timeout (test XML); prints, never fails.
-	TIER=report step test-times python3 tools/static/test_times.py "$BEP"
+	# Timed-out tests, then slow tests from this run's build events: a test over 60% of its Bazel
+	# timeout fails the pull request check (tools/static/baseline/test-times-waivers.txt waives one
+	# up to a ceiling); the merge group only reports it.
+	if [ "$PR" = 1 ]; then
+		step test-times python3 tools/static/test_times.py --strict "$BEP"
+	else
+		TIER=report step test-times python3 tools/static/test_times.py "$BEP"
+	fi
 }
 
 group_bench() {
