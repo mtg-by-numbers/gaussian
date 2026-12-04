@@ -45,6 +45,7 @@ mod counters;
 mod identity_life;
 mod lost;
 mod loyalty;
+mod moved;
 mod power_x;
 mod random;
 mod requires;
@@ -624,34 +625,6 @@ fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map(|_| ())
 }
 
-/// CR 118.3, 602.2b: a cost that moves the chosen permanent to its owner's
-/// hand ([`leg::MOVE`], CR 400.3) or to exile ([`leg::MOVE_EXILE`], CR 406.2).
-fn move_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    o: ObjRef,
-    exile: bool,
-) -> Result<(), StepError> {
-    let (owner, n) = {
-        let r = cx.g.regions();
-        (
-            r.slots.get(usize::from(o.slot)).map_or(0, |s| s.owner()),
-            r.n,
-        )
-    };
-    let (to, cause) = if exile {
-        (zone::exile(n), Cause::Exile)
-    } else {
-        (zone::hand(usize::from(owner)), Cause::Cost)
-    };
-    emit(
-        cx,
-        f,
-        &Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), cause),
-    )
-    .map(|_| ())
-}
-
 /// The leg the frame's `part` names, if it is a chosen one.
 fn chosen_leg<'a, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -729,7 +702,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 118.3, 602.2b: the chosen permanent returns to its owner's hand or
     // goes to exile as the cost (CR 400.3, 406.2).
     if matches!(l.kind, leg::MOVE | leg::MOVE_EXILE) {
-        return move_cost(cx, f, o, l.kind == leg::MOVE_EXILE);
+        return moved::pay(cx, f, o, l.kind == leg::MOVE_EXILE);
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

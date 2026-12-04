@@ -719,7 +719,7 @@ pub mod leg {
     pub const REMOVE_COUNTERS_SELF: u8 = 17;
     /// Return `n` permanents the activator controls that pass the filter to
     /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,
-    /// 602.2b), `n` of them (`gx-core::control::activate::costs::move_cost`).
+    /// 602.2b), `n` of them (`gx-core::control::activate::costs::moved`).
     pub const MOVE: u8 = 18;
     /// [`MOVE`], to exile (CR 118.3, 406.2).
     pub const MOVE_EXILE: u8 = 19;
