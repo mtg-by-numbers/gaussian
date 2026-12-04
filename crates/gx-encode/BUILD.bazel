@@ -34,7 +34,10 @@ gx_tests(
         "convoke_and_name_decode",
         "object_keywords",
     ],
-    census_data = ["conformance"],
+    census_data = [
+        "conformance",
+        "object_keywords",
+    ],
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
