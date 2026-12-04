@@ -109,6 +109,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::MaxBlockers(n) => (10, i32::from(*n), 0, None),
         // The object reference holds no bits in the key, as the filters above.
         Change::CopyOf(_) => (11, 0, 0, None),
+        // The granted ability holds no bits in the key, as the filters above.
+        Change::GrantAbility(_) => (12, 0, 0, None),
     }
 }
 

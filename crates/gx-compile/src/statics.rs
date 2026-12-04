@@ -306,6 +306,7 @@ fn no_part(c: &Change) -> Refusal {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
         Change::MaxBlockers(_) => "engine:max blockers not built",
         Change::CopyOf(_) => "engine:copy of not built",
+        Change::GrantAbility(_) => "engine:granted ability",
         _ => "engine:player rule scope",
     }
     .to_owned()
@@ -489,7 +490,8 @@ pub fn row(
             Change::FlashFor(_)
             | Change::ProhibitGameEnd { .. }
             | Change::MaxBlockers(_)
-            | Change::CopyOf(_) => {
+            | Change::CopyOf(_)
+            | Change::GrantAbility(_) => {
                 return Err(no_part(c));
             }
             // A tax on declaring attackers or blockers: a combat check.
