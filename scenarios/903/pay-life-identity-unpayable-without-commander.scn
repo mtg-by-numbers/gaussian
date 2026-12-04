@@ -1,0 +1,38 @@
+# A cost that pays life equal to the number of colours in the activator's
+# commanders' colour identity (CR 903.4f): a seat that has no commander has an
+# undefined identity, so the cost cannot be paid at all. The ability is not
+# offered to that seat, and its life stays put; a seat with a commander can
+# still pay it.
+scenario pay-life-identity-unpayable-without-commander
+cites 903.4f
+source cr-rule 903.4f
+seats 4
+format commander
+tag commander activate cost
+
+def "Twin Herald" legendary creature 2/2 colour W U
+def "War Tent" land activated {T} "DRAW ctx.controller, #1; RET" cost pay life identity
+def "Wide Field" basic land
+
+[setup]
+commander p2 "Twin Herald"
+card p1 battlefield "War Tent" as @t1
+card p2 battlefield "War Tent" as @t2
+card p1 library "Wide Field" x 97
+card p2 library "Wide Field" x 97
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @t1
+life p1 40
+count p1 hand 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+offered activate @t2

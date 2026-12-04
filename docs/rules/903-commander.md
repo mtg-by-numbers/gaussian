@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows; gx unproven |
 | 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
 | 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
-| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing, and a cost that pays life for the number of colours in its identity is unpayable | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined; `gx-prog::spell::leg::LIFE_IDENTITY` paid through `gx-core::control::activate::costs::identity_life` (a colourless commander's marker pays 0, no commander pays nothing) | `ready`, `op` | follows; gx follows (1 scn) |
+| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing, and a cost that pays life for the number of colours in its identity is unpayable | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined; `gx-prog::spell::leg::LIFE_IDENTITY` paid through `gx-core::control::activate::costs::identity_life` (a colourless commander's marker pays 0, no commander pays nothing) | `ready`, `op` | follows; gx follows (2 scn) |
 | 903.5 | Commander deck construction rules | `gx-prog::format` deck checks | `check` | follows; gx unproven |
 | 903.5a | Exactly 100 cards | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
 | 903.5b | Singleton by English name, basics excepted | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
