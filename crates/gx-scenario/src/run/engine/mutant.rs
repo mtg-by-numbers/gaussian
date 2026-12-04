@@ -197,7 +197,7 @@ groups! {
     copies::Copies,
     trig_faces::TrigFaces,
     commander::Commander,
-    attach::Attach + HOMES,
+    attach::Attach + HOMES + SCOPED,
     owed::Owed + SCOPED,
     control::Control + SCOPED,
     words::Words,
@@ -412,7 +412,8 @@ impl HookPlan {
                 | attach::M::AuraNotAura
                 | attach::M::EquipmentAsAura
                 | attach::M::AuraUntargeted
-                | attach::M::EquipReattaches,
+                | attach::M::EquipReattaches
+                | attach::M::AuraHostControllerIgnored,
             ) => Self::NONE,
 
             // Wave-1 groups with before/after hooks, by snapshot need.

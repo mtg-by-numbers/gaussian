@@ -122,3 +122,20 @@ pub(super) fn statics(a: &AttachWords, row: usize) -> Result<Vec<Static>, String
         ..Static::default()
     }])
 }
+
+/// Who must control what an Aura enchants, read off its spell target's
+/// `where` word (CR 702.5a, 303.4a: "enchant creature you control"); under
+/// `AuraHostControllerIgnored` the Aura may enchant anyone's.
+pub(super) fn enchant_controller(target: Option<&Target>, mutation: Mutation) -> u8 {
+    use gx_prog::filter::patch;
+    use gx_prog::spell::enchant;
+    if mutation == Mutation::Attach(crate::run::engine::mutant::attach::M::AuraHostControllerIgnored) {
+        return enchant::ANY;
+    }
+    let first = target.and_then(|t| t.filter.clauses.get(..usize::from(t.filter.n)));
+    match first.and_then(|c| c.first()).map(|c| c.patch) {
+        Some(patch::CTRL_EQ) => enchant::YOU,
+        Some(patch::CTRL_NE) => enchant::OPPONENT,
+        _ => enchant::ANY,
+    }
+}

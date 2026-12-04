@@ -46,7 +46,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::card::Card;
-use gx_ir::filter::Zone;
+use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_prog::filter::atom;
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
@@ -95,6 +95,8 @@ pub struct Mech {
     pub attach: u8,
     /// An Aura's enchant restriction: host card type bits, 0 any permanent.
     pub enchant: u16,
+    /// Who must control the Aura's host ([`spell::enchant`], CR 702.5a).
+    pub enchant_controller: u8,
     /// The protection byte (CR 702.16a, 702.16j): the colours the face has
     /// protection from (W U B R G bits 0 to 4), plus bits 5 to 7
     /// ([`PROTECTED_FROM_EVERYTHING`], [`PROTECTED_BY_FILTER`],
@@ -292,13 +294,24 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Ok(());
         }
         Keyword::Enchant(h) => {
-            if h.controller.is_some() || !subtype(c, "Aura") || !row.targets.is_empty() {
+            if !subtype(c, "Aura") || !row.targets.is_empty() {
                 return Err("engine:enchant filter".into());
             }
             row.mech.attach = attach::AURA;
             row.mech.enchant = h.types;
             let battlefield = 1u8 << zone_code(Zone::Battlefield);
-            row.targets = vec![Target::plain(battlefield, h.types, false)];
+            let mut t = Target::plain(battlefield, h.types, false);
+            // CR 702.5a, 303.4a: the enchant ability restricts the Aura
+            // spell's target, and what the Aura may enchant (704.5m).
+            if let Some(r) = h.controller {
+                row.mech.enchant_controller = match r {
+                    Relation::You => spell::enchant::YOU,
+                    Relation::Opponent => spell::enchant::OPPONENT,
+                    Relation::TargetPlayer(_) => return Err("engine:enchant filter".into()),
+                };
+                t.filter = compile(&Filter::Controller(r), Site::SpellTarget, st)?;
+            }
+            row.targets = vec![t];
             return Ok(());
         }
         Keyword::Equip(m) if subtype(c, "Equipment") => {

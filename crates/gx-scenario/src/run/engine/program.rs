@@ -579,6 +579,10 @@ impl Program for ScenarioProgram {
             .and_then(|r| self.rows.get(r))
             .map_or(0, |r| r.ward_life)
     }
+    fn enchant_controller(&self, card: u16, face: u8) -> u8 {
+        let r = self.face_row(card, face).and_then(|r| self.rows.get(r));
+        attach::enchant_controller(r.and_then(|r| r.targets.first()), self.mutation)
+    }
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))

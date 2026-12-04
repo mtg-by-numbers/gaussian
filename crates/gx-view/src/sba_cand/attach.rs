@@ -135,12 +135,35 @@ fn host_fits_face(
             } else {
                 f.enchant
             } != 0
+                && host_controller_fits(prog, e, he)
         }
         attach::EQUIPMENT => ht & ty::CREATURE != 0,
         attach::FORTIFICATION => ht & LAND != 0,
         _ => false,
     };
     fits && !protected
+}
+
+/// Whether the Aura with entry `e` may enchant a permanent with entry `he`
+/// by who controls it (CR 702.5a, 303.4a: "enchant creature you control"),
+/// relative to the Aura's controller now: a change of either controller can
+/// make the attachment illegal (704.5m). One call, only for an Aura.
+fn host_controller_fits(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    he: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    use gx_prog::spell::enchant;
+    let face = crate::ce::part::copy_val::face(e.copy);
+    if face & crate::ce::part::copy_val::PROFILE != 0 {
+        return true;
+    }
+    let card = crate::ce::part::copy_val::card(e.copy);
+    match prog.enchant_controller(card, face) {
+        enchant::YOU => he.controller() == e.controller(),
+        enchant::OPPONENT => he.controller() != e.controller(),
+        _ => true,
+    }
 }
 
 /// Whether the attachment with `chars` entry `e` (its face is the one its

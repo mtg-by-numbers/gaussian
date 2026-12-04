@@ -317,6 +317,9 @@ impl Program for RealBook {
     fn ward_life(&self, card: u16, _: u8) -> u8 {
         mech::ward_life(&self.rows, card)
     }
+    fn enchant_controller(&self, card: u16, _: u8) -> u8 {
+        mech::enchant_controller(&self.rows, card)
+    }
     fn protection_filters(&self, card: u16, _: u8) -> &[gx_prog::filter::Filter] {
         protection::filters(&self.rows, card)
     }

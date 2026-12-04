@@ -444,6 +444,12 @@ pub trait Program {
     fn ward_life(&self, _card: u16, _face: u8) -> u8 {
         0
     }
+    /// Who must control what the Aura `(card, face)` enchants, relative to
+    /// the Aura's controller (`gx_prog::spell::enchant`, CR 702.5a, 303.4a):
+    /// "enchant creature you control". `ANY` by default.
+    fn enchant_controller(&self, _card: u16, _face: u8) -> u8 {
+        gx_prog::spell::enchant::ANY
+    }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
     fn hexproof_from(&self, _card: u16, _face: u8) -> (u8, u16) {
         (0, 0)
