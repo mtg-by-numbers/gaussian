@@ -542,7 +542,7 @@ static_ci() {
 
 static_ci_more() {
 	# A pipeline change lands alone in its merge group (the plan job of gate.yml), on a fake API.
-	step solo-tests python3 -m unittest tools/ci/test_solo.py
+	step solo-tests python3 -m unittest tools/ci/test_solo.py tools/ci/test_group_base.py
 	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
 	# unittest loads each by its file name, so two in one run would shadow each other.
 	# tools/ci/test_workflows.py runs in autorebase-tests, and tools/orch/test_preflight.py inside the
