@@ -185,6 +185,11 @@ fn parts(
                 // A check of a face's statics too: an effect that made one has
                 // no home either (a layer part is per object, CR 509.1b).
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
+                // Seam M1-IR2 (M1S-4, M1L-22): built by those lanes.
+                Change::ProhibitGameEnd { .. } => {
+                    return Err("engine:prohibit game end not built".to_owned());
+                }
+                Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,
@@ -370,6 +375,10 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 ObjRef::Paid(_) => return Err("compile:paid object".into()),
                 ObjRef::AttachedToSourceLki => {
                     return Err("engine:attached to source lki not built".into());
+                }
+                // M1L-19 (seam M1-IR2): built by that lane.
+                ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+                    return Err("engine:object after a move not built".into());
                 }
             };
             emit_pump(c, t)?;

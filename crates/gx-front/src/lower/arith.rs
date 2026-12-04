@@ -215,6 +215,8 @@ fn object_property(a: &Value) -> Option<Expr> {
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
         ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki | ObjRef::SourceCard => return None,
+        // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
+        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => return None,
     };
     Some(Expr::Of(p, o))
 }

@@ -397,6 +397,10 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("NE r{d}, r{d}, #0"));
             format!("r{d}")
         }
+        // Seam M1-IR2 (M1L-17, M1L-22): built by those lanes.
+        C::OpponentHasMore(_) | C::Monarch(_) | C::HighestAmong(..) | C::SubjectHadCounters => {
+            return Err("engine:condition not built".into());
+        }
     })
 }
 
@@ -463,6 +467,10 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Kicked => "Kicked",
         C::KickedWith(_) => "KickedWith",
         C::GiftPromised => "GiftPromised",
+        C::OpponentHasMore(_) => "OpponentHasMore",
+        C::Monarch(_) => "Monarch",
+        C::HighestAmong(..) => "HighestAmong",
+        C::SubjectHadCounters => "SubjectHadCounters",
     };
     Err(format!("engine:intervening if {name}"))
 }

@@ -271,8 +271,25 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
+        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        Filter::DealtDamageToControllerBySource => {
+            return Err("engine:damage history filter not built".into());
+        }
     }
     Ok(())
+}
+
+/// The refusal of a change that makes no layer part here: a flash grant (a
+/// seat's rule, CR 601.3e), and the two changes seam M1-IR2 appended, which
+/// their lanes (M1S-4, M1L-22) build.
+fn no_part(c: &Change) -> Refusal {
+    match c {
+        Change::ProhibitGameEnd { .. } => "engine:prohibit game end not built",
+        Change::MaxBlockers(_) => "engine:max blockers not built",
+        _ => "engine:player rule scope",
+    }
+    .to_owned()
 }
 
 /// The scope of a battlefield set whose filter has an atom past the walk's
@@ -339,6 +356,8 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
         IrScope::Objects(ObjSet::Union(_)) => return Err(atom("zone")),
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
         IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
+        // CHUNK-m1thisway (seam M1-IR2): objects an effect moved are no scope.
+        IrScope::Objects(ObjSet::Moved(_)) => return Err(atom("moved objects")),
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
         IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),
@@ -445,8 +464,11 @@ pub fn row(
             Change::Rule(ref x) if crate::player_rule::is_seat_rule(x) => {
                 return Err("engine:player rule scope".to_owned());
             }
-            // A flash grant's subject is a seat too (CR 601.3e).
-            Change::FlashFor(_) => return Err("engine:player rule scope".to_owned()),
+            // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
+            // two changes (M1S-4, M1L-22) are built by their lanes.
+            Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::MaxBlockers(_) => {
+                return Err(no_part(c));
+            }
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);

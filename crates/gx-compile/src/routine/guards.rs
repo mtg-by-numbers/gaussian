@@ -34,6 +34,10 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // never as an operand of its own.
         ObjRef::Paid(_) => Err("compile:paid object".into()),
         ObjRef::AttachedToSourceLki => Err("engine:attached to source lki not built".into()),
+        // M1L-19 (seam M1-IR2): built by that lane.
+        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+            Err("engine:object after a move not built".into())
+        }
     }
 }
 
@@ -88,6 +92,10 @@ pub(crate) fn emit_skips(
             ObjRef::Paid(_) => return Err("compile:paid object".into()),
             ObjRef::AttachedToSourceLki => {
                 return Err("engine:attached to source lki not built".into());
+            }
+            // M1L-19 (seam M1-IR2): built by that lane.
+            ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+                return Err("engine:object after a move not built".into());
             }
         };
         lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
@@ -228,6 +236,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
             guards: Vec::new(),
             event_group: true,
         });
+    }
+    // CHUNK-m1thisway (seam M1-IR2): built by that lane.
+    if matches!(s, ObjSet::Moved(_)) {
+        return Err("engine:moved this way not built".into());
     }
     let ObjSet::Zone {
         zone,

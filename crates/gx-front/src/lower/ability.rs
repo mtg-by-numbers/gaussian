@@ -386,7 +386,11 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 ObjRef::AttachedToSource
                 | ObjRef::AttachedToSourceLki
                 | ObjRef::SourceCard
-                | ObjRef::Paid(_) => {
+                | ObjRef::Paid(_)
+                // M1L-19 (seam M1-IR2): built by that lane.
+                | ObjRef::TargetBecame(_)
+                | ObjRef::SourceBecame
+                | ObjRef::EventDestination => {
                     return Err(shape("damage source"));
                 }
             }
@@ -615,6 +619,7 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
+        cond: None,
     })
 }
 

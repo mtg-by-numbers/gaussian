@@ -118,6 +118,15 @@ pub enum ObjRef {
     Paid(u8),
     /// The object the source is or was last attached to (CR 608.2h, 303.4).
     AttachedToSourceLki,
+    // M1L-19 (seam M1-IR2)
+    /// The object target `i` became by its last zone change (CR 400.7e);
+    /// none when it went to a hidden zone or moved again.
+    TargetBecame(u8),
+    /// The object the source became by its last zone change (CR 400.7e,
+    /// 603.10a); none when it went to a hidden zone or moved again.
+    SourceBecame,
+    /// The object the trigger's event subject became (CR 400.7e, 603.6e).
+    EventDestination,
 }
 
 /// One player the ability names.
@@ -237,6 +246,21 @@ pub enum Filter {
     ChosenColour,
     /// Attacking that player (CR 508.1b).
     AttackingPlayer(Relation),
+    // M1L-25 (seam M1-IR2)
+    /// The object has `cmp value` counters of kind `kind`, a counter-pool id
+    /// (CR 122.1).
+    Counters {
+        /// The counter-pool id.
+        kind: u8,
+        /// The comparison.
+        cmp: Cmp,
+        /// The threshold.
+        value: Value,
+    },
+    // M1S-7 (seam M1-IR2)
+    /// The object's controller was dealt combat damage by the ability's
+    /// source this turn (CR 120.2a, 510.2).
+    DealtDamageToControllerBySource,
 }
 
 /// A set of objects (CR 109).
@@ -265,4 +289,8 @@ pub enum ObjSet {
     /// (CR 608.2f, 107.1a). The arms are disjoint in every lowering that
     /// makes one, so a member is read once.
     Union(Vec<ObjSet>),
+    // CHUNK-m1thisway (M1D-1c) (seam M1-IR2)
+    /// The objects the body's effect at index `i` moved, as they are now
+    /// ("sacrificed this way", "destroyed this way"; CR 400.7j, 608.2c).
+    Moved(u8),
 }

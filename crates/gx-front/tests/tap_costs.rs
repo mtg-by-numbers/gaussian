@@ -171,7 +171,8 @@ fn crew_is_a_power_tap_cost() {
                 limits,
                 Limits {
                     sorcery: false,
-                    once_each_turn: false
+                    once_each_turn: false,
+                    cond: None,
                 }
             );
             assert_eq!(body.effects.len(), 1, "the crew effect lowers");

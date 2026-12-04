@@ -49,4 +49,18 @@ pub enum Expr {
     /// The number of colours in a player's commanders' colour identity
     /// (CR 903.4); undefined with no commander (CR 903.4f).
     IdentityColours(PlayerRef),
+    // M1L-17 (seam M1-IR2)
+    /// A player's starting life total (CR 903.7, 119.1).
+    StartingLife(PlayerRef),
+    /// The number of opponents of the controller with more of the measure
+    /// than the controller (CR 603.4).
+    OpponentsWithMore(crate::flow::Measure),
+    // M1L-12 (seam M1-IR2)
+    /// The amount the body's effect at index `i` did, as the difference
+    /// before and after it: life lost, cards drawn (CR 608.2c).
+    Performed(u8),
+    /// Devotion to the colours of the mask (WUBRG bits 0-4): the mana
+    /// symbols of those colours in the mana costs of permanents the
+    /// controller controls (CR 700.5).
+    Devotion(u8),
 }

@@ -325,6 +325,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             ));
             Ok(format!("r{d}"))
         }
+        Value::Share(_) => Err("engine:divided share not built".into()),
     }
 }
 
@@ -564,17 +565,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
-        Effect::BindValue(id, v) => {
-            let op = amount(v, c, t)?;
-            let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
-                reg
-            } else {
-                let reg = t.reg()?;
-                t.lines.push(format!("LOAD r{reg}, {op}"));
-                reg
-            };
-            t.bound_values.push((*id, r));
-        }
+        Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
         Effect::BecomeMonarch(p) => {
             let s = player(p, t)?;
@@ -588,7 +579,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
-        | Effect::PutFromHand { .. } => seam::line(e, c, t)?,
+        | Effect::PutFromHand { .. }
+        | Effect::CreateTokensTapped(_)
+        | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
     }
     Ok(())
 }

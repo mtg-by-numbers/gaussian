@@ -11,7 +11,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Filter, ObjRef};
+use crate::filter::{Filter, ObjRef, PlayerRef, Prop};
 use crate::value::{Cmp, Value};
 
 /// A condition tested when the instruction runs (CR 608.2c) or when a
@@ -45,4 +45,31 @@ pub enum Cond {
     /// The source spell, or the permanent it became, had its gift promised
     /// (CR 702.174k).
     GiftPromised,
+    // M1L-17 (seam M1-IR2)
+    /// Some opponent of the controller has more of the measure than the
+    /// controller (CR 603.4): more life, or more objects passing a filter.
+    OpponentHasMore(Measure),
+    /// The player is the monarch (CR 726).
+    Monarch(PlayerRef),
+    /// The controller controls an object passing the filter whose property
+    /// is the greatest among all battlefield objects passing it, or tied
+    /// (CR 603.4, 202.3).
+    HighestAmong(Prop, Filter),
+    // M1L-22 (seam M1-IR2)
+    /// The trigger's event subject, as it last existed, had a counter on it
+    /// (CR 603.10a, 603.4).
+    SubjectHadCounters,
+}
+
+/// What a player has more of than another (CR 603.4): their life total, or
+/// the number of objects passing a filter they control.
+///
+/// Grown only by appending variants (additive IR).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Measure {
+    /// The life total (CR 119.1).
+    Life,
+    /// The number of objects passing the filter the player controls, or for
+    /// a hidden zone in the filter, the player owns.
+    Count(Filter),
 }

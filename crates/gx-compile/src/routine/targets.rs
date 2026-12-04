@@ -12,7 +12,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
-use gx_ir::flow::Cond;
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
 
@@ -137,6 +137,9 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki => {}
+        // M1L-19 (seam M1-IR2): what target `i` became reads target `i`.
+        ObjRef::TargetBecame(i) => note(i, seen),
+        ObjRef::SourceBecame | ObjRef::EventDestination => {}
     }
 }
 
@@ -184,7 +187,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
-        ObjSet::EventGroup | ObjSet::Created(_) => {}
+        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) => {}
         // CR 608.2f: every arm's references are named, in arm order.
         ObjSet::Union(v) => v.iter().for_each(|s| obj_set(s, seen)),
     }
@@ -207,7 +210,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         }
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) => obj_ref(*o, seen),
-        Filter::Compare(_, _, v) => value(v, seen),
+        Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
@@ -227,13 +230,16 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Spell
         | Filter::Commander
         | Filter::ChosenType
-        | Filter::ChosenColour => {}
+        | Filter::ChosenColour
+        | Filter::DealtDamageToControllerBySource => {}
     }
 }
 
 fn value(v: &Value, seen: &mut Seen) {
     match v {
         Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
+        // M1T-5 (seam M1-IR2): the share of target `i`.
+        Value::Share(i) => note(*i, seen),
         Value::Count(s) => obj_set(s, seen),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
@@ -245,7 +251,9 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Life(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
-            Expr::EventAmount => {}
+            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) => {}
+            Expr::StartingLife(p) => player_ref(*p, seen),
+            Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(p, o) => match *o {
                 // CR 400.7j, 608.2h: the power of the object a cost paid.
                 ObjRef::Paid(k) => {
@@ -286,6 +294,18 @@ fn cond(c: &Cond, seen: &mut Seen) {
             }
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+        // Seam M1-IR2 (M1L-17, M1L-22).
+        Cond::OpponentHasMore(m) => measure(m, seen),
+        Cond::Monarch(p) => player_ref(*p, seen),
+        Cond::HighestAmong(_, f) => filter(f, seen),
+        Cond::SubjectHadCounters => {}
+    }
+}
+
+fn measure(m: &Measure, seen: &mut Seen) {
+    match m {
+        Measure::Life => {}
+        Measure::Count(f) => filter(f, seen),
     }
 }
 
@@ -300,9 +320,16 @@ fn cost(c: &Cost, seen: &mut Seen) {
             // A tap of other permanents reads its set, so a target the set
             // names is a target the activation announces (CR 602.2b,
             // 702.122a).
-            CostPart::TapUntapped { set, .. } | CostPart::TapPower { set, .. } => {
+            CostPart::TapUntapped { set, .. }
+            | CostPart::TapPower { set, .. }
+            | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
+            CostPart::ReduceGenericEach { filter: f, .. }
+            | CostPart::ReduceGenericIf {
+                opponent_controls: (_, f),
+                ..
+            } => filter(f, seen),
         }
     }
 }
@@ -412,6 +439,19 @@ fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
     seen.returned = joined;
 }
 
+/// CR 111.1, 115.1: token abilities are compiled on the token face, never in
+/// the enclosing routine's register frame; the count and the creator are read.
+fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
+    player_ref(k.who, seen);
+    value(&k.count, seen);
+}
+
+/// CR 610.3a: the returning objects and the object whose leaving returns them.
+fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
+    obj_set(objects, seen);
+    obj_ref(until, seen);
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -451,12 +491,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 value(n, seen);
             }
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
-            // CR 111.1, 115.1: token abilities are compiled on the token face,
-            // never in the enclosing routine's register frame.
-            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
-                player_ref(k.who, seen);
-                value(&k.count, seen);
-            }
+            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
+            Effect::CreateTokensTapped(k) => tokens(k, seen),
             Effect::Continuous(ce) => {
                 recipient(&ce.on, seen);
                 for ch in &ce.changes {
@@ -518,6 +554,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 obj_set(set, seen);
             }
             Effect::PutFromHand { filter: f, .. } => filter(f, seen),
+            // CR 610.3a (M1S-11, seam M1-IR2).
+            Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
         }
     }
 }
