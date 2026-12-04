@@ -1,0 +1,33 @@
+# The greatest mana value among a seat's commanders in the command zone or on
+# the battlefield is a layer-7c pump amount (CR 613.4c, 202.3, 903.3). With
+# partner commanders of different mana values the amount is the maximum, never
+# the sum (CR 903.3c: the two are separate objects).
+scenario a-pump-reads-the-greatest-mana-value-among-commanders
+cites 613.4c 202.3
+source cr-rule 613.4c
+seats 4
+format commander
+tag layer pump commander
+def "Stub Banner" artifact equipment static pump-per commanders attached
+def "Field Hound" creature 2/2
+def "Dawn Regent" legendary creature 1/1 cost {3}
+def "Dusk Regent" legendary creature 1/1 cost {5}
+
+[setup]
+commander p1 "Dawn Regent" as @dawn
+commander p1 "Dusk Regent" as @dusk
+card p1 battlefield "Field Hound" as @hound counter +1/+1 1
+card p1 battlefield "Stub Banner" as @banner attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 202.3, 903.3: the commanders' mana values are 3 and 5, so the greatest is
+# 5; with its +1/+1 counter the 2/2 equipped creature is 8/8. A sum would make
+# it 11/11.
+[expect]
+power @hound 8
+toughness @hound 8

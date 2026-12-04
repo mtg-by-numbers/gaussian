@@ -97,6 +97,11 @@ fn part_shape(
             Op::ModPtCount,
             match m {
                 Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
+                // CR 903.3c: two partner commanders' mana values are added
+                // instead of the greatest being read.
+                Mutation::CommanderMvSums if arg & gx_view::ce::part::COUNT_CMDR_MV != 0 => {
+                    arg | gx_view::ce::part::COUNT_CMDR_MV_SUM
+                }
                 _ => arg,
             },
             p,

@@ -131,7 +131,9 @@ pub enum Op {
     /// (0 none).
     SetPtCount(u64),
     /// Layer 7c: power and toughness each change by `n`, the count `arg`
-    /// names (read as [`Op::SetPtCount`]'s; CR 613.4c, 107.1a).
+    /// names (read as [`Op::SetPtCount`]'s; CR 613.4c, 107.1a), or by the
+    /// greatest mana value among its controller's commanders in the command
+    /// zone or on the battlefield (`COUNT_CMDR_MV`; CR 202.3, 903.3).
     ModPtCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
@@ -333,6 +335,8 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
             }
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
+        // A union of zones is not a scope the single-battlefield walk reads.
+        IrScope::Objects(ObjSet::Union(_)) => return Err(atom("zone")),
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
         IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
         // A seat subject is not a layer scope: it compiles to a player rule

@@ -260,4 +260,9 @@ pub enum ObjSet {
     /// The objects the creating instruction numbered `.0` made (CR 111.1,
     /// 608.2c: "each of those creatures"; `Operation::CreateTokens` `result`).
     Created(u8),
+    /// The objects in any one of the arms: a flattened parser `Union`, which a
+    /// characteristic read as the greatest or the total sums over its members
+    /// (CR 608.2f, 107.1a). The arms are disjoint in every lowering that
+    /// makes one, so a member is read once.
+    Union(Vec<ObjSet>),
 }

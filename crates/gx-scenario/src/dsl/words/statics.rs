@@ -14,6 +14,9 @@ pub(super) const COUNT_HAND: u64 = gx_view::ce::part::COUNT_HAND;
 pub(super) const COUNT_YARD: u64 = gx_view::ce::part::COUNT_YARD;
 /// See [`COUNT_HAND`].
 pub(super) const COUNT_PLUS_YARD: u64 = gx_view::ce::part::COUNT_PLUS_YARD;
+/// The greatest mana value among the controller's commanders (`commanders`;
+/// CR 202.3, 613.4c, 903.3).
+pub(super) const COUNT_CMDR_MV: u64 = gx_view::ce::part::COUNT_CMDR_MV;
 /// See [`COUNT_HAND`].
 const REL_SHIFT: u32 = 16;
 
@@ -103,12 +106,25 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 }
 
 /// The count a `pump-per` or `cda-pt-count` word names (CR 604.3, 613.4a): a
-/// card type or `hand`, an optional `yours` or `opponents` relation, and an
-/// optional `in-graveyards` (the graveyards alone) or `plus-graveyards` (the
-/// battlefield and the graveyards). The `arg` `gx_view::ce::part` reads.
-pub(super) fn count_arg(c: &mut Cur<'_>) -> Result<u64, Problem> {
+/// card type, `hand` or `commanders`, an optional `yours` or `opponents`
+/// relation, and an optional `in-graveyards` (the graveyards alone) or
+/// `plus-graveyards` (the battlefield and the graveyards). The `arg`
+/// `gx_view::ce::part` reads. `commanders` is the greatest mana value among
+/// the controller's commanders in the command zone and on the battlefield
+/// (CR 202.3, 903.3) and takes no relation or graveyard word.
+pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Problem> {
     let line = c.line;
-    let w = c.word("a card type or hand")?;
+    let w = c.word(if commanders {
+        "a card type, hand or commanders"
+    } else {
+        "a card type or hand"
+    })?;
+    if w == "commanders" {
+        if !commanders {
+            return err(line, "a counted size cannot read commanders");
+        }
+        return Ok(COUNT_CMDR_MV);
+    }
     let mut arg = if w == "hand" {
         COUNT_HAND
     } else {
@@ -152,7 +168,7 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
         "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
         // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
-        "pump-per" => (SubOp::PumpPer(1, 1, count_arg(c)?), String::new()),
+        "pump-per" => (SubOp::PumpPer(1, 1, count_arg(c, true)?), String::new()),
         "grant" => {
             let k = c.word("a keyword name (first-strike)")?;
             let Some(bit) = super::face::keyword(k) else {
