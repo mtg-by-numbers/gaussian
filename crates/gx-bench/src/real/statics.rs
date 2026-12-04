@@ -4,7 +4,7 @@
 //!
 //! Each compiled `gx_compile::statics::StaticRow` is one [`Static`] whose
 //! routine id is [`BASE`]` + card * 8 + i` (above the spell routines, which
-//! are card ids, and below the mana abilities at `0x4000`), and each of its
+//! are card ids, and below the mana abilities at `0x2800`), and each of its
 //! part rows one [`Part`]: a pump at layer 7c (CR 613.4c), a keyword grant
 //! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
 //! scope mapped onto `ce::part::Filter` field by field.
@@ -42,10 +42,11 @@ const _: () = assert!(gx_compile::statics::cond::LIFE_AT_LEAST == static_cond::L
 const _: () =
     assert!(gx_compile::statics::cond::UNLESS_OTHER_POWER == static_cond::UNLESS_OTHER_POWER);
 
-/// Routine ids of static abilities: `BASE + card * 8 + i`.
-pub const BASE: u16 = 0x2000;
+/// Routine ids of static abilities: `BASE + card * 8 + i`, above the spell
+/// rows (card ids) and below the mana abilities.
+pub const BASE: u16 = 0x0800;
 /// The first routine id past the statics' (the mana abilities').
-pub const END: u16 = 0x4000;
+pub const END: u16 = 0x2800;
 
 /// The statics of every card, by card id - 1.
 pub struct Statics {

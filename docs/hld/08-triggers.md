@@ -228,6 +228,25 @@ triggered mana abilities, and the event's object or amount as a value in
 the effect (a damage event's amount, "that much", is the exception:
 `gx-front::lower::dmgtrig`).
 
+**Built-in keyword triggered abilities.** Exalted (CR 702.83a), flanking
+(CR 702.25a) and ward (CR 702.21a) are served by the engine rather than
+compiled: each is one ability code in `gx_core::trigger::keyword` -
+`EXALTED_PUMP` `0x7F34`, `FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00`
+with the mana cost packed into its low byte, and `WARD_LIFE_BASE` `0x7D00`
+with the life amount there. Those codes live in the engine's own region,
+`ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
+real-card program's four windows all end below it - spells are card ids,
+statics `0x0800`, abilities `0x2800`, triggers `0x4800`, 8 ids per card
+over at most 1,023 cards, so the last is `0x67FF`. That is the rule, not a
+coincidence: `exec::pay` and the cost-only frame ask
+`ward_cost_ability` before `Program::cost_ability`, so a keyword code that
+sat in a routine window would make a card's own trigger pay ward's cost
+(CR 118.12) or nothing, and then resolve as ward's counter instead of its
+own effect (CR 608.2c). A link-time assertion in `gx-bench::real`
+(`RealBook`) ties the windows below `ENGINE_BASE` and the codes above it,
+and `gx-bench`'s `keyword_routine_window` test holds the two id spaces
+apart.
+
 **The trigger-time condition** (CR 603.4, 603.2; w7-flow).
 `Program::trigger_cond(routine)` gives a compiled trigger's intervening
 "if", or its event's own condition, as a `gx_prog::spell::Cond`:

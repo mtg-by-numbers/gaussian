@@ -34,6 +34,7 @@ pub mod tokens;
 mod trig;
 
 use gx_compile::layout::{Row, compile, types};
+use gx_core::trigger::keyword;
 use gx_front::{lower, ogram};
 use gx_prog::spell::{Ability, Spell, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
@@ -43,10 +44,26 @@ pub const SPELLS: usize = 60;
 /// Cards per deck.
 pub const DECK: usize = 100;
 /// Routine ids of mana abilities: `ABILITIES + card * 8 + i`.
-const ABILITIES: u16 = 0x4000;
+const ABILITIES: u16 = 0x2800;
 /// Routine ids of triggered abilities: `TRIGGERS + card * 8 + i`, below
-/// `0x8000` (the delayed-record bit) for up to 1,023 cards.
-pub(crate) const TRIGGERS: u16 = 0x6000;
+/// [`keyword::ENGINE_BASE`] for up to 1,023 cards.
+pub const TRIGGERS: u16 = 0x4800;
+
+// The program's four windows, in order and all below the engine's (D-1459-29):
+// spells are card ids (`1..`), statics `0x0800`, abilities `0x2800`, triggers
+// `0x4800`, each 8 per card over at most 1,023 cards. The engine's reserved
+// `keyword::ENGINE_BASE..=0x7FFF` holds the built-in keyword codes, so the two
+// id spaces never meet and a card's own `PAY_COST` trigger is never read as a
+// keyword's (CR 118.12, 608.2c); `tests/keyword_routine_window.rs` holds it.
+const _: () = assert!(keyword::ENGINE_BASE == 0x7C00);
+const _: () = assert!(statics::BASE < statics::END);
+const _: () = assert!(statics::END == ABILITIES);
+const _: () = assert!(ABILITIES < TRIGGERS);
+const _: () = assert!(TRIGGERS + 0x2000 <= keyword::ENGINE_BASE);
+const _: () = assert!(keyword::WARD_LIFE_BASE >= keyword::ENGINE_BASE);
+const _: () = assert!(keyword::WARD_BASE >= keyword::ENGINE_BASE);
+const _: () = assert!(keyword::EXALTED_PUMP >= keyword::ENGINE_BASE);
+const _: () = assert!(keyword::FLANKING_DEBUFF >= keyword::ENGINE_BASE);
 
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
@@ -386,6 +403,16 @@ impl RealBook {
             .collect::<Result<Vec<_>, _>>()?;
         // Token faces become rows past the cards (card id = index + 1).
         let token_names = tokens::link(&mut compiled)?;
+        // A row's id is its spell routine (the card id): every row must stay
+        // below the statics' window, which is where a routine id stops being a
+        // spell (D-1459-29).
+        if compiled.len() >= usize::from(statics::BASE) {
+            return Err(format!(
+                "{} rows leave no room for spell routine ids below {:#06x}",
+                compiled.len(),
+                statics::BASE
+            ));
+        }
         for r in compiled {
             let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
                 adds.iter().map(word).chain(raw.iter().copied()).collect()
