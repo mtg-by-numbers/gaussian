@@ -1,0 +1,276 @@
+//! The engine-mark registry: the id ranges, no overlap, and the source scan
+//! that keeps an engine link id or inherent routine id in one home (D-ARCH1,
+//! the placement rule's row 3). Design:
+//! docs/hld/01-store-identity-zones.md#facts-word and
+//! docs/hld/05-cast-resolve.md#linked-ability-record.
+
+gx_alloc::install!();
+
+use std::path::{Path, PathBuf};
+
+use gx_core::marks::{link, routine, used_rows};
+
+/// Literals a source scan may find outside the registry, each with a reason
+/// that says why it is not an id. A line the tree no longer has is stale.
+const ALLOWED: &[(&str, &str, &str)] = &[
+    (
+        "gx-core/src/control/activate/costs/loyalty.rs",
+        "0x7FFF",
+        "mask of the routine field in a once-each-turn key, not an id",
+    ),
+    (
+        "gx-core/src/control/activate/costs/loyalty.rs",
+        "0x7FFE",
+        "the once-each-turn key's value for the reserved 0x7FFF routine, not an id",
+    ),
+    (
+        "gx-core/src/exec/library/scry.rs",
+        "0x7fff",
+        "mask of a packed 15-bit count, not a link id",
+    ),
+    (
+        "gx-core/src/exec/sets.rs",
+        "0x7fff",
+        "mask of a packed count, not a link id",
+    ),
+    (
+        "gx-server/src/posed.rs",
+        "0x7fff",
+        "mask of a posed operand, not a link id",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F00",
+        "the lowest engine-mark id: a range boundary, not an id",
+    ),
+    (
+        "gx-view/src/chars/chosen.rs",
+        "0x7F46",
+        "mirror of marks::link::CHOSEN_TYPE: gx-view is below gx-core",
+    ),
+    (
+        "gx-view/src/chars/chosen.rs",
+        "0x7F47",
+        "mirror of marks::link::CHOSEN_COLOUR: gx-view is below gx-core",
+    ),
+    (
+        "gx-view/src/repl_index/unearth.rs",
+        "0x7F44",
+        "mirror of marks::link::UNEARTHED: gx-view is below gx-core",
+    ),
+];
+
+fn in_range(id: u16, range: (u16, u16)) -> bool {
+    id >= range.0 && id <= range.1
+}
+
+fn overlaps(a: (u16, u16), b: (u16, u16)) -> bool {
+    a.0 <= b.1 && b.0 <= a.1
+}
+
+/// Every link id lies in its namespace's range, and no two ranges or ids
+/// overlap (D-ARCH1: an id is picked from the registry, never by grep).
+#[test]
+fn link_ids_sit_in_their_ranges_and_never_overlap() {
+    assert!(!overlaps(link::CARD, link::PER_TURN));
+    assert!(!overlaps(link::CARD, link::ENGINE));
+    assert!(!overlaps(link::PER_TURN, link::ENGINE));
+    assert!(
+        link::ACT_LIMIT_BIT > link::ENGINE.1,
+        "the once-each-turn bit sits above every engine id"
+    );
+
+    let mut ids: Vec<u16> = link::ALL.iter().map(|&(id, _)| id).collect();
+    let mut names: Vec<&str> = link::ALL.iter().map(|&(_, name)| name).collect();
+    let n = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), n, "two link ids are the same number");
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), n, "two link ids share a name");
+
+    for &(id, name) in link::ALL {
+        assert!(
+            in_range(id, link::ENGINE) || in_range(id, link::PER_TURN) || id == link::LOYALTY,
+            "link id {name} ({id:#06X}) is in no link range"
+        );
+        assert!(
+            id == link::LOYALTY || id & link::ACT_LIMIT_BIT == 0,
+            "link id {name} ({id:#06X}) has the once-each-turn bit"
+        );
+    }
+
+    for id in 0..=u16::MAX {
+        assert_eq!(
+            link::is_per_turn(id),
+            in_range(id, link::PER_TURN),
+            "is_per_turn({id:#06X})"
+        );
+    }
+}
+
+/// Every routine id and block lies in the engine's routine region, and no two
+/// blocks overlap.
+#[test]
+fn routine_ids_sit_in_their_region_and_never_overlap() {
+    for (i, &(first, last, name)) in routine::ALL.iter().enumerate() {
+        assert!(first <= last, "routine block {name} is empty");
+        assert!(
+            in_range(first, routine::REGION) && in_range(last, routine::REGION),
+            "routine {name} ({first:#06X}..={last:#06X}) is outside {:#06X}..={:#06X}",
+            routine::REGION.0,
+            routine::REGION.1
+        );
+        for &(f2, l2, name2) in &routine::ALL[i + 1..] {
+            assert!(
+                !overlaps((first, last), (f2, l2)),
+                "routines {name} and {name2} overlap"
+            );
+        }
+    }
+    let mut names: Vec<&str> = routine::ALL.iter().map(|&(_, _, name)| name).collect();
+    let n = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), n, "two routines share a name");
+}
+
+/// A pool finder walks the used rows by trailing zeros: only the rows the mask
+/// says are live, lowest first, and never a row past the mask's end.
+#[test]
+fn used_rows_walks_the_live_rows_only() {
+    let mut free = [u32::MAX; 3];
+    for i in [0usize, 5, 31, 32, 40, 70] {
+        free[i / 32] &= !(1 << (i % 32));
+    }
+    let got: Vec<usize> = used_rows(&free, 96).collect();
+    assert_eq!(got, vec![0, 5, 31, 32, 40, 70]);
+    // A pool shorter than its mask stops at its own row count.
+    let got: Vec<usize> = used_rows(&free, 33).collect();
+    assert_eq!(got, vec![0, 5, 31, 32]);
+    // A mask shorter than the row count leaves the rows past it unused.
+    assert_eq!(used_rows(&[u32::MAX; 2], 96).count(), 0);
+    assert_eq!(used_rows(&[], 8).count(), 0);
+}
+
+/// The hexadecimal id-shaped literals of one source line, as written, with a
+/// trailing `//` comment dropped (a comment is prose, not a literal).
+fn id_literals(line: &str) -> Vec<String> {
+    let code = line.split("//").next().unwrap_or("");
+    let b = code.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 2 <= b.len() {
+        if &b[i..i + 2] != b"0x" {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 2;
+        while j < b.len() && b[j].is_ascii_hexdigit() {
+            j += 1;
+        }
+        let hex = &code[i + 2..j];
+        let suffix = b.get(j).is_some_and(|&c| c == b'_');
+        if hex.len() == 4 && !suffix {
+            let h = hex.as_bytes();
+            if h[0] == b'7' && matches!(h[1], b'e' | b'E' | b'f' | b'F') {
+                out.push(format!("0x{hex}"));
+            }
+        }
+        i = j.max(i + 2);
+    }
+    out
+}
+
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = rd.map(|e| e.expect("dir entry").path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            rust_files(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p);
+        }
+    }
+}
+
+/// No engine link id or inherent routine id is written as a number outside
+/// the registry (D-ARCH1: an id picked by grep is how two namespaces came to
+/// share one pool with nothing separating them).
+#[test]
+fn no_engine_id_is_written_outside_the_registry() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if !crates.join("gx-core/Cargo.toml").is_file() {
+        // The Bazel sandbox holds no source tree: tools/gate.sh runs this test
+        // through Cargo, as it does for gx-alloc's install check.
+        assert!(
+            std::env::var_os("TEST_SRCDIR").is_some(),
+            "no source tree at {} outside Bazel",
+            crates.display()
+        );
+        eprintln!(
+            "marks_registry: Bazel sandbox, no source tree; the gate runs this through Cargo"
+        );
+        return;
+    }
+    let mut files = Vec::new();
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&crates)
+        .expect("crates dir")
+        .map(|e| e.expect("dir entry").path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for d in dirs {
+        rust_files(&d.join("src"), &mut files);
+    }
+    assert!(
+        !files.is_empty(),
+        "found no crate sources under {}",
+        crates.display()
+    );
+
+    let mut offenders = Vec::new();
+    let mut seen = vec![false; ALLOWED.len()];
+    for path in &files {
+        let rel = path
+            .strip_prefix(&crates)
+            .expect("under crates")
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "gx-core/src/marks.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(path).expect("read source");
+        for (n, line) in text.lines().enumerate() {
+            for lit in id_literals(line) {
+                match ALLOWED
+                    .iter()
+                    .position(|&(file, allowed, _)| file == rel && allowed == lit)
+                {
+                    Some(k) => seen[k] = true,
+                    None => offenders.push(format!("{rel}:{}: {lit}", n + 1)),
+                }
+            }
+        }
+    }
+    let stale: Vec<&str> = ALLOWED
+        .iter()
+        .zip(&seen)
+        .filter(|&(_, &s)| !s)
+        .map(|(&(file, lit, _), _)| {
+            eprintln!("stale allowance: {file} {lit} is no longer in the source, remove it");
+            file
+        })
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "these id-shaped literals are outside crates/gx-core/src/marks.rs; add the id to \
+         the registry and import it there:\n  {}",
+        offenders.join("\n  ")
+    );
+    assert!(stale.is_empty(), "{} stale allowance(s)", stale.len());
+}

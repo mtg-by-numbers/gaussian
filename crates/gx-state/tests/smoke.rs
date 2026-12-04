@@ -12,7 +12,7 @@ use std::hint::black_box;
 fn use_allocates_nothing() {
     let armed = gx_alloc::check::arm();
     let st = black_box(gx_state::store::n4::Store::EMPTY);
-    assert_eq!(core::mem::size_of_val(&st), 127_680); // D-ARCH1: facts word and seat facts on 122,496
+    assert_eq!(core::mem::size_of_val(&st), 128_960); // D-ARCH1: facts word, seat facts and S/2 links on 122,496
     let h = black_box(st.header());
     assert_eq!(core::mem::size_of_val(&h), 64);
     assert_eq!(armed.disarm(), 0);

@@ -183,7 +183,10 @@ frame header, then its payload inline. `Activate` uses the same layout.
 
 ![Pip vector, 14 bytes](img/05-pip-vector.svg)
 
-The store holds one mana pool per seat and the linked-ability records.
+<a id="linked-ability-record"></a>The store holds one mana pool per seat and
+the linked-ability records: S/2 rows, shared with the engine's own marks
+(exert, Ring level, unearth, echo, chosen type and colour, and the per-turn
+class), whose ids come from `gx-core::marks` and never from a grep (D-ARCH1).
 
 ![Mana pool, 64 bytes](img/05-mana-pool.svg)
 
@@ -284,7 +287,7 @@ entry per slot lets a tapped land remove exactly what it added.
 |---|---|---:|---:|---:|
 | `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
 | mana pool | store, seat record | 64 | 4 | 8 |
-| linked-ability record | store | 8 | S/4 | S/4 |
+| linked-ability record | store | 8 | S/2 | S/2 |
 | `mana_potential` seat entry | `derived` | 1,568 | 4 | 8 |
 | `mana_potential` source entry | `derived` | 4 | S | S |
 | `cast_cand` entry | `derived` | 32 | S/2 | S/2 |

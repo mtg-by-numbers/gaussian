@@ -19,8 +19,8 @@ regions = [
   { name = "triggers, shields", bytes = 6136, kind = "procedure" },
   { name = "effects", bytes = 5792, kind = "effectsg" },
   { name = "combat", bytes = 3220, kind = "procedure" },
-  { name = "pools", bytes = 7228, kind = "procedure" },
-  { name = "padding", bytes = 188, kind = "reserve" },
+  { name = "pools", bytes = 8524, kind = "procedure" },
+  { name = "padding", bytes = 172, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -37,8 +37,8 @@ regions = [
   { name = "triggers, shields", bytes = 12256, kind = "procedure" },
   { name = "effects", bytes = 11568, kind = "effectsg" },
   { name = "combat", bytes = 6424, kind = "procedure" },
-  { name = "pools", bytes = 14424, kind = "procedure" },
-  { name = "padding", bytes = 92, kind = "reserve" },
+  { name = "pools", bytes = 17024, kind = "procedure" },
+  { name = "padding", bytes = 116, kind = "reserve" },
 ]
 
 [[map.bars]]

@@ -2,10 +2,10 @@
 
 A game is one flat, pointer-free store plus a second buffer of views, so a fork is two copies and undo is a rollback. This page holds the byte ledger every other topic cites.
 
-<div class="stats"><div class="stat"><span class="stat-q">Store, four seats</span><span class="stat-v">127,680</span><span class="stat-u">bytes, 640 slots of 64</span></div><div class="stat"><span class="stat-q">Derived views</span><span class="stat-v">99,816</span><span class="stat-u">bytes, owned by gx-view</span></div><div class="stat"><span class="stat-q">Fork</span><span class="stat-v">2</span><span class="stat-u">memcpys, no destructor</span></div><div class="stat"><span class="stat-q">Hidden fields</span><span class="stat-v">2</span><span class="stat-u">per slot: card and face</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Store, four seats</span><span class="stat-v">128,960</span><span class="stat-u">bytes, 640 slots of 64</span></div><div class="stat"><span class="stat-q">Derived views</span><span class="stat-v">99,816</span><span class="stat-u">bytes, owned by gx-view</span></div><div class="stat"><span class="stat-q">Fork</span><span class="stat-v">2</span><span class="stat-u">memcpys, no destructor</span></div><div class="stat"><span class="stat-q">Hidden fields</span><span class="stat-v">2</span><span class="stat-u">per slot: card and face</span></div></div>
 
 A game is {program, store, derived}, run with a per-thread `Scratch`. The store
-is one flat, pointer-free `Copy` buffer of 127,680 bytes at four seats (640
+is one flat, pointer-free `Copy` buffer of 128,960 bytes at four seats (640
 slots of 64 bytes plus fixed regions, 64-byte aligned) holding only canonical
 rules state: what the state blob exports, what hashing covers and what undo
 restores ([D1](00-decisions.md)). Every view, dirty bit and generation lives in
@@ -130,7 +130,7 @@ The store is the canonical rules state; `derived` is everything computed from
 it, owned by `gx-view`, rebuilt by `verify`, and never exported, hashed or
 journalled; `Scratch` is per-thread working memory that lives within one
 transition step and is never forked ([D2](00-decisions.md), [14](14-speed-alloc.md#scratch)).
-A fork copies the store and `derived`: 227,496 B at four seats, 453,656 B at eight.
+A fork copies the store and `derived`: 228,776 B at four seats, 456,280 B at eight.
 
 ![store, derived and Scratch by region, at four and eight seats](img/store-map.svg)
 
@@ -187,13 +187,13 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | targets pool | ObjRefs a stack object targets | [05](05-cast-resolve.md) | 4 B x S/2 | 1,320 | 2,640 | two targets for each of 40 stack objects a seat (CR 601.2c; *stated*) |
 | counter spill pool | counter kinds past three, keyword counters | [01](#counter-cell) | 12 B x S/8 | 976 | 1,944 | 20 objects a seat with a fourth counter kind (CR 122.1; *stated*) |
 | choice pool | modes, chosen values of stack objects | [05](05-cast-resolve.md) | 4 B x S/4 | 664 | 1,320 | one mode or value word for each of 40 stack objects a seat (CR 601.2b; *stated*) |
-| linked-ability records | CR 607 values | [05](05-cast-resolve.md) | 8 B x S/4 | 1,304 | 2,600 | 40 linked pairs a seat (CR 607.1; *stated*) |
+| linked-ability records | CR 607 values, and the engine's own marks (`gx-core::marks`) beside them | [05](05-cast-resolve.md) | 8 B x S/2 | 2,600 | 5,200 | 40 linked pairs a seat (CR 607.1; *stated*), doubled so an engine mark takes a registered row instead of a CR 607 row (D-ARCH1) |
 | patch pool | copy exceptions | [11](11-copy-faces.md) | 24 B x S/16 | 968 | 1,936 | 10 copies with an exception a seat (CR 707.9; *stated*) |
 | pile pool | merged and melded permanents | [11](11-copy-faces.md) | 48 B x S/32 | 968 | 1,928 | 5 merged permanents a seat (CR 702.140; *stated*) |
 | sticker pool | reserved: stickers on permanents (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 | D24 reservation, 8 a seat |
 | history | this-turn tallies (`Tally`) | [03](03-events-journal.md) | 2 B x 64 x N | 512 | 1,024 | one u16 per tally id (03's 64 ids) per seat; this-turn facts are store state ([D1](00-decisions.md)) |
 | padding | total a whole number of lines | 01 | to 64 B | 48 | 24 | 64-byte store total (14) |
-| **total** | | | | **127,680** | **254,400** | |
+| **total** | | | | **128,960** | **257,024** | |
 
 </details>
 
@@ -255,9 +255,9 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
-| store | 127,680 | 254,400 | 131,072 at four seats (97.4%, 3,392 B left); eight seats measured ([D17](00-decisions.md)) |
+| store | 128,960 | 257,024 | 131,072 at four seats (98.4%, 2,112 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 99,816 | 199,256 | no target; copied by every fork |
-| fork (store + `derived`) | 227,496 | 453,656 | one store-slab block ([14](14-speed-alloc.md)) |
+| fork (store + `derived`) | 228,776 | 456,280 | one store-slab block ([14](14-speed-alloc.md)) |
 | `Scratch` | 148,024 | 278,944 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
@@ -318,12 +318,13 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 | mark buffer to 45,504 B, 24-byte marks, `pad_order` and padding | +904 | v2 (giving 122,432) | The control stack below the mark grew with S; the u32 cursor serves eight seats. |
 | turn plan 40 to 48 B (#225) | +64 | v2 (giving 122,496) | 8 B more in the control row; at eight seats the end pad absorbs it (244,032 unchanged), at four the total crosses one more line. |
 | facts word 8 B x S and seat facts 16 B x N (D-ARCH1) | +5,184 | v2 (giving 127,680) | One home for per-object and per-seat facts, so a fact stops borrowing a free field of another record; the four-seat store stays under the ceiling. |
+| links pool S/4 to S/2 rows (D-ARCH1) | +1,296 | v2 (giving 128,960) | The engine's own marks (exert, ring level, unearth, echo, chosen type and colour, and the per-turn class) take registered rows beside CR 607's card links, so an id stops being picked by grep; the end pad absorbs 16 B and the four-seat store stays under the ceiling. |
 | 3. mark buffer halved | -22,752 | not taken | Measured: the reshuffle needs 45,456 B; half would stall an `Undo` transition. |
 
 </details>
 
-The four-seat store is 127,680 B: 3,392 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
-seats it is 254,400 B, which [D17](00-decisions.md) accepts as measured.
+The four-seat store is 128,960 B: 2,112 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
+seats it is 257,024 B, which [D17](00-decisions.md) accepts as measured.
 
 **Amendments carried here.** The mark buffer is a store region, so a fork
 carries an open mark ([D6](00-decisions.md)). Frames are padded to multiples of
@@ -360,8 +361,8 @@ each reservation is for. The ledger above already counts them.
 
 ![Sticker record, 16 bytes](img/15-sticker.svg)
 
-With every reservation and padding row the four-seat store is 127,680 B:
-3,392 B under the 128 KB ceiling.
+With every reservation and padding row the four-seat store is 128,960 B:
+2,112 B under the 128 KB ceiling.
 
 ### Records
 
@@ -667,7 +668,7 @@ their read-set includes `ZONE` counts (for example "for each card in your gravey
 | resolve ObjRef | 1 load, 1 compare | none |
 | ZoneMove | about 300 instructions, 2 `memmove` of at most 2 KB, 1 LKI write of 64 B | none |
 | Shuffle of 60 cards | about 1,000 instructions | none |
-| fork | `memcpy` of store 127,680 B and derived 99,816 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
+| fork | `memcpy` of store 128,960 B and derived 99,816 B (four seats) | one game slab block from `gx-alloc` pool `store_slab` (sign-off `search.fork`) |
 | `UndoRec` | 8 B header + old bytes of each store field written (a ZoneMove's slot bytes plus one 8-byte segment edit, remove at one zone index and insert at another, which rollback inverts; about 130 B in all); rollback then sets the restored facets dirty in `derived` | none: the mark buffer is a store region ([D6](00-decisions.md)); overflow is a capacity stall |
 
 ### Invariants and verify

@@ -25,12 +25,12 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
-/// type (a subtype id; CR 614.1c, 205.3m).
-pub const CHOSEN_TYPE_LINK: u16 = 0x7F46;
+/// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_TYPE as CHOSEN_TYPE_LINK;
 
 /// `LinkSet` link id on an entering permanent holding its chosen colour (an
-/// index W U B R G; CR 614.1c, 105.1).
-pub const CHOSEN_COLOUR_LINK: u16 = 0x7F47;
+/// index W U B R G; CR 614.1c, 105.1), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_COLOUR as CHOSEN_COLOUR_LINK;
 
 /// The value a staged mark row holds until the controller answers: no stage
 /// after the answer reads it, and no subtype id or colour is past
@@ -101,12 +101,10 @@ fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) 
     if crate::control::step::none_used(links_free, links.len()) {
         return None;
     }
-    links.iter().enumerate().find_map(|(i, rec)| {
-        let free = links_free
-            .get(i / 32)
-            .is_some_and(|w| w & (1 << (i % 32)) != 0);
-        (!free && rec.owner == obj && rec.link == link).then_some(rec.value)
-    })
+    crate::marks::used_rows(links_free, links.len())
+        .filter_map(|i| links.get(i))
+        .find(|rec| rec.owner == obj && rec.link == link)
+        .map(|rec| rec.value)
 }
 
 /// The creature type the permanent in `slot` had chosen as it entered

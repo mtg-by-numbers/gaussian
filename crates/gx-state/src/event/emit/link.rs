@@ -10,10 +10,12 @@ use crate::store::d05_cast_resolve::LinkedAbilityRecord as Rec;
 
 const SIZE: usize = 8;
 
-/// Lowest link id reserved for engine marks (chosen type/colour, unearth,
-/// echo, exert, ring level, and per-turn marks `>= 0x8000`). CR 607
-/// card-ability links live below this (`0x0000..=0x00FF`) and may outlive
-/// their owner, so reclamation never touches them.
+/// Lowest link id reserved for engine marks (`gx_core::marks::link`'s
+/// `ENGINE` range: chosen type/colour, unearth, echo, exert, ring level, and
+/// the once-each-turn key at `>= 0x8000`). A per-turn mark (`PER_TURN`, below
+/// this floor) is freed by the turn sweep, never here. CR 607 card-ability
+/// links live below this (`0x0000..=0x00FF`) and may outlive their owner, so
+/// reclamation never touches them.
 const ENGINE_MARK_MIN: u16 = 0x7F00;
 
 fn to_bytes(r: &Rec) -> [u8; SIZE] {

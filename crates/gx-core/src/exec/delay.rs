@@ -32,8 +32,9 @@ use super::super::{Exec, ExecError};
 use super::At;
 use crate::trigger::{self, TrigError, link};
 
-/// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD`.
-const ROUTINE: u16 = 0x7FFF;
+/// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD` (from the
+/// engine mark registry).
+use crate::marks::routine::ROUTINE;
 
 /// The exec error of a refused trigger-record write at `pc`.
 fn refused(pc: u16, e: TrigError) -> ExecError {

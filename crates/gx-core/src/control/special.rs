@@ -45,8 +45,9 @@ use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
 /// Synthetic cost-ability key stored in `CastFrame::ability` for a
-/// turn-face-up special action (`control::activate::cost_only`).
-pub(super) const COST_KEY: u16 = 0x7F60;
+/// turn-face-up special action (`control::activate::cost_only`), from the
+/// engine mark registry.
+pub(super) use crate::marks::routine::COST_KEY;
 
 /// Built-in 2-op routine for turning a face-down permanent face up (CR 708.7):
 /// `TURN_FACE_UP ctx.source; RET`.

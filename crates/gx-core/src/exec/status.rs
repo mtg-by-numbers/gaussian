@@ -438,12 +438,9 @@ impl Exec<'_> {
         let existing = {
             let r = g.regions();
             let cmd = zone::command(r.n);
-            r.links.iter().enumerate().find_map(|(i, rec)| {
-                let free = r
-                    .links_free
-                    .get(i / 32)
-                    .is_some_and(|w| w & (1 << (i % 32)) != 0);
-                if free || rec.link != RING_LEVEL_LINK {
+            crate::marks::used_rows(r.links_free, r.links.len()).find_map(|i| {
+                let rec = r.links.get(i)?;
+                if rec.link != RING_LEVEL_LINK {
                     return None;
                 }
                 let si = store::resolve(r.slots, ObjRef::from_u32(rec.owner))?;
@@ -551,18 +548,10 @@ impl Exec<'_> {
             }
             .to_u32();
             let ok = sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0;
-            let prev = r
-                .links
-                .iter()
-                .enumerate()
-                .find_map(|(i, rec)| {
-                    let free = r
-                        .links_free
-                        .get(i / 32)
-                        .is_some_and(|w| w & (1 << (i % 32)) != 0);
-                    (!free && rec.owner == target && rec.link == EXERT_LINK).then_some(rec.value)
-                })
-                .unwrap_or(0);
+            let prev = crate::marks::used_rows(r.links_free, r.links.len())
+                .filter_map(|i| r.links.get(i))
+                .find(|rec| rec.owner == target && rec.link == EXERT_LINK)
+                .map_or(0, |rec| rec.value);
             (target, ok, prev)
         };
         let bit = 1u16 << s;

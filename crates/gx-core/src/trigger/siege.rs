@@ -20,11 +20,12 @@ use gx_state::zone::status;
 use gx_view::ce::part::zone_bit;
 use gx_view::sba_cand::{self, counter};
 
-/// Intrinsic ability code for the Siege defeat trigger (CR 310.12b).
-/// `ABILITY_RECORD` is clear; `control::resolve::effect_of` dispatches it to
-/// [`spell`], keeping `stack_source` equal to the Siege permanent's `ObjRef`
-/// so CR 704.5v sees it as a trigger whose source is that Siege.
-pub const SIEGE_DEFEAT: u16 = 0x7F40;
+/// Intrinsic ability code for the Siege defeat trigger (CR 310.12b), from the
+/// engine mark registry. `ABILITY_RECORD` is clear; `control::resolve::effect_of`
+/// dispatches it to [`spell`], keeping `stack_source` equal to the Siege
+/// permanent's `ObjRef` so CR 704.5v sees it as a trigger whose source is that
+/// Siege.
+pub use crate::marks::routine::SIEGE_DEFEAT;
 
 /// Encoded 1-clause filter matching an object in the exile zone (`zone == EXILE`).
 const EXILE_FILTER: [u32; 10] = {
