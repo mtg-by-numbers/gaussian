@@ -188,6 +188,10 @@ Passing `--parity` to `scripts/perf-compare.sh run` (default `--seats 4`, `fdc-c
 | `parity-heuristic.json` | `parity.py compare` output for `canon-heuristic` (also embedded in `results.json["parity"]`) |
 | `results.json` | Perf rounds and summaries (with per-row `trace_hash` and `status`), plus `parity` |
 
+### Payment (`--payment own|follow|both`)
+
+Which sources pay a locked cost is the player's choice (CR 106.4, 107.4, 601.2b, 601.2f-h, 605.3a), so two engines that pay the same cost differently are a policy difference, not a rules difference — and in an own-versus-own run they are the largest class of first difference. `--payment follow` compares the payment instead of its choice: each leader records every window it paid (gaussian `--pay-trace`, gorge `-pay-trace`, one `M` record per window) and each follower pays that record back (gaussian `--pay-follow`, gorge `-pay-follow`, `X follow <detail>` when it cannot). One direction is one `parity.py compare` — `gorge-lead`: gorge, dirac and gaussian-f; `gaussian-lead`: gaussian and gorge-f — and `both` adds the own pairs. Every pair in `parity-<policy>.json` carries its `direction`; each follower's `pay_policy_diff` (its own canonical pick was not the leader's) is summed in `results.json["parity"]["pay_policy_diff"]`, and a `payment` class in a followed pair is printed as a driver defect (the follower failed to report a follow gap). `--batch-games N` plays the seed list N seeds per invocation and sums the batches, so one invocation stays inside ten minutes with one game process at a time. `--payment own` is the default: no flag reaches an engine and every earlier number still compares.
+
 ## Running and reporting (`scripts/perf-compare.sh`)
 
 1. `scripts/perf-compare.sh check` prints CPU model, physical core count, kernel and
