@@ -1,0 +1,188 @@
+//! Tap costs as engine legs (`gx_compile::layout`, CR 602.2b, 702.122a):
+//! `CostPart::TapUntapped` carries `leg::TAP_UNTAPPED` with the count as its
+//! number, and crew's `CostPart::TapPower` carries `leg::TAP_POWER` with the
+//! total power. The set's filter compiles as the sacrifice arm's does, and a
+//! crew leg drops the "not the source" atom because the leg itself never
+//! takes the source (CR 702.122a). Hand-built IR only.
+
+gx_alloc::install!();
+
+use gx_compile::filter::{Site, Subtypes, compile};
+use gx_compile::layout::compile as compile_card;
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::card::Card;
+use gx_ir::cda::{Cda, CdaChange};
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::value::Value;
+use gx_prog::op::{Instr, Opcode};
+use gx_prog::spell::leg;
+
+/// A shared battlefield set of permanents passing `f`.
+fn zone(f: Filter) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, f]),
+    }
+}
+
+/// "Gain 1 life", the body of an invented activated ability.
+fn gain_one() -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::GainLife(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
+    }
+}
+
+/// The crew body: the source becomes an artifact creature until end of turn.
+fn crew_body() -> Body {
+    let add = |t: CardType| {
+        Change::Cda(Box::new(Cda {
+            change: CdaChange::AddTypes(vec![t]),
+            cda: false,
+        }))
+    };
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Continuous(Continuous {
+            changes: vec![add(CardType::Artifact), add(CardType::Creature)],
+            on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+        })],
+    }
+}
+
+fn activated(cost: Cost, body: Body, sorcery: bool) -> Card {
+    Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Activated {
+            cost,
+            limits: Limits {
+                sorcery,
+                once_each_turn: false,
+            },
+            body,
+        }],
+        ..Card::default()
+    }
+}
+
+/// The crew set's filter: creatures you control, other than the source, not
+/// tapped.
+fn crew_filter() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        Filter::Not(Box::new(Filter::Tapped)),
+    ])
+}
+
+/// CR 602.2b: "tap three untapped Zombies you control" is one leg of three,
+/// its filter the set's own ("not tapped" included).
+#[test]
+fn a_counted_tap_cost_is_one_leg() {
+    let f = Filter::AllOf(vec![
+        Filter::Subtype("Zombie".to_owned()),
+        Filter::Controller(Relation::You),
+    ]);
+    let cost = Cost {
+        parts: vec![CostPart::TapUntapped {
+            count: 3,
+            set: zone(Filter::AllOf(vec![
+                Filter::Subtype("Zombie".to_owned()),
+                Filter::Controller(Relation::You),
+            ])),
+        }],
+    };
+    let st = Subtypes::default();
+    let row = compile_card(&activated(cost, gain_one(), true), &st).expect("compiles");
+    let ab = &row.abilities[0];
+    assert!(!ab.tap, "the source's own {{T}} is not part of this cost");
+    assert!(ab.sorcery);
+    assert_eq!(
+        ab.legs,
+        vec![gx_prog::spell::Leg {
+            kind: leg::TAP_UNTAPPED,
+            n: 3,
+            filter: compile(&Filter::AllOf(vec![Filter::Permanent, f]), Site::Other, &st)
+                .expect("the filter compiles"),
+        }]
+    );
+}
+
+/// CR 702.122a: crew 3 is the any-number power leg, and the body's type
+/// change compiles to a continuous effect.
+#[test]
+fn crew_is_a_power_leg_with_its_effect() {
+    let cost = Cost {
+        parts: vec![CostPart::TapPower {
+            power: 3,
+            set: zone(crew_filter()),
+        }],
+    };
+    let st = Subtypes::default();
+    let row = compile_card(&activated(cost, crew_body(), false), &st).expect("compiles");
+    let ab = &row.abilities[0];
+    assert!(!ab.sorcery, "crew may be activated any time (CR 702.122a)");
+    // The leg's filter has no "not the source" atom: the leg excludes the
+    // source itself (CR 702.122a, 109.2).
+    let f = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::Tapped)),
+    ]);
+    assert_eq!(
+        ab.legs,
+        vec![gx_prog::spell::Leg {
+            kind: leg::TAP_POWER,
+            n: 3,
+            filter: compile(&Filter::AllOf(vec![Filter::Permanent, f]), Site::Other, &st)
+                .expect("the filter compiles"),
+        }]
+    );
+    let ops: Vec<Opcode> = ab
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("valid op").op)
+        .collect();
+    assert!(
+        ops.contains(&Opcode::AddEffect),
+        "the type change compiles to ADD_EFFECT: {ops:?}"
+    );
+}
+
+/// A tap leg draws from a shared battlefield zone the activator controls;
+/// any other set refuses `engine:cost tap`.
+#[test]
+fn a_tap_cost_of_another_set_is_refused() {
+    for set in [
+        ObjSet::One(ObjRef::Source),
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: Some(PlayerSet::Opponents(PlayerRef::You)),
+            filter: crew_filter(),
+        },
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: None,
+            filter: crew_filter(),
+        },
+    ] {
+        let cost = Cost {
+            parts: vec![CostPart::TapPower { power: 3, set }],
+        };
+        assert_eq!(
+            compile_card(&activated(cost, gain_one(), false), &Subtypes::default())
+                .err()
+                .as_deref(),
+            Some("engine:cost tap")
+        );
+    }
+}

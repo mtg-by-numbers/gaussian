@@ -249,6 +249,12 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Discard { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
+            // A tap of other permanents reads its set, so a target the set
+            // names is a target the activation announces (CR 602.2b,
+            // 702.122a).
+            CostPart::TapUntapped { set, .. } | CostPart::TapPower { set, .. } => {
+                obj_set(set, seen);
+            }
         }
     }
 }

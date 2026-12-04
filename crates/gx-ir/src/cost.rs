@@ -172,6 +172,21 @@ pub enum CostPart {
         /// How many.
         count: Value,
     },
+    /// Tap `count` untapped objects of the set (CR 602.2b).
+    TapUntapped {
+        /// How many.
+        count: u8,
+        /// The objects chosen from.
+        set: ObjSet,
+    },
+    /// Tap any number of untapped objects of the set with total power `power`
+    /// or more (CR 702.122a).
+    TapPower {
+        /// The total power.
+        power: u8,
+        /// The objects chosen from.
+        set: ObjSet,
+    },
 }
 
 /// A cost: its parts in printed order.
