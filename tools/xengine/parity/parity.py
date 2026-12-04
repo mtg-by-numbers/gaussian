@@ -253,6 +253,18 @@ def _rec_equal(ra, rb):
     return ra == rb
 
 
+def _next_decision(game, i, k):
+    """The first D record after stream index i with the same k, or None."""
+    if not game or i is None:
+        return None
+    for r in game["stream"][i + 1:]:
+        if r[0] == "D" and r[2] == k:
+            return r
+        if r[0] in ("B", "S", "E", "X"):
+            return None
+    return None
+
+
 def _pair_field(tag, ra, rb, ga=None, gb=None, i=None):
     """Class and field text for the first differing records ra, rb (non-X)."""
     if ra is None or rb is None:
@@ -269,6 +281,14 @@ def _pair_field(tag, ra, rb, ga=None, gb=None, i=None):
     if tag == "S":
         return None
     if tag == "B":
+        # A B is written before its D, so an asker that differs shows first as a view
+        # difference. When the D that follows differs in seat, kind or purpose, that is
+        # a sequence defect (CR 101.4a: who is asked), and it names the asker.
+        da, db = _next_decision(ga, i, ra[2]), _next_decision(gb, i, rb[2])
+        if da is not None and db is not None:
+            seq = [n for n, x, y in zip(("seat", "kind", "purpose"), da[3:6], db[3:6]) if x != y]
+            if seq:
+                return "sequence", ",".join(seq)
         ua, ub = _side(ga, "U", i, ra[2]), _side(gb, "U", i, rb[2])
         if ua is None or ub is None:
             return "botview", "view_hash"
