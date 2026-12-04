@@ -291,9 +291,52 @@ static STATICS4: [Bench; 1] = [Bench {
     waiting: "",
 }];
 
+// The Commander-rooted search sim at four seats: `search_sim.rs`'s definition
+// over roots of the four-seat Commander game (`crates/gx-bench/src/search_sim_cmdr.rs`),
+// where the activated-ability listing is half of a decision instead of 7% of
+// one. Report-only: registered in `all()` so `tools/bench/run.py` can measure
+// them, but in no gate row and outside the committed baseline.
+static SIM4: [Bench; 4] = [
+    Bench {
+        name: "search_sim_cmdr_d8_mark",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 8 from a four-seat Commander root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release",
+        run: n4::search_sim_cmdr_d8_mark,
+        waiting: "",
+    },
+    Bench {
+        name: "search_sim_cmdr_d8_fork",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 8 from a four-seat Commander root: fork the root, apply, roll out, read the leaf, discard; skips with no release",
+        run: n4::search_sim_cmdr_d8_fork,
+        waiting: "",
+    },
+    Bench {
+        name: "search_sim_cmdr_d32_mark",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 32 from a four-seat Commander root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release",
+        run: n4::search_sim_cmdr_d32_mark,
+        waiting: "",
+    },
+    Bench {
+        name: "search_sim_cmdr_d32_fork",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 32 from a four-seat Commander root: fork the root, apply, roll out, read the leaf, discard; skips with no release",
+        run: n4::search_sim_cmdr_d32_fork,
+        waiting: "",
+    },
+];
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
-    N4.iter().chain(STATICS4.iter()).chain(N8.iter())
+    N4.iter()
+        .chain(SIM4.iter())
+        .chain(STATICS4.iter())
+        .chain(N8.iter())
 }
 
 /// The scaling benches at their base point, four seats then eight (not in

@@ -14,6 +14,7 @@ pub mod n4 {
     include!("real_game.rs");
     include!("real_game_fixed.rs");
     include!("search_sim.rs");
+    include!("search_sim_cmdr.rs");
     include!("scale.rs");
     include!("statics_dirty.rs");
 }
