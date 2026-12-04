@@ -54,6 +54,7 @@ mod costmods;
 pub(crate) mod costs;
 mod facedown;
 mod faces;
+mod feasible;
 mod flash;
 mod flex;
 mod gift;

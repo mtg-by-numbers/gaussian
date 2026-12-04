@@ -3,6 +3,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::filter::needs;
 use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -111,7 +112,7 @@ pub fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     // Slots at or past `slot_high` are never-used free slots (zone::NONE).
     let slots = cx.g.facts().slot_high;
     let only_zone = single_shared_zone(spec.zones, layout);
-    let mut resolved: Option<(u32, u8, u32)> = None;
+    let mut resolved: Option<(u32, u8, u32, gx_prog::filter::FilterCx)> = None;
     for i in 0..slots {
         let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
             break;
@@ -125,20 +126,21 @@ pub fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         if !named || i as u16 == me {
             continue;
         }
-        let (src, colours, q) = match resolved {
-            Some(v) => v,
+        let (colours, q, fx) = match &resolved {
+            Some((_, colours, q, fx)) => (*colours, *q, fx),
             None => {
                 cx.pull(ViewId::Chars)?;
-                let v = resolve_source_pulled(cx, me, source);
-                resolved = Some(v);
-                v
+                let (src, colours, q) = resolve_source_pulled(cx, me, source);
+                let fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                let (_, colours, q, fx) = resolved.insert((src, colours, q, fx));
+                (*colours, *q, &*fx)
             }
         };
         let r = ObjRef {
             slot: i as u16,
             incarnation: inc,
         };
-        if target::legal_pulled(cx, spec, r.to_u32(), (by, src), colours, q)?
+        if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), fx)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -179,6 +181,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         cx.pull(ViewId::Chars)?;
         let (source, colours, q) = resolve_source_pulled(cx, me, source);
+        let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
         for k in 0..len {
             let slot_inc = {
                 let r = cx.g.regions();
@@ -197,7 +200,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 slot: si,
                 incarnation: inc,
             };
-            if target::legal_pulled(cx, spec, r.to_u32(), (by, source), colours, q)? {
+            if target::legal_pulled_prepared(cx, spec, r.to_u32(), by, (colours, q), &fx)? {
                 return Ok(Some(SLOT_BASE + u32::from(si)));
             }
         }
@@ -231,7 +234,15 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         if t.gift_only {
             continue;
         }
-        if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
+        // A spec whose filter reads X or earlier targets is judged by the
+        // castability hook (it answers as `first_candidate` until those
+        // lanes fill it).
+        let found = if t.filter.needs & (needs::X | needs::TARGETS) != 0 {
+            super::feasible::spec(cx, spell, t, slot, seat)?
+        } else {
+            first_candidate(cx, t, slot, (seat, 0))?.is_some()
+        };
+        if !found {
             return Ok(false);
         }
     }

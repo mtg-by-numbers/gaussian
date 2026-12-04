@@ -126,12 +126,18 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     };
     cx.pull(ViewId::Chars)?;
-    legal_chars(cx, spec, (v, si, z, ctl, n), (by, source, colours, q))
+    let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+    legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), &fx)
 }
 
 /// Like [`legal_from`], assuming `ViewId::Chars` has already been pulled
 /// (no events emitted since the pull). Candidate scans pull `Chars` once
 /// before looping over slots and call this per candidate.
+///
+/// Prepares the filter context once for this call; a scan over many
+/// candidates prepares once ([`crate::filter_cx::prepare`]) and calls
+/// [`legal_pulled_prepared`].
+#[allow(dead_code)]
 pub(crate) fn legal_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
@@ -150,7 +156,37 @@ pub(crate) fn legal_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         &cx.d.regions(),
         ViewId::Chars
     ));
-    legal_chars(cx, spec, (v, si, z, ctl, n), (by, source, colours, q))
+    let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+    legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), &fx)
+}
+
+/// [`legal_pulled`] with the scan's filter context already prepared
+/// ([`crate::filter_cx::prepare`] for the same `spec.filter`, `by`, `source`
+/// and `q`).
+pub(crate) fn legal_pulled_prepared<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    by: u8,
+    (colours, q): (u8, u32),
+    fx: &FilterCx,
+) -> Result<bool, StepError> {
+    if v < SEAT_LIMIT {
+        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
+    }
+    let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
+        return Ok(false);
+    };
+    debug_assert!(gx_view::derive::stamps_fresh(
+        &cx.d.regions(),
+        ViewId::Chars
+    ));
+    legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), fx)
 }
 
 /// Post-pull target legality over current `chars`: protection, shroud,
@@ -160,7 +196,8 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     (v, si, z, ctl, n): (u32, usize, u8, u8, usize),
-    (by, source, colours, q): (u8, u32, u8, u32),
+    (by, colours, q): (u8, u8, u32),
+    fx: &FilterCx,
 ) -> Result<bool, StepError> {
     let e = chars::get(&cx.d.view(), si);
     let (t, k, prot, lc) = e.map_or((0, 0, 0, ctl), |e| {
@@ -221,33 +258,7 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let c = e.map_or(Candidate::default(), |e| {
         chars::candidate(prog, &e, v, &spec.filter, slot)
     });
-    let mut fx = FilterCx {
-        controller: by,
-        source,
-        attached: if spec.filter.reads_attached() {
-            crate::trigger::attached_of(cx.g.regions().slots, source)
-        } else {
-            0
-        },
-        source_card: if spec.filter.reads_source_card() {
-            crate::act::lki::source_card_for_target(cx.g, source, q)
-        } else {
-            0
-        },
-        protector: crate::chosen::protector_cx(cx.g, &spec.filter, source),
-        ..FilterCx::default()
-    };
-    // CR 607.2: the ability's source's own choice, read only for an atom that
-    // asks for it.
-    if spec.filter.reads_chosen() {
-        crate::chosen::fill_cx(cx.g, &mut fx);
-    }
-    // CR 107.3a, 601.2b: X is announced before targets are chosen, and kept
-    // on the stack object `q` through resolution (608.2b).
-    if spec.filter.reads_x() {
-        fx.x = stack_x(cx.g.regions().slots, n, q);
-    }
-    Ok(filter::test(&spec.filter, &c, &fx))
+    Ok(filter::test(&spec.filter, &c, fx))
 }
 
 /// The X stack object `q` announced (CR 107.3a): a spell's or an activated
