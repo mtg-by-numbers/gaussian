@@ -120,7 +120,7 @@ At every decision, `gx-core::legal` enumerates legal `u32` action codes (`class 
 
 No encoder or fair policy decodes raw `u32` action codes to store slots. Instead, `SeatView::options(&p)` ([`view.rs:579-593`](../crates/gx-encode/src/view.rs#L579-L593)) first rejects any decision whose `answerer` is not the viewer (`EncodeError::NotAnswerer`), reads the posing frame once to determine `Operand` ([`view.rs:596-639`](../crates/gx-encode/src/view.rs#L596-L639)), and returns an [`Options`](../crates/gx-encode/src/view/options.rs) handle over `p.codes`. Each `Options::get(i)` or `Options::iter()` entry decodes `p.codes[i]` to an `Act` in the exact same list order `i`, replacing every store slot with its list position `Named::Object(at)` via `SeatView::position` (one zone-table lookup plus one zone scan), every seat with `Named::Seat(rel)`, and every known library slot with `Named::Card { card, nth }`.
 
-For `class::BLOCK`, `Act::attacker` also carries the attacking creature's list position (`Board::attacker_slot` translated through `named_slot`), while `Act::value` holds the combat row index; `rows/1` writes `value` and omits `attacker`.
+For `class::BLOCK`, `Act::attacker` also carries the attacking creature's list position (`Board::attacker_slot` translated through `named_slot`), while `Act::value` holds the combat row index; `rows/1` writes `value` and omits `attacker`. For `class::ORDER`, `Act::subject` carries the trigger's source (the pending row's `source` ref translated through `named_slot`, `Named::Unlisted` for a source that is no longer an object), while `Act::value` holds the pending row index.
 
 <details>
 <summary>Full numbers: choice index meaning by DecisionKind, 6 rows</summary>
@@ -129,7 +129,7 @@ For `class::BLOCK`, `Act::attacker` also carries the attacking creature's list p
 |---|---|---|---|
 | `Priority` | `0` | `PASS` (`0x00`), `SPECIAL` (`0x10`), `MANA` (`0x20`), `CAST` (`0x30`), `ACTIVATE` (`0x40`) | `0` passes priority; higher indices play a land or turn face up (`subject`, `face`, `mode`), activate a mana ability (`subject`, `ability`), cast a spell (`subject`, `face`, `mode`), or activate an ability (`subject`, `ability`) |
 | `Choose` | `1` | `MANA` (`0x20`), `CHOOSE` (`0x50`), `DONE` (`0xF0`, `value=0` pay/finish, `value=1` abandon) | Interpreted by `Operand` from `Pending::topic` and `Pending::frame`: target (`Target`), listed permanent/hand object (`Object { base: 0 \| 16 }`), known library card (`Library`), relative seat (`Seat`), or plain number (`Number`: mode, X, damage, yes/no, replacement, 903.9a) |
-| `TriggerOrder` | `2` | `ORDER` (`0x60`) | Pending trigger row `Act.value` to place next on the stack zone (CR 603.3b) |
+| `TriggerOrder` | `2` | `ORDER` (`0x60`) | Pending trigger row `Act.value` to place next on the stack zone (CR 603.3b), whose trigger source is `subject` |
 | `DeclareAttackers` | `3` | `ATTACK` (`0x70`), `DONE` (`0xF0`) | One creature (`subject`) attacking one defender seat or permanent (`target`), or `DONE` to finish declaring attackers (D16) |
 | `DeclareBlockers` | `4` | `BLOCK` (`0x80`), `DONE` (`0xF0`) | One blocker (`subject`) blocking the attacker in combat row `value` (`Act.attacker` gives its list position), or `DONE` to finish |
 | `Mulligan` | `5` | `KEEP` (`0x01`), `MULLIGAN` (`0x02`) | Keep the opening hand or take a mulligan (CR 103.5) |

@@ -50,6 +50,7 @@ mod full;
 mod library;
 mod object;
 mod options;
+mod order;
 pub use board::Board;
 pub use full::FullView;
 pub use options::Options;
@@ -332,8 +333,8 @@ impl Named {
 pub struct Act {
     /// Its action class (`gx_core::legal::class`).
     pub class: u8,
-    /// The object that acts (the land, spell, ability source, attacker or
-    /// blocker), or the object or seat a choice names.
+    /// The object that acts (the land, spell, ability source, a trigger's
+    /// source, attacker or blocker), or the object or seat a choice names.
     pub subject: Named,
     /// An attack's or a target choice's target.
     pub target: Named,
@@ -729,7 +730,10 @@ impl<'a> SeatView<'a> {
                 }
                 Operand::Unknown => a.subject = Named::Unlisted,
             },
-            Action::Order { row } => a.value = row as i32,
+            Action::Order { row } => {
+                a.value = row as i32;
+                a.subject = self.order_source(row as usize);
+            }
             Action::Abandon => a.value = 1,
             _ => {}
         }

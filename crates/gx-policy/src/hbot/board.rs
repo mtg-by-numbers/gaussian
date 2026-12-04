@@ -10,14 +10,18 @@
 //! printed pips and land production), the mana in its pool, and every
 //! battlefield permanent that produces mana. [`Board::combat`] walks it once
 //! and keeps the battlefield creatures only ([`Creature`], the census HB5
-//! reads). Nothing here allocates; a table that fills up sets
+//! reads). [`Board::target`] (HB7) walks it once and keeps the creatures, the
+//! constant damage the stack names and which positions are the seat's own;
+//! [`Board::trigger`] (HB7) walks it once and keeps the worth of each listed
+//! `ORDER` code's source. Nothing here allocates; a table that fills up sets
 //! [`Board::overflow`] and the caller answers with [`Heuristic`] instead.
 //!
 //! [`Heuristic`]: crate::Heuristic
 
 use gx_compile::layout::types::CREATURE;
+use gx_core::legal::class;
 use gx_encode::facts::produce;
-use gx_encode::view::Place;
+use gx_encode::view::{Named, Object, Place};
 use gx_encode::{Pending, SeatView};
 
 /// The hand cards the priority fill keeps: a hand is seven cards, and a
@@ -29,6 +33,17 @@ pub(super) const PRODUCERS: usize = 64;
 
 /// The battlefield creatures the combat fill keeps.
 pub(super) const CREATURES: usize = 64;
+
+/// The listed `ORDER` codes the trigger-order fill ranks (one trigger each,
+/// in list order).
+const TRIGGERS: usize = 16;
+
+/// The listed positions the target fill's own-object bitset covers: the
+/// eight-seat layout's slot count, the most objects any view lists.
+const POSITIONS: usize = gx_state::store::n8::S;
+
+/// The words of [`Board::own`].
+const OWN_WORDS: usize = POSITIONS.div_ceil(64);
 
 /// One hand card's printed facts, read once by the priority fill.
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,6 +124,19 @@ pub(super) struct Board {
     pub cre: [Creature; CREATURES],
     /// How many of [`Board::cre`] are set (HB5).
     pub n_cre: usize,
+    /// The constant damage the spell or ability on the stack can put on a
+    /// face ([`gx_encode::facts::FaceFacts::face_damage`], CR 120.3), 0 when
+    /// the stack names no readable amount (the target fill).
+    pub dmg: i32,
+    /// The worth of each listed `ORDER` code's source, by option index
+    /// ([`Board::trigger`]): `30 + 4 * power` for a creature, else its mana
+    /// value (the trigger-order fill).
+    pub ord: [i32; TRIGGERS],
+    /// How many of [`Board::ord`] are set.
+    pub n_ord: usize,
+    /// Which listed positions a permanent of the deciding seat's (`at` bit,
+    /// target fill): R1's only fact, and the one a non-creature target needs.
+    pub own: [u64; OWN_WORDS],
     /// A table filled up: the caller answers with [`Heuristic`] instead.
     ///
     /// [`Heuristic`]: crate::Heuristic
@@ -137,6 +165,10 @@ impl Board {
             commander: false,
         }; CREATURES],
         n_cre: 0,
+        dmg: 0,
+        ord: [0; TRIGGERS],
+        n_ord: 0,
+        own: [0; OWN_WORDS],
         overflow: false,
     };
 
@@ -200,21 +232,7 @@ impl Board {
             if o.place != Place::Battlefield || o.types & CREATURE == 0 {
                 continue;
             }
-            if b.n_cre >= CREATURES {
-                b.overflow = true;
-                continue;
-            }
-            b.cre[b.n_cre] = Creature {
-                at: o.at,
-                controller: o.controller,
-                status: o.status,
-                power: o.power,
-                toughness: o.toughness,
-                damage: o.damage,
-                keywords: o.keywords,
-                commander: o.commander,
-            };
-            b.n_cre += 1;
+            b.push_creature(&o);
         }
         b
     }
@@ -225,7 +243,112 @@ impl Board {
         self.cre[..self.n_cre].iter().position(|c| c.at == at)
     }
 
-    /// The hand row listed at `at`, if the fill kept it.
+    /// One battlefield creature into [`Board::cre`], counting an overflow.
+    fn push_creature(&mut self, o: &Object) {
+        if self.n_cre >= CREATURES {
+            self.overflow = true;
+            return;
+        }
+        self.cre[self.n_cre] = Creature {
+            at: o.at,
+            controller: o.controller,
+            status: o.status,
+            power: o.power,
+            toughness: o.toughness,
+            damage: o.damage,
+            keywords: o.keywords,
+            commander: o.commander,
+        };
+        self.n_cre += 1;
+    }
+
+    /// The target fill (CR 601.2c): the battlefield creatures the R1 to R7
+    /// ranking reads, and the constant damage the spell or ability on the
+    /// stack names ([`Board::dmg`], CR 120.3), in one pass over
+    /// [`SeatView::objects`]. The stack is read for its printed amount only:
+    /// an ability object carries no card, so its amount is 0 (`None` from
+    /// [`SeatView::facts_of`]) and the plain ranking runs.
+    pub(super) fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
+        let mut b = Board::EMPTY;
+        for o in v.objects() {
+            if o.controller == 0 {
+                b.mark_own(o.at);
+            }
+            match o.place {
+                Place::Battlefield if o.types & CREATURE != 0 => b.push_creature(&o),
+                Place::Stack => {
+                    if let Some(f) = v.facts_of(&o, p) {
+                        b.dmg = b.dmg.max(i32::from(f.face_damage));
+                    }
+                }
+                _ => {}
+            }
+        }
+        b
+    }
+
+    /// The trigger-order fill (CR 603.3b): the worth of each listed `ORDER`
+    /// code's source, by option index, in one pass over
+    /// [`SeatView::objects`].
+    pub(super) fn trigger(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
+        let mut b = Board::EMPTY;
+        let Ok(opts) = v.options(p) else {
+            return b;
+        };
+        let mut at = [u16::MAX; TRIGGERS];
+        for (i, a) in opts.iter().enumerate() {
+            if a.class != class::ORDER {
+                continue;
+            }
+            if i >= TRIGGERS {
+                b.overflow = true;
+                return b;
+            }
+            if let Named::Object(pos) = a.subject {
+                at[i] = pos;
+            }
+            b.n_ord = i + 1;
+        }
+        if b.n_ord == 0 {
+            return b;
+        }
+        for (pos, o) in v.objects().enumerate() {
+            let pos = pos as u16;
+            for (i, &want) in at.iter().take(b.n_ord).enumerate() {
+                if want == pos {
+                    b.ord[i] = worth(v, p, &o);
+                }
+            }
+        }
+        b
+    }
+
+    /// Mark the listed position `at` as the deciding seat's own.
+    fn mark_own(&mut self, at: u16) {
+        let i = usize::from(at);
+        if i < POSITIONS
+            && let Some(w) = self.own.get_mut(i / 64)
+        {
+            *w |= 1 << (i % 64);
+        }
+    }
+
+    /// Whether the listed position `at` is an object of the deciding seat's.
+    pub(super) fn is_own(&self, at: u16) -> bool {
+        let i = usize::from(at);
+        i < POSITIONS
+            && self
+                .own
+                .get(i / 64)
+                .is_some_and(|w| w & (1 << (i % 64)) != 0)
+    }
+
+    /// The battlefield creature the fill kept for position `at`.
+    pub(super) fn row(&self, at: u16) -> Option<Creature> {
+        self.cre[..self.n_cre].iter().find(|c| c.at == at).copied()
+    }
+
+    /// The hand row listed `at`, if the fill kept it.
     pub(super) fn hand_at(&self, at: u16) -> Option<Card> {
         self.hand[..self.n_hand]
             .iter()
@@ -259,4 +382,20 @@ impl Board {
         }
         core::array::from_fn(|k| need.get(k).copied().unwrap_or(0).saturating_sub(avail[k]))
     }
+}
+
+/// The worth of a trigger's source (gorge's `cardWorth`): `30 + 4 * power`
+/// for a creature (CR 208.1), else its mana value (CR 202.3). A source that
+/// has left the battlefield reads its printed power, so a dies trigger ranks
+/// the creature that died.
+fn worth(v: &SeatView<'_>, p: &Pending<'_>, o: &Object) -> i32 {
+    if o.types & CREATURE == 0 {
+        return i32::from(o.mana_value);
+    }
+    let power = if o.place == Place::Battlefield {
+        i32::from(o.power)
+    } else {
+        v.facts_of(o, p).map_or(0, |f| i32::from(f.power))
+    };
+    30 + 4 * power
 }
