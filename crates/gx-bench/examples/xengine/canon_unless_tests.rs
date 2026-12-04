@@ -1,0 +1,246 @@
+//! `XE-A2`: a total divided among targets as a spell is cast is the contract's
+//! `DIVISION` sequence (CR 601.2d): one `ASSIGN` decision per point above the
+//! one-each floor, recipient in `b`, purpose the cast's own.
+//!
+//! Not covered here, and why: an "unless you pay" election (CR 118.12) and a
+//! combat damage division (CR 510.1c) have no engine hook that tells them from
+//! the ordinary yes/no or amount asks (see the PR body, `### XE-A2`).
+
+use gx_bench::transition::n4::{Dv, St};
+use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
+use gx_oracle::canon::{act, kind, unpack};
+use gx_oracle::trace::{Record, parse_line};
+use gx_prog::format::FormatId;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Spell, Target, Timing};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::{Face, Program};
+
+use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
+use super::super::test_session;
+use super::advance_to;
+use crate::canon_adapter::CanonSession;
+use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
+use crate::self_check::{StandInBook, standin_decks};
+
+/// The stand-in book with card 4 turned into a divided spell over two players.
+struct DivBook {
+    base: StandInBook,
+    ops: Vec<Op>,
+    targets: Vec<Target>,
+    divide: u16,
+}
+
+impl DivBook {
+    fn new(divide: u16) -> Self {
+        let mut ops = vec![Op::ZERO; 4];
+        let n = gx_prog::op::assemble("RET", &mut ops).expect("assemble");
+        ops.truncate(n);
+        let player = Target {
+            zones: 0,
+            types: 0,
+            players: true,
+            filter: gx_prog::filter::Filter::ANY,
+            gift_only: false,
+        };
+        Self {
+            base: StandInBook::new(),
+            ops,
+            targets: vec![player, player],
+            divide,
+        }
+    }
+}
+
+impl Program for DivBook {
+    fn face(&self, card: u16, face: u8) -> Face {
+        self.base.face(card, face)
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        if card != 4 {
+            return self.base.spell(card, face);
+        }
+        Some(Spell {
+            cost: [1, 0, 0, 0, 0, 0, 0, 1],
+            targets: &self.targets,
+            timing: Timing::Sorcery,
+            ops: &self.ops,
+            regs: 1,
+            routine: 4,
+            divide: self.divide,
+            ..Spell::EMPTY
+        })
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.spell(routine, 0)
+    }
+
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        self.base.ability(card, face, i)
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        self.base.ability_by_routine(routine)
+    }
+
+    fn identity(&self, card: u16) -> u8 {
+        self.base.identity(card)
+    }
+}
+
+fn with_session<R>(
+    book: &DivBook,
+    f: impl FnOnce(&mut CanonSession<'_, DivBook>, Outcome) -> R,
+) -> R {
+    let (cmd, main, expanded) = standin_decks();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&file_name| SeatDeck {
+            file_name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        pay_trace: false,
+        pay_follow: None,
+        ls: None,
+        lslog: false,
+        verbose: true,
+        max_turns: 8,
+        max_decisions: 4000,
+        seats: &seats,
+        facts: None,
+    };
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        book,
+        CanonKind::Fixed,
+        true,
+        None,
+        sg,
+        refs,
+    );
+    sess.out.verbose = true;
+    let o = sess.keep_all_mulligans(o).expect("mulligans");
+    f(&mut sess, o)
+}
+
+/// More share asks than one cast of two targets can make means the driver loops.
+const MAX_SHARE_ROUNDS: usize = 20;
+
+/// Plays on until the cast's first share ask, answers every share ask of that
+/// cast through the driver, and returns the trace. The fixed policy would pick
+/// the same player for both target slots (two equal `ASSIGN` codes), so the
+/// second target ask of the cast takes the engine's second option.
+fn divided_cast_trace(divide: u16) -> String {
+    let book = DivBook::new(divide);
+    with_session(&book, |sess, o| {
+        let is_share = |s: &mut CanonSession<'_, DivBook>, d: &Decision| {
+            d.kind == DecisionKind::Choose && d.topic == Topic::Announce && s.is_divide_ask(d)
+        };
+        let mut o = o;
+        let mut targets_seen = 0;
+        let mut dec = loop {
+            let d = advance_to(sess, o, |s, d| d.topic == Topic::Target || is_share(s, d));
+            if is_share(sess, &d) {
+                break d;
+            }
+            targets_seen += 1;
+            o = if targets_seen == 2 {
+                let mut buf = [0u32; 1024];
+                assert!(
+                    sess.list_codes(&d, &mut buf) >= 2,
+                    "a second target to pick"
+                );
+                sess.apply_native(&d, 1).expect("second target")
+            } else {
+                sess.handle_decision(d).expect("first target")
+            };
+        };
+        // Every share ask of this cast, the last one (a single option) included.
+        for _ in 0..MAX_SHARE_ROUNDS {
+            let o = sess.handle_decision(dec).expect("share ask");
+            assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+            match o {
+                Outcome::Decision(n) if is_share(sess, &n) => dec = n,
+                _ => return sess.out.trace.clone(),
+            }
+        }
+        panic!(
+            "share asks did not end within {MAX_SHARE_ROUNDS} rounds: {}",
+            sess.out.trace
+        )
+    })
+}
+
+fn divisions(trace: &str) -> Vec<gx_oracle::trace::DecisionRec> {
+    trace
+        .lines()
+        .filter_map(|l| match parse_line(l) {
+            Ok(Record::Decision(r)) if r.kind == kind::DIVISION => Some(r),
+            _ => None,
+        })
+        .collect()
+}
+
+fn options_of(trace: &str, k: u32) -> Vec<u64> {
+    let mut buf = [0u64; 64];
+    for line in trace.lines() {
+        if let Ok(Record::OptionsRaw { k: rk, raw, .. }) = parse_line(line)
+            && rk == k
+        {
+            let n = gx_oracle::trace::parse_options_into(raw, &mut buf).expect("options");
+            return buf[..n].to_vec();
+        }
+    }
+    Vec::new()
+}
+
+/// CR 601.2d: 3 divided among 2 targets gives each one point, so one point is
+/// posed, over both targets in ascending ref order, with the cast's purpose.
+#[test]
+fn three_over_two_targets_poses_one_assign() {
+    let trace = divided_cast_trace(3);
+    let ds = divisions(&trace);
+    assert_eq!(ds.len(), 1, "one point above the floor: {trace}");
+    let opts = options_of(&trace, ds[0].k);
+    assert_eq!(opts.len(), 2, "both targets are offered: {opts:016x?}");
+    assert!(opts.iter().all(|&c| unpack(c).act == act::ASSIGN));
+    assert!(unpack(opts[0]).b < unpack(opts[1]).b, "ascending refs");
+    assert_eq!(unpack(ds[0].purpose).act, act::CAST, "the cast's purpose");
+}
+
+/// CR 601.2d: 2 divided among 2 targets is the floor alone, so no decision.
+#[test]
+fn the_floor_alone_poses_nothing() {
+    let trace = divided_cast_trace(2);
+    assert!(divisions(&trace).is_empty(), "{trace}");
+}
+
+/// CR 601.2d: 4 divided among 2 targets poses 2 points.
+#[test]
+fn four_over_two_targets_poses_two_assigns() {
+    let trace = divided_cast_trace(4);
+    assert_eq!(divisions(&trace).len(), 2, "{trace}");
+}
