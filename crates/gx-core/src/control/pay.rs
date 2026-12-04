@@ -21,10 +21,12 @@
 
 use core::mem::offset_of;
 
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_view::derive::ViewId;
+use gx_view::derive::{Buffer, ViewId};
+use gx_view::repl_index;
 
 use super::cast::{autopay, stage};
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
@@ -186,5 +188,76 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::PAY)
         }
         _ => Err(StepError::OutOfRange),
+    }
+}
+
+/// Whether a `class::CANT` replacement would stop `seat` losing `n` life (CR
+/// 119.8, 614.17c), so a life payment of `n` cannot be made at all (CR
+/// 118.12): paying life is loss of life. Expects nothing pulled; modelled on
+/// `cast::convoke::tap_prohibited`, the same "the earliest class is can't"
+/// test over one built event.
+pub(super) fn life_loss_prohibited<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u32,
+) -> Result<bool, StepError> {
+    // Paying 0 life is always possible (CR 119.4b): no loss, nothing to stop.
+    if n == 0 {
+        return Ok(false);
+    }
+    cx.pull(ViewId::ReplIndex)?;
+    let Ok(idx) = repl_index::read(&*cx.d) else {
+        return Ok(false);
+    };
+    if idx.kinds() & EventKind::LoseLife.mask() == 0 {
+        return Ok(false);
+    }
+    let ch = cx.d.view();
+    let ev = Event::lose_life(0, seat, n, 0);
+    let cand = crate::replace::probe(
+        cx.g,
+        cx.env.derive.prog,
+        &idx,
+        &ch,
+        &ev,
+        &repl_index::EMPTY,
+        &[],
+    );
+    Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
+}
+
+/// Whether `seat` can pay `n` life (CR 119.4: its life is at least `n`;
+/// CR 119.8: paying life is losing it, so a seat that can't lose life can't
+/// pay a cost above 0). The one test every life payment and listing shares.
+pub(super) fn can_pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: i32,
+) -> bool {
+    if n <= 0 {
+        return true;
+    }
+    let have = cx.g.regions().seats.get(usize::from(seat)).map(|s| s.life);
+    have.is_some_and(|h| h >= n)
+        && !life_loss_prohibited(cx, seat, u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(false)
+}
+
+/// `spare` life a payment search may spend, as it stands once "can't lose
+/// life" is read (CR 119.8): with 2 or more spare but no life payable, 1, so
+/// no 2-life option passes and the mana options still do.
+pub(super) fn spare_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    spare: i32,
+) -> i32 {
+    if spare >= 2 && !can_pay_life(cx, seat, 2) {
+        1
+    } else {
+        spare
     }
 }

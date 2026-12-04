@@ -16,6 +16,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
+use super::super::pay::{can_pay_life, spare_life};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::origin::FLASHBACK;
 use super::{FLAGS, PLAN, flag, total};
@@ -113,10 +114,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
-    let life = seat_life(cx.g, seat);
     for opt in 0..pip.options() {
-        // CR 118.3, 107.4f: cannot pay 2 life with fewer than 2 remaining life.
-        if pip.is_life(opt) && life < committed_life + 2 {
+        // CR 118.3, 107.4f, 119.8: cannot pay 2 more life with fewer than 2
+        // remaining life, or while the seat can't lose life.
+        if pip.is_life(opt) && !can_pay_life(cx, seat, committed_life + 2) {
             continue;
         }
         if !sink.push(code(class::CHOOSE, u32::from(opt))) {
@@ -149,7 +150,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = f.at as usize;
     let committed_life = cx.read(at + LIFE_AT, 2) as u16;
     if pip.is_life(opt) {
-        if seat_life(cx.g, seat) < i32::from(committed_life) + 2 {
+        if !can_pay_life(cx, seat, i32::from(committed_life) + 2) {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + LIFE_AT, 2, u64::from(committed_life.saturating_add(2)))?;
@@ -198,7 +199,7 @@ pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if life == 0 {
         return Ok(true);
     }
-    if seat_life(cx.g, seat) < i32::from(life) {
+    if !can_pay_life(cx, seat, i32::from(life)) {
         return Ok(false);
     }
     let b = cx.batch()?;
@@ -289,7 +290,8 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     };
     let base = total::with_generic(spell.cost, tax);
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
-    let life = seat_life(cx.g, seat);
+    let have = seat_life(cx.g, seat);
+    let life = spare_life(cx, seat, have);
     let mut with_convoke;
     let (supply, gen_only) = if prog.has_casting()
         && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay())

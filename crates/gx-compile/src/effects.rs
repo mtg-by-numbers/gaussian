@@ -205,12 +205,19 @@ fn parts(
                     op: Op::Control,
                     from_regs: false,
                 },
-                // Layer 7c: each affected object's own size doubles (CR
-                // 613.4c); the walk reads it, so no register holds it.
-                Change::Double => EffectPart {
-                    op: Op::Double,
-                    from_regs: false,
-                },
+                // Layer 7c: each affected object gets +X/+Y, X and Y its power
+                // and toughness as the effect begins (CR 701.10b, 611.2c), read
+                // into the registers by `line` for each object.
+                Change::Double => {
+                    let (p, t) = regs.ok_or("engine:effect two X pumps")?;
+                    EffectPart {
+                        op: Op::ModPt {
+                            p: i16::from(p),
+                            t: i16::from(t),
+                        },
+                        from_regs: true,
+                    }
+                }
                 // A combat tax is a check of a face's statics, not a layer
                 // part: an effect that made one has no home (`crate::combat`).
                 Change::Rule(ref x) => EffectPart {
@@ -285,6 +292,26 @@ fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
     Ok(found)
 }
 
+/// Whether the effect doubles its objects' power and toughness (CR 701.10b).
+fn has_double(x: &Continuous) -> bool {
+    x.changes.iter().any(|c| matches!(c, Change::Double))
+}
+
+/// Loads an object's power and toughness into the X registers just before
+/// `ADD_EFFECT`, which copies them into the record (CR 701.10b, 611.2d).
+fn load_size(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    use gx_prog::filter::prop;
+    let (rp, rt) = X_REGS;
+    if c.targets > rp || t.next > rp {
+        return Err("engine:effect X registers".into());
+    }
+    t.lines.push(format!("GET r{rp}, {o}, #{}", prop::POWER));
+    t.lines
+        .push(format!("GET r{rt}, {o}, #{}", prop::TOUGHNESS));
+    c.regs = c.regs.max(rt + 1);
+    Ok(())
+}
+
 /// Signed number evaluation for dynamic pump deltas (CR 611.2d, 613.4c):
 /// supports negative constants, negative constant multipliers (`-N * expr`)
 /// and unclamped subtraction in addition to `routine::amount`.
@@ -329,7 +356,11 @@ fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
             if t.len() == MAX_EFFECTS {
                 return Err("engine:effect count".into());
             }
-            let regs = x_pump(x)?.map(|_| X_REGS);
+            let doubles = has_double(x);
+            if doubles && x_pump(x)?.is_some() {
+                return Err("engine:effect two X pumps".into());
+            }
+            let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
             t.push(parts(x, regs, st)?);
         }
     }
@@ -366,6 +397,69 @@ pub fn sets(lines: &[String]) -> u8 {
     k << 4
 }
 
+/// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR
+/// 107.3a, 611.2d), when the effect has one.
+fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Some(dp) = x_pump(x)? {
+        let (rp, rt) = X_REGS;
+        if c.targets > rp {
+            return Err("engine:effect X registers".into());
+        }
+        let (p_op, t_op) = match dp {
+            DynPump::X(p, ta) => {
+                c.x |= p == Amount::X || ta == Amount::X;
+                (operand(p), operand(ta))
+            }
+            DynPump::Expr(p, ta) => {
+                let po = signed_amount(p, c, t)?;
+                let to = if p == ta {
+                    po.clone()
+                } else {
+                    signed_amount(ta, c, t)?
+                };
+                (po, to)
+            }
+        };
+        if t.next > rp {
+            return Err("engine:effect X registers".into());
+        }
+        t.lines.push(format!("LOAD r{rp}, {p_op}"));
+        t.lines.push(format!("LOAD r{rt}, {t_op}"));
+        c.regs = c.regs.max(rt + 1);
+    }
+    Ok(())
+}
+
+/// A doubling over a set (CR 701.10b, 611.2c): one effect per object of the
+/// set, each fixed at that object's size as the doubling begins; the records
+/// are staged together, so none reads another's bonus. `set` is the loop
+/// register, the set's filter operand and the excluded objects.
+fn double_each(
+    x: &Continuous,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    set: (u8, &str, &[ObjRef]),
+    (part, dur): (usize, u16),
+) -> Result<(), Refusal> {
+    let (r, f, excluded) = set;
+    if crate::layout::copy::one(x)?.is_some() {
+        return Err("engine:effect copy registers".into());
+    }
+    let head = t.lines.len();
+    t.lines.push(String::new());
+    let skips = emit_skips(&mut t.lines, &mut t.next, r, excluded)?;
+    load_size(&format!("r{r}"), c, t)?;
+    t.lines.push(format!("ADD_EFFECT #{part}, r{r}, #{dur}"));
+    let nx = t.lines.len();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.lines.len();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+    }
+    patch_skips(&mut t.lines, &skips, nx);
+    Ok(())
+}
+
 /// Emits one effect's ops: the set fill (if a set), the dynamic pump
 /// registers (if any), and `ADD_EFFECT`. `k` is the effect's index in its
 /// routine (count of earlier ones).
@@ -383,40 +477,14 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
         gx_ir::continuous::Duration::Indefinite => INDEFINITE,
     };
-    let emit_pump = |c: &mut Compiled, t: &mut Text<'_>| -> Result<(), Refusal> {
-        if let Some(dp) = x_pump(x)? {
-            let (rp, rt) = X_REGS;
-            if c.targets > rp {
-                return Err("engine:effect X registers".into());
-            }
-            let (p_op, t_op) = match dp {
-                DynPump::X(p, ta) => {
-                    c.x |= p == Amount::X || ta == Amount::X;
-                    (operand(p), operand(ta))
-                }
-                DynPump::Expr(p, ta) => {
-                    let po = signed_amount(p, c, t)?;
-                    let to = if p == ta {
-                        po.clone()
-                    } else {
-                        signed_amount(ta, c, t)?
-                    };
-                    (po, to)
-                }
-            };
-            if t.next > rp {
-                return Err("engine:effect X registers".into());
-            }
-            t.lines.push(format!("LOAD r{rp}, {p_op}"));
-            t.lines.push(format!("LOAD r{rt}, {t_op}"));
-            c.regs = c.regs.max(rt + 1);
-        }
-        Ok(())
-    };
+    let doubles = has_double(x);
     match &x.on {
         Recipient::Target(i) => {
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(c, t)?;
+            emit_pump(x, c, t)?;
+            if doubles {
+                load_size(&format!("r{i}"), c, t)?;
+            }
             t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
         }
         Recipient::Objects(ObjSet::One(o)) => {
@@ -427,15 +495,21 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 return Err("engine:effect copy registers".into());
             }
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(c, t)?;
+            emit_pump(x, c, t)?;
+            if doubles {
+                load_size(&o, c, t)?;
+            }
             t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
         // CR 611.2c, 111.1: the objects the last creation made, already in
         // `s0` (`routine::created`).
         Recipient::Objects(ObjSet::Created(_)) => {
+            if doubles {
+                return Err("engine:effect double created".into());
+            }
             crate::routine::created::ready(t)?;
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(c, t)?;
+            emit_pump(x, c, t)?;
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
@@ -447,6 +521,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 (filter_ref(c, &fl, t.st)?, ex)
             };
             let r = t.reg()?;
+            if doubles {
+                return double_each(x, c, t, (r, &f, &excluded), (part, dur));
+            }
             t.lines.push("SET_OP s0, s0, #0".into());
             let head = t.lines.len();
             t.lines.push(String::new());
@@ -460,7 +537,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             }
             patch_skips(&mut t.lines, &skips, nx);
             crate::layout::copy::line(x, c, t)?;
-            emit_pump(c, t)?;
+            emit_pump(x, c, t)?;
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }

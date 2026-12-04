@@ -1,0 +1,41 @@
+# The amount a doubling gives is fixed as the effect begins (CR 701.10b):
+# the 2/3 under an anthem is 3/4, so it gets +3/+4. When the anthem leaves
+# the bonus does not shrink: the creature is 5/7, not a live double of 2/3.
+scenario a-doubling-bonus-is-fixed-when-it-resolves
+cites 701.10b
+source cr-rule 701.10b
+seats 2
+format duel
+tag layer pump
+def "Wild Surge" sorcery cost {1} double-size 1 "creature you-control"
+def "Field Hound" creature 2/3
+def "Stone Cloak" enchantment static pump +1/+1 your-creatures
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Stone Cloak" as @cloak
+card p1 hand "Wild Surge" as @surge
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @hound 3
+
+[actions]
+p1 cast @surge
+p1 pass
+p2 pass
+
+[expect]
+power @hound 6
+toughness @hound 8
+
+[actions]
+p1 op MOVE @cloak graveyard
+
+[expect]
+power @hound 5
+toughness @hound 7

@@ -15,7 +15,7 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::branch::one_unit_branched;
+use super::branch::{branched_const, one_unit_branched};
 use super::{Ctx, GameStore, SingleAdd, single_add};
 use crate::mana::ALTS;
 
@@ -127,6 +127,19 @@ impl Alts {
                 }
             }
             SingleAdd::Branched => {
+                // CR 605.3a: a proved arm that is one typed constant is that
+                // constant, at its amount (two units for "add two instead").
+                if let Some((k, amt)) = branched_const(cx, ab, seat, chosen) {
+                    if amt == 1 && self.units {
+                        self.record_unit(k);
+                    } else {
+                        self.units = false;
+                    }
+                    if self.exact {
+                        self.record_multi(k, amt);
+                    }
+                    return;
+                }
                 self.exact = false;
                 if self.units {
                     match one_unit_branched(cx, ab, seat, chosen) {

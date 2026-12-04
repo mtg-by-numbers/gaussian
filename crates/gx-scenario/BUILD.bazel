@@ -113,6 +113,8 @@ gx_tests(
         "core_copy_mutants": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
         "core_word_mutants": LEDGER_DATA,
+        "cost_mod_chosen_mutant": LEDGER_DATA,
+        "double_fixed_mutant": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "fuse_mutants": LEDGER_DATA,
         "ledger": LEDGER_DATA,
@@ -121,6 +123,7 @@ gx_tests(
         "mutant_moves_dirty": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
         "proliferate_mutants": LEDGER_DATA,
+        "revfix_b1_mutants": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

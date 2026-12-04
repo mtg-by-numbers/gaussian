@@ -1,0 +1,23 @@
+# The activation of an ability with a Phyrexian symbol (CR 107.4f, 602.2b)
+# pays 2 life for it as a loss of life (CR 119.4, 119.8): a seat that can't
+# lose life can't pay it, so the ability with no black mana to pay is not
+# offered at all rather than listed and rolled back.
+scenario a-phyrexian-ability-symbol-is-not-offered-as-life-that-cannot-be-lost
+cites 107.4f
+source cr-rule 119.8
+seats 2
+format duel
+tag activate cost life replace
+def "Ichor Ledger" artifact activated {B/P} "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+life p1 20
+card p2 battlefield "Stub Opponents Cant Lose" as @guard
+card p1 battlefield "Ichor Ledger" as @ledger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ledger

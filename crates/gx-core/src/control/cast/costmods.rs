@@ -30,6 +30,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, GameStore, StepError, stall};
 use super::Listing;
+use crate::chosen::Marks;
 
 /// The most modifiers kept for one caster.
 pub(super) const MAX_ACTIVE: usize = 16;
@@ -40,15 +41,17 @@ const SPELL_CARD: u64 = 1 << 11 | 1 << pf::status::CARD;
 
 /// Where one active modifier is, and what its filter reads: its permanent's
 /// card, its face and index (`meta`, face in the low nibble), the permanent's
-/// controller, and its per-counter multiplier (`scale`, 1 when constant). A
-/// row's filter never reads its source (compile refuses one that does), so the
-/// permanent itself is not kept.
+/// controller, its per-counter multiplier (`scale`, 1 when constant) and, for
+/// a filter that reads the permanent's choice, the marks it made as it entered
+/// (`chosen`, CR 607.2, 601.2f). A row's filter never reads its source object
+/// (compile refuses one that does), so the permanent itself is not kept.
 #[derive(Clone, Copy, Default)]
 struct Row {
     card: u16,
     meta: u8,
     ctl: u8,
     scale: u8,
+    chosen: Marks,
 }
 
 /// The cost modifiers that apply to one caster's spells.
@@ -71,6 +74,7 @@ impl Active {
             meta: 0,
             ctl: 0,
             scale: 0,
+            chosen: Marks::EMPTY,
         }; MAX_ACTIVE],
         subtypes: false,
         commanders: false,
@@ -156,6 +160,17 @@ impl Active {
                     meta: face | (at as u8) << 4,
                     ctl,
                     scale,
+                    chosen: if m.filter.reads_chosen() {
+                        // CR 607.2: "of the chosen type" reads what this
+                        // permanent chose as it entered.
+                        let obj = ObjRef {
+                            slot: si,
+                            incarnation: s.incarnation,
+                        };
+                        crate::chosen::marks_in(r.links, r.links_free, obj.to_u32())
+                    } else {
+                        Marks::EMPTY
+                    },
                 };
                 a.n += 1;
                 a.subtypes |= m.filter.reads_subtypes();
@@ -186,13 +201,14 @@ impl Active {
             else {
                 continue;
             };
-            let fx = FilterCx {
+            let mut fx = FilterCx {
                 controller: r.ctl,
                 source: 0,
                 attached: 0,
                 source_card: 0,
                 ..FilterCx::default()
             };
+            crate::chosen::set_cx(&mut fx, r.chosen);
             // CR 205.3m, 702.73a: every creature type (layer-4 flag on the stack,
             // changeling keyword in hand); skip the copy and lookup otherwise.
             let all_creature = match entry {

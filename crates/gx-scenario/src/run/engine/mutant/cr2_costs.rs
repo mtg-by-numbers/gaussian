@@ -107,6 +107,9 @@ group! {
     /// A per-counter spell cost reduction applies once instead of once per
     /// counter on its source permanent (CR 601.2f broken).
     PerCounterOnce,
+    /// A cost modifier whose filter reads its source's chosen type never
+    /// applies: the choice is not read at that site (CR 601.2f, 607.2 broken).
+    ChosenCostModUnfilled,
     /// The gift answer writes no `Designate`: the promise is never recorded
     /// (CR 702.174a, 702.174j broken).
     GiftNeverPromised,
@@ -253,6 +256,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PerCounterOnce,
         &["601.2f"],
         &["reduction-per-counter-on-the-source"],
+    ),
+    (
+        M::ChosenCostModUnfilled,
+        &["601.2f"],
+        &["a-cost-reduction-reads-the-type-its-source-chose"],
     ),
 ];
 

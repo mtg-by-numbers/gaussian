@@ -72,13 +72,31 @@ fn symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
     (buf, n)
 }
 
-/// The life `ab`'s own life legs cost (CR 119.4).
-fn life_legs(ab: &Ability<'_>) -> i32 {
+/// The life `ab`'s own life legs cost, the identity leg included (CR 119.4,
+/// 903.4); an identity leg with no amount is unpayable and counted as 0 here
+/// (`costs::payable` refuses the ability).
+fn life_legs<G: GameStore>(g: &mut G, seat: u8, ab: &Ability<'_>) -> i32 {
     ab.costs
         .iter()
-        .filter(|l| l.kind == leg::LIFE)
-        .map(|l| i32::from(l.n))
+        .map(|l| match l.kind {
+            leg::LIFE => i32::from(l.n),
+            leg::LIFE_IDENTITY => super::costs::identity_amount(g, seat)
+                .map_or(0, |n| i32::try_from(n).unwrap_or(i32::MAX)),
+            _ => 0,
+        })
         .sum()
+}
+
+/// The life left to the symbols' life options: the seat's life less the
+/// ability's own life legs, and nothing a life option may spend while "can't
+/// lose life" holds (CR 119.4, 119.8).
+fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+) -> i32 {
+    let s = life(cx.g, seat) - life_legs(cx.g, seat, ab);
+    super::super::pay::spare_life(cx, seat, s)
 }
 
 /// `ab`'s cost and the life left to it, with the announced X added
@@ -98,7 +116,7 @@ fn prefix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         ab.cost
     };
-    let mut spare = life(cx.g, seat) - life_legs(ab);
+    let mut spare = spare(cx, seat, ab);
     for (i, p) in pips(ab).take(upto).enumerate() {
         let mut paid = 0u16;
         p.apply(opt(choices, i), &mut cost, &mut paid);
@@ -264,7 +282,7 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     let (buf, n) = symbols(ab);
-    let spare = life(cx.g, seat) - life_legs(ab);
+    let spare = spare(cx, seat, ab);
     search(
         cx,
         (seat, slot, ab, af),

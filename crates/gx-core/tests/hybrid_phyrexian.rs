@@ -22,6 +22,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::{self, stub};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -199,6 +200,14 @@ impl Program for Book {
             PHY_W => &FLEX_WP,
             _ => &[],
         }
+    }
+
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+
+    fn repl_defs(&self, card: u16, _: u8) -> &[repl_index::ReplDef] {
+        stub::defs(card)
     }
 
     fn has_cost_mods(&self) -> bool {
@@ -554,6 +563,40 @@ fn cost_reduction_applies_to_hybrid_and_phyrexian() {
         );
         w.resolve_stack(on_stack);
         assert_eq!(w.g.slots[usize::from(card.slot)].zone, zone::battlefield(4));
+        assert_eq!(armed.disarm(), 0);
+    }
+}
+
+/// CR 119.4, 119.8, 107.4f: paying 2 life for a Phyrexian symbol is losing
+/// life, so under "you can't lose life" the symbol is paid with its colour or
+/// not at all: no mana makes the spell uncastable; a Forest leaves only the
+/// mana option.
+#[test]
+fn phyrexian_life_payment_blocked_when_the_seat_cannot_lose_life() {
+    for (forest, seed) in [(false, 91u64), (true, 92)] {
+        let mut w = World::new(seed, false);
+        let armed = gx_alloc::check::arm();
+        let up = w.drive_to(|_, d| d.kind == DecisionKind::Priority);
+        let seat = up.seat;
+        w.put(
+            stub::OPPONENTS_CANT_LOSE,
+            (seat + 1) % 4,
+            zone::battlefield(4),
+        );
+        let card = w.put(PHY_G, seat, zone::hand(usize::from(seat)));
+        if forest {
+            w.put(FOREST, seat, zone::battlefield(4));
+        }
+        let main1 = w.drive_to(|g, d| {
+            d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1 && d.seat == seat
+        });
+        let cast_act = code(class::CAST, cast::operand(card.slot, 0, 0));
+        assert_eq!(w.legal(&main1).contains(&cast_act), forest);
+        if forest {
+            let choose = w.take(main1, cast_act);
+            assert_eq!(w.legal(&choose), &[code(class::CHOOSE, 0)]);
+        }
+        assert_eq!(w.g.seats[usize::from(seat)].life, 40);
         assert_eq!(armed.disarm(), 0);
     }
 }
