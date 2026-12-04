@@ -406,7 +406,9 @@ flowchart TB
 
 Seats are taken from the active seat in turn order (CR 603.3b). Modes and
 targets are chosen as the ability goes on the stack (CR 603.3c, 603.3d); a
-trigger with no legal target is removed. Returning to the `Sba` frame closes
+trigger with no legal target is removed. A modal trigger lists only the modes
+whose targets exist; the chosen mode word rides the ability's `choices` run and
+`Opcode::Mode` reads it when the ability resolves (CR 700.2b, 700.2c). Returning to the `Sba` frame closes
 the CR 117.5 loop.
 
 **State triggers** (CR 603.8): each `state` entry has a condition routine and
