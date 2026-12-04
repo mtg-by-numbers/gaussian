@@ -105,7 +105,8 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `name_keys` | `NameKeys` | An object the root did not show is keyed by its card, never its slot (`tree/key.rs`) | `false` | reserved |
 | `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | Dirichlet noise on the root prior (self-play generation) | `false` | reserved |
 | `temp` | `Temp` | The move is drawn in proportion to visits^(1/`temp`) instead of the most visited | `0.0` | reserved |
-| `prior_top_k` | `PriorTopK` | A network prior picks the candidates | `0` | reserved |
+| `prior_top_k` | `PriorTopK` | Progressive widening in candidate order: a node starts with its first `prior_top_k` candidates and admits each later one as its visits grow, never a hard cut (`Config::prior_top_k`, `sim::width`); `0` offers every candidate at once. gorge ranks by a network; gaussian has no learned prior yet, so the order is the base answer and the lowest keys | `0` | built |
+| `widen_visits` | none | Visits the `prior_top_k + 1`-th candidate waits for; each later candidate waits twice as long (`Config::widen_visits`). With `prior_top_k = 2` and `widen_visits = 8`, the third candidate is admitted at 8 visits, the fourth at 16, the fifth at 32, the sixth at 64: the tail stays reachable | `8` | built |
 | `discount` | `Discount` | Backup discount gamma; `0` and `1` are off | `0.0` | reserved |
 
 Not taken over from gorge: `Seed` (a search's seed is the decision seed, `docs/seeding.md`),

@@ -173,13 +173,23 @@ pub struct Config {
     /// searched point ([`Settle::None`], today), an empty stack, or a new
     /// turn.
     pub leaf_settle: Settle,
+    /// Progressive widening in candidate order (gorge's `PriorTopK`, without
+    /// a learned prior): a node starts with its first `prior_top_k`
+    /// candidates and admits each later one once its visits reach
+    /// `widen_visits << (i - prior_top_k)`, never a hard cut. `0` is off
+    /// (every candidate, today). The flat strategy ignores it.
+    pub prior_top_k: u8,
+    /// Visits the `(prior_top_k + 1)`-th candidate waits for; each later one
+    /// waits twice as long ([`width`]).
+    pub widen_visits: u32,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
-    /// stop and diverged siblings on, no transposition table, and a leaf
-    /// scored where the walk stopped.
+    /// stop and diverged siblings on, no transposition table, a leaf scored
+    /// where the walk stopped, and no widening (every candidate offered at
+    /// once).
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -190,6 +200,8 @@ impl Config {
         diverge_siblings: true,
         tt: false,
         leaf_settle: Settle::None,
+        prior_top_k: 0,
+        widen_visits: 8,
     };
 }
 
@@ -223,4 +235,27 @@ impl Stop for Never {
 /// so a pair never repeats ([`flat::world_for`]).
 pub const fn world_index(j: u32, worlds: u32) -> u32 {
     if worlds == 0 { j } else { j % worlds }
+}
+
+/// The width of a node with `v` visits under progressive widening, in
+/// candidate order: with `k = prior_top_k`, `cap` candidates when `k` is `0`
+/// (today), else the first `k` and each later candidate `i` from `k` to
+/// `cap - 1` admitted once `v >= w << (i - k)` (`w = widen_visits`). Clamped
+/// to `1..=cap`, so a node always offers one candidate and never more than the
+/// cap, and the width never falls as visits grow.
+pub fn width(v: u32, k: u8, w: u32, cap: usize) -> usize {
+    let cap = cap.clamp(1, MAX_CANDIDATES);
+    let k = usize::from(k).min(cap);
+    if k == 0 {
+        return cap;
+    }
+    let mut n = k;
+    for i in k..cap {
+        // `i - k` is at most five, so the shift cannot leave `u64`.
+        if u64::from(v) < u64::from(w) << (i - k) {
+            break;
+        }
+        n += 1;
+    }
+    n.clamp(1, cap)
 }

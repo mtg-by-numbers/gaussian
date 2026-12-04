@@ -23,7 +23,7 @@ use crate::determinise::{Redeal, world_seed};
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::{Refuse, World};
 use crate::sim::{
-    CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop, leaf, world_index,
+    CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop, leaf, width, world_index,
 };
 
 use super::Outcome;
@@ -287,8 +287,21 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let (mut node, mut dec) = (r0, dec0);
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
-            let (a, cut) = self.tree.visit(node, pt.cands.keys(), sim.cap, &mut avail);
-            out.cut += cut;
+            // Progressive widening: a node offers its first `width` candidates
+            // only, the tail admitted as its visits grow. A key the widening
+            // withheld is a cut, as one the node had no room for is.
+            let w = width(
+                self.tree.node(node).visits,
+                sim.cfg.prior_top_k,
+                sim.cfg.widen_visits,
+                sim.cap,
+            );
+            let n_cand = usize::from(pt.cands.n);
+            let pass = if w >= sim.cap { n_cand } else { w.min(n_cand) };
+            let (a, cut) = self
+                .tree
+                .visit(node, pt.cands.keys().take(pass), sim.cap, &mut avail);
+            out.cut += cut + (n_cand.min(sim.cap) - pass) as u32;
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
             };

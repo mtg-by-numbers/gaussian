@@ -30,7 +30,9 @@
 //!   transpositions and still adds up, and `backup_path` is `backup`
 //!   (`tree/tt.rs`);
 //! - (p) a leaf settle scores no leaf on a stack under `Settle::Stack`, and the
-//!   mode off is today (`tree/settle.rs`).
+//!   mode off is today (`tree/settle.rs`);
+//! - (q) progressive widening starts a node at `prior_top_k` candidates and
+//!   admits the tail as its visits grow (`tree/widen.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -62,6 +64,8 @@ mod settle;
 mod sibling;
 #[path = "tree/tt.rs"]
 mod tt;
+#[path = "tree/widen.rs"]
+mod widen;
 
 use std::sync::RwLock;
 
