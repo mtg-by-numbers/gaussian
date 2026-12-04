@@ -1,0 +1,32 @@
+# Milling more cards than the library holds mills every card that is there:
+# a mill of 5 from a three-card library empties it into the graveyard and
+# stops, it never leaves the last card behind (CR 701.17d).
+scenario milling-more-than-the-library-mills-what-is-there
+cites 701.17 701.17d
+source cr-rule 701.17d
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Moor Hound" as @low
+card p2 library "Stone Idol" as @mid
+card p2 library "Field Hound" as @top
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MILL p2 5
+
+[expect]
+count p2 graveyard 3
+count p2 library 0
+zone @low graveyard
+zone @mid graveyard
+zone @top graveyard
+count p1 library 5
+count p3 library 3

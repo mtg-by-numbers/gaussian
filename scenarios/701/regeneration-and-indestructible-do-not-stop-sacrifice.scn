@@ -1,0 +1,57 @@
+# Regeneration and indestructible replace destruction, and neither replaces a
+# sacrifice: the indestructible creature survives a destroy and the shielded
+# one is tapped instead, then a sacrifice moves each of them to its owner's
+# graveyard (CR 701.8c).
+scenario regeneration-and-indestructible-do-not-stop-sacrifice
+cites 701.8 701.8c
+source cr-rule 701.8c
+seats 2
+format duel
+tag replace zone
+def "Moss Cub" creature 2/2 keywords indestructible
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Cub" as @cub
+card p1 battlefield "Field Hound" as @hound
+regen @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @cub battlefield
+zone @hound battlefield
+
+[actions]
+p2 op DESTROY @cub
+
+[expect]
+zone @cub battlefield
+live @cub
+events ZoneMove 0
+
+[actions]
+p2 op DESTROY @hound
+
+[expect]
+zone @hound battlefield
+tapped @hound
+events ShieldUse 1
+
+[actions]
+p1 op SACRIFICE @cub
+
+[expect]
+zone @cub graveyard
+count p1 graveyard 1
+count p1 battlefield 1
+
+[actions]
+p1 op SACRIFICE @hound
+
+[expect]
+zone @hound graveyard
+count p1 graveyard 2
+count p1 battlefield 0

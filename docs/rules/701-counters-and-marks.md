@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach; gx follows (4 scn) |
+| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach; gx follows (5 scn) |
 | 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows; gx follows (5 scn) |
 | 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a; gx follows (2 scn) |
 | 701.12-701.12c | Exchange: all or nothing, control, life totals | Two indefinite layer-2 `CeAdd` (`BUILTIN_CONTROL_ROUTINE`, followed by `ControlChange`), or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply; gx follows (4 scn) |

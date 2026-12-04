@@ -1,0 +1,34 @@
+# A countered spell is removed from the stack and put into its owner's
+# graveyard, even when a different seat controls it (CR 701.6b); it never
+# resolves, so the tokens it would have made are never created.
+scenario a-countered-spell-goes-to-its-owners-graveyard
+cites 701.6 701.6b
+source cr-rule 701.6b
+seats 4
+format commander
+tag stack
+def "Muster the Watch" sorcery cost {W} token 2 "Watch Soldier"
+def "Watch Soldier" creature 1/1 subtype Soldier
+
+[setup]
+card p2 stack "Muster the Watch" as @spell controller p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @spell stack
+controller @spell p1
+
+[actions]
+p1 op COUNTER @spell
+
+[expect]
+zone @spell graveyard
+count p2 graveyard 1
+count p1 graveyard 0
+count p1 battlefield 0
+count p2 battlefield 0
