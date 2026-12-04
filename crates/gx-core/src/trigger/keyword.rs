@@ -33,7 +33,8 @@ use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, ViewId};
 
-use self::l6_kw::{Keywords, before_entry, reads_keywords};
+pub(crate) use self::l6_kw::Keywords;
+use self::l6_kw::{before_entry, reads_keywords};
 use self::part_filter::{on_battlefield, passes_part_filter};
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
@@ -324,21 +325,22 @@ fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepErro
 }
 
 /// Borrowed store and derived views for inspecting granted ward entries.
-pub(super) struct WardRead<'a> {
-    slots: &'a [Slot],
+pub(crate) struct WardRead<'a> {
+    /// The store's slot records.
+    pub(crate) slots: &'a [Slot],
     /// The counter spill pool: keyword counters (CR 122.1b) live there.
-    spill: &'a [gx_state::store::d01_store_identity_zones::CounterCell],
+    pub(crate) spill: &'a [gx_state::store::d01_store_identity_zones::CounterCell],
     /// The links pool: a chosen-type or chosen-colour filter atom reads the
     /// source's entry choice from it (CR 607.2).
-    links: &'a [LinkedAbilityRecord],
-    links_free: &'a [u32],
-    ce_recs: &'a [CeRecord],
-    locked: &'a [u32],
-    v: &'a gx_view::derive::View<'a>,
-    prog: &'a dyn Program,
+    pub(crate) links: &'a [LinkedAbilityRecord],
+    pub(crate) links_free: &'a [u32],
+    pub(crate) ce_recs: &'a [CeRecord],
+    pub(crate) locked: &'a [u32],
+    pub(crate) v: &'a gx_view::derive::View<'a>,
+    pub(crate) prog: &'a dyn Program,
     /// The seat records: a `CITYS_BLESSING` static's designation is read
     /// from its controller's (CR 702.131c).
-    seats: &'a [gx_state::store::d01_store_identity_zones::Seat],
+    pub(crate) seats: &'a [gx_state::store::d01_store_identity_zones::Seat],
 }
 
 /// Whether multi-part static `ce_e` already started in a layer before layer 6
@@ -428,7 +430,7 @@ fn static_scope(
 /// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
 /// (`e` its current `chars` entry, `kws` its keyword set as layer 6 stands at
 /// `ce_e`) given static sources `stripped` earlier in layer 6.
-pub(super) fn ce_reaches_slot(
+pub(crate) fn ce_reaches_slot(
     rd: &WardRead<'_>,
     ce_e: &CeEntry,
     p: &Part,
@@ -527,7 +529,7 @@ fn record_stripped_l6_sources(
 /// own strips are decided against the strips recorded before it, which is the
 /// order the layer walk applies them in, so the set is complete before any
 /// ward entry is replayed.
-pub(super) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
+pub(crate) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     let mut stripped = [0u16; 16];
     let mut ns = 0usize;
     for ce_e in ce::entries(rd.v) {

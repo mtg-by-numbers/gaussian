@@ -1,0 +1,60 @@
+# A "loses all abilities" effect on a creature clears its printed toxic, and a
+# later-timestamp grant applies after the loss (CR 613.6, 613.7): a printed
+# toxic 2 creature under such an effect gives no poison counters, and a newer
+# banner granting toxic 1 gives 1. The older banner already on the creature
+# (timestamp before the loss) is cleared too, so it adds nothing.
+scenario losing-all-abilities-drops-printed-toxic
+cites 702.164a 702.164b 613.1f 613.7
+source cr-rule 613.6
+seats 2
+format duel
+tag combat keyword layer
+def "Plain Bear" creature 2/2 toxic 2
+def "Toxic Standard" enchantment aura cost {0} target creature static grants-toxic 2 attached
+def "Toxic Banner" enchantment aura cost {0} target creature static grants-toxic 1 attached
+def "Silencing Charm" enchantment aura cost {0} target creature lose-abilities attached
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Toxic Standard" attached @bear as @older
+card p1 hand "Silencing Charm" as @charm
+card p1 hand "Toxic Banner" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The loss is newer than the printed ability and the older grant: no toxic.
+[actions]
+p1 cast @charm target @bear
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+
+[expect]
+not-keyword @bear toxic
+life p2 18
+poison p2 0
+
+# A newer grant applies after the loss (CR 613.7): total toxic value 1.
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+p1 cast @banner target @bear
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+
+[expect]
+has-keyword @bear toxic
+attached @banner @bear
+life p2 16
+poison p2 1

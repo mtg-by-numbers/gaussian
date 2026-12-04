@@ -113,6 +113,8 @@ fn part_shape(
         SubOp::Grant(k) => {
             let arg = if m == Mutation::GrantedWardIgnored {
                 k & !(0xFFu64 << gx_view::chars::WARD_ARG)
+            } else if m == Mutation::GrantedToxicIgnored {
+                k & !(0xFFu64 << gx_view::chars::TOXIC_ARG)
             } else {
                 k & !m.dropped_keywords()
             };

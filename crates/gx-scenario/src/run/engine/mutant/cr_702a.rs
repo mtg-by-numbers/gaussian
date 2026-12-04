@@ -68,6 +68,9 @@ group! {
     /// Noncombat damage from a toxic source also gives poison equal to its
     /// total toxic value (CR 702.164c, 120.3g).
     ToxicIgnoresCombatFlag,
+    /// A granted toxic's value byte is dropped from the layer-6 part, so the
+    /// grant adds nothing (CR 702.164a, 702.164b, 613.1f).
+    GrantedToxicIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -132,6 +135,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ToxicIgnoresCombatFlag,
         &["702.164", "702.164c", "120.3g"],
         &["toxic-gives-no-poison-with-noncombat-damage"],
+    ),
+    (
+        M::GrantedToxicIgnored,
+        &["702.164a", "702.164b", "613.1f"],
+        &[
+            "a-granted-toxic-gives-poison-with-combat-damage",
+            "losing-all-abilities-drops-printed-toxic",
+        ],
     ),
 ];
 

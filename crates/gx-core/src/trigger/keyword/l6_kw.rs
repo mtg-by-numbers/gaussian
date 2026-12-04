@@ -17,7 +17,7 @@ const BITS: u64 = (1u64 << 48) - 1;
 /// One object's keyword bits inside the layer-6 walk: the copiable face's,
 /// plus every keyword counter and every layer-6 keyword effect the walk has
 /// reached (CR 613.1f, 613.7c).
-pub(super) struct Keywords {
+pub(crate) struct Keywords {
     bits: u64,
     /// The timestamp window the keyword counters have been applied through.
     from: u32,
@@ -26,7 +26,7 @@ pub(super) struct Keywords {
 impl Keywords {
     /// The set before layer 6: layer 1a has already set the copiable values
     /// the face names (CR 613.2a, 707.2).
-    pub(super) fn before(rd: &WardRead<'_>, e: &ChEntry) -> Self {
+    pub(crate) fn before(rd: &WardRead<'_>, e: &ChEntry) -> Self {
         Self {
             bits: chars::face_of(rd.prog, e.copy).keywords & BITS,
             from: 0,
@@ -37,7 +37,7 @@ impl Keywords {
     /// counters whatever its timestamp (CR 613.3), so it reads the set as it
     /// is; any other entry first takes every keyword counter older than its
     /// own timestamp (CR 613.7c).
-    pub(super) fn at(&mut self, rd: &WardRead<'_>, si: usize, ce_e: &CeEntry) -> u64 {
+    pub(crate) fn at(&mut self, rd: &WardRead<'_>, si: usize, ce_e: &CeEntry) -> u64 {
         if ce_e.flags & ce::flag::CDA != 0 {
             return self.bits;
         }
@@ -48,7 +48,7 @@ impl Keywords {
 
     /// Applies layer-6 part `p` to the set (CR 613.1f): a grant, a loss, or
     /// every ability gone.
-    pub(super) fn apply(&mut self, p: &Part) {
+    pub(crate) fn apply(&mut self, p: &Part) {
         match p.op {
             Op::AddKeywords => self.bits |= p.arg & BITS,
             Op::RemoveKeywords => self.bits &= !lost(p.arg),
