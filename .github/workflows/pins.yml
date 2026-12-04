@@ -255,7 +255,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0  # the backstop diffs against the last measured commit (#1575)
       - name: card data
         run: tools/cards/fetch.sh
       - name: toolchain
@@ -277,9 +277,10 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          if { [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; } && git rev-parse --verify -q HEAD^1 >/dev/null &&
-            git diff --name-only HEAD^1 HEAD | python3 -I tools/ci/pins.py --only-ours >/dev/null 2>&1; then
-            echo "coverage: HEAD is a pins-only commit; skipping"
+          # push: skip a pins-only HEAD. schedule/dispatch: skip only when nothing but pins changed since
+          # the last measured commit (#1575); a pins-only HEAD over an unmeasured code commit measures.
+          if [ "$(python3 -I tools/ci/coverage_skip.py "$EVENT")" = skip ]; then
+            echo "coverage: nothing unmeasured since the last row; skipping"
             echo "changed=0" >> "$GITHUB_OUTPUT"
             echo "measured=0" >> "$GITHUB_OUTPUT"
             exit 0
