@@ -559,7 +559,7 @@ fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
         matches!(
             parse_line(line),
             Ok(Record::Exception(e))
-                if e.class == ExceptionClass::Unencodable && e.detail == "mana plan fallback"
+                if e.class == ExceptionClass::Unencodable && e.detail == "mana plan fallback: cands"
         )
     });
     assert!(

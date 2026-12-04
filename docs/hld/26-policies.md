@@ -189,7 +189,7 @@ When two traces differ, `parity.py` names the **first divergence** and its class
 
 Triage never uses majority vote. Every rules-class divergence (`sequence`, `options`, `projection`, `terminal`, or a `perm.*` `botview` diff) is checked against a CR id: a gaussian error becomes an issue with a failing `gx-scenario` repro using stand-in cards; a gorge or dirac error goes to a gorge ticket; a third-party engine error stays in the untracked run report.
 
-A payment the seat can never make is not a vocabulary gap: when a mana window offers `DONE` with the abandon operand (CR 601.2g, 601.2h), or when the greedy fallback's answer comes back as the identical priority decision after the engine rolled the cast back (CR 732.1), the gaussian driver stops the game with `X ... unencodable mana plan unpayable` instead of re-answering it to the decision cap. The plain `mana plan fallback` note stays for a fallback the greedy payment does complete.
+A payment the seat can never make is not a vocabulary gap: when a mana window offers `DONE` with the abandon operand (CR 601.2g, 601.2h), or when the greedy fallback's answer comes back as the identical priority decision after the engine rolled the cast back (CR 732.1), the gaussian driver stops the game with `X ... unencodable mana plan unpayable` instead of re-answering it to the decision cap. The `mana plan fallback: <stage>` note (stage: `pips`, `cands`, `best`, `empty`, `assign`, `store` or `next`, the step that refused) stays for a fallback the greedy payment does complete.
 
 ## The portable heuristic
 

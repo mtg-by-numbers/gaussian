@@ -15,10 +15,11 @@ use gx_prog::spell::{Ability, ModePick, Spell, Timing};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::zone::status;
 use gx_view::ce::part::{Face, Filter, Op as PartOp, Part, Program, Static, layer};
 use gx_view::chars::{ch_flag, kw};
 
-use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
+use super::super::super::super::{CanonKind, CanonRunCfg, CanonSession, start_engine};
 use super::super::test_session;
 use super::{CARD_PLAIN, advance_to, create_permanent, decisions_of, options_of};
 use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
@@ -351,6 +352,19 @@ fn encode_announce_handles_done_for_multi_mode_spell() {
 /// seat with `taxed_def` controlling `CARD_TOLL` ({2} tax per attacker) and
 /// `attacker_board` permanents created under the active seat in order.
 fn run_taxed_attack(attacker_board: &[u16]) -> (u8, Vec<(u32, u64)>, Vec<Vec<u64>>, bool, String) {
+    let (taxed_def, posed, opts, stopped, trace, ()) =
+        run_taxed_attack_then(attacker_board, |_, _| ());
+    (taxed_def, posed, opts, stopped, trace)
+}
+
+/// `run_taxed_attack`, plus `tail` run on the session and the declaration's
+/// outcome before the trace is read.
+type TaxedRun<R> = (u8, Vec<(u32, u64)>, Vec<Vec<u64>>, bool, String, R);
+
+fn run_taxed_attack_then<R>(
+    attacker_board: &[u16],
+    tail: impl FnOnce(&mut CanonSession<'_, ModeTaxBook>, Outcome) -> R,
+) -> TaxedRun<R> {
     let book = ModeTaxBook::new();
     let blank_main = vec![CARD_PLAIN; 20];
     let empty_cmd: Vec<u16> = Vec::new();
@@ -411,13 +425,14 @@ fn run_taxed_attack(attacker_board: &[u16]) -> (u8, Vec<(u32, u64)>, Vec<Vec<u64
     let dec = advance_to(&mut sess, o, |_, d| {
         d.kind == DecisionKind::DeclareAttackers && d.answerer == first
     });
-    let _ = sess.handle_attackers(dec).expect("handle attackers");
+    let out = sess.handle_attackers(dec).expect("handle attackers");
+    let r = tail(&mut sess, out);
     let posed = decisions_of(&sess.out.trace, kind::ATTACK);
     let opts: Vec<Vec<u64>> = posed
         .iter()
         .map(|&(k, _)| options_of(&sess.out.trace, k))
         .collect();
-    (taxed_def, posed, opts, sess.stopped, sess.out.trace)
+    (taxed_def, posed, opts, sess.stopped, sess.out.trace, r)
 }
 
 /// `#1401` item 35 (a): with {2} attack tax on the lowest-seat opponent and 2
@@ -542,4 +557,40 @@ fn required_mana_attacker_does_not_fund_an_earlier_attackers_tax() {
         act::ATTACK,
         "required attacker attacks"
     );
+}
+
+/// `#1564` (CR 508.1i): the mana window an attack tax poses is planned from the
+/// frame's locked total, not paid by the greedy fallback. The two lands pay the
+/// `{2}`, lowest ref first, and no `mana plan fallback` note is written.
+#[test]
+fn attack_tax_window_is_planned_not_a_fallback() {
+    let (_, _, _, stopped, trace, (windows, tapped)) =
+        run_taxed_attack_then(&[CARD_SPRING, CARD_SPRING, CARD_PLAIN], |sess, out| {
+            let mut windows = 0;
+            let mut o = out;
+            while let Outcome::Decision(d) = o {
+                if d.topic != Topic::Mana {
+                    break;
+                }
+                windows += 1;
+                o = sess.handle_mana_window(d).expect("mana window");
+            }
+            let r = EmitStore::regions(sess.g);
+            let tapped = r
+                .slots
+                .iter()
+                .filter(|s| s.status & status::TAPPED != 0)
+                .count();
+            (windows, tapped)
+        });
+    assert!(
+        !stopped,
+        "attack tax payment must not stop, trace:\n{trace}"
+    );
+    assert!(windows > 0, "expected a mana window, trace:\n{trace}");
+    assert!(
+        !trace.contains("mana plan fallback"),
+        "attack tax window fell back to greedy payment, trace:\n{trace}"
+    );
+    assert!(tapped >= 2, "both lands pay the tax, tapped={tapped}");
 }

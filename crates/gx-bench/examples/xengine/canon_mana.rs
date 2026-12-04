@@ -21,6 +21,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Ability;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d10_combat::{FrameAttackers, FrameBlockers};
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -202,15 +203,15 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if self.mana_plan.frame != d.frame {
             self.mana_plan.clear();
-            if !self.compute_mana_plan(&d, codes) {
-                self.note_mana_fallback(d.frame);
+            if let Err(stage) = self.compute_mana_plan(&d, codes) {
+                self.note_mana_fallback(d.frame, stage);
             }
         }
         if !self.mana_plan.fallback {
             if let Some(idx) = self.next_planned_mana(codes) {
                 return self.apply_native(&d, idx);
             }
-            self.note_mana_fallback(d.frame);
+            self.note_mana_fallback(d.frame, "next");
         }
         let want = self
             .locked_pips(&d)
@@ -227,7 +228,10 @@ impl<P: Program> CanonSession<'_, P> {
         self.apply_native(&d, fallback)
     }
 
-    fn note_mana_fallback(&mut self, frame: u16) {
+    /// `stage` names the planning step that refused (`pips`, `cands`, `best`,
+    /// `empty`, `assign`, `store`) or `next` when a planned source is not
+    /// offered; the exception detail is `mana plan fallback: <stage>`.
+    fn note_mana_fallback(&mut self, frame: u16, stage: &str) {
         self.mana_plan.frame = frame;
         self.mana_plan.fallback = true;
         // The greedy payment is in charge of this window from here. If the
@@ -235,8 +239,9 @@ impl<P: Program> CanonSession<'_, P> {
         // again, and its next canonical pose stops the game
         // (`CanonSession::pose_cands`'s caller).
         self.fallback_answer = self.last_answer;
+        let detail = format!("mana plan fallback: {stage}");
         self.out
-            .exception(self.k, ExceptionClass::Unencodable, "mana plan fallback");
+            .exception(self.k, ExceptionClass::Unencodable, &detail);
     }
 
     fn slot_ability_face(&mut self, slot: u16) -> Option<(u16, u8, bool)> {
@@ -318,27 +323,28 @@ impl<P: Program> CanonSession<'_, P> {
         Some(n)
     }
 
-    fn compute_mana_plan(&mut self, d: &Decision, codes: &[u32]) -> bool {
-        let Some(pips) = self.locked_pips(d) else {
-            return false;
-        };
+    fn compute_mana_plan(&mut self, d: &Decision, codes: &[u32]) -> Result<(), &'static str> {
+        let pips = self.locked_pips(d).ok_or("pips")?;
         let mut cands = [PlanCand::EMPTY; MAX_CANDS];
-        let Some(n) = self.collect_window_cands(codes, &mut cands) else {
-            return false;
-        };
+        let n = self
+            .collect_window_cands(codes, &mut cands)
+            .ok_or("cands")?;
         let pool = gx_core::mana::pool(self.g, d.seat);
         let mut chosen = [false; MAX_CANDS];
-        let Some(count) = plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]) else {
-            return false;
-        };
-        if count == 0 {
-            return false;
+        match plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]) {
+            None => return Err("best"),
+            Some(0) => return Err("empty"),
+            Some(_) => {}
         }
         let mut assigned = [unit::NO_TYPE; MAX_CANDS];
         if !plan::assign(&pool, &pips, &cands[..n], &chosen[..n], &mut assigned[..n]) {
-            return false;
+            return Err("assign");
         }
-        self.store_mana_plan(d.frame, &cands[..n], &chosen[..n], &assigned[..n])
+        if self.store_mana_plan(d.frame, &cands[..n], &chosen[..n], &assigned[..n]) {
+            Ok(())
+        } else {
+            Err("store")
+        }
     }
 
     fn store_mana_plan(
@@ -409,10 +415,18 @@ impl<P: Program> CanonSession<'_, P> {
             let Action::Mana { slot, ability } = decode(c) else {
                 continue;
             };
-            let (card, face) = EmitStore::regions(self.g)
-                .slots
-                .get(usize::from(slot))
-                .map_or((0, 0), |s| (s.card, s.face));
+            // The ability's face comes from the slot's ability source, so a
+            // copied or cloned mana source picks its own ability; the raw
+            // slot face is the last resort.
+            let (card, face) = self.slot_ability_face(slot).map_or_else(
+                || {
+                    EmitStore::regions(self.g)
+                        .slots
+                        .get(usize::from(slot))
+                        .map_or((0, 0), |s| (s.card, s.face))
+                },
+                |(c, f, _)| (c, f),
+            );
             let Some(ab) = self.book.ability(card, face, ability) else {
                 continue;
             };
@@ -438,12 +452,7 @@ impl<P: Program> CanonSession<'_, P> {
     fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
-        let off = match f.kind {
-            FrameKind::Cast | FrameKind::Activate => {
-                usize::from(f.at) + offset_of!(CastFrame, plan)
-            }
-            _ => return None,
-        };
+        let off = usize::from(f.at) + plan_offset(f.kind)?;
         let mut pips = [0u8; 8];
         pips.copy_from_slice(r.frames.get(off..off + 8)?);
         Some(pips)
@@ -468,3 +477,33 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_mana_tests.rs"]
 mod tests;
+
+/// Where a frame kind keeps its locked mana total (8 bytes, the `Pips`
+/// layout): the cast and activate plan, or the reserve bytes of an attack or
+/// block declaration whose cost window is open (CR 508.1i, 509.1e).
+fn plan_offset(kind: FrameKind) -> Option<usize> {
+    match kind {
+        FrameKind::Cast | FrameKind::Activate => Some(offset_of!(CastFrame, plan)),
+        FrameKind::DeclareAttackers => Some(offset_of!(FrameAttackers, reserve)),
+        FrameKind::DeclareBlockers => Some(offset_of!(FrameBlockers, reserve)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod plan_offset_tests {
+    use super::*;
+
+    #[test]
+    fn plan_offset_covers_every_mana_window_frame() {
+        for k in [
+            FrameKind::Cast,
+            FrameKind::Activate,
+            FrameKind::DeclareAttackers,
+            FrameKind::DeclareBlockers,
+        ] {
+            assert!(plan_offset(k).is_some(), "{k:?}");
+        }
+        assert_eq!(plan_offset(FrameKind::Choose), None);
+    }
+}
