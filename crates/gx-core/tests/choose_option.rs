@@ -349,10 +349,11 @@ fn the_chosen_index_is_delivered_and_replays() {
     assert_eq!(w2.log.log.hash(), w.log.log.hash());
 }
 
-/// CR 800.4a: a choosing seat that leaves while the choice is pending picks
-/// nothing and `r0` stays 0.
+/// CR 800.4g: an option choice whose chooser has left is made by a player the
+/// resolving spell's controller picks, so the departed seat is asked nothing
+/// (CR 800.4a) and the proxy's option is the answer the choice delivers.
 #[test]
-fn a_seat_that_left_picks_nothing() {
+fn a_departed_choosers_option_choice_passes_to_a_picked_player() {
     let routine = format!(
         "ADD r1, #1, #0\nADD r0, #5, #0\nCHOOSE_VALUE r0, #{}, r1\nGAIN_LIFE ctx.controller, r0\nRET",
         BASE + 2
@@ -363,12 +364,36 @@ fn a_seat_that_left_picks_nothing() {
     let ch = w.cast_and_resolve(spell, &mut picks);
     assert_eq!((ch.kind, ch.seat), (DecisionKind::Choose, 1));
     w.concede_armed(1);
-    let Outcome::Decision(after) = w.step_armed() else {
-        panic!("expected priority after seat 1 conceded");
+    let Outcome::Decision(pick) = w.step_armed() else {
+        panic!("expected the proxy decision after seat 1 conceded");
+    };
+    assert_eq!(pick.answerer, 0, "the spell's controller picks the proxy");
+    assert_eq!(
+        w.offered(&pick),
+        vec![code(class::CHOOSE, 2), code(class::CHOOSE, 3)],
+        "every live seat but the controller, ascending (CR 800.4g, 102.3)"
+    );
+    let two = w
+        .find(&pick, code(class::CHOOSE, 2))
+        .expect("seat 2 offered");
+    let Outcome::Decision(option) = w.apply_armed(&pick, two) else {
+        panic!("expected the option choice once the proxy is picked");
+    };
+    assert_eq!(option.answerer, 2, "the picked player makes the choice");
+    assert_eq!(
+        w.offered(&option),
+        vec![code(class::CHOOSE, 0), code(class::CHOOSE, 1)],
+        "the same options seat 1 would have seen"
+    );
+    let last = w
+        .find(&option, code(class::CHOOSE, 1))
+        .expect("CHOOSE|1 offered");
+    let Outcome::Decision(after) = w.apply_armed(&option, last) else {
+        panic!("expected priority after the proxy answered");
     };
     assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w.stack_len(), 0);
-    assert_eq!(w.g.seats[0].life, 40, "r0 must stay 0 after the leaver");
+    assert_eq!(w.g.seats[0].life, 41, "r0 == 1 gained 1 life");
 }
 
 /// An option count of 1 or past the maximum is an operand error, not a choice.

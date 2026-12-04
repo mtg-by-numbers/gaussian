@@ -18,6 +18,16 @@
 //! moves every chosen card in the step's one batch, and the choices of an
 //! APNAP round all take effect together after the last seat chose.
 //!
+//! **A choice outlives its chooser** (CR 800.4g). A single chooser's choice
+//! posed by a resolving spell or ability, whose chooser left the game before
+//! picking, is made by a player the resolving object's controller picks
+//! ([`kind::PLAYER`], `choose/player.rs`): the frame keeps [`PASS_ON`] in its
+//! choice byte and gains a `PLAYER` frame above it, whose pick becomes its
+//! own `seat`, so it poses the same choice to the new chooser. A `PAY`,
+//! `YES_NO` or `FLOW` choice is "whether to pay a cost" (800.4f) and stays
+//! declined, as does an APNAP round (each seat makes its own choice) and any
+//! choice of a rule's own (800.4h, `control::replace`).
+//!
 //! The legal list, in canonical (ascending code) order: one
 //! `CHOOSE | OBJECT_BASE + slot` per candidate by slot for object kinds
 //! (`HAND`, `PERMANENT`, `OBJECT`; `LIBRARY` keeps bare `slot`), then `DONE`
@@ -50,7 +60,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
-// `DAMAGE`), and the kind table itself (`kind`).
+// `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
 mod chosen;
 mod damage;
 mod flow;
@@ -61,6 +71,7 @@ pub mod name;
 pub(crate) mod object;
 pub mod option;
 mod pay;
+pub mod player;
 mod round;
 pub(crate) mod set;
 
@@ -109,6 +120,10 @@ macro_rules! family {
                 use self::option as $m;
                 $e
             }
+            kind::PLAYER => {
+                use self::player as $m;
+                $e
+            }
             kind::TYPE => {
                 use self::chosen as $m;
                 $e
@@ -146,6 +161,12 @@ pub const ALL_SEATS: u32 = 255;
 
 /// `ckind` bit: every live seat chooses, in APNAP order.
 pub const APNAP: u8 = 0x80;
+
+/// `ckind` bit: this single chooser's choice has passed to a `PLAYER` frame
+/// above it (CR 800.4g, `choose/player.rs`). The bit is cleared when that
+/// frame hands its pick over; a frame that keeps it with no seat left to
+/// choose declines as before (CR 800.4a).
+pub const PASS_ON: u8 = 0x40;
 
 /// What to choose and who chooses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -319,8 +340,8 @@ fn slots<G: EmitStore>(g: &mut G) -> usize {
     g.regions().slots.len()
 }
 
-/// Whether kind `k`'s picks are answers (yes or no) rather than objects:
-/// `YES_NO`, or a family kind whose file says so.
+/// Whether kind `k`'s picks are answers (yes or no, a seat, an index) rather
+/// than objects: `YES_NO`, or a family kind whose file says so.
 fn answers(k: u8) -> bool {
     k == kind::YES_NO || family!(k, m => m::ANSWERS, false)
 }
@@ -378,6 +399,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
         return chosen::run(cx, f);
     }
+    // CR 800.4g: the controller of the object a departed chooser's choice was
+    // asked of picks the player who makes it (`choose/player.rs`).
+    if ck & 0x0f == kind::PLAYER {
+        return player::run(cx, f);
+    }
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
@@ -402,6 +428,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             answerer: seat,
             kind: DecisionKind::Choose,
         }));
+    }
+    if ck & (APNAP | PASS_ON) == 0
+        && picked < max
+        && !has(live, seat)
+        && let Some(ctl) = player::pass_on_to(cx, at, seat)?
+        && player::seats(live, ctl) != 0
+    {
+        cx.set(at + CKIND, 1, u64::from(ck | PASS_ON))?;
+        player::pose(cx, f.at, ctl)?;
+        return Ok(Flow::Continue);
     }
     if ck & APNAP != 0 {
         let start = byte(cx.g, at + START);
@@ -454,6 +490,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if k == kind::OPTION {
         return option::deliver_picks(cx, f).map(|()| 0);
+    }
+    if k == kind::PLAYER {
+        return player::deliver_picks(cx, f).map(|()| 0);
     }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
@@ -562,6 +601,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::OPTION {
         return option::answer(cx, f, action);
     }
+    if k == kind::PLAYER {
+        return player::answer(cx, f, action);
+    }
     if matches!(k, kind::TYPE | kind::COLOUR | kind::WORD) {
         return chosen::answer(cx, f, action);
     }
@@ -633,6 +675,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     if ckind(cx, f) & 0x0f == kind::OPTION {
         option::list(cx, f, sink);
+        return Ok(());
+    }
+    if ckind(cx, f) & 0x0f == kind::PLAYER {
+        player::list(cx, f, sink);
         return Ok(());
     }
     if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {

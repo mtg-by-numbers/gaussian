@@ -648,6 +648,10 @@ impl<'a> SeatView<'a> {
                 // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1):
                 // a subtype id or a colour index, a plain number.
                 Some(choose::kind::TYPE | choose::kind::COLOUR) => Operand::Number,
+                // The player an object's controller picks to make a departed
+                // chooser's choice (`control/choose/player.rs`, CR 800.4g): the
+                // seat code itself.
+                Some(choose::kind::PLAYER) => Operand::Seat,
                 _ => Operand::Unknown,
             },
             _ => Operand::Unknown,

@@ -444,10 +444,13 @@ fn no_names_skips_the_choice() {
     assert_eq!(w.g.seats[0].life, 40, "r0 must stay 0 when choice skipped");
 }
 
-/// CR 800.4a: a choosing seat that has left picks nothing and `r0` stays 0,
-/// both when it leaves while the choice is pending and when it left earlier.
+/// CR 800.4g: a name choice whose chooser has left is made by a player the
+/// resolving spell's controller picks, both when seat 1 leaves while the
+/// choice is pending and when it left before the spell resolved; the
+/// departed seat is never asked (CR 800.4a) and the proxy's name is the one
+/// delivered into `r0`.
 #[test]
-fn a_seat_that_left_picks_nothing() {
+fn a_departed_choosers_name_choice_passes_to_a_picked_player() {
     let routine = "\
         ADD r1, #1, #0\n\
         ADD r0, #5, #0\n\
@@ -464,13 +467,13 @@ fn a_seat_that_left_picks_nothing() {
     assert_eq!(ch.seat, 1);
 
     w.concede_armed(1);
-    let Outcome::Decision(after) = w.step_armed() else {
-        panic!("expected priority after seat 1 conceded");
+    let Outcome::Decision(pick) = w.step_armed() else {
+        panic!("expected the proxy decision after seat 1 conceded");
     };
+    let after = proxy_names(&mut w, pick);
     assert_eq!(after.kind, DecisionKind::Priority);
-    assert_ne!(after.answerer, 1);
     assert_eq!(w.stack_len(), 0);
-    assert_eq!(w.g.seats[0].life, 40, "r0 must stay 0 after leaver skipped");
+    assert_eq!(w.g.seats[0].life, 43, "r0 holds the proxy's name, 3");
 
     // Case 2: seat 1 concedes before the spell resolves.
     let mut w2 = World::start(Book::new(routine, &[3, 7, 9]), 31, NoLog);
@@ -482,23 +485,63 @@ fn a_seat_that_left_picks_nothing() {
     };
     w2.concede_armed(1);
     let mut o = w2.step_armed();
-    for _ in 0..10 {
+    let pick = loop {
         let Outcome::Decision(cur) = o else {
             panic!("unexpected outcome: {o:?}");
         };
-        assert_ne!(cur.answerer, 1, "departed seat must not be asked");
-        if cur.kind != DecisionKind::Priority || w2.stack_len() == 0 {
-            assert_eq!(cur.kind, DecisionKind::Priority);
-            break;
+        assert_ne!(cur.answerer, 1, "a departed seat is asked nothing");
+        if cur.kind != DecisionKind::Priority {
+            break cur;
         }
         let pass = w2.find(&cur, code(class::PASS, 0)).expect("pass offered");
         o = w2.apply_armed(&cur, pass);
-    }
+    };
+    let after = proxy_names(&mut w2, pick);
+    assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w2.stack_len(), 0);
+    assert_eq!(w2.g.seats[0].life, 43, "r0 holds the proxy's name, 3");
+}
+
+/// Answers the proxy decision `pick` with seat 2 and seat 2's name choice with
+/// `CHOOSE | 0` (the name 3); returns the decision after the answer. The
+/// spell's controller is seat 0 and seats 2 and 3 are the live seats it may
+/// pick, so the legal list is `CHOOSE | 2`, `CHOOSE | 3`.
+fn proxy_names(w: &mut World<NoLog>, pick: Decision) -> Decision {
     assert_eq!(
-        w2.g.seats[0].life, 40,
-        "r0 must stay 0 when choosing seat already left"
+        pick.kind,
+        DecisionKind::Choose,
+        "the controller picks a proxy"
     );
+    assert_eq!(pick.answerer, 0);
+    assert_eq!(
+        w.offered(&pick),
+        vec![code(class::CHOOSE, 2), code(class::CHOOSE, 3)],
+        "every live seat but the controller, ascending (CR 800.4g, 102.3)"
+    );
+    let two = w
+        .find(&pick, code(class::CHOOSE, 2))
+        .expect("seat 2 offered");
+    let Outcome::Decision(name) = w.apply_armed(&pick, two) else {
+        panic!("expected the name choice once the proxy is picked");
+    };
+    assert_eq!(name.kind, DecisionKind::Choose);
+    assert_eq!(name.answerer, 2, "the picked player makes the choice");
+    assert_eq!(
+        w.offered(&name),
+        vec![
+            code(class::CHOOSE, 0),
+            code(class::CHOOSE, 1),
+            code(class::CHOOSE, 2),
+        ],
+        "the same name list seat 1 would have seen"
+    );
+    let first = w
+        .find(&name, code(class::CHOOSE, 0))
+        .expect("index 0 offered");
+    let Outcome::Decision(after) = w.apply_armed(&name, first) else {
+        panic!("expected priority after the proxy answered");
+    };
+    after
 }
 
 /// `CHOOSE_VALUE` inside an open batch fails with `BatchNested`, and a

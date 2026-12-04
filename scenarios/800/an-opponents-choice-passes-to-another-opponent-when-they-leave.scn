@@ -1,0 +1,98 @@
+# Four seats: a choice posed to a departed player is made by a player the
+# resolving spell's controller picks (CR 800.4g). p1 casts a spell whose
+# target, p2, chooses a creature p2 controls and it is destroyed; p2 concedes
+# at that choice with nothing picked, so p1 names p3 among the two live
+# opponents, and the creature destroyed is the one p3 picks. The second cast
+# asks p3 the same choice; p3 concedes too, and with one opponent left p1 is
+# asked nothing: p4 is the only player who can make it, so p4 is taken at once
+# and picks the creature that is destroyed. p2 and p3 pick nothing, before or
+# after their departures: their cards left with them (CR 800.4a).
+scenario an-opponents-choice-passes-to-another-opponent-when-they-leave
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format duel
+tag multiplayer leave choice
+
+def "Grave Demand" sorcery cost {0} target player does "CHOOSE_OBJ r0, #0, r0; MOVE_SET s0, #3, #2; RET" filter "creature opponent-controls"
+def "Bramble Cub" creature 1/1
+
+[setup]
+card p1 hand "Grave Demand" as @spell
+card p1 hand "Grave Demand" as @spell2
+card p2 battlefield "Bramble Cub" as @b2
+card p3 battlefield "Bramble Cub" as @b3
+card p3 battlefield "Bramble Cub" as @b3b
+card p4 battlefield "Bramble Cub" as @b4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @b2
+not-offered choose @b3
+not-offered choose @b4
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p2
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p3 choose
+offered choose @b3
+not-offered choose @b4
+
+[actions]
+p3 choose @b3
+
+[expect]
+zone @b3 graveyard
+zone @b4 battlefield
+stale @b2
+decision p1 priority main1
+
+[actions]
+p1 cast @spell2 target p3
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+offered choose @b3b
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+decision p4 choose
+offered choose @b4
+
+[actions]
+p4 choose @b4
+
+[expect]
+zone @b4 graveyard
+stale @b3b
+decision p1 priority main1
