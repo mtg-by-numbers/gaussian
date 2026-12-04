@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-04T02:40",
+  "as_of": "2026-12-04T05:47",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -214,7 +214,7 @@
           "id": "B0",
           "name": "Review rounds of main so far",
           "start": "2026-11-29T08:00",
-          "end": "2026-12-04T02:40",
+          "end": "2026-12-04T05:47",
           "state": "done",
           "measure": "84 of 98 bug issues closed",
           "after": [],
@@ -262,9 +262,9 @@
           "id": "B4",
           "name": "Control returning at turn start (#426)",
           "start": "2026-12-04",
-          "end": "2026-12-06",
-          "state": "planned",
-          "measure": "reorder merged; CR 302.6 scenario owed",
+          "end": "2026-12-04T03:48",
+          "state": "done",
+          "measure": "reorder and CR 302.6 scenario merged; #426 closed",
           "after": [],
           "gate": "signed (D-AUD-8)",
           "done_when": "a scenario shows a permanent whose control returns at its owner's turn start can attack that turn; if it is red, one lane fixes it"
@@ -300,7 +300,7 @@
           "id": "M1-FAM",
           "name": "Card families lowered and compiled so far",
           "start": "2026-12-02T07:18",
-          "end": "2026-12-04T02:40",
+          "end": "2026-12-04T05:47",
           "state": "done",
           "measure": "254 to 308 of 400 in two days",
           "after": [
@@ -378,7 +378,7 @@
           "id": "F0",
           "name": "Built: gate, merge queue, pins, brief queue",
           "start": "2026-11-29T05:30",
-          "end": "2026-12-04T02:40",
+          "end": "2026-12-04T05:47",
           "state": "done",
           "measure": "one required check, batches, file queue",
           "after": [],

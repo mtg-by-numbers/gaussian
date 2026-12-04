@@ -37,7 +37,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-04 02:40 UTC.
+As of 2026-12-04 05:47 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -55,20 +55,20 @@ As of 2026-12-04 02:40 UTC.
 | Rules first: ledger and lockstep | Each first difference diagnosed by rule | in work | Dec 04 | Dec 19 | 11 difference classes named on Dec 04 |
 | Rules first: ledger and lockstep | One written payment rule, every engine | planned | Dec 05 | Dec 09 | payment is the largest difference class |
 | Rules first: ledger and lockstep | Proof strength: red-first, coverage ratchet | in work | Dec 02 02:23 | Dec 12 | red-first in; ratchet report-only |
-| Rules correctness | Review rounds of main so far | done | Nov 29 08:00 | Dec 04 02:40 | 84 of 98 bug issues closed |
+| Rules correctness | Review rounds of main so far | done | Nov 29 08:00 | Dec 04 05:47 | 84 of 98 bug issues closed |
 | Rules correctness | Open findings burned down, engine first | in work | Dec 04 | Dec 08 | about 28 items open in 14 issues |
 | Rules correctness | Shipped limits get their finishing briefs | planned | Dec 04 | Dec 06 | four shipped limits have no brief |
 | Rules correctness | Class guards: a check closes a defect class | planned | Dec 05 | Dec 10 | label check in; three classes open |
-| Rules correctness | Control returning at turn start (#426) | planned | Dec 04 | Dec 06 | reorder merged; CR 302.6 scenario owed |
+| Rules correctness | Control returning at turn start (#426) | done | Dec 04 | Dec 04 03:48 | reorder and CR 302.6 scenario merged; #426 closed |
 | Rules correctness | Structure owed: link registry, LKI, features | in work | Dec 03 | Dec 12 | facts word, frame tail in; rest queued |
 | M1: four precon decks, every card real | Verdict and replay tests, lists, substitutes | done | Dec 02 05:54 | Dec 02 20:30 | tests in; games end with substitutes |
-| M1: four precon decks, every card real | Card families lowered and compiled so far | done | Dec 02 07:18 | Dec 04 02:40 | 254 to 308 of 400 in two days |
+| M1: four precon decks, every card real | Card families lowered and compiled so far | done | Dec 02 07:18 | Dec 04 05:47 | 254 to 308 of 400 in two days |
 | M1: four precon decks, every card real | Shared pieces: kinds blocking 3 or more cards | in work | Dec 04 | Dec 06 | 19 kinds block three or more cards |
 | M1: four precon decks, every card real | Commanders: four of four compile | in work | Dec 04 | Dec 06 | 3 of 4 |
 | M1: four precon decks, every card real | No stall: rollback loop, pool capacity | in work | Dec 04 | Dec 06 | 3 loops, 1 capacity stall in 200 games |
 | M1: four precon decks, every card real | Long tail: items ranked by cards cleared | planned | Dec 06 | Dec 10 | 80 kinds block one card each |
 | M1: four precon decks, every card real | Link, deck check, seeds end, repeat, replay | planned | Dec 08 | Dec 12 | not run on real lists yet |
-| Flow: from brief to merge | Built: gate, merge queue, pins, brief queue | done | Nov 29 05:30 | Dec 04 02:40 | one required check, batches, file queue |
+| Flow: from brief to merge | Built: gate, merge queue, pins, brief queue | done | Nov 29 05:30 | Dec 04 05:47 | one required check, batches, file queue |
 | Flow: from brief to merge | Landing by script, no agent per landing | planned | Dec 04 | Dec 05 | finished lanes wait for an agent to land |
 | Flow: from brief to merge | Overlap by hunk: shared files stop blocking | planned | Dec 04 | Dec 05 | 62 of 68 briefs blocked; 6 of 15 lanes run |
 | Flow: from brief to merge | One finding, one issue; review before merge | planned | Dec 04 | Dec 06 | 16 grouped issues open; 40 findings unfiled |
