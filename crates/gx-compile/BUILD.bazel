@@ -27,11 +27,13 @@ gx_tests(
     card_data = [
         "census",
         "census_mech",
+        "census_target_reads",
         "fx10_layout_pool",
         "support_rows",
     ],
     census_data = [
         "census_mech",
+        "census_target_reads",
         "fx10_layout_pool",
         "support_rows",
     ],

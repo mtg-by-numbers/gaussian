@@ -1,0 +1,468 @@
+//! The target-information census (TLKI-e; CR 608.2b, 608.2h), printed: over
+//! every body of the pinned release's pool that `gx_compile::routine`
+//! compiles, count the bodies that announce two or
+//! more targets (CR 601.2c) and read information about a target: an
+//! `Expr::Of(_, Target(i))` (power, toughness or mana value), a
+//! `PlayerRef::ControllerOf(Target(i))` or a `PlayerRef::OwnerOf(Target(i))`
+//! — the three reads `routine::targets::info_mask` names, walked here over
+//! the `gx_ir` body itself because that mask is private, `Modal`, `May`,
+//! `If`, `ChooseOne`, `Reflexive` and `ForEachPlayer` included.
+//!
+//! A target that left before its spell resolved is illegal at resolution
+//! (CR 608.2b): the spell still resolves for its other targets, the illegal
+//! one is not affected, but the effect may still need information about it.
+//! Option A (D-LKI1) captures a target's last known information only when it
+//! leaves *during* its resolution, because the `Resolve` frame does not exist
+//! before. So any body counted here would need option B of
+//! `design-target-lki-1202.md` (a stack-lifetime capture held by the stack
+//! object).
+//!
+//! The count is above zero, so the census prints and does not assert the rule:
+//! a body counted means a rule this engine does not implement is reachable
+//! from the pool, and the fix is an owner decision (D-LKI2), not a test's. It
+//! asserts only that it still counts something, so a walker that stops seeing
+//! the pool cannot read as a rule that holds. It prints
+//! `census: target-read <kind> <bodies>`, the total and the bodies scanned,
+//! counts and kind names only, and skips, saying so, when the release is
+//! absent.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine;
+use gx_front::{lower, ogram};
+use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::discard::Discard;
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
+use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Library};
+use gx_ir::value::Value;
+
+/// Which information about a target a body reads (the three kinds printed).
+#[derive(Default, Clone, Copy)]
+struct Reads {
+    /// `Expr::Of(_, Target(i))`: power, toughness or mana value.
+    of: bool,
+    /// `PlayerRef::ControllerOf(Target(i))`.
+    controller: bool,
+    /// `PlayerRef::OwnerOf(Target(i))`.
+    owner: bool,
+}
+
+impl Reads {
+    fn any(self) -> bool {
+        self.of || self.controller || self.owner
+    }
+}
+
+/// The reads found in one body.
+#[derive(Default)]
+struct Seen {
+    /// The announced target count (CR 601.2c).
+    targets: usize,
+    reads: Reads,
+}
+
+impl Seen {
+    /// Records a read of target `i`: only an announced target counts, so a
+    /// register that holds a loop member is not mistaken for one.
+    fn note(&mut self, i: u8, kind: fn(&mut Reads)) {
+        if usize::from(i) < self.targets {
+            kind(&mut self.reads);
+        }
+    }
+}
+
+/// The reads `b` makes of its own targets (CR 608.2h).
+fn reads_of(b: &Body) -> Reads {
+    let mut seen = Seen {
+        targets: b.targets.len(),
+        ..Seen::default()
+    };
+    effects(&b.effects, &mut seen);
+    seen.reads
+}
+
+fn note_of(r: &mut Reads) {
+    r.of = true;
+}
+
+fn note_controller(r: &mut Reads) {
+    r.controller = true;
+}
+
+fn note_owner(r: &mut Reads) {
+    r.owner = true;
+}
+
+fn obj_ref(o: ObjRef, seen: &mut Seen) {
+    match o {
+        ObjRef::Target(i) => seen.note(i, |_| {}),
+        ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
+        ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
+    }
+}
+
+/// A filter's relation atom: `Relation::TargetPlayer(i)` names the player
+/// target `i`, which is not information about an object.
+fn relation(r: Relation, seen: &mut Seen) {
+    if let Relation::TargetPlayer(i) = r {
+        seen.note(i, |_| {});
+    }
+}
+
+fn player_ref(p: PlayerRef, seen: &mut Seen) {
+    match p {
+        PlayerRef::Target(i) => seen.note(i, |_| {}),
+        PlayerRef::ControllerOf(o) => {
+            obj_ref(o, seen);
+            if let ObjRef::Target(i) = o {
+                seen.note(i, note_controller);
+            }
+        }
+        PlayerRef::OwnerOf(o) => {
+            obj_ref(o, seen);
+            if let ObjRef::Target(i) = o {
+                seen.note(i, note_owner);
+            }
+        }
+        PlayerRef::You
+        | PlayerRef::Bound(_)
+        | PlayerRef::EventSubject
+        | PlayerRef::GiftedPlayer
+        | PlayerRef::ActivePlayer => {}
+    }
+}
+
+fn player_set(p: &PlayerSet, seen: &mut Seen) {
+    match p {
+        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, seen),
+        PlayerSet::All => {}
+    }
+}
+
+fn obj_set(s: &ObjSet, seen: &mut Seen) {
+    match s {
+        ObjSet::One(o) => obj_ref(*o, seen),
+        ObjSet::Zone {
+            players, filter: f, ..
+        } => {
+            if let Some(p) = players {
+                player_set(p, seen);
+            }
+            filter(f, seen);
+        }
+        ObjSet::EventGroup | ObjSet::Created(_) => {}
+    }
+}
+
+fn recipient(r: &Recipient, seen: &mut Seen) {
+    match r {
+        Recipient::Target(i) => seen.note(*i, |_| {}),
+        Recipient::Objects(s) => obj_set(s, seen),
+        Recipient::Players(p) => player_set(p, seen),
+    }
+}
+
+fn filter(f: &Filter, seen: &mut Seen) {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => {
+            for x in v {
+                filter(x, seen);
+            }
+        }
+        Filter::Not(x) => filter(x, seen),
+        Filter::SameObject(o) => obj_ref(*o, seen),
+        Filter::Compare(_, _, v) => value(v, seen),
+        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
+        Filter::Any
+        | Filter::Type(_)
+        | Filter::Subtype(_)
+        | Filter::Supertype(_)
+        | Filter::Colour(_)
+        | Filter::Colourless
+        | Filter::Multicoloured
+        | Filter::Zone(_)
+        | Filter::Tapped
+        | Filter::Attacking
+        | Filter::Blocking
+        | Filter::Token
+        | Filter::Card
+        | Filter::Permanent
+        | Filter::Keyword(_)
+        | Filter::Spell
+        | Filter::Commander
+        | Filter::ChosenType
+        | Filter::ChosenColour => {}
+    }
+}
+
+fn value(v: &Value, seen: &mut Seen) {
+    match v {
+        Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
+        Value::Count(s) => obj_set(s, seen),
+        Value::Expr(e) => match &**e {
+            Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
+                value(a, seen);
+                value(b, seen);
+            }
+            Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, seen),
+            Expr::Players(p) => player_set(p, seen),
+            Expr::Life(p) => player_ref(*p, seen),
+            Expr::IdentityColours(_) | Expr::EventAmount => {}
+            Expr::Of(_, o) => {
+                obj_ref(*o, seen);
+                if let ObjRef::Target(i) = *o {
+                    seen.note(i, note_of);
+                }
+            }
+        },
+    }
+}
+
+fn cond(c: &Cond, seen: &mut Seen) {
+    match c {
+        Cond::Compare(a, _, b) => {
+            value(a, seen);
+            value(b, seen);
+        }
+        Cond::Is(o, f) => {
+            obj_ref(*o, seen);
+            filter(f, seen);
+        }
+        Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
+        Cond::All(v) | Cond::Any(v) => {
+            for x in v {
+                cond(x, seen);
+            }
+        }
+        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+    }
+}
+
+fn cost(c: &Cost, seen: &mut Seen) {
+    for p in &c.parts {
+        match p {
+            CostPart::Mana(_) | CostPart::Tap | CostPart::Untap => {}
+            CostPart::Sacrifice { set, .. } => obj_set(set, seen),
+            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::PayLife(v) => value(v, seen),
+            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
+            CostPart::TapUntapped { set, .. } | CostPart::TapPower { set, .. } => {
+                obj_set(set, seen);
+            }
+        }
+    }
+}
+
+fn library(l: &Library, seen: &mut Seen) {
+    match l {
+        Library::Search {
+            searcher,
+            owner,
+            filter: f,
+            ..
+        } => {
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
+        }
+        Library::Shuffle(p) => player_set(p, seen),
+        Library::Put {
+            from, controller, ..
+        } => {
+            if let Chosen::Set(s) = from {
+                obj_set(s, seen);
+            }
+            player_ref(*controller, seen);
+        }
+        Library::Scry(p, n) | Library::Surveil(p, n) => {
+            player_ref(*p, seen);
+            value(n, seen);
+        }
+        Library::LookTake {
+            player, n, pick, ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            filter(pick, seen);
+        }
+        Library::RevealUntil {
+            player, filter: f, ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+        }
+        Library::RevealFound(_) | Library::Hideaway { .. } => {}
+    }
+}
+
+fn damage_excess(source: &ObjRef, to: &ObjRef, amount: &Value, seen: &mut Seen) {
+    obj_ref(*source, seen);
+    obj_ref(*to, seen);
+    value(amount, seen);
+}
+
+fn effects(list: &[Effect], seen: &mut Seen) {
+    for e in list {
+        effect(e, seen);
+    }
+}
+
+fn effect(e: &Effect, seen: &mut Seen) {
+    match e {
+        Effect::Damage { to, amount } => {
+            recipient(to, seen);
+            value(amount, seen);
+        }
+        Effect::DamageFrom { source, to, amount } => {
+            obj_ref(*source, seen);
+            recipient(to, seen);
+            value(amount, seen);
+        }
+        Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
+        Effect::FightEach { fighters, others } => {
+            obj_set(fighters, seen);
+            obj_set(others, seen);
+        }
+        Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => obj_set(s, seen),
+        Effect::Tap(s) | Effect::Untap(s) => obj_set(s, seen),
+        Effect::AddCounters { on, count, .. } => {
+            obj_set(on, seen);
+            value(count, seen);
+        }
+        Effect::Draw(p, n)
+        | Effect::GainLife(p, n)
+        | Effect::LoseLife(p, n)
+        | Effect::Mill(p, n) => {
+            player_set(p, seen);
+            value(n, seen);
+        }
+        Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
+            player_ref(k.who, seen);
+            value(&k.count, seen);
+        }
+        Effect::Continuous(ce) => {
+            recipient(&ce.on, seen);
+            for ch in &ce.changes {
+                if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+                    value(power, seen);
+                    value(toughness, seen);
+                }
+            }
+        }
+        Effect::If {
+            cond: c,
+            then,
+            otherwise,
+        } => {
+            cond(c, seen);
+            effects(then, seen);
+            effects(otherwise, seen);
+        }
+        Effect::May(v) => effects(v, seen),
+        Effect::ChooseOne(arms) => {
+            effects(&arms[0], seen);
+            effects(&arms[1], seen);
+        }
+        Effect::Intervening(c) => cond(c, seen),
+        Effect::Library(l) => library(l, seen),
+        Effect::Modal(m) => {
+            for (_, v) in &m.modes {
+                effects(v, seen);
+            }
+        }
+        Effect::ModalPick(p) => {
+            for (_, v) in &p.modal.modes {
+                effects(v, seen);
+            }
+        }
+        Effect::Pay(p) | Effect::PayMust(p) => cost(&p.cost, seen),
+        Effect::ForEachPlayer(x) => effects(&x.body, seen),
+        Effect::Discard(d) => match &**d {
+            Discard::Cards { players, count, .. } => {
+                player_set(players, seen);
+                value(count, seen);
+            }
+        },
+        Effect::BindValue(_, v) => value(v, seen),
+        Effect::BecomeMonarch(p) => player_ref(*p, seen),
+        Effect::Sacrifice { players, set, .. } | Effect::SacrificeAny { players, set } => {
+            player_set(players, seen);
+            obj_set(set, seen);
+        }
+        Effect::PlayCards(p) => obj_set(&p.set, seen),
+        Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::CreateShield(x) => filter(&x.sources, seen),
+        Effect::PlayHidden { .. } => {}
+        Effect::Reflexive { body, .. } => effects(&body.effects, seen),
+        Effect::PutFromHand { filter: f, .. } => filter(f, seen),
+    }
+}
+
+/// The bodies of every lowerable pool card that `routine` compiles: a spell's
+/// or an activated ability's through `compile`, a triggered ability's through
+/// `compile_trigger`, as `gx_compile::layout` takes them.
+fn bodies(card: &gx_ir::card::Card, st: &Subtypes, out: &mut Vec<Body>) {
+    for a in &card.abilities {
+        let (b, trigger) = match a {
+            Ability::Spell(b) => (b, false),
+            Ability::Activated { body: b, .. } => (b, false),
+            Ability::Triggered { body: b, .. } => (b, true),
+            _ => continue,
+        };
+        let ok = if trigger {
+            routine::compile_trigger(b, st)
+        } else {
+            routine::compile(b, st)
+        };
+        if ok.is_ok() {
+            out.push(b.clone());
+        }
+    }
+}
+
+#[test]
+fn target_reads_census() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("census: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    let mut all = Vec::new();
+    for c in &cards {
+        bodies(&c.card, &st, &mut all);
+    }
+    let (mut of, mut controller, mut owner, mut total) = (0, 0, 0, 0);
+    for b in &all {
+        if b.targets.len() < 2 {
+            continue;
+        }
+        let r = reads_of(b);
+        if !r.any() {
+            continue;
+        }
+        total += 1;
+        of += usize::from(r.of);
+        controller += usize::from(r.controller);
+        owner += usize::from(r.owner);
+    }
+    println!("census: target-read of {of}");
+    println!("census: target-read controller {controller}");
+    println!("census: target-read owner {owner}");
+    println!("census: target-read total {total}");
+    println!("census: target-read bodies {}", all.len());
+    assert!(
+        total != 0,
+        "608.2b: the pool no longer reads information about a target that can be illegal while \
+         another is legal (main's pool reads it in 39 bodies). If target LKI before resolution \
+         (design-target-lki-1202.md option B) landed, the 608.2b row in docs/rules/608-resolving.md \
+         needs its new truth; if it did not, this walker stopped seeing the pool"
+    );
+}
