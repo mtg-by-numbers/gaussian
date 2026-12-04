@@ -232,7 +232,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (731), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
-| 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
+| 16 | status | `ControlChange` | a obj, seat, b ce record, flags as the turn begins | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
 | 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
 | 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
@@ -318,6 +318,14 @@ static `WRITES` table. The fold (`crates/gx-state/src/event/emit/attach.rs:269-3
 the controller, the `ctl_base` byte (inside `CONTROLLER`; `verify` maps byte 59 to it), the
 slot's summoning-sickness bit (`CONTROL_SINCE`) and, for a combatant, `COMBAT`. It writes no
 timestamp: CR 613.7 gives a control change none.
+
+**`ControlChange` flags bit 1, "as the turn begins".** The turn start follows layer 2 once
+the seat's "until your next turn" durations have ended (`follow::sync_as_turn_begins`), and
+marks those rows: the control they return comes back as the turn begins (CR 611.2b, before
+the turn's first step), so the permanent has been its controller's since the turn began and
+the fold clears its summoning-sickness bit instead of setting it (CR 302.6). A row without
+the bit is a mid-turn change and keeps the permanent summoning sick (302.6); the bit only
+clears sickness for a change to the turn's active seat.
 
 `fight`, `investigate`, `amass`, regeneration and other composite actions are
 routines of several events, never one kind; regeneration is `Tap`, `ClearDamage`
