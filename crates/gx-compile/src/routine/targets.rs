@@ -121,7 +121,10 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 note_info(i, seen);
             }
         }
-        PlayerRef::You | PlayerRef::Bound(_) | PlayerRef::EventSubject => {}
+        PlayerRef::You
+        | PlayerRef::Bound(_)
+        | PlayerRef::EventSubject
+        | PlayerRef::GiftedPlayer => {}
     }
 }
 
@@ -231,7 +234,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) => {}
+        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
     }
 }
 

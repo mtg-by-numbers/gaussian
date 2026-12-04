@@ -33,6 +33,7 @@ pub const KINDS: &[&str] = &[
     "Condition::Not",
     "Condition::AllOf",
     "Condition::AnyOf",
+    "Condition::GiftPromised",
     "EventSpec::Filtered",
     "ObjectFilter::State",
     "ObjectState::Kicked",
@@ -40,7 +41,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/3";
+pub const VERSION: &str = "flow/4";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -193,7 +194,7 @@ fn tests_source(e: &Effect) -> bool {
     fn cond(c: &Cond) -> bool {
         match c {
             Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
-            Cond::Is(..) | Cond::Compare(..) => false,
+            Cond::Is(..) | Cond::Compare(..) | Cond::GiftPromised => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
@@ -287,6 +288,12 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),
         Some("AnyOf") => Cond::Any(all(a)?),
+        // CR 702.174k: whether the source's gift was promised.
+        Some("GiftPromised") => match a {
+            Value::Bool(true) => Cond::GiftPromised,
+            Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
+            _ => return Err(shape("gift promised")),
+        },
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)

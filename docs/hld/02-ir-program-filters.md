@@ -543,6 +543,20 @@ trigger` (the source is gone on resolution, and the test reads no last
 known information, 608.2h). Cost: a routine pays only the ops it has; a
 trigger row with no condition holds `Cond::NONE`.
 
+**Gift** (`gx-front::lower::gift`; CR 702.174, M1L-23b). `Ability::Gift`
+lowers to `Keyword::Gift` (which sets `Row.gift`, served as `Spell.gift`), the
+gift instructions, and either an enters trigger whose leading effect is
+`Intervening(Cond::GiftPromised)` (a permanent, 702.174b) or a spell whose
+effects are `If(GiftPromised, gift, none)` then `If(GiftPromised, promised,
+unpromised)` (a one-shot, 702.174j). A promised-only target is
+`TargetKind::GiftOnly(TargetBase)` after every plain target (702.174m): it
+compiles as its base with `Target.gift_only` (`compile:gift target order` when
+a plain target follows it, `compile:gift target outside promise` when it is
+read outside a gift-promised `If`). `Cond::GiftPromised` compiles as `GET
+ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
+`cond::GIFT_PROMISED` (a leaves trigger may keep it, 702.174k, ARCH1-a2);
+`PlayerRef::GiftedPlayer` is the seat `GET ctx.self, #prop::GIFTED`.
+
 **Keyword expansion** (`gx-compile::keyword`): the contract every CR 702 doc
 uses. A keyword's row names everything it becomes; nothing else in the engine
 knows the keyword exists.

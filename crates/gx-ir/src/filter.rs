@@ -132,6 +132,8 @@ pub enum PlayerRef {
     /// The player the triggering event names, "that player" of a triggered
     /// ability (CR 603.2, 603.7c); read only by a trigger body.
     EventSubject,
+    /// The opponent the gift was promised to (CR 702.174a).
+    GiftedPlayer,
 }
 
 /// A set of players (CR 102.1, 102.3).

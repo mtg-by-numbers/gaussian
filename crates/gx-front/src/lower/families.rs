@@ -24,7 +24,7 @@ pub struct Family {
 }
 
 /// Every family, one row each, from its file's `KINDS` and `VERSION`.
-pub const ALL: [Family; 21] = [
+pub const ALL: [Family; 22] = [
     Family {
         name: "flow",
         kinds: super::flow::KINDS,
@@ -44,6 +44,11 @@ pub const ALL: [Family; 21] = [
         name: "anyof",
         kinds: super::anyof::KINDS,
         version: super::anyof::VERSION,
+    },
+    Family {
+        name: "gift",
+        kinds: super::gift::KINDS,
+        version: super::gift::VERSION,
     },
     Family {
         name: "costred",

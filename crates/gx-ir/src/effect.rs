@@ -11,6 +11,19 @@
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use crate::value::Value;
 
+/// The plain target kinds a conditional target reuses (CR 115.1): the base
+/// [`TargetKind`] of a later conditional-target variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TargetBase {
+    /// A player.
+    Player,
+    /// An object in a zone.
+    Object(Zone),
+    /// A creature, planeswalker or battle on the battlefield, or a player
+    /// (CR 115.4, "any target").
+    Any,
+}
+
 /// What one target may be (CR 115.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TargetKind {
@@ -21,6 +34,8 @@ pub enum TargetKind {
     /// A creature, planeswalker or battle on the battlefield, or a player
     /// (CR 115.4, "any target").
     Any,
+    /// Chosen only if the gift was promised (CR 702.174m).
+    GiftOnly(TargetBase),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).

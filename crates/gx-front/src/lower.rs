@@ -36,6 +36,7 @@ pub mod cmdr;
 pub mod costred;
 pub mod enter;
 pub mod flow;
+pub mod gift;
 pub mod library;
 pub mod modal;
 // Wave 11.
@@ -160,6 +161,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerRef::Target",
     "PlayerRef::ControllerOf",
     "PlayerRef::OwnerOf",
+    "PlayerRef::GiftedPlayer",
     "PlayerSet::One",
     "PlayerSet::All",
     "PlayerSet::OpponentsOf",

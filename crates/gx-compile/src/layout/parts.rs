@@ -2,7 +2,7 @@
 
 use gx_ir::ability::Step;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
+use gx_ir::effect::{Body, Players, Target as IrTarget, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::spell::{self, On, seat, this};
 
@@ -18,7 +18,12 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         Players::All => 0,
         Players::Opponents => spell::Target::OPPONENTS,
     };
-    Ok(match t.kind {
+    // CR 702.174m: a promised-only target is its plain base, marked.
+    let (kind, gift_only) = match t.kind {
+        TargetKind::GiftOnly(b) => (base(b), true),
+        k => (k, false),
+    };
+    let mut out = match kind {
         TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, opp, true),
         TargetKind::Any if t.filter == Filter::Any => {
             spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
@@ -37,7 +42,40 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }
-    })
+        TargetKind::GiftOnly(_) => unreachable!("unwrapped above"),
+    };
+    out.gift_only = gift_only;
+    Ok(out)
+}
+
+/// The plain kind of a conditional target (CR 115.1).
+fn base(b: TargetBase) -> TargetKind {
+    match b {
+        TargetBase::Player => TargetKind::Player,
+        TargetBase::Object(z) => TargetKind::Object(z),
+        TargetBase::Any => TargetKind::Any,
+    }
+}
+
+/// Compiles a target list, refusing a gift-only target before a plain one
+/// (CR 702.174m, 601.2c).
+pub(super) fn targets(
+    ts: &[IrTarget],
+    site: Site,
+    st: &Subtypes,
+) -> Result<Vec<spell::Target>, Refusal> {
+    let mut out = Vec::with_capacity(ts.len());
+    let mut gift = false;
+    for t in ts {
+        let x = target(t, site, st)?;
+        if x.gift_only {
+            gift = true;
+        } else if gift {
+            return Err("compile:gift target order".into());
+        }
+        out.push(x);
+    }
+    Ok(out)
 }
 
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
@@ -261,7 +299,7 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Kicked | Cond::KickedWith(_) => true,
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
-        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) => false,
+        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
     }
 }
 
@@ -343,16 +381,72 @@ pub(super) fn check_kicked_targets(b: &Body) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Walks `list` collecting target indexes read outside a gift-promised
+/// then-branch (CR 702.174m).
+fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mut u8) {
+    use gx_ir::effect::Effect;
+    use gx_ir::flow::Cond;
+    for e in list {
+        match e {
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let gift = in_gift || matches!(cond, Cond::GiftPromised);
+                if !in_gift && !matches!(cond, Cond::GiftPromised) {
+                    *outside |= routine::targets::cond_mask(cond);
+                }
+                walk_gift_targets(then, gift, outside);
+                walk_gift_targets(otherwise, in_gift, outside);
+            }
+            Effect::May(v) => walk_gift_targets(v, in_gift, outside),
+            Effect::ForEachPlayer(x) => walk_gift_targets(&x.body, in_gift, outside),
+            Effect::Modal(m) => {
+                for (_, v) in &m.modes {
+                    walk_gift_targets(v, in_gift, outside);
+                }
+            }
+            Effect::ModalPick(p) => {
+                for (_, v) in &p.modal.modes {
+                    walk_gift_targets(v, in_gift, outside);
+                }
+            }
+            other => {
+                if !in_gift {
+                    *outside |= routine::targets::mask(core::slice::from_ref(other));
+                }
+            }
+        }
+    }
+}
+
+/// Refuses a gift-only target read outside a gift-promised branch: the slot
+/// exists only when the promise was made (CR 702.174m).
+pub(super) fn check_gift_targets(b: &Body) -> Result<(), Refusal> {
+    let mut gift = 0u8;
+    for (i, t) in b.targets.iter().enumerate() {
+        if i < 8 && matches!(t.kind, gx_ir::effect::TargetKind::GiftOnly(_)) {
+            gift |= 1 << i;
+        }
+    }
+    if gift == 0 {
+        return Ok(());
+    }
+    let mut outside = 0u8;
+    walk_gift_targets(&b.effects, false, &mut outside);
+    if outside & gift != 0 {
+        return Err("compile:gift target outside promise".into());
+    }
+    Ok(())
+}
+
 /// Fills `row`'s targets and spell routine from the spell ability `b`.
 pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    row.targets = b
-        .targets
-        .iter()
-        .map(|t| target(t, Site::SpellTarget, st))
-        .collect::<Result<_, _>>()?;
+    row.targets = targets(&b.targets, Site::SpellTarget, st)?;
     let r = routine::compile(b, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
@@ -364,6 +458,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         return Err("engine:event group outside batch trigger".into());
     }
     check_kicked_targets(b)?;
+    check_gift_targets(b)?;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;

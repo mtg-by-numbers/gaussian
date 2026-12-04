@@ -29,6 +29,10 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
 /// dropping redundant equal keyword instances.
 pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
     // A family that splits one printed ability into several (CR 603.2).
+    if let Some(abs) = super::gift::abilities(a, one_shot) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
     if let Some(abs) = anyof::abilities(a) {
         card.abilities.extend(abs?);
         return Ok(());
