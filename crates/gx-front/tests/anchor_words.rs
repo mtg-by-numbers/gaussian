@@ -148,6 +148,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     .expect("faces decode");
     assert_eq!(seen, 14, "every id is one face");
     // The two whose two abilities are triggered abilities and whose bodies
-    // need nothing else; the other twelve keep a kind their own shape needs.
-    assert_eq!(lowered.len(), 2, "{lowered:?}");
+    // need nothing else; the other eleven keep a kind their own shape needs.
+    // The third (cc9088c4) lowers since `CostPart::Move` did (CR 602.2b).
+    assert_eq!(lowered.len(), 3, "{lowered:?}");
 }
