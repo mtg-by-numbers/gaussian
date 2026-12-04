@@ -6,8 +6,9 @@
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
+use crate::run::Refusal;
 use gx_state::event::{Event, EventKind, facet, mana};
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, Pos, status};
 
 group! {
     Cr45;
@@ -59,6 +60,9 @@ group! {
     FirstPassEndsStep,
     /// Unspent mana stays in a pool when a step ends (CR 500.5).
     PoolSurvivesStep,
+    /// A special action uses the stack: playing a land puts it there instead of
+    /// onto the battlefield, so it can be responded to (CR 116.1, 405.6d).
+    SpecialActionUsesStack,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -82,6 +86,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StackResolvesBottomFirst, &["405.2", "405.5", "117.7"]),
     (M::FirstPassEndsStep, &["505.2"]),
     (M::PoolSurvivesStep, &["500.5"]),
+    (M::SpecialActionUsesStack, &["116.1", "405.6d"]),
 ];
 
 /// `dsl::STEPS` indexes.
@@ -103,6 +108,9 @@ pub(super) struct Saved {
     pools: Vec<[u32; mana::CELLS]>,
     /// The stack was turned over before the action.
     flipped: bool,
+    /// Each seat's lands played this turn before the action
+    /// ([`Mutation::SpecialActionUsesStack`]).
+    lands: Vec<u8>,
 }
 
 /// Both combat roles' status bits.
@@ -115,10 +123,17 @@ impl<G: Layout> Game<G> {
             Mutation::PoolSurvivesStep => Saved {
                 pools: (0..self.seats as usize).map(|s| self.pool_cells(s)).collect(),
                 flipped: false,
+                lands: Vec::new(),
+            },
+            Mutation::SpecialActionUsesStack => Saved {
+                pools: Vec::new(),
+                flipped: false,
+                lands: self.g.regions().seats.iter().map(|s| s.lands_played).collect(),
             },
             Mutation::StackResolvesBottomFirst if decided => Saved {
                 pools: Vec::new(),
                 flipped: self.flip_stack(),
+                lands: Vec::new(),
             },
             _ => Saved::default(),
         }
@@ -148,6 +163,9 @@ impl<G: Layout> Game<G> {
         match self.mutation {
             Mutation::TapRemovesFromCombat if !b.decided => self.tap_leaves_combat(b),
             Mutation::UnblockedHitsNextSeat if b.decided => self.damage_to_next(b),
+            Mutation::SpecialActionUsesStack => {
+                let _ = self.land_to_stack(b);
+            }
             _ => {}
         }
         if b.decided {
@@ -188,6 +206,36 @@ impl<G: Layout> Game<G> {
         };
         self.g.regions().turn_plan.cursor = to;
         self.touched(None, None, facet::TURN_PLAN);
+    }
+
+    /// CR 116.1, 405.6d broken: the land a seat played in this action goes onto
+    /// the stack, so the play can be responded to.
+    fn land_to_stack(&mut self, b: &Before) -> Result<(), Refusal> {
+        let played: Vec<usize> = self
+            .g
+            .regions()
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|&(i, s)| b.cr45.lands.get(i).is_some_and(|&old| s.lands_played > old))
+            .map(|(i, _)| i)
+            .collect();
+        if played.is_empty() {
+            return Ok(());
+        }
+        let n = self.n();
+        let bf = zone::battlefield(n);
+        let stack = zone::stack(n);
+        let entered: Option<usize> = (0..b.slots.len()).find(|&i| {
+            let s = self.g.regions().slots[i];
+            s.zone == bf
+                && b.slots[i].zone != bf
+                && played.contains(&usize::from(s.controller()))
+        });
+        match entered {
+            Some(si) => self.move_slot_dirty(si, bf, stack, Pos::Top),
+            None => Ok(()),
+        }
     }
 
     /// Clears `bits` on every slot.

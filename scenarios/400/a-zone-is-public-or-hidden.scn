@@ -1,0 +1,42 @@
+# A hand and a library are hidden zones: only their owner may look at their
+# cards. A graveyard is public: any seat may look at every card in it
+# (CR 400.2, 402.3, 404.2).
+scenario a-zone-is-public-or-hidden
+cites 400.2 401.2 402.3 404.2
+source cr-rule 400.2
+seats 2
+format duel
+tag zone view
+def "Field Hound" creature 2/2
+def "Brass Lamp" artifact
+
+[setup]
+card p1 hand "Field Hound" as @held
+card p2 library "Field Hound" as @top
+card p1 graveyard "Field Hound" as @dead
+card p1 battlefield "Brass Lamp" as @lamp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+# A hand: the seat that holds it reads its cards, no other seat does.
+# One action, so a wrong engine's reading of a zone shows up.
+[actions]
+p1 op TAP @lamp
+
+[expect]
+tapped @lamp
+known-to @held p1
+hidden-from @held p2
+
+# A graveyard: every seat reads every card in it.
+[expect]
+known-to @dead p1
+known-to @dead p2
+
+# A library: no seat reads the cards in it, not even the top card, and no
+# other seat does.
+[expect]
+hidden-from @top p1
+hidden-from @top p2

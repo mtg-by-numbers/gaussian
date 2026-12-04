@@ -1,0 +1,42 @@
+# A card exiled face down is face up to the seat the effect lets look at it and
+# hidden from every other seat, which reads neither its identity nor its
+# characteristics (CR 406.3).
+scenario a-face-down-exiled-card-is-hidden-from-other-seats
+cites 406.3
+source cr-rule 406.3
+seats 2
+format duel
+tag zone view
+def "Cinder Cache" artifact cost {0} triggered enters this "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; HIDEAWAY s0, #0; MOVE_SET s1, #1024, #0; RET" filter "sorcery in-library"
+def "Ash Verse" sorcery cost {1}
+
+[setup]
+card p1 hand "Cinder Cache" as @cache
+card p1 library "Ash Verse" as @verse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cache
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @verse
+
+[actions]
+p1 choose @verse
+
+[expect]
+zone @verse exile
+face-down @verse
+known-to @verse p1
+hidden-from @verse p2
+count p2 library 5

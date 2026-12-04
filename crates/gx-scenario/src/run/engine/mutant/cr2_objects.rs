@@ -12,7 +12,7 @@ use gx_prog::op::Opcode;
 use gx_prog::spell::Timing;
 use gx_prog::subtype_kinds::ty::{INSTANT, SORCERY};
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, ZoneKind, status};
 use gx_view::ce::part::Face;
 use gx_view::sba_cand::ty::LEGENDARY;
 use std::any::Any;
@@ -67,6 +67,19 @@ group! {
     /// Resolution `CAST` clears the `FREE` bit (bit 0) of its flags operand so
     /// the cast is charged its mana cost (CR 608.2g, 118.9).
     FreeCastCharges,
+    /// A permanent's owner is read as its controller, so a "you own" filter
+    /// finds a permanent another seat owns (CR 108.3).
+    OwnerFollowsController,
+    /// A graveyard is a secret zone: only its owner may look at its cards
+    /// (CR 404.2, 400.2).
+    GraveyardKeptSecret,
+    /// Every seat may look at every other seat's hand (CR 402.3, 400.2).
+    HandShownToAll,
+    /// A face-down exiled card is known to every seat (CR 406.3).
+    ExileFaceDownVisible,
+    /// A library is no face-down pile: every seat may look at its cards
+    /// (CR 401.2, 400.2).
+    LibraryShownToAll,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -87,6 +100,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::GraveyardControllerNotOwner, &["108.4", "108.4a"]),
     (M::UnattachedIsLeave, &["603.10c"]),
     (M::LegendarySpellsUnrestricted, &["205.4e"]),
+    (M::OwnerFollowsController, &["108.3", "108.3b", "110.2"]),
+    (M::GraveyardKeptSecret, &["400.2", "404.2"]),
+    (M::HandShownToAll, &["400.2", "402.3"]),
+    (M::ExileFaceDownVisible, &["406.3"]),
+    (M::LibraryShownToAll, &["401.2"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -272,6 +290,7 @@ impl super::hooks::Hooks for M {
             return Ok(());
         }
         let n = g.n();
+        g.zone_edit(self, b);
         for si in moved(g, b) {
             let old = b.slots[si];
             match self {
@@ -329,6 +348,42 @@ impl super::hooks::Hooks for M {
             r?;
         }
         Ok(())
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// The zone-wide edits `m` makes to the whole store after the action `b`:
+    /// who owns a permanent, and which zone keeps its cards to itself
+    /// (CR 108.3, 400.2, 401.2, 402.3, 404.2, 406.3).
+    fn zone_edit(&mut self, m: M, b: &Before) {
+        let n = self.n();
+        let bf = zone::battlefield(n);
+        for si in 0..b.slots.len() {
+            let s = self.g.regions().slots[si];
+            let kind = zone::kind(s.zone, n);
+            match m {
+                M::OwnerFollowsController if s.zone == bf => {
+                    let ctl = s.controller();
+                    self.write_slot(si, |x| x.set_owner(ctl));
+                }
+                M::GraveyardKeptSecret if kind == ZoneKind::Graveyard => {
+                    let own = s.owner();
+                    self.write_slot(si, |x| x.known = 1 << own);
+                }
+                M::HandShownToAll if kind == ZoneKind::Hand => {
+                    self.write_slot(si, |x| x.known = 0xFF);
+                }
+                M::LibraryShownToAll if kind == ZoneKind::Library => {
+                    self.write_slot(si, |x| x.known = 0xFF);
+                }
+                M::ExileFaceDownVisible
+                    if kind == ZoneKind::Exile && s.status & status::FACE_DOWN != 0 =>
+                {
+                    self.write_slot(si, |x| x.known = 0xFF);
+                }
+                _ => {}
+            }
+        }
     }
 }
 
