@@ -13,6 +13,7 @@ pub mod net;
 pub mod posed;
 pub mod real;
 pub mod record;
+pub mod search_settings;
 pub mod session;
 pub mod table;
 pub mod view;

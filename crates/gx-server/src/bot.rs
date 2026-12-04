@@ -38,16 +38,30 @@
 //!   ([`crate::session::Session::native_choose`]). A host can seat only a
 //!   masked baseline this way (a clairvoyant policy is not a `Policy`, and
 //!   a table that names one is refused, see `table::refusal`).
+//! - [`Policy::Search`] is a hosted search seat (`search`, or
+//!   `search[k=v;...]` for its settings, [`crate::search_settings`]). It runs
+//!   `gx-search` from the session's live position at a searched decision and
+//!   answers with its choice; every other decision, and every decision once
+//!   the game's simulations are spent, is its base policy's
+//!   (`native-hbot`), answered as a native seat is
+//!   ([`crate::session::Session::search_choose`]). A search runs without the
+//!   caller's lock through [`crate::session::SearchJob`].
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_core::control::step::id as stepid;
 use gx_policy::Policy as _;
 use gx_policy::registry::{self, Baseline};
+use gx_search::tree::macros::Variant;
 use gx_state::rng::Xoshiro256;
 
+use crate::search_settings::{self, SearchCaps, SearchSettings};
 use crate::session::Answer;
 use crate::wire::{Ask, Opt};
+
+/// The base policy of a search seat: it answers every unsearched decision,
+/// and every decision once the game's simulations are spent.
+pub const BASE: &str = "hbot";
 
 /// What the fixed policy remembers between decisions.
 #[derive(Clone, Debug, Default)]
@@ -70,6 +84,29 @@ pub enum Policy {
     Random(Xoshiro256),
     /// A `gx_policy` baseline, answered in process from the seat view.
     Native(Box<Baseline>),
+    /// A hosted search seat ([`SearchSeat`]).
+    Search(Box<SearchSeat>),
+}
+
+/// What a hosted search seat keeps over one game.
+#[derive(Clone, Debug)]
+pub struct SearchSeat {
+    /// Its checked settings.
+    pub settings: SearchSettings,
+    /// Its table's caps.
+    pub caps: SearchCaps,
+    /// The table's bot seed: every decision seed of the search is its child
+    /// (`gx_policy::seed::decision_seed`), never the game seed's.
+    pub seed: u64,
+    /// Simulations it has run in this game: the game cap's counter.
+    pub used: u64,
+    /// The base policy: the seat's answer at every decision it does not
+    /// search, and after its simulations are spent.
+    pub base: Baseline,
+    /// The macro variant the tree chose at the declaration in progress, if
+    /// any ([`crate::session::Session::search_choose`]): the seat plays the
+    /// declaration's later decisions with it.
+    pub(crate) decl: Option<Variant>,
 }
 
 impl Policy {
@@ -93,31 +130,55 @@ impl Policy {
         Some(Policy::Native(Box::new(b)))
     }
 
-    /// The policy named `name`: `fixed`, `random`, or `native-<name>` for a
-    /// registered baseline.
+    /// The search seat `text` (`search` or `search[k=v;...]`), checked
+    /// against `caps`, with its base reset for a game of `seed` at `seat`.
+    pub fn search(text: &str, caps: &SearchCaps, seed: u64, seat: u8) -> Result<Self, String> {
+        let settings = search_settings::parse(text, caps)?;
+        let mut base = registry::baseline(BASE)
+            .ok_or_else(|| format!("{BASE:?} is not a registered base policy"))?;
+        base.reset(seed, seat);
+        Ok(Policy::Search(Box::new(SearchSeat {
+            settings,
+            caps: *caps,
+            seed,
+            used: 0,
+            base,
+            decl: None,
+        })))
+    }
+
+    /// The policy named `name`: `fixed`, `random`, a `search` seat (its
+    /// settings `search[k=v;...]`, with [`SearchCaps::DEFAULT`]), or
+    /// `native-<name>` for a registered baseline.
     pub fn named(name: &str, seed: u64, seat: u8) -> Option<Self> {
         match name {
             "fixed" => Some(Self::fixed()),
             "random" => Some(Self::random(seed, seat)),
+            _ if name.starts_with("search") => {
+                Self::search(name, &SearchCaps::DEFAULT, seed, seat).ok()
+            }
             _ => Self::native(name.strip_prefix("native-")?, seed, seat),
         }
     }
 
     /// Whether this policy needs the table's automatic payment: a native
-    /// baseline that pays for no spell itself (`Info::needs_autopay`).
+    /// baseline that pays for no spell itself (`Info::needs_autopay`), and a
+    /// search seat, which pays through its base policy.
     pub fn needs_autopay(&self) -> bool {
         match self {
             Policy::Native(b) => b.info().needs_autopay,
+            Policy::Search(_) => true,
             _ => false,
         }
     }
 
-    /// The answer to `ask`. A native policy has no wire answer: it gets no
-    /// ids, which the session refuses (the host answers it through
-    /// `Session::native_choose`, never by this call).
+    /// The answer to `ask`. A native policy or a search seat has no wire
+    /// answer: it gets no ids, which the session refuses (the host answers it
+    /// through `Session::native_choose` or `Session::search_choose`, never by
+    /// this call).
     pub fn choose(&mut self, ask: &Ask) -> Answer {
         let i = match self {
-            Policy::Native(_) => {
+            Policy::Native(_) | Policy::Search(_) => {
                 return Answer {
                     tag: ask.tag,
                     ids: Vec::new(),

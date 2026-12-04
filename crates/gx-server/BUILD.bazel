@@ -10,6 +10,7 @@ DEPS = [
     "//crates/gx-log:gx_log",
     "//crates/gx-policy:gx_policy",
     "//crates/gx-prog:gx_prog",
+    "//crates/gx-search:gx_search",
     "//crates/gx-state:gx_state",
     "//crates/gx-view:gx_view",
 ]
@@ -65,6 +66,7 @@ gx_tests(
         "policy_native",
         "record",
         "restricted_mana_owed",
+        "search_seat",
         "session",
         "soak",
         "tcp_game",
@@ -83,6 +85,7 @@ gx_tests(
         "lobby_create",
         "policy_native",
         "record",
+        "search_seat",
         "session",
         "soak",
         "tcp_game",
