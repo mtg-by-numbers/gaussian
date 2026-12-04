@@ -1,0 +1,45 @@
+# A cast that cannot be paid for is reversed entirely (CR 734.1): the card
+# goes back to its owner's hand, the mana ability activated for it is undone
+# again (the pool empty, the source untapped) and no life is lost. The seat
+# that proposed it keeps priority (CR 734.2) and casts it again, paying for
+# it with the ability that produces the right colour.
+scenario an-illegal-cast-is-reversed-and-its-payments-undone
+cites 734.1 734.2
+source cr-rule 734.1
+seats 2
+format duel
+tag cast mana rollback
+def "Ember Jab" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Split Spring" artifact mana-choice W R
+
+[setup]
+card p1 hand "Ember Jab" as @jab
+card p1 battlefield "Split Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p2
+p1 activate @spring ability 0
+
+[expect]
+zone @jab hand
+pool p1 0
+untapped @spring
+life p2 20
+decision p1 priority main1
+
+[actions]
+p1 cast @jab target p2
+p1 activate @spring ability 1
+p1 pass
+p2 pass
+
+[expect]
+zone @jab graveyard
+life p2 18
+tapped @spring
+pool p1 0
+decision p1 priority main1

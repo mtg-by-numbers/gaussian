@@ -1,0 +1,70 @@
+# "Dies" means only "is put into a graveyard from the battlefield" (CR 700.4).
+# A Hound that watches another creature die gains its controller 1 life when a
+# creature is destroyed (battlefield to graveyard), and nothing when a creature
+# is exiled (battlefield to exile) or when creature cards go from a library to
+# a graveyard. No mutation breaks this yet (the trigger's event word compiles
+# in `run/engine/program/ability.rs`), so the file is a guard.
+scenario dies-means-battlefield-to-graveyard-only
+cites 700.4
+source cr-rule 700.4
+seats 2
+format duel
+tag trigger zone
+def "Bleeding Hound" creature 1/1 triggered dies another "GAIN_LIFE ctx.controller, #1; RET"
+def "Wounded Ox" creature 2/2
+def "Smash" sorcery cost {0} target creature does "DESTROY r0; RET"
+def "Banish" sorcery cost {0} target creature does "EXILE r0; RET"
+def "Grave Dig" sorcery cost {0} does "MILL ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Bleeding Hound" as @hound
+card p1 battlefield "Wounded Ox" as @ox
+card p1 battlefield "Wounded Ox" as @quarry
+card p1 hand "Smash" as @smash
+card p1 hand "Banish" as @banish
+card p1 hand "Grave Dig" as @dig
+card p1 library "Wounded Ox" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @smash target @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @ox graveyard
+life p1 20
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+zone @hound battlefield
+
+[actions]
+p1 cast @banish target @quarry
+p1 pass
+p2 pass
+
+[expect]
+zone @quarry exile
+zone @hound battlefield
+life p1 21
+decision p1 priority main1
+
+[actions]
+p1 cast @dig
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 graveyard 7
+zone @hound battlefield
+count p1 library 0
+decision p1 priority main1

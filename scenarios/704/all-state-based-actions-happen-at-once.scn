@@ -1,0 +1,36 @@
+# Two creatures with lethal damage marked and a seat at 0 life are all handled
+# in one state-based-action check, with nothing on the stack and no player
+# choosing (CR 704.1). The dying Hound's own "when another creature dies"
+# trigger still sees the Ox's death from the same check, so it fires once and
+# gains its controller 1 life (CR 704.8: leaving permanents and look-back
+# triggers see one state, the one before the whole check).
+scenario all-state-based-actions-happen-at-once
+cites 704.1 704.8
+source cr-rule 704.3
+seats 2
+format duel
+tag sba
+def "Wounded Ox" creature 2/2
+def "Bleeding Hound" creature 1/1 triggered dies another "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Wounded Ox" as @ox damage 2
+card p1 battlefield "Bleeding Hound" as @hound damage 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+count p1 graveyard 2
+decision p2 priority main1
+
+[actions]
+p2 pass
+
+[expect]
+count p1 graveyard 2
+life p1 21

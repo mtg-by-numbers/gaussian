@@ -1,0 +1,43 @@
+# The untap step and the cleanup step give no player priority and put nothing
+# on the stack: passing from the end step runs the cleanup (discard down to
+# the hand size, then the marked damage wears off) and then the next seat's
+# untap step, and the first decision anyone is asked for is that seat's upkeep
+# priority (CR 703.2: no player controls a turn-based action; 703.3: turn-based
+# actions first, then triggers, then priority). Unspent mana empties as each
+# step ends, so the pool is empty by then (CR 703.4q).
+scenario untap-and-cleanup-use-no-stack-and-no-priority
+cites 703.2 703.3 703.4q
+source cr-rule 703.3
+seats 2
+format duel
+tag step cleanup mana
+def "Wounded Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Wounded Ox" as @ox damage 1
+card p2 battlefield "Wounded Ox" as @tapped tapped
+card p1 hand "Mossbank Glade" as @discarded
+card p1 hand "Chalkfield Rise" x 7
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {R}
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @discarded
+
+[expect]
+pool p1 0
+damage @ox 0
+count p1 hand 7
+count p1 graveyard 1
+untapped @tapped
+decision p2 priority upkeep
