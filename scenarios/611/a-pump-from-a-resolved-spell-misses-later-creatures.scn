@@ -1,0 +1,59 @@
+# A continuous effect from a resolved spell fixes the set it affects as the
+# spell resolves (CR 611.2c): "creatures you control get +1/+1 until end of
+# turn" reaches the creature already there and not one that enters later. The
+# same bonus as a static ability is not locked in: it applies at
+# any moment to whatever its text names, so a creature that enters later
+# gets it at once.
+scenario a-pump-from-a-resolved-spell-misses-later-creatures
+cites 611.2c
+source cr-rule 611.2c
+seats 2
+format duel
+tag effect static layers
+def "Rally Horn" sorcery cost {W} filter "creature you-control" effect pump +1/+1 each-yours eot
+def "Banner of Dawn" enchantment static pump +1/+1 yours
+def "Field Hound" creature 2/2
+def "Late Hound" creature 2/2
+def "Latest Hound" creature 2/2
+
+[setup]
+card p1 hand "Rally Horn" as @horn
+card p1 hand "Late Hound" as @late
+card p1 hand "Banner of Dawn" as @banner
+card p1 hand "Latest Hound" as @latest
+card p1 battlefield "Field Hound" as @first
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @horn
+p1 pass
+p2 pass
+
+[expect]
+power @first 3
+toughness @first 3
+
+[actions]
+p1 op MOVE @late battlefield
+
+[expect]
+zone @late battlefield
+power @late 2
+toughness @late 2
+power @first 3
+
+# The static version: with the anthem in play, a creature that enters after it
+# is pumped by it at once, and the spell's bonus still skips that creature.
+[actions]
+p1 op MOVE @banner battlefield
+p1 op MOVE @latest battlefield
+
+[expect]
+power @first 4
+power @late 3
+power @latest 3
+toughness @latest 3

@@ -1,0 +1,45 @@
+# A static ability that applies while its spell is on the stack (CR 604.5)
+# lowers only that spell's own cost: "this spell costs {1} less to cast"
+# makes a {2}{R} spell payable with {1}{R}, while a second {2}{R} spell with
+# no such ability stays out of reach of the same pool and a third spell
+# (cost {4}{R}, reduced by {1}) is still short.
+scenario a-cost-reducer-in-hand-reduces-only-its-own-spell
+cites 604.5
+source cr-rule 604.5
+seats 2
+format duel
+tag cast cost static
+def "Thrifty Mason" artifact cost {2}{R} self-reduce "{1}"
+def "Plain Mason" artifact cost {2}{R}
+def "Thrifty Colossus" artifact cost {4}{R} self-reduce "{1}"
+
+[setup]
+card p1 hand "Thrifty Mason" as @thrifty
+card p1 hand "Plain Mason" as @plain
+card p1 hand "Thrifty Colossus" as @colossus
+mana p1 {C}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @thrifty
+not-castable @plain
+not-castable @colossus
+
+[actions]
+p1 cast @thrifty
+
+[expect]
+zone @thrifty stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @thrifty battlefield
+zone @plain hand
+zone @colossus hand

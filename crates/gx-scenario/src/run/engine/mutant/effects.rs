@@ -19,6 +19,10 @@ group! {
     EffectSetNotLocked,
     /// A pump from an effect changes nothing (CR 611.2, 613.4c).
     PumpIgnored,
+    /// An "until this leaves" exile made by a triggered ability moves its
+    /// object even when the source left after the ability triggered
+    /// (CR 610.3b).
+    ReturnsEvenIfSourceGone,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -27,6 +31,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EffectNeverEnds, &["611.2a", "500.5b"]),
     (M::EffectSetNotLocked, &["611.2c"]),
     (M::PumpIgnored, &["611.2"]),
+    (M::ReturnsEvenIfSourceGone, &["610.3b"]),
 ];
 
 impl<G: Layout> Game<G> {

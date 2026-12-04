@@ -1,0 +1,40 @@
+# A player asked to choose a colour must choose one of the five (CR 105.4):
+# the offer is exactly white, blue, black, red and green, never colourless
+# or multicoloured, and the permanent holds the colour that was picked.
+scenario choosing-a-colour-offers-exactly-the-five-colours
+cites 105.4
+source cr-rule 105.4
+seats 2
+format duel
+tag colour choice
+def "Stand-in Colour Flag" artifact cost {0} enters-choose-colour
+
+[setup]
+card p1 hand "Stand-in Colour Flag" as @flag
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flag
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose W
+offered choose U
+offered choose B
+offered choose R
+offered choose G
+not-offered choose C
+not-offered choose colourless
+not-offered choose done
+
+[actions]
+p1 choose G
+
+[expect]
+zone @flag battlefield
+chosen-colour @flag G

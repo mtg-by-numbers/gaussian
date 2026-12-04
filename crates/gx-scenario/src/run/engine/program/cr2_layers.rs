@@ -195,6 +195,41 @@ pub(super) fn row(
     Ok(())
 }
 
+/// The wrong engines that read a built row: `SelfStaticOnlyOnBattlefield`
+/// drops a spell's own cost reduction (CR 604.5), and
+/// `ReturnsEvenIfSourceGone` drops the check that an "until this leaves"
+/// exile makes first, whether its source is still there (CR 610.3b).
+fn wrong_rows(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
+    use gx_prog::casting::flag;
+    use gx_prog::op::Opcode;
+    for (i, d) in defs.iter().enumerate() {
+        let Some(row) = p.rows.get_mut(i) else {
+            continue;
+        };
+        match mutation {
+            Mutation::SelfStaticOnlyOnBattlefield => {
+                row.casting.retain(|c| c.flags != flag::REDUCE);
+            }
+            Mutation::ReturnsEvenIfSourceGone if !d.cr2_delayed.until.is_empty() => {
+                let guarded = |ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+                    ops.len() > 4
+                        && ops[0].opcode == Opcode::BasePt as u8
+                        && ops[3].opcode == Opcode::Ret as u8
+                };
+                let routines = std::iter::once(&mut row.ops)
+                    .chain(row.abilities.iter_mut().map(|a| &mut a.ops))
+                    .chain(row.triggers.iter_mut().map(|t| &mut t.ops));
+                for ops in routines {
+                    if guarded(ops) {
+                        ops.drain(..4);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The `layers` lane's links between rows, after every row is built: each
 /// static word a static of its row, each `eot` word a part of its effect.
 pub(super) fn link(
@@ -203,6 +238,7 @@ pub(super) fn link(
     _ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    wrong_rows(p, defs, mutation);
     for (i, d) in defs.iter().enumerate() {
         let mut effect_at = u8::try_from(d.effects.list.len()).unwrap_or(u8::MAX);
         for l in &d.cr2_layers.list {
