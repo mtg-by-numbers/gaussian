@@ -13,7 +13,8 @@ impl<St: ReplayStore> Record<St> {
     /// of the same rows recorded without the checkpoint. The actions, tape
     /// and staged entries are emptied (the staged stream keeps its version
     /// word). A lost record is refused ([`ReplayError::RecordFull`]), and a
-    /// replay that fails is returned; either way nothing changes.
+    /// replay that fails, or one whose chain hash is not the log's
+    /// ([`ReplayError::Hash`]), is returned; either way nothing changes.
     ///
     /// A `Full` journal mark taken before the checkpoint is refused afterward
     /// (`FullLogError::Overwritten`), as a mark the ring wrapped past is: a
@@ -25,6 +26,13 @@ impl<St: ReplayStore> Record<St> {
             return Err(ReplayError::RecordFull);
         }
         let end = replay(self)?;
+        // A chain hash its rows do not fold to is not baked into the new start.
+        if end.hash != self.log.hash() {
+            return Err(ReplayError::Hash {
+                recorded: self.log.hash(),
+                replayed: end.hash,
+            });
+        }
         self.start = end.store;
         self.base_hash = self.log.hash();
         self.base_tail = self.log.len();
