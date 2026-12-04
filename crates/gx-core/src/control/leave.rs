@@ -73,7 +73,7 @@ pub(super) use batch::rest;
 use batch::{Batch, header_flags, push_leaves, tail_state};
 pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
-pub use shields::{shield_ends, stage_shield_ends};
+pub use shields::{Ends, shield_ends, stage_shield_ends};
 pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
 use withdraw::{drop_mana_abilities, withdraw};
 
@@ -199,7 +199,7 @@ fn stage_steps<G: GameStore>(
     designations::handover(g, &lv, rows)?;
     // 800.4a, 615.1, 400.7: shields on a leaver or its objects end in the
     // first batch, before they cease (07 "Shield lifetime", #427).
-    shield_ends(g, Some(lv.mask), |ev| rows.push(ev))?;
+    shield_ends(g, Ends::Leavers(lv.mask), |ev| rows.push(ev))?;
     let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let shared = rows.n - before;

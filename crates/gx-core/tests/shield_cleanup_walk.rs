@@ -1,10 +1,10 @@
 //! The cleanup walk `stage_shield_ends` makes (CR 514.2, 615.1; 07 "Shield
-//! lifetime"): it ends every live shield row in ascending order, whatever
-//! word of the free mask the row sits in and whether it is the pool's last
-//! row, and it stages nothing at all when no shield is live (the case almost
-//! every cleanup takes). This pins the rows and their order, so the cheap
-//! walk (the set bits of the used words, the last word masked to the pool's
-//! rows) can replace the per-row test only if it finds the same rows.
+//! lifetime"): it ends every live end-of-turn shield row in ascending order,
+//! whatever word of the free mask the row sits in and whether it is the
+//! pool's last row, and it stages nothing at all when no shield is live (the
+//! case almost every cleanup takes). This pins the rows and their order, so
+//! the cheap walk (the set bits of the used words, the last word masked to the
+//! pool's rows) can replace the per-row test only if it finds the same rows.
 //!
 //! The shield pool is `S/16` rows: 40 at four seats (rows 0 and 31 in the
 //! first free-mask word, 32 and 39 in the second, 39 the pool's last row) and
@@ -12,7 +12,7 @@
 
 gx_alloc::install!();
 
-use gx_core::control::leave::stage_shield_ends;
+use gx_core::control::leave::{Ends, stage_shield_ends};
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::NoJournal;
@@ -70,7 +70,7 @@ macro_rules! suite {
                         &mut log,
                         &mut env,
                     );
-                    stage_shield_ends(&mut cx, 0).unwrap()
+                    stage_shield_ends(&mut cx, 0, Ends::Cleanup).unwrap()
                 }
             }
 

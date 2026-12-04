@@ -37,6 +37,40 @@ pub mod shield_flag {
     pub const BODY: u8 = 8;
 }
 
+/// The shield row's `expires` codes (07-shield.toml; 07 "Shield
+/// lifetime"): the point that ends the row. A row written before the nibble
+/// meant anything holds 0, so it ends at cleanup as every row used to, and
+/// every code past [`STATIC`] reads as [`STATIC`] ([`dur`]).
+pub mod shield_dur {
+    /// The cleanup step ends it (CR 514.2), whoever holds the row.
+    pub const END_OF_TURN: u8 = 0;
+    /// Its controller's next turn beginning ends it (CR 611.2b).
+    pub const UNTIL_YOUR_NEXT_TURN: u8 = 1;
+    /// No clock ends it: only a use, a departure or a later effect.
+    pub const STATIC: u8 = 2;
+    /// The combat phase's end ends it (CR 511.3).
+    pub const END_OF_COMBAT: u8 = 3;
+}
+
+/// The row's duration code (07-shield.toml `expires`; [`shield_dur`]): the
+/// free codes 4 to 15 read as [`shield_dur::STATIC`], a clock that never
+/// comes, so no row's clock end can be spelled by a code nobody defined.
+pub const fn dur(sh: &Shield) -> u8 {
+    match sh.expires() {
+        shield_dur::END_OF_TURN => shield_dur::END_OF_TURN,
+        shield_dur::UNTIL_YOUR_NEXT_TURN => shield_dur::UNTIL_YOUR_NEXT_TURN,
+        shield_dur::END_OF_COMBAT => shield_dur::END_OF_COMBAT,
+        _ => shield_dur::STATIC,
+    }
+}
+
+/// The seat the row's `controller` nibble names (07-shield.toml): whose
+/// cleanup or next turn a duration counts from, and the controller of a
+/// resolution-created body row (CR 614.1).
+pub const fn controller(sh: &Shield) -> u8 {
+    sh.controller()
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     /// `ShieldAdd` (CR 615.1a, 615.7; 07 "Shields"): `c` the shield row to
     /// take (must be free), `a` the offset of the staged 8-word `Shield`

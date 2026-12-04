@@ -238,7 +238,10 @@ pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
 /// Builds a `ShieldAdd` event for `shield` in the lowest free row of `g`'s
 /// shield pool (CR 615.1a, 615.7; 07 "Shields"), staging its 8 little-endian
 /// words into `words[at..at + SHIELD_WORDS]`. Returns `None` when the shield
-/// pool is full or `words[at..]` cannot hold `SHIELD_WORDS` words.
+/// pool is full or `words[at..]` cannot hold `SHIELD_WORDS` words. The row is
+/// written as the caller built it: it sets the `expires` nibble
+/// ([`gx_state::event::emit::shield_dur`]) to pick the point that ends it, and
+/// a row built without one holds 0, the end-of-turn code.
 pub fn add_event<G: Source + ?Sized>(
     g: &G,
     shield: &Shield,

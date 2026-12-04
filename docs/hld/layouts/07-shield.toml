@@ -9,6 +9,6 @@ fields = [
   { name = "source_filter", short = "src filt", bytes = 2, type = "u16", kind = "effects" },
   { name = "rider", bytes = 2, type = "u16", kind = "effects", note = "routine run on use (CR 615.5), 0 = none; or a body row's creating routine id" },
   { name = "controller", short = "ctl", bits = 4, type = "u4", kind = "identity" },
-  { name = "expires", short = "exp", bits = 4, type = "u4", kind = "status", note = "end of turn, next use, or until a named event" },
+  { name = "expires", short = "exp", bits = 4, type = "u4", kind = "status", note = "duration code: 0 = end of turn (CR 514.2), 1 = until the controller's next turn (CR 611.2b), 2 = static, no clock ends it, 3 = end of combat (CR 511.3); codes 4 to 15 read as static" },
   { name = "flags", bytes = 1, type = "u8", kind = "status", note = "regeneration, split asked (CR 615.7), once, a body row (a replacement a resolution created: rider names its routine)" },
 ]
