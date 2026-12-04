@@ -43,26 +43,34 @@ pub use combat::{exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
 mod ward_life;
 
-/// Exalted trigger ability code (CR 702.83a): `stack_source` holds the lone
-/// attacking creature's `ObjRef`.
+/// Exalted trigger ability code (CR 702.83a), in the engine's reserved
+/// `0x7C00..=0x7FFF` (D-1459-29): `stack_source` holds the lone attacking
+/// creature's `ObjRef`.
 pub const EXALTED_PUMP: u16 = 0x7F34;
 
-/// Flanking trigger ability code (CR 702.25a): `stack_source` holds the
-/// blocking creature's `ObjRef`.
+/// Flanking trigger ability code (CR 702.25a), in the reserved region:
+/// `stack_source` holds the blocking creature's `ObjRef`.
 pub const FLANKING_DEBUFF: u16 = 0x7F35;
 
-/// Base ability code for Ward triggers (`0x7E00..=0x7EFF`, CR 702.21a):
-/// bit 7 of the low byte clear: bits 0..4 hold generic pips (0..=15), bits 4..7
-/// an optional single non-generic pip index + 1 (`1..=7` for W, U, B, R, G, C, S;
-/// `0` none), each with count 1; bit 7 set: bits 0..7 index the program's
-/// `Program::ward_costs` table (at most 128 entries).
+/// Base ability code for Ward triggers (`0x7E00..=0x7EFF`, CR 702.21a), in the
+/// reserved region: bit 7 of the low byte clear: bits 0..4 hold generic pips
+/// (0..=15), bits 4..7 an optional single non-generic pip index + 1 (`1..=7` for
+/// W, U, B, R, G, C, S; `0` none), each with count 1; bit 7 set: bits 0..7 index
+/// the program's `Program::ward_costs` table (at most 128 entries).
 /// `stack_source` holds the targeting spell or ability's `ObjRef`.
 pub const WARD_BASE: u16 = 0x7E00;
 
 /// Base ability code for a Ward trigger whose cost is N life (`0x7D00..=0x7DFF`,
-/// CR 702.21a, 119.4): the low byte holds N (1..=15). `stack_source` holds the
-/// targeting spell or ability's `ObjRef`, as for [`WARD_BASE`].
+/// CR 702.21a, 119.4), in the reserved region: the low byte holds N (1..=15).
+/// `stack_source` holds the targeting spell or ability's `ObjRef`, as for
+/// [`WARD_BASE`].
 pub const WARD_LIFE_BASE: u16 = 0x7D00;
+
+/// The first id the engine mints for itself (D-1459-29): `0x7C00..=0x7FFF` is
+/// reserved for the codes above, and no program routine id may reach it (the
+/// real-card program's windows all end below `0x6800`), so a routine id is
+/// never read as a keyword code (CR 118.12, 608.2c).
+pub const ENGINE_BASE: u16 = 0x7C00;
 
 /// Mask matching a Ward base code, [`WARD_BASE`] or [`WARD_LIFE_BASE`].
 pub const WARD_MASK: u16 = 0xFF00;

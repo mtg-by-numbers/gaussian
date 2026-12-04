@@ -451,7 +451,7 @@ ranks the next filter step. An X amount refuses as `engine:static amount`,
 a control change on anything but the attached object as `engine:static
 control scope`, and a ninth static on a face as `engine:static count`. `gx-compile` has no `gx-view`
 edge, so a program maps the part rows onto `ce::part::Part`
-(`gx-bench::real::statics`: routine ids `0x2000 + card * 8 + i`).
+(`gx-bench::real::statics`: routine ids `0x0800 + card * 8 + i`).
 
 **Token making.** The IR's
 `Effect::CreateTokens` holds a count (`Value`: fixed, X, or a count), the

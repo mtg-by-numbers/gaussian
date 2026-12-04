@@ -3,6 +3,7 @@
 //! one routine.
 
 use super::{RealBook, TRIGGERS};
+use gx_core::trigger::keyword::ENGINE_BASE;
 use gx_prog::spell::{Spell, Trigger};
 
 impl RealBook {
@@ -15,7 +16,7 @@ impl RealBook {
         let routine = card
             .checked_mul(8)
             .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
-            .filter(|&r| r < 0x8000)?;
+            .filter(|&r| r < ENGINE_BASE)?;
         Some(Trigger {
             on: t.on,
             seat: t.seat,
