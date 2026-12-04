@@ -77,7 +77,11 @@ gx_tests(
     # the per-test glob only finds for `hbot.rs` itself.
     extra_srcs = {
         "hbot_ability": ["tests/hbot/harness.rs"],
-        "hbot_attack": ["tests/hbot/harness.rs"],
+        "hbot_attack": [
+            "tests/hbot/harness.rs",
+            "tests/hbot/attack_math.rs",
+            "tests/hbot/attack_rules.rs",
+        ],
         "hbot_block": ["tests/hbot/harness.rs"],
         "hbot_cast": ["tests/hbot/harness.rs"],
         "hbot_choose": ["tests/hbot/harness.rs"],

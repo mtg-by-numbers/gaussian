@@ -70,9 +70,8 @@ pub(super) struct Producer {
 
 /// One battlefield creature, the combat fill (HB5).
 ///
-/// HB2 fills the census but its combat stages are stubs, so the fields are
-/// read in HB5; the frame keeps them now so HB5 edits no board code.
-#[allow(dead_code)]
+/// The census is the only walk the combat stages take over the battlefield;
+/// every attacker and blocker read after it is an array walk.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Creature {
     /// Its position in [`SeatView::objects`], so an attack option finds it.
@@ -89,6 +88,8 @@ pub(super) struct Creature {
     pub damage: u16,
     /// Its keywords after layer 6 (`gx_view::chars::kw`).
     pub keywords: u64,
+    /// Whether it is a commander (CR 903.3), for the commander clock.
+    pub commander: bool,
 }
 
 /// The fixed arrays one decision reads.
@@ -105,10 +106,8 @@ pub(super) struct Board {
     /// How many of [`Board::prod`] are set.
     pub n_prod: usize,
     /// The battlefield's creatures (HB5).
-    #[allow(dead_code)]
     pub cre: [Creature; CREATURES],
     /// How many of [`Board::cre`] are set (HB5).
-    #[allow(dead_code)]
     pub n_cre: usize,
     /// A table filled up: the caller answers with [`Heuristic`] instead.
     ///
@@ -135,6 +134,7 @@ impl Board {
             toughness: 0,
             damage: 0,
             keywords: 0,
+            commander: false,
         }; CREATURES],
         n_cre: 0,
         overflow: false,
@@ -212,10 +212,17 @@ impl Board {
                 toughness: o.toughness,
                 damage: o.damage,
                 keywords: o.keywords,
+                commander: o.commander,
             };
             b.n_cre += 1;
         }
         b
+    }
+
+    /// The census row of the creature listed at `at`, its identity for the
+    /// combat stages' declared mask.
+    pub(super) fn creature_index(&self, at: u16) -> Option<usize> {
+        self.cre[..self.n_cre].iter().position(|c| c.at == at)
     }
 
     /// The hand row listed at `at`, if the fill kept it.

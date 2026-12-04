@@ -76,9 +76,10 @@ const NEVER: u32 = u32::MAX;
 
 /// What the policy remembers between decisions, fixed-size and `Copy`.
 ///
-/// A later lane keys its own cached derivation by turn or combat here; HB2
-/// keeps only the two facts its ported rules need, so a clone in a walk
-/// re-derives the answer.
+/// A later lane keys its own cached derivation by turn or combat here. HB5
+/// keys the combat's declared mask by turn and the step cursor, so a clone in
+/// a walk recomputes the same declaration; every other fact its rules read is
+/// re-derived from the view.
 #[derive(Clone, Copy, Debug)]
 struct Memory {
     /// A mulligan was taken: the next hand is kept.
@@ -87,6 +88,10 @@ struct Memory {
     no_cast: u32,
     /// A board table overflowed since the last [`reset`](Policy::reset).
     overflow: bool,
+    /// The combat the declared mask belongs to: turn and step cursor.
+    combat: (u32, u8),
+    /// The attacking creatures this combat, one bit per creature-census row.
+    declared: u64,
 }
 
 impl Memory {
@@ -94,6 +99,8 @@ impl Memory {
         mulled: false,
         no_cast: NEVER,
         overflow: false,
+        combat: (NEVER, 0),
+        declared: 0,
     };
 }
 
@@ -263,7 +270,7 @@ impl Policy for Hbot {
         let i = match p.kind {
             DecisionKind::Mulligan => self.mulligan(v, p),
             DecisionKind::Priority => self.priority(v, p, &b),
-            DecisionKind::DeclareAttackers => combat::choose(v, p, &b),
+            DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
             DecisionKind::DeclareBlockers => block::choose(v, p, &b),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic == Topic::Target => target::choose(v, p, &b),
