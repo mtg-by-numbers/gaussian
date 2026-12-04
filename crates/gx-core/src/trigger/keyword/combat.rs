@@ -11,11 +11,13 @@ use gx_state::zone::{self, status};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source};
 
-use super::{EXALTED_PUMP, FLANKING_DEBUFF, TrigError, pend};
+use super::instances::instances;
+use super::{EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend};
 
 /// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
 /// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
-/// permanent `seat` controls with `kw::EXALTED`.
+/// permanent `seat` controls with `kw::EXALTED`, once per instance: printed
+/// plus each layer-6 grant and exalted counter that reaches it (CR 113.2c).
 /// Assumes `d` holds fresh `chars`.
 pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -23,6 +25,7 @@ pub fn exalted_attacks_alone<J: Journal, L: FullLog + ?Sized, G: EmitStore + Sou
     log: &mut L,
     seat: u8,
     attacker: u32,
+    prog: &dyn gx_view::derive::Program,
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,
@@ -41,7 +44,20 @@ where
                 && chars::get(&v, si)
                     .is_some_and(|e| e.controller() == seat && chars::has(&e, kw::EXALTED))
             {
-                n_exalted += 1;
+                let rd = WardRead {
+                    slots: r.slots,
+                    spill: r.counter_spill,
+                    links: r.links,
+                    links_free: r.links_free,
+                    ce_recs: r.ce,
+                    locked: r.locked,
+                    v: &v,
+                    prog,
+                    seats: r.seats,
+                };
+                if let Some(e) = chars::get(&v, si) {
+                    n_exalted += usize::from(instances(&rd, si, &e, kw::EXALTED).max(1));
+                }
             }
         }
         n_exalted

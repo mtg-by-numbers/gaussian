@@ -38,6 +38,8 @@ use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod combat;
+mod instances;
+pub(crate) use instances::flanking as flanking_instances;
 mod pt_mod;
 pub use combat::{exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
@@ -317,8 +319,10 @@ fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepErro
 }
 
 /// Borrowed store and derived views for inspecting granted ward entries.
-struct WardRead<'a> {
+pub(super) struct WardRead<'a> {
     slots: &'a [Slot],
+    /// The counter spill pool: keyword counters (CR 122.1b) live there.
+    spill: &'a [gx_state::store::d01_store_identity_zones::CounterCell],
     /// The links pool: a chosen-type or chosen-colour filter atom reads the
     /// source's entry choice from it (CR 607.2).
     links: &'a [LinkedAbilityRecord],
@@ -334,7 +338,7 @@ struct WardRead<'a> {
 
 /// Whether multi-part static `ce_e` already started in a layer before layer 6
 /// (CR 613.6).
-fn started_before_l6(rd: &WardRead<'_>, ce_e: &CeEntry) -> bool {
+pub(super) fn started_before_l6(rd: &WardRead<'_>, ce_e: &CeEntry) -> bool {
     ce_e.flags & ce::flag::MULTI != 0
         && ce::entries(rd.v).any(|o| o.effect == ce_e.effect && o.layer < layer::L6)
 }
@@ -465,7 +469,7 @@ fn static_scope(
 /// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
 /// (`e` its current `chars` entry) given static sources `stripped` earlier in
 /// layer 6.
-fn ce_reaches_slot(
+pub(super) fn ce_reaches_slot(
     rd: &WardRead<'_>,
     ce_e: &CeEntry,
     p: &Part,
@@ -552,7 +556,7 @@ fn record_stripped_l6_sources(
 /// own strips are decided against the strips recorded before it, which is the
 /// order the layer walk applies them in, so the set is complete before any
 /// ward entry is replayed.
-fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
+pub(super) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     let mut stripped = [0u16; 16];
     let mut ns = 0usize;
     for ce_e in ce::entries(rd.v) {
@@ -708,6 +712,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             {
                 let rd = WardRead {
                     slots: r.slots,
+                    spill: r.counter_spill,
                     links: r.links,
                     links_free: r.links_free,
                     ce_recs: r.ce,
