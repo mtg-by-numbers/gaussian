@@ -86,7 +86,7 @@ if [ "$test" = 1 ] && [ -f Cargo.toml ]; then
 		for f in "${datafiles[@]}"; do
 			# A file in a test subdirectory belongs to the target named by that directory.
 			if [[ $f == crates/$dir/tests/*/*.rs ]]; then
-				f=${f#crates/$dir/tests/}
+				f=${f#crates/"$dir"/tests/}
 				targets+=(--test "${f%%/*}")
 			elif [[ $f == crates/$dir/tests/* ]]; then
 				f=${f##*/}
