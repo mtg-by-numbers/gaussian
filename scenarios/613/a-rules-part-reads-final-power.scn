@@ -1,0 +1,61 @@
+# A rules effect is applied after every other continuous effect (CR 613.11), so
+# its scope reads the final power the layers made, and nothing it does feeds
+# back into that power: "each creature with power 3 or greater doesn't untap"
+# never reaches a 1/1 the anthem makes 2/1, reaches the 2/2 the same anthem
+# makes 3/2, and lets that one untap once the anthem is gone. A layer-7c part
+# scoped this way would be an ordering question instead (CR 613.8a).
+scenario a-rules-part-reads-final-power
+cites 613.11 502.3
+source cr-rule 613.11
+seats 2
+format duel
+tag layers status
+def "Warden Sigil" enchantment static cant-untap creatures where power>=3
+def "Rally Banner" enchantment static pump +1/+0 creatures
+def "Stone Ox" creature 2/2
+def "Field Wisp" creature 1/1
+
+[setup]
+card p1 battlefield "Warden Sigil"
+card p1 battlefield "Rally Banner" as @banner
+card p1 battlefield "Stone Ox" as @ox tapped
+card p1 battlefield "Field Wisp" as @wisp tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+# The anthem is on the battlefield, so the ox's final power is 3 and the rules
+# part keeps it tapped; the wisp's is 2, outside the scope, so it untaps. A
+# scope tested before layer 7 would read 2 and let the ox untap too.
+[actions]
+p2 pass
+p1 pass-to p1 main1
+
+[expect]
+tapped @ox
+power @ox 3
+toughness @ox 2
+untapped @wisp
+power @wisp 2
+
+# With the anthem gone the ox is a 2/2 again, so the rules part no longer
+# reaches it and the next untap step untaps it.
+[actions]
+p1 op MOVE @banner graveyard
+
+[expect]
+zone @banner graveyard
+power @ox 2
+toughness @ox 2
+tapped @ox
+
+[actions]
+p1 op TAP @wisp
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+untapped @ox
+power @ox 2

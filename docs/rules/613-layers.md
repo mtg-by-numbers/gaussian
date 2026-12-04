@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick; `gx-view::chars::dep` (layers 2, 4, 5, 6 and 7, layer 5 in `gx-view::chars::dep::colours`) | `view` | follows: layers 2, 4, 6 and 7; evidence `crates/gx-view/tests/layer2_dependency.rs`, `crates/gx-view/tests/layer4_dependency.rs`, `crates/gx-view/tests/layer5_dependency.rs`, `crates/gx-view/tests/layer6_dependency.rs`, `crates/gx-view/tests/layer7_dependency.rs`; gx unproven |
 | 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows; gx unbuilt |
 | 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` pass into seat characteristics | `view` | follows; gx unproven |
-| 613.11 | Effects on game rules, in timestamp order | `gx-view::chars` last sweep over rules parts into `ChEntry.flags` bits (combat only) | `view` | follows; gx follows (2 scn) |
+| 613.11 | Effects on game rules, in timestamp order | `gx-view::chars` last sweep over rules parts into `ChEntry.flags` bits (combat only); the rules layer runs after layers 1 to 7, so a rules part's scope filter that compares power or toughness is tested on the final values and nothing the part does feeds back into them, and `gx-compile::statics::program_scope` admits such a compare only when every change of the static is a rules-layer part | `view`; evidence `a-rules-part-reads-final-power` | follows; gx follows (3 scn) |
 
 ## How the reference engines do it
 
@@ -77,7 +77,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 17 rows</summary>
+<summary>Full numbers: scenarios, 18 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -99,5 +99,6 @@ xychart-beta
 | A copy of a creature that is itself a copy takes the copied values (`a-copy-of-a-copied-creature-takes-the-copied-values`) | 613.2a, 707.3 |
 | Player hexproof granted by a static, then removed | 613.10 |
 | Maximum hand size changed by two effects | 613.11 |
+| "Each creature with power 3 or greater doesn't untap" keeps a 2/2 tapped only while an anthem makes it 3/2 (`a-rules-part-reads-final-power`) | 613.11, 502.3 |
 
 </details>

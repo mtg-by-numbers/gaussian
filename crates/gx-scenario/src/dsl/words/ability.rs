@@ -257,6 +257,10 @@ fn where_of(
         ("not-source-card", _) => Where::NotSourceCard,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacking", _) => Where::Attacking,
+        // CR 110.5: the status literal, which only a static scope's `where`
+        // words reach (a quoted filter's own `tapped` word is read earlier).
+        ("tapped", _) => Where::Tapped,
+        ("untapped", _) => Where::Untapped,
         ("power<=x", _) => Where::PowerAtMostX,
         ("mv=x", _) => Where::ManaValueIsX,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),

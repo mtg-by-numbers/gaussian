@@ -1,0 +1,54 @@
+# "Commander creatures you control get +1/+1" reaches the objects that carry
+# the commander marker as the board stands (CR 611.3a, 903.3): the marker is
+# written at setup and kept across a zone move, so the scope is read whenever
+# the permanent is walked. A plain creature of the same seat and another
+# seat's commander are never in scope, and the bonus follows the commander out
+# of the command zone and back.
+scenario a-static-reaches-only-commander-creatures
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag layers commander
+def "Regent Standard" artifact static pump +1/+1 yours where commander
+def "Hearth Guard" creature 2/2
+def "Dawn Regent" creature 3/3
+
+[setup]
+commander p1 "Dawn Regent" as @regent
+commander p2 "Dawn Regent" battlefield as @theirs
+card p1 battlefield "Regent Standard"
+card p1 battlefield "Hearth Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# In the command zone the commander is no permanent, so only nothing is in scope.
+[expect]
+zone @regent command
+power @guard 2
+power @theirs 3
+
+[actions]
+p1 op MOVE @regent battlefield
+
+# The commander is in scope at once; the plain creature and the other seat's
+# commander are not.
+[expect]
+zone @regent battlefield
+power @regent 4
+toughness @regent 4
+power @guard 2
+power @theirs 3
+
+[actions]
+p1 op MOVE @regent command
+
+# Leaving the battlefield takes the bonus with it.
+[expect]
+zone @regent command
+power @guard 2
+power @theirs 3

@@ -12,8 +12,11 @@
 //! crate has no `gx-view` edge; `gx-bench::real::statics` does it).
 //!
 //! What the walk cannot test refuses the card, one kind per filter atom
-//! (`engine:static filter <atom>`: subtype, colour, compare, tapped and the
-//! rest), so the census counts what each next engine step would unlock.
+//! (`engine:static filter <atom>`: subtype, colour and the rest), so the
+//! census counts what each next engine step would unlock. A tapped, attacking
+//! or commander scope is a program filter the walk tests each refresh; a
+//! power or toughness compare is one only in a rules-layer part, whose scope
+//! reads the final values (CR 611.3a, 613.11).
 //! An amount of X, or a computed amount that is not one count on both sides,
 //! refuses as `engine:static amount`, a control change over a set or the
 //! source as `engine:static control scope`, and a ninth static on a face as
@@ -27,7 +30,7 @@ use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
-use gx_prog::op::spec::{chars_field as cf, facet as f};
+use gx_prog::op::spec::chars_field as cf;
 
 /// Statics a face may have: routine ids are `base + card * 8 + i`.
 pub const MAX_STATICS: usize = 8;
@@ -320,19 +323,20 @@ fn no_part(c: &Change) -> Refusal {
 /// The scope of a battlefield set whose filter has an atom past the walk's
 /// five tests: the whole filter as a program filter, tested on each member
 /// the walk considers (CR 611.3a). An atom whose data changes without a walk
-/// refuses: commander (CR 903.3), tapped, and a power or toughness compare (a
-/// layer-7 dependency, CR 613.8). Attacking and blocking (CR 506.4) are
-/// served: `chars` walks a slot whose combat status moved while such a
-/// filter is live (`gx-view` `ce::head::special::STATUS_SCOPE`).
-fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
+/// refuses: a power or toughness compare in a part whose own layer reads it
+/// (a layer 1 to 7 dependency, CR 613.8). Tapped, attacking and blocking
+/// (CR 506.4) are served: `chars` walks a slot whose status alone moved while
+/// such a filter is live (`gx-view` `ce::head::special::STATUS_SCOPE`). The
+/// commander marker (CR 903.3) is written at setup and kept across a zone
+/// move, so it never moves without a walk either.
+///
+/// A power or toughness compare is a refusal only outside a rules-layer part:
+/// the rules layer applies after every other continuous effect (CR 613.11), so
+/// its scope reads the final values and nothing it does feeds back into them.
+/// `rules_only` is [`all_rules`] of the static's changes, decided by [`row`].
+fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
     let pf = crate::filter::compile(filter, Site::Other, st)?;
-    if pf.reads_commander() {
-        return Err(atom("commander"));
-    }
-    if pf.self_reads & f::TAPPED != 0 {
-        return Err(atom("tapped"));
-    }
-    if pf.chars_reads & cf::CHARS_PT != 0 {
+    if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }
     Ok(Scope {
@@ -341,8 +345,21 @@ fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
     })
 }
 
-/// The scope of a static on the battlefield (CR 611.3a).
-fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
+/// Whether every change of the static is one rules-layer part (`Op::Rule`,
+/// CR 613.11). A static with no change is no rules-layer part, and a combat
+/// tax is a check read at a declaration, not a layer part (CR 508.1c).
+fn all_rules(s: &StaticAbility) -> bool {
+    !s.changes.is_empty()
+        && s.changes.iter().all(|c| {
+            matches!(c, Change::Rule(x)
+                if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
+        })
+}
+
+/// The scope of a static on the battlefield (CR 611.3a). `rules_only` says
+/// every change is a rules-layer part, which may narrow by a power or
+/// toughness compare ([`program_scope`]).
+fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
     Ok(match s {
         IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => Scope {
             self_only: true,
@@ -365,13 +382,12 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
                 Err(why)
                     if why == atom("zone")
                         || why == atom("spell")
-                        || why == atom("commander")
                         || why == atom(EMPTY_ANY_OF)
                         || why == atom(CONTRADICTORY) =>
                 {
                     return Err(why);
                 }
-                Err(_) => program_scope(filter, st)?,
+                Err(_) => program_scope(filter, st, rules_only)?,
             }
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
@@ -438,7 +454,7 @@ pub fn row(
     st: &Subtypes,
     combat: &mut Vec<gx_prog::combat::Check>,
 ) -> Result<StaticRow, Refusal> {
-    let sc = scope(&s.scope, st)?;
+    let sc = scope(&s.scope, st, all_rules(s))?;
     let tax_flags = tax_flags(s)?;
     let mut parts = Vec::new();
     for c in &s.changes {

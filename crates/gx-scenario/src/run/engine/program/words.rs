@@ -143,6 +143,35 @@ pub(super) fn filter(
     filter_in((types, 0, 0), wheres, zone, None, ids, m)
 }
 
+/// The signature's tapped status literal: `tapped` wants the bit set,
+/// `untapped` wants it clear (CR 110.5).
+fn tapped(w: &Where, c: &mut Clause) {
+    let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
+    c.mask |= bit;
+    if matches!(w, Where::Tapped) {
+        c.want |= bit;
+    }
+}
+
+/// The wrong engines that drop one `where` word's atom or status literal
+/// (CR 611.3a): a scope that reads nothing and so passes every object.
+fn dropped(w: &Where, m: Mutation) -> bool {
+    matches!(
+        (w, m),
+        (
+            Where::PowerAtMost(_) | Where::PowerAtLeast(_),
+            Mutation::Cr2Status(Cr2StatusM::PowerScopeIgnored)
+        ) | (
+            Where::Tapped | Where::Untapped,
+            Mutation::Cr2Status(Cr2StatusM::TappedScopeIgnored)
+        ) | (
+            Where::Commander,
+            Mutation::CommanderAtomMatchesAnyCreature
+                | Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
+        )
+    )
+}
+
 /// Applies one `where` word to the clause `c` or filter `f`'s residual atoms.
 fn apply_where(
     w: &Where,
@@ -151,6 +180,9 @@ fn apply_where(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<(), String> {
+    if dropped(w, m) {
+        return Ok(());
+    }
     match w {
         Where::YouControl | Where::OpponentControls | Where::YouOwn => {
             if c.patch != patch::NONE {
@@ -172,6 +204,8 @@ fn apply_where(
         Where::HasKeyword(_) => {}
         Where::PowerAtMost(n) => push_atom(f, atom::POWER, cmp::LE, *n)?,
         Where::PowerAtLeast(n) => push_atom(f, atom::POWER, cmp::GE, *n)?,
+        // CR 110.5, 611.3a: the signature's tapped status bit.
+        Where::Tapped | Where::Untapped => tapped(w, c),
         Where::Another => push_atom(f, atom::SOURCE, cmp::NE, 1)?,
         Where::Attached | Where::NotAttached => {
             let kind = if m == Mutation::AttachedFilterIgnored {
@@ -213,8 +247,7 @@ fn apply_where(
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
         // CR 903.3: the object's commander marker, which the tester reads from
-        // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
-        Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
+        // the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 400.7: the source's card, in whatever zone it is now, compared by

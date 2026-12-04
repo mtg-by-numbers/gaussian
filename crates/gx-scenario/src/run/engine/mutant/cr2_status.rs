@@ -127,6 +127,15 @@ group! {
     /// "Attacking creatures you control" reads as "creatures you control":
     /// the scope filter's attacking literal is dropped (CR 611.3a, 506.4).
     AttackingScopeIgnored,
+    /// "Untapped creatures you control" reads as "creatures you control"
+    /// (CR 611.3a, 110.5): the scope filter's tapped literal is dropped.
+    TappedScopeIgnored,
+    /// "Commander creatures you control" reads as "creatures you control"
+    /// (CR 611.3a, 903.3): the scope filter's commander atom is dropped.
+    CommanderScopeIgnored,
+    /// "Creatures with power 3 or greater" reads as "creatures"
+    /// (CR 611.3a, 613.11): the scope filter's power compare is dropped.
+    PowerScopeIgnored,
     /// An "as long as you control N or more" static needs one more permanent
     /// than it says (CR 611.3a).
     ControlsCountOffByOne,
@@ -262,6 +271,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AttackingScopeIgnored,
         &["611.3a"],
         &["a-static-reaches-only-attacking-creatures"],
+    ),
+    (
+        M::TappedScopeIgnored,
+        &["611.3a"],
+        &["a-static-reaches-only-untapped-creatures"],
+    ),
+    (
+        M::CommanderScopeIgnored,
+        &["611.3a"],
+        &["a-static-reaches-only-commander-creatures"],
+    ),
+    // A `613.8a` row would claim the layer-7 threshold scenarios, which
+    // this wrong engine leaves alone (SS3).
+    (
+        M::PowerScopeIgnored,
+        &["613.11", "502.3"],
+        &["a-rules-part-reads-final-power"],
     ),
     (
         M::ControlsCountOffByOne,

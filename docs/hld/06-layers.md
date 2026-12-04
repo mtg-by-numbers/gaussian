@@ -493,7 +493,7 @@ An effect from a resolution does not use this: its members are fixed once at
 resolution (CR 611.2c).
 
 <details>
-<summary>Full numbers: the atoms a static scope may use, 8 rows</summary>
+<summary>Full numbers: the atoms a static scope may use, 9 rows</summary>
 
 | Atom | Read from | Re-walked when it changes | Decision |
 |---|---|---|---|
@@ -501,8 +501,9 @@ resolution (CR 611.2c).
 | colour, keyword, supertype, two types, any of, not | the entry's signature | yes: they are `chars` fields | built |
 | token | a signature status bit fixed for the object's life | not needed | built |
 | owner, same object, card | fixed for the object's life | not needed | built |
-| tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | no | refused (`engine:static filter tapped`, `attacking`) |
-| power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8), not built | refused (`engine:static filter compare`) |
+| tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | yes: `ce::head::special::STATUS_SCOPE` walks a slot whose status alone moved while such a filter is live (CR 506.4, 611.3a) | built |
+| commander | the slot's commander marker (`chars::candidate`) | not needed: setup writes it and a zone move keeps it | built (`Filter::Commander` in `statics`) |
+| power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8a) in a layer 1 to 7 part, so it stays refused there; in a rules-layer part the scope is tested after the whole walk reads final values (CR 613.11) | built for a rules-layer part (`Op::Rule`), refused (`engine:static filter compare`) otherwise |
 | keyword filter on a keyword grant | the entry's signature; the grant is layer 6 and writes the same field | a dependency (CR 613.8a): the layer-6 keyword membership trial orders the grant after the effect that gives or takes the keyword it reads | built |
 | more than four clauses | | | refused (`compile:filter clauses`) |
 
