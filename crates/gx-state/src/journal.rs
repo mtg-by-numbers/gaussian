@@ -804,18 +804,17 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         // Keep events, oldest first.
         self.copy_keeps(i, start, end, keeps, words)?;
 
-        self.truncate(start);
+        // Nothing left to own the buffer (the outermost mark, no bare savepoint):
+        // empty it, bytes a released bare savepoint left below `start` too (#1627).
+        let owned = (i as u8 | self.bytes[BARE_AT]) != 0;
+        self.truncate(start * usize::from(owned));
         let saved = u16::from_le_bytes([self.marks[i].reserve[0], self.marks[i].reserve[1]]);
         let state = MarkState::of(&self.marks[i]);
         for m in &mut self.marks[i..] {
             *m = Mark::ZERO;
         }
         self.bytes[OPEN_AT] = i as u8;
-        let line = if (i as u8 | self.bytes[BARE_AT]) != 0 {
-            saved
-        } else {
-            0
-        };
+        let line = if owned { saved } else { 0 };
         self.bytes[SAVE_USED_AT..SAVE_USED_AT + 2].copy_from_slice(&line.to_le_bytes());
         Ok((state, nkeep))
     }

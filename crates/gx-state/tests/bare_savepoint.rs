@@ -111,3 +111,24 @@ fn undoing_a_bare_savepoint_closes_a_mark_opened_inside() {
     mb.close(h).unwrap();
     assert!(*mb == MarkBuffer::ZERO);
 }
+
+/// #1627: a bare savepoint released after a mark opened leaves its records
+/// below that mark, owned by none; rolling back the last mark must empty the
+/// buffer, as closing it does.
+#[test]
+fn rolling_back_the_last_mark_empties_what_a_released_bare_savepoint_left() {
+    let mut mb = Box::new(MarkBuffer::<LEN>::ZERO);
+    let mut region = Box::new(fresh(1));
+    let sp = mb.bare(8);
+    write(&mut mb, &mut region, 3, 1);
+    let h = mb.open(MarkState::default()).unwrap();
+    mb.release(sp);
+    assert!(mb.head() > 0);
+    let mut t = Flat {
+        bytes: &mut region[..],
+        stride: 0,
+    };
+    mb.rollback(h, &mut t, &mut []).unwrap();
+    assert_eq!(mb.head(), 0);
+    assert!(*mb == MarkBuffer::ZERO);
+}
