@@ -13,9 +13,7 @@
 //! most four clause compares; a subtype atom adds one program lookup).
 
 use super::dep::trial;
-use super::{
-    ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, r_slots, sig, sig_of,
-};
+use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, sig, sig_of};
 use crate::ce::part::{COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit};
 use crate::ce::{self, NO_RECORD};
 use crate::derive::{self, DeriveError};
@@ -157,7 +155,14 @@ impl Walk<'_, '_> {
         // CR 607.2: the source's own choice, which only a chosen-type or
         // chosen-colour atom reads.
         if f.reads_chosen() {
-            let m = super::chosen::marks(self.f, e.src);
+            let m = match self.chosen_memo.get() {
+                Some((src, m)) if src == e.src => m,
+                _ => {
+                    let m = super::chosen::marks(self.f, e.src);
+                    self.chosen_memo.set(Some((e.src, m)));
+                    m
+                }
+            };
             cx.chosen_type = m.ty;
             cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
         }
@@ -170,17 +175,82 @@ impl Walk<'_, '_> {
         let w = self.words;
         let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
-        let set = fixed.and_then(|k| self.sets.get(k * stride..k * stride + w));
         // One lookup per entry, and only when some static has a filter.
         let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
             .then(|| self.prog.part_filter(e.routine, e.part))
             .flatten();
-        for o in r_slots(self.rlist, self.sets.get(..w).unwrap_or(&[])) {
-            let member = match set {
-                Some(set) => derive::has(set, o),
-                None => self.scoped(e, p, pf, you, o),
-            };
-            derive::put(out, o, member);
+        let r = self.sets.get(..w).unwrap_or(&[]);
+        // A fixed set (613.6) or a locked set (611.2c): its members in R, a
+        // word at a time.
+        let set = match fixed {
+            Some(k) => self.sets.get(k * stride..k * stride + w),
+            None => ce_scope::set(e.scope)
+                .map(|k| self.f.locked.get(k * stride..k * stride + w).unwrap_or(&[])),
+        };
+        if let Some(set) = set {
+            for ((o, &a), &b) in out.iter_mut().zip(set).zip(r) {
+                *o = a & b;
+            }
+            return;
+        }
+        if let Some(one) = self.one_object(e, p) {
+            if let Some(o) = one.filter(|&o| derive::has(r, o))
+                && self.scoped(e, p, pf, you, o)
+            {
+                derive::put(out, o, true);
+            }
+            return;
+        }
+        self.filtered(e, p, (pf, you), r, out);
+    }
+
+    /// The one object a scope can reach, when it names one: an ObjRef scope,
+    /// the host of an "enchanted" or "equipped" part (CR 301.5f, 303.4m), or
+    /// the source of a self-only part or a CDA. `Some(None)` when that object
+    /// is gone; `None` for a filtered scope.
+    fn one_object(&self, e: &CeEntry, p: &Part) -> Option<Option<usize>> {
+        if e.scope != ce_scope::NONE {
+            return Some(self.f.resolve(e.scope));
+        }
+        let fl = &p.filter;
+        let src = self.f.resolve(e.src);
+        if fl.attached {
+            return Some(
+                src.and_then(|s| self.f.slots.get(s))
+                    .and_then(|x| self.f.resolve(x.attached)),
+            );
+        }
+        (fl.self_only || p.cda).then_some(src)
+    }
+
+    /// A filtered scope (CR 611.3a) passes only battlefield objects: the
+    /// walked zone is the slot's (layer 0) and no layer moves it, so only R's
+    /// battlefield members are tested, a word at a time. Debug builds check
+    /// that no slot of R off the battlefield segment would have passed.
+    fn filtered(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        (pf, you): (Option<&pf::Filter>, u8),
+        r: &[u32],
+        out: &mut [u32],
+    ) {
+        #[cfg(debug_assertions)]
+        for o in derive::members(r).filter(|&o| !derive::has(&self.bf, o)) {
+            debug_assert!(
+                !self.scoped(e, p, pf, you, o),
+                "slot {o} passes a filtered scope off the battlefield segment"
+            );
+        }
+        for (k, (&rw, &bw)) in r.iter().zip(self.bf.iter()).enumerate() {
+            let mut m = rw & bw;
+            while m != 0 {
+                let o = 32 * k + m.trailing_zeros() as usize;
+                m &= m - 1;
+                if self.scoped(e, p, pf, you, o) {
+                    derive::put(out, o, true);
+                }
+            }
         }
     }
 

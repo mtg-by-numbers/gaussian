@@ -425,7 +425,7 @@ impl<'a> PullCx<'a> {
     }
 }
 
-mod dynamic;
+pub(crate) mod dynamic;
 mod layouts;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask};

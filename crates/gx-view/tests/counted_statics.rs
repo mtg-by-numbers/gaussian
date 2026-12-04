@@ -297,3 +297,67 @@ fn an_any_of_type_mask_counts_either_type() {
     assert_eq!(chars::toughness(&v, 0), Some(3));
     assert_oracle(&g, &mut d, &mut x, "any-of");
 }
+
+/// Pulls `chars`: the slots and seats it re-tested (0 when fresh).
+fn retested(g: &St, d: &mut Dv, x: &mut Scratch) -> u32 {
+    match chars::pull(g, d, &Prog, x).expect("chars") {
+        gx_view::derive::Pull::Fresh => 0,
+        gx_view::derive::Pull::Refreshed { entries, .. } => entries,
+    }
+}
+
+/// CR 604.3, 613.4c, 800.4a: a tap or an untap moves nothing a counted size
+/// reads, so on a counted board it is a one-slot status patch, not a walk of
+/// the battlefield, and the count stands; a seat leaving still moves the
+/// count. Each step equals a rebuild from zero.
+#[test]
+fn a_tap_on_a_counted_board_is_a_patch_and_the_count_stands() {
+    let (mut g, mut d, mut x) = game();
+    // The Wight and four bodies on seat 0's battlefield; two creature cards
+    // in seat 1's graveyard and one in seat 2's.
+    create(&mut g, &mut d, 0, 1, 0);
+    for slot in 1..5 {
+        create(&mut g, &mut d, slot, 3, 0);
+    }
+    create_in(&mut g, &mut d, 5, 3, 1, zone::graveyard(1));
+    create_in(&mut g, &mut d, 6, 3, 1, zone::graveyard(1));
+    create_in(&mut g, &mut d, 7, 3, 2, zone::graveyard(2));
+
+    let _arm = gx_alloc::check::arm();
+    pull_chars(&g, &mut d, &mut x);
+    assert_eq!(chars::power(&d.view(), 0), Some(4), "1/1 and three cards");
+
+    let body = obj(&g, 2);
+    let tap = Event::tap(0, body);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &tap, &[]).expect("tap");
+    assert_eq!(
+        retested(&g, &mut d, &mut x),
+        1,
+        "a tap is one status patch, not a battlefield walk"
+    );
+    assert_eq!(chars::power(&d.view(), 0), Some(4), "the count stands");
+    assert_oracle(&g, &mut d, &mut x, "tap");
+
+    let untap = Event::untap(0, body);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &untap, &[]).expect("untap");
+    assert_eq!(retested(&g, &mut d, &mut x), 1, "an untap is one patch");
+    assert_eq!(chars::power(&d.view(), 0), Some(4));
+    assert_oracle(&g, &mut d, &mut x, "untap");
+
+    // The Wight itself taps: still a patch.
+    let wight = obj(&g, 0);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &Event::tap(0, wight), &[]).expect("tap");
+    assert_eq!(retested(&g, &mut d, &mut x), 1);
+    assert_eq!(chars::power(&d.view(), 0), Some(4));
+    assert_oracle(&g, &mut d, &mut x, "the counting creature taps");
+
+    // CR 800.4a: no slot moves, but seat 1's cards leave the game.
+    seat_leaves(&mut g, &mut d, 1);
+    assert!(retested(&g, &mut d, &mut x) > 1, "a departure walks");
+    assert_eq!(
+        chars::power(&d.view(), 0),
+        Some(2),
+        "only seat 2's card counts"
+    );
+    assert_oracle(&g, &mut d, &mut x, "departure");
+}

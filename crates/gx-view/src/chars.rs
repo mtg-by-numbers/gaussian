@@ -67,14 +67,6 @@ pub const HEADER_INPUTS: FacetSet = facet::SEAT_STATUS;
 /// Most slots of R the walk lists once; a larger R is read from its set.
 const RLIST: usize = 16;
 
-/// R's members: its list when it has one, else the set's bits.
-fn r_slots<'a>(list: &'a [u16], set: &'a [u32]) -> impl Iterator<Item = usize> + 'a {
-    let set = if list.is_empty() { set } else { &[] };
-    list.iter()
-        .map(|&o| usize::from(o))
-        .chain(derive::members(set))
-}
-
 /// Slot-set words the walk holds on its stack for one entry's members: the
 /// eight-seat store's S (D17), the largest layout.
 const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
@@ -231,11 +223,6 @@ struct Walk<'w, 'f> {
     words: usize,
     /// Full `S/32` stride of fixed sets in `sets` and locked sets in `f.locked`.
     stride: usize,
-    /// R's slots, unordered, when there are at most [`RLIST`] of them: what
-    /// each entry's members are tested against, listed once so an entry
-    /// costs |R| and not S/32 words twice. Empty when R is larger (the walk
-    /// then reads set 0).
-    rlist: &'w [u16],
     /// Effect ids holding a fixed member set, by set index - 1.
     fixed: [u16; 63],
     nfixed: usize,
@@ -250,6 +237,13 @@ struct Walk<'w, 'f> {
     /// abilities"): word 0 is the count. A full table is a counted capacity
     /// stall.
     grants: &'w mut [u32],
+    /// The last source whose chosen marks a program filter read, and its
+    /// marks: the links pool does not change during a walk, so one lookup per
+    /// source serves every slot its scope tests (CR 607.2).
+    chosen_memo: core::cell::Cell<Option<(u32, chosen::Marks)>>,
+    /// The battlefield segment's slots as a set, built once per walk: the
+    /// only slots a filtered scope can reach (CR 611.3a).
+    bf: [u32; MAX_WORDS],
 }
 
 impl Walk<'_, '_> {
@@ -559,7 +553,7 @@ fn walk_layers(
     n_entries: usize,
     stride: usize,
     r_words: usize,
-    rlist: &[u16],
+    _rlist: &[u16],
 ) -> Result<(), DeriveError> {
     // No `ce` entries: only layer 6's keyword counters and layer 7c's P/T
     // counters can apply, without zeroing `Walk.fixed` or a member buffer.
@@ -577,14 +571,24 @@ fn walk_layers(
         sets: &mut *r.work.sets,
         words: r_words,
         stride,
-        rlist,
         fixed: [0; 63],
         nfixed: 0,
         pfs: r.prog.has_part_filters(),
         declined: [0; 16],
         ndeclined: 0,
         grants: &mut *r.work.grants,
+        chosen_memo: core::cell::Cell::new(None),
+        bf: [0; MAX_WORDS],
     };
+    {
+        let f = r.facts;
+        let field = gx_state::zone::battlefield(f.n);
+        for &si in gx_state::zone::segment(f.order, f.zones, f.index, field) {
+            if usize::from(si) < 32 * r_words {
+                derive::put(&mut w.bf, usize::from(si), true);
+            }
+        }
+    }
     if r_words <= SMALL_WORDS {
         let mut small = [0u32; SMALL_WORDS];
         walk_entries(
