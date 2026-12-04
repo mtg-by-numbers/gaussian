@@ -2,17 +2,17 @@
 
 Casting and activating are one resumable frame of nine stages, and resolving is a second frame that rechecks targets and runs the routine. A legal-completion check over two views replaces any payment simulation.
 
-<div class="stats"><div class="stat"><span class="stat-q">Cast stages</span><span class="stat-v">9</span><span class="stat-u">CR 601.2a to 601.2i</span></div><div class="stat"><span class="stat-q">Payability check</span><span class="stat-v">~900</span><span class="stat-u">integer operations</span></div><div class="stat"><span class="stat-q">With snow or pip units</span><span class="stat-v">~3,000</span><span class="stat-u">integer operations</span></div><div class="stat"><span class="stat-q">Mana subsets</span><span class="stat-v">64</span><span class="stat-u">six types, Hall's condition</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Cast stages</span><span class="stat-v">9</span><span class="stat-u">CR 601.2a to 601.2i</span></div><div class="stat"><span class="stat-q">Payability check</span><span class="stat-v">1</span><span class="stat-u">exact matching over the seat's supply</span></div><div class="stat"><span class="stat-q">Views across decisions</span><span class="stat-v">2</span><span class="stat-u">cached supply, listing memo</span></div><div class="stat"><span class="stat-q">Growth of derived</span><span class="stat-v">0</span><span class="stat-u">bytes: reserved regions only</span></div></div>
 
 Casting (CR 601.2a to 601.2i) is one `Cast` frame of nine resumable stages, and
 activating (CR 602) is the same frame with a different first stage. Every action
-a stage offers must leave a completion reachable, tested by one combinatorial
-check over two views, `mana_potential` and `cast_cand`, never by simulating a
-payment: Hall's condition over the 64 subsets of the six mana types (the scope's
-32 colour subsets plus colourless) costs about 900 integer operations per check,
-and about 3,000 when snow or pip-restricted units are in play. An illegal
-proposal rolls back to the journal's undo mark, the only rollback mechanism
-([D6](00-decisions.md)).
+a stage offers must leave a completion reachable, tested by one exact matching
+of the cost's pips against the seat's supply (`mana::pays`: the pool's cells,
+flexible buckets and multi-unit buckets), never by simulating a payment. Two
+views carry the work across decisions: `mana_potential` caches each seat's
+supply, and `cast_cand` keeps each seat's last priority listing, both keyed by
+facet generations ("Incremental behaviour"). An illegal proposal rolls back to
+the journal's undo mark, the only rollback mechanism ([D6](00-decisions.md)).
 
 Resolution (CR 608) is a `Resolve` frame that rechecks targets, then runs the
 routine's ops in order. Terms: [glossary](../glossary.md).
@@ -41,8 +41,8 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 flowchart LR
   subgraph view[gx-view]
     CH[("chars, ce")]
-    MP[("mana_potential:<br/>unit histograms")]
-    CC[("cast_cand:<br/>verdicts")]
+    MP[("mana_potential:<br/>Supply per seat")]
+    CC[("cast_cand:<br/>listing memo")]
   end
   subgraph core[gx-core]
     LEG["legal"] --> PRI["Priority frame"]
@@ -67,9 +67,10 @@ flowchart LR
   CAST -->|"open, close"| JR
 ```
 
-`legal` lists cast and activate actions from `cast_cand` only. The `Cast` frame
-asks the same feasibility check after every choice, so the listing and the
-procedure cannot disagree: they are one function over one view. The frame
+`legal`'s priority listing reads a seat's casts and activations from its
+`cast_cand` memo while the memo's key holds, and lists them from nothing (and
+stores them) otherwise. The listing and the `Cast` frame ask one feasibility
+function (`afford::pays` over `mana::pays`), so they cannot disagree. The frame
 opens the undo mark at 601.2a and closes it at `CastCommitted`.
 
 ### Flow
@@ -96,7 +97,7 @@ stateDiagram-v2
   BecomeCast --> [*]: CastCommitted
 ```
 
-`cast_cand` has already checked the 601.3 permission. The undo mark is opened
+The priority listing has already checked the 601.3 permission. The undo mark is opened
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
 Announce walks kickers, gift, modes, alternative and additional costs, X and
 hybrid splits (601.2b); targets (601.2c) and division (601.2d) follow; Check
@@ -119,7 +120,7 @@ sequenceDiagram
   autonumber
   participant Seat
   participant Cast as Cast frame
-  participant CC as cast_cand
+  participant CC as feasibility
   participant Mana as mana
   participant Jr as journal
   participant St as store
@@ -143,25 +144,26 @@ sequenceDiagram
 ```
 
 Six participants exchange messages here, so a sequence is the right picture.
-Each choice lists only options `cast_cand` proves completable. Spending checks
+Each choice lists only options the feasibility function proves completable. Spending checks
 exact cover and restriction classes; non-mana and random cost parts follow
 the mana part (601.2h).
 
 ### Decisions
 
 <details>
-<summary>Full numbers: decisions, 13 rows</summary>
+<summary>Full numbers: decisions, 14 rows</summary>
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
 | Cast procedure | One frame, stages 0 to 8 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
-| Affordability | Hall's condition over unit histograms in `mana_potential`, then an exact bounded search only for coupled sources | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for independent units. CR 118.3, 601.2g |
+| Affordability | One exact matching of pips against the seat's `Supply` (cells, flexible buckets, multi-unit buckets), the `Supply` cached per seat in `mana_potential`; Hall's condition over unit histograms was the first design and is dropped (D-IL2), since flexible and multi-unit sources are not independent histogram cells | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for every unit the walk records. CR 118.3, 601.2g |
+| Legality across decisions | A per-seat listing memo (`cast_cand`) and a per-seat `Supply` (`mana_potential`), each keyed by the sum of facet generations and one timing bit, rebuilt whole on a miss | Per-candidate verdicts re-tested by dirty source (the first design: 32-byte entries with a verdict and a timing column); no cache | Exact by construction: the key covers every facet the listing may read; no dirty bit held, so the refresh rows pay nothing; fits the reserved bytes (D-IL1). CR 117.3, 601.2, 602.2 |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
 | Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
-| Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); Hall runs over four attribute bins, about 3,000 operations, and over one bin, 900, when the seat has no attributed units | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
+| Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); the matching takes them as unit attributes | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
 | Coupled non-mana costs | Life-costed mana abilities, convoke and improvise candidates that are also mana sources or leg candidates join the bounded exact search with a life budget | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, and life paid by every leg together is bounded by the life total (119.4). CR 119.4, 702.51a, 702.126a |
-| Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
+| Target-dependent costs | The listing prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
 | Automatic payment | A game option chosen at setup and kept in the store; one deterministic canonical rule over mechanical sources (fewest creatures, fewest sources, lowest ascending slots, with bounded greedy fallback), activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
@@ -193,7 +195,7 @@ class), whose ids come from `gx-core::marks` and never from a grep (D-ARCH1).
 ![Linked-ability record, 8 bytes](img/05-linked-ability-record.svg)
 
 `derived` holds the two views. Only abilities with the compile-time
-mana-ability bit (605.1a) are sources in `mana_potential` and are offered in
+mana-ability bit (605.1a) are sources in a seat's `Supply` and are offered in
 the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
 whose own cost or effect moves a library card has no bit: it is an ordinary
 activated ability, listed by `legal` only with priority, and it uses the stack.
@@ -213,7 +215,7 @@ pays costs nothing more.
 
 Built first. The listing walks no permanent it does
 not have to. The first 3 x N x (S/8 + 8) + 3 x S bytes of the `mana_potential`
-region (`act_sets::bytes`; the Hall planes that follow are unbuilt) hold three
+region (`act_sets::bytes`; the cached `Supply` entries follow them) hold three
 slot sets per seat with their word masks, then three **ability mask** bytes per
 slot:
 
@@ -266,38 +268,28 @@ face). The discard that pays a cycling cost is marked with the cycled flag
 (`emit::CYCLED`, `ZoneMove` flags bit 2 under cause `Discard`, CR 702.29c), and
 the hand's codes merge into the battlefield's by slot (`legal::Held`).
 
-`mana_potential` keeps a 32-byte header and
-12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
-six-bit producible-type mask. A plane holds the units of one key, a
-restriction class and an attribute set: plane 0 is plain unrestricted mana,
-plane 1 untapped creatures for convoke (by colour), plane 2 untapped artifacts
-for improvise, and planes 3 to 11 are assigned on demand. A 4-byte source
-entry per slot lets a tapped land remove exactly what it added.
-
-![mana_potential seat header, 32 bytes](img/05-mana-potential.svg)
-
-![mana_potential source entry, 4 bytes](img/05-mana-source.svg)
-
-![cast_cand entry, 32 bytes](img/05-cast-cand.svg)
+`mana_potential` keeps, past the activation sets, one 368-byte entry per seat:
+the key it was built under and the seat's `Supply`. `cast_cand` keeps one
+2,560-byte memo per seat: the key, three segment counts and up to 636 action
+codes. "Incremental behaviour" gives the byte layout and the keys.
 
 <details>
-<summary>Full numbers: activation sets, 6 rows</summary>
+<summary>Full numbers: records, 5 rows</summary>
 
 | Record | Lives in | Bytes | Count at 4 seats | Count at 8 seats |
 |---|---|---:|---:|---:|
 | `Cast` or `Activate` frame | store, control stack | 64 | at most 4 nested | same |
 | mana pool | store, seat record | 64 | 4 | 8 |
 | linked-ability record | store | 8 | S/2 | S/2 |
-| `mana_potential` seat entry | `derived` | 1,568 | 4 | 8 |
-| `mana_potential` source entry | `derived` | 4 | S | S |
-| `cast_cand` entry | `derived` | 32 | S/2 | S/2 |
+| `mana_potential` seat `Supply` entry | `derived` | 368 | 4 | 8 |
+| `cast_cand` seat memo | `derived` | 2,560 | 4 | 8 |
 
 </details>
 
-[01](01-store-identity-zones.md) carries these into the byte ledger. A pool
-cell counts `u16` and a plane cell `u16`, so a pool or a seat's sources past
-65,535 units of one key is a capacity stall, counted, as is a 13th distinct
-unit in one pool or a 13th plane key at one seat.
+[01](01-store-identity-zones.md) carries these into the byte ledger: both
+views sit inside the regions it already lists. A pool cell counts `u16`, so a
+pool past 65,535 units of one key is a capacity stall, counted, as is a 13th
+distinct unit in one pool.
 
 ### Algorithms
 
@@ -309,48 +301,34 @@ costs"). Six attribute bits stay reserved. A restriction class is a
 program-wide id for a per-spell limit ("spend only on creature spells", CR
 106.6): a cost admits a class when the thing being paid matches the class's
 filter. The unit's key, (class, attributes), travels unchanged through
-`AddMana`, the pool cell, the `mana_potential` plane and `SpendMana`.
+`AddMana`, the pool cell, the seat's `Supply` and `SpendMana`.
 
-**Payable (Hall over mana types).** A cost's pips fall into three kinds. A
-coloured pip accepts a set `a` of the six types (`{W}` accepts {W}, `{W/U}`
-accepts {W, U}, `{C}` accepts {C}); a unit of mask `m` pays it when
-`m & a != 0`. A generic pip accepts any unit with `generic`. A snow pip
-accepts any unit with `snow`. Hall's condition runs over every set of coloured
-accept sets inside a type set X, with or without all generic pips (`iG`) and
-with or without all snow pips (`iS`): 64 x 4 conditions.
+**Payable (one exact matching).** A cost's pips fall into three kinds. A
+coloured pip accepts a set of the six types (`{W}` accepts {W}, `{W/U}` accepts
+{W, U}, `{C}` accepts {C}); a generic pip accepts any unit with `generic`; a
+snow pip accepts any unit with `snow`.
 
-```text
-payable(cost, seat, admitted):
-  for each attribute bin b in {snow?, generic?}:               # 4 bins, 1 on the fast path
-    H[b] = sum of plane[p] for admitted planes p with attr(p) == b   # 64 cells each
-    H[b][{t}] += pool cells of type t, bin b, admitted class         # pool units, from the store
-    sub[b] = zeta(H[b])      # sub[b][Y] = units of bin b whose mask is inside Y
-  D[a] = coloured pips with accept set a; g = generic pips; s = snow pips
-  dem = zeta(D)              # dem[X] = coloured pips whose accept set is inside X
-  total = sum of sub[b][ALL] over the bins
-  for X in 0..63, iG in {0,1}, iS in {0,1}:
-    need = dem[X] + iG * g + iS * s
-    miss = sum of sub[b][ALL ^ X] over bins b with (not iG or not generic(b)) and (not iS or not snow(b))
-    if need > total - miss: return NO               # units able to pay these pips fall short
-  return YES if coupled == 0 else EXACT
-```
-
-A unit outside N(P) is one whose mask misses X and that the included generic
-and snow pips also reject, which is what `miss` counts. Two-colour hybrid with
-a generic half (`{2/W}`) and Phyrexian pips are split at 601.2b (CR 118.13a),
-so by payment every pip has a fixed kind; for the listing, `cast_cand` tries
-each split class, at most 3 per pip kind. A payment spends a unit admitted
-under a restriction class before an unrestricted unit of the same type,
-because the restricted unit can pay fewer later costs (CR 106.6). Cost: about
-900 additions and comparisons with one bin (no attributed unit at the seat,
-`attr_any` = 0), about 3,000 with four, no branch on the board size; the zeta
-tables are 5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
+- `mana::plan` (`crates/gx-core/src/mana.rs:450`) matches the pips to the
+  pool's twelve cells; `mana::pays` (`mana.rs:560`) to a whole `Supply`: the
+  cells, then each flexible bucket as a node whose capacity is its unit count,
+  by augmenting paths, and the multi-unit buckets by enumerating each bucket's
+  split. A restricted unit pays only when the cost admits its class (CR 106.6).
+- Two-colour hybrid with a generic half (`{2/W}`) and Phyrexian pips are split
+  at 601.2b (CR 118.13a), so by payment every pip has a fixed kind; the listing
+  tries each split class, at most 3 per pip kind.
+- A payment spends a unit admitted under a restriction class before an
+  unrestricted unit of the same type, because the restricted unit can pay fewer
+  later costs (CR 106.6).
+- The first design tested Hall's condition over histograms of the 64 type
+  subsets; it cannot hold a flexible or multi-unit source exactly and is
+  dropped (D-IL2). The `Scratch` zeta tables it used are unused.
 
 #### Mana potential
 
-What is built is a per-decision scan, `gx-core::control::activate::potential`,
-standing in for the `mana_potential` view above, and one exact matching,
-`gx-core::mana::{plan, plan_flex, owed}`, in place of the Hall table:
+A seat's `Supply` is built by one walk, `gx-core::control::activate::potential`,
+and tested by one exact matching, `gx-core::mana::{plan, plan_flex, owed}`; the
+`mana_potential` view caches the walk's result per seat ("Incremental
+behaviour"):
 
 ```mermaid
 flowchart LR
@@ -520,8 +498,8 @@ cost modifier pays one program read more.
 Sources whose units are not independent (k units of
 one chosen colour, converters with mana costs, sources with side costs such as
 sacrifice, conditional output) are enumerated by a bounded depth-first search
-over those sources only, with the independent units still tested by Hall at each
-leaf.
+over those sources only, with the independent units still tested by the matching
+at each leaf.
 
 The bound is 6 coupled sources per seat (730 leaves at most); above it the
 verdict is `maybe` and the exact search runs when the seat chooses that cast.
@@ -541,7 +519,7 @@ seat's life (CR 119.4; paying 0 life always succeeds).
 Damage a painland deals is an effect, not a cost, and does not enter the budget.
 Convoke and improvise: an untapped creature is a convoke unit of its colours
 with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
-with `generic` (CR 702.126a); their planes count only for a spell with the
+with `generic` (CR 702.126a); their units count only for a spell with the
 keyword.
 
 A permanent that adds two or more mana for its `{T}` and can also convoke or
@@ -552,8 +530,8 @@ and the tap unit form one `Multi` bucket of exclusive alternatives
 
 One object pays one tap, so an object that is both a mana source and a convoke
 or improvise candidate is **dual use**: when its mana unit is unrestricted and
-its mask covers its colours (a Forest-coloured elf making G, a Birds of
-Paradise), the mana unit dominates and it is counted once, in plane 0; otherwise
+its mask covers its colours (a green creature that taps for `{G}`, or one that
+taps for any colour), the mana unit dominates and it is counted once, as mana; otherwise
 it is coupled. A tap use and a sacrifice use of one object do not conflict
 (601.2h pays in any order); two tap uses do, and a mana ability that sacrifices
 the object conflicts with every other use.
@@ -595,7 +573,7 @@ target beyond the first") sets `tdep` on the candidate. Its term depends only on
 the number of chosen targets that pass the static's filter, at most 4 such terms
 per spell.
 
-`cast_cand` enumerates the target-condition counts reachable from the legal
+The listing enumerates the target-condition counts reachable from the legal
 candidates (each filter's candidate count, read from signature tests, capped by
 the target count) and keeps the cheapest locked total in `min_pips`: the verdict
 is `yes` exactly when some legal target choice makes the cast payable, so there
@@ -1067,10 +1045,10 @@ being cast (303.4f) is not built: no choice is posed.
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| `mana_potential` source entry and convoke, improvise planes | `ZONE`, `CONTROLLER`, `TAPPED`, `CHARS_ABILITIES`, `CHARS_TYPES` (snow, creature, artifact), `CHARS_COLORS` (convoke), `COUNTERS` (for counted output), `CONTROL_SINCE` (summoning sickness) | none (view) |
-| `cast_cand` entry | `ZONE`, `CHARS_*` of the candidate, `TURN`, `STACK`, `TALLY`, `CE` cost statics, `POOL`, its seat's `mana_potential` generation | none (view) |
+| `mana_potential` seat `Supply` | its key: every facet but `TURN`, `TURN_PLAN`, `CONTROL`; `CHARS_OUT`; the seat's timing bit | none (view) |
+| `cast_cand` seat memo | the same key | none (view) |
 | `Cast` stage 0 (601.2a) | `ZONE` | through `PushSpell`: `ZONE`, `INCARNATION`, `STACK`; `CONTROL` |
-| stages 1 to 3 (601.2b to d) | `chars`, `cast_cand` | `CONTROL` (frame bytes) |
+| stages 1 to 3 (601.2b to d) | `chars`, the feasibility function | `CONTROL` (frame bytes) |
 | stage 5 total (601.2f) | `CE` cost statics, `chars` | `CONTROL` |
 | mana ability (605) | as its routine | `TAPPED`, `POOL`, others per cost |
 | stage 7 pay (601.2h) | `POOL`, leg candidates | `POOL`, `TAPPED`, `ZONE`, `LIFE`, `COUNTERS` |
@@ -1084,65 +1062,253 @@ being cast (303.4f) is not built: no choice is posed.
 
 ### Incremental behaviour
 
+Two views carry legality from one decision to the next (owner decisions D-IL1
+and D-IL2, 2026-12-04): `mana_potential`, a cached `Supply` per seat, and
+`cast_cand`, a per-seat **listing memo** of the priority list's casts and
+activations. Both live in `derived` bytes the layout already reserves, so
+`derived` does not grow. Both are lazy per seat and keyed by facet generations,
+the counters every view already stamps with ([D11](00-decisions.md)): an entry
+is read only while its key equals the key now, and is rebuilt from nothing
+otherwise. Neither holds a dirty bit, owns an owed set or appears in
+`VIEW_READS`, so `emit`, `derive::pull` and the gated refresh rows pay nothing
+for them.
+
 ```mermaid
-stateDiagram-v2
-  [*] --> Fresh
-  Fresh --> SourceDirty: source facet dirty
-  Fresh --> PoolDirty: POOL dirty
-  SourceDirty --> Fresh: rebuild one source
-  PoolDirty --> CandStale: seat generation bumped
-  Fresh --> CandStale: seat generation bumped
-  CandStale --> Fresh: retest seat entries
+flowchart LR
+  P["priority listing,<br/>seat s"] --> K{"key now ==<br/>memo key?"}
+  K -->|yes| R["push the memo's codes:<br/>mana, cast, activate"]:::key
+  K -->|no| L["list from nothing:<br/>activate::try_list, cast::list"]
+  L --> F["copy the codes and the key<br/>into seat s's memo"]
+  L --> M{"Supply key now ==<br/>entry key?"}
+  M -->|yes| C["copy the cached Supply"]:::key
+  M -->|no| W["walk the sources,<br/>store the Supply"]
 ```
 
-A source is dirty when its `TAPPED`, `ZONE`, `CONTROLLER`, `CHARS_ABILITIES`
-or `COUNTERS` facet is: its 4-byte entry is rebuilt and one plane cell
-moves, one decrement for a tapped land. The pool is read from the store at
-test time, so `AddMana`, `SpendMana` and `EmptyPool` only bump the seat's
-generation. `cast_cand` entries of other seats keep their verdicts; a cost
-static entering (a `CE` write) dirties the entries its filter's signature mask
-may affect.
+**The key.** A seat's key is two parts, both read after the listing's
+`sba_cand` pull (`crates/gx-core/src/control/priority.rs:583`), so `ce`, `chars`
+and the activation sets are current:
+
+- **The stamp**: `sealed` of the wrapping sum of the generation of every store
+  facet except `TURN`, `TURN_PLAN` and `CONTROL`, plus the `chars` output
+  generation (`CHARS_OUT`, `crates/gx-view/src/derive.rs:75`). Generations only
+  go up and every event bumps the facets of its write-set, so within one
+  `derived` the sum moves whenever a facet it covers is written. Rollback sets
+  dirty and bumps every facet it restores (`crates/gx-state/src/event/emit/marks.rs:501-507`),
+  so a state rolled back to never matches a key filled after the mark. `CHARS_OUT`
+  carries what a dynamic static condition (CR 611.3a) does to characteristics,
+  which no stamped facet shows. A key of 0 never matches (`sealed` is never 0),
+  so a zeroed `derived` (a new epoch, a blob import) has no valid entry.
+- **The timing bit**: whether the seat may act at sorcery speed now
+  (`targets::sorcery_now`, `crates/gx-core/src/control/activate/targets.rs:43-54`:
+  its own turn, a main phase, an empty stack; CR 307.5, 602.5d). This is the
+  timing column, reduced to the one bit every timing read of the listing takes:
+  `targets::ready` (`targets.rs:66`), the Class level bar (`class.rs:51`),
+  loyalty (`costs/loyalty.rs:109`) and the cast listing's sorcery test
+  (`crates/gx-core/src/control/cast.rs:347-354`, `cast/origin.rs:218-225`).
+  `Timing` has two values, `Instant` and `Sorcery` (`crates/gx-prog/src/spell.rs:207-213`).
+
+The three facets left out are what moves when nobody acts
+(`docs/hld/spec/events.toml`):
+
+- `StepBegin` writes `TURN` and `TURN_PLAN`, `StepEnd` writes `TURN`,
+  `PriorityTo` writes `CONTROL` and `TURN`, and frames and answers write
+  `CONTROL`.
+- The listing reads the step and the active seat only through the timing bit.
+  The active seat changes only at `TurnBegin`, which also writes
+  `CONTROL_SINCE`, the tallies and `PENDING`, all stamped.
+- No view reads `CONTROL` (asserted at
+  `crates/gx-state/src/event/emit/derived.rs:265-267`).
+
+So a round in which every seat passes leaves every seat's key where it was, and
+the next listing of a seat whose timing bit did not flip is a hit. Every other
+facet stays in the stamp until a lane proves the listing does not read it
+(tuning, below).
+
+**A dynamic condition the stamp cannot see.** A `ce` build that records a
+dynamic static condition of the `OTHER` kind may read anything
+(`crates/gx-view/src/derive/dynamic.rs:43-45`). While the fresh mask carries
+`DYN` with that code, both views are bypassed: no read, no fill. The known kinds
+read `TAPPED`, `CONTROLLER`, `DESIGNATION`, `ZONE`, `PHASING`, `CHARS_BASE`,
+`CE` and `LIFE` (`dynamic.rs:48-61`), all stamped.
+
+**`mana_potential`: the cached `Supply`.** `try_potential_into`
+(`crates/gx-core/src/control/activate/potential.rs:501-508`) is the one full
+walk every caller shares: the activation listing's `Afford`
+(`crates/gx-core/src/control/activate/afford.rs:135-144`), the cast listing's
+full form (`cast.rs:238-247`), special actions, combat checks and payment,
+kicker and announce.
+
+- It becomes a read of seat `s`'s entry when the entry's key equals the key
+  now, and a walk that stores the `Supply` and the key otherwise.
+- The entry also stores whether the walk was exact (no declared limit counted,
+  `afford.rs:162-173`), since a cached read does not move `env.mana_approx`.
+- The walks that leave a source out (a reserved `{T}` source, a lost set, a
+  bar) are not cached: they are IL5's `SlotPot` work. The cells-only fast path
+  of the cast listing (`cast.rs:222-234`) stays as it is.
+
+**`cast_cand`: the listing memo.** `priority::enumerate` lists, in canonical
+order, pass, special actions and lands, mana abilities, casts, then other
+activations (`priority.rs:576-628`). The memo holds the middle three as action
+codes, with a count per segment, and is read in their place:
+
+- **Hit**: the codes are pushed into the sink in order. A sink that stops (an
+  `nth` search) stops the read as it would stop the listing.
+- **Miss**: the three listings run as today. When the sink keeps every code
+  (`Sink::all`, the `fill` path, `crates/gx-core/src/legal.rs:571-583`) and the
+  three segments fit, the codes are copied from the list just written into the
+  seat's memo with the key; an `nth` listing fills nothing.
+- **Split second** (CR 702.61a) and an empty stack are functions of `STACK` and
+  `chars`, so they are the same under an equal key: what the fill listed under
+  split second is what a hit pushes.
+- Pass, lands and special actions stay outside: they are cheap and read the
+  land count of the turn.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Empty
+  Empty --> Valid: miss, list whole, store key
+  Valid --> Valid: hit, key equal
+  Valid --> Stale: a stamped facet written, CHARS_OUT moved, or timing bit flipped
+  Stale --> Valid: miss, list whole, store key
+  Valid --> Empty: fork into this buffer (keys zeroed)
+  Stale --> Empty: fork into this buffer
+```
+
+**Fork, rollback, import.** Fork copies `generations` and skips both views'
+bytes past the activation sets (`crates/gx-state/src/fork.rs:256-275`). So that a
+child never reads an entry its buffer kept from an earlier world (a search forks
+from one root into the same child again and again, and two worlds can reach the
+same stamp by different writes), fork writes zero into the child's per-seat key
+words of both views: `2 x N` words, no other byte. The child's first listing of
+each seat is a miss. Rollback needs nothing: it bumps what it restores. An import
+zeroes `derived`.
+
+**Byte layout.** Inside the reserved regions, at both layouts (S/N = 160 slots
+per seat):
+
+<details>
+<summary>Full numbers: where the two views sit, 8 rows</summary>
+
+| Region | Bytes | Four seats | Eight seats |
+|---|---|---:|---:|
+| `mana_potential` region (01 ledger) | 1,568 x N + 4 x S | 8,832 | 17,664 |
+| activation sets, kept (`act_sets::bytes`) | 3 x N x (S/8 + 8) + 3 x S + S/8 + 8 | 3,064 | 8,040 |
+| `Supply` entries: 368 B per seat (8-byte header: key, exact bit, timing bit; cells 48 B, flexible buckets 161 B, multi-unit buckets 145 B, padding) | 368 x N | 1,472 | 2,944 |
+| still reserved in `mana_potential` | rest | 4,296 | 6,680 |
+| `cast_cand` region (01 ledger) | 32 x S/2 | 10,240 | 20,480 |
+| memo per seat: 16-byte header (key, timing bit, three segment counts) and 636 codes | 16 x S / N | 2,560 | 2,560 |
+| memo codes per seat at most | (2,560 - 16) / 4 | 636 | 636 |
+| `derived` growth | | 0 | 0 |
+
+</details>
+
+The `Supply` entry holds `mana::Supply` (`crates/gx-core/src/mana.rs:59-66`,
+`mana/flex.rs:30-39`, `mana/multi.rs:31-47`) as little-endian bytes. The memo's
+codes are `legal::code` words (`legal.rs:254-256`). A list of more than 636 such
+codes, or one the legal buffer (1,024 codes, `crates/gx-state/src/scratch.rs:55`)
+did not hold whole, is not stored: a miss next time, counted, never a stall. The
+retired 32-byte `cast_cand` entry, 1,568-byte seat header and 4-byte source entry
+records stay in `docs/hld/layouts/` only because the layout lock never drops a
+record; their titles say so.
+
+**Tuning, after IL3.** The stamp starts with every facet but three, which is
+exact and may miss more than it must: a write the listing never reads (the
+random source's position, a known mask, history) still moves the key. IL3's
+census and the hit counters (IL10, IL11) say which facets move between a seat's
+listings; a facet leaves the stamp only in a lane that shows the listing does not
+read it and runs the oracle below. A key per seat (the seat's sources, their
+tapped bits and `chars` generations, so another seat's tap does not invalidate it)
+is the next step if the counters show `Supply` misses whose seat's own sources did
+not move; it is not designed here.
+
+**The oracle.** Invariant I8 for these two views: an entry the key calls valid
+equals a listing from nothing.
+
+- In debug builds every hit is checked: the three listings run again with the
+  memo off into a local buffer and the codes must be equal; every cached `Supply`
+  read is compared with a fresh walk.
+- `crates/gx-bench/tests/listing_memo_oracle.rs` plays the two four-seat
+  Commander games of `policy_cost::verify` (a heuristic and a random one) and
+  the Commander search sims, which fork and roll back, with the all-seat switch on:
+  at every priority pose, every seat whose entries the key calls valid is listed
+  again from nothing and compared, so a stale entry fails at the pose after the
+  write that made it stale, not only when it is read.
+- The game hashes of `crates/gx-bench/tests/activation_listing.rs` stay equal
+  before and after each lane: the same list at every decision under both
+  policies.
+
+**Expected saving per decision.** A hit saves the cast and activation listings;
+pass, lands and special actions are still listed. Measured at `ea0073ad`
+(Callgrind, `.spike/STATUS-incremental-legality-1204.md` section 1): cast listing
+2,202 and activation listing 15,162 of a 38,965-instruction heuristic Commander
+decision, together 44.6%; 1,918 and 10,074 of a 39,180-instruction depth-32
+search decision, together 30.6%. With `h` the share of listings that hit, the
+saving is about `h x` that share less the key and copy (INFERRED about 250
+instructions on a hit and 100 on a miss). IL3 measures `h`; until then:
+
+<details>
+<summary>Full numbers: expected saving by hit rate, 3 rows (INFERRED from the shares measured at ea0073ad)</summary>
+
+| Hit rate `h` | Heuristic Commander decision | Depth-32 search decision |
+|---|---|---|
+| 0.25 | about 4,200 of 38,965 (11%) | about 2,900 of 39,180 (7%) |
+| 0.50 | about 8,500 (22%) | about 5,800 (15%) |
+| 0.75 | about 12,800 (33%) | about 8,800 (22%) |
+
+</details>
+
+The `Supply` cache alone saves the second and later full walks of one decision
+(potential walks are 2,637 of a heuristic decision, 6.8%, and 2,222 of a depth-32
+one, 5.7%, measured at `ea0073ad`); INFERRED 1 to 3%. Each lane measures on
+`policy_heuristic` and `search_sim_cmdr_d32_fork` and on the gated rows; a lane
+whose row would rise more than the 0.25% budget stops and says so. `legal@4` and
+`legal@8` list stub cards over a fixed state, so after the change they measure a
+hit; `real_cmdr_game@4` and `real_cmdr_whole@4` measure the mix.
+
+**The lanes** (views first, memo last): IL7 the layout records, IL8 the
+regions, the key and fork, IL9 the cached `Supply`, IL10 the memo, IL11 the
+oracle over the Commander games. IL9 waits for IL1, IL4 and IL5, which edit
+`afford.rs` and `potential.rs`; none of them edits a file IL1, IL2 or IL3 edits
+before those land.
 
 ### Cost and allocation
 
-A typical priority decision at four seats with a 7-card hand and 8 permanents
-re-tests the active seat's 10 to 20 `cast_cand` entries after a land tap, 900
-operations each, about 18,000 operations. The yardstick to compare it with is
-a rules-only dirac transition, still to be re-measured ([D18](00-decisions.md)).
-A `Cast` stage costs one feasibility test per offered option. Allocations:
-none; every record above is fixed-size in the store, `derived` or `Scratch`.
-Fork copies `derived` with the views ([D17](00-decisions.md)); a lazy rebuild
-of `cast_cand` after a fork is measured at G0.
+A hit costs the key (a sum of 64 words and one more) and a copy of the seat's
+codes; a miss costs the listing as before plus the key and the copy into the
+memo. A `Cast` stage costs one feasibility test per offered option.
+Allocations: none; every record above is fixed-size in the store, `derived` or
+`Scratch`. Fork skips both views' bytes and zeroes `2 x N` key words, so a child
+lists each seat once from nothing ([D17](00-decisions.md)).
 
 ### Invariants and verify
 
-- `verify` rebuilds `mana_potential` and `cast_cand` from nothing and compares.
+- A view entry the key calls valid equals a listing (or a walk) from nothing:
+  checked at every hit in debug builds and at every priority pose, every seat,
+  by `listing_memo_oracle` (I8).
 - Offered implies completable: in test builds every `Cast` decision runs the
   exact search on each offered option and fails if one cannot complete.
-- `yes` in `cast_cand` implies the `Cast` frame reaches stage 8 for some choices;
-  `no` implies it cannot. `maybe` must be resolved before listing at most 1 in
-  64 entries in the corpus scenarios, or the bench flags it.
 - A pool unit's restriction class is never dropped between `AddMana`, the
-  histogram and `SpendMana`.
+  `Supply` and `SpendMana`.
 - After a rollback the store bytes equal those at the mark, and no event of
   the attempt remains in any journal.
 
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 12 rows</summary>
+<summary>Full numbers: failure modes, 13 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
 | A mana ability's trigger or a replacement makes the proposal illegal mid-cast | 601.6, 734 | rollback to the undo mark; the mana from the reversed mana abilities goes with it |
 | A cast fails after a mana ability drew, milled, shuffled or revealed library cards | 734.1 | that ability and the earlier mana abilities it spent are kept: rollback re-emits their keep records ([04](04-control-stack.md)) |
-| A 13th distinct mana unit in a pool, or a 13th plane key at one seat | 106.6 | capacity stall, counted |
+| A 13th distinct mana unit in a pool | 106.6 | capacity stall, counted |
+| A priority list longer than a seat's memo (636 codes) | 117.3 | not stored: a miss next time, counted |
 | Life costs of a leaf exceed the seat's life | 119.4 | the leaf fails; the cast is offered only through a leaf that fits |
 | Target-dependent cost terms above the bound | 601.2c, 601.2f | `maybe`; exact search when chosen |
 | Mark buffer overflows during a long cast | 734 | capacity stall ([D6](00-decisions.md)), counted, never a fork |
 | Coupled sources above the bound | 601.2g | `maybe` verdict; exact search when chosen; listed but proven before the decision is returned |
 | Mana of an undefined type | 106.5 | `AddMana` with an empty type adds nothing |
-| Spell whose cost is unpayable | 118.6 | `cast_cand` verdict no unless an alternative cost applies |
+| Spell whose cost is unpayable | 118.6 | not listed unless an alternative cost applies |
 | Target became illegal between 601.2c and 601.2e | 601.2e | stage 4 rechecks; rollback |
 | A spell cast during resolution cannot complete | 608.2g, 734 | rollback to its own mark; the `CAST` op clears the card from its candidates and offers the rest |
 | A divided spec with more targets than shares can cover | 601.2d | stage 2 offers at most as many targets as the total (each needs at least 1) |
@@ -1181,7 +1347,7 @@ How each engine decides that a spell is affordable:
 
 | Engine | Method | Simulates payment? | Exact? |
 |---|---|---|---|
-| gaussian | Hall over unit histograms, bounded exact layer for coupled sources | no | yes up to the bound, then proven when chosen |
+| gaussian | one exact matching over the seat's cached supply, bounded exact layer for coupled sources | no | yes up to the bound, then proven when chosen |
 | gorge | payment planner builds a witness; sacrificing witnesses replayed on a clone; filter fees tried by every split | yes, for side-cost witnesses | yes, at exponential cost on filter fees |
 | Forge (AI) | `payManaCost` with `test=true` walks shards and picks one mana ability per shard | yes, greedy | no: greedy can miss a payment |
 | XMage | `ManaOptions` enumerates every distinct total the sources can make; `canPayMinimumManaCost` compares | no | yes, but the option list grows with the product of source choices |
@@ -1211,10 +1377,10 @@ How each engine decides that a spell is affordable:
 
 | Scenario | Proves |
 |---|---|
-| Two Plains and a Plains-or-Island dual pay `{W}{U}{1}`, but not `{U}{U}{1}` | 601.2g, 118.3, Hall test |
-| Mana restricted to creature spells pays a creature but is not counted for an instant | 106.6, `cast_cand` |
+| Two Plains and a Plains-or-Island dual pay `{W}{U}{1}`, but not `{U}{U}{1}` | 601.2g, 118.3, exact matching |
+| Mana restricted to creature spells pays a creature but is not counted for an instant | 106.6, `admit::listing` |
 | Two snow lands pay `{S}{S}`; a non-snow land does not; a `{1}` reduction leaves `{S}` | 107.4h, 118.7 |
-| Mana that can't be spent on generic pays `{W}{U}` of `{2}{W}{U}` but not the `{2}` | 106.6, Hall attribute bins |
+| Mana that can't be spent on generic pays `{W}{U}` of `{2}{W}{U}` but not the `{2}` | 106.6, unit attributes |
 | A seat at 1 life cannot use a pay-1-life source and a Phyrexian pip paid with life together | 119.4, coupled search |
 | A green elf that taps for `{G}` convokes or makes mana, not both | 702.51a, dual use |
 | Spell costing `{2}` less if it targets a creature you control is offered with 2 lands when such a creature exists, and its other targets are not offered | 601.2c, 601.2f, no dead end |

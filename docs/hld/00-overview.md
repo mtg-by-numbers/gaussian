@@ -145,8 +145,8 @@ not listed here does not exist.
 | | `ce` | the continuous effect set, dependencies (CR 611, 613.8) | `view` |
 | | `trig_index`, `repl_index` | kind-mask buckets for triggers and replacements | `index` |
 | | `sba_cand` | objects and seats that may need a state-based action | `view` |
-| | `mana_potential` | what each seat could pay (Hall's condition) | `view` |
-| | `cast_cand` | castable and activatable candidates | `view` |
+| | `mana_potential` | what each seat could pay: its `Supply`, cached per seat | `view` |
+| | `cast_cand` | each seat's listing memo: its last priority casts and activations | `view` |
 | | `seat_view` | what each seat may know | `view` |
 | | `derive` | pull-based refresh, dependency order | `view` |
 | `gx-blob` | `schema`, `codec`, `diff` | the canonical state blob | `table` |
