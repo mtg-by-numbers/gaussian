@@ -130,6 +130,7 @@ flowchart LR
 | **origin** | The slot's physical u16: the outer game's slot a subgame card came from, 0xFFFF if none (CR 730.2, 730.5). | | [15](hld/15-everything-in.md) |
 | **capacity stall** | A game that hits a fixed limit (slots, LKI records, frames, mark buffer, spill); counted and visible to the gate, never silent. | a fork fallback | [01](hld/01-store-identity-zones.md) |
 | **LKI** | Last known information: an LKI record of an object as it last existed (CR 608.2h, 603.10), freed by reference count over its holders ([D17](hld/00-decisions.md)). | a snapshot of the store | [01](hld/01-store-identity-zones.md) |
+| **LKI tail** | The `Resolve` frame's per-target last known information: `lki_n` 64-byte entries after the set tail, written by `TargetLki` before the move's `ZoneMove` and popped with the frame, so a resolution reads a target it moved as it last existed (CR 608.2h). | an LKI record; a snapshot of the store | [05](hld/05-cast-resolve.md) |
 | **CeRecord** | A store record of a continuous effect from a resolving spell or ability (CR 611.2). | a `ce` entry | [06](hld/06-layers.md) |
 | **locked set** | A store record of the slots a resolution effect fixed (CR 611.2c). | | [06](hld/06-layers.md) |
 | **copy value** (`CopyVal`) | The 4-byte form of copiable values: card, face or profile, patch. | | [11](hld/11-copy-faces.md) |

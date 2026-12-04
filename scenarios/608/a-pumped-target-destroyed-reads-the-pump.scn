@@ -1,0 +1,35 @@
+# A target pumped by a static ability is destroyed by a spell that gives its
+# caster life equal to the target's power: the last known power includes
+# the pump (608.2h with 613), so seat 1 gains 5.
+scenario a-pumped-target-destroyed-reads-the-pump
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag resolve layers
+def "Banish Grace" instant cost {0} target creature does "LOAD r1, r0; DESTROY r0; GET r2, r1, #1; GAIN_LIFE ctx.controller, r2; RET"
+def "Quarry Ox" creature 3/3
+def "Crest of Grit" enchantment static pump +2/+0 yours
+
+[setup]
+card p1 hand "Banish Grace" as @grace
+card p2 battlefield "Quarry Ox" as @ox
+card p2 battlefield "Crest of Grit" as @crest
+life p1 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grace target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 25
+zone @ox graveyard

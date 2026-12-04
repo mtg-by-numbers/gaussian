@@ -1,0 +1,48 @@
+# A creature owned by seat 2 and stolen by seat 3 is exiled by a spell that
+# then gives the creature's controller life equal to its power. The spell
+# reads the creature as it last existed on the battlefield (608.2h): seat 3,
+# its controller then, gains 3; seat 2, its owner, gains nothing.
+scenario a-stolen-target-exiled-gives-its-controller-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag resolve
+def "Banish Grace" instant cost {0} target creature does "LOAD r1, r0; EXILE r0; GET r2, r1, #1; GET r3, r1, #4; GAIN_LIFE r3, r2; RET"
+def "Quarry Ox" creature 3/3
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+
+[setup]
+card p1 hand "Banish Grace" as @grace
+card p2 battlefield "Quarry Ox" as @ox
+card p3 battlefield "Mind Tether" attached @ox as @tether
+life p2 20
+life p3 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @ox p3
+
+[actions]
+p1 cast @grace target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 23
+life p2 20
+zone @ox exile
+zone @grace graveyard
