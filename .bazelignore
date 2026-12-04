@@ -3,3 +3,4 @@
 .worktrees
 .cr
 target
+tools/static/fixtures
