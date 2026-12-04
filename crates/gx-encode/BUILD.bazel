@@ -37,6 +37,7 @@ gx_tests(
         "object_keywords",
     ],
     census_data = [
+        "card_facts",
         "conformance",
         "object_keywords",
     ],
