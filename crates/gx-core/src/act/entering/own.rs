@@ -126,7 +126,7 @@ where
     let from = if create { 0 } else { ev.a };
     let mut all = true;
     for c in &e.conds {
-        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from);
+        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from, None);
     }
     Ok(all)
 }

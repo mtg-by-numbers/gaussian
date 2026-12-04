@@ -81,6 +81,9 @@ group! {
     /// subject and the held look-back controller are zeroed, so "that player"
     /// names seat 0 (CR 603.2, 603.10a).
     EventSubjectSeatZeroed,
+    /// A "the Nth time this turn" trigger's count is not tested: every draw or
+    /// life gain fires it (CR 603.2).
+    NthCountsAll,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -154,6 +157,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProgramReplDefsIgnored,
         &["614.1"],
         &["a-permanent-prevents-combat-damage-to-itself"],
+    ),
+    // Only a scenario with an "Nth time this turn" trigger has a tally
+    // condition to drop, so the row names its guards rather than every 603.2
+    // scenario (16-scenarios.md, "A mutant").
+    (
+        M::NthCountsAll,
+        &["603.2"],
+        &[
+            "second-card-drawn-each-turn",
+            "first-life-gain-each-turn",
+        ],
     ),
 ];
 

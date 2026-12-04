@@ -137,6 +137,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "x" | "modes" N | "divide" N | "filter" STR
            | "activated" ACOST STR ("adds" MANA)* AWORD*
            | "triggered" EVENT ["this" | "another"] STR
+           | "triggered" "nth-each-turn" N ("draws" | "gains-life") "you" STR
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
@@ -406,6 +407,12 @@ than the source, and its power as it is sacrificed is the ability's X
 
 A `target` or `where` word after an `activated` or `triggered` word belongs
 to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.
+`triggered nth-each-turn N draws|gains-life you "ASM"` is "the Nth time each
+turn you draw a card or gain life" (CR 603.2, `1` for "the first time"): the
+engine's draw tally counts one per card (121.2) and its life tally the points
+of each gain (119.9), so only those two events take the count, and the phrase
+takes no `batch`, `this` or `from` word. The mutant `NthCountsAll` drops the
+count, so every occurrence fires the trigger.
 `any` is a player, or a creature, planeswalker or battle (115.4);
 `player-or-planeswalker` a player or a planeswalker; `graveyard-card` a card in
 its owner's graveyard, so a `where` word names whose. `where you-own` is the

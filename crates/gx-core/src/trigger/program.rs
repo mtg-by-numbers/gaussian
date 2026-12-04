@@ -64,7 +64,7 @@ pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     // CR 603.4, 603.2: the trigger-time condition, when the row has one.
     let c = prog.trigger_cond(e.ability);
-    c.kind == cond::NONE || super::cond::holds(g, d, prog, &c, ctl, e.source)
+    c.kind == cond::NONE || super::cond::holds(g, d, prog, &c, ctl, e.source, Some(at.ev))
 }
 
 /// The event and subject tests of row `t` (everything before its

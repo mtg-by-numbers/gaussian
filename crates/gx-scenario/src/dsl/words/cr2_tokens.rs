@@ -119,6 +119,7 @@ fn attached_trigger(on: &str, does: &str) -> Triggered {
         }),
         does: does.to_string(),
         aim: Default::default(),
+        ..Triggered::default()
     }
 }
 
@@ -201,6 +202,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 does: "BATCH_OPEN; FOR_EACH_SEAT r0, #1, #4; LOSE_LIFE r0, #1; NEXT #1; BATCH_CLOSE; RET"
                     .to_string(),
                 aim: Default::default(),
+                ..Triggered::default()
             }],
         ),
         // CR 111.10r (alphabetical guess): Young Hero Role, attack trigger:

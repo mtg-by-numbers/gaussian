@@ -19,7 +19,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.1 | Trigger condition and effect; "when", "whenever", "at" | `gx-front::ogram` to `gx-ir::ability` trigger | `front` | follows |
 | 603.1a | Target or condition limits written after the effect | `gx-compile::filter` folded into the trigger's filters | `compile` | unknown: not audited |
 | 603.1b | Several trigger conditions; "all" or "each" references | `gx-compile::routine` one entry per condition, shared routine | `compile` | unknown: not found |
-| 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe and player subject (`trigger::player`, `SUBJECT_SEAT`, `control::resolve`); damage grouped by recipient triggers once per recipient of a batch with the summed amount as `ctx.event_n` (`trigger::dmgtrig`, `this::PER_RECIPIENT`); a trigger with no batch word reads an event group of one member (single-event group read, `gx-compile::layout`); `gx-front::lower::filter::set` lowers `One(EventSubject)` — the object the trigger fired for — to that same one-member event group, `gx-front::lower::arith` lowers its power, toughness or mana value (`CurrentOrLastKnown`) to the total over it, and `obj_ref` still refuses the bare reference where one object is wanted (`ControllerOf`, `ObjectMatches`); `gx-front::lower::players` lowers the event's player to `PlayerRef::EventSubject`, which `gx-compile::routine` reads as `ctx.event_a` in a trigger body and refuses outside one; `trigger::player` fills it from the event's own seat for a player event and from the object's controller at the event for an object event (`chars`, CR 603.10a), while a batch row names no player and is refused at compile time | `index` | partial: a silent per-line fire cap |
+| 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe and player subject (`trigger::player`, `SUBJECT_SEAT`, `control::resolve`); damage grouped by recipient triggers once per recipient of a batch with the summed amount as `ctx.event_n` (`trigger::dmgtrig`, `this::PER_RECIPIENT`); a trigger with no batch word reads an event group of one member (single-event group read, `gx-compile::layout`); `gx-front::lower::filter::set` lowers `One(EventSubject)` — the object the trigger fired for — to that same one-member event group, `gx-front::lower::arith` lowers its power, toughness or mana value (`CurrentOrLastKnown`) to the total over it, and `obj_ref` still refuses the bare reference where one object is wanted (`ControllerOf`, `ObjectMatches`); `gx-front::lower::players` lowers the event's player to `PlayerRef::EventSubject`, which `gx-compile::routine` reads as `ctx.event_a` in a trigger body and refuses outside one; `trigger::player` fills it from the event's own seat for a player event and from the object's controller at the event for an object event (`chars`, CR 603.10a), while a batch row names no player and is refused at compile time; "the Nth time each turn you draw or gain life" is `EventSpec::FirstEachTurn`/`EventSpec::NthEachTurn` lowered by `gx-front::lower::ability::event` to `TriggerEvent::NthEachTurn`, the inner event's row plus a `cond::TALLY_NTH` trigger-time count of the seat's `history` tally (`gx-compile::layout`, `spell::tally_nth`, read as `GET_TALLY` reads it) — one per drawn card (CR 121.2) or the points of the first gain (CR 119.9) | `index` | partial: a silent per-line fire cap |
 | 603.2a | Triggers ignore casting timing | `gx-core::trigger` probe has no timing gate | `index` | follows |
 | 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
 | 603.2c | Once per occurrence; "one or more" event batches fire once; "whenever A or B" is one ability per alternative, refused when one occurrence could match two (`shape:any of overlap`) | `gx-core::trigger` event-batch flag and event-batch id; `gx-front::lower::anyof` split and overlap check | `index` | follows |
@@ -84,7 +84,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 11 rows</summary>
+<summary>Full numbers: scenarios, 12 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -99,5 +99,6 @@ xychart-beta
 | Reflexive "when you do" after an optional payment | 603.12, 603.12a |
 | Control-loss trigger read with the original controller | 603.10d |
 | An enters trigger gains life equal to the entering creature's toughness, read through the one-member event group (`scenarios/608/a-trigger-reads-the-entering-creatures-toughness.scn`) | 603.2, 608.2h |
+| "The second card you draw each turn" fires on the second card of a draw two, not the third, and again next turn (`scenarios/603/second-card-drawn-each-turn.scn`), and "the first time you gain life each turn" on the first gain only (`scenarios/603/first-life-gain-each-turn.scn`) | 603.2 |
 
 </details>

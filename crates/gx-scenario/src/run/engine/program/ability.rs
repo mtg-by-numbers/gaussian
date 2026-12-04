@@ -8,11 +8,11 @@
 //! name a spell on the stack, compile in `program`.
 
 use super::super::mutant::Mutation;
-use super::{Ids, pips, regs_of, routine, words};
-use crate::dsl::{Activated, LegWord, Triggered};
+use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
+use crate::dsl::{Activated, Def, LegWord, Triggered};
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Leg, On, Pips, Target, Timing, mana_bit, seat, this};
+use gx_prog::spell::{Cond, Leg, On, Pips, Target, Timing, mana_bit, seat, tally, this};
 use gx_view::ce::part::zone_bit;
 
 /// One triggered ability of a row: event, player relation, object
@@ -82,6 +82,35 @@ fn carries_group(on: On) -> bool {
         | On::Damage
         | On::ManifestDread
         | On::RingTempts => false,
+    }
+}
+
+/// The trigger-time condition of an `nth-each-turn` word (CR 603.2), as
+/// `gx-compile::layout` compiles one: the seat's this-turn tally of the event
+/// compared with `n`, and the tally id of the event's kind. `NthCountsAll`
+/// drops it, so every occurrence fires the trigger.
+pub(super) fn nth_cond(word: &str, n: u8, m: Mutation) -> Option<Cond> {
+    if m == Mutation::NthCountsAll {
+        return None;
+    }
+    let id = match word {
+        "draw" => tally::DRAWS,
+        "gain-life" => tally::LIFE_GAINED,
+        _ => return None,
+    };
+    Some(gx_prog::spell::tally_nth(id, i16::from(n)))
+}
+
+/// Registers the def `i`'s "Nth time this turn" triggers' tally conditions by
+/// their routine ids (`Program::trigger_cond`), as `gx-compile::layout` gives
+/// a trigger row one (CR 603.2).
+pub(super) fn nth_conds(p: &mut ScenarioProgram, d: &Def, i: usize, m: Mutation) {
+    for (k, t) in d.triggered.iter().enumerate().take(ABILITIES) {
+        let Some(n) = t.nth else { continue };
+        if let Some(c) = nth_cond(&t.on, n, m) {
+            p.conds
+                .insert(TRIGGER_ROUTINES + (i * ABILITIES + k) as u16, c);
+        }
     }
 }
 

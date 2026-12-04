@@ -218,6 +218,8 @@ impl ScenarioProgram {
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));
             }
+            // CR 603.2: an "Nth time this turn" trigger's tally condition.
+            ability::nth_conds(&mut p, d, i, mutation);
             p.rows.push(row);
             // A def's created replacement is served by the routine its
             // resolution runs (`Program::repl_routine`), the same `row + 1`

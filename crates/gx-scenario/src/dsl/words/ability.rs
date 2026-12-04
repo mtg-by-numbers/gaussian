@@ -97,6 +97,9 @@ pub enum LegWord {
 pub struct Triggered {
     /// The event word.
     pub on: String,
+    /// `nth-each-turn N`: the Nth time this turn, `1` for the first (CR
+    /// 603.2); `None` for a plain trigger.
+    pub nth: Option<u8>,
     /// `batch`: "one or more" batch trigger (CR 603.2c).
     pub batch: bool,
     /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
@@ -351,10 +354,46 @@ pub(super) fn aim(d: &mut Def) -> Option<&mut Aim> {
 /// The rest of a `triggered EVENT [this|another] "ASM"` word.
 fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let on = c.word("a trigger event")?;
-    if !TRIGGER_EVENTS.contains(&on) && !super::is_ext_trigger(on) {
-        return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
-    }
+    let w = c.word("a trigger event")?;
+    // CR 603.2: "the Nth time this turn you draw a card / gain life", one for
+    // "the first time each turn". The phrase names the event itself, so it
+    // takes no `batch`, `this` or `from` word.
+    let (on, nth) = if w == "nth-each-turn" {
+        let n = u8::try_from(c.uint("a count")?)
+            .ok()
+            .filter(|&n| n >= 1)
+            .ok_or_else(|| Problem {
+                line,
+                msg: "triggered nth-each-turn N: 1 to 255".into(),
+            })?;
+        let on = match c.word("draws or gains-life")? {
+            "draws" => "draw",
+            "gains-life" => "gain-life",
+            w => {
+                return err(
+                    line,
+                    format!("triggered nth-each-turn: draws or gains-life, not {w:?}"),
+                );
+            }
+        };
+        if c.word("you")? != "you" {
+            return err(
+                line,
+                "triggered nth-each-turn: you (the ability's controller)",
+            );
+        }
+        if matches!(c.peek_word(), Some("batch" | "this" | "another" | "from")) {
+            return err(
+                line,
+                "triggered nth-each-turn: no batch, this or from word: a player event names its own seat",
+            );
+        }
+        (on, Some(n))
+    } else if TRIGGER_EVENTS.contains(&w) || super::is_ext_trigger(w) {
+        (w, None)
+    } else {
+        return err(line, format!("triggered {w:?}: one of {TRIGGER_EVENTS:?}"));
+    };
     let batch = if c.peek_word() == Some("batch") {
         c.i += 1;
         true
@@ -376,6 +415,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let does = c.string("op assembly")?;
     d.triggered.push(Triggered {
         on: on.to_string(),
+        nth,
         batch,
         this,
         filter,

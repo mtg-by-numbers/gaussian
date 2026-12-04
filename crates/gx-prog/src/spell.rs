@@ -442,6 +442,60 @@ impl Cond {
         cmp: 0,
         value: 0,
     };
+
+    /// The tally id a [`cond::TALLY_NTH`] row carries in its filter slot;
+    /// `None` for any other condition or a filter that carries no id.
+    pub const fn tally_id(&self) -> Option<u16> {
+        let c = &self.filter.clauses[0];
+        if self.filter.n == 1 && c.mask == 0 && c.want <= u16::MAX as u128 {
+            Some(c.want as u16)
+        } else {
+            None
+        }
+    }
+}
+
+/// "The Nth time this turn" (CR 603.2): tally `id` of [`tally`], counted after
+/// the event, compared equal with `n`. The tally id sits in the filter slot
+/// (a [`Cond`] has no number field to spare) and `n` in
+/// [`value`](Cond::value); nothing tests that filter.
+pub const fn tally_nth(id: u16, n: i16) -> Cond {
+    let none = crate::filter::Clause {
+        mask: 0,
+        want: 0,
+        patch: crate::filter::patch::NONE,
+    };
+    Cond {
+        kind: cond::TALLY_NTH,
+        filter: Filter {
+            clauses: [
+                crate::filter::Clause {
+                    want: id as u128,
+                    ..none
+                },
+                none,
+                none,
+                none,
+            ],
+            n: 1,
+            ..Filter::ANY
+        },
+        cmp: crate::filter::cmp::EQ,
+        value: n,
+    }
+}
+
+/// The this-turn tallies a trigger condition can name (CR 603.2): the ids of
+/// the seat's `history` row, which `gx_state::event::tally` owns and
+/// `GET_TALLY` reads. Restated here because `gx-compile` has no `gx-state`
+/// edge; renumbering the row in `gx-state` must renumber these too (the
+/// scenarios under `scenarios/603/` fail otherwise).
+pub mod tally {
+    /// Life gained this turn (CR 119.9): its points, so "the first time"
+    /// compares the tally with the gain's own amount.
+    pub const LIFE_GAINED: u16 = 0;
+    /// Cards drawn this turn (CR 121.2), one tally per card.
+    pub const DRAWS: u16 = 2;
 }
 
 /// [`Cond`] kinds.
@@ -482,8 +536,8 @@ pub mod cond {
     /// filter is at least `value` (CR 603.4, 208.1). Unused until M1L-17.
     pub const SUM_POWER_AT_LEAST: u8 = 11;
     /// The controller's this-turn tally whose id the filter slot carries equals
-    /// `value` after the event (first and nth each turn, CR 603.2). Unused
-    /// until M1L-14.
+    /// `value` after the event (first and nth each turn, CR 603.2); build it
+    /// with [`tally_nth`].
     pub const TALLY_NTH: u8 = 12;
     /// The object the event names had at least one counter as it last existed
     /// (CR 603.10a, 603.4). Unused until M1L-22.

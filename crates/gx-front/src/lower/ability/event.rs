@@ -4,11 +4,13 @@
 //! The spec is externally tagged: a zone change with optional from-zone, a
 //! step's beginning for a player set, the object events (attacks, blocks,
 //! becomes tapped, leaves the battlefield), the player events, a spell cast,
-//! and a "one or more" batch around any of them (CR 603.2c). A shape this
-//! module does not read refuses by its kind name, and the families read the
-//! events they own first: [`super::super::atkdef`] (an attack on a named
-//! defender), [`super::super::dmgtrig`] (damage) and
-//! [`super::super::discard`] (a discard).
+//! and a "one or more" batch around any of them (CR 603.2c). An event wrapped
+//! in "the Nth time each turn" is that event plus the count (CR 603.2),
+//! [`TriggerEvent::NthEachTurn`]. A shape this module does not read refuses by
+//! its kind name, and the families read the events they own first:
+//! [`super::super::atkdef`] (an attack on a named defender),
+//! [`super::super::dmgtrig`] (damage) and [`super::super::discard`] (a
+//! discard).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -16,7 +18,7 @@ use super::{field, filter, null, player_set, shape, zone};
 use crate::json::Value;
 use crate::lower::Refusal;
 use gx_ir::ability::{Step, TriggerEvent};
-use gx_ir::filter::PlayerSet;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 
 /// A `TurnPoint` name as a [`Step`].
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
@@ -29,6 +31,33 @@ fn step(p: Option<&str>) -> Result<Step, Refusal> {
         Some("EndStepBegins") => Step::End,
         other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
     })
+}
+
+/// The count of an `NthEachTurn` test (`{"Compare":{"comparison":"Equal",
+/// "value":N}}`): at least 1, and equal, never "the third or later".
+fn nth_count(test: &Value) -> Result<u8, Refusal> {
+    let a = field(test, "args");
+    let n = field(field(a, "value"), "args").int();
+    match (field(test, "kind").str(), field(a, "comparison").str()) {
+        (Some("Compare"), Some("Equal")) => {}
+        _ => return Err(shape("nth each turn test")),
+    }
+    match n.and_then(|n| u8::try_from(n).ok()) {
+        Some(n) if n >= 1 => Ok(n),
+        _ => Err(shape("nth each turn count")),
+    }
+}
+
+/// "The Nth time this turn" around an event (CR 603.2): the engine counts
+/// draws card by card (CR 121.2) and life point by point (CR 119.9), so only
+/// those two player events lower; any other event refuses.
+fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
+    let you = |p: PlayerSet| p == PlayerSet::One(PlayerRef::You);
+    match &ev {
+        TriggerEvent::Draws(p) | TriggerEvent::GainsLife(p) if you(*p) => {}
+        _ => return Err(shape("nth each turn")),
+    }
+    Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
 }
 
 /// One `EventSpec` (externally tagged): the trigger events of
@@ -104,6 +133,13 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 return Err(shape("batch attack event"));
             }
             TriggerEvent::Batch(Box::new(inner))
+        }
+        // CR 603.2: "the first time each turn" and "the Nth time each turn"
+        // around a player event's own points or cards.
+        ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
+        ("NthEachTurn", None) => {
+            let n = nth_count(field(a, "test"))?;
+            nth(trigger_event(field(a, "event"))?, n)?
         }
         (k, e) => {
             // An attack event, then damage and discard events: their

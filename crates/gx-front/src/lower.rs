@@ -94,6 +94,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Player",
     "EventSpec::Spell",
     "EventSpec::Batch",
+    "EventSpec::FirstEachTurn",
+    "EventSpec::NthEachTurn",
     "BatchPer::Whole",
     "TurnPoint::UpkeepBegins",
     "TurnPoint::DrawStepBegins",
