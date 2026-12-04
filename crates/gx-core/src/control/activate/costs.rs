@@ -46,6 +46,7 @@ mod identity_life;
 mod lost;
 mod loyalty;
 mod power_x;
+mod random;
 mod requires;
 mod tap;
 pub(super) use lost::{lost, lost_with};
@@ -348,6 +349,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
+            leg::DISCARD_RANDOM if !random::payable(cx, seat, l) => return false,
+            leg::DISCARD_RANDOM => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
@@ -461,6 +464,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             let n = super::flex::life_at(cx, f, ab, usize::from(i));
             return pay_life(cx, f, src, seat, n, nx);
         }
+        // CR 701.9b: no one chooses the cards.
+        leg::DISCARD_RANDOM => return random::pay(cx, f, seat, l, nx),
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),

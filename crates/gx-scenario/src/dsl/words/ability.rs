@@ -75,6 +75,8 @@ pub enum LegWord {
     SacrificeAnotherAsX(FilterWords),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
+    /// `cost discard-random N`: N cards at random (CR 701.9b).
+    DiscardRandom(u16),
     /// `cost tap N "FILTER"`: tap N untapped permanents its controller
     /// controls that pass the filter, the source counting itself when it
     /// passes (CR 602.2b).

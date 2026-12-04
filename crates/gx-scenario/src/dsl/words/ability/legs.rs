@@ -1,5 +1,5 @@
 //! `gx-scenario::dsl::words::ability::legs`: the cost words of an activated
-//! ability (`cost sacrifice | discard | pay life | tap | tap-power |
+//! ability (`cost sacrifice | discard | discard-random | pay life | tap | tap-power |
 //! add-counter | remove-counter`), parsed into [`LegWord`]s.
 
 use super::{FilterWords, LegWord, MAX_COST, filter_words};
@@ -17,7 +17,7 @@ pub(super) fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
 }
 
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
-/// discard N ["F"] | pay life N | tap N "F" | tap-power N "F" | add-counter
+/// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" | add-counter
 /// KIND N | remove-counter KIND N`.
 pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
@@ -41,6 +41,7 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             };
             LegWord::Discard(n, f)
         }
+        "discard-random" => LegWord::DiscardRandom(count(c, "a discard count")?),
         // CR 602.2b: N untapped permanents, one `Choose` decision each.
         "tap" => {
             let n = count(c, "a tap count")?;

@@ -745,4 +745,7 @@ pub mod leg {
     /// 107.3k): announced before the total is locked (CR 602.2b, 601.2b),
     /// added `n` times to the generic part; never paid in the cost stage.
     pub const X_MANA: u8 = 22;
+    /// Discard `n` cards at random (CR 701.9b): each a random pick over the
+    /// activator's hand, no decision; unpayable with fewer cards in hand.
+    pub const DISCARD_RANDOM: u8 = 23;
 }
