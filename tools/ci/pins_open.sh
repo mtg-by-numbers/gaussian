@@ -34,8 +34,9 @@ carry() {
 		if git apply --3way carry.patch; then
 			what="${what:+$what and }$part (carried)"
 		else
-			echo "::notice title=pins carry dropped::the open bot/pins's change to $part does not apply to main's tip ${tip::10}; a newer run measures again"
+			echo "::notice title=pins carry dropped::the open bot/pins's change to $part does not apply to main's tip ${tip::10}; earlier carries go with it; a newer run measures again"
 			git reset -q --hard "$tip"
+			what=""
 		fi
 	fi
 	rm -f carry.patch
