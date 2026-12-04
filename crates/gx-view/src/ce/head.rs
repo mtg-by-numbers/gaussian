@@ -89,6 +89,9 @@ pub mod dyn_code {
     pub const LIFE_OVER_START: u8 = 1 << 4;
     /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT`.
     pub const SOURCE_ATTACKING: u8 = 1 << 5;
+    /// `static_cond::DURING_YOUR_TURN`: reads seat facet `TURN` (the active
+    /// seat).
+    pub const DURING_YOUR_TURN: u8 = 1 << 6;
     /// Any unclassified dynamic code (`>= DYNAMIC`): forces refresh.
     pub const OTHER: u8 = 1 << 7;
 
@@ -102,6 +105,7 @@ pub mod dyn_code {
             static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
             static_cond::LIFE_OVER_START => LIFE_OVER_START,
             static_cond::SOURCE_ATTACKING => SOURCE_ATTACKING,
+            static_cond::DURING_YOUR_TURN => DURING_YOUR_TURN,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

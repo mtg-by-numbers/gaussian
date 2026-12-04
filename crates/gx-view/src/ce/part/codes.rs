@@ -120,6 +120,11 @@ pub mod static_cond {
     /// (CR 611.3a, 506.4): read off the source's own status in each `ce`
     /// build, as [`SOURCE_UNTAPPED`] is.
     pub const SOURCE_ATTACKING: u8 = 10;
+    /// Applies only while the source's controller is the active player
+    /// (CR 102.1, 500.1, 611.3a): kept with `FULL_WALK` and decided by
+    /// `chars::Walk::cond_holds` against the walk's layer-2 controller and the
+    /// header's active seat.
+    pub const DURING_YOUR_TURN: u8 = 11;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.

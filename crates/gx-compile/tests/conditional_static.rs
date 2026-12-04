@@ -110,3 +110,17 @@ fn life_over_start_is_code_nine_with_n() {
     assert_eq!(r.arg, (0, 7));
     assert_eq!(r.parts.len(), 1);
 }
+
+/// CR 102.1, 500.1, 611.3a: "during your turn" is code 11, no argument.
+#[test]
+fn during_your_turn_is_code_eleven() {
+    let r = compile_one(StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump()],
+        cond: Some(StaticCond::DuringYourTurn),
+    });
+    assert_eq!(r.cond, cond::DURING_YOUR_TURN);
+    assert_eq!(r.cond, 11);
+    assert_eq!(r.arg, (0, 0));
+    assert_eq!(r.parts.len(), 1);
+}

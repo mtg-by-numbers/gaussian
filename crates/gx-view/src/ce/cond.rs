@@ -21,7 +21,9 @@ use gx_state::zone::status;
 #[inline]
 pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
     match code {
-        static_cond::CITYS_BLESSING | static_cond::CONTROLS_COMMANDER => u16::from(code),
+        static_cond::CITYS_BLESSING
+        | static_cond::CONTROLS_COMMANDER
+        | static_cond::DURING_YOUR_TURN => u16::from(code),
         static_cond::CONTROLS_AT_LEAST
         | static_cond::LIFE_AT_LEAST
         | static_cond::LIFE_OVER_START => u16::from(code) | (u16::from(idx) << 8),
@@ -59,7 +61,8 @@ pub(super) fn dynamic_holds(
         static_cond::CONTROLS_AT_LEAST
         | static_cond::CONTROLS_COMMANDER
         | static_cond::LIFE_AT_LEAST
-        | static_cond::LIFE_OVER_START => true,
+        | static_cond::LIFE_OVER_START
+        | static_cond::DURING_YOUR_TURN => true,
         // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
         // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
         // `Rule` parts never set a rule bit.

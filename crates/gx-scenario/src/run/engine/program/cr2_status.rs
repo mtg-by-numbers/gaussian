@@ -135,6 +135,7 @@ pub(super) fn row(
 
 /// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
 /// (`SOURCE_UNTAPPED`), `while-attacking` (`SOURCE_ATTACKING`),
+/// `while-your-turn` (`DURING_YOUR_TURN`, CR 102.1),
 /// `while-controls-at-least` (`CONTROLS_AT_LEAST`
 /// with its `(type_mask, n)` argument), `while-controls-commander`
 /// (`CONTROLS_COMMANDER`), `while-life-at-least` (`LIFE_AT_LEAST` with
@@ -145,6 +146,7 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     let w = &d.cr2_status;
     if w.untapped_statics.is_empty()
         && w.attacking_statics.is_empty()
+        && w.your_turn_statics.is_empty()
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
@@ -176,6 +178,16 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     for &idx in &w.attacking_statics {
         if let Some(cell) = row.static_conds.get_mut(off + idx) {
             *cell = attacking;
+        }
+    }
+    let your_turn = if mutation == Mutation::Cr2Status(M::YourTurnGateIgnored) {
+        static_cond::NONE
+    } else {
+        static_cond::DURING_YOUR_TURN
+    };
+    for &idx in &w.your_turn_statics {
+        if let Some(cell) = row.static_conds.get_mut(off + idx) {
+            *cell = your_turn;
         }
     }
     let extra = u8::from(mutation == Mutation::Cr2Status(M::ControlsCountOffByOne));

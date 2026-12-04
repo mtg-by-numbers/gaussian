@@ -474,6 +474,8 @@ impl Walk<'_, '_> {
                 n == 0 || self.count(mask, 1, ctl, 0) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            // CR 102.1, 500.1: the controller is the active player.
+            static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {
@@ -582,6 +584,8 @@ impl Walk<'_, '_> {
                 n == 0 || self.count_over(mask, 1, ctl, 0, over) >= i32::from(n)
             }
             static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            // CR 102.1, 500.1: the controller is the active player.
+            static_cond::DURING_YOUR_TURN => ctl == self.f.active,
             static_cond::LIFE_AT_LEAST => {
                 let src = e.src as u16 as usize;
                 let Some(slot) = self.f.slots.get(src) else {

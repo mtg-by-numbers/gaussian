@@ -31,6 +31,9 @@ pub struct Cr2StatusWords {
     /// `while-attacking`: indices into `d.statics.list` of statics gated on
     /// their source attacking (CR 611.3a, 506.4).
     pub attacking_statics: Vec<usize>,
+    /// `while-your-turn`: indices into `d.statics.list` of statics gated on
+    /// their controller being the active player (CR 611.3a, 102.1, 500.1).
+    pub your_turn_statics: Vec<usize>,
     /// `while-controls-at-least N TYPE`: `(static index, type mask, n)` of
     /// statics gated on their controller controlling at least `n` permanents
     /// of a card type (CR 611.3a).
@@ -142,6 +145,14 @@ fn while_attacking(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return crate::dsl::err(c.line, "while-attacking must follow a static word");
     };
     d.cr2_status.attacking_statics.push(idx);
+    Ok(())
+}
+
+fn while_your_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-your-turn must follow a static word");
+    };
+    d.cr2_status.your_turn_statics.push(idx);
     Ok(())
 }
 
@@ -262,6 +273,11 @@ pub const WORDS: &[Word] = &[
         name: "while-attacking",
         parse: while_attacking,
         help: "while-attacking: gates the preceding static ability on its source attacking (CR 611.3a, 506.4)",
+    },
+    Word {
+        name: "while-your-turn",
+        parse: while_your_turn,
+        help: "while-your-turn: gates the preceding static ability on its controller being the active player (CR 611.3a, 102.1, 500.1)",
     },
     Word {
         name: "while-controls-at-least",

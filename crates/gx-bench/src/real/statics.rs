@@ -44,6 +44,7 @@ const _: () =
 const _: () = assert!(gx_compile::statics::cond::LIFE_AT_LEAST == static_cond::LIFE_AT_LEAST);
 const _: () =
     assert!(gx_compile::statics::cond::UNLESS_OTHER_POWER == static_cond::UNLESS_OTHER_POWER);
+const _: () = assert!(gx_compile::statics::cond::DURING_YOUR_TURN == static_cond::DURING_YOUR_TURN);
 
 /// Routine ids of static abilities: `BASE + n` for the n-th static of the
 /// book, above the spell rows (card ids) and below the mana abilities.

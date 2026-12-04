@@ -1,0 +1,48 @@
+# A static ability that says "during your turn" applies only while its
+# controller is the active player (CR 611.3a, 102.1, 500.1): the sentinel gets
+# +2/+0 through p1's turn and loses it as p2's turn begins, and a sentinel p2
+# controls has it on p2's turn only, so the gate follows the controller, not
+# the seat that happens to be first.
+scenario a-static-applies-only-during-its-controllers-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag layers turn
+def "Day Sentinel" creature 1/1 keywords defender static pump +2/+0 self while-your-turn
+
+[setup]
+card p1 battlefield "Day Sentinel" as @mine
+card p2 battlefield "Day Sentinel" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @mine 3
+power @theirs 1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+power @mine 1
+power @theirs 3
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+power @mine 1
+power @theirs 1
+
+[actions]
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+power @mine 3
+power @theirs 1

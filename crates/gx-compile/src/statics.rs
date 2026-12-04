@@ -163,8 +163,9 @@ pub struct PartRow {
 /// untapped (CR 110.5), 5 a count of one card type (CR 611.3a), 6 a commander
 /// its controller owns (CR 903.3), 7 a life total (CR 119.1), 8 an "unless"
 /// on its own attack and block restrictions (CR 508.1c, 509.1b), 9 life
-/// over the seat's starting total (CR 611.3a, 119.1, 103.4) and 10 the source
-/// attacking (CR 611.3a, 506.4). Code 3 is the
+/// over the seat's starting total (CR 611.3a, 119.1, 103.4), 10 the source
+/// attacking (CR 611.3a, 506.4) and 11 the controller's own turn (CR 102.1,
+/// 500.1). Code 3 is the
 /// view-level city's-blessing gate and has no `gx-ir` variant. Matches
 /// `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
 /// tables agree.
@@ -195,6 +196,9 @@ pub mod cond {
     pub const LIFE_OVER_START: u8 = 9;
     /// Applies only while the static's source is attacking (CR 611.3a, 506.4).
     pub const SOURCE_ATTACKING: u8 = 10;
+    /// Applies only while its controller is the active player (CR 102.1,
+    /// 500.1, 611.3a).
+    pub const DURING_YOUR_TURN: u8 = 11;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -207,7 +211,8 @@ pub struct StaticRow {
     /// (CR 110.5), `5` a count of one card type (CR 611.3a), `6` a commander
     /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
     /// "unless" (CR 508.1c, 509.1b), `9` life over the starting total
-    /// (CR 611.3a, 119.1, 103.4) and `10` the source attacking (CR 506.4).
+    /// (CR 611.3a, 119.1, 103.4), `10` the source attacking (CR 506.4) and
+    /// `11` the controller's own turn (CR 102.1, 500.1).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -421,8 +426,7 @@ fn cond_arg(
         Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
         Some(StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
-        // The IR names it (CR 102.1, 500.1); the view does not read it yet.
-        Some(StaticCond::DuringYourTurn) => return Err("engine:static during your turn".to_owned()),
+        Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
     })
 }
 
