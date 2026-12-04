@@ -542,7 +542,15 @@ fn life_loss_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
     let ch = cx.d.view();
     let ev = Event::lose_life(0, seat, n, 0);
-    let cand = crate::replace::probe(cx.g, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
+    let cand = crate::replace::probe(
+        cx.g,
+        cx.env.derive.prog,
+        &idx,
+        &ch,
+        &ev,
+        &repl_index::EMPTY,
+        &[],
+    );
     Ok(!repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1)
 }
 

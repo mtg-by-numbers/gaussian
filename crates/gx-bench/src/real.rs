@@ -387,6 +387,12 @@ impl Program for RealBook {
     fn repl_defs(&self, card: u16, _: u8) -> &[gx_view::repl_index::ReplDef] {
         self.replace.of_card(card)
     }
+    fn has_repl_routines(&self) -> bool {
+        self.replace.routines()
+    }
+    fn repl_routine(&self, routine: u16) -> Option<gx_view::repl_index::ReplDef> {
+        self.replace.created(routine)
+    }
     fn combat_checks(&self, card: u16, _: u8) -> &[gx_prog::combat::Check] {
         self.row(card).map_or(&[], |r| &r.combat)
     }

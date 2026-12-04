@@ -5,7 +5,8 @@
 use super::super::mutant::Mutation;
 use super::ScenarioProgram;
 use crate::dsl::Def;
-use gx_view::repl_index::{ReplDef, flags, routine};
+use crate::run::engine::program::words::Ids;
+use gx_view::repl_index::{ReplDef, filter, flags, routine};
 
 /// The replacement definitions of def `d` as the mutation leaves them: no
 /// replacement at all under `NoReplacements` (no card is a source) and
@@ -41,6 +42,23 @@ pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
     }
 }
 
+/// The source clause of the replacement `def` a def's resolution creates
+/// (`excludes SUBTYPE`, CR 615.2): `repl_index::filter::NON_SUBTYPE_CREATURE`,
+/// whose subtype id is the entry routine's 12-bit argument (the `SHIELD`
+/// routine reads no argument of its own).
+pub(super) fn source(d: &Def, def: &mut ReplDef, ids: &mut Ids) -> Result<(), String> {
+    let Some(name) = &d.repl.routine_excludes else {
+        return Ok(());
+    };
+    let id = ids.id(name);
+    if id > routine::ALL {
+        return Err(format!("subtype {name:?} past the shield's 12 bits"));
+    }
+    def.source = filter::NON_SUBTYPE_CREATURE;
+    def.routine = routine::code(routine::SHIELD, id);
+    Ok(())
+}
+
 /// The replacement definitions of face `face` of card `card`: its own row's
 /// for face 0, else the def its `back` or `half` names.
 pub(super) fn serve(p: &ScenarioProgram, card: u16, face: u8) -> &[ReplDef] {
@@ -54,13 +72,17 @@ pub(super) fn serve(p: &ScenarioProgram, card: u16, face: u8) -> &[ReplDef] {
 /// `SHIELD` op staged (D-M1S-3). None under `BodyDefIgnored`, where the served
 /// definition is no source (CR 615.1), under `PreventionIgnored` for a
 /// prevention def (a prevention effect is no source, CR 615.1), and for a
-/// routine no def created.
+/// routine no def created. Under `ShieldIgnoresSourceFilter` the served
+/// definition passes every source (CR 615.2).
 pub(super) fn routine(p: &ScenarioProgram, routine: u16) -> Option<ReplDef> {
-    let def = p.routine_repls.get(&routine).copied()?;
+    let mut def = p.routine_repls.get(&routine).copied()?;
     if p.mutation == Mutation::BodyDefIgnored
         || (p.mutation == Mutation::PreventionIgnored && def.flags & flags::PREVENTION != 0)
     {
         return None;
+    }
+    if p.mutation == Mutation::ShieldIgnoresSourceFilter {
+        def.source = filter::ANY;
     }
     Some(def)
 }

@@ -223,11 +223,13 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
-        pf::test(
-            f,
-            &gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si)),
-            &cx,
-        )
+        let mut c =
+            gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si));
+        // CR 508.1b: whom the creature attacks, from the combat table.
+        if f.reads_defender() {
+            c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
+        }
+        pf::test(f, &c, &cx)
     }
 
     /// REVEAL, LOOK_AT and LINK: each stages one event for a live object.

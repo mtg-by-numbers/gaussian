@@ -8,7 +8,7 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, ReplError, Rows, advance, apply_entry, decider, narrow,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, apply_entry, decider, narrow,
     owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
@@ -48,9 +48,28 @@ where
             chosen = None;
             continue;
         }
-        let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
+        let cand = probe(
+            g,
+            pcx.prog,
+            &idx,
+            &ch,
+            &ev,
+            &rows.applied_of(cursor),
+            rows.rows(),
+        );
         if let Some(c) = chosen.take() {
-            if let Some(i) = answer_row(g, &idx, &ch, rows, cursor, &cand, c)? {
+            if let Some(i) = answer_row(
+                &mut Reads {
+                    g: &mut *g,
+                    prog: pcx.prog,
+                },
+                &idx,
+                &ch,
+                rows,
+                cursor,
+                &cand,
+                c,
+            )? {
                 rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(i))?;
             }
             continue;
@@ -67,7 +86,17 @@ where
         // (CR 615.7), even when it is the lone candidate.
         let lone = repl_index::count(&sub) == 1
             && mandatory
-            && !super::shield_contested(g, &idx, &ch, rows, cursor, first);
+            && !super::shield_contested(
+                &mut Reads {
+                    g: &mut *g,
+                    prog: pcx.prog,
+                },
+                &idx,
+                &ch,
+                rows,
+                cursor,
+                first,
+            );
         if cant || lone {
             apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
             rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(first))?;
@@ -93,7 +122,7 @@ where
 /// the entry (with split amount for a contested finite shield), or decline an
 /// optional entry or declinable contested shield (it joins the applied set).
 fn answer_row<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
+    reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &mut Rows<'_>,
@@ -103,7 +132,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
 ) -> Result<Option<usize>, ReplError> {
     let (sub, _) = narrow(idx, cand);
     let i = usize::from(c.entry & !DECLINE);
-    if !repl_index::has(&sub, i) || !shield_answer_ok(g, idx, ch, rows, at, i, c) {
+    if !repl_index::has(&sub, i) || !shield_answer_ok(reads, idx, ch, rows, at, i, c) {
         return Err(ReplError::NotCandidate(c.entry));
     }
     if c.entry & DECLINE != 0 {
@@ -112,6 +141,6 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         }
         return Ok(None);
     }
-    apply_entry(g, idx, ch, rows, at, i, c.amount)?;
+    apply_entry(reads.g, idx, ch, rows, at, i, c.amount)?;
     Ok(Some(i))
 }

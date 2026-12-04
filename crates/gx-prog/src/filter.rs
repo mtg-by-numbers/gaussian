@@ -145,7 +145,14 @@ pub mod atom {
     /// the ability's source dealt that player combat damage this turn (CR
     /// 510.2). Unused until M1S-7.
     pub const DEALT_TO_CONTROLLER: u8 = 14;
+    /// It is attacking `value`'s seat (CR 508.1b): [`defender::YOU`], another
+    /// seat [`defender::OTHER`], not attacking [`defender::NONE`]. Read against
+    /// [`Candidate::defender`].
+    pub const ATTACKING_SEAT: u8 = 15;
 }
+
+/// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
+pub mod defender;
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
@@ -397,6 +404,9 @@ impl Filter {
                 // The marker is store state the tester reads from the slot,
                 // never a `chars` field here (CR 903.3a).
                 atom::COMMANDER => flags |= FLAG_COMMANDER,
+                // The combat defence is store state the tester reads from the
+                // combat table, never a `chars` field here.
+                atom::ATTACKING_SEAT => flags |= defender::FLAG_DEFENDER,
                 atom::EVENT_GROUP => {
                     ctx |= f::STACK;
                     flags |= FLAG_EVENT_GROUP;
@@ -442,6 +452,9 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
+    /// The seat it attacks, as a [`defender`] code (CR 508.1b), filled only
+    /// for a filter that [reads it](Filter::reads_defender).
+    pub defender: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms
@@ -557,6 +570,9 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
         // Event-group membership is checked by iterating the group run itself;
         // once a member is yielded, this atom trivially passes.
         atom::EVENT_GROUP => (1, 1),
+        // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is
+        // not attacking.
+        atom::ATTACKING_SEAT => (i16::from(c.defender), a.value),
         _ => return false,
     };
     match a.cmp {
@@ -676,6 +692,7 @@ impl Filter {
             match a.kind {
                 atom::EVENT_GROUP => f.flags |= FLAG_EVENT_GROUP,
                 atom::COMMANDER => f.flags |= FLAG_COMMANDER,
+                atom::ATTACKING_SEAT => f.flags |= defender::FLAG_DEFENDER,
                 _ => {}
             }
         }

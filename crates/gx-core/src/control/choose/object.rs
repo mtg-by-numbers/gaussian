@@ -115,6 +115,13 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let mut word = 0u64;
     for i in 0..s {
+        // CR 508.1b: whom the creature attacks, read once per slot before
+        // the regions are borrowed.
+        let defender = if f.reads_defender() {
+            crate::control::combat::defender_code(&cx.g.regions(), i, fcx.controller)
+        } else {
+            gx_prog::filter::defender::NONE
+        };
         let hit = {
             let v = cx.d.view();
             cx.g.regions().slots.get(i).is_some_and(|sl| {
@@ -124,11 +131,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 };
                 sl.zone == bf
                     && chars::get(&v, i).is_some_and(|e| {
-                        pf::test(
-                            f,
-                            &chars::candidate(prog, &e, o.to_u32(), f, Some(sl)),
-                            &fcx,
-                        )
+                        let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
+                        c.defender = defender;
+                        pf::test(f, &c, &fcx)
                     })
             })
         };

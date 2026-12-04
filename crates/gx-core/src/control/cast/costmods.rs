@@ -275,6 +275,8 @@ impl Active {
             },
             obj: 0,
             commander,
+            // A spell on the stack is not attacking (CR 508.1b).
+            defender: pf::defender::NONE,
         }
     }
 
@@ -315,6 +317,8 @@ impl Active {
                     .slots
                     .get(usize::from(o.slot))
                     .is_some_and(chars::is_commander),
+            // A spell on the stack is not attacking (CR 508.1b).
+            defender: pf::defender::NONE,
         };
         Ok((cand, Some(e)))
     }

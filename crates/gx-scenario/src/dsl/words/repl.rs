@@ -107,6 +107,10 @@ pub struct ReplWords {
     /// replacement this card's resolution creates (D-M1S-3), served by
     /// `Program::repl_routine` by the creating routine id.
     pub routine: Option<ReplDef>,
+    /// `replacement-routine ... excludes=SUBTYPE`: the subtype the created
+    /// replacement's damage sources must lack (CR 615.2), numbered by the
+    /// program's subtype table when the definition is served.
+    pub routine_excludes: Option<String>,
     /// `replacement dies-exile-instead "TOKEN"`: the def each rider's token has,
     /// in rider order (`Program::repl_token`; CR 614.1a, 111.1).
     pub riders: Vec<String>,
@@ -157,6 +161,16 @@ fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
     let first = c.word("a replacement kind")?;
     let mut def = general(c, line, first)?;
+    if c.peek_word() == Some("excludes") {
+        c.i += 1;
+        if def.flags & flags::PREVENTION == 0 {
+            return err(
+                line,
+                format!("replacement-routine {first:?} excludes (prevention only)"),
+            );
+        }
+        d.repl.routine_excludes = Some(c.word("a subtype")?.to_owned());
+    }
     if def.flags & flags::PREVENTION != 0 {
         def.routine = routine::code(routine::SHIELD, 0);
     }
@@ -236,6 +250,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement-routine",
         parse: created,
-        help: "replacement-routine KIND ROUTINE ARG affected=WORD [combat]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
+        help: "replacement-routine KIND ROUTINE ARG affected=WORD [combat] [excludes SUBTYPE]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
     },
 ];

@@ -18,7 +18,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, Prop, Relation, Supertype,
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{
-    self as pf, Atom, Clause, MAX_ATOMS, MAX_CLAUSES, atom, cmp, patch, sig, status,
+    self as pf, Atom, Clause, MAX_ATOMS, MAX_CLAUSES, atom, cmp, defender, patch, sig, status,
 };
 
 use crate::layout::keyword_bit;
@@ -227,7 +227,23 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Token => st(status::TOKEN),
         Filter::Attacking => st(status::ATTACKING),
         Filter::Blocking => st(status::BLOCKING),
-        Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
+        // CR 508.1b: the seat the attacker's combat-table row names, which the
+        // candidate carries (`Candidate::defender`).
+        Filter::AttackingPlayer(r) => {
+            let code = match r {
+                Relation::You => defender::YOU,
+                Relation::Opponent => defender::OTHER,
+                // A target player's seat is not a code the atom has.
+                Relation::TargetPlayer(_) => {
+                    return Err("engine:attacking player relation".into());
+                }
+            };
+            Lit::Atom(
+                atom::ATTACKING_SEAT,
+                if neg { cmp::NE } else { cmp::EQ },
+                i16::from(code),
+            )
+        }
         // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
         Filter::DealtDamageToControllerBySource => {

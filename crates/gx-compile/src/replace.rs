@@ -10,9 +10,10 @@
 //! class, combat damage only, affected the source; `GainLifePlus(n)` is a
 //! `GainLife` modified amount, affected the source's controller.
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::Repl;
 use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::shield::CreatedShield;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -54,6 +55,9 @@ pub mod filter {
     pub const YOU: u16 = 2;
     /// A nontoken creature a player other than the source's controller controls.
     pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
+    /// A creature with none of the subtype the entry's routine names in its
+    /// 12-bit argument (CR 205.3, 615.2): [`created`]'s source clause.
+    pub const NON_SUBTYPE_CREATURE: u16 = 5;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -64,6 +68,11 @@ pub mod routine {
     pub const ADD: u8 = 4;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
     pub const EXILE_RIDER: u8 = 10;
+    /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
+    /// created prevention is served by. Its 12-bit argument is the source
+    /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
+    /// otherwise (the row's `remaining` is the amount).
+    pub const SHIELD: u8 = 8;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -98,6 +107,123 @@ pub struct ReplDef {
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
+
+/// The definition of a shield a resolution creates (CR 615.1, 615.3;
+/// [`gx_ir::effect::Effect::CreateShield`]): one body shield row
+/// (`gx_state`'s `shield_flag::BODY`), served by the creating routine's id
+/// (`Program::repl_routine`, D-M1S-3).
+///
+/// Its event is a damage event of any recipient; the combat qualifier is the
+/// shield's `combat_only`, and the source clause is `sources`: creatures that
+/// are not `Spider` are `filter::NON_SUBTYPE_CREATURE` with the subtype id in
+/// the routine's argument, and no source clause is `filter::ANY`. Any other
+/// source filter has no code in the table yet, so the shield refuses.
+pub fn created(x: &CreatedShield, st: &Subtypes) -> Result<ReplDef, Refusal> {
+    let source = match &x.sources {
+        Filter::Any => 0,
+        Filter::AllOf(parts) => not_subtype(parts, st)?,
+        _ => return Err("engine:created shield sources".into()),
+    };
+    Ok(ReplDef {
+        kind: kind::DAMAGE_DEALT,
+        zq: 0,
+        qualifier: if x.combat_only {
+            qual::COMBAT
+        } else {
+            qual::ANY
+        },
+        class: class::OTHER,
+        flags: flags::PREVENTION,
+        routine: routine::code(routine::SHIELD, source),
+        affected: filter::ANY,
+        source: if source == 0 {
+            filter::ANY
+        } else {
+            filter::NON_SUBTYPE_CREATURE
+        },
+    })
+}
+
+/// Adds the definitions of the shields the body `b` creates, in instruction
+/// order, and refuses a body that creates one where the program cannot serve
+/// it: only a spell's routine is keyed by its card (`Program::repl_routine`),
+/// which is the one a face serves ([`created`]).
+pub fn created_body(
+    b: &gx_ir::effect::Body,
+    st: &Subtypes,
+    out: &mut Vec<ReplDef>,
+) -> Result<(), Refusal> {
+    created_effects(&b.effects, st, out)
+}
+
+/// [`created_body`] over one instruction list, following the effects that
+/// hold another list (CR 608.2c, 608.2d, 608.2f, 603.12).
+fn created_effects(
+    effects: &[gx_ir::effect::Effect],
+    st: &Subtypes,
+    out: &mut Vec<ReplDef>,
+) -> Result<(), Refusal> {
+    use gx_ir::effect::Effect;
+    for e in effects {
+        match e {
+            Effect::CreateShield(x) => out.push(created(x, st)?),
+            Effect::If {
+                then, otherwise, ..
+            } => {
+                created_effects(then, st, out)?;
+                created_effects(otherwise, st, out)?;
+            }
+            Effect::May(list) => created_effects(list, st, out)?,
+            Effect::ChooseOne(arms) => {
+                for arm in arms.iter() {
+                    created_effects(arm, st, out)?;
+                }
+            }
+            Effect::Reflexive { body, .. } => created_effects(&body.effects, st, out)?,
+            Effect::ForEachPlayer(x) => created_effects(&x.body, st, out)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Refuses ability body `b` that creates a shield: an activated or triggered
+/// ability's routine is not a card, so `Program::repl_routine` cannot serve
+/// its definition (`engine:created shield outside a spell`).
+pub fn no_created(b: &gx_ir::effect::Body, st: &Subtypes) -> Result<(), Refusal> {
+    let mut out = Vec::new();
+    created_effects(&b.effects, st, &mut out)?;
+    if out.is_empty() {
+        Ok(())
+    } else {
+        Err("engine:created shield outside a spell".into())
+    }
+}
+
+/// The subtype id of "creatures that are not `<subtype>`" (CR 205.3,
+/// 615.2), or `0` for a filter that names no subtype. Every other part, and
+/// any other shape, refuses.
+fn not_subtype(parts: &[Filter], st: &Subtypes) -> Result<u16, Refusal> {
+    let mut id = 0;
+    for part in parts {
+        match part {
+            // CR 205.2a, 110.4a: every damage source a shield names is a
+            // permanent, and a permanent that is not a creature deals no
+            // combat damage (CR 510.2).
+            Filter::Type(CardType::Creature) => {}
+            Filter::Not(inner) => match inner.as_ref() {
+                Filter::Subtype(name) if id == 0 => id = st.id(name)?,
+                _ => return Err("engine:created shield sources".into()),
+            },
+            _ => return Err("engine:created shield sources".into()),
+        }
+    }
+    // The routine's argument holds 12 bits, and a subtype id is never 0.
+    if id > routine::ALL {
+        return Err("engine:created shield subtype".into());
+    }
+    Ok(id)
+}
 
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider

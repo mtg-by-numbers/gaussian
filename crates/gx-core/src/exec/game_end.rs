@@ -151,7 +151,7 @@ impl Exec<'_> {
         let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
         let ch = d.view();
         for ev in [&gain, &lose] {
-            let cand = replace::probe(g, &idx, &ch, ev, &repl_index::EMPTY, &[]);
+            let cand = replace::probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, &[]);
             if !repl_index::is_empty(&cand) && replace::narrow(&idx, &cand).1 {
                 return Ok(());
             }
@@ -207,7 +207,15 @@ impl Exec<'_> {
             .with_b(me)
             .with_cause(gx_state::event::emit::leave_cause::LOSE);
         let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
-        let cand = replace::probe(g, &idx, &d.view(), &leaves, &repl_index::EMPTY, &[]);
+        let cand = replace::probe(
+            g,
+            self.work.derive.prog,
+            &idx,
+            &d.view(),
+            &leaves,
+            &repl_index::EMPTY,
+            &[],
+        );
         if !repl_index::is_empty(&cand) {
             if replace::narrow(&idx, &cand).1 {
                 // CR 101.2, 614.17c: the seat can't lose; nothing happens.

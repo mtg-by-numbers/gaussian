@@ -99,6 +99,10 @@ pub enum Where {
     /// Is not the source's card in whatever zone it is now (CR 400.7): the
     /// `SOURCE_CARD` atom, `NE`, which compares slots and not incarnations.
     NotSourceCard,
+    /// Is attacking the ability's controller (CR 508.1b): the `ATTACKING_SEAT`
+    /// atom, `EQ`, read from the combat table. A creature attacking a
+    /// planeswalker that player controls is not attacking the player.
+    AttackingYou,
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
 }

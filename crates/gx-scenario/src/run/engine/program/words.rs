@@ -10,7 +10,7 @@
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Activated, Def, FilterWords, LegWord, TargetKind, Where};
-use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, patch, sig};
+use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, defender, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
@@ -192,6 +192,14 @@ fn apply_where(
             };
             let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
             push_atom(f, atom::SUBTYPE, op, id)?;
+        }
+        // CR 508.1b: the seat the creature attacks, which the tester reads
+        // from the combat table (`AttackingAnywhere` matches any attacker).
+        Where::AttackingYou if m == Mutation::AttackingAnywhere => {
+            push_atom(f, atom::ATTACKING_SEAT, cmp::NE, i16::from(defender::NONE))?;
+        }
+        Where::AttackingYou => {
+            push_atom(f, atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU))?;
         }
         // CR 903.3: the object's commander marker, which the tester reads from
         // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).

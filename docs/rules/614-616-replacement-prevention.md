@@ -52,9 +52,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | unknown; gx follows: scenario `cant-gain-life` (the can't class ends the replacement frame) |
 | 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
-| 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a static replacement's definition comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`; a real card's combat-damage prevention lowered by `gx-front::lower::replace` and compiled by `gx-compile::replace`), and one a resolution creates from `Program::repl_routine` keyed by the row's `rider`, staged by the `SHIELD` op (D-M1S-3; scenario word `replacement-routine`). A shield row's duration (`gx-state::event::emit::shield_dur`, read through `emit::dur`) names the point that ends it, `gx-core::control::leave::Ends`: cleanup's end-of-turn (514.2), the controller's next turn (611.2b), the combat phase's end (511.3), or static, which no clock ends | `index` | follows |
+| 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a static replacement's definition comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`; a real card's combat-damage prevention lowered by `gx-front::lower::replace` and compiled by `gx-compile::replace`), and one a resolution creates from `Program::repl_routine` keyed by the row's `rider`, staged by the `SHIELD` op (D-M1S-3; scenario word `replacement-routine`; a real card's `Effect::CreateShield` lowered by `gx-front::lower::lanes::m1_t8` and compiled by `gx-compile::replace::created` into the row `gx-compile::routine::shield` emits, served by the spell routine's id). A shield row's duration (`gx-state::event::emit::shield_dur`, read through `emit::dur`) names the point that ends it, `gx-core::control::leave::Ends`: cleanup's end-of-turn (514.2), the controller's next turn (611.2b), the combat phase's end (511.3), or static, which no clock ends | `index` | follows |
 | 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine; `gx-state::event` `ShieldAdd` | `compile` | follows |
-| 615.2 | Prevention of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
+| 615.2 | Prevention of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter: `gx-core::replace::source_ok` reads the entry's source code, and a created shield's "non-`SUBTYPE` creatures" is `repl_index::filter::NON_SUBTYPE_CREATURE`, whose subtype id is the entry routine's 12-bit argument (`gx-compile::replace::created` writes it; the `SHIELD` routine reads no argument of its own) | `filter` | follows |
 | 615.3 | No special restriction on casting a prevention source | none: no check exists | `definition` | follows |
 | 615.4 | Must exist before the damage event | `gx-core::replace` probe; shields registered by `ShieldAdd` | `index` | follows: shields registered at resolution |
 | 615.5 | A prevention rider runs right after the prevention | `gx-core::control::replace` rider ops after the event | `frame` | partial: rider scope unbound |
@@ -98,7 +98,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -112,5 +112,6 @@ xychart-beta
 | Paying a cost that requires an event that can't happen is not offered | 614.17b |
 | Regeneration replaces destruction from lethal damage | 614.8, 704.5g |
 | A created shield prevents combat damage only, for every recipient, until end of turn | 615.1, 615.11 |
+| A spell's shield passes the sources its clause names: non-Spider combat damage is prevented, to every recipient, and a Spider's is dealt | 615.1, 615.3 |
 
 </details>

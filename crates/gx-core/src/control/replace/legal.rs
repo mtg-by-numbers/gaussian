@@ -11,7 +11,7 @@ use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use super::{Off, load};
 use crate::act;
 use crate::legal::{Sink, class, code};
-use crate::replace::{self as repl, Chosen, DECLINE, ReplError, Rows};
+use crate::replace::{self as repl, Chosen, DECLINE, Reads, ReplError, Rows};
 
 /// Upper bound on distinct shield entries in a store (eight-seat shield pool).
 const MAX_SHIELDS: usize = gx_state::store::n8::S / 16;
@@ -154,7 +154,8 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        let (split, decline) = classify_candidate(&mut *cx.g, &idx, &ch, rows, at, i);
+        let (split, decline) =
+            classify_candidate(&mut *cx.g, cx.env.derive.prog, &idx, &ch, rows, at, i);
         if decline {
             repl_index::insert(&mut declines, i);
         }
@@ -177,6 +178,7 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
     g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
     idx: &repl_index::ReplIndex<'_>,
     ch: &gx_view::derive::View<'_>,
     rows: &Rows<'_>,
@@ -186,7 +188,7 @@ fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
     let e = idx.entry(i);
     let is_shield = e.shield != repl_index::NIL && at < rows.n;
     let sc = is_shield
-        .then(|| repl::shield_choice(g, idx, ch, rows, at, i))
+        .then(|| repl::shield_choice(&mut Reads { g, prog }, idx, ch, rows, at, i))
         .flatten();
     let split = sc.and_then(|s| s.split);
     let decline = e.flags() & flags::OPTIONAL != 0 || sc.is_some_and(|s| s.can_decline);
@@ -282,7 +284,18 @@ fn check_shield_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
     let ch = dv.view();
-    if !repl::shield_answer_ok(&mut *cx.g, &idx, &ch, rows, at, i, chosen) {
+    if !repl::shield_answer_ok(
+        &mut Reads {
+            g: &mut *cx.g,
+            prog: cx.env.derive.prog,
+        },
+        &idx,
+        &ch,
+        rows,
+        at,
+        i,
+        chosen,
+    ) {
         return Err(act::ActError::Replace(ReplError::NotCandidate(
             chosen.entry,
         )));

@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508 | Group title | none | `definition` | none |
 | 508.1 | Declaring attackers is a turn-based action in ordered steps; illegal declarations are reversed | `DeclareAttackers` frame (legal by construction; unpayable attack costs roll back to the 508.1a undo mark) | `frame` | follows |
 | 508.1a | Choose attackers: untapped, not battles, haste or continuous control | `DeclareAttackers` candidate filter: signature mask plus `CONTROL_SINCE`; opens the 508.1a undo mark when an attack cost is active | `filter` | follows |
-| 508.1b | Announce the player, planeswalker or battle each attacks | per-creature `Choose` options, one per legal target | `decision` | follows |
+| 508.1b | Announce the player, planeswalker or battle each attacks | per-creature `Choose` options, one per legal target; a filter's "attacking you" is `Filter::AttackingPlayer` (`atom::ATTACKING_SEAT`, `Filter::reads_defender`), a *seat* target in the attacker's combat-table row — a planeswalker or battle attacked is no player — read by `gx_core::control::combat::defender_code` where the candidate is built — lowered by `gx-front::lower::lanes::m1_t8` from the release's `ObjectFilter::AttackingDefender`, and compiled by `gx-compile::filter` (scenario word `where attacking-you`) | `decision` | follows |
 | 508.1c | Restrictions must be obeyed | `AttackForbid`, `CountBound`, `Alone` checks in the solver; "can't attack" is a `chars` rule bit (w11-rule); "can't ... unless" checked at declaration on finished characteristics, gated on zone list, `self_only`, and level/solved flags with one battlefield-segment read per `(controller, n)` per declaration: `gx-core::control::combat::rule::unless` | `check` | partial: per-source "can't attack a player it already attacked this turn"... |
 | 508.1d | Obey the maximum number of requirements without paying costs | `combat::require` and `combat::checks`: a `chars` rule bit per "attacks if able" requirement; tax-free targets set the bar (`DONE` waits for a tax-free requirement, never a taxed one); a candidate whose own cost is zero is still dropped when its tap (508.1f) would leave the already-declared attackers' costs (508.1h) unpayable | `check` | follows |
 | 508.1e | Announce bands | `Choose` after targets when any chosen creature has banding (702.22c) | `decision` | not-impl: LOUD: banding unregistered |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 12 rows</summary>
+<summary>Full numbers: scenarios, 13 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -118,5 +118,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
 | Reselected attacker still counts as having attacked the first player (not built) | 508.7a |
 | No attackers: the game goes from declare attackers to end of combat | 508.8 |
+| "Attacking you" is the seat the creature attacks: three creatures attack the caster, one another seat, one the caster's planeswalker, and only the three are | 508.1b |
 
 </details>

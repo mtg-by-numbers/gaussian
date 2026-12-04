@@ -158,7 +158,15 @@ pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     };
     let ch = cx.d.view();
     let ev = Event::tap(0, obj.to_u32());
-    let cand = crate::replace::probe(cx.g, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
+    let cand = crate::replace::probe(
+        cx.g,
+        cx.env.derive.prog,
+        &idx,
+        &ch,
+        &ev,
+        &repl_index::EMPTY,
+        &[],
+    );
     !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
 }
 
