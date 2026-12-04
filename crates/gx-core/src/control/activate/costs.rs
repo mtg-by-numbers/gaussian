@@ -41,6 +41,7 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod counters;
 mod identity_life;
 mod lost;
 mod loyalty;
@@ -368,6 +369,12 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
+            // CR 118.3, 602.2b, 122.6: put or remove counters on the source.
+            leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
+                if !counters::payable(cx, slot, l) {
+                    return false;
+                }
+            }
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
@@ -459,6 +466,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::TAP_POWER => {
             let w = who(cx, f, ab);
             return tap::run_power(cx, f, w, l, part, nx);
+        }
+        // CR 118.3, 602.2b, 122.6: the source gains or loses the counters as
+        // a cost, in the cost stage under the undo mark.
+        leg::ADD_COUNTERS_SELF | leg::REMOVE_COUNTERS_SELF => {
+            return counters::pay(cx, f, src, l, nx);
         }
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {

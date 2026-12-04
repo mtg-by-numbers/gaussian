@@ -1,0 +1,99 @@
+//! `gx-core::control::activate::costs::counters`: the cost legs that put or
+//! remove counters on the source (CR 118.3, 602.2b, 122.6).
+//!
+//! Two kinds: [`leg::ADD_COUNTERS_SELF`] puts `amount` counters of one kind on
+//! the source as a cost (CR 118.3), and [`leg::REMOVE_COUNTERS_SELF`] removes
+//! them, unpayable while the source has fewer (CR 602.2b, 122.6). The kind and
+//! the amount ride in the leg's `n`: the amount in bits 0 to 7, the counter
+//! kind in bits 8 to 15 (`n = amount | kind << 8`), so one `u16` carries both
+//! as [`crate::exec`]'s counter word does. Both are paid in the cost stage
+//! under the activation's undo mark (D6), so the add or remove is rolled back
+//! with the rest of an activation that fails later.
+//!
+//! Cost: a remove leg reads one counter on the source (the three inline cells
+//! first, then its spill chain); an add leg reads nothing.
+
+use gx_prog::spell::Leg;
+use gx_prog::spell::leg;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::sba_cand::counter;
+
+use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::{PART, Paid};
+
+/// The leg's amount (bits 0 to 7) and counter kind (bits 8 to 15).
+pub(super) const fn amount_kind(l: &Leg) -> (u8, u8) {
+    ((l.n & 0xff) as u8, (l.n >> 8) as u8)
+}
+
+/// Whether the encoded amount and kind are a counter cost at all: an amount
+/// of 0 and a kind of 0 are no counter (CR 107.1b, 122.1).
+pub(super) fn well_formed(l: &Leg) -> bool {
+    let (amount, kind) = amount_kind(l);
+    amount != 0 && kind != 0
+}
+
+/// The counters of kind `id` on the object in `slot` (CR 122.1).
+fn have<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    id: u8,
+) -> u32 {
+    let r = cx.g.regions();
+    r.slots
+        .get(usize::from(slot))
+        .map_or(0, |s| counter::counters_in(r.counter_spill, s, id))
+}
+
+/// Whether `slot` can pay leg `l` now (CR 602.2b, 122.6): a remove leg needs
+/// `amount` counters of its kind on the source; an add leg is always payable.
+pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    if !well_formed(l) {
+        return false;
+    }
+    if l.kind == leg::ADD_COUNTERS_SELF {
+        return true;
+    }
+    let (amount, kind) = amount_kind(l);
+    have(cx, slot, kind) >= u32::from(amount)
+}
+
+/// Pays leg `l` (CR 118.3, 601.2h, 122.6): the source gains or loses the
+/// counters in one `AddCounters`/`RemoveCounters` row under the undo mark.
+/// A row a `class::CANT` replacement drops pays nothing, so the leg fails and
+/// the activation rolls back (CR 614.17c).
+pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    l: &Leg,
+    nx: u8,
+) -> Result<Paid, StepError> {
+    if !well_formed(l) {
+        return Ok(Paid::Fail);
+    }
+    let (amount, kind) = amount_kind(l);
+    let remove = l.kind == leg::REMOVE_COUNTERS_SELF;
+    if remove && have(cx, src.slot, kind) < u32::from(amount) {
+        return Ok(Paid::Fail);
+    }
+    let event = if remove {
+        K::RemoveCounters
+    } else {
+        K::AddCounters
+    };
+    let word = u32::from(kind) | u32::from(amount) << 8;
+    let ev = Event::new(event, 0).with_a(src.to_u32()).with_c(word);
+    cx.set(f.at as usize + PART, 1, u64::from(nx))?;
+    if !super::emit(cx, f, &ev)? {
+        return Ok(Paid::Fail);
+    }
+    Ok(Paid::On(Flow::Continue))
+}

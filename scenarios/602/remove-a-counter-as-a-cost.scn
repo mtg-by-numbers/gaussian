@@ -1,0 +1,43 @@
+# "{T}, remove a page counter from this: draw" (CR 602.2b): the ability is
+# offered only while the source has the page counter its cost removes, and
+# paying it removes the counter and taps the source. A page counter has no
+# rules meaning of its own (CR 122.1), so only the cost reads it.
+scenario remove-a-counter-as-a-cost
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost counters
+def "Ledger Stone" artifact activated {0} "ADD_COUNTERS ctx.self, #6, #1; RET" activated {T} "DRAW ctx.controller, #1; RET" cost remove-counter page 1
+
+[setup]
+card p1 battlefield "Ledger Stone" as @stone
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No page counter: the cost is unpayable, so the draw is not offered.
+[expect]
+not-offered activate @stone 1
+counter @stone page 0
+
+[actions]
+p1 activate @stone ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @stone page 1
+offered activate @stone 1
+
+# Paying the cost removes the page counter and taps the source.
+[actions]
+p1 activate @stone ability 1
+p1 pass
+p2 pass
+
+[expect]
+counter @stone page 0
+tapped @stone
+count p1 hand 1

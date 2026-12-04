@@ -415,6 +415,16 @@ fn object_leg(
     })
 }
 
+/// A counter cost leg (CR 118.3, 602.2b, 122.6): `n` is the amount in bits 0
+/// to 7 and the counter kind in bits 8 to 15.
+fn counter_leg(kind: u8, id: u8, n: u8) -> Leg {
+    Leg {
+        kind,
+        n: u16::from(n) | u16::from(id) << 8,
+        filter: Filter::ANY,
+    }
+}
+
 /// An activated ability's cost parts, as the mutation reads them.
 pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>, String> {
     if m == Mutation::CostLegsDropped {
@@ -448,6 +458,15 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             }
             LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
+            // CR 118.3, 602.2b, 122.6: the counters ride in `n` (amount in
+            // bits 0 to 7, kind in bits 8 to 15), as the leg reads them.
+            LegWord::AddCountersSelf(id, n) => Ok(counter_leg(leg::ADD_COUNTERS_SELF, *id, *n)),
+            LegWord::RemoveCountersSelf(id, n) if m == Mutation::RemoveCounterFree => {
+                Ok(counter_leg(leg::ADD_COUNTERS_SELF, *id, *n))
+            }
+            LegWord::RemoveCountersSelf(id, n) => {
+                Ok(counter_leg(leg::REMOVE_COUNTERS_SELF, *id, *n))
+            }
             LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => Ok(Leg {
                 kind: leg::LIFE,
                 n: u16::MAX,
