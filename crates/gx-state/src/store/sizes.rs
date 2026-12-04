@@ -21,9 +21,10 @@ pub const fn repl_index_bytes(e: usize, s: usize) -> usize {
 
 /// Bytes of the `trig_index` region at S slots (08 "Data"): an index of
 /// E = S/2 entries, then the u16 count of live state-trigger entries the
-/// hook before priority reads (CR 603.8).
+/// hook before priority reads (CR 603.8), then the u32 state-check stamp
+/// (08 "Data").
 pub const fn trig_index_bytes(s: usize) -> usize {
-    index_bytes(s / 2, s) + 2
+    index_bytes(s / 2, s) + 2 + 4
 }
 
 /// Slots per seat: S = 160 x N (01 "Bookkeeping worst cases"). Each seat
