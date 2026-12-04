@@ -59,6 +59,7 @@ gx_tests(
         "readings",
         "sacrifice_effect",
         "source_cache",
+        "sweep_m1l_21",
         "this_way",
         "w10_anyof",
         "w10_costred",

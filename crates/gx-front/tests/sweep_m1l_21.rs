@@ -1,0 +1,92 @@
+//! M1L-21 through the census (`lower::judge`, the path the probe and the bench
+//! take): a token created tapped (CR 111.1, 614.1d).
+//!
+//! Each fixture is the release's own JSON shape of one card face.
+
+gx_alloc::install!();
+
+use gx_front::census::Schema;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::{self, FaceRec};
+
+/// A 2/2 black Zombie token recipe.
+const RECIPE: &str = r#"{"Defined":{"abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["Black"],"name":"FromSubtypes","power_toughness":[{"args":2,"kind":"Constant"},{"args":2,"kind":"Constant"}],"subtypes":["Zombie"],"supertypes":[]}}"#;
+
+/// "Create `count` 2/2 Zombie tokens", tapped or not, with an entry `extra`.
+fn create(count: u32, tapped: bool, counters: &str) -> String {
+    format!(
+        r#"{{"args":{{"operation":{{"args":{{"entry":{{"controller":null,"counters":{counters},"states":[],"tapped":{tapped}}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"tokens":[{{"amount":{{"args":{count},"kind":"Constant"}},"recipe":{RECIPE},"words":"CreatingEffect"}}]}},"kind":"CreateTokens"}},"result":4294967295}},"kind":"Effect"}}"#
+    )
+}
+
+/// A sorcery whose spell has `instructions`.
+fn sorcery(instructions: &[&str]) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}}}},"kind":"Spell"}}],
+"characteristics":{{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#,
+        instructions.join(",")
+    )
+}
+
+fn face_rec(card: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Card".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json::parse(card.as_bytes()).expect("sample JSON parses"),
+    }
+}
+
+/// The census verdict of the card `json`, `None` with no release.
+fn judge_card(json: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("sweep_m1l_21: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    Some(lower::judge(&schema, &face_rec(json)))
+}
+
+fn shown(l: &lower::Lowered) -> String {
+    format!("{:?}", l.card.abilities)
+}
+
+/// CR 111.1, 614.1d: a token created tapped lowers to `CreateTokensTapped`.
+#[test]
+fn a_tapped_token_lowers_to_the_tapped_creation() {
+    let Some(r) = judge_card(&sorcery(&[&create(13, true, "[]")])) else {
+        return;
+    };
+    let l = r.expect("a tapped creation lowers through the census");
+    let s = shown(&l);
+    assert!(s.contains("CreateTokensTapped"), "{s}");
+}
+
+/// An untapped creation stays `CreateTokens`.
+#[test]
+fn an_untapped_token_stays_untapped() {
+    let Some(r) = judge_card(&sorcery(&[&create(2, false, "[]")])) else {
+        return;
+    };
+    let s = shown(&r.expect("lowers"));
+    assert!(!s.contains("CreateTokensTapped"), "{s}");
+}
+
+/// A tapped creation with another entry change (counters) still refuses by
+/// name: only the tapped bit is built.
+#[test]
+fn a_tapped_token_with_counters_refuses_the_entry() {
+    let counters = r#"[{"amount":{"args":1,"kind":"Constant"},"kind":{"PowerToughness":[1,1]}}]"#;
+    let Some(r) = judge_card(&sorcery(&[&create(1, true, counters)])) else {
+        return;
+    };
+    let why = r.expect_err("counters on a created token are not built");
+    assert!(why.iter().any(|w| w == "engine:token entry"), "{why:?}");
+}
