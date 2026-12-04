@@ -27,6 +27,7 @@ use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
 use gx_state::zone::{self, Cause, ZoneClass, status, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
+use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 
 mod attack;
@@ -691,7 +692,8 @@ fn last_turn<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> Opt
 
 /// State triggers (CR 603.8), when the `Sba` frame is idle: each live state
 /// entry whose record has `on_stack` clear and whose condition holds pends
-/// once. Returns how many pended.
+/// once. Returns how many pended. Skipped while no facet a condition reads
+/// moved since the last check (`state_seen`; 08 "Algorithms").
 pub fn check_state<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -703,19 +705,17 @@ where
 {
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    // No live state entry, nothing pends: one word the build keeps (08
-    // "Data"), before building the match list (sized for the largest
-    // layout's pending rows).
-    if trig_index::read(&*d)
-        .map_err(TrigError::Derive)?
-        .state_count()
-        == 0
-    {
+    // No live state entry: one word the build keeps (08 "Data").
+    let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
+    if idx.state_count() == 0 {
+        return Ok(0);
+    }
+    let gate = state_seen::read_sets(&*d);
+    if gate.is_some_and(|f| state_seen::unchanged(&*d, f)) {
         return Ok(0);
     }
     let mut m = Matches::EMPTY;
     {
-        let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
         for i in bits(&idx.live()) {
             let e = idx.entry(i);
             if e.flags & flags::STATE == 0 || on_stack(g, e.source, e.ability) {
@@ -734,12 +734,13 @@ where
         }
     }
     let n = m.as_slice().len() as u16;
-    if n == 0 {
-        return Ok(0);
+    if n != 0 {
+        // One batch with its own id (03 "Event batches"; replay, #486).
+        let batch = next_batch(g)?;
+        pend::<J, L, G>(g, d, log, (&[], &[]), batch, &m)?;
     }
-    // The pends are one batch with its own id (03 "Event batches"; replay
-    // takes the id the rows name, #486).
-    let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, (&[], &[]), batch, &m)?;
+    if let Some(f) = gate {
+        state_seen::stamp(d, f);
+    }
     Ok(n)
 }

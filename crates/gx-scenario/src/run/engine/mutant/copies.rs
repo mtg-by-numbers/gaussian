@@ -133,5 +133,10 @@ impl<G: Layout> Game<G> {
                 }
             }
         }
+        // The write is outside `emit`: bump `PENDING` as `emit` would, so the
+        // state-check stamp (08 "Algorithms") sees the freed mark.
+        gx_view::derive::Buffer::parts(&mut *self.d)
+            .dr
+            .bump(gx_state::event::facet::PENDING);
     }
 }

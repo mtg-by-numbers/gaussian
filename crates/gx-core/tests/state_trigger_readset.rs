@@ -1,0 +1,224 @@
+//! A state trigger's condition runs only when a facet it reads moved since
+//! the last check (docs/hld/08-triggers.md "Algorithms"; CR 603.8; #601).
+//! Every `check_state` call is armed and allocates nothing.
+
+gx_alloc::install!();
+
+use gx_core::act;
+use gx_core::control::{self, Ctx, Env, StoreRng};
+use gx_core::trigger;
+use gx_state::event::facet;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Program};
+use gx_view::derive::PullCx;
+use gx_view::trig_index::{condition, state_seen, stub};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// Every card is a 3/3 creature but the state watcher.
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        if card == stub::NO_CREATURES {
+            return Face::default();
+        }
+        Face {
+            types: gx_compile::layout::types::CREATURE,
+            power: 3,
+            toughness: 3,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+}
+
+static PROG: Prog = Prog;
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+}
+
+fn world() -> World {
+    let mut g = Box::new(St::EMPTY);
+    g.header.seat_fields[0] = 4;
+    for s in 0..4 {
+        g.seats[s].life = 20;
+    }
+    World {
+        g,
+        d: Box::new(Dv::ZERO),
+        x: Box::new(Scratch::ZERO),
+    }
+}
+
+impl World {
+    fn create(&mut self, owner: u8, card: u16) -> ObjRef {
+        let slot = (0..self.g.slots.len())
+            .find(|&i| zone::bit(&self.g.free, i))
+            .unwrap();
+        let ev = Event::zone_move(
+            0,
+            slot as u32,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(u32::from(card) | u32::from(owner) << 24);
+        self.act(&[ev]);
+        ObjRef {
+            slot: slot as u16,
+            incarnation: self.g.slots[slot].incarnation,
+        }
+    }
+    fn act(&mut self, evs: &[Event]) {
+        let mut pcx = PullCx::new(&PROG, &mut *self.x);
+        act::act::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, evs, &[], &[])
+            .expect("act");
+    }
+    /// One armed `check_state`: how many it pended.
+    fn check(&mut self) -> u16 {
+        let mut pcx = PullCx::new(&PROG, &mut *self.x);
+        let armed = gx_alloc::check::arm();
+        let n =
+            trigger::check_state::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx)
+                .expect("check_state");
+        assert_eq!(armed.disarm(), 0, "check_state allocates nothing");
+        n
+    }
+    /// The trigger hook (check, then place), then `step`.
+    fn place(&mut self) {
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        {
+            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(
+                &mut self.g,
+                &mut self.d,
+                &mut log,
+                &mut env,
+            );
+            control::trigger::hook(&mut cx).unwrap();
+        }
+        let _ = control::step::<NoJournal, (), St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut (),
+            &mut env,
+        );
+    }
+    fn stack(&self) -> &[u16] {
+        zone::segment(
+            &self.g.order,
+            &self.g.zones,
+            &n4::ZONE_HEADER_IDX,
+            zone::stack(4),
+        )
+    }
+    fn top(&self) -> ObjRef {
+        let s = self.stack()[0];
+        ObjRef {
+            slot: s,
+            incarnation: self.g.slots[s as usize].incarnation,
+        }
+    }
+}
+
+fn destroy(obj: ObjRef, owner: u8) -> Event {
+    Event::zone_move(
+        0,
+        obj.to_u32(),
+        pack_dest(zone::graveyard(owner as usize), Pos::Top),
+        Cause::Destroy,
+    )
+}
+
+/// CR 603.8, 702.26b: with no facet the condition reads moved, it is not
+/// run again. The phase-out is a direct store write, no event, so no
+/// generation moves: a deliberate inconsistency only this gate ignores. Red
+/// before: the condition ran at every check and pended.
+#[test]
+fn an_unchanged_board_does_not_rerun_the_condition() {
+    let mut w = world();
+    w.create(0, stub::NO_CREATURES);
+    let c = w.create(0, stub::VANILLA);
+    assert_eq!(w.check(), 0, "a creature is controlled");
+    w.g.slots[c.slot as usize].status |= zone::status::PHASED_OUT;
+    assert_eq!(w.check(), 0, "the stamp held: the condition did not run");
+}
+
+/// CR 603.8: a real change runs the condition once; it pends once.
+#[test]
+fn a_real_change_runs_it_once() {
+    let mut w = world();
+    w.create(0, stub::NO_CREATURES);
+    let c = w.create(0, stub::VANILLA);
+    assert_eq!(w.check(), 0);
+    w.act(&[destroy(c, 0)]);
+    assert_eq!(w.check(), 1, "the last creature left");
+    assert_eq!(w.check(), 0, "its record is pending");
+}
+
+/// CR 603.8: once its ability leaves the stack and the state still holds,
+/// the trigger pends again.
+#[test]
+fn it_pends_again_after_leaving_the_stack_while_still_true() {
+    let mut w = world();
+    w.create(0, stub::NO_CREATURES);
+    w.place();
+    assert_eq!(w.stack().len(), 1);
+    assert_eq!(w.check(), 0, "on the stack");
+    let top = w.top();
+    let mut pcx = PullCx::new(&PROG, &mut *w.x);
+    let _ = trigger::resolve::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, top);
+    assert!(w.stack().is_empty());
+    assert_eq!(w.check(), 1, "still true, off the stack: it pends");
+    assert_eq!(w.check(), 0);
+}
+
+/// CR 603.8: the life condition reads `LIFE`: a life change moves the stamp,
+/// a tap does not. (No state stub carries it yet, so the stamp is read
+/// directly.)
+#[test]
+fn a_life_condition_reads_life() {
+    assert_eq!(condition::read_set(condition::LIFE_10), Some(facet::LIFE));
+    let mut w = world();
+    w.create(0, stub::NO_CREATURES);
+    let c = w.create(0, stub::VANILLA);
+    let _ = w.check();
+    let reads = condition::read_set(condition::LIFE_10).unwrap();
+    let before = state_seen::now(&*w.d, reads);
+    w.act(&[Event::new(K::Tap, 0).with_a(c.to_u32())]);
+    assert_eq!(state_seen::now(&*w.d, reads), before, "a tap is not read");
+    w.act(&[Event::new(K::LoseLife, 0).with_seat(0).with_b(15)]);
+    assert_ne!(state_seen::now(&*w.d, reads), before, "life moved");
+}
+
+/// A zeroed `derived` re-runs every condition without changing the answer,
+/// and a fork answers as its parent.
+#[test]
+fn a_zeroed_derived_reruns_without_changing_the_answer() {
+    let mut w = world();
+    w.create(0, stub::NO_CREATURES);
+    let c = w.create(0, stub::VANILLA);
+    assert_eq!(w.check(), 0);
+    w.act(&[destroy(c, 0)]);
+    let mut fork = World {
+        g: Box::new(*w.g),
+        d: Box::new(*w.d),
+        x: Box::new(Scratch::ZERO),
+    };
+    assert_eq!(w.check(), 1);
+    assert_eq!(fork.check(), 1, "a fork gives the parent's answer");
+    let mut cold = World {
+        g: Box::new(*fork.g),
+        d: Box::new(Dv::ZERO),
+        x: Box::new(Scratch::ZERO),
+    };
+    assert_eq!(cold.check(), 0, "its record is pending: the same answer");
+}

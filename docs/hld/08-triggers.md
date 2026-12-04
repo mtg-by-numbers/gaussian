@@ -154,14 +154,16 @@ eight).
 | `trig_index.by_object` | derived | u16, `0xFFFF` = none | 640 | 1,280 |
 | `trig_index.next` | derived | u16, `0xFFFF` = end | E | E |
 | `trig_index.state` | derived | u16, live entries with the `state` flag | 1 | 1 |
+| `trig_index.state_seen` | derived | u32, the state-check stamp | 1 | 1 |
 
 </details>
 
-The `trig_index` parts sum to 12,220 B at four seats and 24,420 B at eight, its
+The `trig_index` parts sum to 12,224 B at four seats and 24,424 B at eight, its
 row of [01](01-store-identity-zones.md#byte-ledger)'s ledger. The build keeps
 `state`, so the state-trigger hook before each priority (CR 603.8) reads one
-word and returns when it is 0, with no scan of the live set. Its 2 B come out
-of the padding row after the region (6 B to 4 B), so `derived` keeps its size.
+word and returns when it is 0, with no scan of the live set. Its 2 B and the
+4 B of `state_seen` (the stamp below) come out of the padding row after the
+region (4 B to 0), so `derived` keeps its size.
 
 `by_object` is u16 with `0xFFFF` as the sentinel, so no entry id collides with
 it at any seat count. Generations and dirty bits for the index sit in
@@ -431,9 +433,15 @@ whose targets exist; the chosen mode word rides the ability's `choices` run and
 the CR 117.5 loop.
 
 **State triggers** (CR 603.8): each `state` entry has a condition routine and
-its read-set. When the `Sba` frame is idle, `control::trigger` runs the
-condition of each live `state` entry whose read-set facets have new
-generations since it last ran and whose trigger record has `on_stack` clear. `on_stack`
+its read-set (`condition::read_set`; a code with none is never gated). One
+stamp serves all live `state` entries (`trig_index::state_seen`, the u32 after
+the `state` count): the wrapping sum of the generations of the union of their
+read-sets, of `PENDING` and `STACK` (where `on_stack` moves), of the `chars`
+output and of the view itself. When the `Sba` frame is idle, `control::trigger`
+returns at once if the stored stamp equals that sum, and otherwise runs the
+condition of each live `state` entry whose trigger record has `on_stack` clear,
+then stores the sum (after its pends, so their generations are in it). A zeroed
+region never matches, so it re-runs every condition and changes no answer. `on_stack`
 is set by `TriggerPend` and cleared by `PopStack` of its stack object or by
 `TriggerPut` dropping the row, so it triggers once and not again until its
 ability leaves the stack.

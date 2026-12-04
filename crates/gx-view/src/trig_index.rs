@@ -121,6 +121,24 @@ pub mod condition {
     pub const LIFE_10: u16 = 1;
     /// "You control no creatures" (a state, CR 603.8).
     pub const NO_CREATURES: u16 = 2;
+
+    /// The facets condition `c` reads (08 "Algorithms"), for the state
+    /// check's stamp ([`super::state_seen`]); `None` for a code with no
+    /// declared read-set, which is never gated. The controller (`chars`),
+    /// the stack and the entry set are common to all and added by the stamp.
+    ///
+    /// A compiled state condition must declare its read-set here; until it
+    /// does, `read_set` is `None` and the compile refuses it with
+    /// `engine:state condition read-set`.
+    pub const fn read_set(c: u16) -> Option<gx_state::event::facet::FacetSet> {
+        use gx_state::event::facet;
+        match c {
+            NONE => Some(0),
+            LIFE_10 => Some(facet::LIFE),
+            NO_CREATURES => Some(facet::ZONE | facet::PHASING),
+            _ => None,
+        }
+    }
 }
 
 /// The type bit of "creature" in the `chars` signature (02-signature bit order).
@@ -145,6 +163,7 @@ pub struct TrigDef {
     pub effect: u16,
 }
 
+pub mod state_seen;
 pub mod stub;
 
 /// The zone-move classes of a program trigger's zone change (03 "Bucket
@@ -309,6 +328,10 @@ impl Layout {
     }
     const fn state(&self) -> usize {
         self.next() + 2 * self.e
+    }
+    /// The u32 state-check stamp, after the count (08 "Data").
+    const fn state_seen(&self) -> usize {
+        self.state() + 2
     }
 }
 
