@@ -142,16 +142,21 @@ pub(super) fn row(
 /// its `(0, n)` argument, CR 119.1) and `while-life-over-start`
 /// (`LIFE_OVER_START` with its `(0, n)` argument, CR 611.3a, 119.1, 103.4),
 /// as `mutation` reads them.
-fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
+/// Whether def `d` gates any static on a dynamic condition.
+fn has_dynamic(d: &Def) -> bool {
     let w = &d.cr2_status;
-    if w.untapped_statics.is_empty()
+    !(w.untapped_statics.is_empty()
         && w.attacking_statics.is_empty()
         && w.your_turn_statics.is_empty()
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
-        && w.start_life_statics.is_empty()
-    {
+        && w.start_life_statics.is_empty())
+}
+
+fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
+    let w = &d.cr2_status;
+    if !has_dynamic(d) {
         return;
     }
     let off = usize::from(d.attach.control);
@@ -160,34 +165,34 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         row.static_conds.resize(need, static_cond::NONE);
     }
     row.static_args.resize(row.static_conds.len(), (0, 0));
-    let untapped = if mutation == Mutation::Cr2Status(M::UntappedGateIgnored) {
-        static_cond::NONE
-    } else {
-        static_cond::SOURCE_UNTAPPED
-    };
-    for &idx in &w.untapped_statics {
-        if let Some(cell) = row.static_conds.get_mut(off + idx) {
-            *cell = untapped;
-        }
-    }
-    let attacking = if mutation == Mutation::Cr2Status(M::AttackingGateIgnored) {
-        static_cond::NONE
-    } else {
-        static_cond::SOURCE_ATTACKING
-    };
-    for &idx in &w.attacking_statics {
-        if let Some(cell) = row.static_conds.get_mut(off + idx) {
-            *cell = attacking;
-        }
-    }
-    let your_turn = if mutation == Mutation::Cr2Status(M::YourTurnGateIgnored) {
-        static_cond::NONE
-    } else {
-        static_cond::DURING_YOUR_TURN
-    };
-    for &idx in &w.your_turn_statics {
-        if let Some(cell) = row.static_conds.get_mut(off + idx) {
-            *cell = your_turn;
+    let gates = [
+        (
+            &w.untapped_statics,
+            M::UntappedGateIgnored,
+            static_cond::SOURCE_UNTAPPED,
+        ),
+        (
+            &w.attacking_statics,
+            M::AttackingGateIgnored,
+            static_cond::SOURCE_ATTACKING,
+        ),
+        (
+            &w.your_turn_statics,
+            M::YourTurnGateIgnored,
+            static_cond::DURING_YOUR_TURN,
+        ),
+    ];
+    for (idxs, mutant, code) in gates {
+        // The mutant writes the gate as no condition.
+        let code = if mutation == Mutation::Cr2Status(mutant) {
+            static_cond::NONE
+        } else {
+            code
+        };
+        for &idx in idxs {
+            if let Some(cell) = row.static_conds.get_mut(off + idx) {
+                *cell = code;
+            }
         }
     }
     let extra = u8::from(mutation == Mutation::Cr2Status(M::ControlsCountOffByOne));
