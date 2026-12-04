@@ -35,6 +35,7 @@ use core::mem::offset_of;
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, choose, frame_at};
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{class, class_of};
+use gx_state::event::emit::commander as cmd;
 use gx_state::event::mana;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d09_sba::SbaFrame;
@@ -118,6 +119,13 @@ pub struct Object {
     pub commander: bool,
     /// Card types after layer 4 (`chars::types`), when known and current.
     pub types: u16,
+    /// Keywords after layer 6 (`chars::keywords`), when known and current;
+    /// the bit layout of `gx_view::chars::kw` (flying, reach, first strike
+    /// and the rest of the combat keywords among them).
+    pub keywords: u64,
+    /// Colours after layer 5 (`chars::colours`), W U B R G bits, when known
+    /// and current.
+    pub colours: u8,
     /// Power after layer 7, when known, on the battlefield and current.
     pub power: i16,
     /// Toughness after layer 7, likewise.
@@ -157,6 +165,9 @@ pub struct SeatFacts {
     pub mana_other: u16,
     /// The most commander damage one commander has dealt it (CR 903.10a).
     pub commander_damage: u8,
+    /// The most casts from the command zone of one of its commanders (CR
+    /// 903.8: the tax on that commander is twice this).
+    pub commander_casts: u8,
 }
 
 /// A pending decision: its kind, topic, answering seat, posing frame and
@@ -502,6 +513,11 @@ impl<'a> SeatView<'a> {
             .cmd_damage
             .get(s * n2..(s + 1) * n2)
             .and_then(|c| c.iter().copied().max())
+            .unwrap_or(0);
+        f.commander_casts = self
+            .b
+            .seat(s)
+            .map(|x| (0..2).map(|k| cmd::casts(x, k)).max().unwrap_or(0))
             .unwrap_or(0);
         f
     }
