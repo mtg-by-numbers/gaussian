@@ -1,0 +1,31 @@
+# A toxic granted by a layer-6 effect counts: an Aura-like static granting
+# toxic 2 to the creature it is attached to gives that creature total toxic
+# value 2, so its combat damage to a player gives 2 poison counters alongside
+# the life loss (CR 702.164a, 702.164c, 613.1f, 120.3g).
+scenario a-granted-toxic-gives-poison-with-combat-damage
+cites 702.164 702.164a 702.164b 120.3g 613.1f
+source cr-rule 702.164a
+seats 2
+format duel
+tag combat keyword layer
+def "Plain Bear" creature 2/2
+def "Toxic Banner" enchantment aura cost {0} target creature static grants-toxic 2 attached
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Toxic Banner" attached @bear as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+
+[expect]
+attached @banner @bear
+has-keyword @bear toxic
+life p2 18
+poison p2 2

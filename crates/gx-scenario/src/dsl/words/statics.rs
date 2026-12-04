@@ -201,7 +201,7 @@ fn player_def(op: SubOp) -> Option<ReplDef> {
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, grants-toxic, cant-lose or cant-win-opponents",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {
@@ -226,6 +226,20 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
                 return err(line, format!("static grant {k:?}"));
             };
             (SubOp::Grant(bit), k.to_string())
+        }
+        // CR 702.164a, 613.1f: a toxic N grant carries N in the `arg` byte
+        // above the keyword bits, as a ward grant carries its code.
+        "grants-toxic" => {
+            let n = c.uint("a toxic value (1..=255)")?;
+            let Some(n) = u8::try_from(n).ok().filter(|&v| v >= 1) else {
+                return err(line, format!("grants-toxic {n}: expected 1..=255"));
+            };
+            (
+                SubOp::Grant(
+                    gx_view::chars::kw::TOXIC | (u64::from(n) << gx_view::chars::TOXIC_ARG),
+                ),
+                "toxic".to_string(),
+            )
         }
         w => return err(line, format!("static {w:?}")),
     };

@@ -38,6 +38,12 @@ pub const PROTECTION_ARG: u32 = 48;
 /// [`PROTECTION_ARG`] (bits 48 to 55).
 pub const WARD_ARG: u32 = 56;
 
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants toxic holds
+/// its value N (1 to 255): `arg` bits 56 to 63, the same byte as
+/// [`WARD_ARG`]; a part grants at most one valued keyword, so the two never
+/// meet (CR 702.164a, 613.1f).
+pub const TOXIC_ARG: u32 = 56;
+
 /// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
 pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
 

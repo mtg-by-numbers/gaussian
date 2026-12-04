@@ -614,30 +614,31 @@ where
         return Ok(0);
     }
     pcx.pull(&*g, d, ViewId::Chars)?;
+    let src_slot =
+        gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src)).map(usize::from);
     let src_ch = {
-        let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
-        let live = ss.and_then(|x| chars::get(&d.view(), x as usize));
+        let live = src_slot.and_then(|x| chars::get(&d.view(), x));
         // A source that has left reads its last known information (CR
         // 608.2h, 113.7a, 400.7): the LKI row the resolving stack object holds,
         // an event-group member's, or a departed target's.
         live.or_else(|| (src != 0).then(|| held_lki(g, None, src)).flatten())
     };
     let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
-    let life = (kw & chars::kw::LIFELINK != 0)
-        .then_some(src_ctl)
-        .flatten()
-        .map(|c| Event::gain_life(ev.batch, c, n, src));
     if to < SEAT_LIMIT {
         return Ok(toxic::seat_results(
             g,
             pcx.prog,
+            &d.view(),
             ev,
             src_ch.as_ref(),
             kw,
-            life,
             out,
         ));
     }
+    let life = (kw & chars::kw::LIFELINK != 0)
+        .then_some(src_ctl)
+        .flatten()
+        .map(|c| Event::gain_life(ev.batch, c, n, src));
     let (bf, si) = {
         let r = g.regions();
         let bf = zone::battlefield(r.n);
