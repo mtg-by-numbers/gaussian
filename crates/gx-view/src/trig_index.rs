@@ -147,6 +147,11 @@ pub mod condition {
 /// The type bit of "creature" in the `chars` signature (02-signature bit order).
 pub const TYPE_CREATURE: u16 = 1 << 3;
 
+/// The mana type a "tapped for mana" row's qualifier carries: colourless
+/// (`gx_state::event::mana`, W U B R G C), the one type this shape lowers
+/// (CR 106.12a, 106.1b).
+pub const MANA_C: u8 = 5;
+
 /// One triggered ability of a card: an entry without its source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TrigDef {
@@ -213,6 +218,9 @@ pub mod counters {
 /// so the observe step tests the subject with the program's row.
 pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
+    // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
+    // runs at once, with the mana type it needs produced as its qualifier.
+    let for_mana = t.on == On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0;
     let (kind, qualifier) = if counters {
         // CR 122.1a: the counter kind is the row's qualifier; the subject
         // filter is the program row's own filter and `PROGRAM` below.
@@ -222,6 +230,8 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             crate::sba_cand::counter::PLUS_ONE
         };
         (EventKind::AddCounters, id)
+    } else if for_mana {
+        (EventKind::Tap, MANA_C)
     } else {
         match t.on {
             On::Enter

@@ -5,6 +5,7 @@
 
 mod alts;
 mod branch;
+mod manatrig;
 mod slot;
 
 pub(crate) use alts::buckets;
@@ -295,7 +296,9 @@ impl SlotPot {
         self.fixed_sac_len = 0;
         self.contributed = [0; super::SLOT_WORDS];
         self.flex_contributed = [0; super::SLOT_WORDS];
-        self.overflowed = false;
+        // CR 106.12a: with a "tapped for mana" trigger the supply is not the
+        // sum of its sources, so every `without_slot` recomputes.
+        self.overflowed = cx.env.derive.prog.has_mana_trigger();
         let skip = bar.reserved();
         let lost = bar.lost.as_ref();
         let has_flex = cx.env.derive.prog.has_flex_mana();
@@ -331,7 +334,11 @@ impl SlotPot {
             }
             self.add_source(cx, seat, slot, lost)?;
             Ok(true)
-        })
+        })?;
+        if cx.env.derive.prog.has_mana_trigger() {
+            manatrig::bonus(cx, seat, [skip, None], lost, &mut self.full.cells)?;
+        }
+        Ok(())
     }
 
     fn add_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -521,7 +528,9 @@ pub(crate) fn potential_cells_only<
     seat: u8,
     cells: &mut [u32; unit::CELLS],
 ) -> Result<bool, StepError> {
-    if cx.env.derive.prog.has_flex_mana() {
+    // CR 106.12a: a "tapped for mana" trigger adds mana no source of its own
+    // holds, so the cells-only walk cannot be exact; the caller falls back.
+    if cx.env.derive.prog.has_flex_mana() || cx.env.derive.prog.has_mana_trigger() {
         return Ok(false);
     }
     *cells = mana::pool(cx.g, seat);
@@ -673,7 +682,7 @@ pub(crate) fn try_potential_into_without<
         // `try_ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
-        return each(cx, seat, true, |cx, slot| {
+        each(cx, seat, true, |cx, slot| {
             if skip.skipped(slot) {
                 return Ok(true);
             }
@@ -700,14 +709,22 @@ pub(crate) fn try_potential_into_without<
                 break;
             }
             Ok(true)
-        });
+        })?;
+    } else {
+        each(cx, seat, true, |cx, slot| {
+            if !skip.skipped(slot) {
+                source(cx, seat, slot, lost, s)?;
+            }
+            Ok(true)
+        })?;
     }
-    each(cx, seat, true, |cx, slot| {
-        if !skip.skipped(slot) {
-            source(cx, seat, slot, lost, s)?;
-        }
-        Ok(true)
-    })
+    // CR 106.12a: each untapped source that taps for a type a "tapped for
+    // mana" trigger of `seat` hears adds that row's mana again. Gated on the
+    // program's flag, so a game with no such card pays one test.
+    if cx.env.derive.prog.has_mana_trigger() {
+        manatrig::bonus(cx, seat, skip, lost, &mut s.cells)?;
+    }
+    Ok(())
 }
 
 /// Whether any remaining ability bit in `want` on `slot` is a free mana

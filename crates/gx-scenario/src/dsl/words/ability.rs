@@ -8,9 +8,11 @@
 
 use super::Word;
 mod counters;
+mod tapped;
 use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, Tok, err, is_mana};
 use counters::counters_put_trigger;
+use tapped::tapped_for_mana_trigger;
 
 /// Which routine the last `activated` or `triggered` word opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -374,6 +376,10 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if w == "counters-put" {
         return counters_put_trigger(c, d);
     }
+    // CR 106.12a: a trigger on a permanent being tapped for colourless mana.
+    if w == "tapped-for-mana" {
+        return tapped_for_mana_trigger(c, d);
+    }
     // CR 603.2: "the Nth time this turn you draw a card / gain life", one for
     // "the first time each turn". The phrase names the event itself, so it
     // takes no `batch`, `this` or `from` word.
@@ -705,6 +711,11 @@ pub const WORDS: &[Word] = &[
         name: "triggered",
         parse: triggered_word,
         help: "triggered EVENT [this|another] \"ASM\" (CR 603.1)",
+    },
+    Word {
+        name: "triggered-tapped-for-mana",
+        parse: tapped_for_mana_trigger,
+        help: "triggered-tapped-for-mana \"ASM\": a trigger on tapping for {C} (CR 106.12a, 605.1b)",
     },
     Word {
         name: "triggered-counters-put",

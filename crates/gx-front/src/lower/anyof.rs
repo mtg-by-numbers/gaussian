@@ -171,6 +171,10 @@ fn class(e: &TriggerEvent) -> Class {
         T::AttacksDefender { .. } => Class::Other(0),
         T::Blocks(_) => Class::Other(1),
         T::BecomesTapped(_) => Class::Other(2),
+        // CR 106.12a: a tap for mana is a `Tap` too (605.1b), so it is the
+        // same engine event as a plain becomes-tapped and never proved
+        // disjoint from it.
+        T::TappedForMana { .. } => Class::Other(2),
         T::Cast { .. } => Class::Other(3),
         T::Draws(_) => Class::Other(4),
         T::GainsLife(_) => Class::Other(5),

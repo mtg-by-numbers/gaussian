@@ -97,6 +97,9 @@ pub struct RealBook {
     /// Some row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`).
     flex: bool,
+    /// Some row has a "tapped for mana" trigger (`Program::has_mana_trigger`,
+    /// CR 106.12a).
+    mana_trigger: bool,
     /// The keyword mechanics' program facts (`Program::has_landwalk`,
     /// `Program::basic_land_subtypes`).
     mech: mech::Facts,
@@ -253,6 +256,9 @@ impl Program for RealBook {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_mana_trigger(&self) -> bool {
+        self.mana_trigger
     }
     fn has_landwalk(&self) -> bool {
         self.mech.landwalk()
@@ -553,6 +559,11 @@ impl RealBook {
                 .count()
                 >= 2
         });
+        let mana_trigger = rows.iter().any(|r| {
+            r.triggers.iter().any(|t| {
+                t.on == gx_prog::spell::On::Tapped && t.this & gx_prog::spell::this::FOR_MANA != 0
+            })
+        });
         Ok(Self {
             statics,
             class,
@@ -565,6 +576,7 @@ impl RealBook {
             spell_words,
             triggers,
             flex,
+            mana_trigger,
             mech,
             enter,
             cmdr,

@@ -414,6 +414,19 @@ pub mod this {
     /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
     /// once per source and recipient; its event amount is the sum.
     pub const PER_RECIPIENT: u8 = 0x20;
+    /// A "tapped for mana" row (CR 106.12a) carried on `On::Tapped`: the
+    /// trigger hears a mana ability with `{T}` in its cost being activated
+    /// (605.1b) and resolves at once, with no stack (605.4a), so
+    /// `gx-core::control::activate::mana_trigger` runs it and the ordinary
+    /// tap-trigger path never matches it. `gx-view::trig_index` keys it in
+    /// the `Tap` bucket with the mana type it needs produced (a trigger's
+    /// qualifier), which only `{C}` lowers today.
+    ///
+    /// It reuses [`PER_RECIPIENT`], the damage row's bit, on a `Tap` row —
+    /// which no damage row is — as `gx-compile::layout::counters` reuses it
+    /// for a `-1/-1` counters row: every test of this bit also tests
+    /// `On::Tapped`.
+    pub const FOR_MANA: u8 = PER_RECIPIENT;
     /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
     pub const BATCH: u8 = 0x40;
     /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

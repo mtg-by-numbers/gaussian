@@ -144,6 +144,9 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and its counter id.
         "counters-put" => (On::Enter, seat::ANY),
+        // CR 106.12a, 605.1b: an `On::Tapped` row carried by `FOR_MANA`, run
+        // at once by `gx-core`'s tap-for-mana hook; the tapper is "you".
+        "tapped-for-mana" => (On::Tapped, seat::YOU),
         w => super::ext_trigger(w, mutation).ok_or_else(|| format!("triggered {w:?}"))?,
     })
 }
@@ -174,6 +177,11 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } | if batch { this::BATCH } else { 0 }
         | if reads_group { this::GROUP } else { 0 }
         | super::cr2_combat::this_bits(&t.on, mutation);
+    // CR 106.12a, 605.4a: without the marker a plain `Tap` trigger pends it
+    // and it resolves from the stack (`ForManaTriggerUsesStack`).
+    if t.on == "tapped-for-mana" && mutation != Mutation::ForManaTriggerUsesStack {
+        this |= this::FOR_MANA;
+    }
     if t.on == "counters-put" {
         this |= counters::THIS;
         if t.counter.as_deref() == Some("minus-one") {

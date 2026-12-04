@@ -67,6 +67,9 @@ macro_rules! forward_program {
         fn has_flex_mana(&$s) -> bool {
             $inner.has_flex_mana()
         }
+        fn has_mana_trigger(&$s) -> bool {
+            $inner.has_mana_trigger()
+        }
         fn has_landwalk(&$s) -> bool {
             $inner.has_landwalk()
         }
