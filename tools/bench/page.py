@@ -27,6 +27,7 @@ import charts  # noqa: E402
 import manifest  # noqa: E402
 import notes  # noqa: E402
 import scaling_page  # noqa: E402
+import speed_sections  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
@@ -1009,27 +1010,20 @@ def render_speed(doc, ref, sim, scaling):
         return "\n".join(out) + "\n"
     v = {q: vals for q, (_, _, vals) in glance["rows"].items()}
     dpg = ref.get("gaussian_real_game", {}).get("decisions_per_game")
-    dec, trymove, game, simd8 = (v["One pass-only decision"], v["Try one move, take it back"],
-                                 v["One real game, same decks"], v["One search sim, depth 8"])
+    dec, trymove, game = (v["One pass-only decision"], v["Try one move, take it back"],
+                          v["One real game, same decks"])
 
     def vs(vals):
         return ratio_words(vals["gaussian"], [(e, vals[e]) for e in ("dirac", "gorge")])
-    out += tiles([
-        ("One decision", f"{dec['gaussian']:,.0f}", "instructions, pass-only game", vs(dec), "what-does-one-decision-cost"),
-        ("Try a move, take it back", f"{trymove['gaussian']:,.0f}", "instructions, by undo", vs(trymove),
-         "what-does-trying-a-move-cost"),
-        ("One whole game", short_num(game["gaussian"]),
-         f"instructions, 23 turns of real cards (gaussian: per decision x {num(dpg)} posed; references: whole "
-         "runs)", vs(game), "what-does-a-whole-game-cost"),
-        ("One search sim, depth 8", short_num(simd8["gaussian"]), "instructions, real-card roots", vs(simd8),
-         "what-does-trying-a-move-cost"),
-    ])
+    out += tiles(speed_sections.tiles_items(rows, v, vs, dpg, ref, ratio_words, short_num, num))
     out += ["", glance["verdict"] + " Every dirac and gorge figure is not reproducible from this repository "
             "([why](methods.md#method-and-sources)).", ""]
 
     def method(summary, lines):
         return ["<details>", f"<summary>{summary}</summary>", ""] + lines + ["", "</details>", ""]
 
+    out += speed_sections.commander_section(rows, ref, image, chart, ratio_words,
+                                            DESC["real_cmdr_game"][1], num)
     # 1. one decision
     turn = v["One pass-only turn"]
     alloc = v["Allocations per decision"]

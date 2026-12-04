@@ -2,9 +2,24 @@
 
 The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `8a75409a3f`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
-<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">10,667</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.7x fewer than dirac, 14x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">24,223</span><span class="stat-u">instructions, by undo</span><span class="stat-c">33x fewer than dirac, 76x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">16.1M</span><span class="stat-u">instructions, 23 turns of real cards (gaussian: per decision x 1,053 posed; references: whole runs)</span><span class="stat-c">1.3x more than dirac, 8.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">191k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">1.8x more than dirac</span></a></div>
+<div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">24,995</span><span class="stat-u">instructions, four seats</span><span class="stat-c">23x fewer than dirac</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">waiting</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c">waiting for the first measurement</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">16.1M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">1.3x more than dirac, 8.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">24,223</span><span class="stat-u">instructions, by undo</span><span class="stat-c">33x fewer than dirac, 76x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">waiting</span><span class="stat-u">instructions, four seats</span><span class="stat-c">waiting for the first measurement</span></a></div>
 
 Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (33x below the next) because gaussian undoes instead of copying, and its copy costs 16x dirac's under Callgrind (7x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian. Every dirac and gorge figure is not reproducible from this repository ([why](methods.md#method-and-sources)).
+
+## What does a four-seat Commander game cost?
+
+**gaussian plays one Commander decision, four seats, in 24,995 instructions: 23x fewer than dirac.**
+
+![One Commander decision, four seats: gaussian 24,995; dirac (own pod) 584,002](img/one-commander-decision-four-seats.svg)
+
+One whole Commander game: waiting for the bot's first measurement.
+
+<details>
+<summary>How it is measured: the Commander game, four seats</summary>
+
+Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. gaussian's count is Callgrind instructions per posed decision. dirac's row is only partly like for like: it plays its own Commander decks, its figure is the hardware counter over a whole transition (one transition spans the elided decisions up to the next posed one), and it is not re-taken here.
+
+</details>
 
 ## What does one decision cost?
 
