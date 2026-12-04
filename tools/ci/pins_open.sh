@@ -84,6 +84,17 @@ main() {
 		echo "pins: the queue is held ($HOLD); #$pr is not put on auto-merge"
 		exit 0
 	fi
+	# At most one pins merge an hour (owner 12-04, D-PINS-HOURLY): each one takes a queue slot, and one armed
+	# while a pipeline pull request waits alone joins its group. Inside the gap the pull request stays open and
+	# up to date; the first run after the gap turns auto-merge on.
+	last=$(gh pr list -R "$REPO" --head bot/pins --state merged --limit 1 --json mergedAt --jq '.[0].mergedAt // empty')
+	if [ -n "$last" ]; then
+		age=$(( $(date -u +%s) - $(date -u -d "$last" +%s) ))
+		if [ "$age" -lt "${PINS_MIN_GAP_S:-3600}" ]; then
+			echo "pins: the last pins merge was ${age}s ago (gap ${PINS_MIN_GAP_S:-3600}s); #$pr is not put on auto-merge yet"
+			exit 0
+		fi
+	fi
 	gh pr merge "$pr" -R "$REPO" --auto
 	exit 0
 }

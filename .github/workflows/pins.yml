@@ -32,7 +32,8 @@
 #           nothing and the next run measures again. A pull request opened with the workflow's
 #           own token starts no checks, so the App's token pushes. While the repository variable
 #           GX_QUEUE_HOLD is set (tools/ci/queue.sh hold) it still pushes and opens, but does not
-#           turn auto-merge on: the next run after the release does.
+#           turn auto-merge on: the next run after the release does. Nor within an hour of the last
+#           pins merge (D-PINS-HOURLY): the first run after the hour does.
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code, every two hours as a backstop, and on
