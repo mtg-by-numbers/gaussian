@@ -7,16 +7,13 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
+mod player_subject_support;
+
 use gx_core::act;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::exec::damage;
-use gx_prog::filter::{Filter, sig};
-use gx_prog::op::assemble;
-use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{On, Spell, Trigger, seat, this};
 use gx_state::event::emit::{NO_LKI, SUBJECT_SEAT, trig_put};
 use gx_state::event::{
     EmitStore, Event, EventKind as K, emit, next_batch, open_mark, push_ability, rollback,
@@ -27,161 +24,14 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Program, Static};
 use gx_view::derive::PullCx;
+use player_subject_support::{
+    ANY_DRAW_WATCHER, BATCH_DRAW_WATCHER, Book, DECK, DIES_WATCHER, DRAW_WATCHER, ENTERS_WATCHER,
+    GAIN_WATCHER, LOSE_WATCHER, RAIDER, STEP_WATCHER, TAP_WATCHER, VOLE,
+};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-
-/// `dmgtrig::bits::COMBAT`: combat damage to any player.
-const COMBAT_PLAYER: u8 = 1 << 4;
-
-const FILL: u16 = 1;
-const VOLE: u16 = 10; // 2/2 vanilla creature
-const DRAW_WATCHER: u16 = 20; // enchantment: whenever an opponent draws, that player loses 1 life
-const ANY_DRAW_WATCHER: u16 = 21; // enchantment: whenever a player draws, that player loses 1 life
-const RAIDER: u16 = 22; // 2/2 creature: whenever this deals combat damage to a player, that player loses 2 life
-const ENTERS_WATCHER: u16 = 23; // enchantment: whenever a creature enters, controller gains ctx.event_a + 1 life
-const DIES_WATCHER: u16 = 24; // enchantment: whenever a creature dies, controller gains ctx.event_a + 1 life
-const GAIN_WATCHER: u16 = 25; // enchantment: whenever a player gains life, that player loses 1 life
-const LOSE_WATCHER: u16 = 26; // enchantment: whenever a player loses life, that player gains 1 life
-const BATCH_DRAW_WATCHER: u16 = 27; // enchantment: batch draw trigger (must write reserve == 0)
-
-const RT_DRAW_OPP: u16 = 201;
-const RT_DRAW_ANY: u16 = 202;
-const RT_COMBAT_DMG: u16 = 203;
-const RT_ENTERS: u16 = 204;
-const RT_DIES: u16 = 205;
-const RT_GAIN_LIFE: u16 = 206;
-const RT_LOSE_LIFE: u16 = 207;
-const RT_BATCH_DRAW: u16 = 208;
-
-const DECK: [u16; 30] = [FILL; 30];
-
-struct Book {
-    lose_event_1: [Instr; 2],
-    lose_event_2: [Instr; 2],
-    gain_event_1: [Instr; 2],
-    gain_event_plus_1: [Instr; 3],
-}
-
-impl Book {
-    fn new() -> Self {
-        let mut lose_event_1 = [Instr::ZERO; 2];
-        assemble("LOSE_LIFE ctx.event_a, #1\nRET", &mut lose_event_1).expect("lose_event_1");
-        let mut lose_event_2 = [Instr::ZERO; 2];
-        assemble("LOSE_LIFE ctx.event_a, #2\nRET", &mut lose_event_2).expect("lose_event_2");
-        let mut gain_event_1 = [Instr::ZERO; 2];
-        assemble("GAIN_LIFE ctx.event_a, #1\nRET", &mut gain_event_1).expect("gain_event_1");
-        let mut gain_event_plus_1 = [Instr::ZERO; 3];
-        assemble(
-            "ADD r0, ctx.event_a, #1\nGAIN_LIFE ctx.controller, r0\nRET",
-            &mut gain_event_plus_1,
-        )
-        .expect("gain_event_plus_1");
-        Self {
-            lose_event_1,
-            lose_event_2,
-            gain_event_1,
-            gain_event_plus_1,
-        }
-    }
-
-    fn trig_of(&self, rt: u16) -> Option<Trigger<'_>> {
-        let mut creature_filter = Filter::ANY;
-        creature_filter.n = 1;
-        creature_filter.clauses[0].mask = u128::from(CREATURE) << sig::TYPES;
-        creature_filter.clauses[0].want = creature_filter.clauses[0].mask;
-        let cf = creature_filter.with_reads();
-        let (l1, l2, g1, gp1) = (
-            self.lose_event_1.as_slice(),
-            self.lose_event_2.as_slice(),
-            self.gain_event_1.as_slice(),
-            self.gain_event_plus_1.as_slice(),
-        );
-        let (on, who, rel, filter, ops, regs) = match rt {
-            RT_DRAW_OPP => (On::Draw, seat::OPPONENT, this::ANY, Filter::ANY, l1, 0),
-            RT_DRAW_ANY => (On::Draw, seat::ANY, this::ANY, Filter::ANY, l1, 0),
-            RT_COMBAT_DMG => (On::Damage, COMBAT_PLAYER, this::SOURCE, Filter::ANY, l2, 0),
-            RT_ENTERS => (On::Enter, seat::ANY, this::ANY, cf, gp1, 1),
-            RT_DIES => (On::Die, seat::ANY, this::ANY, cf, gp1, 1),
-            RT_GAIN_LIFE => (On::GainLife, seat::ANY, this::ANY, Filter::ANY, l1, 0),
-            RT_LOSE_LIFE => (On::LoseLife, seat::ANY, this::ANY, Filter::ANY, g1, 0),
-            RT_BATCH_DRAW => (
-                On::Draw,
-                seat::ANY,
-                this::ANY | this::BATCH,
-                Filter::ANY,
-                l1,
-                0,
-            ),
-            _ => return None,
-        };
-        Some(Trigger {
-            on,
-            seat: who,
-            this: rel,
-            filter,
-            effect: Spell {
-                ops,
-                routine: rt,
-                regs,
-                ..Spell::EMPTY
-            },
-        })
-    }
-}
-
-impl Program for Book {
-    fn face(&self, card: u16, _face: u8) -> Face {
-        let (types, power, toughness) = match card {
-            VOLE | RAIDER => (CREATURE, 2, 2),
-            DRAW_WATCHER | ANY_DRAW_WATCHER | ENTERS_WATCHER | DIES_WATCHER | GAIN_WATCHER
-            | LOSE_WATCHER | BATCH_DRAW_WATCHER => (ENCHANTMENT, 0, 0),
-            _ => return Face::default(),
-        };
-        Face {
-            types,
-            power,
-            toughness,
-            name: u32::from(card),
-            ..Face::default()
-        }
-    }
-
-    fn statics(&self, _card: u16, _face: u8) -> &[Static] {
-        &[]
-    }
-
-    fn has_triggers(&self) -> bool {
-        true
-    }
-
-    fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<Trigger<'_>> {
-        if i != 0 {
-            return None;
-        }
-        match card {
-            DRAW_WATCHER => self.trig_of(RT_DRAW_OPP),
-            ANY_DRAW_WATCHER => self.trig_of(RT_DRAW_ANY),
-            RAIDER => self.trig_of(RT_COMBAT_DMG),
-            ENTERS_WATCHER => self.trig_of(RT_ENTERS),
-            DIES_WATCHER => self.trig_of(RT_DIES),
-            GAIN_WATCHER => self.trig_of(RT_GAIN_LIFE),
-            LOSE_WATCHER => self.trig_of(RT_LOSE_LIFE),
-            BATCH_DRAW_WATCHER => self.trig_of(RT_BATCH_DRAW),
-            _ => None,
-        }
-    }
-
-    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        self.trig_of(routine)
-    }
-
-    fn trigger_batch(&self, routine: u16) -> bool {
-        routine == RT_BATCH_DRAW
-    }
-}
 
 struct World<'a, J, L> {
     g: Box<St>,
@@ -455,35 +305,46 @@ fn combat_damage_to_player_trigger_names_damaged_seat() {
     assert_eq!(w.g.seats[2].life, 40);
 }
 
-/// (c) Object-event triggers (enters and dies) leave `cast_flags & SUBJECT_SEAT == 0`,
-/// keep their subject LKI row, and resolve with `ctx.event_a == 0`.
+/// (c) An object-event trigger names the controller its object had at the
+/// event (CR 603.2, 603.10a): an enters trigger (live subject) carries the
+/// seat in `Pending.reserve` byte 0, which `TriggerPut` writes to `cast_x`
+/// with `SUBJECT_SEAT`; a dies trigger (departed subject) keeps its subject
+/// LKI row in `cast_x` and resolves `ctx.event_a` from that row's controller,
+/// releasing the row on `PopStack`.
 #[test]
-fn object_event_triggers_keep_lki_and_zero_event_a() {
+fn object_event_triggers_name_the_objects_controller() {
     let book = Book::new();
     let mut w = World::<NoJournal, ()>::new(4, &book, ());
     let _ = w.main1();
     w.spawn(1, ENTERS_WATCHER);
     w.spawn(1, DIES_WATCHER);
 
-    // Enters trigger: live object subject, reserve == 0, SUBJECT_SEAT clear, ctx.event_a == 0.
+    // Enters trigger: live object subject controlled by seat 2.
     let armed = gx_alloc::check::arm();
     let vole = w.spawn(2, VOLE);
     assert_eq!(w.pending_count(), 1);
     let (_, pe) = w.first_pending();
-    assert_eq!(pe.reserve, 0);
+    assert_eq!(
+        pe.reserve & 0xFF,
+        3,
+        "reserve byte 0 = controller seat 2 + 1"
+    );
+    assert_eq!(pe.subject_lki, NO_LKI, "a live subject holds no LKI row");
 
     let dec = w.put_pending_on_stack();
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
-    assert_eq!(sl.cast_flags & SUBJECT_SEAT, 0);
-    assert_eq!(sl.cast_x, 0);
+    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
+    assert_eq!(sl.cast_x, 2, "cast_x holds the controller's seat");
     let _ = w.drain_stack(dec);
     assert_eq!(
-        w.g.seats[1].life, 41,
-        "ctx.event_a == 0 -> controller gains 0 + 1 = 1 life"
+        w.g.seats[1].life, 43,
+        "ctx.event_a == seat 2 -> controller gains 2 + 1 = 3 life"
     );
+    assert_eq!(w.g.seats[0].life, 40, "seat 0 is untouched");
 
-    // Dies trigger: departed object subject holds an LKI row in cast_x, SUBJECT_SEAT clear.
+    // Dies trigger: departed object subject keeps an LKI row in cast_x, and
+    // the row's controller is the player the event named.
     let die_ev = Event::zone_move(
         0,
         vole.to_u32(),
@@ -493,19 +354,31 @@ fn object_event_triggers_keep_lki_and_zero_event_a() {
     w.act_evs(&[die_ev]);
     assert_eq!(w.pending_count(), 1);
     let (_, pd) = w.first_pending();
-    assert_eq!(pd.reserve, 0);
+    assert_eq!(
+        pd.reserve & 0xFF,
+        3,
+        "reserve byte 0 = controller seat 2 + 1"
+    );
     assert_ne!(pd.subject_lki, NO_LKI, "dying creature holds a subject LKI");
     let expected_lki = pd.subject_lki;
 
     let dec = w.put_pending_on_stack();
     let top = w.stack_top();
     let sl = w.g.slots[usize::from(top.slot)];
-    assert_eq!(sl.cast_flags & SUBJECT_SEAT, 0);
+    assert_eq!(
+        sl.cast_flags & SUBJECT_SEAT,
+        0,
+        "the LKI row wins in cast_x"
+    );
     assert_eq!(sl.cast_x, expected_lki + 1, "cast_x holds subject LKI + 1");
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0, "zero allocations");
-    assert_eq!(w.g.seats[1].life, 42, "ctx.event_a == 0 -> +1 life");
+    assert_eq!(
+        w.g.seats[1].life, 46,
+        "ctx.event_a == seat 2 -> controller gains 3 more life"
+    );
+    assert_eq!(w.g.seats[0].life, 40, "seat 0 is untouched");
     assert!(
         zone::bit(&w.g.lki_free, usize::from(expected_lki)),
         "dies trigger released its subject LKI row on PopStack"
@@ -522,7 +395,7 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
     let book = Book::new();
     let mut w = World::<Undo, ()>::new(5, &book, ());
     let _ = w.main1();
-    w.spawn(0, DRAW_WATCHER);
+    let watcher = w.spawn(0, DRAW_WATCHER);
     w.spawn(1, DIES_WATCHER);
     let v0 = w.spawn(2, VOLE);
     let v1 = w.spawn(2, VOLE);
@@ -553,7 +426,11 @@ fn countered_or_copied_player_trigger_keeps_lki_and_rollback_restores_bytes() {
     let armed = gx_alloc::check::arm();
     w.draw_card(2);
     let draw_row = (0..w.g.pending.len())
-        .find(|&i| !zone::bit(&w.g.pending_free, i) && (w.g.pending[i].reserve & 0xFF) == 3)
+        .find(|&i| {
+            !zone::bit(&w.g.pending_free, i)
+                && w.g.pending[i].source == watcher.to_u32()
+                && (w.g.pending[i].reserve & 0xFF) == 3
+        })
         .expect("draw pending row");
     let draw_p = w.g.pending[draw_row];
 
@@ -703,4 +580,61 @@ fn life_events_and_batch_trigger_subject_byte() {
         "batch trigger writes reserve == 0"
     );
     assert_eq!(armed.disarm(), 0);
+}
+
+/// (e) A step's trigger names the seat whose step began (CR 500.1, 603.2),
+/// and a tap trigger names the tapped permanent's controller (CR 701.26a):
+/// both ride `Pending.reserve` byte 0 into `cast_x` with `SUBJECT_SEAT`.
+#[test]
+fn step_and_tap_triggers_name_the_seat_the_event_names() {
+    let book = Book::new();
+    let mut w = World::<NoJournal, ()>::new(6, &book, ());
+    let _ = w.main1();
+    w.spawn(0, STEP_WATCHER);
+
+    let armed = gx_alloc::check::arm();
+    // Seat 3's upkeep begins: the step's own seat, never the first seat.
+    let step_ev = Event::new(K::StepBegin, 0)
+        .with_seat(3)
+        .with_c(u32::from(id::UPKEEP));
+    w.act_evs(&[step_ev]);
+    assert_eq!(w.pending_count(), 1);
+    let (_, p) = w.first_pending();
+    assert_eq!(p.reserve & 0xFF, 4, "seat 3 + 1");
+    let dec = w.put_pending_on_stack();
+    let sl = w.g.slots[usize::from(w.stack_top().slot)];
+    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
+    assert_eq!(sl.cast_x, 3, "cast_x holds the step's seat");
+    let _ = w.drain_stack(dec);
+    assert_eq!(
+        w.g.seats[0].life, 44,
+        "controller gains seat 3 + 1 = 4 life"
+    );
+    assert_eq!(w.g.seats[3].life, 40, "the named seat is not the gainer");
+
+    // A permanent seat 2 controls becomes tapped.
+    let vole = w.spawn(2, VOLE);
+    w.spawn(0, TAP_WATCHER);
+    let tap_ev = Event::tap(0, vole.to_u32());
+    w.act_evs(&[tap_ev]);
+    assert_eq!(w.pending_count(), 1);
+    let (_, p) = w.first_pending();
+    assert_eq!(p.reserve & 0xFF, 3, "controller seat 2 + 1");
+    let dec = w.put_pending_on_stack();
+    let sl = w.g.slots[usize::from(w.stack_top().slot)];
+    assert_ne!(sl.cast_flags & SUBJECT_SEAT, 0);
+    assert_eq!(
+        sl.cast_x, 2,
+        "cast_x holds the tapped permanent's controller"
+    );
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0, "zero allocations");
+    assert_eq!(
+        w.g.seats[0].life, 47,
+        "controller gains seat 2 + 1 = 3 life"
+    );
+    assert_eq!(
+        w.g.seats[2].life, 40,
+        "the tapped permanent's controller is named"
+    );
 }

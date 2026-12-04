@@ -1,0 +1,43 @@
+# "Whenever a creature dies, that player loses 2 life" (CR 603.2, 603.6c):
+# the player the event names is the controller the creature had when it left
+# the battlefield, held in the trigger's look-back image (CR 603.10a), not the
+# first seat.
+scenario a-dies-trigger-names-the-dying-creatures-controller
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger zone
+def "Toll Chime" artifact triggered dies from "creature" "LOSE_LIFE ctx.event_a, #2; RET"
+def "Bog Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Toll Chime"
+card p3 battlefield "Bog Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @vole
+
+[expect]
+events TriggerPend 1
+zone @vole graveyard
+life p3 40
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p1 40
+life p2 40
+life p4 40

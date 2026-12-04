@@ -77,6 +77,10 @@ group! {
     /// A program's replacement definitions are no source: every card real
     /// cards serve entries for has none (CR 614.1).
     ProgramReplDefsIgnored,
+    /// The player an event named reads as the first seat: a pending row's
+    /// subject and the held look-back controller are zeroed, so "that player"
+    /// names seat 0 (CR 603.2, 603.10a).
+    EventSubjectSeatZeroed,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -133,6 +137,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-trigger-reads-the-entering-creatures-toughness",
         ],
     ),
+    // Only a scenario whose body reads "that player" reads the seat, so the
+    // row names its two guards rather than every 603.2 scenario.
+    (
+        M::EventSubjectSeatZeroed,
+        &["603.2"],
+        &[
+            "an-enters-trigger-names-the-entering-creatures-controller",
+            "a-dies-trigger-names-the-dying-creatures-controller",
+        ],
+    ),
     // Only a scenario whose source is a real card rather than a replacement
     // stub has a program entry to lose, so the row names its guard rather
     // than every 614.1 scenario (which serve their entries from stubs).
@@ -156,6 +170,12 @@ pub(in crate::run::engine) struct Hidden {
     slots: Vec<(usize, u16, u16)>,
     /// Slots holding a deathtouch mark before the verb (DeathtouchSticks).
     sticky: Vec<usize>,
+    /// (pending row, its `reserve` word) before the subject was zeroed
+    /// (EventSubjectSeatZeroed).
+    subjects: Vec<(usize, u16)>,
+    /// (LKI row, its controller) before the controller was zeroed
+    /// (EventSubjectSeatZeroed).
+    controllers: Vec<(usize, u8)>,
     /// (seat, life) hidden.
     lives: Vec<(usize, i32)>,
     /// Departed seats' bits of the left mask (13-seat-header byte 4) hidden.
@@ -231,6 +251,10 @@ impl<G: Layout> Game<G> {
                 h.sticky = marked;
                 return h;
             }
+            Mutation::EventSubjectSeatZeroed => {
+                self.hide_subject_seats(&mut h);
+                return h;
+            }
             Mutation::TokensStay => (false, status::TOKEN),
             _ => return h,
         };
@@ -262,6 +286,43 @@ impl<G: Layout> Game<G> {
             }
         }
         h
+    }
+
+    /// [`Mutation::EventSubjectSeatZeroed`]: every pending row's player
+    /// subject and every held look-back controller read as seat 0, the first
+    /// seat (CR 603.2, 603.10a).
+    fn hide_subject_seats(&mut self, h: &mut Hidden) {
+        let rows: Vec<(usize, u16)> = {
+            let r = self.g.regions();
+            (0..r.pending.len())
+                .filter(|&i| !zone::bit(r.pending_free, i))
+                .filter(|&i| r.pending[i].reserve & 0xFF != 0)
+                .map(|i| (i, r.pending[i].reserve))
+                .collect()
+        };
+        for &(i, _) in &rows {
+            if let Some(p) = self.g.regions().pending.get_mut(i) {
+                p.reserve &= 0xFF00;
+            }
+        }
+        let held: Vec<(usize, u8)> = {
+            let r = self.g.regions();
+            (0..r.lki.len())
+                .filter(|&i| !zone::bit(r.lki_free, i))
+                .filter(|&i| r.lki[i].controller() != 0)
+                .map(|i| (i, r.lki[i].controller()))
+                .collect()
+        };
+        for &(i, _) in &held {
+            if let Some(l) = self.g.regions().lki.get_mut(i) {
+                l.set_controller(0);
+            }
+        }
+        if !rows.is_empty() || !held.is_empty() {
+            self.touched(None, None, gx_state::event::facet::PENDING);
+        }
+        h.subjects = rows;
+        h.controllers = held;
     }
 
     fn hide_lives(&mut self, h: &mut Hidden) {
@@ -318,6 +379,18 @@ impl<G: Layout> Game<G> {
         for &(s, l) in &h.lives {
             if self.g.regions().seats.get(s).is_some_and(|x| x.life == 1) {
                 self.set_life(s, l);
+            }
+        }
+        for &(i, reserve) in &h.subjects {
+            let live = !zone::bit(self.g.regions().pending_free, i);
+            if live && let Some(p) = self.g.regions().pending.get_mut(i) {
+                p.reserve = reserve;
+            }
+        }
+        for &(i, controller) in &h.controllers {
+            let live = !zone::bit(self.g.regions().lki_free, i);
+            if live && let Some(l) = self.g.regions().lki.get_mut(i) {
+                l.set_controller(controller);
             }
         }
     }

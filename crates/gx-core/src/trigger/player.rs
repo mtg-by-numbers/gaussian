@@ -1,44 +1,103 @@
-//! Player subject carried on a pending trigger row (D-M5; CR 603.2, 120.3;
-//! [08-triggers.md](../../../../docs/hld/08-triggers.md)).
+//! Player subject carried on a pending trigger row (D-M5; CR 603.2, 120.3,
+//! 603.10a; [08-triggers.md](../../../../docs/hld/08-triggers.md)).
 
-use super::{Match, group};
+use super::{Match, event_object, group};
 use crate::exec::SEAT_LIMIT;
-use gx_state::event::{Event, EventKind as K, SEAT_NONE};
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigEntry;
-use gx_view::trig_index::flags;
+use gx_view::chars;
+use gx_view::derive::Buffer;
+use gx_view::trig_index::{filter, flags};
 
 /// Byte 0 of `Pending.reserve`: the event's player subject as `seat + 1`,
 /// or `0` for none (D-M5, `08-pending.toml`).
 ///
-/// Only a trigger entry firing once for one event carries a player subject;
-/// a batch entry or continuation match writes `0`.
+/// A player event names the seat in its own row (`Draw`, `GainLife`,
+/// `LoseLife`, a step's `StepBegin`, an `Act`); an object event names the
+/// controller the object had at the event (CR 603.10a, 608.2h), which the
+/// caller reads as `obj_ctl` ([`event_controller`]). Only a batch entry names
+/// no player: it fires once for the whole batch (CR 603.2c), so it writes `0`.
 #[inline]
-pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match) -> u16 {
-    if ev.kind == K::ZoneMove as u8 {
+pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) -> u16 {
+    if e.flags & flags::BATCH != 0 || x.ctl & group::BATCH_CONT != 0 {
         return 0;
     }
-    subject_byte_slow(e, ev, x)
+    // The common row: a `ZoneMove` whose subject no compiled body names (the
+    // caller read no controller for it).
+    if obj_ctl == SEAT_NONE && ev.kind == K::ZoneMove as u8 {
+        return 0;
+    }
+    subject_byte_slow(ev, obj_ctl)
 }
 
 #[cold]
 #[inline(never)]
-fn subject_byte_slow(e: &TrigEntry, ev: &Event, x: &Match) -> u16 {
-    if e.flags & flags::BATCH != 0 || x.ctl & group::BATCH_CONT != 0 {
-        return 0;
-    }
+fn subject_byte_slow(ev: &Event, obj_ctl: u8) -> u16 {
     match ev.event_kind() {
-        Some(K::Draw | K::LoseLife | K::GainLife) => {
-            let seat = ev.seat();
-            if seat == SEAT_NONE {
-                0
-            } else {
-                u16::from(seat) + 1
-            }
+        Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act) => seat_byte(ev.seat()),
+        Some(K::DamageDealt) if ev.b < SEAT_LIMIT => {
+            seat_byte(u8::try_from(ev.b).unwrap_or(SEAT_NONE))
         }
-        Some(K::DamageDealt) if ev.b < SEAT_LIMIT => u8::try_from(ev.b)
-            .ok()
-            .and_then(|s| s.checked_add(1))
-            .map_or(0, u16::from),
-        _ => 0,
+        // An object event: the player the event named is its controller then.
+        Some(_) => seat_byte(obj_ctl),
+        None => 0,
+    }
+}
+
+/// The seat of the player an object event names, for a row whose body may
+/// read it: only a compiled body has a `ctx.event_a` register to read
+/// (CR 603.2), so a stub row writes none and pays nothing here.
+#[inline]
+pub(super) fn event_controller<D: Buffer + ?Sized>(d: &D, e: &TrigEntry, ev: &Event) -> u8 {
+    if e.subject_filter & filter::PROGRAM == 0 {
+        return SEAT_NONE;
+    }
+    object_controller(d, ev)
+}
+
+/// The controller the object had at the event (CR 603.10a look-back, 608.2h),
+/// read from `chars` — the pre-batch view in phases 2 and 3, the live one in
+/// phase 4. [`SEAT_NONE`] for an event that names a player, or an object whose
+/// entry is gone.
+#[cold]
+#[inline(never)]
+fn object_controller<D: Buffer + ?Sized>(d: &D, ev: &Event) -> u8 {
+    let obj = event_object(ev);
+    if obj == 0 {
+        return SEAT_NONE;
+    }
+    let si = usize::from(ObjRef::from_u32(obj).slot);
+    chars::controller_at(&d.view(), si).unwrap_or(SEAT_NONE)
+}
+
+/// The seat of the player a departed subject's event named (CR 603.10a,
+/// 608.2h): the trigger's subject LKI row (`cast_x`, D17) carries the
+/// controller the object had when it left. `None` for a live or absent
+/// subject, whose seat rides in `cast_x` itself, or a spell or activated
+/// ability, whose `cast_x` is an X.
+pub(crate) fn departed_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>) -> Option<u32> {
+    use gx_state::event::emit::SUBJECT_SEAT;
+    use gx_state::event::push_ability::ACTIVATED;
+
+    let s = g.regions().slots.get(si?)?;
+    if s.stack_source == 0 || s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
+        return None;
+    }
+    let row = usize::from(s.cast_x.checked_sub(1)?);
+    let r = g.regions();
+    if gx_state::zone::bit(r.lki_free, row) {
+        return None;
+    }
+    r.lki.get(row).map(|l| u32::from(l.controller()))
+}
+
+/// `seat + 1`, or `0` for [`SEAT_NONE`].
+#[inline]
+const fn seat_byte(seat: u8) -> u16 {
+    if seat == SEAT_NONE {
+        0
+    } else {
+        seat as u16 + 1
     }
 }

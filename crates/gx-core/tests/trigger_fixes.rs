@@ -8,7 +8,7 @@ use core::mem::offset_of;
 use gx_core::act;
 use gx_core::control::{self, Ctx, Env, StoreRng};
 use gx_core::trigger::{self, Match};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{Event, EventKind as K, SEAT_NONE};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d04_control_stack::FrameHeader;
@@ -184,9 +184,9 @@ fn trigger_record_reads_the_amount_operand() {
     let gain = Event::new(K::GainLife, 0).with_seat(0).with_b(6);
     let armed = gx_alloc::check::arm();
     let (a, b, c) = (
-        trigger::record(&e, &dmg, 0, &x).amount,
-        trigger::record(&e, &ctr, 0, &x).amount,
-        trigger::record(&e, &gain, 0, &x).amount,
+        trigger::record(&e, &dmg, 0, &x, SEAT_NONE).amount,
+        trigger::record(&e, &ctr, 0, &x, SEAT_NONE).amount,
+        trigger::record(&e, &gain, 0, &x, SEAT_NONE).amount,
     );
     assert_eq!(armed.disarm(), 0);
     assert_eq!((a, b, c), (5, 4, 6));
@@ -488,8 +488,8 @@ fn trigger_record_amount_saturates() {
     let gain = Event::new(K::GainLife, 0).with_seat(0).with_b(70_000);
     let armed = gx_alloc::check::arm();
     let (a, b) = (
-        trigger::record(&e, &dmg, 0, &x).amount,
-        trigger::record(&e, &gain, 0, &x).amount,
+        trigger::record(&e, &dmg, 0, &x, SEAT_NONE).amount,
+        trigger::record(&e, &gain, 0, &x, SEAT_NONE).amount,
     );
     assert_eq!(armed.disarm(), 0);
     assert_eq!((a, b), (u16::MAX, u16::MAX));

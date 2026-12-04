@@ -93,6 +93,9 @@ pub struct Compiled {
     pub regs: u8,
     /// It reads the resolving batch trigger's event group (`ObjSet::EventGroup`).
     pub reads_group: bool,
+    /// It reads the triggering event's player (`PlayerRef::EventSubject`,
+    /// CR 603.2, 603.7c): `ctx.event_a`.
+    pub reads_event_subject: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index
@@ -113,6 +116,8 @@ pub(crate) struct Text<'s> {
     /// The body is a triggered ability's (CR 603.1): its "that player" reads
     /// the trigger event's subject seat from `ctx.event_a` (D-M5, 603.2).
     trigger: bool,
+    /// It read `PlayerRef::EventSubject` ([`Compiled::reads_event_subject`]).
+    reads_event_subject: bool,
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
     /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
     /// deduplicated without clobbering target registers.
@@ -200,7 +205,10 @@ pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         // The player the triggering event names (D-M5, CR 603.2, 603.7c):
         // the resolving trigger's subject seat, which `control::resolve`
         // puts in `ctx.event_a`. No other ability has an event.
-        PlayerRef::EventSubject if t.trigger => "ctx.event_a".into(),
+        PlayerRef::EventSubject if t.trigger => {
+            t.reads_event_subject = true;
+            "ctx.event_a".into()
+        }
         PlayerRef::EventSubject => return Err("engine:event subject outside a trigger".into()),
         // The gifted seat (CR 702.174a), read from the facts word.
         PlayerRef::GiftedPlayer => {
@@ -655,6 +663,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         bound_values: Vec::new(),
         targets: &b.targets,
         trigger,
+        reads_event_subject: false,
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
@@ -704,6 +713,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         text.push('\n');
     }
     c.regs = c.regs.max(t.next).max(1) | crate::effects::sets(&t.lines);
+    c.reads_event_subject = t.reads_event_subject;
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
 }
