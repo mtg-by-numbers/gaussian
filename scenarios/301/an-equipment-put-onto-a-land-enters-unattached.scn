@@ -1,0 +1,38 @@
+# An Equipment put onto the battlefield and attached to a host it may not
+# equip enters unattached (CR 301.5e): the effect's attach is refused, so the
+# Equipment is on the battlefield attached to nothing, and the "whenever this
+# becomes unattached" trigger it carries never fires.
+scenario an-equipment-put-onto-a-land-enters-unattached
+cites 301.5e
+source cr-rule 301.5e
+seats 2
+format duel
+tag attach zone
+def "Old Mill" land
+def "Iron Spur" artifact equipment cost {0} equip {1} triggered unattached this "GAIN_LIFE ctx.controller, #1; RET"
+def "Claim the Plot" sorcery cost {0} target graveyard-card target permanent does "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; ATTACH_TO r0, r1; RET"
+
+[setup]
+card p1 battlefield "Old Mill" as @mill
+card p1 graveyard "Iron Spur" as @spur
+card p1 hand "Claim the Plot" as @claim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @claim target @spur target @mill
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @spur battlefield
+unattached @spur
+zone @mill battlefield
+life p1 20
+events TriggerPend 0

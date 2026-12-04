@@ -89,7 +89,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlayThenPass, &["116.3"]),
     (M::PlayableAnyTime, &["305.1", "305.3", "116.2a", "505.6b"]),
     (M::PlayAlwaysLand, &["701.18b"]),
-    (M::TurnUpNeedsEmptyStack, &["116.2b"]),
+    (M::TurnUpNeedsEmptyStack, &["116.2b", "117.1c"]),
     (M::FilterZoneWordIgnored, &["109.2a", "109.2b"]),
     (M::UnzonedFilterAnyZone, &["403.2"]),
     (M::EntersTapped, &["110.5b"]),

@@ -22,10 +22,18 @@ impl ScenarioProgram {
 
 /// The `tokens` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[
-    // "Whenever a permanent is turned face up" (CR 701.40g, 701.58g, 708.8).
+    // "Whenever a permanent is turned face up" (CR 701.40g, 701.58g, 708.8):
+    // a convert is a `SetFace`, not a turn face up or down (CR 701.28b).
     TriggerWord {
         name: "turned-face-up",
-        on: |_| (On::TurnedFaceUp, seat::ANY),
+        on: |m| {
+            let on = if m == Mutation::FaceUpHearsConvert {
+                On::Transforms
+            } else {
+                On::TurnedFaceUp
+            };
+            (on, seat::ANY)
+        },
     },
     // "Whenever you manifest dread" (CR 701.62b).
     TriggerWord {

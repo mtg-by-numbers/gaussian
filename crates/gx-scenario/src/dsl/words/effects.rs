@@ -61,9 +61,11 @@ pub struct SubEffect {
     pub control_seat: Option<u8>,
     /// Whom.
     pub scope: EffectScope,
+    /// `eoc`: until end of combat (CR 500.5a), not until end of turn (611.2a).
+    pub eoc: bool,
 }
 
-/// `effect pump +P/+T|grant KEYWORD|control [SEAT] SCOPE eot`.
+/// `effect pump +P/+T|grant KEYWORD|control [SEAT] SCOPE eot|eoc`.
 fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
     let line = c.line;
     let (op, control, control_seat) = match c.word("pump, grant or control")? {
@@ -94,14 +96,22 @@ fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
         "each" => EffectScope::Each,
         w => return err(line, format!("effect scope {w:?}")),
     };
-    if c.word("a duration (eot)")? != "eot" {
-        return err(line, "an effect lasts until end of turn: eot");
-    }
+    let eoc = match c.word("a duration (eot or eoc)")? {
+        "eot" => false,
+        "eoc" => true,
+        w => {
+            return err(
+                line,
+                format!("an effect lasts until end of turn or combat: eot or eoc, not {w:?}"),
+            );
+        }
+    };
     Ok(SubEffect {
         op,
         control,
         control_seat,
         scope,
+        eoc,
     })
 }
 
@@ -153,6 +163,7 @@ fn double_size(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         control: false,
         control_seat: None,
         scope: EffectScope::EachYours,
+        eoc: false,
     });
     d.effects.double_size = Some(DoubleSize { count: 1, filter });
     Ok(())
@@ -163,7 +174,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "effect",
         parse: effect,
-        help: "effect OP SCOPE eot: a continuous effect (CR 611.2)",
+        help: "effect OP SCOPE eot|eoc: a continuous effect until end of turn or combat (CR 611.2, 500.5a)",
     },
     Word {
         name: "play-free",
