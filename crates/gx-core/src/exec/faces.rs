@@ -261,6 +261,8 @@ impl Exec<'_> {
                 pc,
                 card: new.to_u32(),
                 flags: super::cast_flag::NEW_TARGETS,
+                face: 0,
+                mode: 0,
             });
         }
         Ok(())

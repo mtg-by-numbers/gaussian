@@ -658,7 +658,9 @@ fn suspended_spell_copy_resumes_with_register_and_new_targets() {
         "declining drop emits CopyStack"
     );
     let (card, flags) = match s.res {
-        Err(ExecError::Cast { pc: 0, card, flags }) => (card, flags),
+        Err(ExecError::Cast {
+            pc: 0, card, flags, ..
+        }) => (card, flags),
         other => panic!("expected NEW_TARGETS Cast error, got {other:?}"),
     };
     assert_eq!(flags, cast_flag::NEW_TARGETS);

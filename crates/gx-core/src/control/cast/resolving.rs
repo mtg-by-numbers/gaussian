@@ -52,6 +52,19 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     begin_resolving_face(cx, seat, card, free, 0, 0)
 }
 
+/// Casts `card` as `face` in `mode` during a resolution (CR 608.2g, 709.3,
+/// 716.3, 712.8b): [`begin_resolving`] for the face the routine's `CAST` chose.
+pub fn begin_resolving_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    free: bool,
+    face: u8,
+    mode: u8,
+) -> Result<(), StepError> {
+    begin_resolving_face(cx, seat, card, free, face, mode)
+}
+
 /// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):
 /// face 1 with `cast_as::TRANSFORMED`, skipping mana cost when `free`.
 pub fn begin_resolving_transformed<

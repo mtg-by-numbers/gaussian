@@ -83,10 +83,12 @@ impl Exec<'_> {
         while let Some(o) = Self::member_from(g, t, reg, from) {
             let si = ObjRef::from_u32(o).slot as usize;
             from = si + 1;
-            if !self.castable_now(g, d, o, opts, pc, op)? {
+            let mask = self.castable_now(g, d, o, opts, pc, op)?;
+            if mask == 0 {
                 continue;
             }
-            if may && self.aux == 0 {
+            let asked = self.aux & cast_flag::FACE_ASKED != 0;
+            if may && !asked && self.aux == 0 {
                 let seat = self.controller_seat(g, pc, op)?;
                 self.aux = 1;
                 self.set(Arg::Reg(7), 0);
@@ -101,20 +103,66 @@ impl Exec<'_> {
             }
             let at = reg + si / 64 * 8;
             let w = Self::word(g, at) & !(1u64 << (si % 64));
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            if may {
+            if may && !asked {
                 self.aux = 0;
                 if self.regs.r[7] == 0 {
+                    Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
                     continue;
                 }
             }
+            let flags = flags & !cast_flag::MAY;
+            let pick = self.face_pick(g, o, mask, opts);
+            // Two or more faces: the frame asks which before the card leaves.
+            if pick != Some((cast_flag::ASK_FACE, mask)) {
+                Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            }
+            let Some((face, mode)) = pick else {
+                continue;
+            };
             return Err(ExecError::Cast {
                 pc,
                 card: o,
-                flags: flags & !cast_flag::MAY,
+                flags,
+                face,
+                mode,
             });
         }
         Ok(())
+    }
+
+    /// The face and mode set member `o` is cast as (CR 709.3, 716.3,
+    /// 712.8b), its castable options being `mask`: the one option there is;
+    /// with two or more, `(ASK_FACE, mask)` until the frame has asked; then
+    /// the pick in register 7 among those it kept in `aux` (none: `None`).
+    fn face_pick<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        o: u32,
+        mut mask: u8,
+        opts: Cast,
+    ) -> Option<(u8, u8)> {
+        if opts.transformed {
+            return Some((0, 0));
+        }
+        let mut pick = 0;
+        if self.aux & cast_flag::FACE_ASKED != 0 {
+            mask = (self.aux & 7) as u8;
+            pick = self.regs.r.get(7).copied().unwrap_or(0);
+            self.aux = 0;
+        } else if mask.count_ones() >= 2 {
+            return Some((cast_flag::ASK_FACE, mask));
+        }
+        let at = (0..3).filter(|i| mask & (1 << i) != 0).nth(pick as usize)?;
+        let s = g
+            .regions()
+            .slots
+            .get(ObjRef::from_u32(o).slot as usize)
+            .copied()?;
+        let n = g.regions().n;
+        crate::control::resolve::begin_cast::options_of(self.work.derive.prog, &s, n)
+            .get(at)
+            .copied()
+            .flatten()
     }
 
     /// `CAST` with [`cast_flag::ONE`] (CR 608.2g, 608.2d): one pass over the
@@ -142,13 +190,15 @@ impl Exec<'_> {
             pc,
             op,
         } = one;
-        let mut left = 0u8;
+        let (mut left, mut faces) = (0u8, 0u8);
         let mut from = 0;
         while let Some(o) = Self::member_from(g, t, reg, from) {
             let si = ObjRef::from_u32(o).slot as usize;
             from = si + 1;
-            if self.castable_now(g, d, o, opts, pc, op)? {
+            let mask = self.castable_now(g, d, o, opts, pc, op)?;
+            if mask != 0 {
                 left = left.saturating_add(1);
+                faces = mask;
                 continue;
             }
             let at = reg + si / 64 * 8;
@@ -159,10 +209,22 @@ impl Exec<'_> {
             0 => Ok(()),
             1 => {
                 let o = Self::member_from(g, t, reg, 0).ok_or(ExecError::Operand { pc, op })?;
-                for w in (0..t.len).step_by(8) {
-                    Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                let pick = self.face_pick(g, o, faces, opts);
+                if pick != Some((cast_flag::ASK_FACE, faces)) {
+                    for w in (0..t.len).step_by(8) {
+                        Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                    }
                 }
-                Err(ExecError::Cast { pc, card: o, flags })
+                let Some((face, mode)) = pick else {
+                    return Ok(());
+                };
+                Err(ExecError::Cast {
+                    pc,
+                    card: o,
+                    flags,
+                    face,
+                    mode,
+                })
             }
             _ => {
                 let seat = self.controller_seat(g, pc, op)?;
@@ -194,9 +256,12 @@ impl Exec<'_> {
         Self::seat(g, ctl, pc, op)
     }
 
-    /// Whether set member `o` may be cast right now: a castable face, a spell
-    /// (CR 305.9), a mana value at most `cap` (CR 601.2h) and, for a legendary
-    /// instant or sorcery, a controlled phased-in legend (CR 205.4e).
+    /// The options of set member `o` that may be cast right now, as a mask
+    /// over `begin_cast::options_of` (0: not a candidate). An option needs a
+    /// spell (CR 305.9), a mana value at most `cap` (CR 601.2h; for a split
+    /// card, only the half being cast, CR 709.3a, 601.3e) and, for a
+    /// legendary instant or sorcery, a controlled phased-in legend (CR
+    /// 205.4e). A transformed cast has its one option, face 1.
     #[inline]
     fn castable_now<G: EmitStore + Source>(
         &mut self,
@@ -206,23 +271,52 @@ impl Exec<'_> {
         opts: Cast,
         pc: u16,
         op: Opcode,
-    ) -> Result<bool, ExecError>
+    ) -> Result<u8, ExecError>
     where
         G::Derived: Buffer,
     {
         let si = ObjRef::from_u32(o).slot as usize;
         let prog = self.work.derive.prog;
-        let (card, face, st) = g
-            .regions()
-            .slots
-            .get(si)
-            .map_or((0, 0, 0), |s| (s.card, s.face, s.status));
-        let Some(cast_face) = cast_candidate_face(prog, card, face, st, opts.transformed) else {
-            return Ok(false);
+        let n = g.regions().n;
+        let Some(s) = g.regions().slots.get(si).copied() else {
+            return Ok(0);
         };
+        let faces = if opts.transformed {
+            let face = cast_candidate_face(prog, s.card, s.face, s.status, true);
+            [face.map(|f| (f, 0)), None, None]
+        } else {
+            crate::control::resolve::begin_cast::options_of(prog, &s, n)
+        };
+        let mut mask = 0;
+        for (i, (face, _)) in faces
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, x)| Some((i, x?)))
+        {
+            if self.face_castable(g, d, s.card, face, opts, (pc, op))? {
+                mask |= 1 << i;
+            }
+        }
+        Ok(mask)
+    }
+
+    /// Whether face `face` of `card` may be cast now (see [`Self::castable_now`]).
+    fn face_castable<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        card: u16,
+        face: u8,
+        opts: Cast,
+        (pc, op): (u16, Opcode),
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
         // CR 305.9, 608.2g: a card with no spell (a land) is never cast; it
         // stays in the set like one over the cap.
-        let Some(sp) = prog.spell(card, cast_face) else {
+        let Some(sp) = prog.spell(card, face) else {
             return Ok(false);
         };
         let mv: u32 = if opts.transformed {
@@ -236,7 +330,7 @@ impl Exec<'_> {
         // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast
         // without a controlled phased-in legendary creature or planeswalker,
         // so do not pose the "may" choice or emit ExecError::Cast.
-        let printed = prog.face(card, cast_face);
+        let printed = prog.face(card, face);
         if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
             && !self.controls_legend(g, d, pc, op)?
         {

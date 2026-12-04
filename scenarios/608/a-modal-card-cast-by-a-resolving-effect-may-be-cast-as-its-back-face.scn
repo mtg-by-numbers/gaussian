@@ -1,0 +1,38 @@
+# A card cast during a resolution (CR 608.2g) is a modal double-faced card:
+# its controller may cast either face (712.8b), and the back face goes on
+# the stack and enters as that face.
+scenario a-modal-card-cast-by-a-resolving-effect-may-be-cast-as-its-back-face
+cites 608.2g 712.8b
+source cr-rule 712.8b
+seats 2
+format duel
+tag faces cast resolution
+def "Front Hall" creature 2/2 cost {G}{G} back "Back Hall" layout modal
+def "Back Hall" creature 4/4 cost {G}
+def "Moon Call" sorcery cost {0} does "TAKE_TOP s0, ctx.controller, #1; CAST s0, #1, #65535; RET"
+
+[setup]
+card p1 hand "Moon Call" as @call
+card p1 library "Front Hall" as @mf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+zone @mf battlefield
+card-stats @mf 4 4
+decision p1 priority main1

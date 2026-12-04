@@ -61,6 +61,14 @@ pub mod cast_flag {
     /// they are. "You may cast" is [`MAY`](Self::MAY)'s job, not this bit's
     /// (`MAY | ONE` is not built).
     pub const ONE: u16 = 64;
+    /// `ExecError::Cast`'s `face` when the card has two or more castable
+    /// faces (CR 709.3, 716.3, 712.8b): `mode` is then the mask of them over
+    /// `control::resolve::begin_cast::options_of`, which the `Resolve` frame
+    /// filters to those whose targets can be chosen (CR 601.2c) and asks.
+    pub const ASK_FACE: u8 = 0xFF;
+    /// The `aux` bit of a `CAST` whose face question was asked: the low three
+    /// bits are the offered options' mask, the pick is in register 7.
+    pub const FACE_ASKED: u32 = 0x100;
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a

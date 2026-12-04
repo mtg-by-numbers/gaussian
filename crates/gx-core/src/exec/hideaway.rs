@@ -246,6 +246,8 @@ impl Exec<'_> {
             pc,
             card: o,
             flags: cast_flag::FREE,
+            face: 0,
+            mode: 0,
         })
     }
 }

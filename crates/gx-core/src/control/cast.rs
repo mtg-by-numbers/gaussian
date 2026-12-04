@@ -69,7 +69,6 @@ mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
-#[allow(unused_imports)] // LAY-A2 (the CAST op) and LAY-P3 use it
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
@@ -78,7 +77,9 @@ mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::{candidates, targets_feasible};
-pub use resolving::{begin_new_targets, begin_resolving, begin_resolving_transformed, flag};
+pub use resolving::{
+    begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_transformed, flag,
+};
 
 pub(super) use walk::SlotWalk;
 

@@ -86,6 +86,10 @@ pub enum ExecError {
         card: u32,
         /// The op's flags operand.
         flags: u16,
+        /// The face to cast (CR 709.3, 716.3, 712.8b); 0 for a normal card.
+        face: u8,
+        /// The cast mode (`cast_as`) of that face.
+        mode: u8,
     },
     /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
     Act {

@@ -1,0 +1,46 @@
+# A split card with fuse in its controller's hand, cast by a resolving
+# effect (CR 608.2g), may be cast fused (702.102a: "from their hand"): the
+# question offers the left half, the right half and the fused spell, and
+# the fused spell resolves both halves (702.102d).
+scenario fuse-a-split-card-cast-from-a-hand-by-a-resolving-effect-may-be-fused
+cites 702.102a 608.2g
+source cr-rule 702.102a
+seats 2
+format duel
+tag faces cast fuse resolution
+def "Spark and Tide" instant cost {R}{U} half "Spark Half" half "Tide Half" layout split fuse
+def "Spark Half" instant cost {R} does "GAIN_LIFE ctx.controller, #2; RET"
+def "Tide Half" instant cost {U} does "GAIN_LIFE ctx.controller, #3; RET"
+def "Twin Ledger" sorcery cost {0} play-free 1 "instant"
+
+[setup]
+card p1 hand "Twin Ledger" as @call
+card p1 hand "Spark and Tide" as @st
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @st stack
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+zone @st graveyard
+decision p1 priority main1
