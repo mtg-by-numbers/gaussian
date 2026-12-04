@@ -1,0 +1,36 @@
+# Two seats, constructed (CR 100.1, 100.1a): a game that begins with only two
+# players deals two decks and nothing else. A sideboard card is set aside at
+# the start of the game (CR 100.4, 103.2a), so it is in no zone at the deal
+# and p1's library is exactly its deck: seven dealt, three left.
+scenario a-two-seat-game-deals-only-its-two-decks
+cites 100.1 100.1a 103.2a
+source cr-rule 100.1a
+seats 2
+format standard
+start game
+tag game start sideboard
+
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+card p1 library "Wide Field" x 10
+sideboard p1 "Pale Hound" 4
+card p2 library "Wide Field" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+
+[expect]
+count p1 hand 7
+count p1 library 3
+count p2 hand 7
+count p2 library 3
+count p1 graveyard 0
+count p1 exile 0
+life p1 20
+life p2 20

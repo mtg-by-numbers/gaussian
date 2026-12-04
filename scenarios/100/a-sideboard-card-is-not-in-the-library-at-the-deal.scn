@@ -1,0 +1,54 @@
+# Four seats, constructed: a sideboard card is set aside at the start of the
+# game (CR 100.4, 103.2a). It is in no zone at the deal, and each
+# seat's library is exactly the deck it registered: seven cards dealt, the
+# rest still in the library, and not one card more than the deck holds.
+#
+# CR 100.1b: this is a multiplayer game, so it begins with more than two
+# players, and every one of the four is dealt its own deck.
+scenario a-sideboard-card-is-not-in-the-library-at-the-deal
+cites 100.1 100.1b 100.4 103.2a
+source cr-rule 100.4
+seats 4
+format standard
+start game
+tag game start multiplayer sideboard
+
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+card p1 library "Wide Field" x 10
+sideboard p1 "Pale Hound" 4
+card p2 library "Wide Field" x 10
+sideboard p2 "Wide Field" 15
+card p3 library "Wide Field" x 10
+card p4 library "Wide Field" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+count p1 hand 7
+count p1 library 3
+count p2 hand 7
+count p2 library 3
+count p3 hand 7
+count p3 library 3
+count p4 hand 7
+count p4 library 3
+count p1 graveyard 0
+count p1 exile 0
+count p1 battlefield 0
+count p2 graveyard 0
+count p2 exile 0
+count p2 battlefield 0
+life p1 20
+life p4 20
