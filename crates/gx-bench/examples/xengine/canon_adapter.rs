@@ -734,3 +734,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "canon_departure_tests.rs"]
+mod departure_tests;

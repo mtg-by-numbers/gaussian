@@ -147,6 +147,15 @@
 //! (sorted by `obj_ref`), `stack: [u16]` (top first).
 //! `hash` is FNV-1a 64 over those bytes.
 //!
+//! When the game over was reached by a departure (CR 800.4a, 104.2a) no list
+//! names an object a left seat owns, and a left seat's `hand_count` and
+//! `library_count` are 0: the rule is applied to the state the projection
+//! reads, even though the engine's final store keeps the leavers' objects
+//! (#468, D-TC2-468). A permanent a leaver controls but does not own is not
+//! resolvable from that store, so the run writes `X unencodable game-over
+//! leaver control` and the pair is excluded (CR 800.4a;
+//! `tools/xengine/parity/parity.py`).
+//!
 //! ## Bot view
 //!
 //! The fixed byte layout a bot reads at each decision (projection plus hand,
