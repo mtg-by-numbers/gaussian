@@ -238,6 +238,8 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 
 </details>
 
+**Per-game set-up.** A whole-game run over deck lists (`gx-bench --decks ... --play N`) links its four lists once per table, not once per seed: `real_cmdr::link::table::play` clones the per-table facts for each seed and takes the compiled program back from the finished world to seat the next. A seed after the first costs about 9.3 million instructions, where a link per seed cost about 37.6 million (measured at `a48c56c0`, `--decks 001 002 004 005 --standins --turns 8`, differencing a 36-seed and a 1-seed run). So a profile of one seed is mostly the table's one-time link and card load, and a profile of many seeds is mostly play; difference two seed counts, as the suite does, to see play alone. The gated `real_cmdr_game` rows never call `play`, so this does not move them.
+
 **What they cannot see.** Each script inherits the blind spots of its underlying backend: Callgrind scripts (`run.py`, `regress.py`, `scale.py`) do not measure real cycles or wall time; `hw.py` does not attribute cycles to symbols; layout checks do not measure dynamic working set. Note that `gx-ledger` (`crates/gx-scenario/bin/ledger.rs`) is the **CR compliance ledger** that runs rules scenarios and records rule status, not a performance tool.
 
 **Quiet machine.** Not needed for `run.py` (Callgrind), `regress.py`, `scale.py`, `gx-bench --sizes`, or layout checks. Required for `hw.py` and the timed `perf stat` / `perf record` steps of `startup.py` and `gameprof.py`.

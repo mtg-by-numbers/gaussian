@@ -612,6 +612,9 @@ own log. The rows are written only when the journal records events, so
   offsets on the stack, which is the whole range in every search step; a longer
   range takes up to 128 checkpoints, then walks each segment forward once and
   restores it backward.
+  The same walk counts the live keep events and kept order words (it decodes a
+  header only for a keep record), so the pass that copies keeps out runs only
+  for a rollback that has some; most search rollbacks have none.
 - A buffer holds at most 128 x 128 records (a const check). The record keeps its
   8-byte header and needs no trailing length: a footer would add 8 bytes to every
   record whose prior bytes fill their last word (an 8-byte order record among
