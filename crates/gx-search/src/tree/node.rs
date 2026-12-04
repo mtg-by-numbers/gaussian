@@ -38,7 +38,10 @@
 //!
 //! **Backup** is max-n (D2 (c)): the leaf's whole value vector is added to
 //! every node on the path, so each node's selection reads its own seat's
-//! entry. No scalar is ever formed (lesson B1).
+//! entry. No scalar is ever formed (lesson B1). The path is the simulation's,
+//! passed in ([`Tree::backup_path`]), not each node's `parent`/`via`: a
+//! transposition ([`Tree::link`]) makes a node shared, and a shared node has
+//! no one parent.
 
 use crate::sim::{MAX_CANDIDATES, SEATS};
 
@@ -291,6 +294,14 @@ impl Tree {
         f..f + MAX_CANDIDATES as u32
     }
 
+    /// Points edge `e` at node `h`: a transposition, so `h` is shared by more
+    /// than one edge and [`Node::parent`]/[`Node::via`] no longer name one
+    /// path through it ([`Tree::backup_path`]). `e` must have no child yet (a
+    /// linked edge is one the transposition table found empty).
+    pub fn link(&mut self, e: u32, h: u32) {
+        self.edges[e as usize].child = h;
+    }
+
     /// One visit of node `i` with the available keys `keys` in candidate
     /// order: each key's edge (appended while the node has fewer than `cap`
     /// edges) gets `avail += 1` and is written to `out` in the same order.
@@ -412,6 +423,35 @@ impl Tree {
             }
             self.edges[via as usize].n += 1;
             i = parent;
+        }
+    }
+
+    /// Max-n backup over a path: `path` lists `(node, edge)`, the edge taken
+    /// out of each node from the root down; every node on it takes `v` and one
+    /// visit, every edge one count, and `leaf` (the node the world reached
+    /// when it was not already on the path) takes `v` and one visit too.
+    ///
+    /// This is [`Tree::backup`] with the path given rather than read from
+    /// `parent`/`via`: a shared node has more than one parent, so those two
+    /// fields cannot name the simulation's way through it. With no
+    /// transposition linked, the two add the same bytes to the same nodes.
+    pub fn backup_path(&mut self, path: &[(u32, u32)], leaf: Option<u32>, v: &[i64; SEATS]) {
+        for &(_, e) in path {
+            self.edges[e as usize].n += 1;
+        }
+        for &(n, _) in path {
+            self.take(n, v);
+        }
+        if let Some(c) = leaf {
+            self.take(c, v);
+        }
+    }
+
+    /// One visit of node `i` with `v`: `visits += 1` and the value added.
+    fn take(&mut self, i: u32, v: &[i64; SEATS]) {
+        self.nodes[i as usize].visits += 1;
+        for (s, x) in self.sums[i as usize].iter_mut().zip(v) {
+            *s += x;
         }
     }
 

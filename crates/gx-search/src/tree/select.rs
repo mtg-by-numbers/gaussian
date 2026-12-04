@@ -7,7 +7,9 @@
 //! seat's policy is restored with `clone_from` and `reset` before each
 //! simulation, and a node's base answer is asked of a probe clone so asking
 //! never changes a policy's memory. A run allocates only in
-//! [`Tree::reserve`](super::node::Tree::reserve).
+//! [`Tree::reserve`](super::node::Tree::reserve) — and, with the transposition
+//! table on, only in [`Searcher::tt_reserve`], which is why the table is built
+//! before the first `run` and never during one.
 
 use gx_core::control::{Decision, Outcome as Step};
 use gx_policy::seed::{self, tag};
@@ -24,9 +26,49 @@ use super::Outcome;
 use super::key::{Cand, Cands, candidates};
 use super::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use super::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE, Tree};
+use super::tt::Tt;
 
 /// Every seat's searched points stop the tree's walks (D2 (c)).
 const ALL_SEATS: u8 = ((1u16 << SEATS) - 1) as u8;
+
+/// Entries on one simulation's path. A path at the cap ends its simulation
+/// where it stands; nothing here can be sized from the budget.
+const PATH_CAP: usize = 256;
+
+/// One simulation's path: `(node, edge)` from the root down, and how many
+/// entries it holds. Not each node's `parent`/`via`: a transposition makes a
+/// node shared, and a shared node has many parents.
+struct Trail {
+    /// The edges taken, from the root down.
+    at: [(u32, u32); PATH_CAP],
+    /// Entries in use.
+    n: usize,
+}
+
+impl Trail {
+    /// No edge taken yet.
+    const EMPTY: Trail = Trail {
+        at: [(0, 0); PATH_CAP],
+        n: 0,
+    };
+
+    /// Whether node `h` is on the path.
+    fn holds(&self, h: u32) -> bool {
+        self.at[..self.n].iter().any(|p| p.0 == h)
+    }
+}
+
+/// What the transposition table says about the point a world reached.
+enum Transposed {
+    /// The switch is off, or the edge already has a child: nothing was asked.
+    Off,
+    /// The position is already a node, and the edge now points at it.
+    Linked(u32),
+    /// The position is above the simulation on its own path: a loop.
+    Cycle,
+    /// The position is new: the key, for the node `Tree::add` makes.
+    Miss(u64),
+}
 
 /// One simulation's running state, and the search's settings.
 struct Sim {
@@ -56,7 +98,7 @@ struct Point {
 }
 
 /// The tree searcher: the world buffers, the world maker, one policy clone
-/// per seat and a probe, and the tree's slabs.
+/// per seat and a probe, the tree's slabs and the transposition table.
 pub struct Searcher<'a, P = Heuristic> {
     pol: P,
     pols: [P; SEATS],
@@ -64,6 +106,9 @@ pub struct Searcher<'a, P = Heuristic> {
     world: World,
     redeal: Redeal,
     tree: Tree,
+    /// The transposition table, boxed so a searcher stays small enough to sit
+    /// beside the flat one in an enumerator (`examples/pair`).
+    tt: Option<Box<Tt>>,
     program: &'a dyn Program,
 }
 
@@ -86,6 +131,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             world: World::new(),
             redeal: Redeal::new(),
             tree: Tree::new(),
+            tt: None,
             program,
         }
     }
@@ -105,6 +151,14 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         &mut self.world
     }
 
+    /// Builds the transposition table with room for `entries` positions
+    /// (rounded up to a power of two, at least 64). Allocates now, so no run
+    /// does; call it before the first `run`. A searcher with no table treats
+    /// [`Config::tt`] as off and says so ([`Outcome::tt_unarmed`]).
+    pub fn tt_reserve(&mut self, entries: u32) {
+        self.tt = Some(Box::new(Tt::new(entries)));
+    }
+
     /// Searches `root`. Allocates only when the tree slabs or the held-world
     /// ring grow (inside `alloc_scope!(search.node)` and
     /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
@@ -119,6 +173,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     ) -> Outcome {
         let mut out = Outcome::default();
         let seat = root.answerer();
+        if cfg.tt {
+            out.tt_unarmed = self.tt.is_none();
+        }
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
@@ -126,6 +183,14 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
         self.tree.reserve(cfg.sims);
+        // One generation a run, and the root is the first position in it.
+        let mut root_key = None;
+        if cfg.tt
+            && let Some(tt) = self.tt.as_mut()
+        {
+            tt.clear();
+            root_key = Some(tt.key(root.g, seat));
+        }
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
@@ -133,6 +198,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let Some(r0) = self.tree.add(seat, root.dec.kind as u8, NONE, NONE) else {
             return out;
         };
+        if let Some(k) = root_key
+            && let Some(tt) = self.tt.as_mut()
+            && !tt.insert(k, r0)
+        {
+            out.tt_full += 1;
+        }
         for j in 0..cfg.sims {
             if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
                 out.stopped_early = true;
@@ -295,6 +366,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         };
         pt.codes[..pt.n].copy_from_slice(root_codes);
         let (mut node, mut dec) = (r0, dec0);
+        let mut trail = Trail::EMPTY;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
             let (a, cut) = self.tree.visit(node, pt.cands.keys(), sim.cap, &mut avail);
@@ -324,15 +396,38 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 }
                 At::Stalled => return false,
             };
-            let child = self.tree.edge(e).child;
+            // The world's next point: the edge's child, or the node the table
+            // already holds for the same position (a transposition).
+            let mut child = self.tree.edge(e).child;
+            let mut key = None;
+            if child == NONE {
+                match self.transposed(e, (rs, rk), &trail, sim, out) {
+                    Transposed::Cycle => {
+                        // The position is above us on this path: the world is
+                        // looping, so the simulation ends where it stands.
+                        let v = self.leaf();
+                        self.end(&mut trail, (node, e), None, &v);
+                        return true;
+                    }
+                    Transposed::Linked(h) => child = h,
+                    Transposed::Miss(k) => key = Some(k),
+                    Transposed::Off => {}
+                }
+            }
             if child == NONE {
                 let v = self.leaf();
                 match self.tree.add(rs, rk, node, e) {
                     Some(c) => {
                         out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
-                        self.tree.backup(c, &v);
+                        if let Some(k) = key
+                            && let Some(tt) = self.tt.as_mut()
+                            && !tt.insert(k, c)
+                        {
+                            out.tt_full += 1;
+                        }
+                        self.end(&mut trail, (node, e), Some(c), &v);
                     }
-                    None => self.tree.backup_edge(node, e, &v),
+                    None => self.end(&mut trail, (node, e), None, &v),
                 }
                 return true;
             }
@@ -346,34 +441,106 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
             };
             let Some(c) = hit else {
-                out.diverged += 1;
-                let v = self.leaf();
-                if sim.cfg.diverge_siblings {
-                    // The world reached a different point than the edge's first
-                    // child: give it a sibling child, so its value reaches the
-                    // edge's Q instead of a visit the child never sees.
-                    match self.tree.add(rs, rk, node, e) {
-                        Some(c) => {
-                            out.siblings += 1;
-                            out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
-                            self.tree.backup(c, &v);
-                        }
-                        None => self.tree.backup_edge(node, e, &v),
-                    }
-                } else {
-                    self.tree.backup_edge(node, e, &v);
-                }
+                self.diverged((rs, rk), node, e, &mut trail, sim, out);
                 return true;
             };
             if self.tree.node(c).leaf() {
                 let v = self.leaf();
-                self.tree.backup(c, &v);
+                self.end(&mut trail, (node, e), Some(c), &v);
                 return true;
             }
             let At::Searched(d) = at else {
                 return false;
             };
+            if trail.n == PATH_CAP {
+                // A path at the cap: the node the world stands on is the leaf.
+                let v = self.leaf();
+                self.tree.backup_path(&trail.at[..trail.n], Some(node), &v);
+                return true;
+            }
+            trail.at[trail.n] = (node, e);
+            trail.n += 1;
             (node, dec) = (c, d);
+        }
+    }
+
+    /// The table's answer for the point this world reached at edge `e`, when
+    /// the edge has no child yet: nothing (`Off`), the node the edge now points
+    /// at (`Linked`), a position above the simulation on its own path
+    /// (`Cycle`), or a new position (`Miss`, with the key for the node `add`
+    /// makes). Only the 64-bit key verifies a position; the kind guards the
+    /// mapping ([`super::tt`]).
+    fn transposed(
+        &mut self,
+        e: u32,
+        at: (u8, u8),
+        trail: &Trail,
+        sim: &Sim,
+        out: &mut Outcome,
+    ) -> Transposed {
+        if !sim.cfg.tt {
+            return Transposed::Off;
+        }
+        let Some(tt) = self.tt.as_mut() else {
+            return Transposed::Off;
+        };
+        let key = tt.key(&self.world.g, sim.searching);
+        out.tt_probes += 1;
+        let Some(h) = tt.find(key) else {
+            return Transposed::Miss(key);
+        };
+        let n = self.tree.node(h);
+        if (n.seat, n.kind) != at {
+            return Transposed::Miss(key);
+        }
+        if trail.holds(h) {
+            out.tt_cycles += 1;
+            return Transposed::Cycle;
+        }
+        self.tree.link(e, h);
+        out.tt_hits += 1;
+        Transposed::Linked(h)
+    }
+
+    /// A simulation whose world reached a point no child of the edge holds:
+    /// count the divergence, and with `Config::diverge_siblings` give the point
+    /// a sibling child under the edge, so its value reaches the edge's Q.
+    fn diverged(
+        &mut self,
+        rs: (u8, u8),
+        node: u32,
+        e: u32,
+        trail: &mut Trail,
+        sim: &Sim,
+        out: &mut Outcome,
+    ) {
+        out.diverged += 1;
+        let v = self.leaf();
+        let leaf = sim
+            .cfg
+            .diverge_siblings
+            .then(|| self.tree.add(rs.0, rs.1, node, e))
+            .flatten();
+        if let Some(c) = leaf {
+            out.siblings += 1;
+            out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
+        }
+        self.end(trail, (node, e), leaf, &v);
+    }
+
+    /// Ends a simulation: `(node, edge)` joins the path, the edge counts it,
+    /// the path's nodes take `v` and so does `leaf` (the node the world reached,
+    /// when there is one). A path at the cap credits the node it stands on.
+    ///
+    /// The path is what is credited, not the node's `parent`/`via`: a shared
+    /// node has many parents.
+    fn end(&mut self, trail: &mut Trail, at: (u32, u32), leaf: Option<u32>, v: &[i64; SEATS]) {
+        let n = trail.n;
+        if let Some(slot) = trail.at.get_mut(n) {
+            *slot = at;
+            self.tree.backup_path(&trail.at[..n + 1], leaf, v);
+        } else {
+            self.tree.backup_path(&trail.at[..n], Some(at.0), v);
         }
     }
 

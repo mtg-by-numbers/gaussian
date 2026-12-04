@@ -48,17 +48,27 @@
 //! the one the full budget would make. The run says so ([`Outcome::stopped_early`])
 //! without setting `stopped`.
 //!
+//! **Transpositions** ([`tt`]) are an experiment switch, off by default
+//! (`Config::tt`). With it on and a table reserved (`Searcher::tt_reserve`),
+//! a child whose seat-masked position is already a node links that node
+//! instead of adding one, so its statistics are shared — and a position that
+//! is above the simulation on its own path ends it instead (`tt_cycles`).
+//! Backup therefore follows the simulation's path, not each node's single
+//! `parent`/`via` ([`node::Tree::backup_path`]). Off, the search is
+//! bit-identical to a tree with no table: the same simulation, the same sums.
+//!
 //! Slabs are sized from the budget and allocated inside
 //! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]); the
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
-//! brief: transpositions, tree reuse across decisions, progressive widening, a
-//! learned prior, paranoid backup.
+//! brief: tree reuse across decisions, progressive widening, a learned prior,
+//! paranoid backup.
 
 pub mod key;
 pub mod macros;
 pub mod node;
 pub mod select;
+pub mod tt;
 
 pub use select::Searcher;
 
@@ -121,6 +131,17 @@ pub struct Outcome {
     /// The run ended by the exact gap stop (`Config::stop_early`): the
     /// choice is the tree's (not `stopped`).
     pub stopped_early: bool,
+    /// Keys taken at a new child (the transposition probes).
+    pub tt_probes: u32,
+    /// Probes that linked a node already in the table.
+    pub tt_hits: u32,
+    /// Probes whose position was already above them on this simulation's
+    /// path: the simulation ended there.
+    pub tt_cycles: u32,
+    /// Probes the table had no room to enter.
+    pub tt_full: u32,
+    /// `Config::tt` was on but no table was reserved: the run was off.
+    pub tt_unarmed: bool,
     /// The root's candidates, in candidate order.
     pub root_n: u8,
     /// Their keys.
@@ -156,6 +177,11 @@ impl Default for Outcome {
             turns: 0,
             stopped: false,
             stopped_early: false,
+            tt_probes: 0,
+            tt_hits: 0,
+            tt_cycles: 0,
+            tt_full: 0,
+            tt_unarmed: false,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],
