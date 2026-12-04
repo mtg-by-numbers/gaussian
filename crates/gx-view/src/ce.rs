@@ -424,6 +424,9 @@ fn add_records(
         if derive::has(f.ce_free, k) {
             continue;
         }
+        if rec.dur_kind == dur::UNTIL_YOUR_NEXT_TURN && rec.controller() < 8 {
+            b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
+        }
         let parts = record_parts(rec, prog);
         for i in 0..parts {
             if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
@@ -733,7 +736,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 // ---------------------------------------------------------------- durations
 
 mod durations;
-pub use durations::{Point, Watch, reads_chars, watch};
+pub use durations::{Point, Watch, next_turn_seats, reads_chars, records_unseen, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
 /// player effects; 613.8 dependencies are not built either).

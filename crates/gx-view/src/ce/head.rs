@@ -55,6 +55,10 @@ pub mod special {
     /// `trig_index` lists the granted routines. The next free bit after
     /// [`COLOUR_REACHED`].
     pub const GRANTS_TRIGGER: u32 = 1 << 20;
+    /// Shift of the 8-bit seat mask (bits 21 to 28, one per seat) of the seats
+    /// that control a live `UNTIL_YOUR_NEXT_TURN` record (CR 611.2b), written
+    /// by every `ce` build.
+    pub const NEXT_TURN_SHIFT: u32 = 21;
 }
 /// Byte offset of the per-build dynamic static condition code mask
 /// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian

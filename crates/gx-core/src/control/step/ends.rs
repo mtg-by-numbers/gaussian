@@ -73,6 +73,28 @@ fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
     ce_can_end(r.header.ce_clock, r.header.ce_watch, at)
 }
 
+/// [`can_end`] for a turn that begins: a clock record can end there only as
+/// this seat's "until your next turn" (the one clock kind `ends_at` matches at
+/// `TurnBegins`, CR 611.2b), known from the `ce` header's seat mask unless a
+/// record was written since `ce` last built; a watched kind always can.
+#[inline]
+fn turn_can_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let r = cx.g.regions();
+    let (clock, watch) = (r.header.ce_clock, r.header.ce_watch);
+    if watch != 0 {
+        return true;
+    }
+    if clock == 0 {
+        return false;
+    }
+    let v = cx.d.view();
+    ce::records_unseen(&v)
+        || ce::next_turn_seats(&v) & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) != 0
+}
+
 /// `CeEnd` rows one [`ce::watch`] call can return.
 const ENDS: usize = 32;
 
@@ -117,8 +139,7 @@ pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     at: Point,
 ) -> Result<bool, StepError> {
     if let Point::TurnBegins(seat) = at {
-        let can = can_end(cx.g, at);
-        return end_turn_begins(cx, f, seat, can);
+        return end_turn_start(cx, f, seat).map(|(waits, _)| waits);
     }
     if !can_end(cx.g, at) {
         return Ok(false);
@@ -130,21 +151,25 @@ pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 /// shield rows end first, in the batch its `CeEnd` rows fill, and with
 /// neither a record that can end nor a used shield row nothing is staged at
 /// all (the path runs at every turn start).
+///
+/// Returns `(waits, ended)`: as [`end_durations`], and whether any row (a
+/// `CeEnd` or a shield end) was proposed; with none, no record ended, so no
+/// control can have returned as the turn begins (CR 611.2b).
 #[inline(never)]
-fn end_turn_begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub fn end_turn_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     seat: u8,
-    can: bool,
-) -> Result<bool, StepError> {
+) -> Result<(bool, bool), StepError> {
+    let can = turn_can_end(cx, seat);
     let mut n = 0;
     if any_used(cx.g) {
         n = stage_shield_ends(cx, 0, Ends::TurnBegins(seat))?;
     }
     if n == 0 && !can {
-        return Ok(false);
+        return Ok((false, false));
     }
-    end_after(cx, f, n, Point::TurnBegins(seat))
+    end_rows(cx, f, n, Point::TurnBegins(seat))
 }
 
 /// Whether some row of the shield pool is in use: the free mask's used bits.
@@ -161,15 +186,27 @@ fn any_used<G: GameStore>(g: &G) -> bool {
 fn end_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
-    mut n: usize,
+    n: usize,
     at: Point,
 ) -> Result<bool, StepError> {
+    end_rows(cx, f, n, at).map(|(waits, _)| waits)
+}
+
+/// [`end_after`], also saying whether any row was proposed.
+fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    mut n: usize,
+    at: Point,
+) -> Result<(bool, bool), StepError> {
+    let mut proposed = false;
     for _ in 0..MAX_END_ROUNDS {
         let (k, all) = stage_ends(cx, n, at)?;
         let rows = n + k;
+        proposed |= rows > 0;
         let waits = rows > 0 && propose(cx, f, rows)? == Proposed::Suspended;
         if waits || all || (k == 0 && n == 0) {
-            return Ok(waits && !all);
+            return Ok((waits && !all, proposed));
         }
         n = 0;
     }

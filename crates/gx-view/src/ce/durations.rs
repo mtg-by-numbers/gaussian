@@ -74,6 +74,18 @@ pub fn reads_chars<G: Source + ?Sized>(g: &G) -> bool {
         .any(|(k, rec)| rec.dur_kind == dur::WHILE_CONTROLLED && !derive::has(f.ce_free, k))
 }
 
+/// The seats that control a live "until your next turn" record (CR 611.2b), as
+/// of the last `ce` build.
+pub fn next_turn_seats(v: &View<'_>) -> u8 {
+    (super::special(v.ce_orders) >> super::head::special::NEXT_TURN_SHIFT) as u8
+}
+
+/// Whether a record was written since `ce` last built ([`derive::CE_RECORDS`]
+/// against [`derive::CE_SEEN`]): the header's record facts may be stale.
+pub fn records_unseen(v: &View<'_>) -> bool {
+    v.view_generation(derive::CE_RECORDS) != v.view_generation(derive::CE_SEEN)
+}
+
 /// The duration watch (06 "Durations"; D4 puts the call in `act`'s observe
 /// step and in the turn and step frames): writes into `out` the indices of
 /// the records whose duration ends at `at`, in record order, and says how

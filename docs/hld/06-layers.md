@@ -540,6 +540,16 @@ combat) and those tested at every check (`ce_watch`), kept by `CeAdd` and
 compares; a step end pulls `chars` only when a live record is
 `WHILE_CONTROLLED`, the one duration that reads the layer-2 controller (D12).
 
+The `ce` header also keeps, in `special` bits 21 to 28, the seats that control a
+live "until your next turn" record (`ce::next_turn_seats`; CR 611.2b). Every
+`ce` build writes it from the records it already walks, so it is a cache with
+no store byte: a zeroed `derived` rebuilds it, and a rollback restores the
+records and so the mask. A turn start runs the duration watch only when a
+watched kind is live, or a clock record is live and either its seat is in the
+mask or a record was written since `ce` last built (`ce::records_unseen`).
+The turn start's second layer-2 follow runs only when that watch proposed a
+row, since only an ended record can return a control.
+
 #### Type, colour, size and ability changes (`gx-ir::cda`)
 
 A change that sets or adds card types, creature types or colours, sets base
