@@ -370,6 +370,9 @@ struct Want {
     rule: Rule,
     seen: Vec<Rule>,
     foreign: u32,
+    /// The best candidate's source finds no cell in a full table: the pass
+    /// answers and nothing more is activated this turn (A5).
+    spill: bool,
 }
 
 /// The check's answer for the ability stage on `p`.
@@ -405,8 +408,26 @@ fn want(v: &SeatView<'_>, p: &Pending<'_>, t: &Table, c: &Census) -> Option<Want
             rule: Rule::Pass,
             seen,
             foreign,
+            spill: false,
         });
     };
+    // A5: the best candidate's source is not counted and the table holds no
+    // cell for it, so the pass answers (the next candidate is not tried) and
+    // nothing more is activated this turn.
+    let new_source = list
+        .iter()
+        .find(|k| k.index == index)
+        .is_some_and(|k| t.cell(k.at).is_none() && t.used >= SOURCES);
+    if new_source {
+        seen.push(Rule::Budget);
+        return Some(Want {
+            index: first(p, class::PASS)?,
+            rule: Rule::Pass,
+            seen,
+            foreign,
+            spill: true,
+        });
+    }
     let ties = ranks.iter().filter(|&&x| x == best_rank).count();
     let loyalty = list
         .iter()
@@ -424,6 +445,7 @@ fn want(v: &SeatView<'_>, p: &Pending<'_>, t: &Table, c: &Census) -> Option<Want
         },
         seen,
         foreign,
+        spill: false,
     })
 }
 
@@ -614,6 +636,9 @@ fn scan() -> Counts {
                 counts.see(*r);
             }
             counts.foreign += w.foreign;
+            if w.spill {
+                t.full = true;
+            }
             if w.rule == Rule::Pass {
                 return;
             }
