@@ -16,11 +16,18 @@ group! {
     /// A resolution cast takes every candidate of its set instead of asking
     /// its controller which one (CR 608.2g): the `ONE` flag is dropped.
     SetTakesAll,
+    /// A token that entered from the stack takes the card's front face
+    /// instead of the face its spell was showing, so the copy of a
+    /// double-faced permanent spell is no longer double-faced (CR 707.10g).
+    SpellCopyFrontFace,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[(M::CopyKeepsSpellStatus, &["608.3f", "707.10f"])];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::CopyKeepsSpellStatus, &["608.3f", "707.10f"]),
+    (M::SpellCopyFrontFace, &["707.10g"]),
+];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact: `SetTakesAll` breaks
@@ -78,20 +85,57 @@ impl Hooks for M {
         b: &Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
-        if self != M::CopyKeepsSpellStatus {
-            return Ok(());
-        }
-        let n = g.n();
-        let stack = zone::stack(n);
-        let bf = zone::battlefield(n);
-        for (i, old) in b.slots.iter().enumerate() {
-            let Some(now) = g.g.regions().slots.get(i).copied() else {
-                continue;
-            };
-            if old.zone == stack && old.status & status::COPY != 0 && now.zone == bf {
-                g.write_slot(i, |s| s.status &= !status::TOKEN);
-            }
+        match self {
+            M::CopyKeepsSpellStatus => copy_keeps_spell_status(g, b),
+            M::SpellCopyFrontFace => spell_copy_front_face(g, b),
+            _ => {}
         }
         Ok(())
+    }
+}
+
+/// The `CopyKeepsSpellStatus` fixture (CR 608.3f): a copied spell that entered
+/// the battlefield keeps its copy status and is no token.
+fn copy_keeps_spell_status<G: Layout>(g: &mut Game<G>, b: &Before) {
+    let n = g.n();
+    let stack = zone::stack(n);
+    let bf = zone::battlefield(n);
+    for (i, old) in b.slots.iter().enumerate() {
+        let Some(now) = g.g.regions().slots.get(i).copied() else {
+            continue;
+        };
+        if old.zone == stack && old.status & status::COPY != 0 && now.zone == bf {
+            g.write_slot(i, |s| s.status &= !status::TOKEN);
+        }
+    }
+}
+
+/// The `SpellCopyFrontFace` fixture (CR 707.10g): a token that entered the
+/// battlefield from the stack showing a back face is put onto the card's
+/// front face, as if the copy never had the other face.
+fn spell_copy_front_face<G: Layout>(g: &mut Game<G>, b: &Before) {
+    let n = g.n();
+    let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+    let front: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .zip(r.slots.iter())
+            .enumerate()
+            .filter(|(_, (was, is))| {
+                was.zone == stack
+                    && is.zone == bf
+                    && is.status & status::TOKEN != 0
+                    && is.face != 0
+            })
+            .map(|(i, _)| i)
+            .collect()
+    };
+    for si in front {
+        g.write_slot(si, |s| {
+            let patch = gx_view::ce::part::copy_val::patch(s.base);
+            s.face = 0;
+            s.base = gx_view::ce::part::copy_val::pack(s.card, 0, patch);
+        });
     }
 }

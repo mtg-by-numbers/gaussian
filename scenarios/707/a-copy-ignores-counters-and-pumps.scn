@@ -1,0 +1,49 @@
+# A token copy takes the copiable values of the permanent it copies and
+# nothing else (CR 707.1): +1/+1 counters on the original are not copiable
+# values, and neither is a pump that a resolving spell put on it, so the
+# token is the printed 2/2 while the original reads 6/6.
+scenario a-copy-ignores-counters-and-pumps
+cites 707.1
+source cr-rule 707.1
+seats 2
+format duel
+tag copy token layers
+def "Grey Harbour Sentinel" creature 2/2
+def "Growth Rite" sorcery cost {G} target creature does "ADD_COUNTERS r0, #1, #2; RET"
+def "Sudden Vigor" instant cost {R} target creature effect pump +2/+2 target eot
+def "Mirror Rite" sorcery cost {U} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Grey Harbour Sentinel" as @orig
+card p1 hand "Growth Rite" as @growth
+card p1 hand "Sudden Vigor" as @vigor
+card p1 hand "Mirror Rite" as @mirror
+mana p1 {G}{R}{U}
+await-copy @twin @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @growth target @orig
+p1 pass
+p2 pass
+p1 cast @vigor target @orig
+p1 pass
+p2 pass
+
+[expect]
+counter @orig +1/+1 2
+stats @orig 6 6
+
+[actions]
+p1 cast @mirror target @orig
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+stats @twin 2 2
+stats @orig 6 6
+count p1 battlefield 2

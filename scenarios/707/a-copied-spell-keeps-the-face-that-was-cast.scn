@@ -1,0 +1,66 @@
+# A spell that copies a double-faced permanent spell makes a copy of the face
+# that was cast, and the copy is double-faced too (CR 707.10g): the token
+# enters showing the back face the spell was cast with, and a later transform
+# turns it to its front face. A copy that took the card's front face would
+# enter as the front face's 2/2.
+scenario a-copied-spell-keeps-the-face-that-was-cast
+cites 707.10g
+source cr-rule 707.10g
+seats 2
+format duel
+tag copy faces stack
+def "Front Hall" creature 2/2 cost {G}{G} back "Back Hall" layout modal
+def "Back Hall" creature 4/4 cost {G}
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Turn Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 hand "Front Hall" as @spell
+card p1 hand "Echo Rite" as @echo
+card p1 hand "Turn Rite" as @turn
+mana p1 {G}{U}{G}
+await-copy @twin @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell face 1
+p1 cast @echo target @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @echo graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+stats @twin 4 4
+back-face-up @twin
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+card-stats @spell 4 4
+back-face-up @spell
+count p1 battlefield 2
+
+[actions]
+p1 cast @turn target @twin
+p1 pass
+p2 pass
+
+[expect]
+front-face-up @twin
+stats @twin 2 2
+back-face-up @spell
+stats @spell 4 4
