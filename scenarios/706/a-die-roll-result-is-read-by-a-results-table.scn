@@ -1,0 +1,54 @@
+# A die roll's final result is read by the effect's results table, one
+# striation per range (CR 706.3, 706.3a): a d20 that comes up 17 is at least
+# 15 and gains 5 life, a 10 is at least 8 and draws a card, and a 3 fits no
+# higher range and loses 2 life. The tape fixes each natural result, so the
+# table's ranges are the only thing the effect reads (CR 706.2).
+scenario a-die-roll-result-is-read-by-a-results-table
+cites 706.2 706.3a
+source cr-rule 706.3a
+seats 2
+format duel
+tag dice
+def "Cast Lots" sorcery cost {R} does "ROLL r1, #20, ctx.controller; LT r2, r1, #15; JUMP_IF_NOT r2, #9; LT r2, r1, #8; JUMP_IF_NOT r2, #7; LOSE_LIFE ctx.controller, #2; RET; DRAW ctx.controller, #1; RET; GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 hand "Cast Lots" as @high
+card p1 hand "Cast Lots" as @middle
+card p1 hand "Cast Lots" as @low
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+tape die 20 17
+tape die 20 10
+tape die 20 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @high
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+events Chance 1
+
+[actions]
+p1 cast @middle
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2
+life p1 25
+events Chance 2
+
+[actions]
+p1 cast @low
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+events Chance 3
+tape-empty

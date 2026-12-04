@@ -38,9 +38,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4m | Deal all combat damage at once | `gx-core::control::combat` one damage event batch | `frame` | follows; gx follows (1 scn) |
 | 703.4n | Discard to maximum hand size in cleanup | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4p | Remove damage, end "this turn" effects | `gx-core::control::step` cleanup entry op | `frame` | follows; gx follows (1 scn) |
-| 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` | `frame` | follows; gx unbuilt |
+| 703.4q | Mana pools empty as each step and phase ends | `gx-core::control::step` exit op, through `repl_index` (`scenarios/703/untap-and-cleanup-use-no-stack-and-no-priority.scn`, `ManaKeptAcrossSteps`) | `frame` | follows |
 | 704 | Group title | none | `definition` | none |
-| 704.1 | State-based actions happen without the stack | `gx-core::control::sba` | `frame` | follows; gx unbuilt |
+| 704.1 | State-based actions happen without the stack | `gx-core::control::sba` (`scenarios/704/all-state-based-actions-happen-at-once.scn`) | `frame` | follows; gx partial: 704.1a has no scenario |
 | 704.1a | Abilities that watch for a state are triggers | `gx-view::trig_index` state bucket | `index` | follows; gx unbuilt |
 | 704.2 | Checked throughout the game, controlled by no one | `gx-core::control::sba` pushed by `control::priority` | `frame` | follows; gx follows (1 scn) |
 | 704.3 | All at once, repeated until none, then triggers | `gx-core::control::sba` gather, choose, emit loop | `frame` | follows; gx follows (1 scn) |
@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.6e | Archenemy: abandon a non-ongoing scheme | `gx-view::sba_cand` command-zone SBA check ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 704.6f | Planechase: phenomenon leaves | `gx-view::sba_cand` command-zone SBA check, planar deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | not-impl: Planechase phenomenon planeswalk SBA absent; gx unbuilt |
 | 704.7 | Several SBAs with the same result: once | `gx-core::control::sba` dedupe of the action list | `frame` | partial: can't-lose losses only; gx unbuilt |
-| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass | `frame` | follows; gx unbuilt |
+| 704.8 | Leaving permanents and look-back triggers see one state | `gx-core::control::sba` one event-batch id for the pass (`scenarios/704/all-state-based-actions-happen-at-once.scn`, `OneDeathPerCheck`) | `frame` | follows |
 
 ## How the reference engines do it
 

@@ -42,12 +42,19 @@ group! {
     /// A coin's two sides are read the wrong way round: a life change
     /// after a flip goes the other way (CR 705.1).
     CoinSidesSwapped,
-    /// A die's result is read wrongly: a life change after a roll goes
-    /// the other way (CR 706.2, 706.4).
+    /// A die's result is read wrongly: the effect takes the wrong row of its
+    /// results table, so a life change after a roll goes the other way (CR
+    /// 706.2, 706.3a: the table's striations, 706.4).
     DieResultMisread,
     /// A step-begin watcher resolves at once as the step begins, like a
     /// turn-based action: no `TriggerPend`, nothing on the stack (CR 703.1a).
     StepWatcherResolvesAtOnce,
+    /// One object dies per state-based-action check: of the objects one check
+    /// put into a graveyard, only the first stays there and the rest go back to
+    /// the battlefield, so priority comes back with some of them alive (CR
+    /// 704.1: they happen without the stack, before priority; 704.8: leave
+    /// triggers see the one state before the whole check).
+    OneDeathPerCheck,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -63,8 +70,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlipBranchLost, &["705.2"]),
     (M::CopyKeptAsCard, &["704.5e", "707.10a"]),
     (M::CoinSidesSwapped, &["705.1"]),
-    (M::DieResultMisread, &["706.2", "706.4"]),
+    (M::DieResultMisread, &["706.2", "706.3a", "706.4"]),
     (M::StepWatcherResolvesAtOnce, &["703.1a"]),
+    (M::OneDeathPerCheck, &["704.1", "704.8"]),
 ];
 
 impl<G: Layout> Game<G> {
@@ -85,14 +93,14 @@ impl<G: Layout> Game<G> {
                 self.lives_after_chance(b, true);
             }
             Mutation::StepWatcherResolvesAtOnce => self.resolve_step_watcher(b)?,
+            Mutation::OneDeathPerCheck => self.one_death_per_check(b)?,
             _ => {}
         }
         Ok(())
     }
 
     /// Every permanent the action untapped is tapped again.
-    fn retap(&mut self, b: &Before) {
-        for (s, o) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+    fn retap(&mut self, b: &Before) {        for (s, o) in self.g.regions().slots.iter_mut().zip(&b.slots) {
             if o.status & status::TAPPED != 0 && s.zone == o.zone {
                 s.status |= status::TAPPED;
             }
@@ -100,8 +108,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// Every copy on the stack is made a card (its copy mark is cleared).
-    fn copies_are_cards(&mut self) {
-        let n = self.n();
+    fn copies_are_cards(&mut self) {        let n = self.n();
         for s in self.g.regions().slots.iter_mut() {
             if s.zone == zone::stack(n) {
                 s.status &= !status::COPY;
@@ -116,6 +123,29 @@ impl<G: Layout> Game<G> {
                 s.status &= !role;
             }
         }
+    }
+
+    /// [`Mutation::OneDeathPerCheck`]: the first object the check put into a
+    /// graveyard stays there; every other one goes back to the battlefield
+    /// (CR 704.1, 704.8 broken).
+    fn one_death_per_check(&mut self, b: &Before) -> Result<(), Refusal> {
+        let n = self.n();
+        let (field, seats) = (zone::battlefield(n), self.seats as usize);
+        let mut kept = false;
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = self.g.regions().slots.get(i).map(|s| s.zone) else {
+                continue;
+            };
+            if old.zone != field || !in_graveyard(now, seats) {
+                continue;
+            }
+            if kept {
+                self.move_slot_dirty(i, now, field, zone::Pos::Top)?;
+            } else {
+                kept = true;
+            }
+        }
+        Ok(())
     }
 
     /// Every attacking creature has only the damage it had before the action.
@@ -189,5 +219,59 @@ impl<G: Layout> Game<G> {
             self.answer(&pass, ans)?;
         }
         Ok(())
+    }
+}
+
+/// Whether zone `z` is a seat's graveyard (CR 404.1).
+fn in_graveyard(z: u8, seats: usize) -> bool {
+    (0..seats).any(|s| z == zone::graveyard(s))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::engine::Mutation;
+    use crate::{ledger, run};
+
+    /// The scenario the state-based-action wrong engine must kill, and the
+    /// `[expect]` line it dies on.
+    #[test]
+    fn one_death_per_check_fails_the_batch() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let file = "704/all-state-based-actions-happen-at-once.scn";
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name("OneDeathPerCheck").expect("registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(ps[0].line, 28, "{}", ps[0].msg);
+        assert_eq!(
+            ps[0].msg, "expected Count(Seat(0), Graveyard, 2), engine has count 1",
+            "line {}",
+            ps[0].line
+        );
+    }
+
+    /// CR 706.3a: a die's result is read by its results table, so a wrong row
+    /// changes what the effect does.
+    #[test]
+    fn a_results_table_reads_the_roll_it_branches_on() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let file = "706/a-die-roll-result-is-read-by-a-results-table.scn";
+        let path = root.join("scenarios").join(file);
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{file}: {good:?}");
+        let m = Mutation::by_name("DieResultMisread").expect("registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!((ps[0].line, ps[0].msg.as_str()), (33, "expected Life(Seat(0), 25), engine has life 15"));
     }
 }
