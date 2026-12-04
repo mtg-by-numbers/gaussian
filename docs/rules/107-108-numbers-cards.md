@@ -37,7 +37,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.8-107.8b | Level symbols | `gx-compile::keyword` level-up statics | `compile` | unknown: not in pools |
 | 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
 | 107.11-107.12 | Planeswalker and chaos die faces | `gx-state::rng` planar die | `op` | unknown |
-| 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | partial: the engine colours a face by its indicator (scenario `a-colour-indicator-gives-its-colour`, mutant `IndicatorIgnored`); the card front end refuses a printed indicator `ColorIndicator` (`gx-front::lower` `characteristics`) |
+| 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | partial: the engine colours a face by its indicator (scenario `a-colour-indicator-gives-its-colour`); the card front end refuses a printed indicator `ColorIndicator` (`gx-front::lower` `characteristics`) |
 | 107.14 | Energy symbol | `gx-state::store` seat energy count; `gx-core::cost` | `table` | follows |
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows |
