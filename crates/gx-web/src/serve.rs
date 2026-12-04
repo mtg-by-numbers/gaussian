@@ -520,7 +520,26 @@ fn read_route<P: Program>(
     req: &Request,
 ) -> Result<String, crate::table::Refused> {
     match what {
-        "view" => Ok(t.view()),
+        "view" => match req.param("seq") {
+            None => Ok(t.view()),
+            Some(raw) => {
+                let n = raw
+                    .parse::<i64>()
+                    .map_err(|_| (400, "bad_request", "seq is not a number".to_owned()))?;
+                if t.at_head(n) {
+                    Ok(t.view())
+                } else {
+                    Err((
+                        409,
+                        "unsupported",
+                        format!(
+                            "seq {n} is not the current position ({}): a past view cannot be rebuilt",
+                            t.head()
+                        ),
+                    ))
+                }
+            }
+        },
         "events" => {
             let since = req.param("since").and_then(|x| x.parse().ok()).unwrap_or(0);
             Ok(t.events_since(since))
