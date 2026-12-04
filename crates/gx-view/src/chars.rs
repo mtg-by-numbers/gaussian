@@ -120,6 +120,7 @@ pub use rules::cant_untap;
 mod scope;
 mod seed;
 mod subtype;
+mod trace;
 use base::base;
 pub use cmdr::{commander_of, is_commander};
 pub use codec::controller_at;
@@ -135,6 +136,7 @@ use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{candidate, filter_subtypes, has_subtype, of as subtypes};
+pub use trace::{L6Step, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read
 
@@ -250,6 +252,10 @@ struct Walk<'w, 'f> {
     /// The battlefield segment's slots as a set, built once per walk: the
     /// only slots a filtered scope can reach (CR 611.3a).
     bf: [u32; MAX_WORDS],
+    /// The layer-6 trace ([`layer6_trace`]): the slot whose membership each
+    /// applied layer-6 entry reports, and where it reports it. `None` on
+    /// every refresh path.
+    visit: Option<(usize, &'w mut dyn FnMut(L6Step))>,
 }
 
 impl Walk<'_, '_> {
@@ -293,6 +299,17 @@ impl Walk<'_, '_> {
                 *slot = e.effect;
             }
             self.nfixed += 1;
+        }
+        // One branch per entry, not per member: the trace reports a layer-6
+        // entry once, with the member set the walk fixed for it (613.6).
+        if e.layer == layer::L6
+            && let Some((target, visit)) = self.visit.as_mut()
+        {
+            visit(L6Step {
+                op: p.op,
+                arg: p.arg,
+                reaches: derive::has(mem, *target),
+            });
         }
         let ctl = effect_controller(self.f, self.walk, e);
         if p.op.is_pt_count() {
@@ -509,7 +526,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
             r.work.started.fill(0);
         }
         let list = seeded.list.get(..seeded.listed).unwrap_or(&[]);
-        walk_layers(r, n_entries, words, r_words, list)?;
+        walk_layers(r, n_entries, words, r_words, list, None)?;
         if changed {
             ce::take_changed(r.parts.ce_orders, s);
         }
@@ -556,12 +573,13 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 /// all `MAX_WORDS` (160 bytes) when `r_words` is small.
 const SMALL_WORDS: usize = 8;
 
-fn walk_layers(
-    r: &mut Refresh<'_, '_, '_>,
+fn walk_layers<'a>(
+    r: &'a mut Refresh<'_, '_, '_>,
     n_entries: usize,
     stride: usize,
     r_words: usize,
     _rlist: &[u16],
+    visit: Option<(usize, &'a mut dyn FnMut(L6Step))>,
 ) -> Result<(), DeriveError> {
     // No `ce` entries: only layer 6's keyword counters and layer 7c's P/T
     // counters can apply, without zeroing `Walk.fixed` or a member buffer.
@@ -587,6 +605,7 @@ fn walk_layers(
         grants: &mut *r.work.grants,
         chosen_memo: core::cell::Cell::new(None),
         bf: [0; MAX_WORDS],
+        visit,
     };
     {
         let f = r.facts;
@@ -616,6 +635,34 @@ fn walk_layers(
             &mut big,
         )
     }
+}
+
+/// Runs the walk a from-zero refresh runs over the work buffers, reporting
+/// every applied layer-6 entry to `visit` and committing nothing: no `chars`
+/// byte, no dirty bit and no generation moves. The full seed puts every slot
+/// below `derived`'s mark in R, so nothing the walk reads is a committed
+/// entry of a slot the seed left alone. [`layer6_trace`] wraps it.
+pub(super) fn trace_walk(
+    r: &mut Refresh<'_, '_, '_>,
+    target: usize,
+    visit: &mut dyn FnMut(L6Step),
+) -> Result<(), DeriveError> {
+    let n_entries = ce::count_raw(r.parts.ce_orders);
+    if let Some(n) = r.work.grants.first_mut() {
+        *n = 0;
+    }
+    let seeded = seed(r, true);
+    if !seeded.nonempty {
+        return Ok(());
+    }
+    let words = r.parts.dr.s / 32;
+    let hi = r.parts.dr.high();
+    let r_words = words.min(hi.div_ceil(32));
+    seed_walk(r, n_entries, r_words, hi, seeded.counted);
+    if n_entries != 0 {
+        r.work.started.fill(0);
+    }
+    walk_layers(r, n_entries, words, r_words, &[], Some((target, visit)))
 }
 
 fn walk_entries(
