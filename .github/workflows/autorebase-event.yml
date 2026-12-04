@@ -24,4 +24,6 @@ jobs:
         env:
           ACTION: ${{ github.event.action }}
           PR: ${{ github.event.pull_request.number }}
-        run: echo "autorebase-event $ACTION #$PR"
+        # A block: in a plain YAML value " #" starts a comment and cut the line short.
+        run: |
+          echo "autorebase-event $ACTION #$PR"

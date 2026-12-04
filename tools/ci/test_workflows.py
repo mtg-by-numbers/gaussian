@@ -145,6 +145,8 @@ class AutorebaseTriggerTests(unittest.TestCase):
             self.assertTrue(autorebase.EVENT.fullmatch(title), title)
         self.assertRegex(relay, r"types:\s*\[dequeued, synchronize\]")
         self.assertRegex(relay, r"(?m)^permissions:\s*\{\}\s*$", "the relay holds no token")
+        run = step_run_block(job_block(relay, "relay"), "relay")
+        self.assertIn('echo "autorebase-event $ACTION #$PR"', run, "a block, so ' #' is not a YAML comment")
         main = (WORKFLOWS / "autorebase.yml").read_text(encoding="utf-8")
         self.assertRegex(main, r"workflows:\s*\[autorebase-event\]")
         self.assertIn("head_repository.full_name == github.repository", main, "a fork's relayed event is ignored")
