@@ -43,11 +43,18 @@ Test the engine-neutral part on any machine:
 `rustc --edition 2024 --test tools/xengine/third-party/test_canon_map.rs -o target/tcm && target/tcm`.
 
 Payment rule (`canon.rs`, grain rule 2; `canon_map::next_payment`): colored symbols first in `W, U, B, R, G`
-order, then generic; each paid from the unused source with the lowest ref that produces it (generic: that
-produces anything). A mana-pool entry is paid ahead of any source, through the `AssignMana` option that names
-it; a bare pool entry exists only for the affordability test and is never a payment step. A permanent pays
-once. A hybrid cost is not in the rule: `X unencodable`, the cast is not offered. A cast or ability the rule
-cannot pay is not listed as an option (the engine lists unaffordable ones; gaussian does not).
+order, then `{C}`, then generic; each paid from the unused source with the lowest ref that produces it (a
+colored symbol: that color; `{C}`: one whose `produces` has `COLORLESS`; generic: that produces anything). A
+mana-pool entry is paid ahead of any source, through the `AssignMana` option that names it; a bare pool entry
+exists only for the affordability test and is never a payment step. A permanent pays once, and a source that
+makes two mana is modeled one tap at a time: a `PaySource` is one mana per tap, and `produces` lists every
+color one tap can make (colorless included), so nothing is truncated to a single color silently. A hybrid
+cost is not in the rule: `X unencodable`, the cast is not offered. A cast or ability the rule cannot pay is
+not listed as an option (the engine lists unaffordable ones; gaussian does not).
+
+Purpose (`canon.rs`, grain rule 10; `canon_map::purpose_of`): a target choice made while a cast or activation
+is in progress carries `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)` — the asking act, its
+source ref and its owner seat — and every other decision carries `0`, an attack declaration included.
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
 keep every hand), blocks, modes, colors, numbers, yes/no, triggers' order, searches, discards, replacement
@@ -73,7 +80,9 @@ path of `xengine.rs` have never been compiled.
 - **A6** Created objects get their ref the first time a request shows them (source ref `0`); exact creation
   order (simultaneous creations by source ref) needs an engine event hook.
 - **A7** `Target` is `Player(PlayerId)` or `Object(ObjectId)`; `ActionOption::index` is the cast face or
-  way ordinal and the activated ability's index in printed order (truncated to `u16`).
+  way ordinal and the activated ability's index in printed order (truncated to `u16`). The canonical
+  `ACTIVATE` ordinal is not that index: `canon_map::ability_ordinal` maps it to the number of activated,
+  non-mana abilities printed before it, so a static, triggered or mana ability never shifts it.
 - **A8** Both seats stay live for the whole game (`live = 0b11`); the two-seat game ends on a win.
 - **A9** `ObjectId` is `Copy + Eq + Hash`; `Obj::became` is an `Option<ObjectId>`; `request.player` is the seat
   the decision is asked of for every canonical request.

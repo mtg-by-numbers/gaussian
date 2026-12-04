@@ -4,8 +4,9 @@
 //! `canon_map.rs` and `canon.rs`, which the development machine tests.
 //!
 //! Canonical decisions: priority (pass, play land, cast, activate), each mana payment step, each creature's
-//! attack declaration, each target. Every other request is answered by the fixed policy's native answer and
-//! counted native (README, "Not yet canonical").
+//! attack declaration, each target (and the `DONE` record that declines the rest of a variable count). Every
+//! other request is answered by the fixed policy's native answer and counted native (README, "Not yet
+//! canonical").
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,9 @@ fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
     Some(game.state.obj(id).owner.0)
 }
 
-/// The colors one tap of a mana ability can make.
+/// The mana one tap of a mana ability can make: one bit per color, and `COLORLESS` for `{C}`. A source that
+/// makes more than one mana is modeled one tap at a time: a `PaySource` is one mana per tap, and the payment
+/// rule taps a permanent once (README, "Payment rule").
 fn produces(a: &ActivatedDef) -> u8 {
     let mut m = 0u8;
     for mana in Mana::ALL {
@@ -42,7 +45,8 @@ fn produces(a: &ActivatedDef) -> u8 {
     m
 }
 
-/// The cost as the rule's `Owed`; `None` for a hybrid cost (not in the canonical rule).
+/// The cost as the rule's `Owed`; `None` for a hybrid cost (not in the canonical rule). `symbols` is indexed
+/// `W, U, B, R, G, colorless` (ASSUMPTION A4), so a `{C}` symbol is the cost's sixth and is never dropped.
 fn owed(cost: &ManaCost) -> Option<Owed> {
     if cost.hybrid.iter().flatten().next().is_some() {
         return None;
@@ -51,7 +55,7 @@ fn owed(cost: &ManaCost) -> Option<Owed> {
     for (i, c) in colored.iter_mut().enumerate() {
         *c = cost.symbols[i] as u8;
     }
-    Some(Owed { colored, generic: cost.generic as u32 })
+    Some(Owed { colored, colorless: cost.symbols[5] as u8, generic: cost.generic as u32 })
 }
 
 fn canon_step(s: Step) -> u8 {
@@ -165,23 +169,43 @@ impl Canon {
         OptRec { kind: act::TARGET, target, owner, ..OptRec::default() }
     }
 
-    /// Picks `n` of `candidates` one decision each, the chosen one leaving the list.
-    fn pick_targets(&mut self, game: &Game, me: PlayerId, source: u16, mut left: Vec<Target>, n: usize, at: &At) -> Vec<Target> {
+    /// The purpose of a target choice: the asking act of the cast or activation being paid for, its source
+    /// ref and its owner flag. `0` when no cast or activation is in progress (grain rule 10).
+    fn paying_purpose(&mut self, game: &Game, p: &Policy) -> u64 {
+        match p.paying {
+            Some(s) => purpose_of(p.paying_act, self.r(Some(s)), owner_of(game, s)),
+            None => 0,
+        }
+    }
+
+    /// Picks `n` of `candidates` one decision each, the chosen one leaving the list. `least` is the engine's
+    /// minimum: once that many are picked, the records gain a `DONE` that declines the rest, so a legal
+    /// "fewer than the maximum" is encodable (the contract's decline record, `parity/golden/policy.tsv`).
+    fn pick_targets(&mut self, game: &Game, me: PlayerId, purpose: u64, mut left: Vec<Target>, least: usize, n: usize, at: &At) -> Vec<Target> {
         let mut chosen = Vec::new();
         for _ in 0..n.min(left.len()) {
-            let recs: Vec<OptRec> = left.iter().map(|t| self.target_rec(game, t)).collect();
-            let i = self.sess.decide(me.0, kind::CHOOSE, purpose(act::TARGET, source), &recs, at).unwrap_or(0);
+            let mut recs: Vec<OptRec> = left.iter().map(|t| self.target_rec(game, t)).collect();
+            let may_decline = chosen.len() >= least;
+            if may_decline {
+                recs.push(OptRec::new(act::DONE));
+            }
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, at).unwrap_or(0);
+            if recs[i].kind == act::DONE {
+                break;
+            }
             chosen.push(left.remove(i));
         }
         chosen
     }
 
-    fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, at: &At) -> Action {
+    fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, purpose: u64, at: &At) -> Action {
         let mut a = Action::of(o);
         if o.targets_required > 0 && !o.target_candidates.is_empty() {
-            let src = self.r(o.source);
+            // An option's `targets_required` is both its minimum and its maximum (the option carries no
+            // separate minimum), so a cast's targets never offer the decline record.
+            let n = o.targets_required as usize;
             let left: Vec<Target> = o.target_candidates.iter().copied().collect();
-            a.targets = self.pick_targets(game, me, src, left, o.targets_required as usize, at).into_iter().collect();
+            a.targets = self.pick_targets(game, me, purpose, left, n, n, at).into_iter().collect();
         }
         if let Some(c) = o.color_choices.iter().next() {
             a.color = Some(c);
@@ -200,7 +224,23 @@ impl Canon {
             let (k, ability) = match o.kind {
                 ActionKind::PlayLand => (act::PLAY_LAND, 0),
                 ActionKind::CastSpell => (act::CAST, o.index as u16),
-                ActionKind::ActivateAbility if mana_ability(game, o).is_none() => (act::ACTIVATE, o.index as u16),
+                ActionKind::ActivateAbility if mana_ability(game, o).is_none() => {
+                    // The engine's `index` counts every ability of the object; the contract's ACTIVATE
+                    // ordinal counts only the activated, non-mana ones.
+                    let Some(source) = o.source else { continue };
+                    let kinds: Vec<bool> = game
+                        .chars(source)
+                        .abilities()
+                        .map(|a| matches!(game.cards.ability(a), AbilityDef::Activated(d) if !d.is_mana_ability()))
+                        .collect();
+                    match ability_ordinal(&kinds, o.index as usize) {
+                        Some(ord) => (act::ACTIVATE, ord),
+                        None => {
+                            self.sess.exception(ExceptionClass::Unencodable, "activated ability ordinal");
+                            continue;
+                        }
+                    }
+                }
                 ActionKind::ActivateAbility | ActionKind::AssignMana => continue,
                 _ => {
                     self.sess.exception(ExceptionClass::Unencodable, "action kind");
@@ -225,10 +265,15 @@ impl Canon {
             act::CAST => {
                 st.casts += 1;
                 p.paying = o.source;
+                p.paying_act = act::CAST;
             }
-            _ => p.paying = o.source,
+            k => {
+                p.paying = o.source;
+                p.paying_act = k;
+            }
         }
-        Answer::Act(self.filled(game, me, o, &at))
+        let purpose = self.paying_purpose(game, p);
+        Answer::Act(self.filled(game, me, o, purpose, &at))
     }
 
     fn pay(&mut self, game: &Game, p: &mut Policy, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
@@ -272,15 +317,26 @@ impl Canon {
         order.sort_by_key(|&(r, a)| (r, a.0));
         let mut kept: Vec<(ObjectId, Target)> = Vec::new();
         for (r, a) in order {
-            let defs: Vec<(u16, Option<u8>)> =
-                opps.iter().filter(|&&q| !bars(a, q)).map(|q| (seat_ref(q.0), None)).collect();
+            // An attacker whose declaration would leave a combat requirement unpaid is not offered: the
+            // engine refuses such a declaration (this is the engine's own `unpaid` test), so posing it would
+            // write a `D` record and then drop the declaration, and the trace would lie about the game.
+            let mut defs: Vec<(u16, Option<u8>)> = Vec::new();
+            for &q in opps.iter() {
+                if bars(a, q) {
+                    continue;
+                }
+                let mut trial = kept.clone();
+                trial.push((a, Target::Player(q)));
+                if unpaid(&trial) {
+                    continue;
+                }
+                defs.push((seat_ref(q.0), None));
+            }
             let recs = attack_recs(r, owner_of(game, a), &defs);
-            let i = self.sess.decide(me.0, kind::ATTACK, purpose(act::ATTACK, r), &recs, &at).unwrap_or(0);
+            let purpose = purpose_of(act::ATTACK, r, owner_of(game, a));
+            let i = self.sess.decide(me.0, kind::ATTACK, purpose, &recs, &at).unwrap_or(0);
             if recs[i].kind == act::ATTACK {
                 kept.push((a, Target::Player(PlayerId(recs[i].target as u8))));
-                if unpaid(&kept) {
-                    kept.pop();
-                }
             }
         }
         st.attackers += kept.len() as u32;
@@ -304,11 +360,13 @@ impl Canon {
                     st,
                 )
             }
-            RequestKind::ChooseTarget { source, candidates, least, count, together, .. } if together.is_none() => {
-                let n = (*least as usize).max(1.min(*count as usize)).min(candidates.len());
-                let src = self.r(Option::<ObjectId>::from(*source));
+            RequestKind::ChooseTarget { candidates, least, count, together, .. } if together.is_none() => {
+                // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
+                let n = (*count as usize).min(candidates.len());
+                let least = (*least as usize).min(n);
                 let left: Vec<Target> = candidates.iter().copied().collect();
-                Answer::Targets(self.pick_targets(game, me, src, left, n, &at(game)).into_iter().collect())
+                let purpose = self.paying_purpose(game, p);
+                Answer::Targets(self.pick_targets(game, me, purpose, left, least, n, &at(game)).into_iter().collect())
             }
             _ => {
                 self.sess.native += 1;
