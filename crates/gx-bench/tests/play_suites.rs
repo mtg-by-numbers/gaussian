@@ -611,3 +611,21 @@ fn game_seats_two_plays_a_two_seat_limited_game() {
         .expect("seats = 3 accepted");
     assert!(e.contains("`[game] seats` is 2 or 4"), "{e}");
 }
+
+#[test]
+fn record_off_plays_the_same_rows() {
+    let rf = with(SMOKE, &scratch("rec-on.jsonl"), "[1, 4]", "[\"0123\"]");
+    assert!(rf.run.record);
+    let Some(on) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    let text = SMOKE.replace("[[seat]]", "[game]\n\n[[seat]]").replacen(
+        "cap = ",
+        "record = false\ncap = ",
+        1,
+    );
+    let off_rf = with(&text, &scratch("rec-off.jsonl"), "[1, 4]", "[\"0123\"]");
+    assert!(!off_rf.run.record);
+    let off = run(&off_rf, &opts(2, false)).expect("card data");
+    assert_eq!(on.rows, off.rows, "recording changed a game");
+}

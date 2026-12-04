@@ -33,6 +33,8 @@ pub struct Setup {
     pub search: [Option<Search>; 4],
     /// `[game] seats`: 4 (Commander) or 2 (Limited, the order's first two).
     pub seats: usize,
+    /// `[run] record`: play with the `Full` journal and reach counts.
+    pub record: bool,
 }
 
 impl Default for Setup {
@@ -42,6 +44,7 @@ impl Default for Setup {
             policy: Policy::Commander,
             search: [None; 4],
             seats: 4,
+            record: true,
         }
     }
 }
@@ -55,6 +58,7 @@ impl Setup {
             },
             search: core::array::from_fn(|k| rf.seats[k].search),
             seats: usize::from(rf.run.game.seats),
+            record: rf.run.record,
             ..Setup::default()
         }
     }
@@ -250,7 +254,7 @@ fn drive(
 }
 
 impl Table {
-    fn seating(&self, book: RealBook, seed: u64, setup: &Setup) -> (Real, Seating) {
+    fn seating(&self, book: RealBook, seed: u64, setup: &Setup, record: bool) -> (Real, Seating) {
         // A two-seat game: the seats past it get no library, which ends the
         // seat list (`Seating::libraries`), and no commander.
         let two = setup.seats < 4;
@@ -267,7 +271,7 @@ impl Table {
             commander: !two,
             options: setup.options,
             policy: self.policy,
-            record: true,
+            record,
         };
         let real = Real {
             lowerable: self.lowerable,
@@ -296,7 +300,8 @@ impl Table {
         setup: &Setup,
         x: &mut Extras,
     ) -> (Played, Option<RealBook>) {
-        let (real, seating) = self.seating(book, seed, setup);
+        // A trace needs the record whatever the run file says.
+        let (real, seating) = self.seating(book, seed, setup, setup.record || x.trace.is_some());
         // A traced game logs into a replay record too (its bundle re-applies it).
         Reach::replay_next(x.trace.is_some());
         let seated = RealWorld::seat(real, seating);
