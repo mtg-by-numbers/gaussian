@@ -31,14 +31,18 @@ priority p1
 # Two creatures die in one event: the ability triggers once.
 [actions]
 p1 op DESTROY @a @b
+
+[expect]
+count p2 graveyard 2
+events TriggerPend 1
+
+[actions]
 p1 pass
 p2 pass
 p3 pass
 p4 pass
 
 [expect]
-count p2 graveyard 2
-events TriggerPend 1
 count p1 library 4
 
 # A third creature dies the same turn: the ability is spent this turn.
