@@ -100,25 +100,23 @@ gx_sha=$(git -C "$GX" rev-parse HEAD)
 go_sha=$(git -C "$GO" rev-parse HEAD)
 d="$XE_DRIVER_ROOT/${gx_sha:0:10}-${go_sha:0:10}"
 stamp="$d/STAMP"
-[[ -f "$stamp" ]] && pass "STAMP written in the default directory" || fail "STAMP written in the default directory"
-grep -qx "gorge-commit: $go_sha" "$stamp" 2>/dev/null && pass "STAMP gorge commit" || fail "STAMP gorge commit"
-grep -qx "gaussian-commit: $gx_sha" "$stamp" 2>/dev/null && pass "STAMP gaussian commit" || fail "STAMP gaussian commit"
-grep -qx "files-tree: $(git -C "$GX" rev-parse HEAD:$FILES_REL)" "$stamp" 2>/dev/null && pass "STAMP files tree" || fail "STAMP files tree"
-grep -qx "enginebench-sha256: $(sha256sum "$d/enginebench" | cut -d' ' -f1)" "$stamp" 2>/dev/null && pass "STAMP sha256" || fail "STAMP sha256"
-grep -q '^go: ' "$stamp" 2>/dev/null && grep -q '^built: ' "$stamp" && pass "STAMP go and date" || fail "STAMP go and date"
-grep -qx 'payment-min: yes' "$stamp" 2>/dev/null && pass "STAMP payment-min" || fail "STAMP payment-min"
-grep -q 'new canon' "$d/staged.txt" 2>/dev/null && ! grep -q STALE "$d/staged.txt" && pass "stale copy replaced before the build" || fail "stale copy replaced before the build"
-grep -q 'new main' "$d/staged.txt" 2>/dev/null && pass "tracked driver file overwritten" || fail "tracked driver file overwritten"
-[[ -L "$XE_DRIVER_ROOT/current" && "$(readlink -f "$XE_DRIVER_ROOT/current")" == "$(readlink -f "$d")" ]] && pass "current link" || fail "current link"
-git -C "$GO" diff --quiet HEAD -- && [[ ! -e "$GO/internal/xcanon" && ! -e "$GO/scripts/perf-compare-build.sh" && ! -e "$GO/cmd/enginebench/canon.go" ]] &&
-	pass "gorge checkout clean after the build" || fail "gorge checkout clean after the build"
-[[ "$(bash "$GVERB" path 2>/dev/null)" == "$(readlink -f "$d")" ]] && pass "path names the driver" || fail "path names the driver"
+if [[ -f "$stamp" ]]; then pass "STAMP written in the default directory"; else fail "STAMP written in the default directory"; fi
+if grep -qx "gorge-commit: $go_sha" "$stamp" 2>/dev/null; then pass "STAMP gorge commit"; else fail "STAMP gorge commit"; fi
+if grep -qx "gaussian-commit: $gx_sha" "$stamp" 2>/dev/null; then pass "STAMP gaussian commit"; else fail "STAMP gaussian commit"; fi
+if grep -qx "files-tree: $(git -C "$GX" rev-parse HEAD:$FILES_REL)" "$stamp" 2>/dev/null; then pass "STAMP files tree"; else fail "STAMP files tree"; fi
+if grep -qx "enginebench-sha256: $(sha256sum "$d/enginebench" | cut -d' ' -f1)" "$stamp" 2>/dev/null; then pass "STAMP sha256"; else fail "STAMP sha256"; fi
+if grep -q '^go: ' "$stamp" 2>/dev/null && grep -q '^built: ' "$stamp"; then pass "STAMP go and date"; else fail "STAMP go and date"; fi
+if grep -qx 'payment-min: yes' "$stamp" 2>/dev/null; then pass "STAMP payment-min"; else fail "STAMP payment-min"; fi
+if grep -q 'new canon' "$d/staged.txt" 2>/dev/null && ! grep -q STALE "$d/staged.txt"; then pass "stale copy replaced before the build"; else fail "stale copy replaced before the build"; fi
+if grep -q 'new main' "$d/staged.txt" 2>/dev/null; then pass "tracked driver file overwritten"; else fail "tracked driver file overwritten"; fi
+if [[ -L "$XE_DRIVER_ROOT/current" && "$(readlink -f "$XE_DRIVER_ROOT/current")" == "$(readlink -f "$d")" ]]; then pass "current link"; else fail "current link"; fi
+if git -C "$GO" diff --quiet HEAD -- && [[ ! -e "$GO/internal/xcanon" && ! -e "$GO/scripts/perf-compare-build.sh" && ! -e "$GO/cmd/enginebench/canon.go" ]]; then pass "gorge checkout clean after the build"; else fail "gorge checkout clean after the build"; fi
+if [[ "$(bash "$GVERB" path 2>/dev/null)" == "$(readlink -f "$d")" ]]; then pass "path names the driver"; else fail "path names the driver"; fi
 
 # A second build replaces the link (onto the symlink, never into the directory).
 o2="$T/root/second"
 expect_ok "second build with --out" bash "$GVERB" build --gorge "$GO" --out "$o2"
-[[ "$(readlink -f "$XE_DRIVER_ROOT/current")" == "$(readlink -f "$o2")" && ! -e "$d/second" && ! -e "$o2/$(basename "$o2")" ]] &&
-	pass "current moved to the second build" || fail "current moved to the second build"
+if [[ "$(readlink -f "$XE_DRIVER_ROOT/current")" == "$(readlink -f "$o2")" && ! -e "$d/second" && ! -e "$o2/$(basename "$o2")" ]]; then pass "current moved to the second build"; else fail "current moved to the second build"; fi
 
 # check: current, then stale after a files-tree change.
 expect_ok "check passes at the build's files tree" bash "$GVERB" check
@@ -130,7 +128,7 @@ expect_err "path fails without a STAMP" "has no STAMP" bash "$GVERB" path
 
 # Old split binaries are not named by any tracked file under tools/xengine/.
 stale=$(git -C "$REAL" grep -l -E 'xpar4-bin|xpar5-bin|enginebench-ls|enginebench-min' -- tools/xengine/ ':!*standing-driver-test.sh' || true)
-[[ -z "$stale" ]] && pass "no tracked file names an old split binary" || fail "old split binary named in: $stale"
+if [[ -z "$stale" ]]; then pass "no tracked file names an old split binary"; else fail "old split binary named in: $stale"; fi
 
 if [[ $fails -gt 0 ]]; then
 	printf 'standing-driver-test: %d failed\n' "$fails" >&2
