@@ -24,8 +24,10 @@ order; O, P, U and M lines are side data keyed by game and stream index):
   terminal     the E record differs, or one trace ends where the other goes on
 
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
-`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. The
-header's optional `pay=lead|follow` key says which role a trace was written under; a `payment` class
+`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Its
+trailing `offer=RRRR:t,…` field (the sources the leader's window offered; XPAY5, report-only) is
+optional, so an `M` record carries 8 or 9 fields after the tag. The header's optional
+`pay=lead|follow` key says which role a trace was written under; a `payment` class
 in a pair where either trace is a follower is reported with the field suffix ` after-follow`.
 
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
@@ -190,18 +192,42 @@ def _pool(pool):
     return True
 
 
+def _offer(value):
+    """An `offer` trailer's value: `-`, or a comma list of `RRRR:t` (XPAY5)."""
+    if value == "-":
+        return True
+    if not value:
+        return False
+    for entry in value.split(","):
+        obj, sep, ty = entry.partition(":")
+        if not (sep and len(obj) == 4 and len(ty) == 1
+                and all(c in "0123456789abcdef" for c in obj) and ty in "WUBRGC"):
+            return False
+    return True
+
+
 def _pay(f):
     steps, cost, pool = f[5], f[6], f[7]
     if not (_pay_steps(steps) and _cost(cost) and _pool(pool)):
         raise ValueError("invalid payment record")
+    # The `offer=…` trailer is optional and additive: a record from a leader
+    # before XPAY5 carries 8 fields after the tag, one from after it carries 9.
+    offer = ""
+    if len(f) == 9:
+        field = f[8]
+        if not field.startswith("offer=") or not _offer(field[len("offer="):]):
+            raise ValueError("invalid payment record")
+        offer = field[len("offer="):]
     return ("M", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255),
-            _hexn(f[3], 16), _int(f[4], 0, 65535), steps, cost, pool)
+            _hexn(f[3], 16), _int(f[4], 0, 65535), steps, cost, pool, offer)
 
 
-# tag -> (field count after the tag, constructor)
+# tag -> (field counts after the tag, constructor). A tag whose count is a one
+# element tuple has exactly that many; a longer tuple allows the record's
+# optional trailing fields (`M`'s `offer`).
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
-           "M": (8, _pay)}
+           "M": ((8, 9), _pay)}
 
 
 def parse_line(line):
@@ -214,7 +240,8 @@ def parse_line(line):
     spec = RECORDS.get(parts[0])
     if spec is None:
         raise ValueError("unknown record tag")
-    if len(parts) - 1 != spec[0]:
+    want = spec[0] if isinstance(spec[0], tuple) else (spec[0],)
+    if len(parts) - 1 not in want:
         raise ValueError("wrong number of TSV fields")
     return spec[1](parts[1:])
 

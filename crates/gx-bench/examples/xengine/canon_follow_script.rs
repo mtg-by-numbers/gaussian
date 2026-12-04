@@ -17,6 +17,8 @@ use gx_oracle::trace::parse_pay;
 use gx_prog::spell::FlexPip;
 use gx_state::event::mana as unit;
 
+use super::offer::{Offer, parse_set};
+
 /// The most steps one payment records: the leader writer's own cap.
 pub(crate) const MAX_PAY_STEPS: usize = 24;
 /// Mana types a step or a pool group counts, in `WUBRGC` order (CR 106.1).
@@ -70,6 +72,10 @@ pub(crate) struct ScriptRow {
     /// The pool the payment left: unrestricted and restricted counts per type.
     pub(crate) free: [u8; PAY_TYPES],
     pub(crate) held: [u8; PAY_TYPES],
+    /// XPAY5: the `(ref, mana type)` set the leader's window offered at its
+    /// first pose; `None` when the record has no `offer` trailer, and then the
+    /// follower has nothing to compare (report-only data, never an `X`).
+    pub(crate) offer: Option<Vec<Offer>>,
 }
 
 impl ScriptRow {
@@ -180,6 +186,7 @@ fn row_of(rec: &gx_oracle::trace::PayRec<'_>) -> Result<ScriptRow, String> {
         cost: parse_cost(rec.cost).ok_or("bad M cost")?,
         free: [0; PAY_TYPES],
         held: [0; PAY_TYPES],
+        offer: rec.offer.map(parse_set),
     };
     if rec.steps != "-" {
         for (i, s) in rec.steps.split(',').enumerate() {
@@ -274,6 +281,10 @@ fn parse_pool(s: &str) -> Option<([u8; PAY_TYPES], [u8; PAY_TYPES])> {
     Some((free, held))
 }
 
+/// The most `offer` difference lines one run keeps: the runner reports the
+/// first 20, so a longer file would only cost memory.
+pub(crate) const MAX_OFFER_LINES: usize = 256;
+
 /// The follower's payment state: the open window's row and step, the ordinal
 /// of the next window, and the counters the run summary prints.
 pub(crate) struct FollowLog {
@@ -307,6 +318,10 @@ pub(crate) struct FollowLog {
     flex_pips: [u8; 8],
     /// Windows whose leader set differs from gaussian's own canonical set.
     policy_diff: u32,
+    /// XPAY5: windows whose leader *offered* a different `(ref, mana type)` set
+    /// than this window does, and one `<trace>.offer.tsv` line for each.
+    offer_diff: u32,
+    offer_lines: Vec<String>,
 }
 
 impl FollowLog {
@@ -330,6 +345,8 @@ impl FollowLog {
             flex_idx: 0,
             flex_pips: [0; 8],
             policy_diff: 0,
+            offer_diff: 0,
+            offer_lines: Vec::new(),
         }
     }
 
@@ -339,6 +356,35 @@ impl FollowLog {
 
     pub(crate) const fn policy_diff(&self) -> u32 {
         self.policy_diff
+    }
+
+    pub(crate) const fn offer_diff(&self) -> u32 {
+        self.offer_diff
+    }
+
+    pub(crate) fn offer_lines(&self) -> &[String] {
+        &self.offer_lines
+    }
+
+    /// Counts one offered-set difference and keeps its line for
+    /// `<trace>.offer.tsv` (`g k seat ref-only-leader ref-only-follower`).
+    /// Report-only: the caller never stops the game for it.
+    pub(super) fn note_offer_diff(
+        &mut self,
+        game: u32,
+        k: u32,
+        seat: u8,
+        only_leader: &str,
+        only_follower: &str,
+    ) {
+        self.offer_diff = self.offer_diff.saturating_add(1);
+        // A run of 20 seeds pays thousands of windows; the runner prints the
+        // first 20 differences, so a bounded side file is enough.
+        if self.offer_lines.len() < MAX_OFFER_LINES {
+            self.offer_lines.push(format!(
+                "{game}\t{k}\t{seat}\t{only_leader}\t{only_follower}"
+            ));
+        }
     }
 
     pub(crate) fn script_len(&self) -> usize {

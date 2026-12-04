@@ -373,8 +373,9 @@ impl<P: Program> CanonSession<'_, P> {
         }
         // XPAY2a: one `M` record per window, opened here so every path below
         // (planned, greedy fallback, or paid from the pool with no step) is
-        // recorded the same way.
-        self.pay_open(&d);
+        // recorded the same way. XPAY5: the window's offered-source set is
+        // read at this first pose, while every source is still offered.
+        self.pay_open(&d, codes);
         if let Some(i) = codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Done))
@@ -429,7 +430,7 @@ impl<P: Program> CanonSession<'_, P> {
             .exception(self.k, ExceptionClass::Unencodable, &detail);
     }
 
-    fn slot_ability_face(&mut self, slot: u16) -> Option<(u16, u8, bool)> {
+    pub(super) fn slot_ability_face(&mut self, slot: u16) -> Option<(u16, u8, bool)> {
         let sl = *EmitStore::regions(self.g).slots.get(usize::from(slot))?;
         let ch = self.d.view();
         let copies = chars::copies(ch.ce_orders);

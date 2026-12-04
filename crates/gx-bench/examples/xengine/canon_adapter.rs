@@ -13,6 +13,8 @@ mod follow_script;
 mod mana;
 #[path = "canon_mana_follow.rs"]
 mod mana_follow;
+#[path = "canon_offer.rs"]
+mod offer;
 
 use follow::PayLog;
 use follow_script::FollowLog;
@@ -114,6 +116,11 @@ pub struct CanonGameOut {
     /// `--pay-follow`: mana windows whose leader set differs from gaussian's
     /// own canonical set (a policy count; design §4.3 step 5).
     pub pay_policy_diff: u32,
+    /// XPAY5: mana windows whose leader *offered* a different `(ref, mana
+    /// type)` set than this window does (report-only), and the side lines the
+    /// driver writes to `<trace>.offer.tsv`.
+    pub pay_offer_diff: u32,
+    pub offer_lines: String,
 }
 
 /// Options for running one canonical game.
@@ -667,6 +674,8 @@ impl<P: Program> CanonSession<'_, P> {
             .end(winner, turns, self.canon, self.native, self.elided);
         let (pay, pay_unknown) = self.pay.counts();
         let pay_policy_diff = self.follow.policy_diff();
+        let pay_offer_diff = self.follow.offer_diff();
+        let offer_lines = self.follow.offer_lines().join("\n");
         CanonGameOut {
             turns,
             canon: self.canon,
@@ -684,6 +693,8 @@ impl<P: Program> CanonSession<'_, P> {
             pay,
             pay_unknown,
             pay_policy_diff,
+            pay_offer_diff,
+            offer_lines,
         }
     }
 }

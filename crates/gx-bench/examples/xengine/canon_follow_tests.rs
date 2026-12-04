@@ -158,6 +158,9 @@ struct FollowRun {
     tapped: Vec<bool>,
     stopped: bool,
     policy_diff: u32,
+    /// XPAY5: the offered-set statistic and its side lines.
+    offer_diff: u32,
+    offer_lines: Vec<String>,
 }
 
 /// One `M` line for the fixture's first payment: game 0, seat 0, ordinal 0, at
@@ -216,6 +219,8 @@ where
                 tapped,
                 stopped: sess.stopped,
                 policy_diff: sess.follow.policy_diff(),
+                offer_diff: sess.follow.offer_diff(),
+                offer_lines: sess.follow.offer_lines().to_vec(),
             }
         },
     )
@@ -236,6 +241,47 @@ fn step_of(aref: u16, t: usize) -> String {
     counts[t] = 1;
     let s: String = counts.iter().map(|n| format!("{n:x}")).collect();
     format!("{aref:04x}/{s}")
+}
+
+#[test]
+fn a_source_only_the_leader_offers_is_counted() {
+    // XPAY5: the leader's window offered a third land (it had one the follower
+    // had tapped, CR 302.6), so the two sides disagree about which other
+    // sources could have paid. The window still follows the record exactly, so
+    // there is no `X`: a wrongly offered source is a report line and a count,
+    // never a class, and the follower must not stop for it (design §2 option
+    // (c), §6).
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE), (302, CARD_ISLE)],
+        &[2],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            // The leader offered all three lands' blue; the third was tapped on
+            // this side before the window opened.
+            let mut all = b.refs.clone();
+            all.sort_unstable();
+            let offer = format!("{:04x}:U,{:04x}:U,{:04x}:U", all[0], all[1], all[2]);
+            format!("M\t0\t0\t0\t{purpose:016x}\t0\t{steps}\t01/010000\t000000\toffer={offer}\n")
+        },
+    );
+    assert!(
+        !res.stopped,
+        "a report-only difference must not stop the run: {:?}",
+        x_details(&res.trace)
+    );
+    assert!(
+        x_details(&res.trace).is_empty(),
+        "report-only: no X record at all, got {:?}",
+        x_details(&res.trace)
+    );
+    assert_eq!(res.offer_diff, 1, "one window, one offered-set difference");
+    assert_eq!(res.offer_lines.len(), 1, "{:?}", res.offer_lines);
+    let want = format!("0\t0\t0\t{:04x}:U\t-", res.refs[2]);
+    assert_eq!(
+        res.offer_lines[0], want,
+        "the line names both sides' extras"
+    );
 }
 
 #[test]

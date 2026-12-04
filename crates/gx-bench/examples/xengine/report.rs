@@ -21,6 +21,9 @@ pub(crate) struct RunTotals {
     /// `--pay-follow`: windows whose leader set differs from gaussian's own
     /// canonical set (a policy count, never an `X`; design §4.3 step 5).
     pub(crate) pay_policy_diff: u64,
+    /// XPAY5: windows whose leader *offered* a different source set than this
+    /// window does (report-only; design §2 option (c)).
+    pub(crate) pay_offer_diff: u64,
 }
 
 pub(crate) fn print_report(
@@ -59,7 +62,10 @@ pub(crate) fn print_report(
     // XPAY2b: how often gaussian's own canonical payment set was not the
     // leader's. A statistic of the run, never a difference.
     let diff_json = if a.pay_follow.is_some() {
-        format!(",\"pay_policy_diff\":{}", tot.pay_policy_diff)
+        format!(
+            ",\"pay_policy_diff\":{},\"pay_offer_diff\":{}",
+            tot.pay_policy_diff, tot.pay_offer_diff
+        )
     } else {
         String::new()
     };

@@ -25,6 +25,7 @@ use super::follow::{ability_yield, fits, left_window, pool_counts, pool_delta};
 use super::follow_script::{
     Found, MAX_PAY_STEPS, STEP_LIFE, STEP_MANA, STEP_SAC, STEP_TAP, STEP_UNKNOWN,
 };
+use super::offer::diff;
 
 /// The mana types a pool group counts (CR 106.1), one count per type.
 const TYPES: usize = unit::TYPES;
@@ -70,8 +71,29 @@ impl<P: Program> CanonSession<'_, P> {
             let theirs = theirs.map_or_else(|| "none".to_owned(), cost_text);
             return Some(format!("cost {ours} vs {theirs}"));
         }
+        self.follow_offer_diff(d, codes);
         self.follow_policy_diff(d, codes);
         None
+    }
+
+    /// XPAY5: compares the set of sources this window offers with the leader's,
+    /// read off the record's `offer` trailer. A difference is a statistic and
+    /// one `<trace>.offer.tsv` line, never an `X` (design §2 option (c), §6):
+    /// which sources a window offers is the engines' policy surface, and the
+    /// lane reports it for a week before it can become a class.
+    fn follow_offer_diff(&mut self, d: &Decision, codes: &[u32]) {
+        let Some(theirs) = self.follow.row().and_then(|r| r.offer.clone()) else {
+            // A record from before the field existed: nothing to compare.
+            return;
+        };
+        let ours = self.offer_set(d, codes);
+        if ours == theirs {
+            return;
+        }
+        let (only_leader, only_follower) = diff(&ours, &theirs);
+        let (game, k, seat) = (self.game_idx(), self.k, d.seat);
+        self.follow
+            .note_offer_diff(game, k, seat, &only_leader, &only_follower);
     }
 
     /// Counts `pay_policy_diff` when gaussian's own canonical payment set is

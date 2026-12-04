@@ -17,6 +17,13 @@ payment it made (the `M` record, `--pay-trace`), and the other follows it
   --payment both    `follow`, and the own-versus-own pairs (gaussian ~ gorge,
                     gaussian ~ dirac, gorge ~ dirac) in the same document.
 
+XPAY5 (report-only): each side also computes the set of sources its window offers at the
+window's first pose. The leader writes its own into the `M` record's optional `offer` trailer,
+each follower compares it with its own and counts `pay_offer_diff` -- never an `X`, never a class
+-- and the runner writes the first 20 differences, with their `g k seat` keys, to
+`<parity>.offer.tsv`. A source only one side offers is a report line the owner reads, not a
+difference (CR 302.6, 106.6).
+
 A `payment` class in a followed pair is a **driver defect**: the follower failed to report
 a follow gap it should have written as `X follow` (parity.py marks such a field
 `after-follow`, XPAY1). `--payment follow` must show none; the report prints one line per
@@ -65,6 +72,7 @@ DIRECTIONS = (
 POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
 POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
 BATCH_LIMIT_SECS = 540  # a batch invocation must stay inside the gate's ten minutes
+OFFER_LIMIT = 20  # the report keeps the first 20 offered-set differences of a policy
 
 
 def die(msg):
@@ -156,6 +164,9 @@ def follower_stats(stdout_path):
     diff = doc.get("pay_policy_diff", detail.get("PayPolicyDiff"))
     if isinstance(diff, int):
         out["pay_policy_diff"] = diff
+    offers = doc.get("pay_offer_diff", detail.get("PayOfferDiff"))
+    if isinstance(offers, int):
+        out["pay_offer_diff"] = offers
     follow = doc.get("follow", detail.get("Follow"))
     if isinstance(follow, int):
         out["follow"] = follow
@@ -176,6 +187,47 @@ def follow_details(trace_path):
             if len(p) >= 5 and p[3] == "follow":
                 counts[p[4]] = counts.get(p[4], 0) + 1
     return dict(sorted(counts.items()))
+
+
+def offer_differences(trace_path, limit=OFFER_LIMIT):
+    """The follower's offered-set differences, from its `<trace>.offer.tsv` (XPAY5).
+
+    One row per window whose leader offered a different `(ref, mana type)` set than the
+    follower does: `g k seat ref-only-leader ref-only-follower`. Report data only.
+    """
+    rows = []
+    path = trace_path + ".offer.tsv"
+    if not os.path.isfile(path):
+        return rows
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            line = raw.rstrip("\r\n")
+            if not line or line.startswith("#"):
+                continue
+            p = line.split("\t")
+            if len(p) != 5:
+                continue
+            rows.append({"g": p[0], "k": p[1], "seat": p[2],
+                         "leader_only": p[3], "follower_only": p[4]})
+            if len(rows) >= limit:
+                break
+    return rows
+
+
+def offer_path(out_json):
+    """Where a policy's first offer differences are written: beside its parity document."""
+    root, _ = os.path.splitext(out_json)
+    return f"{root}.offer.tsv"
+
+
+def write_offer_file(by_follower, path):
+    """Write the first offer differences with their keys; the file always exists."""
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("# follower\tg\tk\tseat\tref-only-leader\tref-only-follower\n")
+        for name in sorted(by_follower):
+            for r in by_follower[name]:
+                fh.write(f"{name}\t{r['g']}\t{r['k']}\t{r['seat']}\t"
+                         f"{r['leader_only']}\t{r['follower_only']}\n")
 
 
 # ---------------------------------------------------------------- comparing
@@ -278,7 +330,7 @@ def compare(parity_py, plan, traces, out_json, tag, work, skipped=None, perf_pat
     doc["warnings"] = warnings
     if skipped:
         doc["skipped_engines"] = dict(sorted(skipped.items()))
-    diff, details = {}, {}
+    diff, details, offers, first = {}, {}, {}, {}
     for name in sorted(FOLLOWERS):
         if name not in present:
             continue
@@ -286,12 +338,23 @@ def compare(parity_py, plan, traces, out_json, tag, work, skipped=None, perf_pat
         st = follower_stats(path) if path else {}
         if "pay_policy_diff" in st:
             diff[name] = st["pay_policy_diff"]
+        if "pay_offer_diff" in st:
+            offers[name] = st["pay_offer_diff"]
         details[name] = follow_details(traces[name])
+        rows = offer_differences(traces[name])
+        if rows:
+            first[name] = rows
     doc["pay_policy_diff"] = diff
     doc["pay_policy_diff_total"] = sum(diff.values())
+    doc["pay_offer_diff"] = offers
+    doc["pay_offer_diff_total"] = sum(offers.values())
+    doc["offer_differences"] = first
     doc["follow_details"] = details
     doc["driver_defects"] = driver_defects(pairs)
     _write_json(out_json, doc)
+    if first:
+        write_offer_file(first, offer_path(out_json))
+        print(f"offer differences (report-only): {offer_path(out_json)}", flush=True)
     return doc
 
 
@@ -301,11 +364,11 @@ def _write_json(path, doc):
         fh.write("\n")
 
 
-def totals(docs):
-    """`pay_policy_diff` summed over every policy's document."""
+def totals(docs, key="pay_policy_diff"):
+    """`pay_policy_diff` (or `pay_offer_diff`) summed over every policy's document."""
     out = {}
     for doc in docs.values():
-        _sum_into(out, doc.get("pay_policy_diff"))
+        _sum_into(out, doc.get(key))
     return dict(sorted(out.items()))
 
 
@@ -342,13 +405,19 @@ def merge_docs(docs):
         out["pairs"][key]["direction"] = direction
     out["all"] = merge_tallies([d["all"] for d in docs])
     out["warnings"] = sorted({w for d in docs for w in d.get("warnings") or []})
-    diff, details = {}, {}
+    diff, details, offers, first = {}, {}, {}, {}
     for d in docs:
         _sum_into(diff, d.get("pay_policy_diff"))
+        _sum_into(offers, d.get("pay_offer_diff"))
         for follower, hist in (d.get("follow_details") or {}).items():
             _sum_into(details.setdefault(follower, {}), hist)
+        for follower, rows in (d.get("offer_differences") or {}).items():
+            first.setdefault(follower, []).extend(rows)
     out["pay_policy_diff"] = dict(sorted(diff.items()))
     out["pay_policy_diff_total"] = sum(diff.values())
+    out["pay_offer_diff"] = dict(sorted(offers.items()))
+    out["pay_offer_diff_total"] = sum(offers.values())
+    out["offer_differences"] = {k: v[:OFFER_LIMIT] for k, v in sorted(first.items())}
     out["follow_details"] = {k: dict(sorted(v.items())) for k, v in sorted(details.items())}
     out["driver_defects"] = [x for d in docs for x in d.get("driver_defects") or []]
     out["batches"] = len(docs)
@@ -381,17 +450,19 @@ def print_section(par, policies=POLICIES):
         print()
         print(f"### Payment parity: {pol}")
         print()
-        print("| Direction | Pair | Compared | Excluded | Identical | Rate | Classes | Follow details | pay_policy_diff |")
-        print("|---|---|---:|---:|---:|---:|---|---|---:|")
+        print("| Direction | Pair | Compared | Excluded | Identical | Rate | Classes | Follow details | pay_policy_diff | pay_offer_diff |")
+        print("|---|---|---:|---:|---:|---:|---|---|---:|---:|")
         for key, tally in sorted(pdoc["pairs"].items()):
             direction = tally.get("direction", key.split(" ", 1)[0])
             pair = key.split(" ", 1)[1] if " " in key else key
             follower = next((s for s in pair.split("~") if s in FOLLOWERS), None)
             details = _hist((pdoc.get("follow_details") or {}).get(follower)) if follower else "-"
             diff = (pdoc.get("pay_policy_diff") or {}).get(follower)
+            offers = (pdoc.get("pay_offer_diff") or {}).get(follower)
             print(f"| {direction} | {pair} | {tally['games_compared']} | {tally['games_excluded']} | "
                   f"{tally['identical']} | {_rate(tally)} | {_hist(tally.get('class_histogram'))} | "
-                  f"{details} | {'-' if diff is None else diff} |")
+                  f"{details} | {'-' if diff is None else diff} | "
+                  f"{'-' if offers is None else offers} |")
     _print_defects(par, policies)
 
 
@@ -434,6 +505,17 @@ def _print_defects(par, policies=POLICIES):
               f"(total {total}); a statistic, never a difference.")
     else:
         print(f"- `pay_policy_diff`: total {total}.")
+    offers = par.get("pay_offer_diff") or {}
+    if offers:
+        parts = ", ".join(f"{k}={v}" for k, v in sorted(offers.items()))
+        print(f"- `pay_offer_diff` (the follower's window offered a different source set than the "
+              f"leader's): {parts} (total {sum(offers.values())}); report-only, never a class.")
+    first = par.get("offer_differences") or {}
+    rows = sum(len(v) for v in first.values())
+    if rows:
+        print(f"- the first {rows} offered-set difference(s) are in the policy's "
+              f"`*.offer.tsv`, keyed `g k seat`; each is a real finding or a usefulness-filter "
+              f"difference (CR 302.6, 106.6), never a difference of this census.")
 
 
 # ---------------------------------------------------------------- the dry run
@@ -588,14 +670,21 @@ def run_batches(script, argv, out, seeds, batch_games, mode, schema, warning, po
         merged = merge_docs(docs)
         _write_json(os.path.join(out, f"parity-{tag}.json"), merged)
         parity[pol] = merged
-    diff = {}
+    diff, offers, first = {}, {}, {}
     details = {}
     for pol in policies:
-        _sum_into(diff, (parity.get(pol) or {}).get("pay_policy_diff"))
-        for follower, hist in ((parity.get(pol) or {}).get("follow_details") or {}).items():
+        pdoc = parity.get(pol) or {}
+        _sum_into(diff, pdoc.get("pay_policy_diff"))
+        _sum_into(offers, pdoc.get("pay_offer_diff"))
+        for follower, hist in (pdoc.get("follow_details") or {}).items():
             _sum_into(details.setdefault(follower, {}), hist)
+        for follower, rows in (pdoc.get("offer_differences") or {}).items():
+            first.setdefault(follower, []).extend(rows)
     parity["pay_policy_diff"] = dict(sorted(diff.items()))
     parity["pay_policy_diff_total"] = sum(diff.values())
+    parity["pay_offer_diff"] = dict(sorted(offers.items()))
+    parity["pay_offer_diff_total"] = sum(offers.values())
+    parity["offer_differences"] = {k: v[:OFFER_LIMIT] for k, v in sorted(first.items())}
     parity["follow_details"] = {k: dict(sorted(v.items())) for k, v in sorted(details.items())}
     doc = {"schema": schema, "warning": warning,
            "host": host_of(runs), "config": {"seats": seats_of(runs), "rounds": 0,

@@ -514,6 +514,7 @@ func (c *canonGame) followOpen(d *decision.Decision) bool {
 		}
 	}
 	f.n++
+	c.followOfferDiff(d, rec)
 	return true
 }
 

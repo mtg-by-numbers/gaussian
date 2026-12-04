@@ -250,6 +250,12 @@ for g in range(games):
 if trace_path:
     with open(trace_path, "w") as fh:
         fh.write("\n".join(out_lines) + "\n")
+    # XPAY5: a follower writes the windows whose leader offered a different source set
+    # beside its trace, one `g k seat leader-only follower-only` line each.
+    if "--pay-follow" in args or "-pay-follow" in args:
+        with open(trace_path + ".offer.tsv", "w") as fh:
+            fh.write("#\tg\tk\tseat\tref-only-leader\tref-only-follower\n")
+            fh.write("0\t0\t0\t0114:U\t-\n")
 if opts.get("digest"):
     with open(opts["digest"], "w") as fh:
         for g in range(games):
@@ -265,8 +271,9 @@ summary = {
 if "--pay-follow" in args:
     # one shape per driver: gaussian's top-level key, gorge's `detail` struct
     summary["pay_policy_diff"] = 1
+    summary["pay_offer_diff"] = 1
 elif "-pay-follow" in args:
-    summary["detail"] = {"PayPolicyDiff": 2, "Follow": 0}
+    summary["detail"] = {"PayPolicyDiff": 2, "PayOfferDiff": 1, "Follow": 0}
 print(json.dumps(summary))
 '''
 
@@ -844,6 +851,17 @@ class ParityRunTests(unittest.TestCase):
         self.assertNotIn("own", doc["directions"])
         # pay_policy_diff is read from both follower summary shapes and summed.
         self.assertEqual(doc["pay_policy_diff"], {"gaussian-f": 1, "gorge-f": 2})
+        # XPAY5: pay_offer_diff likewise, and the first offer differences are written
+        # beside the parity document with their keys (report-only).
+        self.assertEqual(doc["pay_offer_diff"], {"gaussian-f": 1, "gorge-f": 1})
+        self.assertEqual(doc["pay_offer_diff_total"], 2)
+        self.assertEqual(sorted(doc["offer_differences"]), ["gaussian-f", "gorge-f"])
+        offers_path = os.path.join(out, "parity-fixed.offer.tsv")
+        self.assertTrue(os.path.isfile(offers_path), offers_path)
+        with open(offers_path, encoding="utf-8") as fh:
+            rows = [ln.split("\t") for ln in fh.read().splitlines() if not ln.startswith("#")]
+        self.assertEqual(rows, [["gaussian-f", "0", "0", "0", "0114:U", "-"],
+                                ["gorge-f", "0", "0", "0", "0114:U", "-"]])
         self.assertEqual(doc["driver_defects"], [])
         with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
             res = json.load(fh)

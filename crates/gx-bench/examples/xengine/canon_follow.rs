@@ -75,6 +75,10 @@ pub(crate) struct PayLog {
     seat: u8,
     /// The locked cost at 601.2f, as the window frame's plan pips.
     cost: [u8; 8],
+    /// XPAY5: the `(ref, mana type)` set the window offered at its first pose,
+    /// as the `offer` trailer spells it (`canon_offer.rs`). Report-only data the
+    /// follower compares its own set with.
+    offer: String,
     len: u8,
     steps: [Step; MAX_PAY_STEPS],
     /// Whether some part of this payment could not be named.
@@ -100,6 +104,7 @@ impl PayLog {
             k: 0,
             seat: 0,
             cost: [0; 8],
+            offer: String::new(),
             len: 0,
             steps: [Step::EMPTY; MAX_PAY_STEPS],
             unnamed: false,
@@ -150,13 +155,14 @@ impl PayLog {
         self.frame = u16::MAX;
         self.len = 0;
         self.cost = [0; 8];
+        self.offer.clear();
         self.unnamed = false;
     }
 
     /// Opens the window posed by frame `frame`. A window already open for that
     /// frame keeps its steps: the engine poses the same window again after
     /// every ability it resolves.
-    fn begin(&mut self, frame: u16, k: u32, seat: u8, cost: Option<[u8; 8]>) {
+    fn begin(&mut self, frame: u16, k: u32, seat: u8, cost: Option<[u8; 8]>, offer: &str) {
         if self.open && self.frame == frame {
             return;
         }
@@ -166,6 +172,8 @@ impl PayLog {
         self.k = k;
         self.seat = seat;
         self.cost = cost.unwrap_or([0; 8]);
+        self.offer.clear();
+        self.offer.push_str(offer);
         if self.cost[unit::TYPES] != 0 {
             // A `{S}` pip: the `M` cost field has no room for it (design §4.1).
             self.unnamed = true;
@@ -413,6 +421,9 @@ impl PayLog {
             steps: &steps,
             cost: &cost,
             pool: &pool_field,
+            // XPAY5: always written by this driver, so a follower can always
+            // compare; a record from an older leader simply has no trailer.
+            offer: Some(&self.offer),
         };
         let mut line = String::new();
         let _ = write_pay(&rec, &mut line);
@@ -428,8 +439,10 @@ impl PayLog {
 
 impl<P: Program> CanonSession<'_, P> {
     /// Opens the payment log for the mana window posed by `d` (design 2: every
-    /// window path takes this branch, the greedy fallback included).
-    pub(super) fn pay_open(&mut self, d: &Decision) {
+    /// window path takes this branch, the greedy fallback included). `codes`
+    /// are the window's offered answers: XPAY5 reads the offered-source set
+    /// off them at this first pose.
+    pub(super) fn pay_open(&mut self, d: &Decision, codes: &[u32]) {
         if !self.pay.on() || (self.pay.open && self.pay.frame == d.frame) {
             return;
         }
@@ -438,7 +451,9 @@ impl<P: Program> CanonSession<'_, P> {
             self.pay_close();
         }
         let cost = self.locked_pips(d);
-        self.pay.begin(d.frame, self.k, d.seat, cost);
+        let offer = self.offer_text(d, codes);
+
+        self.pay.begin(d.frame, self.k, d.seat, cost, &offer);
     }
 
     /// Closes the open window when the answer just applied took the frame out
