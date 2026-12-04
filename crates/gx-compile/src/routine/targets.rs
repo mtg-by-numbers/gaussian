@@ -187,7 +187,9 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Permanent
         | Filter::Keyword(_)
         | Filter::Spell
-        | Filter::Commander => {}
+        | Filter::Commander
+        | Filter::ChosenType
+        | Filter::ChosenColour => {}
     }
 }
 

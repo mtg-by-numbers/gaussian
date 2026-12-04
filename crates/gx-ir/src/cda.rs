@@ -64,6 +64,10 @@ pub enum CdaChange {
     /// CR 604.3, 613.4a: base power and toughness each become this count
     /// (layer 7a; a characteristic-defining ability).
     SetBasePtCount(crate::value::Value),
+    /// Layer 4: the creature type its source's controller chose as it
+    /// entered is added to the source (CR 607.2, 613.1d, 205.3m); nothing is
+    /// added when none was chosen.
+    AddChosenType,
 }
 
 /// One change of a characteristic-defining ability or a resolved effect.
@@ -132,6 +136,7 @@ impl Cda {
                 let mut sink = Bytes(&mut eat);
                 core::hash::Hash::hash(v, &mut sink);
             }
+            CdaChange::AddChosenType => eat(10),
         }
         ((h >> 32) as i32, h as i32)
     }

@@ -21,8 +21,16 @@
 //! `Not(SameObject(EventSubject))` dropped (CR 614.1c, 614.12). Other
 //! battlefield replacements return `None` and keep their census kind refusals.
 //!
+//! A body whose instruction is one `ChooseValue` of a `CreatureType` or a
+//! `Color` by its controller (count exactly one, no exceptions; a colour's
+//! options none or any colour) lowers to [`Entry::choose`]: the permanent's
+//! controller chooses as it enters (CR 614.1c, 614.12, 205.3m, 105.1), and
+//! the abilities that read "the chosen type" read it (CR 607.2). The family
+//! also owns the readers' kinds: the `Chosen` filter leaf (`filter::filter`
+//! lowers it to `Filter::ChosenType` or `Filter::ChosenColour`).
+//!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
-//! (`shape:enter payment`), a choice (`shape:enter choice`), any other
+//! (`shape:enter payment`), a choice of another shape (`shape:enter choice`), any other
 //! counter amount (`shape:enter counter amount`) and any other grant shape
 //! (`shape:entry grant`).
 //!
@@ -32,7 +40,7 @@ use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Counter;
-use gx_ir::enter::{Entry, Grant};
+use gx_ir::enter::{Choose, Entry, Grant};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -46,10 +54,18 @@ pub const KINDS: &[&str] = &[
     // The X of the spell the permanent was (CR 107.3m); elsewhere still
     // refused by `filter::number` as `Expr::CastX`.
     "Expr::CastX",
+    // The entry choice (CR 614.1c) and the filter leaf that reads it (CR 607.2).
+    "Operation::ChooseValue",
+    "ValueKind::CreatureType",
+    "ValueKind::Color",
+    "ChoiceCount::Exactly",
+    "ObjectFilter::Chosen",
+    // "Choose a colour": the option of any colour.
+    "Operand::Term[ChoosableColor/AnyColor]",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/3";
+pub const VERSION: &str = "enter/4";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -243,7 +259,11 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
     }
     let mut then = Entry::default();
     body(list("then"), &mut then)?;
-    if !then.tapped || !then.counters.is_empty() || then.tapped_if.is_some() {
+    if !then.tapped
+        || !then.counters.is_empty()
+        || then.tapped_if.is_some()
+        || then.choose.is_some()
+    {
         return Err(shape("enter condition"));
     }
     let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
@@ -265,10 +285,50 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
         match kind(op) {
             Some("ModifyEvent") => change(args(op).get("change"), e)?,
             Some("PayCost") => return Err(shape("enter payment")),
-            Some("ChooseValue" | "ChooseObjects") => return Err(shape("enter choice")),
+            Some("ChooseValue") => choice(args(op), e)?,
+            Some("ChooseObjects") => return Err(shape("enter choice")),
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
         }
     }
+    Ok(())
+}
+
+/// The entry choice of a `ChooseValue` operation's arguments `a` into `e`:
+/// its controller chooses one creature type or one colour, with no exceptions
+/// (CR 614.1c, 205.3m, 105.1). Anything else is `shape:enter choice`.
+fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
+    let refuse = || shape("enter choice");
+    let by_you = a
+        .get("choosers")
+        .is_some_and(|c| kind(c) == Some("One") && kind(args(c)) == Some("AbilityController"));
+    let t = a.get("terms").ok_or_else(refuse)?;
+    let one = t
+        .get("count")
+        .and_then(|c| c.get("Exactly"))
+        .is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
+    let none = |k: &str| t.get(k).is_none_or(super::statics::is_inert);
+    let options = t.get("options").and_then(Value::arr).unwrap_or(&[]);
+    let any_colour = |o: &Value| {
+        o.get("args").is_some_and(|x| {
+            x.get("family").and_then(Value::str) == Some("ChoosableColor")
+                && x.get("form").and_then(Value::str) == Some("AnyColor")
+                && x.get("operands").is_none_or(super::statics::is_inert)
+        })
+    };
+    let chosen = match a.get("kind").and_then(Value::str) {
+        Some("CreatureType") if options.is_empty() => Choose::CreatureType,
+        Some("Color") if options.is_empty() || matches!(options, [o] if any_colour(o)) => {
+            Choose::Colour
+        }
+        _ => return Err(refuse()),
+    };
+    let plain = ["except", "ordered", "random", "secret", "unchosen"]
+        .iter()
+        .all(|k| none(k));
+    if !by_you || !one || !plain || e.choose.is_some() {
+        return Err(refuse());
+    }
+    e.choose = Some(chosen);
     Ok(())
 }
 

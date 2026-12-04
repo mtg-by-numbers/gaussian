@@ -36,6 +36,8 @@ const fn lane(m: Mana) -> usize {
         Mana::R => 3,
         Mana::G => 4,
         Mana::C => 5,
+        // Never a cost symbol: past the lanes, so a cost naming it is refused.
+        Mana::Chosen => 8,
     }
 }
 

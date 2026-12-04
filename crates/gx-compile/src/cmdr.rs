@@ -30,6 +30,7 @@ pub fn bit(m: Mana) -> u8 {
         Mana::B => 1 << 2,
         Mana::R => 1 << 3,
         Mana::G => 1 << 4,
-        Mana::C => 0,
+        // Prints no symbol (CR 903.4): never an identity bit.
+        Mana::C | Mana::Chosen => 0,
     }
 }

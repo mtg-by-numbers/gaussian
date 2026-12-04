@@ -369,6 +369,6 @@ fn other_battlefield_replacements_keep_refusals() {
         "shape:entry grant"
     );
 
-    assert_eq!(enter::VERSION, "enter/3");
+    assert_eq!(enter::VERSION, "enter/4");
     assert!(!enter::KINDS.contains(&"ReplacementActive::Battlefield"));
 }

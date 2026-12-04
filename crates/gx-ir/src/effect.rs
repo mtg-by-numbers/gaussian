@@ -110,6 +110,9 @@ pub enum Mana {
     G,
     /// Colourless.
     C,
+    /// The colour its source's controller chose as it entered (CR 607.2,
+    /// 106.1). Its number, 7, is the engine's chosen-colour mana type.
+    Chosen = 7,
 }
 
 /// One effect instruction (CR 608.2c).

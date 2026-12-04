@@ -44,7 +44,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/3";
+pub const VERSION: &str = "mana/4";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -63,8 +63,13 @@ fn amount(x: &Value) -> Result<(Mana, u8), Refusal> {
         Num::Fixed(n) => u8::try_from(n).map_err(|_| shape("mana amount"))?,
         _ => return Err(shape("mana amount")),
     };
-    let c = super::ability::mana(am.get("color").and_then(Value::str))
-        .ok_or_else(|| shape("mana colour"))?;
+    let color = am.get("color").and_then(Value::str);
+    // CR 607.2, 106.1: the colour its source's controller chose as it entered.
+    let c = if color == Some("Chosen") {
+        Mana::Chosen
+    } else {
+        super::ability::mana(color).ok_or_else(|| shape("mana colour"))?
+    };
     Ok((c, n))
 }
 
@@ -83,6 +88,9 @@ fn count(r: &Value) -> Result<u8, Refusal> {
 /// same positive amount, scaled by `times`.
 fn choose_one(xs: &[Value], times: u8) -> Result<(Vec<Mana>, u8), Refusal> {
     let alts = xs.iter().map(amount).collect::<Result<Vec<_>, _>>()?;
+    if alts.iter().any(|a| a.0 == Mana::Chosen) {
+        return Err(shape("mana choice"));
+    }
     let n = alts.first().map_or(0, |a| a.1);
     if alts.iter().any(|a| a.1 != n) {
         return Err(shape("mana choice"));
@@ -337,6 +345,9 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 fn mana_of(m: &Value, subtype: bool) -> Result<Vec<(Mana, u8)>, Refusal> {
     match prod(m, 1)? {
         Prod::Choice(..) => Err(shape("mana restricted choice")),
+        Prod::Fixed(v) if v.iter().any(|(c, _)| *c == Mana::Chosen) => {
+            Err(shape("mana restricted colour"))
+        }
         Prod::Fixed(v) if !subtype && v.iter().any(|(c, _)| *c != Mana::C) => {
             Err(shape("mana restricted colour"))
         }

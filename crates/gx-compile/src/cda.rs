@@ -68,6 +68,7 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         } => Op::AddColors(colour_mask(colours)),
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
+        CdaChange::AddChosenType => Op::AddChosenType,
         // A counted size is a characteristic-defining ability's alone (CR 604.3a).
         CdaChange::SetBasePtCount(_) => return Err("engine:cda count".into()),
     })
@@ -118,6 +119,14 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         }
         CdaChange::LoseAllAbilities => "engine:cda abilities",
         CdaChange::SetBasePtCount(_) => "engine:cda count",
+        // The release marks it characteristic-defining, but it acts in layer
+        // 4 like any type-adding static (CR 607.2, 613.1d): the same part.
+        CdaChange::AddChosenType => {
+            return Ok(PartRow {
+                op: Op::AddChosenType,
+                scope: *sc,
+            });
+        }
     }
     .into())
 }

@@ -358,6 +358,12 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Attacking") => Filter::Attacking,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
+        // CR 607.2: what the source's controller chose as it entered.
+        Some("Chosen") => match a.str() {
+            Some("CreatureType") => Filter::ChosenType,
+            Some("Color") => Filter::ChosenColour,
+            _ => return refuse("ObjectFilter", v),
+        },
         // The cmdr family, else today's refusal (`ObjectFilter::State`).
         Some("State") => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         Some("InZone") => {

@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` linked-ability id shared across faces | `compile` | unknown: not audited |
 | 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited |
 | 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | unknown: not audited |
-| 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4) | `table` | n/a |
+| 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4); lowered by `gx-front::lower::enter` (the entry choice, `Entry::choose`, and the `Chosen` filter leaf), `gx-front::lower::cda` (`ChosenType`) and `gx-front::lower::mana` (`Chosen` mana), compiled by `gx-compile::enter`, `filter`, `cda` (tests `chosen_value`; a grant over the chosen type refuses `engine:entry grant chosen`) | `table` | n/a |
 | 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record | `table` | follows |
 | 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | unknown: not audited |
 | 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | unknown: not audited |

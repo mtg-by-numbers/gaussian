@@ -232,6 +232,12 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Spell => st(status::SPELL),
         // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
         Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),
+        // CR 607.2, 614.1c: the source's own entry choice, read through the
+        // filter context (`FilterCx::chosen_type`, `chosen_colour`).
+        Filter::ChosenType => Lit::Atom(atom::CHOSEN_TYPE, if neg { cmp::NE } else { cmp::EQ }, 1),
+        Filter::ChosenColour => {
+            Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::Keyword(k) => sig_lit(keyword_at(*k)?, neg),
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
