@@ -294,3 +294,128 @@ fn seats_of_two_policies_are_refused() {
         Ok(d) => panic!("mixed seats played: {}", d.summary),
     }
 }
+/// The policies the parse tests accept: the runner's, plus the search seat.
+const WITH_SEARCH: &[&str] = &["commander", "search"];
+
+fn search_file(table: &str) -> String {
+    format!(
+        "[run]\nname = \"t\"\ndecks = [\"a\", \"b\", \"c\", \"d\"]\nseeds = [1, 2]\nout = \"o\"\n\n[[seat]]\npolicy = \"search\"\n{table}"
+    )
+}
+
+#[test]
+fn search_settings_reach_the_search_config() {
+    use gx_search::sim::Config;
+    use play::search::{Search, Strategy};
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(""), WITH_SEARCH).unwrap();
+    assert_eq!(rf.seats[0].search, Some(Search::default()));
+    assert_eq!(rf.seats[0].label(), "search");
+    let t = "\n[seat.search]\nstrategy = \"flat\"\nsims = 16\nworlds = 4\nmax_steps = 48\nlimit = 4\ncpuct = 2.5\npayment_plans = 1\nname_keys = false\nmax_n = true\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let want = Search {
+        strategy: Strategy::Flat,
+        config: Config {
+            sims: 16,
+            worlds: 4,
+            walk_cap: 48,
+            candidates: 4,
+            cpuct: 163_840,
+        },
+    };
+    assert!(rf.seats.iter().all(|s| s.search == Some(want)));
+    assert_eq!(
+        rf.seats[0].label(),
+        "search[strategy=flat;sims=16;worlds=4;max_steps=48;limit=4;cpuct_q16=163840]"
+    );
+    assert!(!rf.run.game.autopay);
+}
+
+#[test]
+fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
+    let cases: [(&str, String, usize, &str); 8] = [
+        (
+            "reserved key off its default",
+            search_file("\n[seat.search]\nsims = 8\npayment_plans = 3\n"),
+            12,
+            "`payment_plans` = 3 is not built yet",
+        ),
+        (
+            "reserved bool",
+            search_file("\n[seat.search]\ndedupe_rollouts = true\n"),
+            11,
+            "`dedupe_rollouts` = true is not built yet",
+        ),
+        (
+            "max-n is built only on",
+            search_file("\n[seat.search]\nmax_n = false\n"),
+            11,
+            "`max_n` = false is not built yet",
+        ),
+        (
+            "unknown search key",
+            search_file("\n[seat.search]\nsimz = 8\n"),
+            11,
+            "simz",
+        ),
+        (
+            "limit out of range",
+            search_file("\n[seat.search]\nlimit = 9\n"),
+            11,
+            "`limit` is 1..=6",
+        ),
+        (
+            "search table on another policy",
+            search_file("\n[seat.search]\nsims = 8\n").replace("\"search\"", "\"commander\""),
+            8,
+            "[seat.search] is for",
+        ),
+        (
+            "unknown game key",
+            search_file("\n[game]\nautopai = true\n"),
+            11,
+            "autopai",
+        ),
+        (
+            "game option in continuous mode",
+            "[run]\nname = \"t\"\nmode = \"continuous\"\nout = \"o\"\n\n[game]\nautopay = true\n"
+                .into(),
+            6,
+            "[game] is not read",
+        ),
+    ];
+    for (what, text, line, needle) in cases {
+        let e = RunFile::parse(Path::new("f.toml"), &text, WITH_SEARCH)
+            .err()
+            .unwrap_or_else(|| panic!("{what}: accepted"));
+        assert!(e.starts_with(&format!("f.toml:{line}:")), "{what}: {e}");
+        assert!(e.contains(needle), "{what}: {e}");
+    }
+}
+
+#[test]
+fn game_autopay_reaches_the_engine() {
+    let text = SMOKE.replace("[[seat]]", "[game]\nautopay = true\n\n[[seat]]");
+    let rf = with(&text, &scratch("autopay.jsonl"), "[1, 4]", "[\"0123\"]");
+    assert!(rf.run.game.autopay);
+    let Some(on) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    let off = run(
+        &with(SMOKE, &scratch("autopay-off.jsonl"), "[1, 4]", "[\"0123\"]"),
+        &opts(2, false),
+    )
+    .expect("card data");
+    assert!(on.rows.iter().all(|r| r.seats.ends_with(";autopay")));
+    assert!(
+        on.rows
+            .iter()
+            .all(|r| r.outcome != "panic" && r.outcome != "error")
+    );
+    assert!(
+        on.rows
+            .iter()
+            .zip(&off.rows)
+            .any(|(a, b)| a.decisions != b.decisions),
+        "automatic payment changed no game"
+    );
+}

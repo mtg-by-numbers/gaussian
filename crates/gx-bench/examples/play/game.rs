@@ -18,6 +18,37 @@ use super::trace::{Trace, quiet, reapply, take_panic};
 /// The turn cap per game (`gx-bench --decks`' default).
 pub const TURNS: u32 = 240;
 
+/// What every game of a run starts with, apart from its seed and decks: the
+/// run file's `[game]`.
+#[derive(Clone, Copy, Debug)]
+pub struct Setup {
+    /// The engine's game options.
+    pub options: Options,
+    /// The engine policy the four seats play ([`policy_of`]).
+    pub policy: Policy,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Setup {
+            options: Options::DEFAULT,
+            policy: Policy::Commander,
+        }
+    }
+}
+
+impl Setup {
+    /// The setup a run file asks for.
+    pub fn of(rf: &super::RunFile) -> Self {
+        Setup {
+            options: Options {
+                autopay: rf.run.game.autopay,
+            },
+            ..Setup::default()
+        }
+    }
+}
+
 /// What a linked table keeps the same for every seed, apart from the program.
 pub struct Table {
     libraries: [Vec<u16>; 4],
@@ -192,13 +223,13 @@ fn drive(
 }
 
 impl Table {
-    fn seating(&self, book: RealBook, seed: u64) -> (Real, Seating) {
+    fn seating(&self, book: RealBook, seed: u64, setup: &Setup) -> (Real, Seating) {
         let seating = Seating {
             libraries: self.libraries.clone(),
             commanders: self.commanders,
             seed,
             commander: true,
-            options: Options::DEFAULT,
+            options: setup.options,
             policy: self.policy,
             record: true,
         };
@@ -217,7 +248,7 @@ impl Table {
     /// Plays `seed` to its end, the turn cap or `cap` decisions. The program
     /// comes back unless the game failed to seat or step.
     pub fn play(&self, book: RealBook, seed: u64, cap: u64) -> (Played, Option<RealBook>) {
-        self.play_ex(book, seed, cap, &mut Extras::default())
+        self.play_ex(book, seed, cap, &Setup::default(), &mut Extras::default())
     }
 
     /// [`Self::play`] with `x`: a fault to inject, a trace to fill.
@@ -226,9 +257,10 @@ impl Table {
         book: RealBook,
         seed: u64,
         cap: u64,
+        setup: &Setup,
         x: &mut Extras,
     ) -> (Played, Option<RealBook>) {
-        let (real, seating) = self.seating(book, seed);
+        let (real, seating) = self.seating(book, seed, setup);
         // A traced game logs into a replay record too (its bundle re-applies it).
         Reach::replay_next(x.trace.is_some());
         let seated = RealWorld::seat(real, seating);

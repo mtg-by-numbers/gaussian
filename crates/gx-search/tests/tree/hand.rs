@@ -8,7 +8,7 @@
 //! for itself is the searching seat's worst ends up visiting that edge most.
 
 use gx_search::sim::leaf::POT;
-use gx_search::sim::{MAX_CANDIDATES, SEATS};
+use gx_search::sim::{Config, MAX_CANDIDATES, SEATS};
 use gx_search::tree::key::EdgeKey;
 use gx_search::tree::node::{NONE, Tree};
 
@@ -87,7 +87,13 @@ fn rotating_the_seats_rotates_the_sums_and_keeps_the_selections() {
 /// An opponent (seat 1) node: edge A is the searching seat's best and seat
 /// 1's worst; edge B the reverse.
 fn opponent_run(seat: u8) -> (u32, u32) {
+    explore_run(seat, Config::DEFAULT.cpuct)
+}
+
+/// [`opponent_run`] at exploration constant `cpuct` (Q16).
+fn explore_run(seat: u8, cpuct: u32) -> (u32, u32) {
     let mut t = Tree::new();
+    t.set_cpuct(cpuct);
     t.reserve(256);
     let node = t.add(seat, 0, NONE, NONE).unwrap();
     let va = [POT * 9 / 10, POT / 10, 0, 0];
@@ -124,6 +130,16 @@ fn an_opponent_node_picks_its_own_best() {
     // The control: the same node acting for seat 0 picks A.
     let (a0, b0) = opponent_run(0);
     assert!(a0 > 4 * b0, "seat 0's node: A {a0}, B {b0}");
+}
+
+/// `Config::cpuct` reaches selection: at 64 times the default the worse edge
+/// takes far more of the visits than at the default.
+#[test]
+fn a_larger_exploration_constant_visits_the_worse_edge_more() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let (a, _) = explore_run(1, Config::DEFAULT.cpuct);
+    let (wide, _) = explore_run(1, Config::DEFAULT.cpuct * 64);
+    assert!(wide > 2 * a, "cpuct x64: edge A {wide} visits, default {a}");
 }
 
 /// The availability rule: an edge's `avail` counts only the visits in which

@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::decks::{self, IdsSource, PrepError, Prepared};
 use super::evidence::{Bad, Evidence, clean};
-use super::game::Played;
+use super::game::{Played, Setup, policy_of};
 use super::rows::{Row, quote};
 use super::runfile::{Run, RunFile, Soak, Table, order_name};
 use super::runner::{Cache, Item, Shared, one_game, play_items};
@@ -331,6 +331,7 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             seeds: (1, 1),
             cap: rf.run.cap,
             metrics: false,
+            game: rf.run.game,
             out: out.clone(),
         };
         let prep = match decks::prepare(&run, ids) {
@@ -424,6 +425,10 @@ pub fn soak(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<SoakDone, F
             orders: &c.orders,
             order_names: &c.names,
             cap: rf.run.cap,
+            setup: Setup {
+                policy: policy_of(&c.seats).map_err(|m| Fail { code: 2, msg: m })?,
+                ..Setup::default()
+            },
             commit: &commit,
             seats: &c.seats,
             stop: Some(&stop),

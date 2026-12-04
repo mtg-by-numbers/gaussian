@@ -13,7 +13,7 @@ use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::List;
 
 use super::decks::Prepared;
-use super::game::{Extras, Played, Table, link_table, policy_of};
+use super::game::{Extras, Played, Setup, Table, link_table};
 use super::rows::Row;
 use super::trace::Trace;
 
@@ -32,6 +32,8 @@ pub struct Shared<'a> {
     pub orders: &'a [[u8; 4]],
     pub order_names: &'a [String],
     pub cap: u64,
+    /// The run file's `[game]` (and, for search seats, `[seat.search]`).
+    pub setup: Setup,
     pub commit: &'a str,
     pub seats: &'a str,
     /// Set to stop taking games: each worker finishes the one it plays.
@@ -55,7 +57,7 @@ fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
         .iter()
         .map(|&k| sh.prep.lists[usize::from(k)].clone())
         .collect();
-    let (table, book) = link_table(&sh.prep.pool, &four, policy_of(sh.seats)?)?;
+    let (table, book) = link_table(&sh.prep.pool, &four, sh.setup.policy)?;
     Ok(Linked {
         order,
         table,
@@ -102,7 +104,7 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
         return Played::error("no program".into());
     };
     match catch_unwind(AssertUnwindSafe(|| {
-        l.table.play_ex(book, it.seed, sh.cap, x)
+        l.table.play_ex(book, it.seed, sh.cap, &sh.setup, x)
     })) {
         Ok((played, back)) => {
             l.book = back;
