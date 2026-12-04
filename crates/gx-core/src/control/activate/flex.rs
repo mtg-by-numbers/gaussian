@@ -13,7 +13,12 @@
 //! 601.2h, [`life_at`]).
 //!
 //! A listing offers the ability when some assignment of the symbols, with
-//! enough life for its life options, pays (CR 602.2b, 118.3; [`pays`]).
+//! enough life for its life options, pays (CR 602.2b, 118.3; [`pays`]); it
+//! offers an option only while some assignment of the symbols after it,
+//! with the announced ones and the ability's own cost, still pays
+//! (CR 602.2b, 601.2h, 727.2: a choice that makes the cost unpayable is
+//! never one the player may make). The `Cast` frame's announcement shares
+//! the rule but not this code ([`crate::control::cast::flex`]).
 //!
 //! Cost: an ability with no such leg never enters this module past one scan
 //! of its legs.
@@ -21,9 +26,10 @@
 use gx_prog::spell::{Ability, FlexPip, Pips, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{PLAN, afford::Afford};
+use super::{PLAN, afford::Afford, xcost};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// Packed 2-bit choices for up to [`MAX_FLEX`] symbols (`CostPlan.legs[0..2]`).
@@ -54,19 +60,51 @@ fn life<G: gx_state::event::EmitStore>(g: &mut G, seat: u8) -> i32 {
         .map_or(0, |s| s.life)
 }
 
-/// The life the announced options already pay (2 per life option).
-fn committed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The symbols of `ab` in printed order, in a fixed buffer and counted (at
+/// most [`MAX_FLEX`]; the compiler refuses a cost with more).
+fn symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
+    let mut buf = [FlexPip::hybrid(0, 0); MAX_FLEX];
+    let mut n = 0;
+    for (d, p) in buf.iter_mut().zip(pips(ab)) {
+        *d = p;
+        n += 1;
+    }
+    (buf, n)
+}
+
+/// The life `ab`'s own life legs cost (CR 119.4).
+fn life_legs(ab: &Ability<'_>) -> i32 {
+    ab.costs
+        .iter()
+        .filter(|l| l.kind == leg::LIFE)
+        .map(|l| i32::from(l.n))
+        .sum()
+}
+
+/// `ab`'s cost and the life left to it, with the announced X added
+/// (CR 107.3a, 601.2f) and the symbols before `upto` announced as `choices`
+/// (CR 601.2b).
+fn prefix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    seat: u8,
     ab: &Ability<'_>,
-) -> i32 {
-    let (choices, idx) = state(cx, f);
-    pips(ab)
-        .take(idx)
-        .enumerate()
-        .filter(|&(i, p)| p.is_life(opt(choices, i)))
-        .count() as i32
-        * 2
+    choices: u16,
+    upto: usize,
+) -> (Pips, i32) {
+    let x = xcost::announced(cx, f);
+    let mut cost = if x > 0 && xcost::count(ab) > 0 {
+        xcost::with_x(ab, x)
+    } else {
+        ab.cost
+    };
+    let mut spare = life(cx.g, seat) - life_legs(ab);
+    for (i, p) in pips(ab).take(upto).enumerate() {
+        let mut paid = 0u16;
+        p.apply(opt(choices, i), &mut cost, &mut paid);
+        spare -= i32::from(paid);
+    }
+    (cost, spare)
 }
 
 fn state<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -94,27 +132,65 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     pips(ab).nth(idx)
 }
 
-/// The pending symbol's options (CR 118.13), a life option only while the
-/// activator has 2 more life than the options before it pay (CR 119.4).
+/// The pending symbol's options that leave a full payment possible
+/// (CR 118.13, 602.2b, 601.2h): a life option only while the activator has
+/// 2 more life than the options before it pay (CR 119.4), any option only
+/// while some assignment of the symbols after it pays (CR 727.2). Since the
+/// ability was listed by [`pays`], an option it announced before has a
+/// completion too, so the list is never empty.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
     ab: &Ability<'_>,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let Some(pip) = pending(cx, f, ab) else {
-        return;
+        return Ok(());
     };
-    let spare = life(cx.g, seat) - committed(cx, f, ab);
+    let mut af = Afford::new();
     for o in 0..pip.options() {
-        if pip.is_life(o) && spare < 2 {
+        if !offers(cx, f, seat, ab, &mut af, o)? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, u32::from(o))) {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
+}
+
+/// Whether announcing option `o` for the pending symbol leaves a full
+/// payment possible (CR 602.2b, 601.2h): the life for it, then some
+/// assignment of the symbols after it, pays the whole cost.
+fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+    o: u8,
+) -> Result<bool, StepError> {
+    let (buf, n) = symbols(ab);
+    let (choices, idx) = state(cx, f);
+    let Some(&pip) = buf.get(idx) else {
+        return Ok(false);
+    };
+    let (mut cost, spare) = prefix(cx, f, seat, ab, choices, idx);
+    let mut paid = 0u16;
+    pip.apply(o, &mut cost, &mut paid);
+    let left = spare - i32::from(paid);
+    if left < 0 {
+        return Ok(false);
+    }
+    let slot = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;
+    search(
+        cx,
+        (seat, slot, ab, af),
+        cost,
+        buf.get(idx + 1..n).unwrap_or(&[]),
+        left,
+    )
 }
 
 /// Records the pending symbol's option.
@@ -130,10 +206,10 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if class_of(action) != class::CHOOSE || o >= pip.options() {
         return Err(StepError::OutOfRange);
     }
-    if pip.is_life(o) && life(cx.g, seat) - committed(cx, f, ab) < 2 {
+    let (choices, idx) = state(cx, f);
+    if pip.is_life(o) && prefix(cx, f, seat, ab, choices, idx).1 < 2 {
         return Err(StepError::OutOfRange);
     }
-    let (choices, idx) = state(cx, f);
     let at = f.at as usize;
     let next = (choices & !(3 << (2 * idx))) | u16::from(o) << (2 * idx);
     cx.set(at + CHOICES_AT, 2, u64::from(next))?;
@@ -187,19 +263,8 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
-    let legs: i32 = ab
-        .costs
-        .iter()
-        .filter(|l| l.kind == leg::LIFE)
-        .map(|l| i32::from(l.n))
-        .sum();
-    let spare = life(cx.g, seat) - legs;
-    let mut buf = [FlexPip::hybrid(0, 0); MAX_FLEX];
-    let mut n = 0;
-    for (d, p) in buf.iter_mut().zip(pips(ab)) {
-        *d = p;
-        n += 1;
-    }
+    let (buf, n) = symbols(ab);
+    let spare = life(cx.g, seat) - life_legs(ab);
     search(
         cx,
         (seat, slot, ab, af),

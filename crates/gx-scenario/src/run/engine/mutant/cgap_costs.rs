@@ -11,6 +11,10 @@ group! {
     /// is announced and nothing is paid for them (CR 107.4e, 107.4f, 602.2b
     /// broken).
     FlexSymbolDropped,
+    /// A hybrid symbol's first option is compiled as its second colour, so an
+    /// option the pool cannot pay reads as payable and is offered (CR 107.4e,
+    /// 602.2b broken).
+    HybridSymbolOneColour,
     /// An activated cost's `{X}` is dropped: nothing is announced, X is 0
     /// and nothing is paid for it (CR 107.3a, 107.3k broken).
     ActivatedXDropped,
@@ -29,6 +33,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::FlexSymbolDropped,
     &["107.4e", "107.4f"],
     &["a-hybrid-or-phyrexian-symbol-in-an-activated-cost-is-announced"],
+), (
+    M::HybridSymbolOneColour,
+    &["107.4e"],
+    &["a-hybrid-option-the-rest-cannot-pay-is-not-offered"],
 ), (
     M::ActivatedXDropped,
     &["107.3k"],
@@ -49,3 +57,36 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 }
 
 impl Hooks for M {}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::engine::Mutation;
+    use crate::{ledger, run};
+
+    /// CR 107.4e: a hybrid symbol whose first option is compiled as its
+    /// second colour offers an option the pool cannot pay, so the announce
+    /// list is wrong at its first `[expect]`.
+    #[test]
+    fn a_hybrid_symbol_of_one_colour_fails_the_announce_list() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios/107/a-hybrid-option-the-rest-cannot-pay-is-not-offered.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{good:?}");
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &path,
+            &pin,
+            &mut run::CoreEngine::mutant(Mutation::HybridSymbolOneColour),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(ps[0].line, 43, "{ps:?}");
+        assert_eq!(
+            ps[0].msg,
+            "expected Offered(false, Choose, [Int(0)]), engine has offered true"
+        );
+    }
+}

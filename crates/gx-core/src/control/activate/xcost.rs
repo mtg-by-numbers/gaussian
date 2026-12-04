@@ -46,8 +46,16 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     count(ab) > 0 && cx.read(f.at as usize + DONE_AT, 1) == 0
 }
 
+/// The X announced so far, 0 before its decision (CR 107.3a).
+pub(super) fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    cx.read(f.at as usize + X_AT, 2) as u8
+}
+
 /// `ab`'s cost with X as `x` (CR 107.3a).
-fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
+pub(super) fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
     let mut c = ab.cost;
     if let Some(g) = c.get_mut(GENERIC) {
         *g = g.saturating_add(count(ab).saturating_mul(x));

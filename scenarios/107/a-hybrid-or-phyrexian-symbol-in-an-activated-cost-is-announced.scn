@@ -52,14 +52,15 @@ pool p1 1
 life p1 43
 
 # Case 2: {B/P} paid with 2 life (CR 107.4f, 119.4) leaves only the {1} to
-# pay from p1's pool.
+# pay from p1's pool. The colour option needs a black mana the pool no longer
+# has, so it leaves no full payment and is not offered (CR 602.2b, 727.2).
 [actions]
 p1 activate @ichor
 
 [expect]
 decision p1 choose
-offered mode 0
 offered mode 1
+not-offered mode 0
 
 [actions]
 p1 choose 1

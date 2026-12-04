@@ -331,7 +331,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 return xcost::list(cx, f, &ab, sink);
             }
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-            flex::list(cx, f, seat, &ab, sink);
+            return flex::list(cx, f, seat, &ab, sink);
         }
     } else if f.pc != stage::COSTS && f.pc != stage::MANA {
         targets::enumerate(cx, f, kind, sink)?;
