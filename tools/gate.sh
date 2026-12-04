@@ -94,6 +94,7 @@ on_term() {
 		kill -TERM "$CUR_PID" 2>/dev/null
 		wait "$CUR_PID" 2>/dev/null
 	fi
+	[ ${#LANE_PIDS[@]} -eq 0 ] || lanes_stop
 	local what="${GROUP:-pull request set} deadline (in step ${CUR_STEP:-none})"
 	echo
 	echo "gate: total $((SECONDS - t_start))s"
@@ -141,7 +142,11 @@ step() {
 	echo "== $name [tier: ${TIER:-hard}]"
 	CUR_STEP=$name
 	t0=$SECONDS
-	if [ "${FG:-}" = 1 ]; then
+	if [ -n "$LANE_STATUS" ]; then
+		echo "$name" >"${LANE_STATUS%.status}.cur"
+		"$@"
+		rc=$?
+	elif [ "${FG:-}" = 1 ]; then
 		"$@"
 		rc=$?
 	else
@@ -157,12 +162,99 @@ step() {
 	124 | 137 | 143)
 		mapfile -t new < <(tail -n +$((n + 1)) "$TMO_FILE")
 		[ "${#new[@]}" -gt 0 ] || new=("$name")
-		TIMEOUTS+=("${new[@]}")
 		echo "== $name: TIMEOUT; the gate goes on, and any other failure still fails it"
-		[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf -- '- timed out: %s\n' "${new[@]}" >>"$GITHUB_STEP_SUMMARY"
+		if [ -n "$LANE_STATUS" ]; then
+			printf 'timeout %s\n' "${new[@]}" >>"$LANE_STATUS"
+		else
+			TIMEOUTS+=("${new[@]}")
+			[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf -- '- timed out: %s\n' "${new[@]}" >>"$GITHUB_STEP_SUMMARY"
+		fi
 		;;
-	*) fail "$name" ;;
+	*)
+		if [ -n "$LANE_STATUS" ]; then
+			echo "fail $name" >>"$LANE_STATUS"
+			exit 1
+		fi
+		fail "$name"
+		;;
 	esac
+}
+
+# lanes FN...: runs each FN, a lane of steps one after another, at the same time as the others. Each
+# lane's output goes to its own file and is printed after all lanes end, lane by lane in the order
+# given, so every step's log stays whole and in order. Inside a lane `step` runs in the foreground and
+# a failed step ends its lane (the others run to their end); then the first failed step, in lane order,
+# fails the gate (`gate: FAIL <step>`), and a timed-out step goes on as with `step`. Lanes must not
+# share a Cargo target directory (Cargo's lock would serialise them) or a scratch path.
+# On the gate's deadline the trap stops every lane, prints their output so far and names the steps
+# that were running.
+LANE_STATUS=""
+LANE_DIR=$PWD/.spike/gate-lanes.$$
+LANE_PIDS=()
+LANE_NAMES=()
+lanes() {
+	local lane pid kind name first="" t0=$SECONDS
+	rm -rf "$LANE_DIR"
+	mkdir -p "$LANE_DIR" || fail lanes
+	LANE_NAMES=("$@")
+	CUR_STEP="lanes $*"
+	for lane in "$@"; do
+		(
+			LANE_STATUS=$LANE_DIR/$lane.status
+			"$lane"
+		) >"$LANE_DIR/$lane.log" 2>&1 &
+		LANE_PIDS+=("$!")
+	done
+	for pid in "${LANE_PIDS[@]}"; do
+		wait "$pid"
+	done
+	LANE_PIDS=()
+	lanes_print
+	for lane in "$@"; do
+		[ -s "$LANE_DIR/$lane.status" ] || continue
+		while read -r kind name; do
+			case $kind in
+			timeout)
+				TIMEOUTS+=("$name")
+				[ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf -- '- timed out: %s\n' "$name" >>"$GITHUB_STEP_SUMMARY"
+				;;
+			fail) [ -n "$first" ] || first=$name ;;
+			esac
+		done <"$LANE_DIR/$lane.status"
+	done
+	rm -rf "$LANE_DIR"
+	echo "== lanes ${*}: $((SECONDS - t0))s"
+	[ -z "$first" ] || fail "$first"
+}
+
+lanes_print() {
+	local lane
+	for lane in "${LANE_NAMES[@]}"; do
+		echo "==== lane $lane"
+		cat "$LANE_DIR/$lane.log" 2>/dev/null
+	done
+}
+
+# The deadline inside lanes: stop each lane and what it runs, print the lanes' output, and name the
+# steps that had not ended in CUR_STEP.
+lanes_stop() {
+	local pid lane running=()
+	for pid in "${LANE_PIDS[@]}"; do
+		pkill -TERM -P "$pid" 2>/dev/null
+		kill -TERM "$pid" 2>/dev/null
+	done
+	for pid in "${LANE_PIDS[@]}"; do
+		wait "$pid" 2>/dev/null
+	done
+	LANE_PIDS=()
+	lanes_print
+	for lane in "${LANE_NAMES[@]}"; do
+		[ -s "$LANE_DIR/$lane.cur" ] || continue
+		grep -q "^== $(cat "$LANE_DIR/$lane.cur"): rc=" "$LANE_DIR/$lane.log" 2>/dev/null ||
+			running+=("$(cat "$LANE_DIR/$lane.cur")")
+	done
+	[ ${#running[@]} -eq 0 ] || CUR_STEP=$(IFS=,; echo "${running[*]}")
+	rm -rf "$LANE_DIR"
 }
 
 # toolstep NAME CMD...: a step that tests only tools/, ops/ or .github/ code. A pull request run
@@ -369,13 +461,22 @@ bench_regress() {
 	return "$rc"
 }
 
+# static runs as lanes (`lanes`): the steps are Python suites and quick checks, each with its own
+# scratch paths; one lane per family. static-tools runs first, alone: shell, python and the lint
+# group use the pinned tools it fetches.
 group_static() {
+	step static-tools tools/static/tools.sh gate
+	lanes static_pages static_orch static_runner static_ci static_ci_more static_site static_checks
+}
+
+static_pages() {
 	step spike-check python3 tools/spike/check.py
 	step layout-check python3 tools/spike/layout.py --check
 	step roadmap python3 tools/site/roadmap.py --check
 	# The analytics page and charts match docs/hld/spec/analytics.json (tools/analytics).
 	step analytics python3 tools/analytics/analytics.py --check
 	step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
+	step proving-tests python3 -m unittest tools/analytics/test_proving.py
 	# The coverage page and charts match docs/hld/spec/coverage.json (tools/coverage).
 	step coverage-page python3 tools/coverage/coverage.py --check
 	step coverage-tests python3 -m unittest tools/coverage/test_*.py
@@ -387,14 +488,28 @@ group_static() {
 	step bench-regress-tests python3 -m unittest tools/bench/test_regress.py tools/bench/test_merge.py tools/bench/test_due.py
 	# The chart code that draws every bench, blog and analytics figure (a 0 label, label spacing, colours, view box, tick order).
 	step chart-tests python3 -m unittest tools/bench/test_charts.py
+	step bench-more-tests python3 -m unittest tools/bench/test_gameprof.py tools/bench/test_heap.py tools/bench/test_policy_cost.py tools/bench/test_slope.py tools/bench/test_startup.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
+	step cards-schema-tests python3 -m unittest tools/cards/test_schema.py
+	step decks-tests python3 -m unittest tools/decks/test_subs.py
+	step spike-freeze-tests python3 -m unittest tools/spike/test_freeze_check.py
+}
+
+static_orch() {
 	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
 	toolstep orch-tests orch_tests
 	toolstep handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
 	toolstep report-tests python3 -m unittest tools/static/test_report.py
+	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
+}
+
+static_runner() {
 	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
 	toolstep runner-tests python3 -m unittest ops/runner/test_worker.py
-	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
+	step parity-tests python3 -m unittest tools/xengine/parity/test_parity.py tools/xengine/parity/test_parity_run.py
+}
+
+static_ci() {
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
 	# The slow-test check of the test group (tools/static/test_times.py --strict on a pull request).
@@ -410,9 +525,6 @@ group_static() {
 	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
 	step owner-ok python3 tools/ci/owner_ok.py --base "$BASE"
 	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
-	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
-	sitestep docs-site docs_site
-	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	# --strict only for the explicit hard tier: any other value, "report" included, never blocks.
@@ -423,16 +535,11 @@ group_static() {
 	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
 	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py tools/ci/test_workflows.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
-	# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
-	step static-tools tools/static/tools.sh gate
-	step shell tools/static/check.sh shell
-	# py_compile and undefined names are hard; unused imports are a ratchet.
-	step python python3 tools/static/pycheck.py
-	step workflows python3 tools/static/workflows.py
+}
+
+static_ci_more() {
 	# A pipeline change lands alone in its merge group (the plan job of gate.yml), on a fake API.
 	step solo-tests python3 -m unittest tools/ci/test_solo.py
-	step no-alloc tools/static/no_alloc.sh
-	step deny tools/static/check.sh deny
 	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
 	# unittest loads each by its file name, so two in one run would shadow each other.
 	# tools/ci/test_workflows.py runs in autorebase-tests, and tools/orch/test_preflight.py inside the
@@ -441,33 +548,61 @@ group_static() {
 	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py
 	step ci-more-tests python3 -m unittest tools/ci/test_queue.py tools/ci/test_queue_stats.py tools/ci/test_redfirst.py
 	step static-workflows-tests python3 -m unittest tools/static/test_workflows.py
-	step bench-more-tests python3 -m unittest tools/bench/test_gameprof.py tools/bench/test_heap.py tools/bench/test_policy_cost.py tools/bench/test_slope.py tools/bench/test_startup.py
-	step proving-tests python3 -m unittest tools/analytics/test_proving.py
-	step cards-schema-tests python3 -m unittest tools/cards/test_schema.py
-	step decks-tests python3 -m unittest tools/decks/test_subs.py
-	step spike-freeze-tests python3 -m unittest tools/spike/test_freeze_check.py
-	step parity-tests python3 -m unittest tools/xengine/parity/test_parity.py tools/xengine/parity/test_parity_run.py
+}
+
+static_site() {
+	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
+	sitestep docs-site docs_site
+	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py
 	step web-client web_client
 }
 
+static_checks() {
+	# Static checks (tools/static/): the quick text and policy checks on the pinned tools.
+	step shell tools/static/check.sh shell
+	# py_compile and undefined names are hard; unused imports are a ratchet.
+	step python python3 tools/static/pycheck.py
+	step workflows python3 tools/static/workflows.py
+	step no-alloc tools/static/no_alloc.sh
+	step deny tools/static/check.sh deny
+}
+
+# lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,
+# doctests), target/lint-jemalloc (gx-alloc with jemalloc), target/static (ratchet, no-std) and the
+# fixtures' own directories. static-tools runs first, alone: ratchet and static-fixtures use its tools.
 group_lint() {
 	# The pinned static tools (.bin/shellcheck and the cargo tools): static-fixtures and ratchet use
 	# them, and a clean checkout in this job has not fetched them yet.
 	step static-tools tools/static/tools.sh gate
+	lanes lint_clippy lint_jemalloc lint_static lint_fixtures
+}
+
+lint_clippy() {
 	step clippy cargo clippy "${J[@]}" --workspace --all-targets -- -D warnings
-	# gx-alloc's binaries' build (the checking allocator over jemalloc arenas).
-	step clippy-jemalloc cargo clippy "${J[@]}" -p gx-alloc --all-targets --features jemalloc -- -D warnings
 	# Every crates/*/{tests,benches}/*.rs starts with gx_alloc::install!(); the scan
 	# needs the source tree, which a Bazel test sandbox lacks, so it runs here.
 	step install-check cargo test "${J[@]}" -q -p gx-alloc --test install
+	# Every crate's doctests pass.
+	step doctests tools/static/check.sh doctests
+}
+
+lint_jemalloc() {
+	# gx-alloc's binaries' build (the checking allocator over jemalloc arenas), in its own target
+	# directory so it runs beside the workspace clippy.
+	step clippy-jemalloc cargo clippy "${J[@]}" -p gx-alloc --all-targets --features jemalloc --target-dir target/lint-jemalloc -- -D warnings
+}
+
+lint_static() {
+	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
+	TIER=ratchet step ratchet python3 tools/static/ratchet.py
+	# The core crates build for a target without std.
+	step no-std tools/static/check.sh no-std
+}
+
+lint_fixtures() {
 	# clippy.toml's disallowed-types rejects a HashMap in a core-crate fixture.
 	step lint-fixture crates/gx-alloc/lint/check.sh
 	step fmt cargo fmt --check
-	# The core crates build for a target without std; every crate's doctests pass.
-	step no-std tools/static/check.sh no-std
-	step doctests tools/static/check.sh doctests
-	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
-	TIER=ratchet step ratchet python3 tools/static/ratchet.py
 	# No hand-copied card-type bit constant in crates/*/tests or benches (import gx_compile::layout::types).
 	step typebits python3 tools/static/typebits.py
 	step typebits-tests python3 -m unittest tools/static/test_typebits.py

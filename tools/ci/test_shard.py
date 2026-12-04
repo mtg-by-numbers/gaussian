@@ -49,10 +49,15 @@ class Spec(unittest.TestCase):
 
 
 class Deal(unittest.TestCase):
-    def test_heaviest_first_name_breaks_ties(self):
+    def test_heaviest_first_to_the_lightest_shard(self):
         s = shard.deal(FIXTURE, 3)
-        # order: f9 a5 b3 c3 g2 e1 d0 -> shard1 f,c,d  shard2 a,g  shard3 b,e
-        self.assertEqual(s, [["crates/c", "crates/d", "crates/f"], ["crates/a", "crates/g"], ["crates/b", "crates/e"]])
+        # order: f9 a5 b3 c3 g2 e1 d0; loads 9,5,3 -> c to 3 (6) -> g to 3 (8)... lightest first, lowest number on ties:
+        # f -> 1; a -> 2; b -> 3; c -> 3 (3 < 5); g -> 2 (5 < 6); e -> 3 (6 < 7); d -> 2 (7 = 7, lower number)
+        self.assertEqual(s, [["crates/f"], ["crates/a", "crates/d", "crates/g"], ["crates/b", "crates/c", "crates/e"]])
+
+    def test_one_heavy_crate_gets_a_shard_to_itself(self):
+        s = shard.deal([("crates/big", 100), ("crates/x", 10), ("crates/y", 10), ("crates/z", 10)], 2)
+        self.assertEqual(s, [["crates/big"], ["crates/x", "crates/y", "crates/z"]])
 
     def test_one_shard_prints_everything(self):
         self.assertEqual(shard.test_patterns(FIXTURE, 1, 1), ["//..."])
@@ -94,6 +99,25 @@ class Deal(unittest.TestCase):
         w = dict(shard.crate_weights(ROOT))
         n = len([f for f in os.listdir(os.path.join(ROOT, "crates", "gx-front", "tests")) if f.endswith(".rs")])
         self.assertEqual(w["crates/gx-front"], n)
+        costed = dict(shard.crate_weights(ROOT, {"gx-front": 40}))
+        self.assertEqual(costed["crates/gx-front"], n + 40)
+
+    def test_recorded_cost_names_real_crates_and_rows(self):
+        cost = shard.load_cost()
+        crates = {d[len("crates/"):] for d, _ in shard.crate_weights(ROOT)}
+        self.assertTrue(cost["test"])
+        for name, sec in cost["test"].items():
+            self.assertIn(name, crates)
+            self.assertGreaterEqual(sec, 0)
+        sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+        import regress
+        with open(regress.BASELINE) as fh:
+            gated = regress.gate_config(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))[2]
+        for row in cost["bench"]:
+            self.assertIn(row, gated)
+
+    def test_missing_cost_file_is_empty(self):
+        self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "bench": {}})
 
     def test_empty_shard_prints_nothing(self):
         self.assertEqual(shard.test_patterns([("crates/a", 1)], 2, 3), [])
@@ -148,6 +172,13 @@ class Bench(unittest.TestCase):
         self.assertEqual(shard.deal_rows(rows, 1, 3), ["a", "d", "g"])
         self.assertEqual(shard.deal_rows(rows, 2, 3), ["b", "e"])
         self.assertEqual(shard.deal_rows(rows, 3, 1), [])
+
+    def test_rows_by_cost_keep_order_and_isolate_the_heavy_row(self):
+        rows = ["a", "b", "heavy", "c"]
+        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 2, {"heavy": 50}), ["heavy"])
+        self.assertEqual(shard.deal_rows_by_cost(rows, 2, 2, {"heavy": 50}), ["a", "b", "c"])
+        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 1, {}), rows)
+        self.assertEqual(shard.deal_rows_by_cost(rows, 3, 3, {}), ["c"])
 
     def test_real_rows_disjoint_and_cover(self):
         sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
