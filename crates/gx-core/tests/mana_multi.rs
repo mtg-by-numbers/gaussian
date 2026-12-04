@@ -265,3 +265,26 @@ fn push_merges_equal_buckets_and_refuses_the_ninth() {
     assert_eq!(core::mem::size_of::<Multi>(), 114);
     assert_eq!(core::mem::size_of::<Supply>(), 324);
 }
+
+/// CR 601.2g, 106.1, 106.6: twelve cells of restricted mana the payment does
+/// not admit fill the pool array, yet a multi-unit source's admitted yield
+/// still pays: unadmitted keys take no cell in the exact check.
+#[test]
+fn unadmitted_cells_do_not_crowd_out_a_multi_yield() {
+    let mut cells = [0u32; unit::CELLS];
+    for (i, c) in cells.iter_mut().enumerate() {
+        *c = u32::from(rkey(i as u8 + 1, W_TY)) | 1 << 16;
+    }
+    let mut s = Supply::of(cells);
+    s.multi.len = 1;
+    s.multi.count[0] = 1;
+    s.multi.n_alts[0] = 2;
+    s.multi.alt_key[0][0] = key(W_TY);
+    s.multi.alt_key[0][1] = key(U_TY);
+    s.multi.alt_amt[0][0] = 2;
+    s.multi.alt_amt[0][1] = 2;
+    let ww = cost([2, 0, 0, 0, 0, 0], 0);
+    assert!(pays(&s, &ww, 0), "{{W}}{{W}} from the unrestricted double");
+    let uu = cost([0, 2, 0, 0, 0, 0], 0);
+    assert!(pays(&s, &uu, 0), "{{U}}{{U}} from the other alternative");
+}
