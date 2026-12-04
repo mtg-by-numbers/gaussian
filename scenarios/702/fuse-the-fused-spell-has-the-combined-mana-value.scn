@@ -1,0 +1,39 @@
+# A fused split spell has the combined characteristics of its halves (CR
+# 702.102b, 709.4d): on the stack its mana value is both mana costs added
+# (CR 202.3d), where a half cast alone has only its own.
+scenario fuse-the-fused-spell-has-the-combined-mana-value
+cites 702.102b 709.4d 202.3d
+source cr-rule 709.4d
+seats 2
+format duel
+tag faces cast fuse
+def "Gale and Mire" instant cost {1}{U}{B}{B} half "Gale Half" half "Mire Half" layout split fuse
+def "Gale Half" instant cost {1}{U} target player does "LOSE_LIFE r0, #1; RET"
+def "Mire Half" instant cost {B}{B} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Gale and Mire" as @gm
+mana p1 {1}{U}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @gm 4
+
+[actions]
+p1 cast @gm face 0 as fused target p2 target p2
+
+[expect]
+zone @gm stack
+mana-value @gm 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @gm graveyard
+mana-value @gm 4

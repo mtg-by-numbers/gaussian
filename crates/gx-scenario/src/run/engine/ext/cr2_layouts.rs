@@ -55,12 +55,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 class::CAST,
                 gx_core::control::cast::operand(si as u16, *face as u8, *mode as u8),
             );
-            let wrong = crate::run::engine::mutant::aftermath::hand_lists(
-                g,
-                si,
-                *face as u8,
-                *mode as u8,
-            );
+            let (fa, mo) = (*face as u8, *mode as u8);
+            let wrong = crate::run::engine::mutant::aftermath::hand_lists(g, si, fa, mo)
+                || crate::run::engine::mutant::fuse::lists_anywhere(g, si, fa, mo);
             match g.listed(action).map(|l| l || wrong) {
                 Ok(l) if l == want => Observed::Holds,
                 Ok(l) => Observed::Differs(format!("castable {l}")),

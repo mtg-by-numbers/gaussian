@@ -67,10 +67,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.102 | Fuse: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unproven |
-| 702.102a | Fuse: cast both halves of a split card from the hand | `gx-core::control::cast` 601.2a face choice `fused`, hand only | `decision` | follows; gx unbuilt |
-| 702.102b | Fuse: combined characteristics | `gx-view::chars` combined split row (709.4) | `view` | follows; gx unbuilt |
-| 702.102c | Fuse: total cost includes both mana costs | `gx-core::cost` total cost (601.2f) | `op` | follows; gx unbuilt |
-| 702.102d | Fuse: left half's instructions, then the right's | `gx-compile::routine` fused routine order | `compile` | follows; gx unbuilt |
+| 702.102a | Fuse: cast both halves of a split card from the hand | `gx-core::control::cast::faces`: `options` offers face 0 as `cast_as::FUSED` after the halves when `Program::split_flags` has `split::FUSE`, and `list_card` lists it from a hand only | `decision` | follows; gx follows (3 scn) |
+| 702.102b | Fuse: combined characteristics | `gx-view::chars` face 0, the combined split row (709.4), read for the stack object cast as `FUSED` | `view` | follows; gx follows (1 scn) |
+| 702.102c | Fuse: total cost includes both mana costs | `gx-core::control::cast` total cost (601.2f) of face 0's spell, whose cost is both halves' | `op` | follows; gx follows (2 scn) |
+| 702.102d | Fuse: left half's instructions, then the right's | `gx-core::control::resolve::fused`: the `Resolve` frame runs face 1's routine, then (`flag::RIGHT_HALF`, the right half's dead bits in `half_dead`) face 2's, over one targets run | `op` | follows; gx follows (6 scn) |
 | 702.103 | Bestow: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.103a | Bestow: cast bestowed for the bestow cost | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
 | 702.103b | Bestow: the spell becomes an Aura with enchant creature until it stops being bestowed | `gx-view::ce` layer 4 and 6 entry keyed to the bestowed bit | `view` | follows; gx unbuilt |
