@@ -23,6 +23,9 @@ group! {
     /// "Whenever a creature you control attacks" watches every seat's
     /// attackers (CR 508.3c).
     AttacksYouReadAsAny,
+    /// An attack trigger that names a defender fires for any attack, whatever
+    /// its creature attacks (CR 508.3a).
+    AttackTriggerIgnoresDefender,
     /// "Whenever a creature blocks" watches attacks instead (CR 509.1i, 509.3a).
     BlocksReadAsAttacks,
     /// "Whenever a creature deals combat damage" watches blocks instead (CR 510.3a).
@@ -195,6 +198,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "cant-be-blocked-by-small-creatures",
             "a-static-forbids-only-the-blockers-it-names",
         ],
+    ),
+    // `AttackTriggerIgnoresDefender` drops the defender bits of the two attack
+    // words only, so it claims only the scenario written for them: the other
+    // scenarios citing 508.3a use "whenever a creature attacks" or "whenever
+    // this creature attacks", which carry no defender bits to drop.
+    (
+        M::AttackTriggerIgnoresDefender,
+        &["508.3a"],
+        &["a-creature-attacking-you-triggers-once-each"],
     ),
 ];
 

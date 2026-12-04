@@ -1,0 +1,120 @@
+//! `gx-front::lower::ability::event`: one `EventSpec` as a `TriggerEvent`
+//! (CR 603.1, 603.6, 500.1).
+//!
+//! The spec is externally tagged: a zone change with optional from-zone, a
+//! step's beginning for a player set, the object events (attacks, blocks,
+//! becomes tapped, leaves the battlefield), the player events, a spell cast,
+//! and a "one or more" batch around any of them (CR 603.2c). A shape this
+//! module does not read refuses by its kind name, and the families read the
+//! events they own first: [`super::super::atkdef`] (an attack on a named
+//! defender), [`super::super::dmgtrig`] (damage) and
+//! [`super::super::discard`] (a discard).
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+
+use super::{field, filter, null, player_set, shape, zone};
+use crate::json::Value;
+use crate::lower::Refusal;
+use gx_ir::ability::{Step, TriggerEvent};
+use gx_ir::filter::PlayerSet;
+
+/// A `TurnPoint` name as a [`Step`].
+fn step(p: Option<&str>) -> Result<Step, Refusal> {
+    Ok(match p {
+        Some("UpkeepBegins") => Step::Upkeep,
+        Some("DrawStepBegins") => Step::Draw,
+        Some("FirstMainPhaseBegins") => Step::PrecombatMain,
+        Some("CombatBegins") => Step::BeginCombat,
+        Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
+        Some("EndStepBegins") => Step::End,
+        other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
+    })
+}
+
+/// One `EventSpec` (externally tagged): the trigger events of
+/// [`TriggerEvent`]; any other refuses by its kind.
+pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
+    let Some([(k, a)]) = v.obj() else {
+        return Err(format!("EventSpec::{}", v.str().unwrap_or("?")));
+    };
+    let objects = || filter(field(a, "objects"));
+    let players = || player_set(field(a, "players"));
+    let ev = field(a, "event").str();
+    Ok(match (k.as_str(), ev) {
+        ("ZoneChange", _) => TriggerEvent::ZoneChange {
+            from: match a.get("from") {
+                None | Some(Value::Null) => None,
+                Some(z) => Some(zone(z.str())?),
+            },
+            to: zone(field(a, "to").str())?,
+            objects: objects()?,
+        },
+        ("Turn", _) => TriggerEvent::Step {
+            step: step(field(a, "point").str())?,
+            players: players()?,
+        },
+        ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
+        ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
+        ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
+        ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
+        ("Spell", Some("Cast")) => TriggerEvent::Cast {
+            players: players()?,
+            spells: filter(field(a, "spells"))?,
+        },
+        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
+            if !null(a.get("objects")) {
+                return Err(shape("player event objects"));
+            }
+            let p = players()?;
+            match e {
+                "GainsLife" => TriggerEvent::GainsLife(p),
+                "LosesLife" => TriggerEvent::LosesLife(p),
+                _ => TriggerEvent::Draws(p),
+            }
+        }
+        // "Enters under your control": a move onto the battlefield whose
+        // object filter names its controller (CR 603.6a).
+        ("Player", Some("EntersUnderControl")) if players()? == PlayerSet::All => {
+            TriggerEvent::ZoneChange {
+                from: None,
+                to: gx_ir::filter::Zone::Battlefield,
+                objects: objects()?,
+            }
+        }
+        // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
+        ("Batch", _) => {
+            let per = field(a, "per").str();
+            if per != Some("Whole") {
+                return Err(format!("BatchPer::{}", per.unwrap_or("?")));
+            }
+            if !null(a.get("count")) {
+                return Err(shape("batch count"));
+            }
+            if !null(a.get("including")) {
+                return Err(shape("batch including"));
+            }
+            let inner = trigger_event(field(a, "event"))?;
+            if matches!(inner, TriggerEvent::Batch(_)) {
+                return Err(shape("nested batch"));
+            }
+            // Each declaration is one event batch, so a batch around an
+            // attack event could not be told from a single attack: refused,
+            // never lowered as the wrong grouping (CR 508.3a, 603.2c).
+            if matches!(inner, TriggerEvent::AttacksDefender { .. }) {
+                return Err(shape("batch attack event"));
+            }
+            TriggerEvent::Batch(Box::new(inner))
+        }
+        (k, e) => {
+            // An attack event, then damage and discard events: their
+            // families, else today's refusal.
+            return crate::lower::atkdef::event(v)
+                .or_else(|| crate::lower::dmgtrig::event(v))
+                .or_else(|| crate::lower::discard::event(v))
+                .unwrap_or_else(|| match e {
+                    Some(e) => Err(format!("{k}Event::{e}")),
+                    None => Err(format!("EventSpec::{k}")),
+                });
+        }
+    })
+}

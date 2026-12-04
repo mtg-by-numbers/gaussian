@@ -32,6 +32,7 @@ pub mod tokens;
 // hooks; with every hook `None` the lowering is today's.
 pub mod anyof;
 pub mod arith;
+pub mod atkdef;
 pub mod cmdr;
 pub mod costred;
 pub mod enter;
@@ -162,6 +163,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerRef::ControllerOf",
     "PlayerRef::OwnerOf",
     "PlayerRef::GiftedPlayer",
+    "PlayerRef::ActivePlayer",
     "PlayerSet::One",
     "PlayerSet::All",
     "PlayerSet::OpponentsOf",

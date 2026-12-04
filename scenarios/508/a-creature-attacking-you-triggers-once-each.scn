@@ -1,0 +1,74 @@
+# "Whenever a creature attacks you or a planeswalker you control" (CR 508.3a)
+# triggers once for each creature declared against its controller (CR 603.2):
+# two creatures attack the second seat and one the third, so each of the two
+# watchers on the second seat's battlefield fires twice (four triggers) and the
+# third seat's attack fires nothing. A fourth creature then attacks the second
+# seat's planeswalker, which only the wording that names one answers (one more,
+# not two). The life loss names "its controller", the attacking seat, so the
+# attacker's own life moves and the watcher's does not.
+scenario a-creature-attacking-you-triggers-once-each
+cites 508.3a 603.2
+source cr-rule 508.3a
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Drum Rider" creature 2/2
+def "Stout Hound" creature 2/2
+def "Filler Bear" creature 2/2
+def "Watch Post" enchantment triggered attacked-you "RET"
+def "Deep Watch" enchantment triggered attacked-you-or-walkers "LOSE_LIFE ctx.active, #1; RET"
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Drum Rider" as @r1
+card p1 battlefield "Drum Rider" as @r2
+card p1 battlefield "Stout Hound" as @hound
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Watch Post"
+card p2 battlefield "Deep Watch"
+card p2 battlefield "Ash Seer" as @seer counter loyalty 9
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r1 p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 attack @r2 p2
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 attack @hound @seer
+
+[expect]
+events TriggerPend 5
+
+[actions]
+p1 attack @bear p3
+
+[expect]
+events TriggerPend 5
+decision p2 trigger-order
+
+[actions]
+p2 order 0
+p2 order 1
+p2 order 2
+p2 order 3
+p1 pass-to p1 main2
+
+[expect]
+life p1 17
+life p2 16

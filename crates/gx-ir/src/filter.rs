@@ -134,6 +134,10 @@ pub enum PlayerRef {
     EventSubject,
     /// The opponent the gift was promised to (CR 702.174a).
     GiftedPlayer,
+    /// The active player (CR 102.1): the only player whose creatures can be
+    /// declared as attackers, so "the attacking creature's controller" on an
+    /// attack trigger (CR 508.1a, 508.3a).
+    ActivePlayer,
 }
 
 /// A set of players (CR 102.1, 102.3).

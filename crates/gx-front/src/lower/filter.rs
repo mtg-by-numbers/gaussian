@@ -202,7 +202,12 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     match kind(v) {
         Some("AbilityController") => Ok(PlayerRef::You),
         Some("Target") => target_index(args(v)).map(PlayerRef::Target),
-        Some("ControllerOf") => obj_ref(args(v)).map(PlayerRef::ControllerOf),
+        Some("ControllerOf") => match (super::atkdef::reads_event_subject(), kind(args(v))) {
+            // CR 508.3a, 508.1a: on an attack trigger, the controller of the
+            // attacking creature is the attacking (active) player.
+            (true, Some("EventSubject")) => Ok(PlayerRef::ActivePlayer),
+            _ => obj_ref(args(v)).map(PlayerRef::ControllerOf),
+        },
         Some("OwnerOf") => obj_ref(args(v)).map(PlayerRef::OwnerOf),
         Some("GiftedPlayer") => Ok(PlayerRef::GiftedPlayer),
         // A bound or affected player: the players family, else today's refusal.

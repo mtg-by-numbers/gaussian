@@ -1,0 +1,82 @@
+//! Compiling the attack-event trigger (`gx_compile::layout::trigger_row`;
+//! CR 508.3a, 603.2): "a creature attacks you" sets the row's defender bit,
+//! "or a planeswalker you control" its walkers bit, the attacker filter is the
+//! row's filter, and "its controller" — `PlayerRef::ActivePlayer` — is the
+//! `ctx.active` seat (CR 102.1, 508.1a).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_ir::ability::TriggerEvent;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::value::Value as Num;
+use gx_prog::op::disassemble;
+use gx_prog::spell::{On, seat, this};
+
+/// "When this creature attacks you, ..." with body `effects`.
+fn row(event: &TriggerEvent, effects: Vec<Effect>) -> layout::TriggerRow {
+    let body = Body {
+        targets: Vec::new(),
+        effects,
+    };
+    layout::trigger_row(event, &body, &Subtypes::default()).expect("the trigger compiles")
+}
+
+fn attack(walkers: bool) -> TriggerEvent {
+    TriggerEvent::AttacksDefender {
+        attackers: Filter::Type(CardType::Creature),
+        walkers,
+    }
+}
+
+/// CR 508.3a: the defender is the controller, so the row carries
+/// `seat::DEFENDER`; the attacker's filter is the row's own.
+#[test]
+fn attacks_you_compiles_to_the_defender_bit() {
+    let row = row(&attack(false), vec![Effect::GainLife(you(), Num::Fixed(1))]);
+    assert_eq!(row.on, On::Attacks);
+    assert_eq!(row.seat, seat::DEFENDER);
+    assert_eq!(row.this, this::ANY);
+    assert!(!row.filter.is_any(), "the creature filter survives");
+    assert!(!row.batch);
+}
+
+/// CR 508.3a: the second wording also covers a planeswalker.
+#[test]
+fn attacks_you_or_a_planeswalker_compiles_with_walkers() {
+    let row = row(&attack(true), vec![Effect::GainLife(you(), Num::Fixed(1))]);
+    assert_eq!(row.seat, seat::DEFENDER | seat::WALKERS);
+}
+
+/// A plain "whenever a creature attacks" keeps the empty seat byte: the
+/// defender test reads only the two new bits.
+#[test]
+fn a_plain_attack_row_carries_no_defender_bit() {
+    let row = row(
+        &TriggerEvent::Attacks(Filter::Type(CardType::Creature)),
+        vec![Effect::GainLife(you(), Num::Fixed(1))],
+    );
+    assert_eq!(row.seat, seat::ANY);
+}
+
+/// CR 102.1, 508.1a: "its controller" on an attack trigger is the active seat.
+#[test]
+fn its_controller_compiles_to_the_active_seat() {
+    let row = row(
+        &attack(true),
+        vec![Effect::LoseLife(
+            PlayerSet::One(PlayerRef::ActivePlayer),
+            Num::Fixed(1),
+        )],
+    );
+    let mut text = String::new();
+    disassemble(&row.ops, &mut text).expect("the routine disassembles");
+    assert_eq!(text, "LOSE_LIFE ctx.active, #1\nRET\nRET\n");
+}
+
+/// The one player the engine reads as "you" in a body.
+fn you() -> PlayerSet {
+    PlayerSet::One(PlayerRef::You)
+}

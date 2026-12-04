@@ -12,7 +12,7 @@
 use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
+use gx_ir::ability::{Ability, Limits, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{
     Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
@@ -20,10 +20,12 @@ use gx_ir::effect::{
 use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::keyword::Keyword;
 
+mod event;
 mod parts;
 mod unions;
 mod ward;
 
+pub use event::trigger_event;
 pub use parts::effects_of;
 
 fn null_v() -> &'static Value {
@@ -538,12 +540,17 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // the damage amount ("that much") is refused like any other number outside a
     // damage trigger's body (CR 603.2), so it lowers before the flag is set.
     let ann = announcement(x.get("announcement"));
-    let mut b = super::dmgtrig::body(&event, || {
-        if !null(field(x, "announcement").get("modes")) {
-            super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
-        } else {
-            body(x.get("body"), ann?)
-        }
+    // CR 508.3a: an attack trigger's body reads "its controller" as the
+    // attacking player (the active player); any other body reads it as
+    // refused.
+    let mut b = super::atkdef::body(&event, || {
+        super::dmgtrig::body(&event, || {
+            if !null(field(x, "announcement").get("modes")) {
+                super::modal::trigger(x).unwrap_or_else(|| Err("ModeSelection".into()))
+            } else {
+                body(x.get("body"), ann?)
+            }
+        })
     })?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
@@ -576,98 +583,6 @@ pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-    })
-}
-
-fn step(p: Option<&str>) -> Result<Step, Refusal> {
-    Ok(match p {
-        Some("UpkeepBegins") => Step::Upkeep,
-        Some("DrawStepBegins") => Step::Draw,
-        Some("FirstMainPhaseBegins") => Step::PrecombatMain,
-        Some("CombatBegins") => Step::BeginCombat,
-        Some("SecondMainPhaseBegins" | "PostcombatMainPhaseBegins") => Step::PostcombatMain,
-        Some("EndStepBegins") => Step::End,
-        other => return Err(format!("TurnPoint::{}", other.unwrap_or("?"))),
-    })
-}
-
-/// One `EventSpec` (externally tagged): the trigger events of
-/// [`TriggerEvent`]; any other refuses by its kind.
-pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
-    let Some([(k, a)]) = v.obj() else {
-        return Err(format!("EventSpec::{}", v.str().unwrap_or("?")));
-    };
-    let objects = || filter(field(a, "objects"));
-    let players = || player_set(field(a, "players"));
-    let ev = field(a, "event").str();
-    Ok(match (k.as_str(), ev) {
-        ("ZoneChange", _) => TriggerEvent::ZoneChange {
-            from: match a.get("from") {
-                None | Some(Value::Null) => None,
-                Some(z) => Some(zone(z.str())?),
-            },
-            to: zone(field(a, "to").str())?,
-            objects: objects()?,
-        },
-        ("Turn", _) => TriggerEvent::Step {
-            step: step(field(a, "point").str())?,
-            players: players()?,
-        },
-        ("Object", Some("Attacks")) => TriggerEvent::Attacks(objects()?),
-        ("Object", Some("Blocks")) => TriggerEvent::Blocks(objects()?),
-        ("Object", Some("BecomesTapped")) => TriggerEvent::BecomesTapped(objects()?),
-        ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
-        ("Spell", Some("Cast")) => TriggerEvent::Cast {
-            players: players()?,
-            spells: filter(field(a, "spells"))?,
-        },
-        ("Player", Some(e @ ("GainsLife" | "LosesLife" | "Draws"))) => {
-            if !null(a.get("objects")) {
-                return Err(shape("player event objects"));
-            }
-            let p = players()?;
-            match e {
-                "GainsLife" => TriggerEvent::GainsLife(p),
-                "LosesLife" => TriggerEvent::LosesLife(p),
-                _ => TriggerEvent::Draws(p),
-            }
-        }
-        // "Enters under your control": a move onto the battlefield whose
-        // object filter names its controller (CR 603.6a).
-        ("Player", Some("EntersUnderControl")) if players()? == PlayerSet::All => {
-            TriggerEvent::ZoneChange {
-                from: None,
-                to: gx_ir::filter::Zone::Battlefield,
-                objects: objects()?,
-            }
-        }
-        // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
-        ("Batch", _) => {
-            let per = field(a, "per").str();
-            if per != Some("Whole") {
-                return Err(format!("BatchPer::{}", per.unwrap_or("?")));
-            }
-            if !null(a.get("count")) {
-                return Err(shape("batch count"));
-            }
-            if !null(a.get("including")) {
-                return Err(shape("batch including"));
-            }
-            let inner = trigger_event(field(a, "event"))?;
-            if matches!(inner, TriggerEvent::Batch(_)) {
-                return Err(shape("nested batch"));
-            }
-            TriggerEvent::Batch(Box::new(inner))
-        }
-        (k, e) => {
-            // Damage and discard events: their families, else today's refusal.
-            return super::dmgtrig::event(v)
-                .or_else(|| super::discard::event(v))
-                .unwrap_or_else(|| match e {
-                    Some(e) => Err(format!("{k}Event::{e}")),
-                    None => Err(format!("EventSpec::{k}")),
-                });
-        }
     })
 }
 

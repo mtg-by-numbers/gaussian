@@ -379,7 +379,8 @@ impl On {
 
 /// Which player a trigger's event must name, relative to the ability's
 /// controller (CR 109.5): the player who draws, gains or loses life, whose
-/// step it is, or who casts the spell.
+/// step it is, or who casts the spell. Bits 0 and 1 are the relation; an
+/// attack row's higher bits say which defender it waits for (CR 508.3a).
 pub mod seat {
     /// Any player.
     pub const ANY: u8 = 0;
@@ -387,6 +388,12 @@ pub mod seat {
     pub const YOU: u8 = 1;
     /// An opponent of the controller (CR 102.3: every other seat).
     pub const OPPONENT: u8 = 2;
+    /// An attack row's defender is the ability's controller ("attacks you",
+    /// CR 508.3a); the low bits stay [`ANY`], which the object path reads.
+    pub const DEFENDER: u8 = 1 << 2;
+    /// The defender is also a planeswalker that player controls ("attacks you
+    /// or a planeswalker you control", CR 508.3a); set with [`DEFENDER`].
+    pub const WALKERS: u8 = 1 << 3;
 }
 
 /// Which object a trigger's event must name, relative to its source

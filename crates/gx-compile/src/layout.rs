@@ -328,6 +328,14 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Leaves(f) => (On::Leave, seat::ANY, f),
         T::Step { step, players } => (On::Step(step_id(*step)), seat_of(players)?, &any),
         T::Attacks(f) => (On::Attacks, seat::ANY, f),
+        // CR 508.3a: the row's defender bits say whom the creature must
+        // attack; `gx-core::trigger::attack` tests them against the event's
+        // target.
+        T::AttacksDefender { attackers, walkers } => (
+            On::Attacks,
+            seat::DEFENDER | if *walkers { seat::WALKERS } else { 0 },
+            attackers,
+        ),
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),

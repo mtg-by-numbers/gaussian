@@ -209,6 +209,7 @@ pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                 .push(format!("GET r{r}, ctx.self, #{}", prop::GIFTED));
             format!("r{r}")
         }
+        PlayerRef::ActivePlayer => "ctx.active".into(),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER

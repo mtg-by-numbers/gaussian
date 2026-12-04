@@ -81,6 +81,16 @@ pub enum TriggerEvent {
     /// One or more simultaneous occurrences of an event trigger once per
     /// batch (CR 603.2c) and carry the matching subjects as the event group.
     Batch(Box<TriggerEvent>),
+    /// A creature that passes `attackers` attacks the ability's controller,
+    /// or also a planeswalker that player controls when `walkers` (CR
+    /// 508.3a: "whenever a creature attacks you or a planeswalker you
+    /// control").
+    AttacksDefender {
+        /// What the attacking creature must be.
+        attackers: Filter,
+        /// Also a planeswalker the attacked player controls.
+        walkers: bool,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).
