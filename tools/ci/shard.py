@@ -2,6 +2,7 @@
 
     python3 tools/ci/shard.py test I/K [--only PATTERNFILE]   Bazel patterns of test shard I of K
     python3 tools/ci/shard.py bench J/B                       gated bench rows of shard J, comma-separated
+    python3 tools/ci/shard.py bench-matrix [B]                the pins bot's matrix (JSON), B default 48
     python3 tools/ci/shard.py bench-all J/B                   every baseline row of shard J, comma-separated
 
 `test`: a crate with a `tests/` directory or a BUILD.bazel is weighed by its count of `tests/*.rs`
@@ -106,6 +107,21 @@ def deal_rows(rows, j, b):
     return [r for n, r in enumerate(rows) if n % b == j - 1]
 
 
+BENCH_SHARDS_DEFAULT = 48
+BENCH_SHARDS_MAX = 96
+
+
+def bench_matrix(value=None):
+    """JSON list of "J/B" shard specs for the pins bot; B is `value` (the GX_PINS_BENCH_SHARDS variable),
+    48 when unset or not a number, kept within 1..96."""
+    try:
+        b = int(str(value or "").strip() or BENCH_SHARDS_DEFAULT)
+    except ValueError:
+        b = BENCH_SHARDS_DEFAULT
+    b = max(1, min(BENCH_SHARDS_MAX, b))
+    return json.dumps([f"{j}/{b}" for j in range(1, b + 1)])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="group", required=True)
@@ -117,7 +133,12 @@ def main(argv=None):
     bn.add_argument("shard", help="J/B")
     ba = sub.add_parser("bench-all")
     ba.add_argument("shard", help="J/B")
+    bm = sub.add_parser("bench-matrix")
+    bm.add_argument("count", nargs="?", default="", help="shard count (default 48)")
     a = ap.parse_args(argv)
+    if a.group == "bench-matrix":
+        print(bench_matrix(a.count))
+        return 0
     try:
         i, k = parse_spec(a.shard)
     except ValueError as e:

@@ -191,5 +191,24 @@ class Bench(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
 
 
+class BenchMatrix(unittest.TestCase):
+    def test_default_is_48(self):
+        for v in (None, "", "  ", "x", "4.5"):
+            m = json.loads(shard.bench_matrix(v))
+            self.assertEqual((len(m), m[0], m[-1]), (48, "1/48", "48/48"), v)
+
+    def test_variable_sets_the_count_within_bounds(self):
+        self.assertEqual(json.loads(shard.bench_matrix("3")), ["1/3", "2/3", "3/3"])
+        self.assertEqual(len(json.loads(shard.bench_matrix("0"))), 1)
+        self.assertEqual(len(json.loads(shard.bench_matrix("5000"))), shard.BENCH_SHARDS_MAX)
+
+    def test_cli(self):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "bench-matrix"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(len(json.loads(p.stdout)), 48)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "bench-matrix", "2"], capture_output=True, text=True)
+        self.assertEqual(json.loads(p.stdout), ["1/2", "2/2"])
+
+
 if __name__ == "__main__":
     unittest.main()
