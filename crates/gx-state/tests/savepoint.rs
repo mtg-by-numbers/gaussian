@@ -141,3 +141,21 @@ fn released_savepoint_records_belong_to_the_mark() {
     assert_eq!(reg, orig);
     assert_eq!(buf, MarkBuffer::<LEN>::ZERO);
 }
+
+/// #1626: a mark opened inside a savepoint saves that savepoint's frame line
+/// in its reserve; releasing the savepoint puts the line back, so the mark's
+/// rollback must not restore the released savepoint's line with none open.
+#[test]
+fn rollback_after_a_released_savepoint_leaves_no_frame_line() {
+    let mut buf = MarkBuffer::<LEN>::ZERO;
+    let mut reg = region_bytes();
+    let _outer = buf.open(state(8)).unwrap();
+    let sp = buf.savepoint(40).unwrap();
+    let inner = buf.open(state(16)).unwrap();
+    buf.release(sp);
+    assert_eq!(buf.save_used(), 0);
+    let mut keeps = [Event::ZERO; 4];
+    buf.rollback(inner, &mut flat(&mut reg), &mut keeps)
+        .unwrap();
+    assert_eq!((buf.save_used(), buf.open_marks()), (0, 1));
+}
