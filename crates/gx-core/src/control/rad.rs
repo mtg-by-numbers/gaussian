@@ -5,9 +5,12 @@
 //! has an inherent triggered ability (CR 729.1, [`crate::trigger::inherent::rad_precombat_main`],
 //! pended by the step's turn-based actions): "mill that many cards. For each
 //! nonland card milled this way, you lose 1 life and remove a rad counter from
-//! yourself." The ability is sourceless; its amount (`counters_1` of its stack
-//! object, 08 "Event words") is the rad counters the seat held when it
-//! triggered, and its controller is that seat.
+//! yourself." The ability is sourceless and its controller is that seat. Its
+//! condition ("if that player has one or more rad counters") is tested again
+//! as it resolves (CR 603.4) and the number of cards is read then (CR 608.2h):
+//! [`rows`] reads the seat's rad counters from the store at resolution and
+//! stages nothing when it holds none. The amount the trigger pended with
+//! (`counters_1` of its stack object) is no longer read.
 //!
 //! Its rows are the store's, not a stub table's ([`rows`]): one `ZoneMove` per
 //! card milled (CR 701.17a; as many as the library holds, 701.17b), then one
@@ -30,14 +33,13 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use super::{Ctx, GameStore, StepError};
 use crate::trigger::inherent::RAD_MILL;
 
-/// The seat that controls ability object `o` and the rad counters it
-/// triggered with, when `o` is the rad ability's stack object (`stack_source`
+/// The seat that controls ability object `o`, when `o` is the rad ability's stack object (`stack_source`
 /// is `SOURCELESS` for an inherent trigger, so `stack_ability` alone names it).
-fn about<G: GameStore + ?Sized>(g: &mut G, o: ObjRef) -> Option<(u8, u16)> {
+fn about<G: GameStore + ?Sized>(g: &mut G, o: ObjRef) -> Option<u8> {
     let r = g.regions();
     let si = store::resolve(r.slots, o)?;
     let s = r.slots.get(usize::from(si))?;
-    (s.stack_ability == RAD_MILL).then(|| (s.controller(), s.counters_1 as u16))
+    (s.stack_ability == RAD_MILL).then(|| s.controller())
 }
 
 /// Whether ability object `o` on the stack is the rad trigger's.
@@ -52,9 +54,15 @@ pub fn rows<J: gx_state::journal::Journal, L: FullLog + ?Sized, G: GameStore, C:
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
 ) -> Result<usize, StepError> {
-    let Some((seat, n)) = about(cx.g, o) else {
+    let Some(seat) = about(cx.g, o) else {
         return Ok(0);
     };
+    // CR 603.4, 608.2h: the seat's rad counters as the ability resolves.
+    let n =
+        cx.g.regions()
+            .seats
+            .get(usize::from(seat))
+            .map_or(0, |s| s.rad);
     if n == 0 || crate::exec::each::left(cx.g, seat) {
         return Ok(0);
     }

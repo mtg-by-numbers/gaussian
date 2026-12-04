@@ -201,7 +201,7 @@ pub fn monarch_end_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// card per rad counter, then loses 1 life and removes a rad counter for each
 /// nonland card milled that way (CR 122.1i, 729.1). Sourceless and controlled by the seat whose
 /// phase it is (CR 729.1, an exception to CR 113.8); its amount is the rad
-/// counters the seat held when it triggered. One `TriggerPend` in a batch of
+/// counters the seat held when it triggered (not read at resolution: CR 608.2h). One `TriggerPend` in a batch of
 /// its own; nothing when it holds none.
 pub fn rad_precombat_main<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
