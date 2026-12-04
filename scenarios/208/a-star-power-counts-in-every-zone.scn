@@ -1,0 +1,61 @@
+# A creature whose power and toughness are a star defined by a count of the
+# cards in its owner's hand reads that count in every zone (CR 208.2, 604.3):
+# in hand (where it counts itself), on the stack (where it no longer does)
+# and on the battlefield, where drawing a card raises it by one and a
+# pump from a later spell modifies the size the count set (CR 613.4a, 613.4c).
+scenario a-star-power-counts-in-every-zone
+cites 208.2 604.3
+source cr-rule 208.2
+seats 2
+format duel
+tag layer cda
+def "Mind Crawler" creature cost {0} 0/0 cda-pt-count hand
+def "Sudden Vigor" instant cost {0} target creature effect pump +1/+1 target eot
+
+[setup]
+card p1 hand "Mind Crawler" as @crawler
+card p1 hand "Filler Card" x 2
+card p1 hand "Sudden Vigor" as @vigor
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @crawler hand
+power @crawler 4
+toughness @crawler 4
+
+[actions]
+p1 cast @crawler
+
+[expect]
+zone @crawler stack
+power @crawler 3
+toughness @crawler 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @crawler battlefield
+power @crawler 3
+toughness @crawler 3
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+power @crawler 4
+toughness @crawler 4
+
+[actions]
+p1 cast @vigor target @crawler
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 3
+power @crawler 4
+toughness @crawler 4

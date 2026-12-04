@@ -24,6 +24,9 @@ group! {
     /// `others-yours` and `other-creatures` read as every creature of that
     /// relation, the source included (CR 604.2).
     OtherIgnored,
+    /// "This spell costs {1} less to cast" applies only while its card is on
+    /// the battlefield, so the spell is cast for its full cost (CR 604.5).
+    SelfStaticOnlyOnBattlefield,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -34,6 +37,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AttachedBonusOnSource, &["301.5f", "303.4m"]),
     (M::AttachedFilterIgnored, &["301.5a", "303.4b"]),
     (M::OtherIgnored, &["604.2"]),
+    (M::SelfStaticOnlyOnBattlefield, &["604.5"]),
 ];
 
 /// The module each wrong engine breaks (`Mutation::homes`).

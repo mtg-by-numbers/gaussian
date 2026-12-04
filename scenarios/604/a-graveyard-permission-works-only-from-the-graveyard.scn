@@ -1,0 +1,51 @@
+# A static ability that reads "you may cast this card from your graveyard"
+# applies while the card is in a zone it could be cast from (CR 604.6): the
+# copy in the graveyard is offered at its own mana cost while its controller
+# controls a Zombie, the copy in hand has no such offer, and the permission
+# is gone with the Zombie.
+scenario a-graveyard-permission-works-only-from-the-graveyard
+cites 604.6
+source cr-rule 604.6
+seats 2
+format duel
+tag cast static
+def "Grave Shambler" creature 2/1 cost {B} yard-cast-while "Zombie"
+def "Old Zombie" creature 2/2 subtype Zombie
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+
+[setup]
+card p1 graveyard "Grave Shambler" as @below
+card p1 graveyard "Grave Shambler" as @below2
+card p1 hand "Grave Shambler" as @held
+card p1 battlefield "Old Zombie" as @zombie
+card p1 battlefield "Old Mill" as @mill1
+card p1 battlefield "Old Mill" as @mill2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill1
+
+[expect]
+castable-yard @below
+castable-yard @below2
+not-castable-yard @held
+
+[actions]
+p1 cast @below as yard
+p1 pass
+p2 pass
+
+[expect]
+zone @below battlefield
+zone @held hand
+
+[actions]
+p1 op DESTROY @zombie
+p1 activate @mill2
+
+[expect]
+zone @zombie graveyard
+not-castable-yard @below2

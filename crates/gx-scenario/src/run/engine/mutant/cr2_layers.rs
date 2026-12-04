@@ -3,6 +3,8 @@
 //! table is built (`program::cr2_layers`): in the wrong layer, as the wrong
 //! change, or not at all. Only this group's mutations act on those words.
 
+use crate::dsl::{Action, Arg, Verb};
+use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
 use gx_view::ce::part::Face;
 
@@ -76,6 +78,12 @@ group! {
     /// A counted P/T part reads the battlefield only: a count of graveyard
     /// cards counts nothing (CR 107.1a, 613.4c).
     CountSkipsYards,
+    /// A choice of a colour is dropped: the colour asked for is never
+    /// picked (CR 105.4).
+    ColourChoiceDropped,
+    /// A permission to cast a card from the graveyard is never used: the
+    /// static ability does not apply there (CR 604.6).
+    YardPermissionIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -104,6 +112,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LoseAllDropped, &["113.10", "113.10b", "113.10c"]),
     (M::IndicatorIgnored, &["204.2", "202.2e"]),
     (M::StaticSizeIgnored, &["613.4b"]),
+    (M::ColourChoiceDropped, &["105.4"]),
+    (M::YardPermissionIgnored, &["604.6"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -126,8 +136,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CdaBattlefieldOnly,
-        &["604.3"],
-        &["a-cda-sets-size-to-a-count"],
+        &["604.3", "208.2"],
+        &[
+            "a-cda-sets-size-to-a-count",
+            "a-star-power-counts-in-every-zone",
+        ],
     ),
     (
         M::AbilityDependencyIgnored,
@@ -155,6 +168,22 @@ impl super::hooks::Hooks for M {
             M::FaceColoursDropped => face.colours = 0,
             M::ColourlessIsWhite if face.colours == 0 => face.colours = 1,
             _ => {}
+        }
+    }
+
+    /// `ColourChoiceDropped` answers a `choose` of one of the five colours by
+    /// doing nothing; `YardPermissionIgnored` does the same for a cast `as yard`.
+    fn decide<G: Layout>(self, _g: &mut Game<G>, a: &Action) -> Option<u32> {
+        let word = |w: &str| a.args.iter().any(|x| matches!(x, Arg::Word(k) if k == w));
+        match self {
+            M::ColourChoiceDropped
+                if a.verb == Verb::Choose
+                    && ["W", "U", "B", "R", "G"].iter().any(|c| word(c)) =>
+            {
+                Some(0)
+            }
+            M::YardPermissionIgnored if a.verb == Verb::Cast && word("yard") => Some(0),
+            _ => None,
         }
     }
 }
