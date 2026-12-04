@@ -7,7 +7,8 @@
 //! their owner forms become the clause's context patch; power, toughness
 //! and mana value comparisons become residual [`Atom`]s. A contradictory
 //! conjunction is dropped. Literals the engine cannot test yet refuse the
-//! filter with an `engine:` kind (a number that is not a constant), and
+//! filter with an `engine:` kind (a number that is neither a constant nor
+//! the announced X, which an atom reads through the context), and
 //! more than four clauses refuse with `compile:filter clauses`. A subtype
 //! becomes a residual atom on its program id ([`Subtypes`], CR 205.3), and
 //! "another" outside a spell's target an atom on the source (CR 109.2).
@@ -196,6 +197,15 @@ fn cmp_code(c: Cmp) -> u8 {
     }
 }
 
+/// The residual atom kind of a compared property.
+fn prop_atom(p: Prop) -> u8 {
+    match p {
+        Prop::Power => atom::POWER,
+        Prop::Toughness => atom::TOUGHNESS,
+        Prop::ManaValue => atom::MANA_VALUE,
+    }
+}
+
 fn relation_patch(r: Relation, owner: bool, neg: bool) -> u8 {
     let you = (r == Relation::You) != neg;
     match (owner, you) {
@@ -272,14 +282,16 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {
-            let k = match p {
-                Prop::Power => atom::POWER,
-                Prop::Toughness => atom::TOUGHNESS,
-                Prop::ManaValue => atom::MANA_VALUE,
-            };
+            let k = prop_atom(*p);
             let c = if neg { invert(*c) } else { *c };
             let v = i16::try_from(*n).map_err(|_| "compile:filter constant".to_owned())?;
             Lit::Atom(k, cmp_code(c), v)
+        }
+        // CR 107.3a, 601.2b: the X the spell or ability announced, read
+        // through the filter context ([`cmp::X`]).
+        Filter::Compare(p, c, Value::X) => {
+            let c = if neg { invert(*c) } else { *c };
+            Lit::Atom(prop_atom(*p), cmp_code(c) | cmp::X, 0)
         }
         Filter::Compare(..) => return Err("engine:filter number".into()),
         // CR 205.3: a residual atom on the subtype's program id.
@@ -560,8 +572,21 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     )))
 }
 
-/// Compiles one filter for `site`, numbering subtypes in `st`.
+/// Compiles one filter for `site`, numbering subtypes in `st`. A compare
+/// against X refuses (`engine:filter number`): only a target or a routine
+/// has an announced X to read ([`compile_x`]).
 pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let pf = compile_x(f, site, st)?;
+    if pf.reads_x() {
+        return Err("engine:filter number".into());
+    }
+    Ok(pf)
+}
+
+/// [`compile`] for a filter whose engine site fills [`pf::FilterCx::x`] with
+/// the announced X (CR 107.3a, 601.2b): a spell's or ability's target, or a
+/// routine's filter operand, which reads `ctx.x`.
+pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
     for lits in dnf(f, false, site, st)? {
         if let Some(conj) = clause(&lits)? {

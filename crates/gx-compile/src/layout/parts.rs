@@ -31,14 +31,14 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         // "Target player or planeswalker" and the like: a player, or an
         // any-target object that also passes the filter (CR 115.4, 115.1).
         TargetKind::Any => spell::Target {
-            filter: filter::compile(&t.filter, site, st)?,
+            filter: filter::compile_x(&t.filter, site, st)?,
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => {
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
-                filter: filter::compile(&rem, site, st)?,
+                filter: filter::compile_x(&rem, site, st)?,
                 ..spell::Target::plain(1 << zone_code(z), types, false)
             }
         }

@@ -186,6 +186,8 @@ impl Exec<'_> {
             } else {
                 0
             },
+            // CR 107.3a: the X the spell or ability announced.
+            x: slot(Slot::X) as i16,
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -428,13 +430,13 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         // CR 701.62a: manifest dread offers the top two cards of the library.
         Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
         _ => {
-            let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::Search) else {
+            let Some((filter, source, ctl, x)) = posed_filter(cx, f, last, Opcode::Search) else {
                 return Err(exec_error(e, last));
             };
             let Ok(within) = look_set(cx, f, last, regs) else {
                 return Err(exec_error(e, last));
             };
-            (Some(filter), 0, source, ctl, within)
+            (Some((filter, x)), 0, source, ctl, within)
         }
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
@@ -449,7 +451,7 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    if let Some(filter) = filter {
+    if let Some((filter, x)) = filter {
         let mut fcx = FilterCx {
             controller: ctl,
             source,
@@ -463,6 +465,8 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             } else {
                 0
             },
+            // CR 107.3a: the X the resolving spell or ability announced.
+            x,
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -547,7 +551,7 @@ fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     last: u16,
     op: Opcode,
-) -> Option<(pf::Filter, u32, u8)> {
+) -> Option<(pf::Filter, u32, u8, i16)> {
     use gx_state::store::d04_control_stack::FrameResolve;
     let at = usize::from(f.at);
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
@@ -558,6 +562,10 @@ fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         gx_state::store::resolve(r.slots, o)
             .and_then(|si| r.slots.get(usize::from(si)))
             .map(|s| (crate::control::resolve::effect_of(prog, s), s.stack_source))
+    };
+    let x = {
+        let n = cx.layout_seats();
+        crate::target::stack_x(cx.g.regions().slots, n, o.to_u32())
     };
     let (Some(spell), src) = found? else {
         return None;
@@ -581,7 +589,7 @@ fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(usize::from(k)..)
         .and_then(pf::Filter::decode)?;
     let source = if src != 0 { src } else { o.to_u32() };
-    Some((filter, source, ctl))
+    Some((filter, source, ctl, x))
 }
 
 // ---------------------------------------------------------------- object
@@ -611,7 +619,7 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
+    let Some((filter, source, ctl, x)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
@@ -626,7 +634,7 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    crate::control::choose::object::begin(cx, frame, &filter, source, ctl)?;
+    crate::control::choose::object::begin(cx, frame, &filter, (source, x), ctl)?;
     Ok(Flow::Continue)
 }
 

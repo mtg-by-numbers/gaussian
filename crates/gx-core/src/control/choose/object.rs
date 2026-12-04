@@ -84,7 +84,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     f: &pf::Filter,
-    source: u32,
+    (source, x): (u32, i16),
     ctl: u8,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
@@ -106,6 +106,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         } else {
             0
         },
+        // CR 107.3a: the X the resolving spell or ability announced.
+        x,
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

@@ -241,7 +241,37 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if spec.filter.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
+    // CR 107.3a, 601.2b: X is announced before targets are chosen, and kept
+    // on the stack object `q` through resolution (608.2b).
+    if spec.filter.reads_x() {
+        fx.x = stack_x(cx.g.regions().slots, n, q);
+    }
     Ok(filter::test(&spec.filter, &c, &fx))
+}
+
+/// The X stack object `q` announced (CR 107.3a): a spell's or an activated
+/// ability's `cast_x`; 0 for a triggered ability, whose `cast_x` holds its
+/// subject's row (D17), and for no object; [`filter::X_UNANNOUNCED`] for a
+/// card not on the stack yet (a castability check before CR 601.2b).
+pub(crate) fn stack_x(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    n: usize,
+    q: u32,
+) -> i16 {
+    use gx_state::event::push_ability::ACTIVATED;
+    let Some(s) =
+        store::resolve(slots, ObjRef::from_u32(q)).and_then(|si| slots.get(usize::from(si)))
+    else {
+        return 0;
+    };
+    if s.stack_source == 0 && s.zone != zone::stack(n) {
+        return filter::X_UNANNOUNCED;
+    }
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
+        i16::try_from(s.cast_x).unwrap_or(i16::MAX)
+    } else {
+        0
+    }
 }
 
 /// The colours protection reads for stack object `o` (CR 702.16b, 608.2b;

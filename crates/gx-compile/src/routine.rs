@@ -192,7 +192,7 @@ pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
 /// A placeholder for filter words at `off` in [`Compiled::words`]; the
 /// immediate is fixed once the mana words are counted.
 pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
-    let pf = filter::compile(f, Site::Other, st)?;
+    let pf = filter::compile_x(f, Site::Other, st)?;
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {

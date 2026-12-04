@@ -104,6 +104,8 @@ impl Exec<'_> {
             } else {
                 0
             },
+            // CR 107.3a: the X the spell or ability announced.
+            x: self.ctx_of(Ctx::X) as i16,
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom
@@ -209,6 +211,8 @@ impl Exec<'_> {
             } else {
                 0
             },
+            // CR 107.3a: the X the spell or ability announced.
+            x: self.ctx_of(Ctx::X) as i16,
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom

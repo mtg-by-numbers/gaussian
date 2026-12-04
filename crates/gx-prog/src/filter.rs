@@ -153,6 +153,8 @@ pub mod atom {
 
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
+mod x;
+pub use x::X_UNANNOUNCED;
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
@@ -184,6 +186,9 @@ pub mod cmp {
     pub const GT: u8 = 4;
     /// Greater than or equal.
     pub const GE: u8 = 5;
+    /// Flag on a code: the right side is the announced X plus the value
+    /// ([`FilterCx::x`], CR 107.3a).
+    pub const X: u8 = 8;
 }
 
 /// One residual predicate: `property cmp value`, for the clauses in
@@ -482,6 +487,8 @@ pub struct FilterCx {
     /// 105.1), [`NO_CHOSEN_COLOUR`] for none: a filter with no
     /// [`atom::CHOSEN_COLOUR`] atom never reads it.
     pub chosen_colour: u8,
+    /// The announced X (CR 107.3a; [`X_UNANNOUNCED`] before it), for [`cmp::X`].
+    pub x: i16,
 }
 
 impl FilterCx {
@@ -494,6 +501,7 @@ impl FilterCx {
         source_card: 0,
         chosen_type: 0,
         chosen_colour: NO_CHOSEN_COLOUR,
+        x: 0,
     };
 }
 
@@ -575,7 +583,10 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
         atom::ATTACKING_SEAT => (i16::from(c.defender), a.value),
         _ => return false,
     };
-    match a.cmp {
+    let Some((c, k)) = x::side(a.cmp, k, cx) else {
+        return true;
+    };
+    match c {
         cmp::EQ => v == k,
         cmp::NE => v != k,
         cmp::LT => v < k,
