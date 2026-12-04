@@ -84,6 +84,9 @@ group! {
     /// A Prototype card swaps its normal and prototype cast costs so each face
     /// is evaluated at the other's cost (CR 719.2, 719.3).
     PrototypeWholeCost,
+    /// A Prototype card reads as a plain card: it has no prototype cast
+    /// (CR 702.160, 702.160a).
+    PrototypeAsNormal,
     /// A Prototype spell on the stack has the normal card's mana value (CR 719.3a).
     PrototypeStackWhole,
     /// A Prototype card shows the prototype's power outside the stack (CR 719.4).
@@ -111,6 +114,9 @@ group! {
     FaceDownResolvesUp,
     /// A card with no morph also lists the face-down cast (CR 702.37a).
     FaceDownFromAnyCard,
+    /// A card with a face-down cast loses its normal cast: the spell cast
+    /// normally enters the stack face down (CR 702.37, 708.4).
+    FaceDownReplacesPrinted,
     /// A transforming back face reads its own mana value instead of its front face's (CR 202.3b).
     BackCostOwn,
     /// A split or two-face card adds a combined two-face entry to the choosable
@@ -166,6 +172,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MdfcBackLandUnplayable, &["712.9"]),
     (M::MdfcBackLandEntersFront, &["712.9"]),
     (M::PrototypeWholeCost, &["719.2", "719.3"]),
+    (M::PrototypeAsNormal, &["702.160"]),
     (M::PrototypeStackWhole, &["719.3a"]),
     (M::PrototypeShown, &["719.4"]),
     (M::PrototypeIgnoredOnBattlefield, &["719.3b"]),
@@ -177,6 +184,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownCostsPrinted, &["702.37b"]),
     (M::FaceDownResolvesUp, &["708.4"]),
     (M::FaceDownFromAnyCard, &["702.37a"]),
+    (M::FaceDownReplacesPrinted, &["702.37"]),
     (M::BackCostOwn, &["202.3b"]),
     (M::NameListsCombinedFaces, &["709.4a", "710.5", "712.16", "716.5"]),
     (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
@@ -226,6 +234,9 @@ impl super::hooks::Hooks for M {
         }
         if self == M::FaceDownResolvesUp {
             return face_down_resolves_up(g, b);
+        }
+        if self == M::FaceDownReplacesPrinted {
+            return face_down_replaces_printed(g, b);
         }
         if self == M::MdfcBackLandEntersFront {
             return reset_modal_land_face(g, b);
@@ -382,6 +393,37 @@ fn reset_prototype_on_battlefield<G: Layout>(g: &mut Game<G>, b: &Before) -> Res
     }
     Ok(())
 }
+/// [`M::FaceDownReplacesPrinted`]: a card with a face-down cast that was just
+/// cast normally enters the stack face down (CR 702.37, 708.4).
+fn face_down_replaces_printed<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    use gx_view::derive::Program;
+    let stack = zone::stack(g.n());
+    let hit: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .enumerate()
+            .take(r.slots.len())
+            .filter_map(|(i, was)| {
+                let now = r.slots[i];
+                (was.zone != stack
+                    && now.zone == stack
+                    && now.cast_as == 0
+                    && g.prog.has_face_down_cast(now.card))
+                .then_some(i)
+            })
+            .collect()
+    };
+    for i in hit {
+        g.write_slot(i, |s| {
+            s.cast_as = cast_as::FACE_DOWN;
+            s.status |= status::FACE_DOWN;
+            s.down = gx_view::ce::part::face_down::PLAIN;
+        });
+    }
+    Ok(())
+}
+
 /// [`M::FaceDownResolvesUp`]: a spell cast face down that left the stack for the
 /// battlefield in the action is turned face up (CR 708.4).
 fn face_down_resolves_up<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {

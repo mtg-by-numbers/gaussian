@@ -3,7 +3,7 @@
 # activated ability may play that card: a nonland card is cast without
 # paying its mana cost (CR 118.9).
 scenario hideaway-plays-the-hidden-card
-cites 702.75a 607.2a
+cites 702.75 702.75a 607.2a
 source cr-rule 702.75a
 seats 2
 format duel

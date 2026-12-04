@@ -321,6 +321,13 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::AffinityCountsNothing => {
             row.casting.retain(|c| !c.per_type());
         }
+        // CR 702.41b broken: instances of affinity are not cumulative, only
+        // the first one reduces the cost.
+        M::AffinityFirstOnly => {
+            let mut seen = false;
+            row.casting
+                .retain(|c| !c.per_type() || !std::mem::replace(&mut seen, true));
+        }
         // CR 702.41a, 205.3 broken: affinity for a subtype counts every
         // permanent its caster controls regardless of subtype.
         M::AffinitySubtypeCountsAll => {
@@ -348,6 +355,19 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::ConvokeIgnored => {
             row.casting.retain(|c| !c.tap_pay());
         }
+        // CR 702.51b, 702.126b broken: convoke and improvise are read as a
+        // cost reduction applied while the total is determined (the generic
+        // part is gone), not a payment made after it is locked.
+        M::ConvokeAsReduction => {
+            if row.casting.iter().any(|c| c.tap_pay()) {
+                row.cost[GENERIC] = 0;
+            }
+        }
+        // CR 702.174m broken: a gift-only target is chosen whether or not
+        // the gift was promised.
+        M::GiftOnlyAlwaysChosen => row.targets.iter_mut().for_each(|t| t.gift_only = false),
+        // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
+        // the group's `text` hook).
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {
             c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
@@ -395,6 +415,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
         | M::GiftForgottenOnLeaving
+        | M::HideawayIgnored
         | M::SacrificeRecordsPower
         | M::SacrificeAsXNeverSelf => {}
     }
