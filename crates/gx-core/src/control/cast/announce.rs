@@ -39,7 +39,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
                 if let Some(pick) = modes::several::of(prog, &spell) {
-                    return modes::several::list(cx, f, (&spell, o.slot, seat), pick, sink);
+                    return modes::several::list(cx, f, (&spell, o, seat), pick, sink);
                 }
                 modal = true;
                 (0, u32::from(spell.modes).min(MAX_MODES) - 1)
@@ -106,7 +106,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
                 gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
                     Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {
-                        let word = modes::several::choose(cx, f, (&spell, o.slot, seat), pick, v)?;
+                        let word = modes::several::choose(cx, f, (&spell, o, seat), pick, v)?;
                         (stack_word::CHOICES, 0, words, word)
                     }
                     Some(Announce::Mode)

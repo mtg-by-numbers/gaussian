@@ -535,17 +535,29 @@ fn escalate_adds_its_surcharge_for_each_mode_past_the_first() {
     assert_eq!((w.life(0), w.damage(bear)), (41, 0));
 }
 
-/// CR 601.2f, 734: three modes with mana for one surcharge only: the cast
-/// is abandoned at its payment and rolled back; the charm stays in hand.
+/// CR 601.2b, 601.2f, 702.120a: with mana for one surcharge only, the third
+/// mode is not offered (only `DONE` is), so a seat that takes the first listed
+/// option never casts a charm it cannot pay for and re-casts it for ever.
 #[test]
-fn escalate_without_the_surcharge_mana_is_not_paid() {
-    let (mut w, bear, _) = table();
+fn escalate_does_not_offer_a_mode_the_surcharge_mana_cannot_pay() {
+    let (mut w, _, _) = table();
     let first = w.cast_with(RISING, 1);
-    let t = w.answers(first, &[pick(0), pick(1), pick(2)]);
-    let p = w.answer(&t, object(bear));
+    assert_eq!(w.codes(&first), [pick(0), pick(1), pick(2)]);
+    let second = w.answer(&first, pick(0));
+    assert_eq!(
+        w.codes(&second),
+        [pick(1), pick(2), DONE],
+        "the second mode costs one surcharge: affordable"
+    );
+    let third = w.answer(&second, pick(1));
+    assert_eq!(
+        w.codes(&third),
+        [DONE],
+        "the third would cost two surcharges, with one mana"
+    );
+    let p = w.answer(&third, DONE);
     assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
-    assert_eq!(w.g.zones[zone::stack(4) as usize].len, 0, "nothing cast");
-    assert_eq!(w.pool(0), 1, "the pool is as it was");
+    assert_eq!(w.pool(0), 0, "the surcharge was paid");
 }
 
 /// #1397 item 8 (CR 601.2b): once mode selection has finished (`PART == 2`,

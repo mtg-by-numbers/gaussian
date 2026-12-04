@@ -15,9 +15,11 @@
 use gx_prog::spell::{ModePick, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::kick::Pay;
 use super::super::{CURSOR, MAX_MODES, MODES, PART, stage};
 use super::pick::{Picked, Ranges};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -40,13 +42,17 @@ fn count(spell: &Spell<'_>) -> u32 {
 /// to at least `pick.min` modes within `spell.divide`.
 fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    prog: &dyn Program,
-    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    f: FrameRef,
+    (spell, o, seat): (&Spell<'_>, ObjRef, u8),
     pick: ModePick,
-    chosen: u32,
-    v: u32,
+    (chosen, v): (u32, u32),
 ) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let slot = o.slot;
     if !super::feasible_mode(cx, prog, spell, slot, seat, v, None)? {
+        return Ok(false);
+    }
+    if !affordable(cx, f, (spell, o, seat), pick, chosen | 1 << v)? {
         return Ok(false);
     }
     if spell.divide == 0 {
@@ -76,21 +82,41 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(super::fits_divide(&buckets, need, div - used))
 }
 
+/// Whether the seat can pay for `word`'s modes (CR 601.2b, 601.2f, 702.120a):
+/// each mode past the first adds the pick's surcharge to the total, so a mode
+/// the seat could not then pay for is not offered. The modes the pick requires
+/// (`min`) are always offered, since the cast needs them anyway; the window's
+/// abandon covers a cast nothing can pay for (CR 601.2h).
+fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (spell, o, seat): (&Spell<'_>, ObjRef, u8),
+    pick: ModePick,
+    word: u32,
+) -> Result<bool, StepError> {
+    let n = word.count_ones();
+    if pick.surcharge == [0; 8] || n <= u32::from(pick.min.max(1)) {
+        return Ok(true);
+    }
+    let times = u8::try_from(n - 1).unwrap_or(u8::MAX);
+    let extra = pick.surcharge.map(|p| p.saturating_mul(times));
+    Ok(Pay::build(cx, f, seat, spell, o)?.is_none_or(|pay| pay.pays_extra(extra)))
+}
+
 /// Lists the next mode choice (CR 601.2b, 700.2d): each mode not yet
 /// chosen whose targets can be chosen, ascending, then `DONE` once `min`
 /// are chosen.
 pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    (spell, o, seat): (&Spell<'_>, ObjRef, u8),
     pick: ModePick,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let prog = cx.env.derive.prog;
     let chosen = cx.read(f.at as usize + MODES, 4) as u32;
     for v in (0..count(spell)).filter(|v| chosen & 1 << v == 0) {
         // 601.2b, 601.2c, 601.2d: only a mode whose targets can be chosen and fit divide.
-        if !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v)? {
+        if !can_choose(cx, f, (spell, o, seat), pick, (chosen, v))? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -109,16 +135,15 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 pub(crate) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    (spell, slot, seat): (&Spell<'_>, u16, u8),
+    (spell, o, seat): (&Spell<'_>, ObjRef, u8),
     pick: ModePick,
     v: u32,
 ) -> Result<u32, StepError> {
-    let prog = cx.env.derive.prog;
     let at = f.at as usize;
     let chosen = cx.read(at + MODES, 4) as u32;
     if v >= count(spell)
         || chosen & 1 << v != 0
-        || !can_choose(cx, prog, (spell, slot, seat), pick, chosen, v)?
+        || !can_choose(cx, f, (spell, o, seat), pick, (chosen, v))?
     {
         return Err(StepError::OutOfRange);
     }
