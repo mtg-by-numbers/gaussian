@@ -127,7 +127,12 @@ impl Exec<'_> {
                 incarnation: s.incarnation,
             }
             .to_u32();
-            if pf::test(f, &gx_view::chars::candidate(prog, &e, o, f, Some(s)), &cx) {
+            let mut c = gx_view::chars::candidate(prog, &e, o, f, Some(s));
+            // CR 508.1b: whom the creature attacks, from the combat table.
+            if f.reads_defender() {
+                c.defender = crate::control::combat::defender_code(&r, si, cx.controller);
+            }
+            if pf::test(f, &c, &cx) {
                 return Some(o);
             }
         }
@@ -217,11 +222,12 @@ impl Exec<'_> {
             let Some(e) = gx_view::chars::get(&v, si) else {
                 return false;
             };
-            return pf::test(
-                f,
-                &gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si)),
-                &cx,
-            );
+            let mut c = gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si));
+            // CR 508.1b: whom the creature attacks, from the combat table.
+            if f.reads_defender() {
+                c.defender = crate::control::combat::defender_code(&g.regions(), si, cx.controller);
+            }
+            return pf::test(f, &c, &cx);
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
             return false;

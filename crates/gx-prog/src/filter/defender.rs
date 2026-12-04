@@ -1,0 +1,39 @@
+//! `gx-prog::filter::defender`: the [`atom::ATTACKING_SEAT`] codes (CR
+//! 508.1b), which seat a candidate's attacker attacks relative to the
+//! ability's controller.
+//!
+//! A creature attacks one player, planeswalker or battle (508.1b), so a
+//! creature attacking a planeswalker the controller owns attacks no player and
+//! answers [`NONE`]: the code is a *seat target* the combat table holds
+//! (`gx-core`'s `attacked_seat`), never the controller of a permanent it
+//! attacks (508.1b, and the reason `TriggerEvent::AttacksDefender` needs its
+//! `walkers` word).
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+/// Not an attacker.
+pub const NONE: u8 = 0;
+/// It attacks the ability's controller.
+pub const YOU: u8 = 1;
+/// It attacks another seat (an opponent, CR 102.3).
+pub const OTHER: u8 = 2;
+
+/// The code of an attacker whose defender seat is `seat`, for the ability's
+/// controller `you`.
+pub const fn code(seat: u8, you: u8) -> u8 {
+    if seat == you { YOU } else { OTHER }
+}
+
+/// Precomputed `Filter.flags` bit: the filter has an
+/// [`atom::ATTACKING_SEAT`](super::atom::ATTACKING_SEAT) atom.
+pub(super) const FLAG_DEFENDER: u8 = 4;
+
+impl super::Filter {
+    /// Whether an atom tests whom the candidate attacks, so
+    /// [`Candidate::defender`](super::Candidate::defender) must be filled
+    /// (CR 508.1b): a filter with no such atom pays one bit test, and a decoded
+    /// filter answers too.
+    pub const fn reads_defender(&self) -> bool {
+        self.flags & FLAG_DEFENDER != 0
+    }
+}

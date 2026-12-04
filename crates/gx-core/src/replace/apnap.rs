@@ -91,7 +91,15 @@ where
             .any(crate::act::entering::chosen::pending)
             || (0..rows.n).any(|i| {
                 let ev = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
-                !repl_index::is_empty(&probe(g, &idx, &ch, &ev, &rows.applied_of(i), rows.rows()))
+                !repl_index::is_empty(&probe(
+                    g,
+                    pcx.prog,
+                    &idx,
+                    &ch,
+                    &ev,
+                    &rows.applied_of(i),
+                    rows.rows(),
+                ))
             })
     };
     if sorted || !hears(g, rows) {

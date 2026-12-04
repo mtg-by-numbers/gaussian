@@ -202,6 +202,10 @@ pub struct Row {
     /// Its replacement and prevention definitions (CR 614.1, 615.1;
     /// [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
+    /// The shields its spell's resolution creates (CR 615.1, 615.3;
+    /// [`crate::replace::created`]), served by its spell routine's id
+    /// (`Program::repl_routine`).
+    pub created: Vec<crate::replace::ReplDef>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
     /// Its ways to cast (CR 601.2b; [`crate::casting`]).
@@ -499,6 +503,9 @@ fn abilities<'a>(
                 spell_body = Some(b);
             }
             Ability::Activated { cost, limits, body } => {
+                // A created shield's definition is served by a spell routine
+                // id (`Program::repl_routine`); an ability's is not one.
+                crate::replace::no_created(body, st)?;
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
                 // choice is made at resolution (CR 605.1a, 608.2d).
@@ -522,6 +529,7 @@ fn abilities<'a>(
                 }
             }
             Ability::Triggered { event, body } => {
+                crate::replace::no_created(body, st)?;
                 paid::none(body)?;
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
                     return Err("engine:triggers per face".into());

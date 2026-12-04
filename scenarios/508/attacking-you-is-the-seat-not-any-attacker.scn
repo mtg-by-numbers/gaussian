@@ -1,0 +1,54 @@
+# "Attacking you" in a filter is the seat the creature attacks (CR 508.1b): a
+# creature attacks one player, planeswalker or battle, so a creature attacking
+# another seat is not attacking you, and one attacking a planeswalker you
+# control is not either. The filter's atom reads the seat the combat table
+# keeps for each attacker, so the spell destroys the three creatures attacking
+# its controller and leaves the fourth — which attacks the third seat — and the
+# fifth — which attacks the caster's planeswalker — alone.
+scenario attacking-you-is-the-seat-not-any-attacker
+cites 508.1b
+source cr-rule 508.1b
+seats 3
+format commander
+tag filter combat
+def "Dust Net" instant cost {0} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET" filter "creature attacking-you"
+def "Ash Bear" creature 3/3
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 hand "Dust Net" as @net
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d
+card p2 battlefield "Ash Bear" as @e
+card p1 battlefield "Ash Seer" as @walker counter loyalty 9
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c p1
+p2 attack @d p3
+p2 attack @e @walker
+p2 pass
+p3 pass
+p1 cast @net
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+zone @d battlefield
+zone @e battlefield
+count p2 graveyard 3
+count p1 battlefield 1

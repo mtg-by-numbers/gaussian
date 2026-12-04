@@ -1,13 +1,131 @@
-//! `gx-front::lower::lanes::m1_t8`: the M1T-8 lane's lowering. Seam stub
-//! (SEAM-M1): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1_t8`: the M1T-8 lane's lowering (CR 615.1,
+//! 615.3, 508.1b).
+//!
+//! Two shapes of the release's spell "create a token for each creature
+//! attacking you, then prevent all combat damage this turn by non-Spider
+//! creatures":
+//!
+//! - `ObjectFilter::AttackingDefender { Players: One(You) }` is "attacking
+//!   you" (CR 508.1b): the creature is attacking the ability's controller,
+//!   not merely attacking, and not a planeswalker that seat controls. Any
+//!   other defender set keeps today's refusal, by shape.
+//! - `Operation::CreateReplacement` whose event is a combat damage event of
+//!   `source_kind` `Permanent` to `recipients` `Any`, whose body is one
+//!   `ModifyEvent` `PreventDamage`, and whose `duration`/`limit` are
+//!   `EndOfTurn`/`UntilExpired` is a *created* shield (CR 615.1, 615.3): it
+//!   prevents the damage its `sources` filter passes, for the rest of the
+//!   turn, and applies to damage dealt after it resolves. It lowers to
+//!   [`Effect::CreateShield`](gx_ir::effect::Effect::CreateShield), whose
+//!   `combat_only` is the event's `Combat` kind. Every other shape of the
+//!   operation keeps today's refusal, by its own kind.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::Hooks;
+use crate::json::Value;
+use crate::lower::lanes::Answer;
+use crate::lower::{Refusal, args, filter, kind, shape};
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::shield::CreatedShield;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &[
+    "Operation::CreateReplacement",
+    "ReplacementLimit::UntilExpired",
+    "Operation::ModifyEvent",
+    "EventChange::PreventDamage",
+    "ObjectFilter::AttackingDefender",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
-pub const HOOKS: Hooks = Hooks::NONE;
+pub const HOOKS: Hooks = Hooks {
+    effect: Some(effect),
+    filter: Some(defender),
+    ..Hooks::NONE
+};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// One `Operation` by its kind: a `CreateReplacement` of the shield shape,
+/// else `None` for today's refusal by the operation's own kind.
+fn effect(k: &str, a: &Value) -> Answer<Effect> {
+    if k != "CreateReplacement" {
+        return None;
+    }
+    created(a).map(|r| r.map(|x| Effect::CreateShield(Box::new(x))))
+}
+
+/// "Prevent all [combat] damage that would be dealt this turn by sources
+/// passing `sources`" (CR 615.1, 615.3), or `None` for any other
+/// `CreateReplacement`.
+pub(crate) fn created(a: &Value) -> Option<Result<CreatedShield, Refusal>> {
+    if field(a, "duration").str() != Some("EndOfTurn")
+        || field(a, "limit").str() != Some("UntilExpired")
+    {
+        return None;
+    }
+    // The event is exactly one `Damage` (a shield covers that one event
+    // kind), and the body is exactly one prevention of the whole event.
+    let damage = field(a, "event").get("Damage")?;
+    if field(damage, "grouping").str() != Some("SourceRecipient")
+        || field(damage, "subject").str() != Some("Recipient")
+        || field(damage, "recipients").str() != Some("Any")
+        || field(damage, "source_kind").str() != Some("Permanent")
+    {
+        return None;
+    }
+    let combat_only = match field(damage, "kind").str() {
+        // CR 510.2: combat damage only.
+        Some("Combat") => true,
+        // Every damage, combat included.
+        Some("Any") => false,
+        _ => return None,
+    };
+    if !prevent_damage(a) {
+        return None;
+    }
+    Some(
+        filter::filter(field(damage, "sources")).map(|sources| CreatedShield {
+            sources,
+            combat_only,
+        }),
+    )
+}
+
+/// Whether the replacement's body is exactly one `ModifyEvent`
+/// `PreventDamage` (CR 615.1: the whole event is prevented).
+fn prevent_damage(a: &Value) -> bool {
+    let ins = field(a, "body")
+        .get("instructions")
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    let [one] = ins else { return false };
+    if kind(one) != Some("Effect") {
+        return false;
+    }
+    let op = field(args(one), "operation");
+    kind(op) == Some("ModifyEvent") && field(args(op), "change").str() == Some("PreventDamage")
+}
+
+/// One `ObjectFilter`: "attacking you" (CR 508.1b), else `None` for today's
+/// `ObjectFilter::` refusal.
+fn defender(v: &Value) -> Answer<Filter> {
+    if kind(v) != Some("AttackingDefender") {
+        return None;
+    }
+    Some(attacking(args(v).get("Players").unwrap_or(&Value::Null)))
+}
+
+/// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks
+/// one player, planeswalker or battle, so "attacking you" is that seat and
+/// not a planeswalker the seat controls; every other defender set refuses.
+fn attacking(players: &Value) -> Result<Filter, Refusal> {
+    match filter::player_set(players)? {
+        PlayerSet::One(PlayerRef::You) => Ok(Filter::AttackingPlayer(Relation::You)),
+        _ => Err(shape("attacking defender")),
+    }
+}

@@ -1,0 +1,99 @@
+# A spell's "prevent all combat damage this turn by non-Spider creatures"
+# (CR 615.1, 615.3): the created shield's definition names the sources its
+# clause passes — a creature that has none of the Spider subtype — and
+# every recipient. On p2's turn p1 makes three Spiders and the shield at
+# instant speed, then p2 attacks: one Ash Bear is blocked by a Spider, a
+# second attacks p1 unblocked, a third attacks p3 across the table. The Bears'
+# damage is prevented, to the Spider and to both seats, so the Spider lives
+# and no seat loses life; the Spider's own damage is dealt to the Bear it
+# blocks (CR 510.2: combat damage is the source's). The shield ends in that
+# turn's cleanup (514.2), so p2's next attack is dealt in full.
+#
+# The release prints the token making and the prevention as one spell; a
+# stand-in def carries one routine, so the card table's two defs are the one
+# spell's two instructions.
+scenario a-spell-prevents-combat-damage-from-non-spiders
+cites 615.1 615.3
+source cr-rule 615.1
+seats 3
+format commander
+tag replace combat damage filter
+def "Webcall Ambush" instant cost {0} token 3 "Silk Spinner"
+def "Silk Spinner" creature 1/2 subtype Spider
+def "Web Veil" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any combat excludes Spider
+def "Ash Bear" creature 3/3
+
+[setup]
+card p1 battlefield "Silk Spinner" as @spider
+card p1 hand "Webcall Ambush" as @ambush
+card p1 hand "Web Veil" as @veil
+card p2 battlefield "Ash Bear" as @bear2a
+card p2 battlefield "Ash Bear" as @bear2b
+card p2 battlefield "Ash Bear" as @bear2c
+card p3 battlefield "Ash Bear" as @bear3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+# p1 makes the Spiders and the shield at instant speed on p2's turn.
+p2 pass
+p3 pass
+p1 cast @ambush
+p1 pass
+p2 pass
+p3 pass
+p2 pass
+p3 pass
+p1 cast @veil
+p1 pass
+p2 pass
+p3 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+
+# One Bear attacks p1 and the Spider blocks it, one attacks p1 unblocked, the
+# third attacks p3.
+p2 attack @bear2a p1
+p2 attack @bear2b p1
+p2 attack @bear2c p3
+p2 pass
+p3 pass
+p1 pass
+p3 block done
+p1 block @spider @bear2a
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+# The Bears' damage is prevented, to the Spider and to both seats; the
+# Spider's one damage is dealt to the Bear it blocks. The three Spiders the
+# spell made are on the battlefield too.
+count p1 battlefield 4
+damage @spider 0
+damage @bear2a 1
+life p1 40
+life p3 40
+events ShieldUse 3
+
+[actions]
+# The cleanup ends the shield (CR 514.2), so p3's next attack is dealt in
+# full: p1 drops from 40 to 37.
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p1 pass
+p2 pass
+p3 attack @bear3 p1
+p3 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 main2
+
+[expect]
+life p1 37

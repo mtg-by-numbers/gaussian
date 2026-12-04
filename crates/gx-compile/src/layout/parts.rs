@@ -552,5 +552,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
+    crate::replace::created_body(b, st, &mut row.created)?;
     Ok(())
 }

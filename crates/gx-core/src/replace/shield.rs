@@ -3,7 +3,7 @@
 //! for one shield that its affected player decides.
 
 use super::{
-    Chosen, DECLINE, Event, K, NIL, ReplEntry, ReplError, ReplIndex, Rows, SHIELD_ALL, View,
+    Chosen, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex, Rows, SHIELD_ALL, View,
     amount, flags, probe, repl_index, result, source, with_amount,
 };
 use gx_state::event::EmitStore;
@@ -147,7 +147,7 @@ pub(crate) struct ShieldChoice {
 /// (CR 615.7; 07 "Shields"). Returns `None` when entry `i` is not a
 /// contested prevention shield on row `at`.
 pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
+    reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &Rows<'_>,
@@ -155,8 +155,8 @@ pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
     i: usize,
 ) -> Option<ShieldChoice> {
     let e = idx.entry(i);
-    let left = shield_left(g, &e, rows.rows())?;
-    let once = shield_once(g, &e);
+    let left = shield_left(reads.g, &e, rows.rows())?;
+    let once = shield_once(reads.g, &e);
     if left == 0 || (left == SHIELD_ALL && !once) {
         return None;
     }
@@ -168,7 +168,15 @@ pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
         if r.event_kind() != Some(K::DamageDealt) || (once && source(r) == src) {
             continue;
         }
-        let c = probe(g, idx, ch, r, &rows.applied_of(j), rows.rows());
+        let c = probe(
+            reads.g,
+            reads.prog,
+            idx,
+            ch,
+            r,
+            &rows.applied_of(j),
+            rows.rows(),
+        );
         if !repl_index::has(&c, i) {
             continue;
         }
@@ -203,20 +211,20 @@ pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
 /// of another source later in the batch (CR 615.7): the shield's affected
 /// player then chooses how the shield applies.
 pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
+    reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &Rows<'_>,
     at: usize,
     i: usize,
 ) -> bool {
-    shield_choice(g, idx, ch, rows, at, i).is_some()
+    shield_choice(reads, idx, ch, rows, at, i).is_some()
 }
 
 /// Whether decider answer `c` for candidate entry `i` on row `at` satisfies
 /// optional-decline and contested-shield split/floor rules (CR 614.1, 615.7).
 pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
+    reads: &mut Reads<'_, G>,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
     rows: &Rows<'_>,
@@ -227,9 +235,9 @@ pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
     if c.entry & DECLINE != 0 {
         return c.amount == 0
             && (idx.entry(i).flags() & flags::OPTIONAL != 0
-                || shield_choice(g, idx, ch, rows, at, i).is_some_and(|s| s.can_decline));
+                || shield_choice(reads, idx, ch, rows, at, i).is_some_and(|s| s.can_decline));
     }
-    match shield_choice(g, idx, ch, rows, at, i).and_then(|s| s.split) {
+    match shield_choice(reads, idx, ch, rows, at, i).and_then(|s| s.split) {
         Some((lo, hi)) => c.amount >= lo && c.amount <= hi,
         None => c.amount == 0,
     }

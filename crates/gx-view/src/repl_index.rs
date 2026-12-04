@@ -188,6 +188,13 @@ pub mod filter {
     /// A nontoken creature a player other than the source's controller
     /// controls (CR 111.1, 205.2, 109.4).
     pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
+    /// A creature that has none of the subtype the entry's routine names in
+    /// its 12-bit argument (CR 205.3, 615.2), the source clause of a created
+    /// prevention: "damage from non-Spider creatures". The `SHIELD` routine
+    /// reads no argument of its own, and a subtype id is never 0, so the
+    /// argument carries the id; `gx-compile::replace` refuses an id past the
+    /// 12 bits it holds.
+    pub const NON_SUBTYPE_CREATURE: u16 = 5;
 }
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`

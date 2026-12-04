@@ -231,9 +231,10 @@ impl ScenarioProgram {
             // A def's created replacement is served by the routine its
             // resolution runs (`Program::repl_routine`), the same `row + 1`
             // `spell_row` hands out (D-M1S-3; program::repl).
-            if let Some(def) = d.repl.routine
+            if let Some(mut def) = d.repl.routine
                 && let Ok(routine) = u16::try_from(i + 1)
             {
+                repl::source(d, &mut def, &mut ids).map_err(|e| (i, e))?;
                 p.routine_repls.insert(routine, def);
             }
         }

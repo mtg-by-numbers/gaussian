@@ -5,7 +5,7 @@
 //! rows in use than the stack table covers scans as before.
 
 use gx_state::event::EmitStore;
-use gx_state::event::emit::protector_of;
+use gx_state::event::emit::{Regions, protector_of};
 use gx_state::store::ObjRef;
 use gx_state::store::d10_combat::BlockPair;
 use gx_view::chars;
@@ -48,11 +48,51 @@ pub(super) fn defended_of<G: EmitStore>(
     v: &gx_view::derive::View<'_>,
     attacker: u16,
 ) -> Option<u8> {
-    let r = g.regions();
-    let t = r.combatants.get(usize::from(attacker))?.target;
+    let t = g.regions().combatants.get(usize::from(attacker))?.target;
     if t < crate::exec::SEAT_LIMIT {
         return u8::try_from(t).ok();
     }
+    defended_permanent(g, v, t)
+}
+
+/// The seat a live attacker in slot `si` attacks (CR 508.1b), or `None` when
+/// the slot is not an attacking creature or attacks a planeswalker or battle:
+/// a creature attacks one player, planeswalker or battle, so one attacking a
+/// permanent attacks no player, whatever controls that permanent.
+///
+/// Cost: one pass over the combat table's live rows; a game with no combat
+/// pays a zero-row test.
+pub(crate) fn attacked_seat<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<u8> {
+    let n = super::rows(r.combat).min(r.combatants.len());
+    let row = r.combatants.get(..n)?.iter().position(|c| {
+        c.obj != 0
+            && c.flags & gx_state::event::emit::combat_role::MASK
+                == gx_state::event::emit::combat_role::ATTACKER
+            && usize::from(ObjRef::from_u32(c.obj).slot) == si
+    })?;
+    let t = r.combatants.get(row)?.target;
+    // 508.1b: only a seat target is a player being attacked.
+    (t < crate::exec::SEAT_LIMIT)
+        .then(|| u8::try_from(t).ok())
+        .flatten()
+}
+
+/// The [`gx_prog::filter::defender`] code of the object in slot `si` for the
+/// ability's controller `you`, for a filter candidate (CR 508.1b).
+pub(crate) fn defender_code<B: ?Sized>(r: &Regions<'_, B>, si: usize, you: u8) -> u8 {
+    attacked_seat(r, si).map_or(gx_prog::filter::defender::NONE, |s| {
+        gx_prog::filter::defender::code(s, you)
+    })
+}
+
+/// The seat the permanent `t` defends: its controller, or a battle's
+/// protector (CR 310.9).
+fn defended_permanent<G: EmitStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    t: u32,
+) -> Option<u8> {
+    let r = g.regions();
     let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
     let e = chars::get(v, usize::from(slot))?;
     if chars::types(&e) & ty::BATTLE != 0 {

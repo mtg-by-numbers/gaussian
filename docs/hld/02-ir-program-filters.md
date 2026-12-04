@@ -317,6 +317,16 @@ compare. Three readings of the design above:
   never passes (CR 903.3a, 707.2), and a last-known-information entry (no live
   slot) reads false. A card's filter text reaches the atom through the compile
   side ([903](../rules/903-commander.md)).
+- **Attacking a seat** (`Filter::AttackingPlayer`, `atom::ATTACKING_SEAT`; CR
+  508.1b): a creature attacks one player, planeswalker or battle, so "attacking
+  you" is the seat the attacker's combat-table row targets, never
+  merely `Filter::Attacking`. The candidate carries one `defender` byte — `0`
+  not attacking, `1` the ability's controller, `2` another seat (CR 102.3) —
+  filled by the callers that hold the store (`gx_core::control::combat::defender_code`,
+  through `Filter::reads_defender`) and left `0` where a layer walk has no
+  combat table; a creature attacking a planeswalker or battle the controller
+  controls attacks no player (508.1b, the reason `TriggerEvent::AttacksDefender`
+  carries its `walkers` word), so it answers `0` too.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object

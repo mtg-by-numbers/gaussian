@@ -200,6 +200,10 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
 /// `Some(slot)` to read `is_commander(slot)`; a last-known-information entry
 /// passes `None` and reads the snapshotted commander bit in `e.signature`
 /// (`status` bit 15, signature bit 79; CR 608.2h, 800.4a).
+///
+/// `defender` (CR 508.1b) stays [`pf::defender::NONE`]: it is store state the
+/// combat table holds, which a layer walk does not have, so a caller that has
+/// the store fills it ([`reads_defender`](pf::Filter::reads_defender)).
 pub fn candidate(
     prog: &dyn Program,
     e: &ChEntry,
@@ -229,6 +233,7 @@ pub fn candidate(
                 Some(s) => super::is_commander(s),
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
+        defender: pf::defender::NONE,
     }
 }
 

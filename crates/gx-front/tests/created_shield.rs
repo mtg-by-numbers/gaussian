@@ -1,0 +1,232 @@
+//! The M1T-8 lane's lowering (`gx_front::lower::lanes::m1_t8`; CR 615.1,
+//! 615.3, 508.1b): a resolving spell's "prevent all combat damage that would
+//! be dealt this turn by non-Spider creatures" lowers to
+//! `Effect::CreateShield` with that source filter, and "attacking you" in a
+//! filter lowers to `Filter::AttackingPlayer(Relation::You)` — the seat the
+//! creature attacks, not merely "attacking" (CR 508.1b). Any other shape of
+//! either keeps today's refusal.
+
+gx_alloc::install!();
+
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_front::ir::shield::CreatedShield;
+use gx_front::ir::value::Value as Num;
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, filter};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// The ability's own controller, as the release writes "you".
+const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+
+/// A `CreateReplacement` of `event`, with body `body`, `duration` and
+/// `limit`.
+fn created(event: &str, body: &str, duration: &str, limit: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"CreateReplacement","args":{{
+            "body":{{"instructions":[{body}]}},
+            "duration":{duration:?},
+            "event":{event},
+            "limit":{limit:?}}}}}"#
+    ))
+}
+
+/// A `Damage` replacement event.
+fn damage(sources: &str, kind: &str, recipients: &str, source_kind: &str) -> String {
+    format!(
+        r#"{{"Damage":{{"grouping":"SourceRecipient","kind":{kind:?},
+            "recipients":{recipients:?},"source_kind":{source_kind:?},
+            "sources":{sources},"subject":"Recipient"}}}}"#
+    )
+}
+
+/// The body of the release's shield: one `ModifyEvent` `PreventDamage`.
+const PREVENT: &str = r#"{"kind":"Effect","args":{"operation":{"args":{"change":"PreventDamage"},"kind":"ModifyEvent"},"result":4294967294}}"#;
+
+/// "Creatures that are not Spiders", as the release writes it.
+const NON_SPIDERS: &str = r#"{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":"Spider","kind":"Subtype"},"kind":"Not"}],"kind":"AllOf"}"#;
+
+/// The source filter the release's shield names: creatures that are not
+/// Spiders.
+fn non_spiders() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Not(Box::new(Filter::Subtype("Spider".to_owned()))),
+    ])
+}
+
+/// `ObjectFilter::AttackingDefender { Players: <players> }`.
+fn attacking_defender(players: &str) -> String {
+    format!(r#"{{"args":{{"Players":{players}}},"kind":"AttackingDefender"}}"#)
+}
+
+#[test]
+fn the_release_shield_lowers_to_a_created_shield() {
+    let op = json(&format!(
+        r#"{{"kind":"CreateReplacement","args":{{
+            "body":{{"instructions":[{PREVENT}]}},
+            "duration":"EndOfTurn",
+            "event":{},
+            "limit":"UntilExpired"}}}}"#,
+        damage(NON_SPIDERS, "Combat", "Any", "Permanent")
+    ));
+    let got = ability::effect(&op).expect("the shield lowers");
+    assert_eq!(
+        got,
+        Effect::CreateShield(Box::new(CreatedShield {
+            sources: non_spiders(),
+            combat_only: true,
+        }))
+    );
+}
+
+#[test]
+fn a_non_combat_shield_is_created_too() {
+    let op = created(
+        &damage(NON_SPIDERS, "Any", "Any", "Permanent"),
+        PREVENT,
+        "EndOfTurn",
+        "UntilExpired",
+    );
+    let Effect::CreateShield(shield) = ability::effect(&op).expect("the shield lowers") else {
+        panic!("not a shield");
+    };
+    assert!(!shield.combat_only, "every damage, combat included");
+    assert_eq!(shield.sources, non_spiders());
+}
+
+#[test]
+fn every_other_replacement_keeps_its_refusal() {
+    // A limited duration is another effect: today's refusal by the
+    // operation's own kind, not a shield.
+    for (event, duration, limit) in [
+        (
+            damage(NON_SPIDERS, "Combat", "Any", "Permanent"),
+            "Indefinite",
+            "UntilExpired",
+        ),
+        (
+            damage(NON_SPIDERS, "Combat", "Any", "Permanent"),
+            "EndOfTurn",
+            "NextOccurrence",
+        ),
+        // One recipient, not any: a different effect.
+        (
+            damage(
+                NON_SPIDERS,
+                "Combat",
+                r#"{"Objects":{"args":"Creature","kind":"CardType"}}"#,
+                "Permanent",
+            ),
+            "EndOfTurn",
+            "UntilExpired",
+        ),
+        // Only spells, not permanents, as sources.
+        (
+            damage(NON_SPIDERS, "Combat", "Any", "Spell"),
+            "EndOfTurn",
+            "UntilExpired",
+        ),
+    ] {
+        let op = created(&event, PREVENT, duration, limit);
+        assert_eq!(
+            ability::effect(&op).expect_err("refused"),
+            "Operation::CreateReplacement"
+        );
+    }
+}
+
+#[test]
+fn a_body_that_is_not_one_prevention_is_no_shield() {
+    for body in [
+        // Nothing is changed.
+        r#"{"kind":"Effect","args":{"operation":{"args":{"change":"Cancel"},"kind":"ModifyEvent"}}}"#,
+        // Two instructions, so the event is not simply prevented.
+        r#"{"kind":"Effect","args":{"operation":{"args":{"change":"PreventDamage"},"kind":"ModifyEvent"}}}"#,
+    ] {
+        let body = if body.contains("PreventDamage") {
+            format!("{body},{}", body.replace("PreventDamage", "Cancel"))
+        } else {
+            body.to_owned()
+        };
+        let op = created(
+            &damage(NON_SPIDERS, "Combat", "Any", "Permanent"),
+            &body,
+            "EndOfTurn",
+            "UntilExpired",
+        );
+        assert_eq!(
+            ability::effect(&op).expect_err("refused"),
+            "Operation::CreateReplacement"
+        );
+    }
+}
+
+#[test]
+fn attacking_you_is_the_seat_the_creature_attacks() {
+    let got = filter::filter(&json(&format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{}],"kind":"AllOf"}}"#,
+        attacking_defender(YOU)
+    )))
+    .expect("the filter lowers");
+    assert_eq!(
+        got,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::AttackingPlayer(Relation::You),
+        ])
+    );
+}
+
+#[test]
+fn another_defender_set_refuses_by_shape() {
+    // "Attacking an opponent" is not "attacking you": the seat is the
+    // defender's, and an attackers' controller is not it.
+    for players in [
+        r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#,
+        r#"{"args":{"kind":"All"},"kind":"All"}"#,
+        r#"{"args":0,"kind":"Targets"}"#,
+    ] {
+        let got = filter::filter(&json(&attacking_defender(players))).expect_err("refused");
+        assert_eq!(got, "shape:attacking defender");
+    }
+}
+
+#[test]
+fn the_token_count_is_the_creatures_attacking_you() {
+    let filter = format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{}],"kind":"AllOf"}}"#,
+        attacking_defender(YOU)
+    );
+    let amount = format!(
+        r#"{{"args":{{"args":{{"filter":{filter},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"kind":"CountObjects"}}"#
+    );
+    let recipe = r#"{"Defined":{"abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["Green"],"name":"FromSubtypes","power_toughness":[{"args":1,"kind":"Constant"},{"args":2,"kind":"Constant"}],"subtypes":["Spider"],"supertypes":[]}}"#;
+    let op = json(&format!(
+        r#"{{"kind":"CreateTokens","args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{YOU},"tokens":[{{"amount":{amount},"recipe":{recipe}}}]}}}}"#
+    ));
+    let Effect::CreateTokens(t) = ability::effect(&op).expect("the token count lowers") else {
+        panic!("not a token creation");
+    };
+    assert_eq!(t.who, PlayerRef::You);
+    assert_eq!(
+        t.count,
+        Num::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            // The zone's `Permanent` and the counted filter, as the shared
+            // `Zone` lowering joins them.
+            filter: Filter::AllOf(vec![
+                Filter::Permanent,
+                Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::AttackingPlayer(Relation::You),
+                ]),
+            ]),
+        }))
+    );
+    let _ = PlayerSet::One(PlayerRef::You);
+}

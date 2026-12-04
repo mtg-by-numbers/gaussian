@@ -2,7 +2,8 @@
 //! compiles a hand-built body. A variant whose lane has not landed asserts
 //! the exact `engine:` refusal of its stub, so a lane that fills one in
 //! starts from a red-first proof that the variant is wired to its own stub;
-//! M1T-10's `PlayHidden` and `Library::Hideaway` now compile.
+//! M1T-10's `PlayHidden` and `Library::Hideaway` and M1T-8's
+//! `Effect::CreateShield` now compile.
 //!
 //! One test per variant: the six `Effect` appends (briefs M1T-7, -8, -10, -12,
 //! -15), the `Filter`, `ObjRef` and `Relation` appends (M1T-8, -15, -16) and
@@ -44,15 +45,18 @@ fn may_cast_this_turn_refuses() {
     );
 }
 
+/// M1T-8 filled this one in: the seam's body-row op compiles (its definition
+/// is the face's, `tests/created_shield.rs`), so the stub no longer refuses.
 #[test]
-fn create_shield_refuses() {
-    assert_eq!(
-        refusal(Effect::CreateShield(Box::new(CreatedShield {
+fn create_shield_compiles() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::CreateShield(Box::new(CreatedShield {
             sources: Filter::Any,
             combat_only: true,
-        }))),
-        "engine:create shield not built"
-    );
+        }))],
+    };
+    compile(&body, &Subtypes::default()).expect("the shield compiles");
 }
 
 #[test]
@@ -105,13 +109,28 @@ fn put_from_hand_refuses() {
     );
 }
 
+/// M1T-8 filled the filter in too: "destroy each creature attacking you"
+/// compiles, its atom reading the candidate's combat-table defender.
 #[test]
-fn an_attacking_player_filter_refuses() {
+fn an_attacking_player_filter_compiles() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Destroy(battlefield(Filter::AttackingPlayer(
+            Relation::You,
+        )))],
+    };
+    compile(&body, &Subtypes::default()).expect("the filter compiles");
+}
+
+/// A target player's seat is no [`gx_prog::filter::defender`] code, so that
+/// relation keeps a refusal, by name.
+#[test]
+fn an_attacking_target_player_refuses() {
     assert_eq!(
         refusal(Effect::Destroy(battlefield(Filter::AttackingPlayer(
-            Relation::You
+            Relation::TargetPlayer(0)
         )))),
-        "engine:attacking player not built"
+        "engine:attacking player relation"
     );
 }
 

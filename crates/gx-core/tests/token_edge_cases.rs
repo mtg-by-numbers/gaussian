@@ -363,7 +363,15 @@ fn cr_111_13_resolving_permanent_spell_copy_is_not_created() {
     let idx = repl_index::read(&*t.d).expect("read repl");
     let ch = t.d.view();
     let resolve_ev = Event::zone_move(0, copy.to_u32(), pack_dest(bf, Pos::Top), Cause::Resolve);
-    let cand = gx_core::replace::probe(&mut *t.g, &idx, &ch, &resolve_ev, &repl_index::EMPTY, &[]);
+    let cand = gx_core::replace::probe(
+        &mut *t.g,
+        &PROG,
+        &idx,
+        &ch,
+        &resolve_ev,
+        &repl_index::EMPTY,
+        &[],
+    );
     assert_eq!(repl_index::count(&cand), 1);
     let i = repl_index::first(&cand).expect("one match");
     assert_eq!(
@@ -381,7 +389,15 @@ fn cr_111_13_resolving_permanent_spell_copy_is_not_created() {
     )
     .with_b(u32::from(BEAR_CARD))
     .with_flags(CREATE_TOKEN);
-    let cand2 = gx_core::replace::probe(&mut *t.g, &idx, &ch, &create_ev, &repl_index::EMPTY, &[]);
+    let cand2 = gx_core::replace::probe(
+        &mut *t.g,
+        &PROG,
+        &idx,
+        &ch,
+        &create_ev,
+        &repl_index::EMPTY,
+        &[],
+    );
     assert_eq!(repl_index::count(&cand2), 1);
     let j = repl_index::first(&cand2).expect("one match");
     assert_eq!(idx.entry(j).qualifier, qual::CREATED);

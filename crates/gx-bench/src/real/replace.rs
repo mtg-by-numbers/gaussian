@@ -33,6 +33,8 @@ const _: () = assert!(c::qual::COMBAT == qual::COMBAT);
 const _: () = assert!(c::filter::ANY == filter::ANY);
 const _: () = assert!(c::filter::SELF == filter::SELF);
 const _: () = assert!(c::filter::YOU == filter::YOU);
+const _: () = assert!(c::filter::NON_SUBTYPE_CREATURE == filter::NON_SUBTYPE_CREATURE);
+const _: () = assert!(c::routine::SHIELD == routine::SHIELD);
 const _: () = assert!(c::routine::PREVENT == routine::PREVENT);
 const _: () = assert!(c::routine::ADD == routine::ADD);
 const _: () = assert!(c::routine::ALL == routine::ALL);
@@ -40,10 +42,15 @@ const _: () = assert!(c::routine::ALL == routine::ALL);
 /// The replacement definitions of every card, by card id - 1.
 pub struct Replaces {
     by_card: Vec<Vec<ReplDef>>,
+    /// Per card, the shield its spell's resolution creates
+    /// (`Program::repl_routine`, D-M1S-3; CR 615.1), if any.
+    created: Vec<Option<ReplDef>>,
     /// Per card, the token card id of each exile rider (`Program::repl_token`).
     riders: Vec<Vec<u16>>,
     /// Some card serves a definition (`Program::has_repl_defs`).
     any: bool,
+    /// Some card serves a created shield (`Program::has_repl_routines`).
+    routines: bool,
 }
 
 impl Replaces {
@@ -51,7 +58,9 @@ impl Replaces {
     /// `EventKind` is an error.
     pub fn of(rows: &[Row], riders: Vec<Vec<u16>>) -> Result<Self, String> {
         let mut by_card = Vec::with_capacity(rows.len());
+        let mut created = Vec::with_capacity(rows.len());
         let mut any = false;
+        let mut routines = false;
         for r in rows {
             let mut v = Vec::with_capacity(r.repl.len());
             for d in &r.repl {
@@ -59,12 +68,33 @@ impl Replaces {
             }
             any |= !v.is_empty();
             by_card.push(v);
+            // A spell's routine id is its card id, so a face serves one
+            // created shield per card; a face that compiled more refuses in
+            // `gx-compile`.
+            let one = r.created.first().map(def).transpose()?;
+            routines |= one.is_some();
+            created.push(one);
         }
         Ok(Self {
             by_card,
+            created,
             riders,
             any,
+            routines,
         })
+    }
+
+    /// Whether some card serves a created shield (`Program::has_repl_routines`).
+    pub fn routines(&self) -> bool {
+        self.routines
+    }
+
+    /// The shield the spell routine `routine` creates (`Program::repl_routine`),
+    /// or `None` for a routine that creates none: a spell's routine id is its
+    /// card id (`gx-bench::real`'s `spell_row`), and an ability's is not.
+    pub fn created(&self, routine: u16) -> Option<ReplDef> {
+        let i = usize::from(routine).checked_sub(1)?;
+        self.created.get(i).copied().flatten()
     }
 
     /// Whether any card serves a definition.
