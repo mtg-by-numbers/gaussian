@@ -109,3 +109,56 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     mixed::begin(cx, frame, seat, &filter, (source, x), ctl)?;
     Ok(Flow::Continue)
 }
+
+/// The object family's choice in a resolution (`CHOOSE_OBJ`, CR 101.4,
+/// 701.21): the `Resolve` frame suspends at the op after it, the set
+/// register `reg` is emptied, and an `OBJECT` `Choose` frame above it asks
+/// the seat (every live seat in APNAP order when the op named all seats) to
+/// pick one permanent it controls among those that pass the op's filter
+/// (`choose::object::begin`). The picks go into set register `reg`. A
+/// `MIXED` choice (`CHOOSE_OBJS`) goes to [`resolve`].
+pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    regs: &Regs,
+    kept: [u64; 2],
+    last: u16,
+) -> Result<Flow, StepError> {
+    if matches!(e, ExecError::Choose { kind: k, .. } if k & MIXED != 0) {
+        return resolve(cx, f, e, regs, kept, last);
+    }
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    let posed = super::posed_filter(cx, f, last, Opcode::ChooseObj)
+        .or_else(|| super::posed_filter(cx, f, last, Opcode::ChooseHand));
+    let Some((filter, source, ctl, x)) = posed else {
+        return Err(exec_error(e, last));
+    };
+    // `CHOOSE_HAND` marks the chooser's own hand instead of its permanents
+    // (CR 608.2d, 400.3).
+    let from_hand = kind & kind::HAND_ZONE != 0;
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let spec = crate::control::choose::Spec {
+        kind: kind & !crate::control::choose::APNAP,
+        seat,
+        min,
+        max,
+        apnap: kind & crate::control::choose::APNAP != 0,
+        dest: f.at,
+        reg,
+    };
+    let frame = crate::control::choose::push(cx, &spec)?;
+    crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, from_hand)?;
+    Ok(Flow::Continue)
+}

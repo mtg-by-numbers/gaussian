@@ -36,7 +36,7 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
-use crate::control::choose::{ALL_SEATS, APNAP, MIXED, kind};
+use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod name;
@@ -303,11 +303,8 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::MODAL, ..
         } => modal_resolve(cx, f, e, regs, kept, last),
-        ExecError::Choose { kind: k, .. } if k & MIXED != 0 => {
-            objs::resolve(cx, f, e, regs, kept, last)
-        }
         ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OBJECT => {
-            object_resolve(cx, f, e, regs, kept, last)
+            objs::object_resolve(cx, f, e, regs, kept, last)
         }
         ExecError::Choose {
             kind: kind::SET, ..
@@ -621,55 +618,6 @@ fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 // ---------------------------------------------------------------- object
-
-/// The object family's choice in a resolution (`CHOOSE_OBJ`, CR 101.4,
-/// 701.21): the `Resolve` frame suspends at the op after it, the set
-/// register `reg` is emptied, and an `OBJECT` `Choose` frame above it asks
-/// the seat (every live seat in APNAP order when the op named all seats) to
-/// pick one permanent it controls among those that pass the op's filter
-/// (`choose::object::begin`). The picks go into set register `reg`.
-fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    e: ExecError,
-    regs: &Regs,
-    kept: [u64; 2],
-    last: u16,
-) -> Result<Flow, StepError> {
-    let ExecError::Choose {
-        pc,
-        kind,
-        seat,
-        min,
-        max,
-        reg,
-    } = e
-    else {
-        return Err(exec_error(e, last));
-    };
-    let posed = posed_filter(cx, f, last, Opcode::ChooseObj)
-        .or_else(|| posed_filter(cx, f, last, Opcode::ChooseHand));
-    let Some((filter, source, ctl, x)) = posed else {
-        return Err(exec_error(e, last));
-    };
-    // `CHOOSE_HAND` marks the chooser's own hand instead of its permanents
-    // (CR 608.2d, 400.3).
-    let from_hand = kind & kind::HAND_ZONE != 0;
-    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    let spec = crate::control::choose::Spec {
-        kind: kind & !crate::control::choose::APNAP,
-        seat,
-        min,
-        max,
-        apnap: kind & crate::control::choose::APNAP != 0,
-        dest: f.at,
-        reg,
-    };
-    let frame = crate::control::choose::push(cx, &spec)?;
-    crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, from_hand)?;
-    Ok(Flow::Continue)
-}
 
 /// The set family's choice in a resolution (`CAST` with `ONE`, CR 608.2g):
 /// the `Resolve` frame suspends at the `CAST` op itself, since the op runs
