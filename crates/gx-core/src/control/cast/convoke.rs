@@ -401,10 +401,9 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         Acted::Done {
             emitted, result, ..
         } => {
-            if result & crate::replace::result::SKIPPED != 0 {
-                return Ok(());
-            }
-            if emitted == 0 {
+            // A mandatory replacement dropped the tap without a decision: the
+            // cost still counts as paid (CR 118.11), so lower the pip.
+            if result & crate::replace::result::SKIPPED == 0 && emitted == 0 {
                 return Err(StepError::OutOfRange);
             }
             dec_plan_pip(cx, f, k)
