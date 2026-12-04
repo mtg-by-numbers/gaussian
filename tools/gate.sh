@@ -609,6 +609,10 @@ lint_fixtures() {
 	# No hand-copied card-type bit constant in crates/*/tests or benches (import gx_compile::layout::types).
 	step typebits python3 tools/static/typebits.py
 	step typebits-tests python3 -m unittest tools/static/test_typebits.py
+	# Every test source, and every data file it reads, is in its Bazel target's srcs/data
+	# (gx_tests' lists; #1969 and #2011 failed only in the Bazel shard). Cargo cannot see them.
+	step bazel-test-data python3 tools/static/bazel_test_data.py
+	step bazel-test-data-tests python3 -m unittest tools/static/test_bazel_test_data.py
 	# Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
 	step static-fixtures tools/static/fixtures.sh
 }

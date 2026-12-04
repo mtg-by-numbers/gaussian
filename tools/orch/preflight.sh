@@ -14,6 +14,7 @@
 #   lane       tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob
 #   pins       tools/ci/pins.py --base BASE (plus working-tree diff)
 #   typebits   tools/static/typebits.py
+#   bazel-data tools/static/bazel_test_data.py
 #   fmt        cargo fmt --all --check
 #   ratchet    tools/static/ratchet.py (nice -n 19, CARGO_BUILD_JOBS=8)
 #   docs       tools/spike/check.py
@@ -341,7 +342,23 @@ else
 	fi
 fi
 
-# 6. fmt
+# 6. bazel-data
+# Every test source a `gx_tests` target compiles, and the data it reads, is listed in the
+# crate's BUILD.bazel (a Cargo run cannot see the miss; #1969 and #2011 were red only in Bazel).
+t0=$SECONDS
+if [ ! -f tools/static/bazel_test_data.py ]; then
+	report bazel-data SKIP $((SECONDS - t0)) "tools/static/bazel_test_data.py absent"
+else
+	if bd_out=$(python3 tools/static/bazel_test_data.py 2>&1); then
+		report bazel-data PASS $((SECONDS - t0)) "ok"
+	else
+		bad=$(printf '%s\n' "$bd_out" | grep '^bazel-test-data: crates/' | head -3 | paste -sd '; ' -)
+		[ -n "$bad" ] || bad=$(printf '%s\n' "$bd_out" | tail -2 | paste -sd '; ' -)
+		report bazel-data FAIL $((SECONDS - t0)) "$bad"
+	fi
+fi
+
+# 7. fmt
 t0=$SECONDS
 if [ ! -f Cargo.toml ]; then
 	report fmt SKIP $((SECONDS - t0)) "no Cargo.toml"
@@ -354,7 +371,7 @@ else
 	fi
 fi
 
-# 7. ratchet
+# 8. ratchet
 t0=$SECONDS
 if [ ! -f tools/static/ratchet.py ]; then
 	report ratchet SKIP $((SECONDS - t0)) "tools/static/ratchet.py absent"
@@ -369,7 +386,7 @@ else
 	fi
 fi
 
-# 8. docs
+# 9. docs
 t0=$SECONDS
 if [ ! -f tools/spike/check.py ]; then
 	report docs SKIP $((SECONDS - t0)) "tools/spike/check.py absent"
@@ -383,7 +400,7 @@ else
 	fi
 fi
 
-# 9. protected
+# 10. protected
 t0=$SECONDS
 prot_out=$(python3 - "${base_sha:-}" "$changed_file" <<'PY'
 import fnmatch, os, subprocess, sys
@@ -441,7 +458,7 @@ prot_status=${prot_out%%$'\t'*}
 prot_msg=${prot_out#*$'\t'}
 report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
 
-# 10. compile (--compile)
+# 11. compile (--compile)
 if [ "$compile" = 1 ]; then
 	t0=$SECONDS
 	if [ ! -f Cargo.toml ]; then
@@ -457,7 +474,7 @@ if [ "$compile" = 1 ]; then
 	fi
 fi
 
-# 11. bench (--bench)
+# 12. bench (--bench)
 if [ "$bench" = 1 ]; then
 	t0=$SECONDS
 	if [ ! -f tools/bench/regress.py ]; then

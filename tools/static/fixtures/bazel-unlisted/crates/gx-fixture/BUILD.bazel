@@ -1,0 +1,8 @@
+load("//tools/build:tests.bzl", "gx_tests")
+
+# A fixture for tools/static/bazel_test_data.py: the test below reads the ledger's
+# repo root and `tests/one.rs` is not in `data`, which the check must refuse.
+gx_tests(
+    lib = ":gx_fixture",
+    data = {"listed": ["//scenarios:corpus"]},
+)

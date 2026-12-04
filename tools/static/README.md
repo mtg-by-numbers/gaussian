@@ -1,0 +1,83 @@
+# tools/static
+
+Static checks: fast, no build. Every few-second check that reads the source tree or a
+BUILD file lives here, and each one runs from a `tools/gate.sh` step (the tiers are the
+gate's: `hard` must pass, `ratchet` fails only on a new violation, `report` never fails).
+Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh).
+
+## The checks
+
+| script | tier | what it refuses |
+|---|---|---|
+| `check.sh shell` | hard | a shellcheck finding in `tools/**/*.sh`, `ops/runner/*.sh`, `crates/*/lint/*.sh` |
+| `check.sh no-std` | hard | a core crate that does not build for `x86_64-unknown-none` |
+| `check.sh doctests` | hard | a failing doctest, in any crate |
+| `check.sh deny` | hard | a licence, registry or crate outside `deny.toml` |
+| `pycheck.py` | hard, ratchet | Python that does not compile or reads an undefined name (hard); an unused import (ratchet) |
+| `workflows.py` | hard | a workflow that does not parse, or a job with no `timeout-minutes: 10` |
+| `no_alloc.sh` | hard | `alloc` or `std` in any core crate's `src/`, not only `lib.rs` |
+| `typebits.py` | hard | a card-type bit constant copied by hand instead of imported from `gx_compile::layout::types` |
+| `bazel_test_data.py` | hard | a test source, or a data file it reads, that its Bazel target cannot see |
+| `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds, a new panic lint in core, a file over 800 lines, an unused dependency |
+| `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
+| `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
+| `report.sh` | report | coverage, mutants, advisories: prints, never fails (the `report` workflow) |
+| `fixtures.sh` | hard | proves each check above can fail, over `fixtures/` |
+| `tools.sh` | — | fetches the pinned shellcheck, cargo-deny and cargo-machete |
+
+Baselines live in `baseline/`, keyed by crate, file and item. A ratchet baseline only
+shrinks: fix new violations in the code, never add a line, and delete a line the code no
+longer has (`stale, remove me`).
+
+## bazel_test_data.py: the listing a Cargo run cannot see
+
+`gx_tests` ([`../build/tests.bzl`](../build/tests.bzl)) declares one `rust_test` per
+`crates/*/tests/*.rs` and builds that target's `srcs` from three things only:
+
+```
+[src] + glob(["tests/<name>/**/*.rs"]) + extra_srcs.get(name, [])
+```
+
+Cargo sees the whole crate, so a test can pass locally and be red only in CI's Bazel
+shard. Both shapes shipped on 12-04:
+
+- `crates/gx-policy/tests/hbot_strength.rs` read a helper through
+  `#[path = "hbot/harness.rs"]` and had no `extra_srcs` entry, so its target could not
+  compile it (`couldn't read crates/gx-policy/tests/hbot/harness.rs`, #1969).
+- `crates/gx-scenario/tests/core_link_mutants.rs` called `ledger::root()` and had no
+  `data` entry, so the ledger's repo root was not in the sandbox (#2011).
+
+`bazel_test_data.py` reads the crate's `BUILD.bazel` and `tests/*.rs` and fails on:
+
+- a `#[path = "X"]` whose resolved file is neither under the test's own directory
+  (`tests/<name>/`, which the per-test glob already names) nor in `extra_srcs[name]`;
+- `ledger::root`, `ledger::inputs` or a `scenarios/<cr>/<name>.scn` path without the
+  test named in `data`;
+- an open of the pinned oracle-grammar release (`ogram::default_dir`,
+  `ogram::Release::open`, the `.cards/oracle-grammar` directory) without the test in
+  `card_data`, or a read of the shared lowered table (`lower::cached`,
+  `lower::verdicts`, `Index::open`) without it in `census_data`.
+
+The last two exempt a test that handles an absent release: every skip path prints
+`ogram::ABSENT` and returns, which is the release's documented contract, so such a test
+also skips in the sandbox instead of failing. The tests on main that take that path and
+are therefore not listed in `card_data` are `gx-bench`'s `real_case` and `real_class`,
+`gx-compile`'s `chosen_value`, and `gx-front`'s `case_layout`, `chosen_value`,
+`class_layout` and `locate`: each was added after the listing and is unlisted today, so
+it reports nothing in CI. Listing one is a one-line `card_data` entry.
+
+The BUILD file is read by a small tolerant parser (`gx_tests`' literals are lists,
+dicts, strings, `glob(...)` and the names of top-level assignments). A value it cannot
+follow reads as unlisted, so the check fails closed.
+
+```sh
+python3 tools/static/bazel_test_data.py            # the tree
+python3 tools/static/bazel_test_data.py --root D   # a fixture tree
+python3 tools/static/test_bazel_test_data.py       # its unit tests
+```
+
+Each miss prints as a copy-pasteable fix:
+
+```
+crates/gx-policy/tests/hbot_strength.rs: missing extra_srcs["hbot_strength"] = ["tests/hbot/harness.rs"] in crates/gx-policy/BUILD.bazel (tests/hbot/harness.rs is not in the test's srcs)
+```
