@@ -410,7 +410,8 @@ flowchart TB
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
 control effects, layer 4's type and subtype effects, layer 5's colour effects,
-layer 6's ability removal vs. unstarted static effects, and layer 7's
+layer 6's ability removal vs. unstarted static effects and its keyword
+membership trial, and layer 7's
 per-sublayer P/T effects in `chars::dep` — see
 [Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
@@ -427,6 +428,17 @@ the list of candidate pairs per layer, rebuilt when a layer's live entries
 change. A **dependency cluster** is the union of the potential scopes of a
 layer's candidate entries; when R meets a cluster, the whole cluster joins R, so
 trial application always sees true layer-input values.
+
+**Layer-6 keyword membership trial.** A layer-6 static whose scope filter reads
+keywords (`CHARS_ABILITIES`) is the dependent entry; another layer-6 effect of
+the same CDA class that gives or takes keywords (`AddKeywords`, `RemoveKeywords`,
+`RemoveAll`) is a provider when applying it, as one whole effect, to scratch
+copies of its members changes a copy's keyword set and so changes the
+dependent's membership (613.8a). It mirrors layer 7's P/T trial and runs after
+the ability-removal existence test. The gate `delta::keyword_reached` sets
+`ABILITY_REACHED` only when such a pair is on the board, so a game with no
+keyword-reading layer-6 scope keeps the plain loop and runs no trial. An effect
+that started in an earlier layer keeps its member set (613.6).
 
 A potential scope is wider than the current members: for a candidate pair (A, B)
 it holds every object that would pass A's filter if B rewrote the fields B's
@@ -477,7 +489,7 @@ resolution (CR 611.2c).
 | owner, same object, card | fixed for the object's life | not needed | built |
 | tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | no | refused (`engine:static filter tapped`, `attacking`) |
 | power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8), not built | refused (`engine:static filter compare`) |
-| keyword filter on a keyword grant | the entry's signature; the grant is layer 6 and writes the same field | a dependency (CR 613.8a), not built | refused (`engine:static filter keyword`) |
+| keyword filter on a keyword grant | the entry's signature; the grant is layer 6 and writes the same field | a dependency (CR 613.8a): the layer-6 keyword membership trial orders the grant after the effect that gives or takes the keyword it reads | built |
 | more than four clauses | | | refused (`compile:filter clauses`) |
 
 </details>
@@ -971,9 +983,9 @@ within one store.
   a copy part reaches only its own object, so its membership never changes.
   Layer 3 is not built (`ce::part::layer`).
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
-  filters that depend on same-layer writes — layer-7 P/T compares and layer-6
-  keyword filters on keyword grants (see [Static scopes](#static-scopes)) —
-  remain refused at compile time until the dependency graph is built.
+  filters that depend on same-layer writes — layer-7 P/T compares (see
+  [Static scopes](#static-scopes)) — remain refused at compile time until the
+  dependency graph is built.
 
 ## How the reference engines do it
 

@@ -71,7 +71,7 @@ fn group_rw(w: &Walk<'_, '_>, buf: &[Entry], y_mask: u32, x_mask: u32) -> (Field
 
 /// Whether any live part in `x_mask` changes membership on slot `si` between
 /// `before` and `after`.
-fn membership_changed(
+pub(super) fn membership_changed(
     w: &Walk<'_, '_>,
     buf: &[Entry],
     x_mask: u32,

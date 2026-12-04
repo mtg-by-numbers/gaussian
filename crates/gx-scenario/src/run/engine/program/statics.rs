@@ -224,6 +224,9 @@ pub(super) fn statics(
             if m == Mutation::PtDependencyIgnored {
                 pf.chars_reads &= !gx_state::event::chars_field::CHARS_PT;
             }
+            if m == Mutation::KeywordFilterDependencyIgnored {
+                pf.chars_reads &= !gx_state::event::chars_field::CHARS_ABILITIES;
+            }
             filters.push((routine, pf));
         }
     }
