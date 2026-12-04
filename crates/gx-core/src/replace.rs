@@ -338,8 +338,12 @@ fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool 
 
 /// Whether `ev` passes entry `e`'s affected filter. `SELF` names the
 /// source object, or for a shield row its recipient, an object or a seat
-/// (CR 615.7).
+/// (CR 615.7). A "would win" entry ([`qual::WON`]) names seats too: the
+/// event's winner mask must intersect them (CR 104.2b, 101.2).
 fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
+    if e.qualifier == gx_view::repl_index::qual::WON {
+        return qual::win_ok(g, ch, e, ev);
+    }
     let you = you_of(g, ch, e);
     if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
         return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));

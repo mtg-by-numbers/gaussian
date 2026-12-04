@@ -1,10 +1,11 @@
 //! `gx-core::replace::qual`: the qualifier row test of the probe (07
 //! "Algorithms": `qual_test`; CR 614.4, 615.1).
 
-use super::{slot_of, unpack_dest};
+use super::{filter, slot_of, unpack_dest, you_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
+use gx_view::derive::View;
 use gx_view::repl_index::qual;
 
 /// Whether `ev` passes entry `e`'s qualifier row: cause, from-zone and
@@ -19,6 +20,12 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
             return ev.event_kind() == Some(K::DamageDealt)
                 && ev.flags() & gx_state::event::emit::DEALT_COMBAT != 0;
         }
+        // "Would win the game" (CR 104.2b, 101.2): a `GameOver` row. Its
+        // affected filter is tested against the event's winner mask by
+        // `super::affected_ok`, never a cause.
+        if e.qualifier == qual::WON {
+            return ev.event_kind() == Some(K::GameOver);
+        }
         let cause = 1u32.checked_shl(ev.cause.into()).unwrap_or(0);
         return qual::row(e.qualifier).is_some_and(|r| r.causes & cause != 0);
     }
@@ -28,4 +35,39 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     let n = g.regions().n;
     let (fk, tk) = (zone::kind(from, n), zone::kind(unpack_dest(ev.c()).0, n));
     qual::test(e.qualifier, ev.cause, fk, tk)
+}
+
+/// Whether a "would win the game" entry hears `ev` (CR 104.2b, 101.2): the
+/// event is a `GameOver` whose winner seat mask (its `b`, the seats that
+/// win; empty for a draw) intersects the seats the entry's affected filter
+/// names, `YOU` the source's controller and `OPPONENT` every other seat.
+#[cold]
+#[inline(never)]
+pub(super) fn win_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    if ev.event_kind() != Some(K::GameOver) {
+        return false;
+    }
+    let seats = g.regions().n;
+    let all = if seats >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << seats) - 1
+    };
+    let named = match e.affected_filter {
+        filter::ANY => all,
+        f @ (filter::YOU | filter::OPPONENT) => {
+            let Some(you) = you_of(g, ch, e) else {
+                return false;
+            };
+            let mine = 1u32.checked_shl(u32::from(you)).unwrap_or(0);
+            if f == filter::YOU { mine } else { all & !mine }
+        }
+        _ => return false,
+    };
+    ev.b & named != 0
 }

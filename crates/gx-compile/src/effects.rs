@@ -180,15 +180,16 @@ fn parts(
                     from_regs: false,
                 },
                 // A flash grant's subject is a seat: an effect's recipient is
-                // an object, so the change has no home (CR 601.3e).
-                Change::FlashFor(_) => return Err("engine:player rule effect".to_owned()),
+                // an object, so the change has no home (CR 601.3e). A player
+                // prohibition of the game's end is a seat's rule too
+                // (`crate::replace::game_end` serves a static's; CR 101.2,
+                // 104.3a, 104.2b).
+                Change::FlashFor(_) | Change::ProhibitGameEnd { .. } => {
+                    return Err("engine:player rule effect".to_owned());
+                }
                 // A check of a face's statics too: an effect that made one has
                 // no home either (a layer part is per object, CR 509.1b).
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
-                // Seam M1-IR2 (M1S-4, M1L-22): built by those lanes.
-                Change::ProhibitGameEnd { .. } => {
-                    return Err("engine:prohibit game end not built".to_owned());
-                }
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(o) => EffectPart {

@@ -75,6 +75,20 @@ fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     })
 }
 
+/// Compiles a static ability whose subject is a seat into `row`: a game-end
+/// prohibition is a replacement row ([`crate::replace::game_end`], CR 101.2,
+/// 104.3a, 104.2b) and everything else a player rule.
+pub fn seat_static(
+    s: &StaticAbility,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    if !crate::replace::game_end(s, &mut face.repl)? {
+        row(s, st, &mut face.player_rules)?;
+    }
+    Ok(())
+}
+
 /// Compiles a static ability whose subject is a player into `out`: `Ok(true)`
 /// when it is one (every change a player rule), `Ok(false)` when its subject
 /// is an object and it belongs to the layer walk.

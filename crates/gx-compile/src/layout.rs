@@ -524,7 +524,7 @@ fn abilities<'a>(
                 row.triggers.push(trigger_row(event, body, st)?);
             }
             Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
-                crate::player_rule::row(s, st, &mut row.player_rules)?;
+                crate::player_rule::seat_static(s, st, row)?;
             }
             Ability::Static(s) => {
                 if row.statics.len() == crate::statics::MAX_STATICS {

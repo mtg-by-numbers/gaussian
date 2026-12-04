@@ -1,10 +1,15 @@
 //! `gx-scenario::dsl::words::statics`: `subtype NAME` and `static ...`:
 //! subtypes and static abilities (CR 205.3a, 604, 613.1d, 613.4c,
-//! 613.1f).
+//! 613.1f). `static cant-lose` and `static cant-win-opponents` are the two
+//! player prohibitions of a game's end (CR 101.2, 104.3a, 104.2b): each adds
+//! one replacement definition to the def's face, the same `ReplDef` a real
+//! card serves.
 
 use super::Word;
 use super::ability::where_word;
 use crate::dsl::{Cur, Def, Problem, Where, err};
+use gx_state::event::EventKind;
+use gx_view::repl_index::{ReplDef, class, filter, qual, routine};
 
 /// The `arg` bits of a counted P/T part the scenario words name, as
 /// `gx_view::ce::part` reads them: bit 18 a hand size, bit 19 the graveyards
@@ -54,6 +59,12 @@ pub enum SubOp {
     /// [`Def::granted_triggers`] to the affected object (CR 113.10, 613.1f).
     /// The engine numbers its routine after the card's own triggers.
     GrantTrigger(u8),
+    /// "You can't lose the game": a `SeatLeaves` row of the can't class,
+    /// affected its controller (CR 101.2, 104.3a).
+    CantLose,
+    /// "Your opponents can't win the game": a `GameOver` row of the can't
+    /// class, affected every other seat (CR 101.2, 104.2b).
+    CantWinOpponents,
 }
 
 /// Whom a `static` affects.
@@ -156,11 +167,51 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
     Ok(arg)
 }
 
+/// The two player prohibitions a `static` word may name (CR 101.2, 104.3a,
+/// 104.2b), or `None` for the layer-4/6/7 words.
+fn player_op(w: &str) -> Option<SubOp> {
+    match w {
+        "cant-lose" => Some(SubOp::CantLose),
+        "cant-win-opponents" => Some(SubOp::CantWinOpponents),
+        _ => None,
+    }
+}
+
+/// The replacement definition a player prohibition serves: a drop of the
+/// event, of the can't class, affected its controller or their opponents
+/// (CR 101.2, 104.3a, 104.2b). The same shape a real card's compile serves.
+fn player_def(op: SubOp) -> Option<ReplDef> {
+    let (kind, qualifier, affected) = match op {
+        SubOp::CantLose => (EventKind::SeatLeaves, qual::LOST, filter::YOU),
+        SubOp::CantWinOpponents => (EventKind::GameOver, qual::WON, filter::OPPONENT),
+        _ => return None,
+    };
+    Some(ReplDef {
+        kind,
+        zq: 0,
+        qualifier,
+        class: class::CANT,
+        flags: 0,
+        routine: routine::code(routine::DROP, 0),
+        affected,
+        source: filter::ANY,
+    })
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
-    let (op, name) = match c
-        .word("add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per or grant")?
-    {
+    let first = c.word(
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, cant-lose or cant-win-opponents",
+    )?;
+    if let Some(op) = player_op(first) {
+        return Ok(SubStatic {
+            op,
+            name: String::new(),
+            scope: Scope::This,
+            wheres: Vec::new(),
+        });
+    }
+    let (op, name) = match first {
         "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
         "add-chosen-type" => (SubOp::AddChosenType, String::new()),
         "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
@@ -210,7 +261,11 @@ fn subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 fn static_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    d.statics.list.push(sub_static(c)?);
+    let s = sub_static(c)?;
+    if let Some(def) = player_def(s.op) {
+        d.repl.defs.push(def);
+    }
+    d.statics.list.push(s);
     Ok(())
 }
 
@@ -253,6 +308,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "static",
         parse: static_,
-        help: "static OP ARG SCOPE: a static ability (CR 604)",
+        help: "static OP ARG SCOPE: a static ability, or cant-lose / cant-win-opponents (CR 604)",
     },
 ];

@@ -6,17 +6,27 @@ use super::super::mutant::Mutation;
 use super::ScenarioProgram;
 use crate::dsl::Def;
 use crate::run::engine::program::words::Ids;
-use gx_view::repl_index::{ReplDef, filter, flags, routine};
+use gx_state::event::EventKind;
+use gx_view::repl_index::{ReplDef, filter, flags, qual, routine};
 
 /// The replacement definitions of def `d` as the mutation leaves them: no
 /// replacement at all under `NoReplacements` (no card is a source) and
 /// `ProgramReplDefsIgnored` (a program's definitions are dropped), none that
 /// prevent under `PreventionIgnored` (CR 615.1) and none that modify an
 /// amount under `ModifyIgnored` (CR 614.1a), and no "instead" exile rider under
-/// `InsteadIgnored` (CR 614.1a). A fixture, never a game.
+/// `InsteadIgnored` (CR 614.1a). `WinsAreNotProhibited` serves every
+/// definition but a "would win" `GameOver` row, so a prohibition of a win
+/// does not drop the event (CR 104.2b broken). A fixture, never a game.
 pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
     match m {
         Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored => Vec::new(),
+        Mutation::WinsAreNotProhibited => d
+            .repl
+            .defs
+            .iter()
+            .copied()
+            .filter(|x| x.kind != EventKind::GameOver || x.qualifier != qual::WON)
+            .collect(),
         Mutation::PreventionIgnored => d
             .repl
             .defs

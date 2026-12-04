@@ -1,0 +1,50 @@
+# Two seats: an invented creature carries "you can't lose the game" and
+# "your opponents can't win the game" as two ordinary statics. A real card's
+# definitions serve them (not the test-only stub): p1's loss is dropped and
+# p2's win is dropped, so the game goes on (CR 101.2, 104.3a, 104.2b). With
+# the creature gone, WIN_GAME names p2 and the game ends.
+scenario a-real-card-stops-a-loss-and-a-win
+cites 104.2b 101.2
+source cr-rule 101.2
+seats 2
+format duel
+tag game replace
+def "Dawnward Warden" creature 3/3 static cant-lose static cant-win-opponents
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Dawnward Warden" as @warden
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_GAME p1
+
+[expect]
+alive p1
+events SeatLeaves 0
+events GameOver 0
+decision p1 priority main1
+
+[actions]
+p1 op WIN_GAME p2
+
+[expect]
+alive p2
+events GameOver 0
+decision p1 priority main1
+
+[actions]
+p1 op MOVE @warden graveyard
+
+[expect]
+zone @warden graveyard
+
+[actions]
+p1 op WIN_GAME p2
+
+[expect]
+winner p2
