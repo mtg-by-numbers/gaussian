@@ -45,6 +45,12 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
+        // CR 400.7j, 608.2h: the power of the object a cost moved is the
+        // power the activation leg wrote into the ability's X.
+        Expr::Of(Prop::Power, ObjRef::Paid(_)) => {
+            c.x = true;
+            Ok("ctx.x".into())
+        }
         Expr::Of(p, o) => of(*p, *o, t),
         Expr::EventAmount => Ok("ctx.event_n".into()),
         // CR 903.4f: the corpus names an identity only as a life cost, which
@@ -65,6 +71,8 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::AttachedToSource => return Err("compile:object property attached".into()),
         // The source's card is a filter atom, never a property read.
         ObjRef::SourceCard => return Err("compile:object property source card".into()),
+        // Only a paid object's power is an operand: the leg writes it to X.
+        ObjRef::Paid(_) => return Err("compile:paid object".into()),
     };
     let code = match p {
         Prop::Power => prop::POWER,

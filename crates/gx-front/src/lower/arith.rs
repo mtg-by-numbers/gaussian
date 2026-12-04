@@ -8,7 +8,7 @@
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
-//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source` or `Target` | `Expr::Of` | 608.2h, 208.1, 202.3 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group | 603.2, 608.2h, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //!
@@ -16,6 +16,11 @@
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
 //! `Expr::` kind, and a set or player this family does not take, give
 //! `None`: today's refusal by the kind.
+//!
+//! CR 400.7j: the object an activated cost moved is the `Query`
+//! `CostObjects{component: [k], payment: Activation, phase: Before, view:
+//! Inputs}`, whose four kinds this family registers so the census does not
+//! refuse the card by its kind scan; `Paid` is read only as a property.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -46,11 +51,17 @@ pub const KINDS: &[&str] = &[
     "Expr::BoundValue",
     "Expr::ObjectProperty",
     "Information::CurrentOrLastKnown",
+    // CR 400.7j: "the creature this cost sacrificed" is a query over the
+    // activation's own cost parts, read as `ObjRef::Paid`.
+    "ObjectSet::CostObjects",
+    "CostObjectView::Inputs",
+    "PaymentRef::Activation",
+    "ObjectPhase::Before",
     "Expr::TimesKicked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/7";
+pub const VERSION: &str = "arith/8";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -200,7 +211,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
     let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
-        o @ (ObjRef::Source | ObjRef::Target(_)) => o,
+        o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
         ObjRef::AttachedToSource | ObjRef::SourceCard => return None,

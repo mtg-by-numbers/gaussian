@@ -30,6 +30,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // The source's card is a filter atom, never an operand: it names the
         // card the source became, which a routine holds no reference to.
         ObjRef::SourceCard => Err("compile:source card as an object".into()),
+        // CR 400.7j: a paid object is read as the power the leg wrote to X,
+        // never as an operand of its own.
+        ObjRef::Paid(_) => Err("compile:paid object".into()),
     }
 }
 
@@ -81,6 +84,7 @@ pub(crate) fn emit_skips(
                 format!("r{tmp}")
             }
             ObjRef::SourceCard => return Err("compile:source card as an object".into()),
+            ObjRef::Paid(_) => return Err("compile:paid object".into()),
         };
         lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push(skip_hole(lines, k, true));
