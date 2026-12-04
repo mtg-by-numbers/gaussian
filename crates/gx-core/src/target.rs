@@ -131,38 +131,10 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 }
 
 /// Like [`legal_from`], assuming `ViewId::Chars` has already been pulled
-/// (no events emitted since the pull). Candidate scans pull `Chars` once
-/// before looping over slots and call this per candidate.
-///
-/// Prepares the filter context once for this call; a scan over many
-/// candidates prepares once ([`crate::filter_cx::prepare`]) and calls
-/// [`legal_pulled_prepared`].
-#[allow(dead_code)]
-pub(crate) fn legal_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Target,
-    v: u32,
-    (by, source): (u8, u32),
-    colours: u8,
-    q: u32,
-) -> Result<bool, StepError> {
-    if v < SEAT_LIMIT {
-        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
-    }
-    let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
-        return Ok(false);
-    };
-    debug_assert!(gx_view::derive::stamps_fresh(
-        &cx.d.regions(),
-        ViewId::Chars
-    ));
-    let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
-    legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), &fx)
-}
-
-/// [`legal_pulled`] with the scan's filter context already prepared
-/// ([`crate::filter_cx::prepare`] for the same `spec.filter`, `by`, `source`
-/// and `q`).
+/// (no events emitted since the pull) and the scan's filter context already
+/// prepared ([`crate::filter_cx::prepare`] for the same `spec.filter`, `by`,
+/// `source` and `q`). Candidate scans pull `Chars` and prepare once before
+/// looping over slots and call this per candidate.
 pub(crate) fn legal_pulled_prepared<
     J: Journal,
     L: FullLog + ?Sized,
