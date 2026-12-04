@@ -62,6 +62,9 @@ type canonRunOpts struct {
 	games   int // >= 0 caps the games played; < 0 plays every start line
 	trace   string
 	verbose bool
+	// pay turns on payment recording (-pay-trace): the run leads, so it
+	// writes one M record per payment it made (canon_pay.go).
+	pay bool
 }
 
 // canonStats summarizes a canonical run.
@@ -75,6 +78,8 @@ type canonStats struct {
 	Unencodable        int
 	Chance             int
 	PaymentNotes       int
+	PayRecords         int
+	PayUnknown         int
 	Errors             int
 	StopDetails        []string `json:",omitempty"`
 }
@@ -134,6 +139,17 @@ type canonGame struct {
 	view        xcanon.BotView
 	proj        canonProjector
 	bfObjs      []bfObj
+
+	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
+	// read from the log or buffered when it is false. payMark is the payment
+	// in progress, and psteps/payUnits/payOrd* the recorder's reusable state.
+	payTrace  bool
+	payMark   payMark
+	psteps    []byte
+	payUnits  [6]int32
+	payOrdSet bool
+	payOrdK   uint32
+	payOrdN   uint16
 }
 
 // emit writes the record in c.line to the sink.
@@ -485,6 +501,7 @@ func (c *canonGame) internal(d *decision.Decision) bool {
 	case d.ManaPayment != nil || d.PaymentFallback != nil:
 		for i := range d.Options {
 			if d.Options[i].Kind == decision.OptAutoFill {
+				c.payBeginWindow(d)
 				c.choose(d, i)
 				return true
 			}
@@ -499,6 +516,7 @@ func (c *canonGame) internal(d *decision.Decision) bool {
 			}
 		}
 		if k := d.Options[0].Kind; allMana || k == "block_mana" || k == "attack_mana" {
+			c.payBeginWindow(d)
 			c.choose(d, 0)
 			return true
 		}
@@ -542,6 +560,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		}
 		c.loop()
 	}()
+	c.paySettle(nil)
 	g := c.e.G
 	if !c.stopped && g.Over {
 		c.emitSync()
@@ -588,6 +607,10 @@ func (c *canonGame) loop() {
 			c.noted = true
 			c.st.Chance++
 			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
+		}
+		c.paySettle(d)
+		if c.stopped {
+			return
 		}
 		if c.internal(d) {
 			continue
@@ -643,6 +666,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 		hdr := xcanon.AppendHeader(nil, xcanon.Header{
 			Engine: "gorge", Commit: commit, Policy: o.policy, View: xcanon.ViewMasked,
 			Start: hex.EncodeToString(sum[:]), Seats: len(o.start.games[0].Seats),
+			Pay: payHeader(o.pay),
 		})
 		sink.w.Write(hdr)
 		sink.w.WriteByte('\n')
@@ -655,7 +679,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 		c := &canonGame{
 			deal: deals[g], game: sg.Game, seed: sg.Seed,
 			facts: o.facts, heuristic: heuristic,
-			sink: sink, verbose: o.verbose, st: &st,
+			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
 		}
 		if !heuristic {
 			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))

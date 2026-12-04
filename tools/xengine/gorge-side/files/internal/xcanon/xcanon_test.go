@@ -330,6 +330,7 @@ func TestPayRecMatchesRust(t *testing.T) {
 		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000",
 		"M\t3\t12\t2\t3000000000140001\t0\t~life:2\t02/000000\t000000",
 		"M\t3\t12\t2\t3000000000140001\t0\t~tap:0114,~sac:0200,~exile:0300\tff/012345\t000000,r000110",
+		"M\t3\t12\t2\t3000000000140001\t0\t0114/010000,~unknown\t01/000100\t000000",
 	} {
 		rec, err := ParsePay(line)
 		if err != nil {

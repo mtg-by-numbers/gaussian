@@ -286,9 +286,13 @@ func isHex(s string, digits int) bool {
 	return true
 }
 
-// validStep reports whether step is one mana step RRRR/WUBRGC or one of
-// ~tap:RRRR, ~exile:RRRR, ~sac:RRRR, ~life:N.
+// validStep reports whether step is one mana step RRRR/WUBRGC, one of
+// ~tap:RRRR, ~exile:RRRR, ~sac:RRRR, ~life:N, or the bare ~unknown for a part
+// of the payment the leader could not name (trace/pay.rs's grammar).
 func validStep(step string) bool {
+	if step == "~unknown" {
+		return true
+	}
 	if rest, ok := strings.CutPrefix(step, "~"); ok {
 		tag, arg, ok := strings.Cut(rest, ":")
 		if !ok {
