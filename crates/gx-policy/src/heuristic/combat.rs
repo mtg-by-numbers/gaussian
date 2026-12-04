@@ -8,11 +8,12 @@
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::legal::class;
-use gx_encode::view::{Act, Named, Object, Options, Place};
+use gx_encode::view::{Act, MAX_SEATS, Named, Object, Options, Place};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 
-use super::{Memory, first, object, tie};
+use super::rows::{Row, Rows};
+use super::{Memory, first, object};
 use crate::Ctx;
 
 /// Combat rows the block memory covers.
@@ -23,64 +24,111 @@ fn power(o: Option<Object>) -> i32 {
     o.map_or(0, |o| i32::from(o.power))
 }
 
-/// Whether `o` is a creature on the battlefield that `seat` controls.
-fn mine(o: &Object, seat: u8) -> bool {
-    o.place == Place::Battlefield && o.controller == seat && o.types & CREATURE != 0
+/// The damage a creature with `power` deals: printed power, never below 0
+/// (CR 510.1a).
+fn attacker_power(power: i16) -> i32 {
+    i32::from(power).max(0)
 }
 
-/// Attack declaration: attack the opponent with the lowest life; attack with
-/// a creature when no untapped creature of that opponent can block it and
-/// survive or none can block it and kill it, or when the attackers' total power is lethal for that opponent
-/// (CR 508.1, 119.1). Else `done`.
+/// Whether a blocker of `power` kills an attacker of `toughness` that is
+/// carrying `damage` marked damage (CR 509.1, 704.5g).
+fn kills_attacker(power: i32, toughness: i16, damage: u16) -> bool {
+    let left = i32::from(toughness).saturating_sub(i32::from(damage));
+    power > 0 && power >= left
+}
+
+/// The opponent a combat attacks: the lowest-index seat at the lowest life in
+/// `lives` (indexed by relative seat, `None` a seat with no attack listed).
+/// The declaration ordinal is accepted and ignored: one answer per combat,
+/// the same on every declaration (CR 508.1, 119.1).
+fn tied_opponent(lives: &[Option<i32>], _cx_ordinal: u32) -> Option<u8> {
+    let low = lives.iter().flatten().copied().min()?;
+    lives
+        .iter()
+        .position(|l| *l == Some(low))
+        .and_then(|i| u8::try_from(i).ok())
+}
+
+/// Whether `r` is a creature on the battlefield that `seat` controls.
+fn controls(r: &Row, seat: u8) -> bool {
+    r.place == Place::Battlefield && r.controller == seat && r.types & CREATURE != 0
+}
+
+/// The row of an option's subject, if the seat lists it as an object.
+fn listed_subject(rows: &Rows<'_, '_>, a: &Act) -> Option<Row> {
+    match a.subject {
+        Named::Object(at) => rows.get(at),
+        _ => None,
+    }
+}
+
+/// Attack declaration: attack the lowest-index opponent among those at the
+/// lowest life; attack with a creature when no untapped creature of that
+/// opponent can block it and survive or none can block it and kill it, or
+/// when the attackers' total power is lethal for that opponent (CR 508.1,
+/// 119.1, 510.1a). Else `done`.
+///
+/// The whole board the rules read is taken once ([`Rows`]), never once per
+/// option; the opponent is chosen without a draw, so every declaration in a
+/// combat names the same seat.
 pub(super) fn attack(v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> Option<usize> {
     let pending: Pending<'_> = *p;
     let o = v.options(&pending).ok()?;
-    let seats = u8::try_from(v.seats()).unwrap_or(u8::MAX);
-    let life = |r: u8| {
-        let f = v.seat_facts(r);
-        (!f.left
-            && o.iter()
-                .any(|a| a.class == class::ATTACK && a.target == Named::Seat(r)))
-        .then_some(f.life)
-    };
+    let rows = Rows::new(v);
     let done = first(p, class::DONE);
-    let Some(low) = (1..seats).filter_map(life).min() else {
+    // One pass over the list: the life of each live seat an attack names.
+    let mut lives = [None; MAX_SEATS];
+    for a in o.iter() {
+        let Named::Seat(r) = a.target else { continue };
+        if a.class != class::ATTACK || r == 0 {
+            continue;
+        }
+        if let Some(cell) = lives.get_mut(usize::from(r)) {
+            let f = v.seat_facts(r);
+            if !f.left && cell.is_none() {
+                *cell = Some(f.life);
+            }
+        }
+    }
+    let Some(t) = tied_opponent(&lives, cx.ordinal) else {
         return done;
     };
-    let ties = (1..seats).filter(|&r| life(r) == Some(low)).count();
-    let t = (1..seats)
-        .filter(|&r| life(r) == Some(low))
-        .nth(tie(cx, ties));
-    let t = t?;
+    let low = v.seat_facts(t).life;
     // The power already declared plus the power still listed at `t`.
-    let declared: i32 = v
-        .objects()
-        .filter(|b| mine(b, 0) && b.status & status::ATTACKING != 0)
-        .map(|b| i32::from(b.power))
+    let declared: i32 = rows
+        .iter()
+        .filter(|r| controls(r, 0) && r.status & status::ATTACKING != 0)
+        .map(|r| attacker_power(r.power))
         .sum();
     let listed: i32 = o
         .iter()
         .filter(|a| a.class == class::ATTACK && a.target == Named::Seat(t))
-        .map(|a| power(object(v, a.subject)))
+        .map(|a| listed_subject(&rows, &a).map_or(0, |r| attacker_power(r.power)))
         .sum();
     let lethal = declared + listed >= low;
     let pick = o.iter().position(|a| {
         a.class == class::ATTACK
             && a.target == Named::Seat(t)
-            && (lethal || object(v, a.subject).is_some_and(|b| safe(v, &b, t)))
+            && (lethal || listed_subject(&rows, &a).is_some_and(|b| safe(&rows, b, t)))
     });
     pick.or(done)
 }
 
-/// Whether attacker `a` is safe from seat `t`: no untapped creature of `t`
-/// could block it and survive, or none could block it and kill it (CR 509.1,
-/// 120.3).
-pub(super) fn safe(v: &SeatView<'_>, a: &Object, t: u8) -> bool {
+/// Whether attacker `a` is safe from seat `t`: it deals damage, and no
+/// untapped creature of `t` could block it and survive, or none could block
+/// it and kill it (CR 509.1, 510.1a, 704.5g, 120.3).
+pub(super) fn safe(rows: &Rows<'_, '_>, a: Row, t: u8) -> bool {
+    let p = attacker_power(a.power);
+    if p == 0 {
+        return false;
+    }
     let blockers = || {
-        v.objects()
-            .filter(|b| mine(b, t) && b.status & (status::TAPPED | status::PHASED_OUT) == 0)
+        rows.iter().filter(move |b| {
+            controls(b, t) && b.status & (status::TAPPED | status::PHASED_OUT) == 0
+        })
     };
-    !blockers().any(|b| b.toughness > a.power) || !blockers().any(|b| b.power >= a.toughness)
+    !blockers().any(|b| i32::from(b.toughness) > p)
+        || !blockers().any(|b| kills_attacker(attacker_power(b.power), a.toughness, a.damage))
 }
 
 /// How many of the strongest attackers the lethal sum counts at most.
@@ -174,5 +222,46 @@ pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx
             Some(i)
         }
         None => first(p, class::DONE),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{attacker_power, kills_attacker, tied_opponent};
+
+    /// CR 510.1a: negative power deals 0 damage, so the lethal sum counts 0.
+    #[test]
+    fn negative_power_deals_no_damage() {
+        assert_eq!(
+            attacker_power(-2),
+            0,
+            "a creature with -2 power deals 0 damage (CR 510.1a)"
+        );
+    }
+
+    /// CR 704.5g: marked damage counts, so a 2-power blocker kills a 2/3 that
+    /// already carries one damage.
+    #[test]
+    fn marked_damage_makes_a_blocker_lethal() {
+        assert!(
+            kills_attacker(2, 3, 1),
+            "2 damage is lethal on a 3-toughness attacker carrying 1 marked damage (CR 704.5g)"
+        );
+    }
+
+    /// CR 508.1: a combat names one opponent, the same on every declaration.
+    #[test]
+    fn one_opponent_per_combat_whatever_the_ordinal() {
+        let lives = [None, Some(9), Some(9), Some(14)];
+        assert_eq!(
+            tied_opponent(&lives, 3),
+            Some(1),
+            "the lowest-index tied opponent (CR 508.1)"
+        );
+        assert_eq!(
+            tied_opponent(&lives, 4),
+            Some(1),
+            "the same opponent on the next declaration (CR 508.1)"
+        );
     }
 }

@@ -25,7 +25,8 @@ fn who(v: &SeatView<'_>, n: Named) -> Option<(Option<Object>, u8)> {
 }
 
 /// The choice by one rule: the highest `key` among the listed choices that
-/// `want` accepts; a tie goes to `draw`.
+/// `want` accepts; a tie goes to `draw`. Two passes over the list: the best
+/// key with its count, then the `draw`-th match.
 fn best(
     v: &SeatView<'_>,
     p: &Pending<'_>,
@@ -40,13 +41,30 @@ fn best(
             .filter(|&(ob, r)| want(ob, r))
             .map(|(ob, r)| key(ob, r))
     };
-    let top = o.iter().filter_map(|a| k(&a)).max()?;
-    let n = o.iter().filter(|a| k(a) == Some(top)).count();
-    o.iter()
-        .enumerate()
-        .filter(|(_, a)| k(a) == Some(top))
-        .nth(tie(cx, n))
-        .map(|(i, _)| i)
+    let mut top: Option<i64> = None;
+    let mut n = 0usize;
+    for a in o.iter() {
+        match k(&a) {
+            Some(x) if top.is_none_or(|t| x > t) => {
+                top = Some(x);
+                n = 1;
+            }
+            Some(x) if Some(x) == top => n += 1,
+            _ => {}
+        }
+    }
+    let top = top?;
+    let k_at = tie(cx, n);
+    let mut seen = 0usize;
+    for (i, a) in o.iter().enumerate() {
+        if k(&a) == Some(top) {
+            if seen == k_at {
+                return Some(i);
+            }
+            seen += 1;
+        }
+    }
+    None
 }
 
 /// A target: damage to the opponent with the lowest life; else removal at the
