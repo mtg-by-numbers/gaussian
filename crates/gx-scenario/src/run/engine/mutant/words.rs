@@ -54,6 +54,8 @@ group! {
     FilterResidualIgnored,
     /// A filter's keyword test is dropped: every creature matches (CR 702.1d).
     FilterKeywordIgnored,
+    /// A filter's "X" reads 0, not the announced X (CR 107.3a).
+    XReadAsZero,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -78,6 +80,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FilterPatchIgnored, &["108.3", "110.2"]),
     (M::FilterKeywordIgnored, &["702.1d"]),
 ];
+
+/// Claim-scoped wrong engines: CR ids and the scenario file stems each must
+/// kill. `XReadAsZero` breaks one where word, which only its scenario uses.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::XReadAsZero,
+    &["107.3a"],
+    &["a-target-filter-reads-the-announced-x"],
+)];
 
 
 impl<G: Layout> Game<G> {

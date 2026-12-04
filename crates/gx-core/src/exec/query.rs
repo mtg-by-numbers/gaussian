@@ -216,6 +216,8 @@ impl Exec<'_> {
             } else {
                 0
             },
+            // CR 107.3a: the X the spell or ability announced.
+            x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
             ..FilterCx::default()
         };
         // CR 607.2: the ability's source's own choice, read only for an atom

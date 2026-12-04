@@ -11,6 +11,7 @@
 use super::super::mutant::Mutation;
 use crate::dsl::{Activated, Def, FilterWords, LegWord, TargetKind, Where};
 use crate::run::engine::mutant::cr2_status::M as Cr2StatusM;
+use crate::run::engine::mutant::words::M as WordsM;
 use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, defender, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
 use gx_view::ce::part::zone_bit;
@@ -210,6 +211,7 @@ fn apply_where(
             c.mask |= bit;
             c.want |= bit;
         }
+        Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
         // CR 903.3: the object's commander marker, which the tester reads from
         // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
         Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
@@ -230,6 +232,22 @@ fn apply_where(
         Where::ChosenColour => push_atom(f, atom::CHOSEN_COLOUR, cmp::EQ, 1)?,
     }
     Ok(())
+}
+
+/// "Power X or less" or "mana value X" (CR 107.3a): the announced X, read
+/// through the filter context (`XReadAsZero` compares against 0 instead).
+fn x_where(w: &Where, f: &mut Filter, m: Mutation) -> Result<(), String> {
+    let (kind, op) = if matches!(w, Where::PowerAtMostX) {
+        (atom::POWER, cmp::LE)
+    } else {
+        (atom::MANA_VALUE, cmp::EQ)
+    };
+    let x = if m == Mutation::Words(WordsM::XReadAsZero) {
+        0
+    } else {
+        cmp::X
+    };
+    push_atom(f, kind, op | x, 0)
 }
 
 /// [`filter`] with the signature's tapped status as a literal too

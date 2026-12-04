@@ -200,7 +200,7 @@ groups! {
     attach::Attach + HOMES + SCOPED,
     owed::Owed + SCOPED,
     control::Control + SCOPED,
-    words::Words,
+    words::Words + SCOPED,
     statics::Statics + HOMES,
     tokens::Tokens,
     effects::Effects,

@@ -239,6 +239,8 @@ fn where_of(
         ("not-source-card", _) => Where::NotSourceCard,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacking", _) => Where::Attacking,
+        ("power<=x", _) => Where::PowerAtMostX,
+        ("mv=x", _) => Where::ManaValueIsX,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
         ("with", _) => {

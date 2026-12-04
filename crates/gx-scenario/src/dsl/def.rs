@@ -106,6 +106,12 @@ pub enum Where {
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,
+    /// Has power at most the spell's announced X (CR 107.3a): the `POWER`
+    /// atom, `LE`, flagged [`cmp::X`](gx_prog::filter::cmp::X).
+    PowerAtMostX,
+    /// Has mana value equal to the announced X (CR 107.3a, 202.3): the
+    /// `MANA_VALUE` atom, `EQ`, flagged `cmp::X`.
+    ManaValueIsX,
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
 }
