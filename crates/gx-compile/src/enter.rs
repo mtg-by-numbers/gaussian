@@ -5,9 +5,9 @@
 //! to two counter kinds, each a fixed amount or the X its spell was cast
 //! with (CR 107.3m). Two entries of one kind and amount form add up; a
 //! third counter kind refuses `engine:enter counters`. An entry that chooses
-//! a creature type or a colour (CR 614.1c, 205.3m, 105.1) sets one of the two
-//! choice flags; a face that chooses two different things refuses
-//! `engine:enter choices`.
+//! a creature type, a colour (CR 614.1c, 205.3m, 105.1) or between two words
+//! with no rules meaning (CR 614.12b, 607.2f) sets its choice flag; a face
+//! that chooses two different things refuses `engine:enter choices`.
 //!
 //! An entry that is tapped when a condition holds ("enters tapped unless you
 //! control ...", CR 614.1c) folds its condition into one
@@ -45,9 +45,10 @@ pub struct Rows {
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
-    /// Its controller chooses a creature type or a colour as it enters
-    /// (CR 614.1c, 614.12): [`gx_prog::enter::flags::CHOOSE_TYPE`] or
-    /// `CHOOSE_COLOUR`; at most one choice per face.
+    /// Its controller chooses a creature type, a colour or between two words
+    /// as it enters (CR 614.1c, 614.12, 614.12b):
+    /// [`gx_prog::enter::flags::CHOOSE_TYPE`], `CHOOSE_COLOUR` or
+    /// `CHOOSE_WORD`; at most one choice per face.
     pub choose: Option<Choose>,
 }
 
@@ -76,6 +77,7 @@ impl Rows {
         match self.choose {
             Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
             Some(Choose::Colour) => f |= flags::CHOOSE_COLOUR,
+            Some(Choose::Word(_)) => f |= flags::CHOOSE_WORD,
             None => {}
         }
         gx_prog::enter::Entry {

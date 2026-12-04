@@ -219,6 +219,9 @@ pub enum Expect {
     /// `chosen-colour @h W|U|B|R|G`: the colour it chose as it entered
     /// (CR 614.1c, 614.12, 105.1).
     ChosenColour(String, String),
+    /// `chosen-word @h N`: the index of the word it chose as it entered, 0
+    /// first (CR 614.12b, 607.2f).
+    ChosenWord(String, u8),
     /// A wave-2 lane's expectation (`dsl::ext`).
     Ext(ExtFact),
 }

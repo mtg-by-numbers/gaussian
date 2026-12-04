@@ -41,7 +41,7 @@ mod keyword;
 mod manatrig;
 mod nth;
 pub use keyword::keyword_bit;
-mod paid;
+pub(crate) mod paid;
 mod split;
 pub use split::mana_split;
 pub(crate) mod parts;
@@ -529,6 +529,9 @@ fn abilities<'a>(
                 row.statics.push(r);
             }
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
+            // CR 607.2m: an ability anchored to a word is its trigger with the
+            // word's own trigger-time condition (`crate::anchor`).
+            Ability::Anchored { word, ability } => crate::anchor::row(*word, ability, st, row)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
             Ability::Scoped(x) => {

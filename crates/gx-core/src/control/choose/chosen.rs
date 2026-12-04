@@ -1,6 +1,7 @@
 //! `gx-core::control::choose::chosen`: the entry-choice `Choose` kinds
-//! ([`kind::TYPE`], [`kind::COLOUR`]): a creature type or a colour chosen as
-//! a permanent enters (CR 614.1c, 614.12, 205.3m, 105.1, 607.2, 800.4a).
+//! ([`kind::TYPE`], [`kind::COLOUR`], [`kind::WORD`]): a creature type, a
+//! colour or a word chosen as a permanent enters (CR 614.1c, 614.12, 205.3m,
+//! 105.1, 607.2, 607.2f, 800.4a).
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md),
 //! [07-replacement.md](../../../../../docs/hld/07-replacement.md).
@@ -8,10 +9,11 @@
 //! The `Replace` frame's entry stage poses one of these above itself
 //! (`replace::entry_run`), naming itself as the destination. The legal list
 //! is one `CHOOSE | id` per creature-type subtype id of the program,
-//! ascending ([`super::kind::TYPE`]), or `CHOOSE | 0..4` for W U B R G
-//! ([`super::kind::COLOUR`]), with no `DONE` (`min = max = 1`); a program
-//! with no creature type offers nothing and the frame drops the mark instead
-//! of posing ([`any_candidate`]).
+//! ascending ([`super::kind::TYPE`]), `CHOOSE | 0..4` for W U B R G
+//! ([`super::kind::COLOUR`]), or `CHOOSE | 0..1` for the two words of a word
+//! choice ([`super::kind::WORD`], CR 607.2f), with no `DONE`
+//! (`min = max = 1`); a program with no creature type offers nothing and the
+//! frame drops the mark instead of posing ([`any_candidate`]).
 //!
 //! [`answer`] keeps the chosen id in the frame's pick set. [`run`] delivers
 //! it: the answer is written into the staged mark row of the destination
@@ -29,7 +31,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
 use super::{DEST, MAX, PICKED, SEAT, SET, byte, has, kind};
-use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, colour};
+use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -76,10 +78,14 @@ fn is_type(prog: &dyn Program, id: u16) -> bool {
 }
 
 /// Whether `prog` offers anything in the entry choice of `link`: a
-/// creature-type subtype (CR 205.3m), or any colour (CR 105.1).
+/// creature-type subtype (CR 205.3m), any colour (CR 105.1), or one of the two
+/// words of a word choice (CR 607.2f).
 pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
     if link == CHOSEN_COLOUR_LINK {
         return colour::COUNT != 0;
+    }
+    if link == CHOSEN_WORD_LINK {
+        return WORD_COUNT > 0;
     }
     (1..type_end(prog)).any(|id| is_type(prog, id))
 }
@@ -92,12 +98,16 @@ fn legal(prog: &dyn Program, link: u16, idx: u32) -> bool {
     if link == CHOSEN_COLOUR_LINK {
         return u8::try_from(idx).is_ok_and(|i| i < colour::COUNT);
     }
+    if link == CHOSEN_WORD_LINK {
+        return u8::try_from(idx).is_ok_and(|i| i < WORD_COUNT);
+    }
     u32::from(idx) < u32::from(type_end(prog)) && is_type(prog, idx)
 }
 
 /// The legal list of an entry choice: `CHOOSE | id` per creature-type
-/// subtype id, ascending (CR 205.3m), or `CHOOSE | 0..4` for W U B R G
-/// (CR 105.1), with no `DONE`.
+/// subtype id, ascending (CR 205.3m), `CHOOSE | 0..4` for W U B R G
+/// (CR 105.1), or `CHOOSE | 0..1` for the two words (CR 607.2f), with no
+/// `DONE`.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -105,8 +115,17 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) {
     let at = f.at as usize;
     let prog = cx.env.derive.prog;
-    if byte(cx.g, at + super::CKIND) & 0x0f == kind::COLOUR {
+    let k = byte(cx.g, at + super::CKIND) & 0x0f;
+    if k == kind::COLOUR {
         for i in 0..u32::from(colour::COUNT) {
+            if !sink.push(code(class::CHOOSE, i)) {
+                return;
+            }
+        }
+        return;
+    }
+    if k == kind::WORD {
+        for i in 0..u32::from(WORD_COUNT) {
             if !sink.push(code(class::CHOOSE, i)) {
                 return;
             }
@@ -141,6 +160,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 const fn mark_link(k: u8) -> u16 {
     if k == kind::COLOUR {
         CHOSEN_COLOUR_LINK
+    } else if k == kind::WORD {
+        CHOSEN_WORD_LINK
     } else {
         CHOSEN_TYPE_LINK
     }

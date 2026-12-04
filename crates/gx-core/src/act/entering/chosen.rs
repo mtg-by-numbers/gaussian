@@ -1,11 +1,12 @@
 //! `gx-core::act::entering::chosen`: the "as this enters, choose a creature
-//! type or a colour" rows of an entering batch (CR 614.1c, 614.12, 607.2,
-//! 205.3m, 105.1).
+//! type, a colour or a word" rows of an entering batch (CR 614.1c, 614.12,
+//! 607.2, 607.2f, 205.3m, 105.1).
 //!
-//! A face whose [`Entry`] carries `CHOOSE_TYPE` or `CHOOSE_COLOUR` makes its
-//! controller choose as the permanent enters, so the choice exists from the
-//! moment it is on the battlefield (614.12) and the abilities that read "the
-//! chosen type" find it (607.2). Staging inserts one `LinkSet` row per flag
+//! A face whose [`Entry`] carries `CHOOSE_TYPE`, `CHOOSE_COLOUR` or
+//! `CHOOSE_WORD` makes its controller choose as the permanent enters, so the
+//! choice exists from the moment it is on the battlefield (614.12) and the
+//! abilities that read "the chosen type" find it (607.2), or the anchored
+//! abilities of the word it chose (607.2m, 614.12b). Staging inserts one `LinkSet` row per flag
 //! right after the move and its `Attach`/`TurnFaceDown` rows, naming the
 //! object the move makes (the counter rows go after it): the row holds
 //! [`MARK_PENDING`] until the controller answers, and the batch waits in a
@@ -24,7 +25,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
-use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, MARK_PENDING};
+use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING};
 
 /// The link ids the entry `e` asks for, one row each, in flag order
 /// (CR 614.1c, 614.12).
@@ -32,6 +33,7 @@ pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
     [
         (flags::CHOOSE_TYPE, CHOSEN_TYPE_LINK),
         (flags::CHOOSE_COLOUR, CHOSEN_COLOUR_LINK),
+        (flags::CHOOSE_WORD, CHOSEN_WORD_LINK),
     ]
     .into_iter()
     .filter_map(move |(bit, link)| (e.flags & bit != 0).then_some(link))
@@ -46,12 +48,16 @@ pub(crate) fn mark_row(batch: u16, me: u32, link: u16) -> Event {
 }
 
 /// The mark link `ev` carries, if it is one of ours (a `LinkSet` row with a
-/// chosen-type or chosen-colour link).
+/// chosen-type, chosen-colour or chosen-word link).
 pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     if ev.event_kind() != Some(K::LinkSet) {
         return None;
     }
-    matches!(ev.b as u16, CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK).then_some(ev.b as u16)
+    matches!(
+        ev.b as u16,
+        CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK | CHOSEN_WORD_LINK
+    )
+    .then_some(ev.b as u16)
 }
 
 /// Whether `ev` is a mark row still waiting for its controller's answer.

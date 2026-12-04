@@ -100,16 +100,7 @@ impl<G: Layout> Game<G> {
                 let u = self.pool_units(s.0 as usize);
                 check(u == *v, format!("pool {u}"))
             }
-            Expect::Power(h, v) | Expect::Toughness(h, v) => {
-                let power = matches!(e, Expect::Power(..));
-                self.on_live(h, |g, si| match g.pt(si) {
-                    Some((p, t)) => {
-                        let got = if power { p } else { t };
-                        check(i64::from(got) == *v, format!("{got}"))
-                    }
-                    None => Observed::Broken("power and toughness: chars failed".into()),
-                })
-            }
+            Expect::Power(..) | Expect::Toughness(..) => self.power_or_toughness(e),
             Expect::Decision(s, kind, step) => self.decision(*s, kind, step.as_deref()),
             Expect::Library(s, hs) => self.library_top(s.0, hs),
             Expect::Mode(h, v) => self.on_stack(h, |g, o| {
@@ -129,13 +120,16 @@ impl<G: Layout> Game<G> {
             Expect::AttachedTo(..) | Expect::Unattached(_) | Expect::Controller(..) => {
                 self.link_fact(e)
             }
-            Expect::ChosenType(..) | Expect::ChosenColour(..) => self.entry_choice(e),
+            Expect::ChosenType(..) | Expect::ChosenColour(..) | Expect::ChosenWord(..) => {
+                self.entry_choice(e)
+            }
         }
     }
 
     /// Whether the pending entry choice offers the word `w`: a subtype id a
-    /// `kind::TYPE` frame lists, or a colour a `kind::COLOUR` frame lists
-    /// (CR 614.1c, 614.12, 205.3m, 105.1).
+    /// `kind::TYPE` frame lists, a colour a `kind::COLOUR` frame lists
+    /// (CR 614.1c, 614.12, 205.3m, 105.1), or an index a `kind::WORD` frame
+    /// lists (CR 614.12b, 607.2f).
     fn entry_choice_offered(&mut self, w: &str) -> Result<bool, crate::run::Refusal> {
         let Some(kind) = self.entry_choice_pending()? else {
             return Ok(false);
@@ -146,16 +140,35 @@ impl<G: Layout> Game<G> {
             };
             return self.listed(code(class::CHOOSE, u32::from(i)));
         }
+        if kind == gx_core::control::choose::kind::WORD {
+            // A word has no rules meaning, so the option is its index.
+            let Some(i) = w
+                .parse::<u8>()
+                .ok()
+                .filter(|&i| i < gx_core::chosen::WORD_COUNT)
+            else {
+                return Ok(false);
+            };
+            return self.listed(code(class::CHOOSE, u32::from(i)));
+        }
         let Some(id) = self.prog.subtype_id(w) else {
             return Ok(false);
         };
         self.listed(code(class::CHOOSE, u32::from(id)))
     }
 
-    /// `chosen-type` and `chosen-colour`: the creature type or colour the
-    /// permanent chose as it entered (CR 614.1c, 614.12, 205.3m, 105.1),
-    /// read from the mark on the object that is there now (CR 400.7).
+    /// `chosen-type`, `chosen-colour` and `chosen-word`: the creature type,
+    /// colour or word index the permanent chose as it entered (CR 614.1c,
+    /// 614.12, 614.12b, 205.3m, 105.1, 607.2f), read from the mark on the
+    /// object that is there now (CR 400.7).
     fn entry_choice(&mut self, e: &Expect) -> Observed {
+        if let Expect::ChosenWord(h, want) = e {
+            let Some(si) = self.live_slot(h).or_else(|| self.follow(h)) else {
+                return Observed::Differs("no live object".into());
+            };
+            let got = gx_core::chosen::chosen_word(&mut *self.g, si);
+            return check(got == Some(*want), format!("chosen word {got:?}"));
+        }
         let (h, want, is_type) = match e {
             Expect::ChosenType(h, w) => (h, w, true),
             Expect::ChosenColour(h, w) => (h, w, false),
@@ -238,6 +251,23 @@ impl<G: Layout> Game<G> {
         let slots = self.g.regions().slots;
         let link = slots.get(si).map_or(ObjRef::NONE.to_u32(), |s| s.attached);
         Ok(gx_state::store::resolve(slots, ObjRef::from_u32(link)).map(usize::from))
+    }
+
+    /// `power` and `toughness`: the permanent's current values after the
+    /// layers (CR 208.1).
+    fn power_or_toughness(&mut self, e: &Expect) -> Observed {
+        let (h, v) = match e {
+            Expect::Power(h, v) | Expect::Toughness(h, v) => (h, v),
+            _ => return Observed::Unknown,
+        };
+        let power = matches!(e, Expect::Power(..));
+        self.on_live(h, |g, si| match g.pt(si) {
+            Some((p, t)) => {
+                let got = if power { p } else { t };
+                check(i64::from(got) == *v, format!("{got}"))
+            }
+            None => Observed::Broken("power and toughness: chars failed".into()),
+        })
     }
 
     /// `offered`, `not-offered`, `poison` and `winner` (16 "Grammar").

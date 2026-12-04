@@ -416,12 +416,14 @@ fn otherwise_refuses() {
     );
 }
 
-/// CR 611.3a: a condition this lowering does not read keeps its kind refusal.
+/// CR 611.3a: a condition this lowering does not read keeps its kind refusal;
+/// a word-anchored ability is the CORE-3 lane's (`shape:anchor word unknown`
+/// outside a face that offers the word, CR 607.2m).
 #[test]
 fn an_unlisted_condition_refuses_by_its_kind() {
     assert_eq!(
         refused(r#"{"kind":"ChosenWord","args":"Any"}"#),
-        "Condition::ChosenWord"
+        "shape:anchor word unknown"
     );
     assert_eq!(
         refused(r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#),

@@ -37,6 +37,13 @@ pub enum Choose {
     CreatureType,
     /// A colour (CR 105.1).
     Colour,
+    /// A choice between `n` words with no rules meaning, made as it enters
+    /// (CR 614.1c, 614.12b, 607.2f); the answer is the word's index, 0 first.
+    /// The abilities that refer to the choice are [`Anchored`]
+    /// (CR 607.2m, 614.12b).
+    ///
+    /// [`Anchored`]: crate::ability::Ability::Anchored
+    Word(u8),
 }
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).

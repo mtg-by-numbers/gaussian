@@ -1,0 +1,80 @@
+# The choice between two words is each object's own (CR 607.2f): two copies of
+# the same enchantment that chose different words keep their own abilities, so
+# each fires only the trigger anchored to the word it chose (CR 607.2m,
+# 614.12b). One object's choice never stands in for another's.
+scenario each-object-reads-its-own-word
+cites 607.2f
+source cr-rule 607.2f
+seats 2
+format duel
+tag triggers choice
+def "Stand-in Siege" enchantment cost {0} enters-choose-word anchored 0 triggered end "GAIN_LIFE ctx.controller, #2; RET" anchored 1 triggered end "GAIN_LIFE ctx.controller, #5; RET"
+def "Stand-in Rival Siege" enchantment cost {0} enters-choose-word anchored 0 triggered end "GAIN_LIFE ctx.controller, #11; RET" anchored 1 triggered end "GAIN_LIFE ctx.controller, #13; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Siege" as @left
+card p1 hand "Stand-in Rival Siege" as @right
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @left
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @left battlefield
+chosen-word @left 0
+
+[actions]
+p1 cast @right
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @right battlefield
+chosen-word @right 1
+
+# At the end step each object's own word is what its abilities read (CR 607.2f):
+# the first gains 2 (its word 0) and the second gains 13 (its word 1). Read as
+# one shared choice every ability would take the lowest word in play, and the
+# seat would gain 2 and 11 instead.
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 35
+life p2 20

@@ -1,30 +1,51 @@
 //! `gx-scenario::run::engine::mutant::core_word`: the wrong engines of the
-//! CORE-3 lane. Seam stub (CORE-1): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! CORE-3 lane. A permanent that enters chooses between two words with no
+//! rules meaning (CR 614.12b, 607.2f), and only the abilities preceded by the
+//! chosen word function (CR 607.2m). Both read the choice in
+//! `program::cr2_status`'s links, so the lane needs no snapshot and no hook:
+//! only this group's mutations are active while one of them is.
+//!
+//! - `AnchorIgnored`: every anchored ability functions whatever its object
+//!   chose, so a word nothing chose still fires its trigger (CR 607.2m).
+//! - `ChosenWordShared`: one choice serves every object, so two permanents
+//!   that chose different words read the lowest word in play and the object
+//!   that chose the other one keeps its abilities turned off (CR 607.2f: the
+//!   choice is each object's own, CR 607.2m).
 
 use super::hooks::Hooks;
 
 group! {
     CoreWord;
+    /// Every anchored ability functions whatever its object chose: a word
+    /// nothing chose still fires its trigger (CR 607.2m).
+    AnchorIgnored,
+    /// One choice serves every object: each object reads the lowest word in
+    /// play, not its own (CR 607.2f, 607.2m).
+    ChosenWordShared,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::AnchorIgnored, &["607.2m", "614.12b"]),
+    (M::ChosenWordShared, &["607.2f"]),
+];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::AnchorIgnored, "gx-core::trigger::cond"),
+    (M::ChosenWordShared, "gx-core::chosen::chosen_word"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
-/// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
-/// narrows it.
+/// (`HookPlan::of`): both read the choice where the program is built, so no
+/// earlier store is saved.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::LANE
+    super::HookPlan::ext(false, false, false)
 }
 
 impl Hooks for M {}

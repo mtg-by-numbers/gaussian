@@ -521,18 +521,7 @@ pub const fn tally_nth(id: u16, n: i16) -> Cond {
     }
 }
 
-/// The this-turn tallies a trigger condition can name (CR 603.2): the ids of
-/// the seat's `history` row, which `gx_state::event::tally` owns and
-/// `GET_TALLY` reads. Restated here because `gx-compile` has no `gx-state`
-/// edge; renumbering the row in `gx-state` must renumber these too (the
-/// scenarios under `scenarios/603/` fail otherwise).
-pub mod tally {
-    /// Life gained this turn (CR 119.9): its points, so "the first time"
-    /// compares the tally with the gain's own amount.
-    pub const LIFE_GAINED: u16 = 0;
-    /// Cards drawn this turn (CR 121.2), one tally per card.
-    pub const DRAWS: u16 = 2;
-}
+pub mod tally;
 
 /// [`Cond`] kinds.
 pub mod cond {
@@ -592,6 +581,9 @@ pub mod cond {
     /// names the active seat) as the filter's "you" (CR 603.4): "if that
     /// player has two or fewer cards in hand".
     pub const EVENT_COUNT: u8 = 17;
+    /// The source's word choice as it entered is `value` (CR 607.2m, 614.12b,
+    /// 607.2f), tested when the event occurs and never at resolution (CR 603.4).
+    pub const CHOSEN_WORD: u8 = 18;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

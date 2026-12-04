@@ -67,13 +67,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | unknown: not audited; gx follows (code read): `LINK` records objects put onto the battlefield for later reference |
 | 607.2d | "Choose a value" and the ability that refers to it | linked-ability record value | `table` | partial: one value per object |
 | 607.2e | Noted information and the ability that refers to it | linked-ability record value | `table` | partial: one value per object |
-| 607.2f | A choice between words and the ability that uses it | linked-ability record value | `table` | partial: one value per object |
+| 607.2f | A choice between words and the ability that uses it | `gx-core::chosen` word mark (`CHOSEN_WORD`, the index in the face's choice; `gx-core::act::entering::chosen` stages it, `gx-core::control::choose` asks it); lowered by `gx-front::lower::lanes::core_word` (`Choose::Word`), compiled by `gx-compile::enter` (`flags::CHOOSE_WORD`) | `table` | partial: one value per object |
 | 607.2g | A cost paid on entering and the ability that refers to it | linked-ability record value set by the entering replacement | `table` | partial: one value per object |
 | 607.2h | A static and triggered abilities in one paragraph | `gx-compile::layout` one linked-ability id per paragraph | `compile` | unknown: not audited; gx follows (code read): linked statics and triggers share one link row in `gx-core::control::resolve::linked` |
 | 607.2i | An additional cost and the ability that refers to it | linked-ability record set at `Cast` stage 8 | `table` | follows |
 | 607.2j | A variable additional cost and the ability that refers to it | linked-ability record amount set at `Cast` stage 8 | `table` | follows |
 | 607.2k | Champion's two abilities | `gx-compile::keyword` expands champion with one linked-ability id | `compile` | unknown: not audited; gx not-impl: no Champion keyword linking found |
-| 607.2m | Anchor words link to the choosing ability | linked-ability record value | `table` | partial: one value per object |
+| 607.2m | Anchor words link to the choosing ability | `gx-front::lower::lanes::core_word` (`Ability::Anchored`, the word's index in its own face's choice), `gx-compile::anchor` (a trigger-time condition, never an intervening "if", CR 603.4), read by `gx-core::trigger::cond` (`cond::CHOSEN_WORD`); a word-anchored static refuses `shape:anchor word on Static` | `table` | partial: one value per object |
 | 607.2n | Cards exiled before the game, referred to later | exile set written by `control::game` at start | `table` | unknown: not audited; gx not-impl: no link to cards exiled before the game |
 | 607.2p | A choice for a characteristic-defining ability | linked-ability record value read by `gx-view::chars` | `view` | partial: one value per object |
 | 607.2q | Cards exiled while paying a cast cost, referred to later | exile set written at `Cast` stage 7 | `table` | unknown: not audited; gx not-impl: no link from cards exiled while paying a cast cost |
@@ -107,5 +107,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Two wardens each exile a creature; one dies and only the card its own ability exiled returns | 607.1, 607.2a |
 | An exiler that left and returned is a new object: its reader finds none of the old exiles | 607.2a, 400.7 |
 | "{T}: add one mana of the chosen colour" adds the colour the permanent chose | 607.2, 106.1 |
+| An ability preceded by the word its object chose functions, and one preceded by the other word does not; a trigger already on the stack still resolves from a source destroyed with it | 607.2m, 614.12b |
+| Two objects that chose different words each read their own choice: neither one's word stands in for the other's | 607.2f |
 
 </details>

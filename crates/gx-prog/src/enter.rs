@@ -11,7 +11,8 @@
 //! [`flags::CHOOSE_TYPE`] or [`flags::CHOOSE_COLOUR`] its controller chooses
 //! a creature type (CR 205.3m) or a colour (CR 105.1) as it enters
 //! (CR 614.1c, 614.12), written as a mark on the object the move makes
-//! (`gx_core::chosen`).
+//! (`gx_core::chosen`); [`flags::CHOOSE_WORD`] chooses between two words with
+//! no rules meaning (CR 614.12b, 607.2f) and marks the index it chose.
 
 use crate::spell::Cond;
 
@@ -38,6 +39,12 @@ pub mod flags {
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.
     pub const ECHO: u8 = 64;
+    /// As it enters, its controller chooses between two words with no rules
+    /// meaning (CR 614.1c, 614.12b, 607.2f), written as
+    /// `gx_core::chosen::chosen_word`: the index of the word it chose. The
+    /// abilities anchored to a word (CR 607.2m) read it through
+    /// [`cond::CHOSEN_WORD`](crate::spell::cond::CHOSEN_WORD).
+    pub const CHOOSE_WORD: u8 = 128;
 }
 
 /// One face's entry: what its own replacement effects change as it enters.

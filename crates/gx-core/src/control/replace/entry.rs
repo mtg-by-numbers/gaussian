@@ -1,11 +1,11 @@
 //! `gx-core::control::replace::entry`: the `Replace` frame's entry stage
-//! (CR 614.1c, 614.12, 607.2, 205.3m, 105.1, 800.4a): the "as this enters,
-//! choose a creature type or a colour" questions of a batch.
+//! (CR 614.1c, 614.12, 607.2, 607.2f, 205.3m, 105.1, 800.4a): the "as this
+//! enters, choose a creature type, a colour or a word" questions of a batch.
 //!
 //! The frame holds the batch after phase 1 has finished, one staged mark row
 //! per surviving entry choice (`act::entering::chosen`). [`entry_run`] asks
 //! each mark in turn — a `Choose` frame above the `Replace` frame, of kind
-//! `TYPE` or `COLOUR`, whose answer [`answer`] writes into the row — and,
+//! `TYPE`, `COLOUR` or `WORD`, whose answer [`answer`] writes into the row — and,
 //! with no mark left, commits phases 2 to 4 on the batch it held: the answer
 //! and the move are one batch, so whatever watches the entry already finds
 //! the choice (CR 614.12). A chooser who left the game (CR 800.4a), or a
@@ -79,6 +79,8 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 const fn mark_kind(link: u16) -> u8 {
     if link == crate::chosen::CHOSEN_TYPE_LINK {
         choose::kind::TYPE
+    } else if link == crate::chosen::CHOSEN_WORD_LINK {
+        choose::kind::WORD
     } else {
         choose::kind::COLOUR
     }
@@ -86,9 +88,9 @@ const fn mark_kind(link: u16) -> u8 {
 
 /// The `Replace` frame's entry stage (CR 614.1c, 614.12, 607.2): asks the
 /// controller-to-be of the first staged move whose entry chooses a creature
-/// type or a colour; a chooser who left the game (CR 800.4a), or a program
-/// with nothing to offer, drops that mark row and the permanent enters with
-/// no choice; with no mark left, phases 2 to 4 commit the batch.
+/// type, a colour or a word; a chooser who left the game (CR 800.4a), or a
+/// program with nothing to offer, drops that mark row and the permanent enters
+/// with no choice; with no mark left, phases 2 to 4 commit the batch.
 pub(super) fn entry_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
