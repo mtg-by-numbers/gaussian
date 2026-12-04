@@ -181,8 +181,19 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         }
     }
 
+    /// The world of the last run, and its held-world counters.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// The world buffers, for a test that switches the hold off.
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     /// Searches `root`: the candidate means, the choice and the counts.
-    /// Allocates nothing and reads no clock.
+    /// Allocates only when the held ring grows (inside
+    /// `alloc_scope!(search.fork)`) and reads no clock.
     ///
     /// A root with fewer than two codes has nothing to choose: it returns
     /// code 0 with `sims == 0`, and so does a root whose answering seat is not
@@ -199,6 +210,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        // Each world this search plays is dealt once and copied after.
+        self.world.hold(cfg.worlds);
         // The base answer: world 0's view is the searching seat's, which a
         // redeal cannot change, so it is also the answer any world gives. A
         // world the redeal refuses still leaves the answer readable from a

@@ -13,6 +13,10 @@
 //! searching seat's public actions in canonical order (04), and the redeal
 //! must leave it alone. A world whose list differs is refused and counted
 //! (`Refuse::List`): the assumption is measured, never assumed.
+//!
+//! A search's worlds are held: [`World::hold`] sizes a ring and [`World::build`]
+//! deals each world seed once, then copies the held store and `derived` into
+//! the working buffers. A world that was refused is never held.
 
 use gx_core::control::Decision;
 use gx_core::legal;
@@ -23,6 +27,19 @@ use crate::determinise::{Dv, Redeal, St};
 
 use super::walk::list_codes;
 use super::{CODES, Root};
+
+/// The most worlds a search holds: 64 store plus `derived` blocks, inside the
+/// `search.fork` sign-off's "one store + derived block per held world plus one
+/// child" (`alloc/signoffs.toml`).
+pub const MAX_HELD: u32 = 64;
+
+/// One held world: its seed and the two buffers a copy needs (the `Scratch`
+/// is the caller's, cleared after every build).
+struct Held {
+    ws: u64,
+    g: Box<St>,
+    d: Box<Dv>,
+}
 
 /// Why a root could not become a world.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,12 +53,22 @@ pub enum Refuse {
     List,
 }
 
-/// The working buffers a simulation plays in, allocated once. It plays the
-/// program of the root it was built from.
+/// The working buffers a simulation plays in, allocated once, and the ring of
+/// worlds a search deals once and copies after. It plays the program of the
+/// root it was built from.
 pub struct World {
     pub(crate) g: Box<St>,
     pub(crate) d: Box<Dv>,
     pub(crate) x: Box<Scratch>,
+    /// The root's legal list, written up to `n` and never read past it.
+    pub(crate) codes: Box<[u32; CODES]>,
+    held: Vec<Held>,
+    held_n: u32,
+    held_next: u32,
+    held_k: u32,
+    redeals: u32,
+    copies: u32,
+    hold_on: bool,
 }
 
 impl Default for World {
@@ -57,12 +84,58 @@ impl World {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
+            codes: Box::new([0u32; CODES]),
+            held: Vec::new(),
+            held_n: 0,
+            held_next: 0,
+            held_k: 0,
+            redeals: 0,
+            copies: 0,
+            hold_on: true,
         }
     }
 
+    /// Worlds this search deals once and copies after: `worlds`, at most
+    /// [`MAX_HELD`], or none while the hold is switched off. Grows the ring
+    /// (inside `alloc_scope!(search.fork)`) and resets the run's counters.
+    pub fn hold(&mut self, worlds: u32) {
+        let k = worlds.min(MAX_HELD);
+        if self.held.len() < k as usize {
+            gx_alloc::alloc_scope!(search.fork);
+            while self.held.len() < k as usize {
+                self.held.push(Held {
+                    ws: 0,
+                    g: Box::new(St::EMPTY),
+                    d: Box::new(Dv::ZERO),
+                });
+            }
+        }
+        self.held_n = 0;
+        self.held_next = 0;
+        self.redeals = 0;
+        self.copies = 0;
+        self.held_k = if self.hold_on { k } else { 0 };
+    }
+
+    /// Whether [`World::build`] holds and copies worlds (the test switch).
+    pub fn set_hold(&mut self, on: bool) {
+        self.hold_on = on;
+    }
+
+    /// Worlds this run redealt.
+    pub fn redeals(&self) -> u32 {
+        self.redeals
+    }
+
+    /// Worlds this run copied out of the ring.
+    pub fn copies(&self) -> u32 {
+        self.copies
+    }
+
     /// Makes this a world of `root` for the searching `seat` at world seed
-    /// `ws`: the fork and the redeal, the list tag cleared, then the root's
-    /// list checked against the world's. `Err` leaves the buffers holding a
+    /// `ws`: a held copy when this seed is in the ring, else the fork and the
+    /// redeal. Either way the list tag is cleared and the root's list is
+    /// checked against the world's. `Err` leaves the buffers holding a
     /// half-made world: discard them.
     pub fn build(
         &mut self,
@@ -71,22 +144,39 @@ impl World {
         seat: u8,
         ws: u64,
     ) -> Result<Decision, Refuse> {
+        if self.held_k > 0 {
+            let n = self.held_n as usize;
+            if let Some(h) = self.held[..n].iter().find(|h| h.ws == ws) {
+                fk::fork(&h.g, &h.d, &mut self.g, &mut self.d);
+                legal::clear_tag(&mut self.x.legal_tag);
+                self.copies += 1;
+                return Ok(root.dec);
+            }
+        }
+        self.redeals += 1;
         redeal
             .world(root.g, root.d, &mut self.g, &mut self.d, seat, ws)
             .map_err(|_| Refuse::Mark)?;
         legal::clear_tag(&mut self.x.legal_tag);
         let dec = root.dec;
-        let mut codes = [0u32; CODES];
         let n = list_codes(
             &mut self.g,
             &mut self.d,
             &mut self.x,
             root.program,
             &dec,
-            &mut codes,
+            &mut self.codes,
         );
-        if codes.get(..n) != Some(root.codes) {
+        if self.codes.get(..n) != Some(root.codes) {
             return Err(Refuse::List);
+        }
+        if self.held_k > 0 {
+            let slot = (self.held_next % self.held_k) as usize;
+            let h = &mut self.held[slot];
+            fk::fork(&self.g, &self.d, &mut h.g, &mut h.d);
+            h.ws = ws;
+            self.held_n = (self.held_n + 1).min(self.held_k);
+            self.held_next += 1;
         }
         Ok(dec)
     }

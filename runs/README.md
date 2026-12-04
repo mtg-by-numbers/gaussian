@@ -85,7 +85,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `[game] autopay` | `AutoPayment`, enginebench `-autopay` | The engine pays a cast's mana by its one rule (05 "Automatic payment") instead of posing the mana window. A game option kept in the store, so every search world inherits it; gorge's is a search option instead | `false` | built |
 | `strategy` | none (one tree) | `"tree"`: `gx_search::tree`, PUCT with max-n opponent nodes. `"flat"`: `gx_search::sim::flat`, candidates scored by their mean | `"tree"` | built |
 | `sims` | `Sims` | Simulations per searched decision | `100` | built |
-| `worlds` | `CachedWorlds` differs | Simulation `j` plays world `j % worlds`, redealt each time, all in one tree; `0` is a fresh deal per simulation. gorge's `CachedWorlds` K walks K fixed deals with K trees and merges the roots | `0` | built |
+| `worlds` | `CachedWorlds` differs | Simulation `j` plays world `j % worlds`; each held world is dealt once per search and copied after; `0` is a fresh deal per simulation. gorge's `CachedWorlds` K walks K fixed deals with K trees and merges the roots | `0` | built |
 | `max_steps` | `MaxSteps` | Decisions one simulation's walks answer before the leaf is scored where it stopped (`Config::walk_cap`) | `256` | built |
 | `limit` | `Limit` | Candidates per searched point, the base policy's answer first (`Config::candidates`), 1 to 6 | `6` | built |
 | `cpuct` | `CPUCT` | PUCT's exploration constant, applied after each node's values are rescaled to their span; stored in Q16; the flat strategy ignores it | `1.25` | built |
