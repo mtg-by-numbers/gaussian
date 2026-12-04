@@ -1,47 +1,26 @@
 # The demo container image (deploy/docker, docs/hld/20-container-image.md).
 #
-# A pull request that touches the image's inputs builds it, to prove the
-# Dockerfile still builds; nothing is pushed. A push to main (or a manual run
-# on main) builds and pushes ghcr.io/<owner>/<repo> tagged main, the short
-# commit and latest. It is its own workflow and never a required check: the
-# `gate` job does not wait for it and a failure here blocks no merge.
+# Built once a night from main (pushed to ghcr.io/<owner>/<repo> tagged main,
+# the short commit and latest), on a manual run, and when a pull request or a
+# push to main changes the image's own files (deploy/docker, .dockerignore, this
+# workflow), so the Dockerfile stays proven. Ordinary code changes no longer
+# build it per pull request or per merge (owner 12-04). It is never a required
+# check: the `gate` job does not wait for it and a failure here blocks no merge.
 name: image
 
 on:
+  schedule:
+    - cron: '17 9 * * *'
   push:
     branches: [main]
     paths:
       - deploy/docker/**
       - .dockerignore
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - alloc/**
-      - crates/**
-      - deploy/client/**
-      - tools/web/**
-      - tools/gen/**
-      - tools/cards/fetch.sh
-      - tools/spike/pins.toml
-      - docs/hld/layouts/**
-      - docs/hld/spec/**
       - .github/workflows/image.yml
   pull_request:
     paths:
       - deploy/docker/**
       - .dockerignore
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - alloc/**
-      - crates/**
-      - deploy/client/**
-      - tools/web/**
-      - tools/gen/**
-      - tools/cards/fetch.sh
-      - tools/spike/pins.toml
-      - docs/hld/layouts/**
-      - docs/hld/spec/**
       - .github/workflows/image.yml
   workflow_dispatch:
 
