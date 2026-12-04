@@ -73,6 +73,37 @@ ssh BOX 'cd ~/pc && set --; for p in out/results.json out/report.md out/parity-f
 
 Step 4 passes `--parity`, which runs before the timed rounds: the runner filters out any card that `--check` or the first parity pass reports as drawing a random result after the deal (replacing it with the deck's basic land and stopping if any deck drops below 60% nonland cards), has gaussian write `start.jsonl` and `facts.tsv`, runs every active engine with `--start start.jsonl --policy canon-fixed --trace`, `canon-random`, and `canon-heuristic` (gaussian, gorge, and dirac with `facts.tsv`), and compares each policy with `tools/xengine/parity/parity.py compare`. The heuristic row compares gaussian, gorge, and dirac under `canon-heuristic`, where the first-divergence class `botview` names the bot-input fields that differ (the third-party engine is skipped for `canon-heuristic` until it has a bot view). Timed rounds then play the same start in perf mode (rolling hash only); a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and left out of every comparison. Measured outputs stay on the box and in the owner's results directory, never in this repository.
 
+## Payment parity (`--payment`)
+
+Which sources pay a locked cost is a player's choice (CR 106.4, 107.4, 601.2b, 601.2f-h, 605.3a), so two
+engines that pay the same cost differently show up as first differences in every census and hide the
+rules differences behind them. `--payment follow` compares the payment itself: each leader records
+every window it paid (gaussian `--pay-trace`, gorge `-pay-trace`; one `M` record per window) and each
+follower pays that record back (gaussian `--pay-follow`, gorge `-pay-follow`), so a payment can only
+differ when the follower could not repeat it. `--payment both` keeps the own pairs beside the
+followed ones; `--payment own` (the default, and every number measured before it) is today's run.
+
+```sh
+# one command, both directions, the four substituted lists, three policies
+gorge/scripts/perf-compare.sh run --parity-only --payment both --seats 4 --out ~/pc/pay \
+  --decks ~/pc/subs --seed-list ~/pc/seeds20.txt --manifest bin/manifest.json \
+  gorge=bin/enginebench dirac=bin/dpod gaussian=bin/gaussian-xengine
+gorge/scripts/perf-compare.sh report --out ~/pc/pay > ~/pc/pay/report.md
+
+# the same, a batch at a time (one invocation per batch, one game process at a time)
+gorge/scripts/perf-compare.sh run --parity-only --payment both --batch-games 20 --out ~/pc/pay ...
+```
+
+A direction is one `parity.py` comparison: `gorge-lead` compares gorge, dirac and gaussian-f
+(`dirac~gorge`, `gaussian-f~gorge`, `dirac~gaussian-f`), `gaussian-lead` compares gaussian and
+`gorge-f` (dirac's adapter pays its own plan on an announced cast, so it is not a follower). Every
+pair in `parity-<policy>.json` carries its `direction`; the summary table prints one row per
+(direction, pair, policy) with the classes, the follower's `X follow` details and its
+`pay_policy_diff` — how often its own canonical pick was not the leader's, the noise the mode
+removes, a statistic and never a difference. A `payment` class in a followed pair is printed as a
+**driver defect**: the follower failed to report a follow gap it should have written as `X follow`
+(`parity.py` marks that field `after-follow`), and there must be none.
+
 ## Substituted precon lists
 
 For four-seat parity on the substituted precon lists, step 0 packs the untracked substituted names directory generated outside the repository and copies it to the box, and step 3 checks it with zero stand-ins. Passing `--decks ~/pc/subs` to `perf-compare.sh run --parity` re-runs the zero-stand-in check across every active engine and skips the card-dropping chance filter (chance cards are already out of the substitute pool, and any random draw after the deal is excluded by `parity.py` and counted per engine in `results.json`). If any engine refuses any card (including any data row in dirac's `substitutions.tsv`), the runner prints per-engine refusal counts and a `subs.py` command and exits before playing any game; copy the `work/refusals/*.tsv` files back, run the printed `subs.py` command here, repack and copy the substituted names archive to the box, and repeat for at most three rounds. Refusal files come back with step 5's archive.
@@ -82,10 +113,10 @@ For four-seat parity on the substituted precon lists, step 0 packs the untracked
 | `start.jsonl` | Shared deal lines emitted by gaussian (`--start-out`) |
 | `facts.tsv` | Static card facts emitted by gaussian (`--facts-out`) for `canon-heuristic` |
 | `excluded.tsv` | Cards dropped by the chance filter (`deck`, `card`, `engine`, `reason`) |
-| `parity/<engine>.fixed.trace` | Full `canon-fixed` trace per engine |
+| `parity/<engine>.fixed.trace` | Full `canon-fixed` trace per engine (a follower is `<engine>-f`) |
 | `parity/<engine>.random.trace` | Full `canon-random` trace per engine |
 | `parity/<engine>.heuristic.trace` | Full `canon-heuristic` trace for gaussian, gorge, and dirac |
-| `parity-fixed.json` | Pairwise and all-engine `canon-fixed` parity summary |
+| `parity-fixed.json` | Pairwise and all-engine `canon-fixed` parity summary (one entry per direction in `--payment follow` or `both` runs) |
 | `parity-random.json` | Pairwise and all-engine `canon-random` parity summary |
 | `parity-heuristic.json` | Pairwise and all-engine `canon-heuristic` parity summary |
 | `results.json` | Timed perf rows (`trace_hash`, validity status) plus `parity` (`canon-fixed`, `canon-random`, `canon-heuristic`) |

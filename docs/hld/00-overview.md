@@ -156,7 +156,7 @@ not listed here does not exist.
 | `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
 | `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records ([26](26-policies.md)) | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
-| `gx-search` | `fork`, `determinise`, `tree`, `playout` | search; `playout` is a flat clairvoyant planner that measures plumbing and cost, never strength, and seats no player | `decision` |
+| `gx-search` | `fork`, `determinise`, `tree`, `playout`, `sim` | search; `sim` is the honest loop a seat may use: a world per simulation from `determinise`, a base-policy walk to the next searched point and one leaf score, and `playout` is the flat clairvoyant planner it replaces, which measures plumbing and cost, never strength, and seats no player | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |

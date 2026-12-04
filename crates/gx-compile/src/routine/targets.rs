@@ -11,7 +11,7 @@ use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
@@ -24,6 +24,11 @@ struct Seen {
     moved: u8,
     returned: u8,
     info_after_return: u8,
+    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(Power, Paid(k))`
+    /// (CR 400.7j).
+    paid: u8,
+    /// A `Paid` reference in any other position: no engine form (CR 400.7j).
+    paid_other: bool,
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `list`.
@@ -90,6 +95,23 @@ pub(super) fn moved_mask(b: &Body) -> u8 {
     seen.moved
 }
 
+/// Bit mask of cost part indexes `k` the body reads as an object's power
+/// (`Expr::Of(Prop::Power, ObjRef::Paid(k))`): the object the cost at part `k`
+/// moved (CR 400.7j, 608.2h).
+pub(crate) fn paid_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid
+}
+
+/// Whether the body names a paid object anywhere but a power read: such a
+/// body has no engine form (CR 400.7j).
+pub(crate) fn paid_other(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_other
+}
+
 /// Sets bit `i` of the moved mask.
 fn note_moved(s: &ObjSet, seen: &mut Seen) {
     if let ObjSet::One(ObjRef::Target(i)) = *s
@@ -107,8 +129,13 @@ fn note(i: u8, seen: &mut Seen) {
 }
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
-    if let ObjRef::Target(i) = o {
-        note(i, seen);
+    match o {
+        ObjRef::Target(i) => note(i, seen),
+        // CR 400.7j: an object a cost paid is a routine operand only as a
+        // power read (`value`'s `Expr::Of` arm); anywhere else it has no
+        // engine form.
+        ObjRef::Paid(_) => seen.paid_other = true,
+        ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
     }
 }
 
@@ -208,12 +235,22 @@ fn value(v: &Value, seen: &mut Seen) {
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount => {}
-            Expr::Of(_, o) => {
-                obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o {
-                    note_info(i, seen);
+            Expr::Of(p, o) => match *o {
+                // CR 400.7j, 608.2h: the power of the object a cost paid.
+                ObjRef::Paid(k) => {
+                    if *p == Prop::Power && k < 8 {
+                        seen.paid |= 1 << k;
+                    } else {
+                        seen.paid_other = true;
+                    }
                 }
-            }
+                o => {
+                    obj_ref(o, seen);
+                    if let ObjRef::Target(i) = o {
+                        note_info(i, seen);
+                    }
+                }
+            },
         },
     }
 }

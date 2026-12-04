@@ -7,4 +7,5 @@
 pub mod determinise;
 pub mod fork;
 pub mod playout;
+pub mod sim;
 pub mod tree;

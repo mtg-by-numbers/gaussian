@@ -1,0 +1,162 @@
+//! `gx-search::sim`: the search loop — a world per simulation from a
+//! determinised redeal, a walk the base policy answers until the next
+//! searched point, one leaf score per seat, and no rollouts.
+//!
+//! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map
+//! row in [00-overview](../../../docs/hld/00-overview.md#module-map). The
+//! honest arm's contract is [12-state-blob.md](../../../docs/hld/12-state-blob.md)
+//! ("Redact") for the world, [04-control-stack.md](../../../docs/hld/04-control-stack.md)
+//! ("Flow") for the posed decision and its list.
+//!
+//! The 12-04 audit's findings F1, F2 and F6 retired `playout`: it reads the
+//! true store, plays to a fixed horizon and is a bench, so nothing here calls,
+//! imports or edits it. This loop is the one SR2B's tree and every later
+//! search use:
+//!
+//! 1. [`world::World`] is a fork of the root redealt by what the searching
+//!    seat may know ([`determinise::Redeal::world`]), with the root's posed
+//!    decision kept and its legal list checked against the root's.
+//! 2. [`walk::walk`] answers every decision with the base policy (D-SR4:
+//!    [`Heuristic`]) until a searched point, the game's end, `Halt`, or the
+//!    decision cap. Mana windows belong to the base policy (D1 (b)).
+//! 3. [`leaf::value`] scores the position once, per absolute seat.
+//! 4. [`flat::Searcher`] is the loop's first user: the flat strategy, whose
+//!    candidates are the base answer and the list's first codes.
+//!
+//! Every allocation is in a constructor (`World::new`, `Redeal::new`,
+//! `Searcher::new`); a walk or a run allocates nothing, reads no clock and
+//! keeps no static state. An [`Outcome`](flat::Outcome) is a pure function of
+//! `(root store, root derived, root decision, SearchCtx::seed, Config)`.
+
+pub mod flat;
+pub mod leaf;
+pub mod walk;
+pub mod world;
+
+use gx_core::control::Decision;
+use gx_state::store::n4 as lay;
+use gx_view::ce::part::Program;
+
+use crate::determinise::{Dv, St};
+
+/// Seats of this layout: the loop is over the four-seat store only.
+pub const SEATS: usize = lay::N;
+/// Candidate actions one root is scored on. A [`Config`] asks for at most
+/// this many; the base answer is always the first (D-SEARCH2's budget).
+pub const MAX_CANDIDATES: usize = 6;
+/// Capacity of one decision's legal list, as the bench poses it (04).
+pub const CODES: usize = 1024;
+
+/// The position a search plays from: the root's store, `derived` and program,
+/// the posed decision and its legal list.
+///
+/// The root is read only. A world is a fork of it, so the live game never sees
+/// a search event; the searching seat is [`Decision::answerer`] (CR 724.5).
+/// Taken by shared reference so that cannot be forgotten.
+pub struct Root<'a> {
+    pub(crate) g: &'a St,
+    pub(crate) d: &'a Dv,
+    pub(crate) program: &'a dyn Program,
+    pub(crate) dec: Decision,
+    pub(crate) codes: &'a [u32],
+}
+
+impl<'a> Root<'a> {
+    /// A root over a live position: the store, its `derived`, the program the
+    /// game plays, the posed decision and its legal list (its `dec.count`
+    /// codes, in the engine's canonical order).
+    pub fn new(
+        g: &'a St,
+        d: &'a Dv,
+        program: &'a dyn Program,
+        dec: Decision,
+        codes: &'a [u32],
+    ) -> Self {
+        Self {
+            g,
+            d,
+            program,
+            dec,
+            codes,
+        }
+    }
+
+    /// The posed decision; the searching seat is its answerer.
+    pub fn dec(&self) -> Decision {
+        self.dec
+    }
+
+    /// The searching seat: the decision's answerer (CR 724.5).
+    pub fn answerer(&self) -> u8 {
+        self.dec.answerer
+    }
+
+    /// The legal list, in canonical order.
+    pub fn codes(&self) -> &'a [u32] {
+        self.codes
+    }
+}
+
+/// What the driver tells a search about the decision it searches: the
+/// decision seed, for example `seed::decision_seed(game, seat, ordinal)`
+/// (`docs/seeding.md`). Every stream a search draws is a child of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchCtx {
+    /// The decision seed.
+    pub seed: u64,
+}
+
+/// One search's settings: no other knobs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// Simulations to run, dealt over the candidates.
+    pub sims: u32,
+    /// Worlds per search: simulation `j` plays world `j % worlds`, rebuilt
+    /// each time. `0` means one world per simulation (D3's default).
+    pub worlds: u32,
+    /// Decisions one simulation's walk may answer before it is `Capped`.
+    pub walk_cap: u32,
+    /// Candidates to score, clamped to [`MAX_CANDIDATES`].
+    pub candidates: u8,
+}
+
+impl Config {
+    /// The defaults: 100 simulations, a fresh world each, a 256-decision
+    /// walk, six candidates.
+    pub const DEFAULT: Config = Config {
+        sims: 100,
+        worlds: 0,
+        walk_cap: 256,
+        candidates: MAX_CANDIDATES as u8,
+    };
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// A driver's budget: search reads no clock, so the wall cap lives here and
+/// the caller answers with it. [`Never`] is a search that runs to the end.
+pub trait Stop {
+    /// Whether the search stops before simulation `sims_done`.
+    fn stop(&mut self, sims_done: u32) -> bool;
+}
+
+/// A [`Stop`] that never fires.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Never;
+
+impl Stop for Never {
+    #[inline]
+    fn stop(&mut self, _sims_done: u32) -> bool {
+        false
+    }
+}
+
+/// The world simulation `j` plays: one per simulation when `worlds` is `0`
+/// (D3's default), else `j % worlds`.
+pub const fn world_index(j: u32, worlds: u32) -> u32 {
+    if worlds == 0 { j } else { j % worlds }
+}

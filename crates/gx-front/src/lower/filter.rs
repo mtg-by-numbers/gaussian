@@ -145,8 +145,41 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
         Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
         Some("AttachedTo") => Err(shape("attached to another object")),
+        // CR 400.7j: the object an activated ability's cost moved.
+        Some("Query") => match paid_object(v) {
+            Some(k) => Ok(ObjRef::Paid(k)),
+            None => refuse("ObjectRef", v),
+        },
         _ => refuse("ObjectRef", v),
     }
+}
+
+/// The cost part index of "the object that paid cost part `k` of this
+/// activated ability" (CR 400.7j), when `v` is exactly that query:
+/// `Query{index: 0, objects: CostObjects{component: [k], payment: Activation,
+/// phase: Before, view: Inputs}}`. Any other `Query` or `CostObjects` form is
+/// `None`.
+fn paid_object(v: &Value) -> Option<u8> {
+    let a = args(v);
+    if a.get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
+    let set = a.get("objects")?;
+    if kind(set) != Some("CostObjects") {
+        return None;
+    }
+    let sa = args(set);
+    let [part] = sa.get("component")?.arr()? else {
+        return None;
+    };
+    let k = u8::try_from(part.int()?).ok()?;
+    if sa.get("payment").and_then(Value::str) != Some("Activation")
+        || sa.get("phase").and_then(Value::str) != Some("Before")
+        || sa.get("view").and_then(Value::str) != Some("Inputs")
+    {
+        return None;
+    }
+    Some(k)
 }
 
 /// A `SameObject` object filter: an `ObjectRef`, or the card a trigger's source
