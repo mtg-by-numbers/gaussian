@@ -23,16 +23,23 @@ use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
 const _: () = assert!(c::kind::DAMAGE_DEALT == EventKind::DamageDealt as u8);
 const _: () = assert!(c::kind::GAIN_LIFE == EventKind::GainLife as u8);
 const _: () = assert!(c::kind::ZONE_MOVE == EventKind::ZoneMove as u8);
+const _: () = assert!(c::kind::SEAT_LEAVES == EventKind::SeatLeaves as u8);
+const _: () = assert!(c::kind::GAME_OVER == EventKind::GameOver as u8);
 const _: () = assert!(c::filter::OPPONENT_NONTOKEN_CREATURE == filter::OPPONENT_NONTOKEN_CREATURE);
 const _: () = assert!(c::routine::EXILE_RIDER == routine::EXILE_RIDER);
+const _: () = assert!(c::routine::DROP == routine::DROP);
 const _: () = assert!(c::DIE == 1 << ZoneClass::Die as u16);
+const _: () = assert!(c::class::CANT == class::CANT);
 const _: () = assert!(c::class::OTHER == class::OTHER);
 const _: () = assert!(c::flags::PREVENTION == flags::PREVENTION);
 const _: () = assert!(c::qual::ANY == qual::ANY);
+const _: () = assert!(c::qual::LOST == qual::LOST);
 const _: () = assert!(c::qual::COMBAT == qual::COMBAT);
+const _: () = assert!(c::qual::WON == qual::WON);
 const _: () = assert!(c::filter::ANY == filter::ANY);
 const _: () = assert!(c::filter::SELF == filter::SELF);
 const _: () = assert!(c::filter::YOU == filter::YOU);
+const _: () = assert!(c::filter::OPPONENT == filter::OPPONENT);
 const _: () = assert!(c::filter::NON_SUBTYPE_CREATURE == filter::NON_SUBTYPE_CREATURE);
 const _: () = assert!(c::routine::SHIELD == routine::SHIELD);
 const _: () = assert!(c::routine::PREVENT == routine::PREVENT);
@@ -128,6 +135,8 @@ fn def(d: &c::ReplDef) -> Result<ReplDef, String> {
         c::kind::DAMAGE_DEALT => EventKind::DamageDealt,
         c::kind::GAIN_LIFE => EventKind::GainLife,
         c::kind::ZONE_MOVE => EventKind::ZoneMove,
+        c::kind::SEAT_LEAVES => EventKind::SeatLeaves,
+        c::kind::GAME_OVER => EventKind::GameOver,
         k => return Err(format!("replacement kind code {k}")),
     };
     Ok(ReplDef {

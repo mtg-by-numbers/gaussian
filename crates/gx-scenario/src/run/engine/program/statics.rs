@@ -127,6 +127,11 @@ fn part_shape(
             0,
             0,
         ),
+        // A player prohibition is a replacement definition of the face, not
+        // a layer part (`dsl::words::statics`; CR 101.2, 104.3a, 104.2b).
+        SubOp::CantLose | SubOp::CantWinOpponents => {
+            return Err("a player prohibition is no layer part".to_string());
+        }
     })
 }
 
@@ -178,6 +183,11 @@ pub(super) fn statics(
     let mut parts = Vec::new();
     let mut filters = Vec::new();
     for (i, s) in d.list.iter().enumerate() {
+        // A player prohibition serves its replacement definition instead
+        // (`dsl::words::statics`; CR 101.2, 104.3a, 104.2b).
+        if matches!(s.op, SubOp::CantLose | SubOp::CantWinOpponents) {
+            continue;
+        }
         let subtype = matches!(
             s.op,
             SubOp::Add | SubOp::Remove | SubOp::Set | SubOp::AddChosenType

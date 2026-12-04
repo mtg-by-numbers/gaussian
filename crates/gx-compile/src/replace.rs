@@ -9,11 +9,18 @@
 //! `PreventCombatDamageToSelf` is a `DamageDealt` row of the prevention
 //! class, combat damage only, affected the source; `GainLifePlus(n)` is a
 //! `GainLife` modified amount, affected the source's controller.
+//!
+//! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
+//! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
+//! `SeatLeaves` (loss) or `GameOver` (win) row of the can't class, affected
+//! its controller or their opponents (see [`game_end`]).
 
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::Repl;
-use gx_ir::filter::{CardType, Filter, Relation};
+use gx_ir::change::Change;
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::shield::CreatedShield;
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -23,10 +30,16 @@ pub mod kind {
     pub const GAIN_LIFE: u8 = 21;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
+    /// A seat's departure (`SeatLeaves`, CR 104.3).
+    pub const SEAT_LEAVES: u8 = 58;
+    /// The game's end (`GameOver`, CR 104.2).
+    pub const GAME_OVER: u8 = 59;
 }
 
 /// The replacement classes (`gx_view::repl_index::class`).
 pub mod class {
+    /// "Can't": the event does not happen (CR 614.17c, 101.2).
+    pub const CANT: u8 = 0;
     /// Every other replacement and prevention effect (CR 616.1e).
     pub const OTHER: u8 = 4;
 }
@@ -41,8 +54,14 @@ pub mod flags {
 pub mod qual {
     /// No qualifier: every event of the bucket.
     pub const ANY: u8 = 0;
+    /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not
+    /// stop a concession (CR 104.3a, 104.3b).
+    pub const LOST: u8 = 4;
     /// Combat damage only (CR 510.2): a `DamageDealt` row with its flag set.
     pub const COMBAT: u8 = 5;
+    /// "Would win the game" (CR 104.2b, 101.2): a `GameOver` row whose
+    /// affected filter names a seat the winner mask includes.
+    pub const WON: u8 = 6;
 }
 
 /// The affected and source filters (`gx_view::repl_index::filter`).
@@ -53,6 +72,8 @@ pub mod filter {
     pub const SELF: u16 = 1;
     /// The source's controller.
     pub const YOU: u16 = 2;
+    /// A player other than the source's controller.
+    pub const OPPONENT: u16 = 3;
     /// A nontoken creature a player other than the source's controller controls.
     pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
     /// A creature with none of the subtype the entry's routine names in its
@@ -62,6 +83,8 @@ pub mod filter {
 
 /// The entry routines (`gx_view::repl_index::routine`).
 pub mod routine {
+    /// Drop the event (CR 614.17c).
+    pub const DROP: u8 = 1;
     /// Prevent `arg` of the amount, `ALL` = all (CR 615.1).
     pub const PREVENT: u8 = 2;
     /// Add `arg` to the amount (a modified event, CR 614.1a).
@@ -223,6 +246,54 @@ fn not_subtype(parts: &[Filter], st: &Subtypes) -> Result<u16, Refusal> {
         return Err("engine:created shield subtype".into());
     }
     Ok(id)
+}
+
+/// Compiles the player prohibitions of a game's end (CR 101.2, 104.3a,
+/// 104.2b): a static whose only change is `Change::ProhibitGameEnd` over a
+/// player scope is one row of the can't class that drops the event.
+///
+/// `win: false` is a `SeatLeaves` drop with qualifier [`qual::LOST`] and
+/// `win: true` a `GameOver` drop with qualifier [`qual::WON`]; the affected
+/// filter is [`filter::YOU`] for the source's controller and
+/// [`filter::OPPONENT`] for their opponents. `Ok(false)` when the static's
+/// changes name no prohibition (the player-rule path reads it); any other
+/// subject or condition refuses.
+pub fn game_end(s: &StaticAbility, out: &mut Vec<ReplDef>) -> Result<bool, Refusal> {
+    if !s
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::ProhibitGameEnd { .. }))
+    {
+        return Ok(false);
+    }
+    if s.cond.is_some() {
+        return Err("engine:prohibit game end condition".into());
+    }
+    let [Change::ProhibitGameEnd { win }] = s.changes.as_slice() else {
+        return Err("engine:prohibit game end change".into());
+    };
+    let (kind, affected) = match (&s.scope, win) {
+        (Scope::Players(PlayerSet::One(PlayerRef::You)), false) => (kind::SEAT_LEAVES, filter::YOU),
+        (Scope::Players(PlayerSet::Opponents(PlayerRef::You)), false) => {
+            (kind::SEAT_LEAVES, filter::OPPONENT)
+        }
+        (Scope::Players(PlayerSet::One(PlayerRef::You)), true) => (kind::GAME_OVER, filter::YOU),
+        (Scope::Players(PlayerSet::Opponents(PlayerRef::You)), true) => {
+            (kind::GAME_OVER, filter::OPPONENT)
+        }
+        _ => return Err("engine:prohibit game end scope".into()),
+    };
+    out.push(ReplDef {
+        kind,
+        zq: 0,
+        qualifier: if *win { qual::WON } else { qual::LOST },
+        class: class::CANT,
+        flags: 0,
+        routine: routine::code(routine::DROP, 0),
+        affected,
+        source: filter::ANY,
+    });
+    Ok(true)
 }
 
 /// Compiles `r` into `out`, a face's replacement definitions in printed

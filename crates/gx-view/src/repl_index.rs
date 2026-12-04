@@ -200,7 +200,7 @@ pub mod filter {
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`
 /// byte is 0 for "any" or `k` for row `k - 1`, a cause mask and from-zone
 /// and to-zone masks (one bit per [`zone::ZoneKind`]), or a kind's own row
-/// ([`COMBAT`]).
+/// ([`COMBAT`], [`WON`]).
 pub mod qual {
     use gx_state::event::emit::leave_cause;
     use gx_state::zone::{Cause, ZoneKind};
@@ -234,9 +234,16 @@ pub mod qual {
     /// or a zone pair, so [`row`] has no cause row for it ([`test`] never
     /// passes a zone move) and `gx-core::replace` reads the flag.
     pub const COMBAT: u8 = 5;
+    /// "Would win the game" (CR 104.2b, 101.2): a `GameOver` row. It tests
+    /// the event's winner seat mask against the entry's affected filter, so
+    /// [`row`] has no cause row for it ([`test`] never passes a zone move)
+    /// and `gx-core::replace` reads the event.
+    pub const WON: u8 = 6;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
-    /// Each row's causes; every row takes any from-zone and to-zone.
+    /// Each row's causes; every row takes any from-zone and to-zone. A
+    /// kind's own row ([`COMBAT`], [`WON`]) has none: the probe reads the
+    /// event's flag or its winner mask instead.
     const CAUSES: [u32; 4] = [
         1 << Cause::Destroy as u32,
         CREATE,
@@ -245,7 +252,8 @@ pub mod qual {
     ];
 
     /// Row `q`, or `None` for [`ANY`] and an id with no row (a kind's own
-    /// row, [`COMBAT`], is no cause row: the probe reads its flag).
+    /// row, [`COMBAT`] or [`WON`], is no cause row: the probe reads the
+    /// event).
     pub fn row(q: u8) -> Option<Row> {
         let causes = *CAUSES.get(usize::from(q.checked_sub(1)?))?;
         let (from, to) = (ALL, ALL);

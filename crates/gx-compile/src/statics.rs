@@ -285,11 +285,13 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 }
 
 /// The refusal of a change that makes no layer part here: a flash grant (a
-/// seat's rule, CR 601.3e), and the two changes seam M1-IR2 appended, which
-/// their lanes (M1S-4, M1L-22) build.
+/// seat's rule, CR 601.3e), the player prohibition of a game end (its
+/// subject is a seat, `crate::replace::game_end`; CR 101.2, 104.3a, 104.2b)
+/// and the blocker limit seam M1-IR2 appended, which its lane (M1L-22)
+/// builds.
 fn no_part(c: &Change) -> Refusal {
     match c {
-        Change::ProhibitGameEnd { .. } => "engine:prohibit game end not built",
+        Change::ProhibitGameEnd { .. } => "engine:prohibit game end scope",
         Change::MaxBlockers(_) => "engine:max blockers not built",
         Change::CopyOf(_) => "engine:copy of not built",
         _ => "engine:player rule scope",

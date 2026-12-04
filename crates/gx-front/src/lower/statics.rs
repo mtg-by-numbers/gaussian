@@ -7,8 +7,13 @@
 //! ([`set`], CR 611.3a), and whose changes are power and toughness by fixed
 //! numbers (layer 7c, CR 613.4c), grants of the keywords `gx-ir` has
 //! (layer 6, CR 613.1f) and control by the static's controller (layer 2,
-//! CR 613.1b). A `CharacteristicDefining` static whose subject is its own
-//! source and whose only change is a base size lowers in `lower::cda`:
+//! CR 613.1b). A player subject ("you", or your opponents) lowers only as a
+//! `PlayerRule::Prohibit` of losing or winning the game (CR 101.2, 104.3a,
+//! 104.2b): one `Scope::Players` carrying `Change::ProhibitGameEnd`; every
+//! other player-rule prohibition subject refuses `shape:prohibition subject`
+//! and a loss with a reason `shape:prohibition reason`. A
+//! `CharacteristicDefining` static whose subject is its own source and whose
+//! only change is a base size lowers in `lower::cda`:
 //! a counted size becomes a `CdaChange::SetBasePtCount` there (CR 604.3a,
 //! 613.4a) and every other shape of that kind keeps its own refusal.
 //! A `Conditional` (CR 611.3a) lowers through [`conditional`] to the one
@@ -22,9 +27,8 @@
 //! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4). Any `otherwise` branch and
 //! every condition this module does not read keep their refusals.
 //! Everything else refuses by its kind name:
-//! another static kind (`StaticKind::*`), players or rules as the subject
-//! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
-//! not a constant (`Expr::*`), any other object reference
+//! another static kind (`StaticKind::*`), another change (`Change::*`), a pump
+//! amount that is not a constant (`Expr::*`), any other object reference
 //! (`ObjectRef::*`, `ObjectSet::*`), and any unread key on the static
 //! object whose value is not null, empty, `false`, or `0`
 //! (`shape:static with an unread key: <key>`). Whether the engine can run what lowers
@@ -38,7 +42,7 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, ObjSet};
+use gx_ir::filter::{CardType, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -101,11 +105,21 @@ pub(super) fn variant(x: &Value) -> &str {
     tag(x.get("kind").unwrap_or(&Value::Null))
 }
 
-/// The subject: `EffectSubjects::Objects` of one reference or a set.
+/// The subject: `EffectSubjects::Objects` of one reference or a set, or the
+/// `Players` a prohibition of a game end names (CR 101.2, 104.3a, 104.2b).
 pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
     };
+    if k == "Players" {
+        let players = super::filter::player_set(objs)?;
+        return match players {
+            PlayerSet::One(PlayerRef::You) | PlayerSet::Opponents(PlayerRef::You) => {
+                Ok(Scope::Players(players))
+            }
+            _ => Err(shape("prohibition subject")),
+        };
+    }
     if k != "Objects" {
         return Err(format!("EffectSubjects::{k}"));
     }
@@ -223,10 +237,48 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
+        // A rule of a seat: only "can't lose" and "can't win" the game have a
+        // home here (CR 101.2, 104.3a, 104.2b); every other rule keeps its
+        // `Change::PlayerRule` refusal.
+        Some("PlayerRule") if is_prohibit(a) => prohibit(a),
         other => super::cda::change(c)
             .or_else(|| super::rule::change(c))
             .unwrap_or_else(|| Err(format!("Change::{}", other.unwrap_or("?")))),
     }
+}
+
+/// Whether a `PlayerRule` change's one variant is `Prohibit`.
+fn is_prohibit(a: &Value) -> bool {
+    matches!(a.obj(), Some([(k, _)]) if k == "Prohibit")
+}
+
+/// The prohibition a `PlayerRule::Prohibit` names: `LoseGame` with no reason
+/// is "can't lose the game" (`win: false`) and `WinGame` is "can't win the
+/// game" (`win: true`); any other action refuses by its name (CR 101.2,
+/// 104.3a, 104.2b).
+fn prohibit(a: &Value) -> Result<Change, Refusal> {
+    let Some([(k, action)]) = a.obj() else {
+        return Err(format!("PlayerRule::{}", variant(a)));
+    };
+    if k != "Prohibit" {
+        return Err(format!("PlayerRule::{k}"));
+    }
+    if action.str() == Some("WinGame") {
+        return Ok(Change::ProhibitGameEnd { win: true });
+    }
+    if tag(action) == "LoseGame" {
+        // No card in the four decks fills the reason; a loss for a reason is
+        // a narrower rule and keeps its own refusal.
+        let body = action.get("LoseGame").unwrap_or(&Value::Null);
+        if !is_inert(body.get("reason").unwrap_or(&Value::Null)) {
+            return Err(shape("prohibition reason"));
+        }
+        return Ok(Change::ProhibitGameEnd { win: false });
+    }
+    Err(format!(
+        "PlayerAction::{}",
+        action.str().unwrap_or_else(|| tag(action))
+    ))
 }
 
 /// Whether an unread static field carries no information (`null`, `[]`, `{}`,
