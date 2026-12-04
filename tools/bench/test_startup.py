@@ -124,6 +124,17 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(parsed["cycles"], 13_773_895_214)
         self.assertAlmostEqual(parsed["ipc"], 38_980_123_456 / 13_773_895_214, places=6)
 
+    def test_parse_perf_stat_hybrid_sums_core_types(self):
+        text = (
+            "100,,cpu_core/instructions:u/,0,100.00,,\n"
+            "40,,cpu_atom/instructions:u/,0,100.00,,\n"
+            "50,,cpu_core/cycles:u/,0,100.00,,\n"
+            "<not counted>,,cpu_atom/cycles:u/,0,0.00,,\n"
+        )
+        parsed = st.parse_perf_stat_csv(text)
+        self.assertEqual(parsed["instructions"], 140)
+        self.assertEqual(parsed["cycles"], 50)
+
     def test_parse_perf_stat_not_supported(self):
         text = "<not supported>,,instructions:u,0,100.00,,\n<not counted>,,cycles:u,0,100.00,,\n"
         parsed = st.parse_perf_stat_csv(text)
