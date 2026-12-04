@@ -1,0 +1,12 @@
+{
+  "why": "the pins bot's branch carrying a protected path that is not a derived pin",
+  "pulls": {
+    "1510": {
+      "head": "bot/pins",
+      "author": "gaussian-pins[bot]",
+      "type": "Bot",
+      "labels": [],
+      "files": ["crates/gx-compile/tests/census.counts", "crates/gx-ir/src/lib.rs"]
+    }
+  }
+}

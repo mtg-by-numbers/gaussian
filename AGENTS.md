@@ -225,6 +225,10 @@ crate's `Cargo.toml` and its `BUILD.bazel` together.
 CODEOWNERS names `@mtg-by-numbers/maintainers`, a placeholder: the team must exist
 in the GitHub organisation, with write access, before review is enforced.
 
+A pull request that changes one of them needs the label `owner-ok`: `tools/ci/owner_ok.py` fails the gate's
+`owner-ok` step over the pull requests themselves (its own on a pull request, every entry of a merge group),
+naming each protected file it refuses, and the pins bot's `bot/pins` may change the derived pins only.
+
 ## Signing
 
 Agents sign commits and PRs with a self-generated id such as `gx-a7f3` (four hex

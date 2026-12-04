@@ -1,0 +1,18 @@
+{
+  "why": "the pins bot's branch: the derived pins, one of which is a protected path and exempt here",
+  "pulls": {
+    "1510": {
+      "head": "bot/pins",
+      "author": "gaussian-pins[bot]",
+      "type": "Bot",
+      "labels": [],
+      "files": [
+        "crates/gx-compile/tests/census.counts",
+        "crates/gx-compile/tests/census.ids",
+        "docs/hld/spec/bench-baseline.json",
+        "docs/coverage.md",
+        "docs/img/coverage-trend.svg"
+      ]
+    }
+  }
+}

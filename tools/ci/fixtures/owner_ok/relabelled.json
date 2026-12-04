@@ -1,0 +1,17 @@
+{
+  "why": "the same pull request as unlabelled.json, once the owner has added the label: a re-run passes",
+  "pulls": {
+    "1517": {
+      "head": "agy-m1l-28-mandatory-payment",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": ["lane:pipeline", "owner-ok"],
+      "files": [
+        "crates/gx-ir/src/effect.rs",
+        "crates/gx-ir/src/lib.rs",
+        ".github/workflows/pages.yml",
+        "crates/gx-core/src/exec/pay.rs"
+      ]
+    }
+  }
+}
