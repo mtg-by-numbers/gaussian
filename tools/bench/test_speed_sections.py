@@ -1,10 +1,12 @@
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import notes  # noqa: E402
 import speed_sections as ss  # noqa: E402
 
 
@@ -185,6 +187,123 @@ class History(unittest.TestCase):
 def hist_entry(commit, search_mark, fork, blob):
     return {"commit": commit, "date": "2026-11-29", "build": REL,
             "rows": {"search_mark@4": search_mark, "fork@4": fork, "blob@4": blob}}
+
+
+# Two symbols share their own name (`refresh`): the short name of each keeps one parent segment.
+TOP_NAMES = ["gx_view::derive::refresh", "gx_view::sba::refresh", "gx_core::control::dispatch",
+             "gx_core::control::run_step", "gx_state::take_slots", "gx_core::legal::try_enumerate",
+             "gx_core::frames::save", "__memcpy", "gx_state::emit", "gx_core::act::listen",
+             "gx_state::restore", "gx_core::mana::pay"]
+TOP_VALUES = [200.0, 150.0, 120.0, 100.0, 80.0, 70.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0]
+
+
+def top_doc():
+    """A baseline with twelve listed symbols on each of the two rows (the bot lists ten): the second row
+    lists the same symbols in the other order, so its largest is not the first row's."""
+    return {"results": [row("transition", 1100.0), row("search_mark", 500.0)],
+            "top": {"transition@4": [[s, v] for s, v in zip(TOP_NAMES, TOP_VALUES)],
+                    "search_mark@4": [[s, v] for s, v in zip(reversed(TOP_NAMES), TOP_VALUES)]}}
+
+
+class SymbolsSection(unittest.TestCase):
+    """`symbols_section`: a bar per listed symbol, a verdict naming the top of each, the full lists folded."""
+
+    def section(self, doc=None):
+        del IMGS[:]
+        return ss.symbols_section(doc if doc is not None else top_doc(), img)
+
+    def test_the_heading_and_a_chart_for_each_row(self):
+        out = self.section()
+        self.assertEqual(out[0], "## Where do the instructions go?")
+        self.assertEqual([t for t, _, _ in IMGS],
+                         ["Where transition spends its instructions, 4 seats",
+                          "Where search_mark spends its instructions, 4 seats"])
+        charts = [ln for ln in out if ln.startswith("![Where")]
+        self.assertEqual(len(charts), 2)
+        self.assertTrue(all("](" in ln and ln.endswith(".svg)") for ln in charts), charts)
+
+    def test_ten_bars_and_the_fold_lists_all_twelve(self):
+        out = self.section()
+        for _, svg, _ in IMGS:
+            self.assertEqual(svg.count('class="gxn"'), 10)     # ten bars, each labelled
+            self.assertEqual(svg.count('class="gxv"'), 10)     # each with its value
+        text = "\n".join(out)
+        self.assertEqual(text.count("| `transition@4` |"), 12)
+        self.assertEqual(text.count("| `search_mark@4` |"), 12)
+
+    def test_each_bar_is_the_symbols_share_of_the_row(self):
+        out = self.section()
+        alt = IMGS[0][2]
+        self.assertIn("derive::refresh 18.2%", alt)   # 200 of 1,100 instructions
+        self.assertIn("sba::refresh 13.6%", alt)
+        self.assertIn("pay 40.0%", IMGS[1][2])        # 200 of 500: the second row's own total
+        self.assertIn("| `gx_core::mana::pay` | 10.0 | 0.9% |", "\n".join(out))  # the fold: 10 of 1,100
+
+    def test_short_names_keep_a_parent_segment_until_they_differ(self):
+        out = "\n".join(self.section())
+        self.assertIn("| `gx_view::derive::refresh` |", out)   # the fold keeps the full name
+        self.assertIn("derive::refresh", IMGS[0][2])
+        self.assertIn("sba::refresh", IMGS[0][2])
+
+    def test_the_verdict_names_the_top_symbol_of_each(self):
+        line = next(ln for ln in self.section() if ln.startswith("**"))
+        self.assertIn("derive::refresh", line)
+        self.assertIn("18.2%", line)
+        self.assertIn("pay", line)
+        self.assertIn("40.0%", line)               # search_mark's top: 200 of 500
+        self.assertNotIn("dispatch", line)          # only the top symbol of each
+
+    def test_the_fold_is_closed(self):
+        out = "\n".join(self.section())
+        self.assertIn("<details>\n<summary>Full numbers: every listed symbol</summary>", out)
+        self.assertTrue(out.rstrip().endswith("</details>"))
+
+    def test_empty_without_a_top_field(self):
+        self.assertEqual(ss.symbols_section({"results": [row("transition", 1100.0)]}, img), [])
+        self.assertEqual(ss.symbols_section({"top": {"transition@4": [["a::b", 1.0]]}}, img), [])
+
+
+class ShortSymbols(unittest.TestCase):
+    """`short_symbols`: the last `::` segment, one parent more where two symbols would share a name."""
+
+    def test_the_last_segment_is_the_name(self):
+        self.assertEqual(ss.short_symbols(["gx_core::control::dispatch", "__memcpy"]), ["dispatch", "__memcpy"])
+
+    def test_a_name_two_symbols_share_takes_one_parent_segment_more(self):
+        self.assertEqual(ss.short_symbols(["a::b::f", "c::d::f", "e::g"]), ["b::f", "d::f", "g"])
+
+    def test_two_identical_symbols_keep_their_full_name(self):
+        self.assertEqual(ss.short_symbols(["a::f", "a::f"]), ["a::f", "a::f"])
+
+
+class RemakeSection(unittest.TestCase):
+    """`remake_section`: the five commands of notes.METHOD's table, in one `sh` fence, and no numbers."""
+
+    def lines(self):
+        return ss.remake_section()
+
+    def test_the_heading_and_one_shell_fence(self):
+        out = self.lines()
+        self.assertEqual(out[0], "## Re-make these numbers")
+        self.assertEqual([ln for ln in out if ln.startswith("```")], ["```sh", "```"])
+
+    def test_five_commands_copied_from_the_method_table(self):
+        out = self.lines()
+        start = out.index("```sh") + 1
+        cmds = out[start:out.index("```")]
+        self.assertEqual(len(cmds), 5)
+        for cmd in cmds:
+            self.assertIn(cmd, notes.METHOD)
+        self.assertIn("python3 tools/bench/run.py", cmds)
+        self.assertIn("python3 tools/bench/run.py --only transition@4", cmds)
+        self.assertIn("python3 tools/bench/page.py", cmds)
+        self.assertIn("python3 tools/site/build.py .spike/site", cmds)
+
+    def test_the_prose_carries_no_number(self):
+        out = self.lines()
+        start, end = out.index("```sh"), out.index("```")
+        for ln in out[:start] + out[end + 1:]:
+            self.assertIsNone(re.search(r"\d", ln), ln)
 
 
 class HistorySection(unittest.TestCase):

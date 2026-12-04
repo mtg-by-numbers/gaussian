@@ -1,4 +1,4 @@
-"""Tests for tools/bench/charts.py `trend`: labels, colours and the view box.
+"""Tests for tools/bench/charts.py `trend`, `delta_bars` and `engine_bars`: labels, colours and the view box.
 
   python3 -m unittest tools/bench/test_charts.py
 
@@ -110,6 +110,51 @@ class Trend(unittest.TestCase):
     def test_the_margin_stays_at_its_floor_for_short_labels(self):
         root = parse(charts.trend("t", "u", ["a", "b"], {"gaussian": [1, 2]}))
         self.assertEqual(view_box(root)[2], 64 + 470 + 150)
+
+
+class EngineBars(unittest.TestCase):
+    """`engine_bars`: the ratio beside a value, and a single series that prints its value alone."""
+
+    def svg(self, rows, **kw):
+        return parse(charts.engine_bars("Where transition spends its instructions", "percent of the row", rows, **kw))
+
+    def values(self, root):
+        return [text_of(t) for t in root.iter(NS + "text") if t.get("class") == "gxv"]
+
+    def test_a_ratio_to_the_best_is_printed_by_default(self):
+        root = self.svg([("a", 20.0), ("b", 6.0)])
+        self.assertEqual(self.values(root), ["20  3.3x", "6  best"])
+
+    def test_ratios_off_prints_the_value_alone(self):
+        root = self.svg([("a", 20.0), ("b", 6.0)], ratios=False)
+        self.assertEqual(self.values(root), ["20", "6"])
+
+    def test_a_single_series_is_one_colour(self):
+        root = self.svg([("a", 20.0), ("b", 6.0)], ratios=False)
+        fills = {p.get("fill") for p in root.iter(NS + "path")}
+        self.assertEqual(fills, {charts.ENGINES["gaussian"]})
+
+    def test_engines_keep_their_own_colours(self):
+        root = parse(charts.engine_bars("t", "u", [("gaussian", 20.0), ("dirac", 6.0)]))
+        fills = [p.get("fill") for p in root.iter(NS + "path")]
+        self.assertEqual(fills, [charts.ENGINES["gaussian"], charts.ENGINES["dirac"]])
+
+    def test_ten_row_labels_are_drawn_and_stay_inside_the_view_box(self):
+        rows = [(f"symbol_{i}", 20.0 - i) for i in range(10)]
+        root = self.svg(rows, ratios=False)
+        labels = {text_of(t) for t in root.iter(NS + "text") if t.get("class") == "gxn"}
+        self.assertEqual(labels, {lab for lab, _ in rows})
+        x0, y0, w, h = view_box(root)
+        for t in root.iter(NS + "text"):
+            lo, hi = x_extent(t)
+            self.assertGreaterEqual(lo, x0, text_of(t))
+            self.assertLessEqual(hi, x0 + w, text_of(t))
+            self.assertLessEqual(float(t.get("y")), y0 + h)
+        bars = [re.match(r"M([\d.]+),([\d.]+)h([\d.]+)", p.get("d")) for p in root.iter(NS + "path")]
+        self.assertEqual(len(bars), len(rows))
+        for b in bars:
+            self.assertTrue(x0 <= float(b.group(1)) and float(b.group(1)) + float(b.group(3)) <= x0 + w)
+            self.assertTrue(y0 <= float(b.group(2)) and float(b.group(2)) <= y0 + h)
 
 
 class DeltaBars(unittest.TestCase):

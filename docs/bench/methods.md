@@ -28,6 +28,8 @@ divides the difference by the difference in units, so process start and setup ca
 | run the suite | `python3 tools/bench/run.py` (writes `.spike/bench/bench.json`) |
 | one bench | `python3 tools/bench/run.py --only transition@4` |
 | head against a base | `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json` |
+| re-render the pages | `python3 tools/bench/page.py` (every generated page, chart and manifest row) |
+| build the site | `python3 tools/site/build.py .spike/site` (one HTML page per markdown file under `docs/`) |
 | print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
 | one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
 | everything, at one commit (owner-approved) | `python3 tools/bench/refresh.py`: a clean `crates/` and a fresh release build, the perf and Callgrind suite runs, the new baseline through `regress.py --refresh` (it keeps `decisions_per_turn`, the `gate` object and each row's `tolerance_pct`, and prints the before/after table of the gated rows), gaussian's half of the search sim and the scaling sweep (the reference engines' halves kept), the analytics row, the roadmap's speed measure, every page and the manifest; it fails if two files name different commits or builds, or if the binary measured is not the one it built |
