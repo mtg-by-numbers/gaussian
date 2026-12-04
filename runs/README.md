@@ -47,7 +47,9 @@ Every table is strict: an unknown key, a duplicate key or a wrong type is refuse
 `"names"` reads `GX_DECKS_DIR/precons/<stem>.txt`.
 
 Policies are looked up by name in one table (`POLICIES` in `crates/gx-bench/examples/play/mod.rs`).
-Today it holds `commander`, the policy `gx-bench --decks --play` plays; others register by
+Today it holds `commander`, the policy `gx-bench --decks --play` plays, and `uniform`, uniform
+over the posed list (each answer drawn from the decision seed, so a game is a function of its
+seed). The four seats name one policy; mixed seats are refused (exit 2). Others register by
 name and are refused until they do.
 
 ## Rows, summary and exit codes

@@ -13,7 +13,8 @@ that must match the bench JSON, tools/bench/page.py --check; the retired bench p
 redirects, MOVED). Markdown, Mermaid fences and byte-layout SVGs go through
 tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned CDN build
 (MERMAID_URL, MERMAID_SRI). Generated on every build: the reports index (table and chart, so
-adding a report is a file drop: see docs/reports/README.md), and the compliance page's tiles,
+adding a report is a file drop: see docs/reports/README.md), the bench page's core-scaling section
+(from docs/reports/scaling-32.md, CORE_SCALING), and the compliance page's tiles,
 chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json), and the
 roadmap page's chart and table with each linked row's state read from GitHub and the newest
 commit as "we are here" (tools/site/roadmap_live.py); --check draws them as committed.
@@ -472,6 +473,44 @@ def with_bench_age(body, baseline, head):
     return body[:end + 4] + "\n" + bench_freshness(baseline, commit, head_date) + body[end + 4:]
 
 
+# The bench page's core-scaling section. docs/bench/README.md is generated from the bench JSON
+# (tools/bench/page.py) and written only by the pins workflow, so a hand-measured section cannot live in
+# it: it lives in a report between these markers and joins the built bench page here.
+CORE_SCALING = "reports/scaling-32.md"
+CORE_BEGIN, CORE_END = "<!-- core-scaling:begin -->", "<!-- core-scaling:end -->"
+
+
+def core_scaling_section(report_text):
+    """The marked block of the core-scaling report, its relative links rewritten from docs/reports/ to
+    docs/bench/ (a link up out of docs/reports/ reads the same from docs/bench/). None with no markers."""
+    a, b = report_text.find(CORE_BEGIN), report_text.find(CORE_END)
+    if a < 0 or b < a:
+        return None
+    block = report_text[a + len(CORE_BEGIN):b].strip("\n")
+    page = os.path.basename(CORE_SCALING)
+
+    def fix(m):
+        target = m.group(2)
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("../"):
+            return m.group(0)
+        target = f"../reports/{page}{target}" if target.startswith("#") else f"../reports/{target}"
+        return f"{m.group(1)}({target})"
+    return re.sub(r"(!?\[[^\]]*\])\(([^)\s]+)\)", fix, block)
+
+
+def with_core_scaling(text, report_text):
+    """The bench page's markdown with the core-scaling section placed before "## Not like for like"
+    (before the provenance rule when that heading is gone); the text unchanged with no section."""
+    block = core_scaling_section(report_text) if report_text else None
+    if not block:
+        return text
+    for mark in ("\n## Not like for like", "\n---\n"):
+        at = text.find(mark)
+        if at >= 0:
+            return text[:at] + "\n" + block + "\n" + text[at:]
+    return text.rstrip("\n") + "\n\n" + block + "\n"
+
+
 class Site:
     def __init__(self, out=None, offline=False):
         self.out = out
@@ -536,6 +575,8 @@ class Site:
             chart = chart_svg(self.metas, False)
         if rel == "compliance.md":
             text = roadmap_dates(text, self.live_roadmap())
+        if rel == "bench/README.md" and os.path.exists(os.path.join(DOCS, CORE_SCALING)):
+            text = with_core_scaling(text, read(CORE_SCALING))
         if rel == "roadmap.md":
             text = text.replace(WAVES_MARK, waves_text(offline=self.offline))
             if self.live_roadmap():
