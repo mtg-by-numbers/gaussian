@@ -626,6 +626,32 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let _ = try_potential_into_without(cx, seat, (skip, lost), s);
 }
 
+/// A set of slots a supply walk leaves out.
+///
+/// The two-slot array is the common case (a reserved `{T}` source and the
+/// source a cost leg is about to sacrifice); a slot bitmask names any number
+/// of them, for the attackers whose tap (CR 508.1f) removes them from the
+/// supply an attack cost must be paid from (CR 508.1g-508.1h).
+pub(crate) trait SkipSlots: Copy {
+    /// Whether `slot` is left out of the walk.
+    fn skipped(&self, slot: u16) -> bool;
+}
+
+impl SkipSlots for [Option<u16>; 2] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.contains(&Some(slot))
+    }
+}
+
+impl SkipSlots for [u32; super::SLOT_WORDS] {
+    #[inline]
+    fn skipped(&self, slot: u16) -> bool {
+        self.get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }
+}
+
 /// Fallible [`potential_into_without`]: propagates view-pool capacity stalls (D5).
 #[inline]
 pub(crate) fn try_potential_into_without<
@@ -633,10 +659,11 @@ pub(crate) fn try_potential_into_without<
     L: FullLog + ?Sized,
     G: GameStore,
     C: ChanceSource,
+    S: SkipSlots,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (skip, lost): ([Option<u16>; 2], Option<&[u32; super::SLOT_WORDS]>),
+    (skip, lost): (S, Option<&[u32; super::SLOT_WORDS]>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
@@ -647,7 +674,7 @@ pub(crate) fn try_potential_into_without<
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
         return each(cx, seat, true, |cx, slot| {
-            if skip.contains(&Some(slot)) {
+            if skip.skipped(slot) {
                 return Ok(true);
             }
             let prog = cx.env.derive.prog;
@@ -676,7 +703,7 @@ pub(crate) fn try_potential_into_without<
         });
     }
     each(cx, seat, true, |cx, slot| {
-        if !skip.contains(&Some(slot)) {
+        if !skip.skipped(slot) {
             source(cx, seat, slot, lost, s)?;
         }
         Ok(true)
