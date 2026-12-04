@@ -1,0 +1,56 @@
+# A cast that becomes uncastable while it is being paid for is reversed
+# entirely (CR 601.6): the card goes back to its owner's hand, the mana
+# ability activated for it is undone again (the source untapped, the pool as
+# it was) and nothing is on the stack. The seat keeps priority (CR 601.6) and
+# casts the card again, this time asking the source for the colour the cost
+# is missing. The spell costs {W}{R} and the pool holds only the {W}: the
+# source may add either colour, so the cast is proposed and only the payment
+# shows that the {R} is not there.
+scenario a-spell-that-becomes-uncastable-mid-cast-is-rewound
+cites 601.6
+source cr-rule 601.6
+seats 2
+format duel
+tag cast mana rollback
+def "Ember Jab" instant cost {W}{R} target player does "LOSE_LIFE r0, #2; RET"
+def "Split Spring" artifact mana-choice W R
+
+[setup]
+card p1 hand "Ember Jab" as @jab
+card p1 battlefield "Split Spring" as @spring
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2
+p1 activate @spring ability 0
+
+[expect]
+zone @jab hand
+pool p1 1
+untapped @spring
+count p1 stack 0
+decision p1 priority main1
+
+[actions]
+p1 cast @jab target p2
+p1 activate @spring ability 1
+
+[expect]
+zone @jab stack
+pool p1 0
+tapped @spring
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @jab graveyard
