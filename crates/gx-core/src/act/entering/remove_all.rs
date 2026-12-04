@@ -44,6 +44,8 @@ struct Prospective {
     toughness: i16,
     mana_value: u8,
     obj: u32,
+    card: u16,
+    face: u8,
 }
 
 /// Source details resolved for one live `ce` entry (static or `CeRecord`).
@@ -223,6 +225,8 @@ fn prospective<G: EmitStore + ?Sized>(
         toughness: printed.toughness,
         mana_value,
         obj,
+        card: info.card,
+        face: info.face,
     })
 }
 
@@ -580,6 +584,37 @@ fn project_entry<B: ?Sized>(
     matched && apply_part(prog, ent, part, (src.you, left), src.regs)
 }
 
+/// Projects the entering permanent's own Layer 2..=5 static abilities onto
+/// `ent` (CR 614.12: its own continuous effects count). They are the newest in
+/// their layer, so they apply after the existing entries of each layer and
+/// before Layer 6, where `RemoveAll` is tested. Parts filtered by a program
+/// filter, by `attached`, or part of a multi-part effect are not projected.
+fn project_own(prog: &dyn Program, ent: &mut Prospective, left: u8) {
+    for st in prog.statics(ent.card, ent.face) {
+        if st.zones != 0 && st.zones & zone_bit::BATTLEFIELD == 0 {
+            continue;
+        }
+        for i in 0..st.parts {
+            let Some(part) = ce::part_of(prog, st.routine, i) else {
+                continue;
+            };
+            if !(layer::L2..layer::L6).contains(&part.layer)
+                || part.filter.attached
+                || prog.part_filter(st.routine, i).is_some()
+            {
+                continue;
+            }
+            let you = ent.ctl;
+            let hits = part.filter.self_only
+                || ((part.filter.types_any == 0 || ent.types & part.filter.types_any != 0)
+                    && part.filter.ctl != Rel::Opponent);
+            if hits {
+                apply_part(prog, ent, &part, (you, left), None);
+            }
+        }
+    }
+}
+
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
 /// `head::special::REMOVE_ALL` is set (CR 614.12).
 #[inline]
@@ -634,10 +669,15 @@ where
         .unwrap_or(0);
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
+    let mut own = false;
     for i in 0..ce::count(&ch) {
         let Some(e) = ce::entry(&ch, i) else {
             continue;
         };
+        if e.layer >= layer::L6 && !own {
+            own = true;
+            project_own(prog, &mut ent, left);
+        }
         if e.layer > layer::L6 {
             break;
         }
