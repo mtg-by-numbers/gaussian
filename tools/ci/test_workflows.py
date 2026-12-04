@@ -90,6 +90,20 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertRegex(guard, r"\bschedule\b", f"guard must check schedule: {guard!r}")
         self.assertNotIn("workflow_dispatch", guard)
 
+    def test_pages_job_skips_a_cancelled_run(self):
+        job = job_block(PAGES_YML.read_text(encoding="utf-8"), "pages")
+        lines = job.splitlines()
+        job_indent = len(lines[0]) - len(lines[0].lstrip())
+        conds = [
+            line.strip()
+            for line in lines
+            if len(line) - len(line.lstrip()) == job_indent + 2 and line.strip().startswith("if:")
+        ]
+        self.assertEqual(len(conds), 1, f"expected one job-level if:, got {conds!r}")
+        cond = conds[0]
+        self.assertIn("!cancelled()", cond, f"pages must not deploy after a cancel: {cond!r}")
+        self.assertIn("needs.measure.result == 'success'", cond, f"pages must still need measure: {cond!r}")
+
     def test_pages_coverage_runs_ever_with_the_ever_cache(self):
         job = job_block(PAGES_YML.read_text(encoding="utf-8"), "coverage")
         self.assertRegex(
