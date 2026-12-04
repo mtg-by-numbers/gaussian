@@ -223,7 +223,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 }
 
 /// Read-only pricing context for kicker payability (CR 601.2f).
-struct Pay {
+pub(super) struct Pay {
     base: Pips,
     additional: Pips,
     prior: Pips,
@@ -235,7 +235,7 @@ struct Pay {
 }
 
 impl Pay {
-    fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    pub(super) fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
         seat: u8,
@@ -273,7 +273,7 @@ impl Pay {
         }))
     }
 
-    fn pays_extra(&self, extra: Pips) -> bool {
+    pub(super) fn pays_extra(&self, extra: Pips) -> bool {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return false;
         };
