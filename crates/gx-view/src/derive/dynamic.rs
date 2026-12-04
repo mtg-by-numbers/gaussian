@@ -1,8 +1,9 @@
 //! `derive`'s pull for a board with a dynamic static condition (CR 611.3a,
 //! recorded in `ce`'s header by its build, `ce::head::DYN_CODES` and
 //! `ce::head::special::DYNAMIC`): a dynamic condition may read a store facet
-//! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, seat `LIFE` for
-//! `LIFE_AT_LEAST`, and seat `LIFE` plus the seat facts for `LIFE_OVER_START`).
+//! `ce`'s stamp does not (`TAPPED` for `SOURCE_UNTAPPED`, `COMBAT` for
+//! `SOURCE_ATTACKING`, seat `LIFE` for `LIFE_AT_LEAST`, and seat `LIFE` plus
+//! the seat facts for `LIFE_OVER_START`).
 //! The fresh mask carries [`DYN`] only when the last `ce`
 //! build actually saw a live-zone dynamic static, and [`dirty`] maps the
 //! recorded condition codes to the store facets they read so `pull` still
@@ -47,6 +48,9 @@ pub(super) const fn facets(codes: u8) -> (FacetSet, FacetSet, bool) {
     let mut seat = 0;
     if codes & dyn_code::SOURCE_UNTAPPED != 0 {
         slot |= facet::TAPPED;
+    }
+    if codes & dyn_code::SOURCE_ATTACKING != 0 {
+        slot |= facet::COMBAT;
     }
     if codes & dyn_code::CONTROLS_COMMANDER != 0 {
         slot |= facet::CONTROLLER | facet::DESIGNATION | facet::ZONE | facet::PHASING;

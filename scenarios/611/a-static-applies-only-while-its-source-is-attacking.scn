@@ -1,0 +1,53 @@
+# A static ability that says "as long as" this creature is attacking applies
+# only while that holds (CR 611.3a, 604.1): the raider gets +2/+0 once it is
+# declared as an attacker, the one that stays home never does, and ending
+# combat removes the raider from combat and the bonus with it.
+scenario a-static-applies-only-while-its-source-is-attacking
+cites 611.3a 604.1
+source cr-rule 611.3a
+seats 4
+format commander
+tag layers combat
+def "Raid Scout" creature 1/1 static pump +2/+0 self while-attacking
+def "Truce Charm" artifact activated {T} "END_COMBAT; RET"
+
+[setup]
+card p1 battlefield "Raid Scout" as @raider
+card p1 battlefield "Raid Scout" as @home
+card p1 battlefield "Truce Charm" as @charm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+power @raider 1
+power @home 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+
+[expect]
+attacking @raider
+power @raider 3
+toughness @raider 1
+power @home 1
+
+[actions]
+p1 attack done
+p1 activate @charm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+out-of-combat @raider
+power @raider 1
+power @home 1

@@ -162,8 +162,9 @@ pub struct PartRow {
 /// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b), 4 the source
 /// untapped (CR 110.5), 5 a count of one card type (CR 611.3a), 6 a commander
 /// its controller owns (CR 903.3), 7 a life total (CR 119.1), 8 an "unless"
-/// on its own attack and block restrictions (CR 508.1c, 509.1b) and 9 life
-/// over the seat's starting total (CR 611.3a, 119.1, 103.4). Code 3 is the
+/// on its own attack and block restrictions (CR 508.1c, 509.1b), 9 life
+/// over the seat's starting total (CR 611.3a, 119.1, 103.4) and 10 the source
+/// attacking (CR 611.3a, 506.4). Code 3 is the
 /// view-level city's-blessing gate and has no `gx-ir` variant. Matches
 /// `gx_view::ce::part::static_cond`; `gx-bench::real::statics` asserts the two
 /// tables agree.
@@ -192,6 +193,8 @@ pub mod cond {
     /// starting life total ([`StaticRow::arg`] `(0, n)`, CR 611.3a, 119.1,
     /// 103.4): the seat fact `START_LIFE` is the base.
     pub const LIFE_OVER_START: u8 = 9;
+    /// Applies only while the static's source is attacking (CR 611.3a, 506.4).
+    pub const SOURCE_ATTACKING: u8 = 10;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -203,8 +206,8 @@ pub struct StaticRow {
     /// `2` ten or more permanents (CR 702.131b), `4` source untapped
     /// (CR 110.5), `5` a count of one card type (CR 611.3a), `6` a commander
     /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
-    /// "unless" (CR 508.1c, 509.1b) and `9` life over the starting total
-    /// (CR 611.3a, 119.1, 103.4).
+    /// "unless" (CR 508.1c, 509.1b), `9` life over the starting total
+    /// (CR 611.3a, 119.1, 103.4) and `10` the source attacking (CR 506.4).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -311,9 +314,10 @@ fn no_part(c: &Change) -> Refusal {
 /// The scope of a battlefield set whose filter has an atom past the walk's
 /// five tests: the whole filter as a program filter, tested on each member
 /// the walk considers (CR 611.3a). An atom whose data changes without a walk
-/// refuses: commander (CR 903.3), tapped and attacking (`chars/patch.rs`
-/// patches those without one), and a power or toughness compare (a layer-7
-/// dependency, CR 613.8).
+/// refuses: commander (CR 903.3), tapped, and a power or toughness compare (a
+/// layer-7 dependency, CR 613.8). Attacking and blocking (CR 506.4) are
+/// served: `chars` walks a slot whose combat status moved while such a
+/// filter is live (`gx-view` `ce::head::special::STATUS_SCOPE`).
 fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
     let pf = crate::filter::compile(filter, Site::Other, st)?;
     if pf.reads_commander() {
@@ -321,9 +325,6 @@ fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
     }
     if pf.self_reads & f::TAPPED != 0 {
         return Err(atom("tapped"));
-    }
-    if pf.self_reads & f::COMBAT != 0 {
-        return Err(atom("attacking"));
     }
     if pf.chars_reads & cf::CHARS_PT != 0 {
         return Err(atom("compare"));
@@ -408,12 +409,12 @@ fn cond_arg(
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
         // A tax reads "while this is untapped" and "while this is attacking"
-        // off its checks' flags, never off the layer walk; a static that
-        // would need one there refuses.
+        // off its checks' flags; a static with layer parts keeps the code
+        // for the walk too (CR 611.3a).
         Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
-        Some(StaticCond::SourceAttacking) => return Err("engine:static cond".to_owned()),
+        Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
         Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
         Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
         Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),

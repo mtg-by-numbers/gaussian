@@ -284,7 +284,8 @@ fn clear_set(set: &mut [u32]) {
 /// the slots whose mask may hold a [`SLOT_INPUTS`] facet, not the shared
 /// summary, which a stale view keeps a slot in long after `chars` read its
 /// bits. A slot dirty in status facets alone is patched rather than walked,
-/// unless an entry was added (`added` walks every slot its reach names).
+/// unless `walks`: an entry was added (its reach names every slot it may
+/// touch) or a static's filter reads a status facet (`STATUS_SCOPE`).
 /// Returns whether R's list overflowed.
 #[inline(always)]
 fn dirty_reach(
@@ -292,7 +293,7 @@ fn dirty_reach(
     facts: &Facts<'_>,
     set: &mut [u32],
     out: &mut Seeded,
-    added: bool,
+    walks: bool,
     lists: bool,
 ) -> bool {
     let mut over = false;
@@ -319,7 +320,7 @@ fn dirty_reach(
                 continue;
             }
             if dirty & !STATUS_ONLY == 0
-                && !added
+                && !walks
                 && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
                 && let Some(at) = out.patch.get_mut(out.patches)
             {
@@ -545,7 +546,10 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // A full-walk entry's counted objects are the battlefield's: a
         // status-only change there is walked with the rest of the segment.
         // R from the dirty summary (03 "Incremental behaviour").
-        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, added, lists);
+        // A static whose filter reads a status-only facet (CR 611.3a) may
+        // reach or leave a slot whose status alone moved: walk it.
+        let walks = added || ce::special(r.parts.ce_orders) & ce::head::special::STATUS_SCOPE != 0;
+        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, walks, lists);
         // A counted size (CR 604.3) reads the battlefield's zones, walked
         // types, controllers, subtypes and phasing, hand and graveyard sizes
         // and the departed seats; a full-walk static condition (CR 611.3a)

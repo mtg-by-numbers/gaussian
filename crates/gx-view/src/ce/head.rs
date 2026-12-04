@@ -59,6 +59,11 @@ pub mod special {
     /// that control a live `UNTIL_YOUR_NEXT_TURN` record (CR 611.2b), written
     /// by every `ce` build.
     pub const NEXT_TURN_SHIFT: u32 = 21;
+    /// Some static entry's program filter reads a status-only facet (tapped,
+    /// or attacking and blocking; CR 611.3a, 506.4): `chars` walks a slot
+    /// dirty in those alone instead of patching its status, since the walk
+    /// decides whether the entry reaches it. Bit 29, after the seat mask.
+    pub const STATUS_SCOPE: u32 = 1 << 29;
 }
 /// Byte offset of the per-build dynamic static condition code mask
 /// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian
@@ -82,6 +87,8 @@ pub mod dyn_code {
     /// `static_cond::LIFE_OVER_START`: reads seat facet `LIFE` and the seat
     /// facts byte (`DESIGNATION`, where `START_LIFE` lives).
     pub const LIFE_OVER_START: u8 = 1 << 4;
+    /// `static_cond::SOURCE_ATTACKING`: reads slot facet `COMBAT`.
+    pub const SOURCE_ATTACKING: u8 = 1 << 5;
     /// Any unclassified dynamic code (`>= DYNAMIC`): forces refresh.
     pub const OTHER: u8 = 1 << 7;
 
@@ -94,6 +101,7 @@ pub mod dyn_code {
             static_cond::CONTROLS_COMMANDER => CONTROLS_COMMANDER,
             static_cond::LIFE_AT_LEAST => LIFE_AT_LEAST,
             static_cond::LIFE_OVER_START => LIFE_OVER_START,
+            static_cond::SOURCE_ATTACKING => SOURCE_ATTACKING,
             static_cond::UNLESS_OTHER_POWER => 0,
             c if c >= static_cond::DYNAMIC => OTHER,
             _ => 0,

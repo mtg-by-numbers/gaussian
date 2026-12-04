@@ -116,6 +116,10 @@ pub mod static_cond {
     /// `chars::Walk::cond_holds` against the seat's `LIFE` and its recorded
     /// starting total (`gx_state::facts` `START_LIFE`).
     pub const LIFE_OVER_START: u8 = 9;
+    /// Applies only while the static's source is an attacking creature
+    /// (CR 611.3a, 506.4): read off the source's own status in each `ce`
+    /// build, as [`SOURCE_UNTAPPED`] is.
+    pub const SOURCE_ATTACKING: u8 = 10;
     /// The first dynamic code: codes at or above it read board state
     /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
     /// it but is not dynamic: its result never changes during a layer build.
