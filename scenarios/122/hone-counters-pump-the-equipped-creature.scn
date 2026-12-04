@@ -1,0 +1,41 @@
+# An Equipment with a hone counter on it gives the creature it is attached to
+# +1/+0 in layer 7c, whatever the number of hone counters (CR 122.1j); an
+# Equipment with one attached to nothing pumps nothing.
+scenario hone-counters-pump-the-equipped-creature
+cites 122.1j
+source cr-rule 122.1j
+seats 2
+format duel
+tag counters attach
+def "Field Hound" creature 2/2
+def "Spare Hound" creature 2/2
+def "Hone Blade" artifact equipment activated {0} "ATTACH_TO ctx.self, r0; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Spare Hound" as @spare
+card p1 battlefield "Hone Blade" as @blade counter hone 2 attached @hound
+card p1 battlefield "Hone Blade" as @loose counter hone 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @hound 3
+toughness @hound 2
+power @spare 2
+attached @blade @hound
+unattached @loose
+counter @blade hone 2
+
+# The Equipment moved to the other creature: the pump follows it.
+[actions]
+p1 activate @blade target @spare
+p1 pass
+p2 pass
+
+[expect]
+power @hound 2
+power @spare 3
+toughness @spare 2

@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::pb13a`: the wrong engines of the
-//! partial burndown lane 13a (CR 122.1c, 122.1h, 122.1i), the rules a counter
-//! kind carries by itself.
+//! partial burndown lane 13a (CR 122.1c, 122.1h, 122.1i, 122.1j), the rules a
+//! counter kind carries by itself.
 //!
 //! - `ShieldPerCounter` spends a shield counter for every shield counter the
 //!   permanent has on one destruction (CR 122.1c broken): the replacement
@@ -10,6 +10,8 @@
 //!   would be put into a graveyard from the battlefield goes there.
 //! - `RadAtUpkeep` fires a seat's rad ability at its upkeep (CR 122.1i
 //!   broken) instead of at the beginning of its precombat main phase.
+//! - `HoneOnEquipment` gives the +1/+0 of a hone counter to the Equipment
+//!   itself (CR 122.1j broken) instead of the creature it is attached to.
 
 use super::super::{Game, Layout};
 use super::Before;
@@ -21,7 +23,7 @@ use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::sba_cand::counter::{SHIELD, counters_in};
+use gx_view::sba_cand::counter::{HONE, SHIELD, counters_in};
 use gx_view::derive::Program as _;
 
 group! {
@@ -34,6 +36,9 @@ group! {
     FinalityIgnored,
     /// The rad ability fires at the seat's upkeep (CR 122.1i broken).
     RadAtUpkeep,
+    /// A hone counter pumps the Equipment, not the creature it equips
+    /// (CR 122.1j broken).
+    HoneOnEquipment,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -59,6 +64,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.1i"],
         &["rad-counters-mill-at-the-precombat-main"],
     ),
+    (
+        M::HoneOnEquipment,
+        &["122.1j"],
+        &["hone-counters-pump-the-equipped-creature"],
+    ),
 ];
 
 /// The module (the rule-map `Home` cell) each wrong engine breaks.
@@ -66,11 +76,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldPerCounter, "gx-core::replace::counters"),
     (M::FinalityIgnored, "gx-view::repl_index"),
     (M::RadAtUpkeep, "gx-core::control::rad"),
+    (M::HoneOnEquipment, "gx-view::ce"),
 ];
 
 /// The snapshot and hook plan: `ShieldPerCounter` reads the shield counters
 /// each slot held before the action, and `RadAtUpkeep` reads the step the
-/// action left; the other reads no snapshot.
+/// action left; the other two read no snapshot.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(true, false, true)
 }
@@ -142,6 +153,7 @@ impl Hooks for M {
                 }
                 Ok(())
             }
+            M::HoneOnEquipment => hone_points_at_itself(g),
             M::RadAtUpkeep => rad_at_upkeep(g, b),
             M::FinalityIgnored => Ok(()),
         }
@@ -156,6 +168,31 @@ fn every_slot(slots: &[Slot], spill: &[CounterCell], id: u8) -> Vec<(usize, u32)
         .filter(|(_, s)| s.zone != zone::NONE)
         .map(|(si, s)| (si, counters_in(spill, s, id)))
         .collect()
+}
+
+/// [`M::HoneOnEquipment`]: the +1/+0 lands on the Equipment itself, which is
+/// what the built-in hone part's `ATTACHED` filter reads when the Equipment's
+/// attached-to link points at the Equipment.
+fn hone_points_at_itself<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    let r = g.g.regions();
+    let none = ObjRef::NONE.to_u32();
+    let own: Vec<usize> = r
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.attached != none && counters_in(r.counter_spill, s, HONE) != 0)
+        .map(|(si, _)| si)
+        .collect();
+    for si in own {
+        g.write_slot(si, |s| {
+            s.attached = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+    }
+    Ok(())
 }
 
 /// [`M::RadAtUpkeep`] (CR 122.1i): the active seat's rad ability fires at its

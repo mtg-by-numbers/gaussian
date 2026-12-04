@@ -28,8 +28,9 @@ flowchart LR
 
 The probe is keyed by `AddCounters`, so stun counters see the proposed event first
 (122.1d). The shield and finality rules entries are re-listed whenever a counter
-moves on a battlefield permanent (`facet::COUNTERS` is a `repl_index` input). The
-dirty bit refreshes `chars`
+moves on a battlefield permanent (`facet::COUNTERS` is a `repl_index` input), and
+the hone entry whenever one moves on an attached Equipment (`ce` reads the same
+facet). The dirty bit refreshes `chars`
 (layer 7c and keyword counters, 122.1a, b), `sba_cand` (the +1/+1 and -1/-1 pair,
 loyalty 0, defense 0) and `trig_index` (Nth-counter thresholds, 122.7) for that
 slot only; a seat's counters write `SEAT_COUNTERS` instead.
@@ -60,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
 | 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` counters module: a rules entry per battlefield permanent carrying one, a `ZoneMove` to a graveyard redirected to exile (`routine::REDIRECT`) | `index` | follows: `scenarios/122/a-finality-counter-exiles-instead.scn` |
 | 122.1i | Rad counters trigger at the precombat main phase | `gx-core::control::rad` with the inherent trigger of `gx-core::trigger::inherent::rad_precombat_main`, pended by the main phase's turn-based actions (`gx-core::control::step`); the seat's counters are `gx-state::event::counter::RAD` | `event` | follows: `scenarios/122/rad-counters-mill-at-the-precombat-main.scn` |
-| 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
+| 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::ce` stages one built-in layer-7c entry per Equipment carrying a hone counter (`builtin::BUILTIN_HONE_ROUTINE`, a +1/+0 `Op::ModPt` with the `ATTACHED` filter, `hone`); `gx-view::chars` walks it | `view` | follows: `scenarios/122/hone-counters-pump-the-equipped-creature.scn` |
 | 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
@@ -94,7 +95,7 @@ None of the three cites CR 123; all three treat stickers as absent.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -102,6 +103,7 @@ None of the three cites CR 123; all three treat stickers as absent.
 | Shield counter: damage and destruction are replaced, one counter each, and the last counter spent lets the next destroy through | 122.1c |
 | Finality counter: a destroyed permanent is exiled, and a move to a hand is still a move to the hand | 122.1h |
 | Rad counters mill at the precombat main phase, one life and one counter per nonland milled | 122.1i |
+| A hone counter on an Equipment pumps the creature it equips, whatever the number of counters | 122.1j |
 | Stunned creature stays tapped during untap and loses the counter | 122.1d |
 | "{T}, remove a page counter: draw" is offered only with the counter, and paying removes it | 602.2b |
 | A creature with five counter kinds keeps all five (spill pool) | 122.1 |

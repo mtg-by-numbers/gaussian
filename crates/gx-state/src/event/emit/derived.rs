@@ -54,7 +54,8 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::ATTACH
         | facet::PHASING
         | facet::FACE_DOWN
-        | facet::DESIGNATION,
+        | facet::DESIGNATION
+        | facet::COUNTERS,
     // chars (06)
     facet::ZONE
         | facet::INCARNATION
