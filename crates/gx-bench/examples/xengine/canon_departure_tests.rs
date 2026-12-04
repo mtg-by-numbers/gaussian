@@ -80,6 +80,7 @@ fn test_session<'a, P: Program>(
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
         asked: Vec::new(),
+        divide_plan: Vec::new(),
         src_occ: Vec::new(),
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
         k: 0,

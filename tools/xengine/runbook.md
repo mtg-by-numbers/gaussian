@@ -46,6 +46,7 @@ ${EDITOR:-vi} ~/pc/gaussian/tools/xengine/third-party/local.env
 # 2. Card data, then all four drivers (bin/manifest.json: commits, toolchains, profiles, sha256).
 (cd gorge && make fetch-cards compile-cards)
 gorge/scripts/perf-compare-build.sh --out ~/pc/bin --gaussian ~/pc/gaussian --third-party ~/pc/third-party
+# (Parity runs on a development box, no third party: gaussian's standing-driver.sh build --gorge DIR instead; README "The standing gorge driver".)
 . ~/pc/bin/env.sh
 
 # 3. Four-engine deck check: zero stand-ins; stops unless two decks survive on all four.

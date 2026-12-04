@@ -181,8 +181,18 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         (reached && dr.dirty_slot(si) & facet::ATTACH != 0)
             || locked
             || (statics_on && functions(r.facts, r.prog, si))
+            || hone_slot(r.facts, si)
             || ctl_base_moves(r, si, ctl, entry)
     })
+}
+
+/// Whether dirty slot `si` carries the CR 122.1j hone effect now: a hone
+/// counter's entry comes and goes with the counter, which is no ability of
+/// the slot and so no [`functions`] hit (one `attached` load, then the
+/// counters, for a dirty slot only).
+#[inline]
+fn hone_slot(f: &Facts<'_>, si: usize) -> bool {
+    f.slots.get(si).is_some_and(|s| crate::ce::hone::here(f, s))
 }
 
 /// Whether dirty slot `si` changes the header's control bit

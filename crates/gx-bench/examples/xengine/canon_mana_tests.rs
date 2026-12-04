@@ -470,6 +470,7 @@ fn build_session<'a>(
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
         asked: Vec::new(),
+        divide_plan: Vec::new(),
         src_occ: Vec::new(),
         commanders: [0; MAX_SEATS],
         k: 0,

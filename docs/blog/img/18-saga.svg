@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="L" viewBox="0 0 720 200" width="720" height="200" role="img" aria-label="A Saga turn: lore counter put at precombat main, chapter triggers when the count crosses N, and the Saga is sacrificed after its final chapter. Designed, not on main.">
+<title>A Saga turn (designed, not on main)</title>
+<style>.L text{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;fill:var(--svg-fg,#1c2128);font-size:12px}.L .m{fill:var(--svg-muted,#5d6570)}.L .h{font-weight:700;font-size:13px}.L .ln{stroke:var(--svg-rule,#dedbd4);stroke-width:1;fill:none}.L .ok{fill:color-mix(in srgb,#1f8a4c 18%,var(--svg-bg,#fff))}.L .pt{fill:color-mix(in srgb,#b07d00 20%,var(--svg-bg,#fff))}.L .no{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 7%,var(--svg-bg,#fff))}.L .bx{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#fff));stroke:#2f6fd6;stroke-width:1.3}.L .bg{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 7%,var(--svg-bg,#fff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.L .ar{stroke:var(--svg-fg,#1c2128);stroke-width:1.5;fill:none}.L .ahp{fill:var(--svg-fg,#1c2128)}</style>
+<defs><marker id="l18s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ahp"/></marker></defs>
+<rect class="bx" x="10" y="20" width="160" height="52" rx="8"/><text class="h" x="20" y="42">Precombat main</text><text class="m" x="20" y="60">lore counter put</text>
+<rect class="bx" x="190" y="20" width="160" height="52" rx="8"/><text class="h" x="200" y="42">Count crosses N?</text><text class="m" x="200" y="60">chapter N triggers</text>
+<rect class="bx" x="370" y="20" width="160" height="52" rx="8"/><text class="h" x="380" y="42">Chapter on stack</text><text class="m" x="380" y="60">resolves as an ability</text>
+<rect class="bx" x="10" y="100" width="160" height="52" rx="8"/><text class="h" x="20" y="122">Final chapter reached</text><text class="m" x="20" y="140">no chapter left on stack</text>
+<rect class="bx" x="190" y="100" width="160" height="52" rx="8"/><text class="h" x="200" y="122">Sacrificed</text><text class="m" x="200" y="140">state-based action</text>
+<line class="ar" x1="170" y1="46" x2="188" y2="46" marker-end="url(#l18s)"/>
+<line class="ar" x1="350" y1="46" x2="368" y2="46" marker-end="url(#l18s)"/>
+<path class="ar" d="M450 72 V86 H90 V100" marker-end="url(#l18s)"/>
+<line class="ar" x1="170" y1="126" x2="188" y2="126" marker-end="url(#l18s)"/>
+<text class="m" x="560" y="46">turn-based, no stack (703.4f)</text><text class="m" x="560" y="126">704.5s</text>
+<text class="h" x="10" y="190">Designed, not on main: no lore or chapter code exists yet.</text></svg>

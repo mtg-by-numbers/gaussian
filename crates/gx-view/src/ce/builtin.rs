@@ -44,9 +44,28 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             },
         });
     }
+    if routine == BUILTIN_HONE_ROUTINE {
+        return (part == 0).then_some(part::Part {
+            layer: part::layer::L7C,
+            op: part::Op::ModPt,
+            arg: 0,
+            p: 1,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: part::Filter::ATTACHED,
+        });
+    }
     prog.part(routine, part)
 }
 
 /// Built-in layer-7c `Op::ModPt` routine (`from_regs: true`), used by keyword
 /// triggered abilities (Exalted CR 702.83a, Flanking CR 702.25a).
 pub const BUILTIN_MOD_PT_ROUTINE: u16 = 0xFFFD;
+
+/// Built-in layer-7c routine of the CR 122.1j hone counter: +1/+0 to the
+/// object the entry's source is attached to ([`part::Filter::ATTACHED`], so an
+/// Equipment with a hone counter pumps the creature it equips). Staged by
+/// [`super::hone`] once per Equipment carrying one; no compiled or scenario
+/// routine reaches `0xFFFC` (`0xFFFE` and `0xFFFD` are taken above).
+pub const BUILTIN_HONE_ROUTINE: u16 = 0xFFFC;

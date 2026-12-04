@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="lw" viewBox="0 0 720 230" width="720" height="230" role="img" aria-label="What each stage decides and what it refuses: the parser fixes the shape, lowering names the meaning and refuses unknown kinds, the compiler fits the meaning into four clauses and four atoms and refuses what does not fit.">
+<title>What each stage decides and refuses</title><style>.lw text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--svg-fg,#1c2128);font-size:12px}.lw .m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.lw .h{font-size:13px;font-weight:700}.lw .mu{fill:var(--svg-muted,#5d6570);font-size:12px}.lw .box{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#fff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.lw .hi{fill:color-mix(in srgb,#2f6fd6 14%,var(--svg-bg,#fff));stroke:#2f6fd6;stroke-width:1.2}.lw .bad{fill:color-mix(in srgb,#c9432c 14%,var(--svg-bg,#fff));stroke:#c9432c;stroke-width:1.2}.lw .ar{stroke:var(--svg-muted,#5d6570);stroke-width:1.5;fill:none}</style>
+<rect class="box" x="10" y="10" width="220" height="150" rx="8"/><text class="h" x="22" y="32">Lowering (gx-front)</text>
+<text x="22" y="54">Names the meaning:</text><text x="22" y="72">kinds to enum variants,</text><text x="22" y="90">"opponents of you" to Opponent,</text><text x="22" y="108">a number to Fixed or X.</text>
+<text class="mu" x="22" y="134">No bit, no budget, no zone code.</text><text class="mu" x="22" y="150">Pure and per node.</text>
+<rect class="box" x="250" y="10" width="220" height="150" rx="8"/><text class="h" x="262" y="32">Compile (gx-compile)</text>
+<text x="262" y="54">Fits it to the record:</text><text x="262" y="72">negation normal form, then</text><text x="262" y="90">disjunctive form, clauses and</text><text x="262" y="108">atoms, subtype ids, read-sets.</text>
+<text class="mu" x="262" y="134">Knows the 4 + 4 budget and</text><text class="mu" x="262" y="150">what the engine can test.</text>
+<rect class="box" x="490" y="10" width="220" height="150" rx="8"/><text class="h" x="502" y="32">Engine (gx-prog, gx-core)</text>
+<text x="502" y="54">Tests one candidate:</text><text x="502" y="72">clauses, then atoms, with a</text><text x="502" y="90">context (controller, source,</text><text x="502" y="108">attached, chosen, X).</text>
+<text class="mu" x="502" y="134">No allocation, no panic.</text><text class="mu" x="502" y="150">Never sees the text.</text>
+<rect class="bad" x="10" y="176" width="220" height="44" rx="8"/><text class="m" x="22" y="196">ObjectFilter::Counters</text><text class="m" x="22" y="212">shape:relation</text>
+<rect class="bad" x="250" y="176" width="220" height="44" rx="8"/><text class="m" x="262" y="196">engine:filter number</text><text class="m" x="262" y="212">compile:filter clauses</text>
+<rect class="box" x="490" y="176" width="220" height="44" rx="8"/><text class="mu" x="502" y="196">no refusal: the record is</text><text class="mu" x="502" y="212">already known to fit</text>
+</svg>

@@ -85,7 +85,27 @@ def title_of(text, rel):
 def inline_svg(path):
     """A byte-layout SVG for inlining: its own dark-mode block dropped, so the page's tokens theme it."""
     svg = open(path).read()
-    return re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+    svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", svg, flags=re.S)
+    return cap_width(svg)
+
+
+def cap_width(svg):
+    """Never draw a figure wider than it was drawn: the column scales a figure down to fit,
+    never up, so a 460-unit figure keeps its 13px labels instead of growing to 1.7x."""
+    head = re.search(r"<svg\b[^>]*>", svg)
+    if not head or "max-width" in head.group(0):
+        return svg
+    tag = head.group(0)
+    m = re.search(r'\swidth="([0-9.]+)(?:px)?"', tag) or re.search(r'viewBox="[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)', tag)
+    if not m:
+        return svg
+    w = f"{float(m.group(1)):g}px"
+    cap = f"--w:{w};max-width:min(100%,{w})"
+    if ' style="' in tag:
+        tag2 = tag.replace(' style="', f' style="{cap};', 1)
+    else:
+        tag2 = tag[:4] + f' style="{cap}"' + tag[4:]
+    return svg[:head.start()] + tag2 + svg[head.end():]
 
 
 def render(rel, known, link=None, md=None, text=None):
@@ -107,7 +127,9 @@ def render(rel, known, link=None, md=None, text=None):
         src = os.path.normpath(os.path.join(DOCS, base, m.group(2)))
         if not os.path.exists(src):
             return m.group(0)
-        figs.append(f'<figure class="lay">{inline_svg(src)}</figure>')
+        # An article's figure states its message under it: the alt text, one line.
+        cap = f"<figcaption>{html.escape(m.group(1))}</figcaption>" if rel.startswith("blog/") and m.group(1) else ""
+        figs.append(f'<figure class="lay">{inline_svg(src)}{cap}</figure>')
         return f"\n\nFIGBLOCK{len(figs) - 1}\n\n"
     text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+\.svg)\)", fig, text)
     # Folds (docs/README.md rule 2): `<details>` and `<summary>…</summary>` on their own
