@@ -200,10 +200,16 @@ func (c *canonGame) mulligan() {
 	}
 }
 
+// triggerOrder poses one placement of the simultaneous triggers. The kernel
+// numbers a trigger row by its position in the whole pending set, so the row
+// keeps its old number after an earlier placement has left the ask; ORDER's x is
+// the occurrence among the options THIS decision offers (canon grain rules 3 and
+// 6), counted per source from 0, which is also how gaussian numbers them.
 func (c *canonGame) triggerOrder() {
 	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	n := int(c.d.N)
 	cands := make([]cand, 0, n)
+	occ := make(map[uint16]uint16, n)
 	for i := 0; i < n; i++ {
 		a := c.d.Options[i]
 		if a.Kind() != dirac.AkOrder {
@@ -211,8 +217,11 @@ func (c *canonGame) triggerOrder() {
 			return
 		}
 		src := dirac.Obj(a.Source())
+		r := c.ref(src)
+		k := occ[r]
+		occ[r] = k + 1
 		cands = append(cands, cand{
-			code: xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, uint16(a.Mode()), c.ownerFlags(src)),
+			code: xcanon.Pack(xcanon.ActOrder, r, 0, k, c.ownerFlags(src)),
 			act:  a,
 		})
 	}
@@ -748,11 +757,19 @@ func (c *canonGame) attackers() {
 // one defending seat's picks: the kernel asks each defending player in turn, so
 // the loop stops at the seat it opened on and the caller's dispatch re-enters
 // here for the next defender with a fresh declared list (grain rule 7).
+//
+// An attacker whose CR 509.1a floor (MinBlockers, Menace included) the walk can
+// reach only with creatures still to come is not started on one blocker: the
+// walk has no second pass, so the creature that starts a blocking team binds the
+// ones still to be asked, which are then posed with the BLOCK alone. A
+// declaration that leaves the attacker one blocker short is refused by the
+// kernel and ends the trace.
 func (c *canonGame) blockers() {
 	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	var decided [dirac.MaxObj]bool
 	var declared []xcanon.Pick
 	seat := c.d.Player
+	assigned := map[dirac.Obj]int{}
 	c.declCached = false
 	c.declFactsErr = ""
 	defer func() {
@@ -775,6 +792,13 @@ func (c *canonGame) blockers() {
 		cr := crs[0]
 		decided[cr.obj] = true
 		crFlags := c.ownerFlags(cr.obj)
+		// admissible is a block of atk the walk may take now: one that leaves
+		// the attacker's floor reachable by the creatures still to be asked.
+		admissible := func(atk dirac.Obj) bool {
+			m := c.s.MinBlockersOf(atk)
+			return m <= 1 || assigned[atk]+1+c.blockersAfter(crs[1:], atk) >= m
+		}
+		reserve := c.reserveBlocker(cr, assigned, admissible)
 		var cands []cand
 		for i := 0; i < int(c.d.N); i++ {
 			a := c.d.Options[i]
@@ -782,13 +806,19 @@ func (c *canonGame) blockers() {
 				continue
 			}
 			atkObj := dirac.Obj(a.Target())
+			if reserve != dirac.NoObj && atkObj != reserve {
+				continue
+			}
+			if !admissible(atkObj) {
+				continue
+			}
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(atkObj), 0, crFlags), act: a})
 		}
 		if c.stopped {
 			return
 		}
 		required := !hasDone && len(crs) == 1
-		if !required || len(cands) == 0 {
+		if reserve == dirac.NoObj && (!required || len(cands) == 0) {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, crFlags), act: 0, noOp: true})
 		}
 		ch, ok := c.poseDeclared(xcanon.KindBlock, 0, cands, declared)
@@ -801,6 +831,7 @@ func (c *canonGame) blockers() {
 		if c.heuristic && !c.declCached && len(crs) > 1 {
 			c.cacheDeclView(c.d.Player)
 		}
+		assigned[dirac.Obj(ch.act.Target())]++
 		u := xcanon.Unpack(ch.code)
 		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		c.apply(ch.act)
@@ -808,4 +839,48 @@ func (c *canonGame) blockers() {
 			return
 		}
 	}
+}
+
+// blockersAfter counts the creatures still to be asked that have a block option
+// against attacker, i.e. the creatures that could still be assigned to it.
+func (c *canonGame) blockersAfter(later []combatCreature, atk dirac.Obj) int {
+	n := 0
+	for _, cr := range later {
+		for i := 0; i < int(c.d.N); i++ {
+			a := c.d.Options[i]
+			if a.Kind() == dirac.AkBlock && dirac.Obj(a.Source()) == cr.obj && dirac.Obj(a.Target()) == atk {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// reserveBlocker is the attacker this creature must block, or dirac.NoObj when
+// it may decline: the walk has already assigned the attacker a blocker but not
+// yet reached its CR 509.1a floor, so declining here would leave it one blocker
+// short and the kernel would refuse the whole declaration. The lowest canonical
+// ref wins when one creature could fill either of two short attackers.
+func (c *canonGame) reserveBlocker(cr combatCreature, assigned map[dirac.Obj]int, admissible func(dirac.Obj) bool) dirac.Obj {
+	reserve := dirac.NoObj
+	var reserveRef uint16
+	for i := 0; i < int(c.d.N); i++ {
+		a := c.d.Options[i]
+		if a.Kind() != dirac.AkBlock || dirac.Obj(a.Source()) != cr.obj {
+			continue
+		}
+		atk := dirac.Obj(a.Target())
+		if assigned[atk] == 0 || assigned[atk] >= c.s.MinBlockersOf(atk) {
+			continue
+		}
+		if !admissible(atk) {
+			continue
+		}
+		r := c.ref(atk)
+		if reserve == dirac.NoObj || r < reserveRef {
+			reserve, reserveRef = atk, r
+		}
+	}
+	return reserve
 }
