@@ -43,6 +43,12 @@ macro_rules! forward_program {
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)
         }
+        fn split_flags(&$s, card: u16) -> u8 {
+            $inner.split_flags(card)
+        }
+        fn has_aftermath(&$s) -> bool {
+            $inner.has_aftermath()
+        }
         fn has_faces(&$s) -> bool {
             $inner.has_faces()
         }

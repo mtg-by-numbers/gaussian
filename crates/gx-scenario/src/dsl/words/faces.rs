@@ -13,6 +13,8 @@ pub struct FaceNames {
     pub names: Vec<String>,
     /// Its layout word (`layout modal`): normal when absent.
     pub layout: Option<String>,
+    /// `aftermath`: a split card whose right half has aftermath (CR 702.127a).
+    pub aftermath: bool,
 }
 
 /// The layout words of `layout W` (gx-view `ce::part::layout`).
@@ -46,6 +48,11 @@ fn layout(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn aftermath(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.faces.aftermath = true;
+    Ok(())
+}
+
 /// The face words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -57,6 +64,11 @@ pub const WORDS: &[Word] = &[
         name: "half",
         parse: face,
         help: "half \"N\": the def of a split half",
+    },
+    Word {
+        name: "aftermath",
+        parse: aftermath,
+        help: "aftermath: the right half of a split card has aftermath (CR 702.127a)",
     },
     Word {
         name: "layout",

@@ -17,6 +17,15 @@ pub(super) fn layout(w: &FaceNames, mutation: Mutation) -> u8 {
         })
 }
 
+/// The row's `split` bits: aftermath on a split def (CR 702.127a).
+pub(super) fn split_flags(w: &FaceNames, layout: u8) -> u8 {
+    if w.aftermath && layout == gx_view::ce::part::layout::SPLIT {
+        gx_view::ce::part::split::AFTERMATH
+    } else {
+        0
+    }
+}
+
 /// Faces name other defs: resolved once every def has a row.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -52,5 +61,6 @@ pub(super) fn link(
         }
     }
     p.faced = p.rows.iter().any(|r| r.layout != 0);
+    p.aftermath = p.rows.iter().any(|r| r.split != 0);
     Ok(())
 }

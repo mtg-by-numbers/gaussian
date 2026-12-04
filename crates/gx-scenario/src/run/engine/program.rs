@@ -136,6 +136,8 @@ pub struct ScenarioProgram {
     /// Whether any row has a layout other than normal (`Program::has_faces`),
     /// set once when the table is built.
     faced: bool,
+    /// Whether any row has an aftermath half (`Program::has_aftermath`).
+    aftermath: bool,
     /// Whether any row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`), set once when the table is built.
     flex: bool,
@@ -360,6 +362,7 @@ impl ScenarioProgram {
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),
+            split: faces::split_flags(&d.faces, faces::layout(&d.faces, mutation)),
             ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
             ward_life: d.face.ward_life,
             hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
@@ -419,6 +422,12 @@ impl Program for ScenarioProgram {
     }
     fn layout(&self, card: u16) -> u8 {
         self.at(card).map_or(0, |r| r.layout)
+    }
+    fn split_flags(&self, card: u16) -> u8 {
+        self.at(card).map_or(0, |r| r.split)
+    }
+    fn has_aftermath(&self) -> bool {
+        self.aftermath
     }
     fn has_faces(&self) -> bool {
         self.faced
