@@ -79,6 +79,7 @@ struct Kind {
     abilities: Vec<Activated>,
     statics: Vec<SubStatic>,
     triggers: Vec<Triggered>,
+    granted: Vec<Triggered>,
 }
 
 /// `{COST}, [{T},] [extra]: ASM` as an activated ability, the mana words
@@ -107,19 +108,26 @@ fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
         .collect()
 }
 
-/// One triggered ability attached to the enchanted creature (`from "attached"`).
-fn attached_trigger(on: &str, does: &str) -> Triggered {
+/// One triggered ability granted to the enchanted creature: its source is the
+/// creature, so its controller controls the trigger (CR 603.3a, 113.10).
+fn granted_trigger(does: &str) -> Triggered {
     Triggered {
-        on: on.to_string(),
-        batch: false,
-        this: gx_prog::spell::this::ANY,
-        filter: Some(FilterWords {
-            wheres: vec![Where::Attached],
-            ..FilterWords::default()
-        }),
+        on: "attacks".to_string(),
+        this: gx_prog::spell::this::SOURCE,
+        filter: None,
         does: does.to_string(),
-        aim: Default::default(),
         ..Triggered::default()
+    }
+}
+
+/// A layer-6 static that grants the `k`th granted trigger of the def to the
+/// object it enchants (CR 113.10, 613.1f).
+fn grant_trigger(k: u8) -> SubStatic {
+    SubStatic {
+        op: SubOp::GrantTrigger(k),
+        name: String::new(),
+        scope: Scope::Attached,
+        wheres: Vec::new(),
     }
 }
 
@@ -132,7 +140,7 @@ fn role_kind(name: &str) -> Option<Kind> {
         scope: Scope::Attached,
         wheres: Vec::new(),
     };
-    let (statics, triggers) = match name {
+    let (statics, triggers, granted) = match name {
         // CR 111.10k (alphabetical guess): Monster Role, "+1/+1 and trample."
         "RoleMonster" => (
             vec![
@@ -145,6 +153,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 },
             ],
             Vec::new(),
+            Vec::new(),
         ),
         // CR 111.10j (alphabetical guess): Cursed Role, "Enchanted creature is 1/1."
         "RoleCursed" => (
@@ -154,6 +163,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 scope: Scope::Attached,
                 wheres: Vec::new(),
             }],
+            Vec::new(),
             Vec::new(),
         ),
         // CR 111.10m (alphabetical guess): Royal Role, "+1/+1 and ward {1}."
@@ -170,13 +180,14 @@ fn role_kind(name: &str) -> Option<Kind> {
                 },
             ],
             Vec::new(),
+            Vec::new(),
         ),
-        // CR 111.10n (alphabetical guess): Sorcerer Role, "+1/+1" and attack trigger: scry 1
-        // (held on the Role face via `from "attached"` because granted triggers are not built).
+        // CR 111.10n (alphabetical guess): Sorcerer Role, "+1/+1" and the
+        // enchanted creature has "Whenever this creature attacks, scry 1."
         "RoleSorcerer" => (
-            vec![pump],
-            vec![attached_trigger(
-                "attacks",
+            vec![pump, grant_trigger(0)],
+            Vec::new(),
+            vec![granted_trigger(
                 "SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
             )],
         ),
@@ -188,6 +199,7 @@ fn role_kind(name: &str) -> Option<Kind> {
                 scope: Scope::Attached,
                 wheres: Vec::new(),
             }],
+            Vec::new(),
             Vec::new(),
         ),
         // CR 111.10q (alphabetical guess): Wicked Role, "+1/+1" and
@@ -204,15 +216,16 @@ fn role_kind(name: &str) -> Option<Kind> {
                 aim: Default::default(),
                 ..Triggered::default()
             }],
-        ),
-        // CR 111.10r (alphabetical guess): Young Hero Role, attack trigger:
-        // "if its toughness is 3 or less, put a +1/+1 counter on it" (on the Role face,
-        // paired with `cond::ATTACHED` in `program::cr2_tokens::link`).
-        "RoleYoungHero" => (
             Vec::new(),
-            vec![attached_trigger(
-                "attacks",
-                "LOAD r2, #0; GET r0, ctx.self, #10; GET r1, r0, #2; LE r2, r1, #3; JUMP_IF_NOT r2, #6; ADD_COUNTERS r0, #1, #1; RET",
+        ),
+        // CR 111.10r (alphabetical guess): Young Hero Role, the enchanted
+        // creature has "Whenever this creature attacks, if its toughness is 3
+        // or less, put a +1/+1 counter on it."
+        "RoleYoungHero" => (
+            vec![grant_trigger(0)],
+            Vec::new(),
+            vec![granted_trigger(
+                "GET r1, ctx.self, #2; LE r2, r1, #3; JUMP_IF_NOT r2, #4; ADD_COUNTERS ctx.self, #1, #1; RET",
             )],
         ),
         _ => return None,
@@ -227,6 +240,7 @@ fn role_kind(name: &str) -> Option<Kind> {
         abilities: Vec::new(),
         statics,
         triggers,
+        granted,
     })
 }
 
@@ -242,6 +256,7 @@ fn artifact_kind(subtypes: &'static [&'static str], abilities: Vec<Activated>) -
         abilities,
         statics: Vec::new(),
         triggers: Vec::new(),
+        granted: Vec::new(),
     }
 }
 
@@ -371,6 +386,7 @@ fn kind(name: &str) -> Option<Kind> {
             abilities: Vec::new(),
             statics: Vec::new(),
             triggers: Vec::new(),
+            granted: Vec::new(),
         },
         // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
         "Clue" => artifact_kind(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
@@ -440,6 +456,7 @@ fn kind(name: &str) -> Option<Kind> {
             )],
             statics: Vec::new(),
             triggers: Vec::new(),
+            granted: Vec::new(),
         },
         _ => return None,
     })
@@ -482,6 +499,7 @@ fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         d.triggered.push(t);
         d.last = Owner::Triggered(d.triggered.len() - 1);
     }
+    d.granted_triggers.extend(k.granted);
     d.cr2_tokens.kind = Some(name.to_string());
     Ok(())
 }

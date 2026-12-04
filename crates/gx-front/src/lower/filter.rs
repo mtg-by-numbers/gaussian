@@ -541,6 +541,12 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             })
         }
         Some("EventGroup") => Ok(ObjSet::EventGroup),
+        // CR 111.1, 608.2c: the objects the instruction numbered `args` created.
+        Some("Created") => a
+            .int()
+            .and_then(|n| u8::try_from(n).ok())
+            .map(ObjSet::Created)
+            .ok_or_else(|| shape("created objects")),
         _ => refuse("ObjectSet", v),
     }
 }

@@ -6,6 +6,9 @@
 use std::cell::RefCell;
 
 use gx_core::control::Decision;
+use gx_log::replay::{Record, verify_into};
+use gx_state::event::{EmitDerived, EmitStore};
+use gx_state::store::n4::Store;
 
 /// One decision, as `decisions.tsv` lists it.
 #[derive(Clone, Copy, Debug)]
@@ -45,6 +48,9 @@ pub struct Trace {
     pub chain: u64,
     /// The store at the end of the game, as the state blob encodes it.
     pub blob: Vec<u8>,
+    /// The record re-applied to its start store, against the end store:
+    /// the note for `replay.txt`, or why it did not match.
+    pub reapplied: Option<Result<String, String>>,
     pub panic: Option<PanicInfo>,
 }
 
@@ -171,6 +177,20 @@ pub fn refold(log: &[u8]) -> Result<String, String> {
         Err(format!(
             "differ: log says {chain:016x}, rows refold to {h:016x}"
         ))
+    }
+}
+
+/// Re-applies `rec` to its start store and compares the refolded chain hash
+/// and the final store with `end` (the generator aside, as `gx-log` does).
+pub fn reapply(rec: &Record<Store>, end: &Store) -> Result<String, String> {
+    let mut st = Box::new(Store::EMPTY);
+    let mut d = Box::new(<<Store as EmitStore>::Derived as EmitDerived>::ZERO);
+    match verify_into(rec, end, &mut st, &mut d) {
+        Ok(f) => Ok(format!(
+            "reapplied {} events to the start store: hash {:016x}, end store matches\n",
+            f.events, f.hash
+        )),
+        Err(e) => Err(format!("reapply failed: {e:?}\n")),
     }
 }
 

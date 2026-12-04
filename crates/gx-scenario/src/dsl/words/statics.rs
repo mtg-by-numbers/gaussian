@@ -47,6 +47,10 @@ pub enum SubOp {
     /// earlier effects made them (`double-size`, CR 613.4c, 613.8b).
     Double,
     Grant(u64),
+    /// Layer 6: grant the `K`th granted trigger of the card's
+    /// [`Def::granted_triggers`] to the affected object (CR 113.10, 613.1f).
+    /// The engine numbers its routine after the card's own triggers.
+    GrantTrigger(u8),
 }
 
 /// Whom a `static` affects.
@@ -195,7 +199,8 @@ fn static_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 /// At most four subtypes (02 "Subtypes in faces and filters") and eight
-/// statics, `control-enchanted` included.
+/// statics, `control-enchanted` included, and a `grant-trigger` names one
+/// of the def's granted triggers.
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.statics.subtypes.len() > gx_prog::filter::SUBTYPE_CELLS {
         return err(line, "a def has at most 4 subtypes");
@@ -205,6 +210,19 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             line,
             "a def has at most 8 statics, control-enchanted included",
         );
+    }
+    for s in &d.statics.list {
+        if let SubOp::GrantTrigger(k) = s.op
+            && usize::from(k) >= d.granted_triggers.len()
+        {
+            return err(
+                line,
+                format!(
+                    "static grant-trigger {k}: the def has {} granted triggers",
+                    d.granted_triggers.len()
+                ),
+            );
+        }
     }
     Ok(())
 }

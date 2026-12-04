@@ -209,7 +209,7 @@ groups! {
     cr2_tokens::Cr2Tokens + HOMES + SCOPED,
     cr2_keywords::Cr2Keywords + SCOPED,
     cr2_layouts::Cr2Layouts + SCOPED,
-    cr2_damage::Cr2Damage,
+    cr2_damage::Cr2Damage + SCOPED,
 }
 
 mod ext;

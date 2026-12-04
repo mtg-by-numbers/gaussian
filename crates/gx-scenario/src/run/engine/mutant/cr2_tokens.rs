@@ -123,6 +123,10 @@ group! {
     SorcererNoScry,
     /// A Young Hero Role token's attack counter trigger is silent (CR 111.10r).
     YoungHeroNoCounter,
+    /// A Role token's granted attack trigger is held by the Role Aura itself,
+    /// not by the creature it enchants, so the Aura's controller controls it
+    /// (CR 603.3a, 613.1f, 111.10n).
+    GrantTriggerOnRole,
     /// A Mutagen token's ability does not put a +1/+1 counter on its target (CR 111.10v).
     MutagenCounterLost,
     /// A Lander token puts the found basic land onto the battlefield untapped
@@ -201,6 +205,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RoyalNoWard, &["111.10m"]),
     (M::SorcererNoScry, &["111.10n"]),
     (M::YoungHeroNoCounter, &["111.10r"]),
+    (M::GrantTriggerOnRole, &["111.10n"]),
     (M::MutagenCounterLost, &["111.10v"]),
     (M::LanderEntersUntapped, &["111.10u"]),
     (M::LanderAtSorcerySpeed, &["111.10u"]),
@@ -232,6 +237,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RoyalNoWard, "gx-prog::table"),
     (M::SorcererNoScry, "gx-prog::table"),
     (M::YoungHeroNoCounter, "gx-prog::table"),
+    (M::GrantTriggerOnRole, "gx-prog::table"),
     (M::MutagenCounterLost, "gx-prog::table"),
     (M::LanderEntersUntapped, "gx-prog::table"),
     (M::LanderAtSorcerySpeed, "gx-prog::table"),
