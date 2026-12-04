@@ -180,7 +180,6 @@ impl RawSearch {
                 payment_plans,
                 tt: self.tt.unwrap_or(d.tt),
                 edge_state: self.edge_state.unwrap_or(d.edge_state),
-                ..Config::DEFAULT
             },
         })
     }
