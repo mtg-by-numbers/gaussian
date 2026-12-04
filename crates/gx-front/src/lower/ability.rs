@@ -144,6 +144,10 @@ fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if let Some(r) = tapcost::part(k, a) {
         return r;
     }
+    // An M1 lane's cost part (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::cost_part(k, a) {
+        return r;
+    }
     Ok(match k.as_str() {
         "Mana" => CostPart::Mana(mana_cost(a)?),
         "ChangeTapState"
@@ -180,6 +184,10 @@ pub fn cost(c: &Value) -> Result<Cost, Refusal> {
 
 /// One `TargetSpec` at announcement position `at`.
 fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
+    // An M1 lane's target spec (SEAM-M1), else today's checks.
+    if let Some(r) = super::lanes::target(t, at) {
+        return r;
+    }
     if t.get("slot").and_then(Value::int) != Some(at as i64) {
         return Err(shape("target slot order"));
     }
@@ -353,6 +361,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::discard::effect(k, a))
             .or_else(|| super::counter::effect(k, a))
             .or_else(|| super::sacrifice::effect(k, a))
+            .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;
     }
@@ -517,6 +526,10 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    // An M1 lane's triggered ability (SEAM-M1), else today's order.
+    if let Some(r) = super::lanes::triggered(x, ev) {
+        return r;
+    }
     let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
         None => None,
         Some(c) => match super::flow::intervening(c) {
@@ -587,6 +600,10 @@ fn is_public_zone(z: gx_ir::filter::Zone) -> bool {
 
 pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(null_v());
+    // An M1 lane's activation limits (SEAM-M1), else today's checks.
+    if let Some(r) = super::lanes::limits(l) {
+        return r;
+    }
     if !(null(l.get("activators"))
         && null(l.get("condition"))
         && null(l.get("keyword"))
@@ -612,6 +629,10 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
 
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    // An M1 lane's ability (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::ability(a) {
+        return r;
+    }
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
         a = field(args(a), "ability");

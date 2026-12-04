@@ -110,6 +110,10 @@ pub fn zone(n: Option<&str>) -> Result<Zone, Refusal> {
 
 /// An `Expr` that is a number the engine reads: a constant or X.
 pub fn number(v: &Value) -> Result<Num, Refusal> {
+    // An M1 lane's lowering (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::number(v) {
+        return r;
+    }
     match kind(v) {
         Some("Constant") => args(v)
             .int()
@@ -140,6 +144,10 @@ pub fn comparison(v: &Value) -> Result<Cmp, Refusal> {
 
 /// An `ObjectRef`.
 pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    // An M1 lane's lowering (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::obj_ref(v) {
+        return r;
+    }
     match kind(v) {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
@@ -307,6 +315,10 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
 
 /// The relation of a `PlayerSet` to the ability's controller.
 fn relation(v: &Value) -> Result<Relation, Refusal> {
+    // An M1 lane's lowering (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::relation(v) {
+        return r;
+    }
     match player_set(v)? {
         PlayerSet::One(PlayerRef::You) => Ok(Relation::You),
         PlayerSet::Opponents(PlayerRef::You) => Ok(Relation::Opponent),
@@ -361,6 +373,10 @@ pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
 
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
+    // An M1 lane's lowering (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::filter(v) {
+        return r;
+    }
     let a = args(v);
     let s = || a.str().unwrap_or("?");
     Ok(match kind(v) {
@@ -512,6 +528,10 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
 
 /// An `ObjectSet`.
 pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
+    // An M1 lane's lowering (SEAM-M1), else today's arms.
+    if let Some(r) = super::lanes::set(v) {
+        return r;
+    }
     let a = args(v);
     match kind(v) {
         Some("Union") => match a.arr().unwrap_or(&[]) {

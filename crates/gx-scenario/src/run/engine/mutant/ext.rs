@@ -1,5 +1,6 @@
 //! `gx-scenario::run::engine::mutant::ext`: the wave-2 hook tables
-//! (cr2-seams). [`ext_groups!`] lists the 14 lane groups once and generates
+//! (cr2-seams). [`ext_groups!`] lists the lane groups once (the wave-2
+//! lanes, then the M1 lane stubs of SEAM-M1) and generates
 //! the `Game::ext_*` and `Mutation::ext_*` methods the engine's call sites
 //! use: each matches the active mutation, runs that group's
 //! [`Hooks`](super::hooks::Hooks) method and otherwise answers the default.
@@ -154,6 +155,33 @@ ext_groups! {
     cr_701_scry::Cr701Scry,
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,
+    m1_l17::M1L17,
+    m1_l19::M1L19,
+    m1_l21::M1L21,
+    m1_l22::M1L22,
+    m1_l25::M1L25,
+    m1_r7::M1R7,
+    m1_s1::M1S1,
+    m1_s4::M1S4,
+    m1_s5::M1S5,
+    m1_s7::M1S7,
+    m1_s10::M1S10,
+    m1_s11::M1S11,
+    m1_t2::M1T2,
+    m1_t3::M1T3,
+    m1_t4::M1T4,
+    m1_t5::M1T5,
+    m1_t7::M1T7,
+    m1_t8::M1T8,
+    m1_t10::M1T10,
+    m1_t12::M1T12,
+    m1_t13::M1T13,
+    m1_t14b::M1T14b,
+    m1_t15::M1T15,
+    m1_t16::M1T16,
+    m1_counters::M1Counters,
+    m1_state::M1State,
+    m1_thisway::M1Thisway,
 }
 
 #[cfg(test)]
