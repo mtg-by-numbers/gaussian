@@ -29,7 +29,6 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
-
 mod attack;
 pub(crate) mod cond;
 mod dmgtrig;
@@ -41,6 +40,7 @@ pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
 pub mod keyword;
+pub(crate) mod layer6;
 pub(crate) mod player;
 mod program;
 mod resolving;

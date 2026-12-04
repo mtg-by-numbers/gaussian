@@ -13,6 +13,8 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
 
+use self::l6_kw::{before_entry, reads_keywords};
+use self::part_filter::{on_battlefield, passes_part_filter};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
@@ -31,22 +33,19 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer, static_cond};
 use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::derive::{Buffer, Program, Source, ViewId, Work};
 
-pub(crate) use self::l6_kw::Keywords;
-use self::l6_kw::{before_entry, reads_keywords};
-use self::part_filter::{on_battlefield, passes_part_filter};
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod combat;
 mod instances;
 pub(crate) use instances::flanking as flanking_instances;
-mod l6_kw;
-mod part_filter;
 mod pt_mod;
 pub use combat::{exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
+mod l6_kw;
+mod part_filter;
 mod ward_life;
 
 /// Exalted trigger ability code (CR 702.83a), in the engine's reserved
@@ -297,7 +296,7 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// layer 6 (CR 702.21a, 701.58a): cloaked face-down permanents start with
 /// ward `{2}`; otherwise returns `Some(code)` only when the entry's face has
 /// printed `kw::WARD`.
-fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
+pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
     let face = copy_val::face(e.copy);
     if face & copy_val::PROFILE != 0 {
         if face & !copy_val::PROFILE != face_down::CLOAK {
@@ -324,7 +323,8 @@ fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepErro
     Ok(Some(ab))
 }
 
-/// Borrowed store and derived views for inspecting granted ward entries.
+/// Borrowed store and derived views for the keyword-instance reader
+/// ([`instances`]), which replays a layer-6 entry against one object.
 pub(crate) struct WardRead<'a> {
     /// The store's slot records.
     pub(crate) slots: &'a [Slot],
@@ -429,7 +429,9 @@ fn static_scope(
 
 /// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
 /// (`e` its current `chars` entry, `kws` its keyword set as layer 6 stands at
-/// `ce_e`) given static sources `stripped` earlier in layer 6.
+/// `ce_e`) given static sources `stripped` earlier in layer 6. The keyword
+/// instance reader's replay uses this; ward and toxic read the real walk
+/// ([`super::layer6`]).
 pub(crate) fn ce_reaches_slot(
     rd: &WardRead<'_>,
     ce_e: &CeEntry,
@@ -524,11 +526,11 @@ fn record_stripped_l6_sources(
     }
 }
 
-/// Phase 1 of [`collect_ward_triggers`] (CR 613.8a, 702.21a): the layer-6
-/// strip set, from the `RemoveAll` entries alone and in walk order. An entry's
-/// own strips are decided against the strips recorded before it, which is the
-/// order the layer walk applies them in, so the set is complete before any
-/// ward entry is replayed.
+/// Phase 1 of the keyword-instance replay (CR 613.8a): the layer-6 strip set,
+/// from the `RemoveAll` entries alone and in walk order. An entry's own strips
+/// are decided against the strips recorded before it, which is the order the
+/// layer walk applies them in, so the set is complete before any grant is
+/// replayed.
 pub(crate) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     let mut stripped = [0u16; 16];
     let mut ns = 0usize;
@@ -546,80 +548,44 @@ pub(crate) fn strip_set(rd: &WardRead<'_>) -> ([u16; 16], usize) {
     (stripped, ns)
 }
 
+/// The ward triggers one target's walk produced: `(controller, code)` in
+/// `fire[..*n]`.
+struct Fired<'a> {
+    fire: &'a mut [(u8, u16); super::layer6::SOURCES],
+    n: &'a mut usize,
+}
+
 /// Appends every live ward trigger for targeted opponent permanent `si` (`e`
-/// its `chars` entry, already verified to have `kw::WARD`) by replaying
-/// layer-6 entries in walk order (CR 613.1f, 613.7, 702.21a).
-///
-/// Two phases (CR 613.8a): the strip set a layer-6 `RemoveAll` builds is
-/// complete before any ward entry is replayed, so an older `RemoveAll` a newer
-/// one stripped never applies. A stripped static's source is skipped whole.
+/// its `chars` entry, already verified to have `kw::WARD`) from the layer-6
+/// steps of the real `chars` walk (CR 613.1f, 613.6, 613.8a, 702.21a): the
+/// trace holds the characteristics the walk had when each entry applied, so
+/// no replay of the entries is needed and a full list is a counted stall
+/// (#1577, #1578).
 #[cold]
 #[inline(never)]
-fn collect_ward_triggers(
-    rd: &WardRead<'_>,
+fn collect_ward_triggers<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
     si: usize,
     e: &ChEntry,
-    fire: &mut [(u8, u16); 16],
-    nf: &mut usize,
-) -> Result<(), StepError> {
-    let mut wards = [0u16; 16];
-    let mut nw = 0usize;
-    if let Some(ab) = initial_ward(rd.prog, e)?
-        && let Some(dst) = wards.get_mut(0)
-    {
-        *dst = ab;
-        nw = 1;
-    }
-    let (stripped, ns) = strip_set(rd);
-    let dead = stripped.get(..ns).unwrap_or(&[]);
-    // CR 613.1f, 613.7: the walk holds the object's keyword set as it goes, so
-    // a filter read at one part sees the set up to that part, not the final
-    // one. Parts apply in timestamp order (613.7); dependency order (613.8) is
-    // modelled for a stripping `RemoveAll` alone (the strip set above).
-    let mut kws = Keywords::before(rd, e);
-    for ce_e in ce::entries(rd.v) {
-        if ce_e.layer != layer::L6 {
-            continue;
-        }
-        let kw = kws.at(rd, si, &ce_e);
-        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
-            continue;
-        };
-        // CR 613.8a: a stripped static never applies, whatever its op.
-        if store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).is_some_and(|s| dead.contains(&s)) {
-            continue;
-        }
-        match p.op {
-            CeOp::RemoveAll if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
-                nw = 0;
-                kws.apply(&p);
-            }
-            CeOp::RemoveKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
-                if p.arg & kw::WARD != 0 {
-                    nw = 0;
-                }
-                kws.apply(&p);
-            }
-            CeOp::AddKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
-                let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
-                if p.arg & kw::WARD != 0
-                    && code != 0
-                    && let Some(dst) = wards.get_mut(nw)
-                {
-                    *dst = WARD_BASE | code;
-                    nw += 1;
-                }
-                kws.apply(&p);
-            }
-            _ => {}
-        }
-    }
+    out: Fired<'_>,
+) -> Result<(), StepError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    let (wards, n) = super::layer6::ward_codes(g, d, p, w, si, e)?;
     let ctl = e.controller();
-    for &ab in wards.get(..nw).unwrap_or(&[]) {
-        if let Some(dst) = fire.get_mut(*nf) {
-            *dst = (ctl, ab);
-            *nf += 1;
-        }
+    for &ab in wards.get(..n).unwrap_or(&[]) {
+        let Some(dst) = out.fire.get_mut(*out.n) else {
+            return Err(super::step_error(TrigError::Full));
+        };
+        *dst = (ctl, ab);
+        *out.n += 1;
     }
     Ok(())
 }
@@ -668,13 +634,16 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let mut fire = [(0u8, 0u16); 16];
+    let mut fire = [(0u8, 0u16); super::layer6::SOURCES];
     let mut nf = 0usize;
+    // The targets whose final entry has ward and is an opponent's: the trace
+    // runs for those alone (one full walk each, #1577).
+    let mut slots = [0usize; 8];
+    let mut ns = 0usize;
     {
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         let v = cx.d.view();
-        let prog = cx.env.derive.prog;
         for &t in tgts.get(..nt).unwrap_or(&[]) {
             let Some(si) = store::resolve(r.slots, ObjRef::from_u32(t)).map(usize::from) else {
                 continue;
@@ -689,21 +658,33 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             if let Some(e) = chars::get(&v, si)
                 && chars::has(&e, kw::WARD)
                 && e.controller() != caster
+                && let Some(dst) = slots.get_mut(ns)
             {
-                let rd = WardRead {
-                    slots: r.slots,
-                    spill: r.counter_spill,
-                    links: r.links,
-                    links_free: r.links_free,
-                    ce_recs: r.ce,
-                    locked: r.locked,
-                    v: &v,
-                    prog,
-                    seats: r.seats,
-                };
-                collect_ward_triggers(&rd, si, &e, &mut fire, &mut nf)?;
+                *dst = si;
+                ns += 1;
             }
         }
+    }
+    for &si in slots.get(..ns).unwrap_or(&[]) {
+        let e = {
+            let v = cx.d.view();
+            chars::get(&v, si)
+        };
+        let Some(e) = e else {
+            continue;
+        };
+        collect_ward_triggers(
+            &*cx.g,
+            cx.d,
+            &cx.env.derive.prog,
+            &mut cx.env.derive.work,
+            si,
+            &e,
+            Fired {
+                fire: &mut fire,
+                n: &mut nf,
+            },
+        )?;
     }
     if nf == 0 {
         return Ok(());

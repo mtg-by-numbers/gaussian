@@ -1,11 +1,10 @@
-# Layer-6 ward grants and ability removal on the same permanent follow
-# timestamp order (CR 613.1f, 613.7, 702.21a): an earlier lose-abilities
-# effect on the creature is overridden by a newer Royal Role's ward {1} grant
-# (so an opponent's unpaid spell is countered), while a newer lose-abilities
-# effect on the creature strips the granted ward {1} (so a second spell
-# resolves and destroys the creature).
+# A newer lose-all-abilities effect on the Aura that grants ward changes the
+# grant's existence, so the grant depends on it and applies after it (CR
+# 613.8a, 613.8b): a Royal Role attached first gives the creature ward {1},
+# then a lose-abilities effect on the Role removes its static, so the creature
+# has no ward and an opponent's bolt resolves and destroys it.
 scenario ward-respects-layer-six-timestamps-and-removal
-cites 702.21a 613.1f 613.7
+cites 702.21a 613.1f 613.8a
 source cr-rule 702.21a
 seats 2
 format duel
@@ -18,8 +17,7 @@ def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
 
 [setup]
 card p1 hand "Bestow Crown" as @bestow
-card p1 hand "Hush Spell" as @hush1
-card p1 hand "Hush Spell" as @hush2
+card p1 hand "Hush Spell" as @hush
 card p1 battlefield "Meadow Cat" as @cat
 card p2 hand "Shatter Bolt" as @bolt1
 card p2 hand "Shatter Bolt" as @bolt2
@@ -30,11 +28,8 @@ card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
-# Earlier removal on @cat, then newer Royal Role attached: @cat has ward {1}.
+# The Role is attached first and grants ward {1}.
 [actions]
-p1 cast @hush1 target @cat
-p1 pass
-p2 pass
 p1 cast @bestow target @cat
 p1 pass
 p2 pass
@@ -43,6 +38,7 @@ p2 pass
 attached @role @cat
 has-keyword @cat ward
 
+# The granted ward {1} counters an unpaid bolt.
 [actions]
 p1 pass
 p2 cast @bolt1 target @cat
@@ -50,12 +46,13 @@ p2 pass
 p1 pass
 
 [expect]
-zone @cat battlefield
 zone @bolt1 graveyard
+zone @cat battlefield
 
-# Newer removal on @cat after the Role: @cat loses ward {1} and dies to bolt2.
+# A newer effect strips the Role's abilities: the ward grant depended on it,
+# so it does not exist and the creature loses ward.
 [actions]
-p1 cast @hush2 target @cat
+p1 cast @hush target @role
 p1 pass
 p2 pass
 

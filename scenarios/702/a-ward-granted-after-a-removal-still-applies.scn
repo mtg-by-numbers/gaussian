@@ -1,0 +1,51 @@
+# When a lose-all-abilities effect is older than the ward grant it is not a
+# dependency of it, so timestamp order applies (CR 613.7): the printed ward is
+# taken away first, then a newer Aura grants ward {1} back, and an opponent's
+# unpaid ward trigger is countered.
+scenario a-ward-granted-after-a-removal-still-applies
+cites 702.21a
+source cr-rule 702.21a
+seats 2
+format duel
+tag layer keyword target trigger
+def "Bestow Crown" sorcery cost {W} token 1 "Crown Mantle" attached
+def "Crown Mantle" token-kind RoleRoyal
+def "Meadow Cat" creature 2/2 ward {1}
+def "Hush Spell" sorcery cost {0} target permanent lose-abilities target eot
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Bestow Crown" as @bestow
+card p1 hand "Hush Spell" as @hush
+card p1 battlefield "Meadow Cat" as @cat
+card p2 hand "Shatter Bolt" as @bolt
+mana p1 {W}
+await @role "Crown Mantle"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The older removal takes the printed ward {1}; the newer Role grants it back.
+[actions]
+p1 cast @hush target @cat
+p1 pass
+p2 pass
+p1 cast @bestow target @cat
+p1 pass
+p2 pass
+
+[expect]
+attached @role @cat
+has-keyword @cat ward
+
+# The opponent's bolt is countered unless they pay the granted ward {1}.
+[actions]
+p1 pass
+p2 cast @bolt target @cat
+p2 pass
+p1 pass
+
+[expect]
+zone @bolt graveyard
+zone @cat battlefield

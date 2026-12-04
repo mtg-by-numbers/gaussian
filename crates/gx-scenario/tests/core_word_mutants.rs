@@ -50,3 +50,28 @@ fn the_core_word_mutants_fail_at_the_fact_they_break() {
         assert!(msg.contains(want), "{name} {file}: {msg}");
     }
 }
+
+/// CR 702.21a: a layer-6 grant carries its ward code in the byte above the
+/// keyword bits, so dropping that byte leaves no ward and both ward scenarios
+/// fail their first granted-ward fact.
+#[test]
+fn granted_ward_ignored_drops_the_ward_grant() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let m = mutation("GrantedWardIgnored");
+    for file in [
+        "702/ward-respects-layer-six-timestamps-and-removal.scn",
+        "702/a-ward-granted-after-a-removal-still-applies.scn",
+    ] {
+        let path = root.join("scenarios").join(file);
+        let clean = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(clean.outcome, run::Outcome::Pass, "{file}");
+        let (r, cause) =
+            run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+        let line = run::verdict_line(&r, cause);
+        assert!(
+            matches!(r.outcome, run::Outcome::Fail(_)),
+            "GrantedWardIgnored {file}: {line}"
+        );
+    }
+}

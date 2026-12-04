@@ -625,15 +625,7 @@ where
     };
     let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
     if to < SEAT_LIMIT {
-        return Ok(toxic::seat_results(
-            g,
-            pcx.prog,
-            &d.view(),
-            ev,
-            src_ch.as_ref(),
-            kw,
-            out,
-        ));
+        return toxic::seat_results(g, d, pcx, ev, src_ch.as_ref(), kw, out);
     }
     let life = (kw & chars::kw::LIFELINK != 0)
         .then_some(src_ctl)

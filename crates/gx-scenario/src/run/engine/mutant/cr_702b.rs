@@ -78,7 +78,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::GrantedWardIgnored,
         &["702.21a"],
-        &["ward-respects-layer-six-timestamps-and-removal"],
+        &[
+            "ward-respects-layer-six-timestamps-and-removal",
+            "a-ward-granted-after-a-removal-still-applies",
+        ],
     ),
     (
         M::ExaltedOnTwoAttackers,
