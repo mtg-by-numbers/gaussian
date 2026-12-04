@@ -2,11 +2,12 @@
 //! - `commander_games` runs `gx_bench::transition::n4::real_cmdr_play` over
 //!   a seed slice and asserts `Attach` events occur (CR 301.5, 701.3a, 702.6a).
 //! - `aura_commander_games` seats four legal mono-colour Commander decks
-//!   (W, U, B, R) round-robin from the compiled pool with at least one
-//!   non-control Aura and one control Aura (selected by shape: an
-//!   `Ability::Static` with `Scope::Attached`, never by name) alongside
-//!   Equipment, and asserts Aura casts, Aura attaches and `Attach` events
-//!   occur (CR 303.4a, 608.3c, 613.1b, 701.3a).
+//!   (W, U, B, R) round-robin from the compiled pool with a non-control Aura
+//!   and every control Aura the colour's identity allows within the
+//!   round-robin's depth (selected by shape: an `Ability::Static` with
+//!   `Scope::Attached`, never by name) alongside Equipment, and asserts Aura
+//!   casts, a control Aura cast, Aura attaches and `Attach` events occur
+//!   (CR 303.4a, 303.4f, 608.3c, 613.1b, 701.3a).
 
 use std::collections::BTreeMap;
 
@@ -150,6 +151,15 @@ fn key<'a>(p: &PoolCard<'a>) -> (u8, &'a str) {
     (p.row.mana_value, p.l.oracle_id.as_str())
 }
 
+/// Moves `v`'s first Aura of the wanted kind (a control Aura when `control`,
+/// else a non-control one) to the end of `front`; `v` is sorted by (mana
+/// value, Oracle id), so that is the cheapest Aura of that kind.
+fn take_front(v: &mut Vec<usize>, pool: &[PoolCard<'_>], control: bool, front: &mut Vec<usize>) {
+    if let Some(pos) = v.iter().position(|&i| is_attached_aura(&pool[i], control)) {
+        front.push(v.remove(pos));
+    }
+}
+
 fn basics(pool: &[PoolCard<'_>]) -> [Option<usize>; 5] {
     let mut basic = [None::<usize>; 5];
     for (i, p) in pool.iter().enumerate() {
@@ -174,9 +184,15 @@ fn commander_of(pool: &[PoolCard<'_>], c: u8) -> usize {
         .expect("a mono-colour legendary creature commander")
 }
 
-/// Round-robin spells of colour `c`, seating at least one control Aura (when
-/// the colour has one) and one non-control Aura ahead of Equipment inside the
-/// "Aura or Equipment" family so Auras are played alongside Equipment.
+/// Round-robin spells of colour `c`, seating the Auras of the "Aura or
+/// Equipment" family ahead of its Equipment so Auras are played alongside it:
+/// the cheapest control Aura, one non-control Aura, then every other control
+/// Aura the colour can legally hold (CR 903.5c).
+///
+/// The family list's front is all the round-robin reaches before [`SPELLS`]
+/// fills (a colour's family lands only a handful of cards in a deck), and a
+/// control Aura is what this game is here to cast: only one of the four mono
+/// decks can hold one at all, so that deck seats every one its depth allows.
 fn spells_with_auras(pool: &[PoolCard<'_>], c: u8, cmdr: usize) -> Vec<usize> {
     let mut by_family: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, p) in pool.iter().enumerate() {
@@ -192,11 +208,10 @@ fn spells_with_auras(pool: &[PoolCard<'_>], c: u8, cmdr: usize) -> Vec<usize> {
         v.sort_by(|&a, &b| key(&pool[a]).cmp(&key(&pool[b])));
         if *fam == FAMILY {
             let mut front = Vec::new();
-            if let Some(pos) = v.iter().position(|&i| is_attached_aura(&pool[i], true)) {
-                front.push(v.remove(pos));
-            }
-            if let Some(pos) = v.iter().position(|&i| is_attached_aura(&pool[i], false)) {
-                front.push(v.remove(pos));
+            take_front(v, pool, true, &mut front);
+            take_front(v, pool, false, &mut front);
+            while v.iter().any(|&i| is_attached_aura(&pool[i], true)) {
+                take_front(v, pool, true, &mut front);
             }
             front.append(v);
             *v = front;
@@ -328,10 +343,11 @@ fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize, usize) {
     (aura_cast, ctrl_cast, attaches, aura_attaches)
 }
 
-/// Four-seat Commander game (W, U, B, R) seating real Auras (including a
-/// control Aura) and Equipment in the round-robin, verifying zero allocations,
-/// Aura casts, a real Aura attaching (counted apart from Equipment), and
-/// `Attach` events (CR 303.4a, 608.3c, 613.1b, 701.3a).
+/// Four-seat Commander game (W, U, B, R) seating real Auras (including the
+/// control Auras a colour can legally hold) and Equipment in the round-robin,
+/// verifying zero allocations, Aura casts, a control Aura cast, a real Aura
+/// attaching (counted apart from Equipment), and `Attach` events (CR 303.4a,
+/// 303.4f, 608.3c, 613.1b, 701.3a).
 pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     let Some(dir) = ogram::default_dir() else {
         println!("real_attached: SKIP: {}", ogram::ABSENT);
@@ -353,20 +369,25 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
         })
         .collect();
     let ad = build_aura_decks(&pool);
-    let (mut aura_casts, mut attaches, mut aura_attaches) = (0u32, 0usize, 0usize);
+    let (mut aura_casts, mut ctrl_casts, mut attaches, mut aura_attaches) =
+        (0u32, 0u32, 0usize, 0usize);
     for seed in seeds.clone() {
-        let (a, _, t, u) = play_aura_seed(&ad, seed);
+        let (a, c, t, u) = play_aura_seed(&ad, seed);
         aura_casts += a;
+        ctrl_casts += c;
         attaches += t;
         aura_attaches += u;
     }
-    // measured, origin/main at 8571e886, seeds 1..=8: `ctrl_cast` is 1 at seed 1
-    // and 0 at seeds 2..=8, so shard b casts no control Aura and a per-shard
-    // `ctrl_casts > 0` cannot hold here; nothing is asserted about `ctrl_casts`,
-    // and the control-Aura assertion is brief I1112b.
+    // measured, seeds 1..=8: `ctrl_cast` is 1 at seed 1 (shard a) and 1 at seed
+    // 7 (shard b), and 0 at the other six. Before the deck seated the colour's
+    // other control Auras it was 1 at seed 1 and 0 at seeds 2..=8.
     assert!(
         aura_casts > 0,
         "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"
+    );
+    assert!(
+        ctrl_casts > 0,
+        "CR 303.4f, 613.1b: seeds {seeds:?} cast no control Aura"
     );
     assert!(
         aura_attaches > 0,
