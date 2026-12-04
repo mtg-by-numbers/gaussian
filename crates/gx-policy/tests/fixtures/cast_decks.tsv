@@ -1,0 +1,22 @@
+# The cast stage's own decks (HB3): rule C5 (a counter is never cast unless
+# another seat's spell is on the stack) and rule C6's command-zone tax (a
+# commander that dies is recast for {2} more each time) need a game the four
+# fixed policy decks do not give. Deck 0 holds a general counter and its
+# islands; deck 1 holds removal, which the target rules aim at the strongest
+# opposing creature, a commander; decks 2 and 3 are the commanders it kills.
+# Counts keep each list at 99 cards plus its commander (CR 903.5a).
+# `<deck> <C|M> <count> <Oracle id>`, library order.
+0	C	1	4bbc5df9-60d7-46c1-8856-91c9c74abf18
+0	M	37	b2c6aa39-2d2a-459c-a555-fb48ba993373
+0	M	30	cc187110-1148-4090-bbb8-e205694a39f5
+0	M	32	68f84643-c0f9-4d31-ba2e-38b65ab45d04
+1	C	1	72217c2e-4f6b-41da-8de1-bb6892d3c452
+1	M	37	56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+1	M	40	938b4e2c-88d9-4637-bc00-e228920c9a78
+1	M	22	6048fc70-0dcc-4b54-977d-16e240225f82
+2	C	1	1f14d336-71ef-4e3f-b8e0-42585af8db40
+2	M	37	a3fb7228-e76b-4e96-a40e-20b5fed75685
+2	M	62	ce000c0b-db42-4569-855f-f4eae0431c09
+3	C	1	856245a6-c697-4f03-90be-77d8eb2d274e
+3	M	37	b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+3	M	62	ce000c0b-db42-4569-855f-f4eae0431c09

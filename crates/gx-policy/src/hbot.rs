@@ -26,7 +26,9 @@
 //! |---|---|---|---|
 //! | mulligan | keep a hand of 2 to 5 lands, else mulligan once (as `heuristic-v0`) | too few lands cannot cast, too many cast nothing | 103.5 |
 //! | priority, own main, a land listed | the land `land` ranks L1 to L4 | the drop that covers the hand's largest colour gap is the one that unlocks the most cards | 305.1 |
-//! | priority, a cast the engine allows | `cast` (HB3; a stub in HB4) | | 601.2 |
+//! | priority, own turn, a non-empty stack | `cast` ranks the listed instant-speed casts (`cast` C5, C7) | a response window is gorge's own, and a counter needs a foreign spell | 117.1a |
+//! | priority, a cast the engine allows | `cast` ranks the listed casts by worth, reserve and command-zone tax (`cast` C1 to C8) | a creature outranks a one-shot, the biggest one-shot wins, the reserve is a preference and a recast must be worth its tax | 601.2 |
+//! | priority, an opponent's end step | the listed instant of the highest mana value (`cast` C7) | instants stay up through the opponents' turns | 513.1 |
 //! | priority, an ability listed | `ability` takes the top-ranked one; when none ranks, the pass (A4) | the pass is what ends a turn no activation improves | 602.1 |
 //! | priority, anything else | pass (class `PASS`, entry 0) | | 117.3d |
 //! | a mana window | done if listed, else abandon if listed and cast nothing more this turn | the engine pays | 601.2g, 601.2h |
@@ -285,14 +287,25 @@ impl Hbot {
     /// Priority (CR 117): land, cast, ability, pass, in gorge's order
     /// (`policy.go:518-633`).
     fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
-        if v.stack_len() != 0 {
-            return pass(p);
-        }
         let t = v.turn();
         if v.active() != 0 {
             // CR 513.1: an opponent's end step, an instant only.
-            if v.step() == stepid::END && self.m.no_cast != t && cast_listed(v, p, true) {
-                return cast::choose(v, p, b);
+            if v.stack_len() == 0
+                && v.step() == stepid::END
+                && self.m.no_cast != t
+                && cast_listed(v, p, true)
+            {
+                return cast_or_pass(v, p, b);
+            }
+            return pass(p);
+        }
+        // C7: a response window on the seat's own turn (CR 117.1a): the stack
+        // holds a spell or ability, so every cast listed now is instant-speed.
+        // gorge casts in every priority window; off its own turn this lane
+        // keeps `heuristic-v0`.
+        if v.stack_len() != 0 {
+            if self.m.no_cast != t && cast_listed(v, p, false) {
+                return cast_or_pass(v, p, b);
             }
             return pass(p);
         }
@@ -308,7 +321,7 @@ impl Hbot {
             return pass(p);
         }
         if cast_listed(v, p, false) {
-            return cast::choose(v, p, b);
+            return cast_or_pass(v, p, b);
         }
         if activate_listed(p) {
             return ability::choose(v, p, b, &mut self.m.acts);
@@ -342,6 +355,12 @@ fn first(p: &Pending<'_>, c: u8) -> Option<usize> {
 /// The pass: the `PASS` code, entry 0 of a priority list (CR 117.3d).
 fn pass(p: &Pending<'_>) -> Option<usize> {
     first(p, class::PASS)
+}
+
+/// The cast stage's listed pick, else a pass: a cast the stage refuses is not
+/// handed to `heuristic-v0`, which would cast it (C5, C6).
+fn cast_or_pass(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
+    cast::choose(v, p, b).or_else(|| pass(p))
 }
 
 /// The object `n` names, if the seat lists it.
