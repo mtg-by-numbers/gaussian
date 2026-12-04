@@ -38,6 +38,22 @@ const WIDEN_ALL: u32 = ce::head::special::REMOVE_ALL
     | ce::head::special::COLOUR_REACHED
     | ce::head::special::PT_REACHED;
 
+/// Slot facets a counted size or a full-walk static condition reads (CR
+/// 604.3, 611.3a): zone, characteristics, statics, control, phasing,
+/// designations (commanders) and counters. The status-only patch facets
+/// must stay outside them, or a tap-only refresh on a counted board would
+/// skip a walk that moves a count ([`seed`]).
+const COUNT_READS: gx_state::event::facet::FacetSet = gx_state::event::facet::ZONE
+    | gx_state::event::facet::INCARNATION
+    | gx_state::event::facet::CHARS_BASE
+    | gx_state::event::facet::CE
+    | gx_state::event::facet::CONTROLLER
+    | gx_state::event::facet::PHASING
+    | gx_state::event::facet::FACE_DOWN
+    | gx_state::event::facet::DESIGNATION
+    | gx_state::event::facet::COUNTERS;
+const _: () = assert!(COUNT_READS & STATUS_ONLY == 0);
+
 /// What the entries' reach can add to R, on top of the dirty slots.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reach {
@@ -417,11 +433,24 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     } else {
         // A full-walk entry's counted objects are the battlefield's: a
         // status-only change there is walked with the rest of the segment.
-        let counted = reach == Reach::Battlefield;
-        // R from the dirty summary (03 "Incremental behaviour"). A
+        // R from the dirty summary (03 "Incremental behaviour").
+        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, added, lists);
+        // A counted size (CR 604.3) reads the battlefield's zones, walked
+        // types, controllers, subtypes and phasing, hand and graveyard sizes
+        // and the departed seats; a full-walk static condition (CR 611.3a)
+        // reads life, commanders and control. None reads a status-only facet
+        // (tapped, combat, control-since, stack; [`COUNT_READS`]). So with no
+        // other dirty slot, no added entry, no departure (CR 800.4a) and no
+        // dirty dynamic-condition facet nothing a full walk reads moved: R
+        // stays empty and the status-only slots are patched. Otherwise a
         // battlefield slot is walked with the counted size's segment, so its
         // patch is dropped.
-        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, added, lists);
+        let counted = reach == Reach::Battlefield
+            && (out.nonempty
+                || added
+                || (0..facts.n)
+                    .any(|seat| r.parts.dr.dirty_seat(seat) & super::HEADER_INPUTS != 0)
+                || crate::derive::dynamic::dirty(&r.parts.dr, r.parts.ce_orders, facts.n));
         if counted {
             drop_battlefield_patches(facts, &mut out);
         }

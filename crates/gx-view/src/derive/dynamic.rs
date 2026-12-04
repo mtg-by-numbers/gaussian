@@ -67,7 +67,7 @@ pub(super) const fn facets(codes: u8) -> (FacetSet, FacetSet, bool) {
 /// `ce` build is currently dirty in `dr` (CR 611.3a).
 #[cold]
 #[inline(never)]
-pub(super) fn dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
+pub(crate) fn dirty(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: usize) -> bool {
     let codes = crate::ce::dyn_codes(ce_orders);
     if codes == 0 {
         return false;
