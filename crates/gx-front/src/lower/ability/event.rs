@@ -63,6 +63,10 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
 /// One `EventSpec` (externally tagged): the trigger events of
 /// [`TriggerEvent`]; any other refuses by its kind.
 pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
+    // An M1 lane's event (SEAM-M1), else today's arms.
+    if let Some(r) = crate::lower::lanes::trigger_event(v) {
+        return r;
+    }
     let Some([(k, a)]) = v.obj() else {
         return Err(format!("EventSpec::{}", v.str().unwrap_or("?")));
     };

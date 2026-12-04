@@ -39,6 +39,7 @@ pub mod costred;
 pub mod enter;
 pub mod flow;
 pub mod gift;
+pub mod lanes;
 pub mod library;
 pub mod modal;
 // Wave 11.
@@ -614,6 +615,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
                 && !schema.is_vocabulary(k)
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
+                && !lanes::exempt(a, k)
             {
                 missing_set.insert(k.clone());
             }

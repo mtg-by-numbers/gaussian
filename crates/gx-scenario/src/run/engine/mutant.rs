@@ -18,6 +18,11 @@
 //! one group file; a new group is one `file::Variant` pair in [`groups!`]
 //! below. Every variant is also an associated const of [`Mutation`] under its
 //! bare name (`Mutation::NoHaste`), so call sites and patterns read as before.
+//!
+//! M1 lanes (SEAM-M1): each queued M1 brief has its own stub group
+//! `m1_<brief>` (an empty `enum M`, empty tables, its `plan` and its
+//! [`hooks::Hooks`] impl), already listed in [`groups!`], in
+//! `HookPlan::of` and in `ext`'s table, so a lane edits only its own file.
 
 use std::fmt;
 
@@ -42,9 +47,22 @@ macro_rules! group {
     };
 }
 
-/// Expands optional `+ HOMES` and `+ SCOPED` markers on a [`groups!`] entry.
+/// Expands optional `+ HOMES`, `+ SCOPED` and `+ PLAN` markers on a
+/// [`groups!`] entry.
 macro_rules! group_opt {
     (@check) => {};
+    (@check PLAN $($rest:ident)*) => {
+        group_opt!(@check $($rest)*);
+    };
+    (@plan $file:ident $m:ident) => {
+        None
+    };
+    (@plan $file:ident $m:ident PLAN $($rest:ident)*) => {
+        Some($file::plan($m))
+    };
+    (@plan $file:ident $m:ident $other:ident $($rest:ident)*) => {
+        group_opt!(@plan $file $m $($rest)*)
+    };
     (@check HOMES $($rest:ident)*) => {
         group_opt!(@check $($rest)*);
     };
@@ -52,7 +70,7 @@ macro_rules! group_opt {
         group_opt!(@check $($rest)*);
     };
     (@homes $var:ident $file:ident) => {
-        std::iter::empty()
+        std::iter::empty::<(Mutation, &'static str)>()
     };
     (@homes $var:ident $file:ident HOMES $($rest:ident)*) => {
         $file::HOMES.iter().map(|&(m, h)| (Mutation::$var(m), h))
@@ -61,7 +79,7 @@ macro_rules! group_opt {
         group_opt!(@homes $var $file $($rest)*)
     };
     (@scoped $var:ident $file:ident) => {
-        std::iter::empty()
+        std::iter::empty::<(Mutation, &'static [&'static str], &'static [&'static str])>()
     };
     (@scoped $var:ident $file:ident SCOPED $($rest:ident)*) => {
         $file::SCOPED
@@ -75,7 +93,9 @@ macro_rules! group_opt {
 
 /// The group files, [`Mutation`] with one variant each, its name, parse,
 /// [`Mutation::all`] and [`Mutation::scoped`] (rows in this order, each
-/// group's in its own).
+/// group's in its own). The row lists are collected, not chained: a chain
+/// of every group's iterator is a type too deep for the compiler (tooling,
+/// so it allocates).
 macro_rules! groups {
     ($($file:ident :: $var:ident $(+ $opt:ident)*),* $(,)?) => {
         $(group_opt!(@check $($opt)*);)*
@@ -93,8 +113,9 @@ macro_rules! groups {
         impl Mutation {
             /// Every rule-wide wrong engine, with the CR ids whose scenarios must fail on it.
             pub fn all() -> impl Iterator<Item = (Mutation, &'static [&'static str])> {
-                std::iter::empty()
-                    $(.chain($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids))))*
+                let mut v = Vec::new();
+                $(v.extend($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids)));)*
+                v.into_iter()
             }
 
             /// The claim-scoped wrong engines whose group file declares a
@@ -104,8 +125,9 @@ macro_rules! groups {
             pub fn scoped() -> impl Iterator<
                 Item = (Mutation, &'static [&'static str], &'static [&'static str]),
             > {
-                std::iter::empty()
-                    $(.chain(group_opt!(@scoped $var $file $($opt)*)))*
+                let mut v = Vec::new();
+                $(v.extend(group_opt!(@scoped $var $file $($opt)*));)*
+                v.into_iter()
             }
 
             /// The wrong engines whose group file declares a `HOMES` row
@@ -114,20 +136,31 @@ macro_rules! groups {
             /// the mutation breaks. `corpus/cite_homes.rs` checks the rule-map
             /// rows of the ids its scenarios cite against it.
             pub fn homes() -> impl Iterator<Item = (Mutation, &'static str)> {
-                std::iter::empty()
-                    $(.chain(group_opt!(@homes $var $file $($opt)*)))*
+                let mut v = Vec::new();
+                $(v.extend(group_opt!(@homes $var $file $($opt)*));)*
+                v.into_iter()
             }
 
             /// Every wrong engine a group file declares, in each file's
             /// declaration order, whether or not an `ALL` row names it.
             pub fn variants() -> impl Iterator<Item = Mutation> {
-                std::iter::empty()
-                    $(.chain($file::VARIANTS.iter().map(|&m| Mutation::$var(m))))*
+                let mut v = Vec::new();
+                $(v.extend($file::VARIANTS.iter().map(|&m| Mutation::$var(m)));)*
+                v.into_iter()
             }
 
             /// The group files, in [`Mutation::all`] order.
             pub fn group_names() -> &'static [&'static str] {
                 &[$(stringify!($file),)*]
+            }
+
+            /// The hook plan a `+ PLAN` group declares in its own file
+            /// (its `plan`), else `None`: [`HookPlan::of`] decides the rest.
+            pub(super) const fn own_plan(self) -> Option<HookPlan> {
+                match self {
+                    Mutation::None => None,
+                    $(Mutation::$var(_m) => group_opt!(@plan $file _m $($opt)*),)*
+                }
             }
 
             /// The group file that owns this wrong engine (`none` for the real one).
@@ -211,6 +244,35 @@ groups! {
     cr2_keywords::Cr2Keywords + SCOPED,
     cr2_layouts::Cr2Layouts + SCOPED,
     cr2_damage::Cr2Damage + SCOPED,
+    // M1 lane stubs (SEAM-M1): one group per queued M1 brief, filled by
+    // that lane in its own file.
+    m1_l17::M1L17 + HOMES + SCOPED + PLAN,
+    m1_l19::M1L19 + HOMES + SCOPED + PLAN,
+    m1_l21::M1L21 + HOMES + SCOPED + PLAN,
+    m1_l22::M1L22 + HOMES + SCOPED + PLAN,
+    m1_l25::M1L25 + HOMES + SCOPED + PLAN,
+    m1_r7::M1R7 + HOMES + SCOPED + PLAN,
+    m1_s1::M1S1 + HOMES + SCOPED + PLAN,
+    m1_s4::M1S4 + HOMES + SCOPED + PLAN,
+    m1_s5::M1S5 + HOMES + SCOPED + PLAN,
+    m1_s7::M1S7 + HOMES + SCOPED + PLAN,
+    m1_s10::M1S10 + HOMES + SCOPED + PLAN,
+    m1_s11::M1S11 + HOMES + SCOPED + PLAN,
+    m1_t2::M1T2 + HOMES + SCOPED + PLAN,
+    m1_t3::M1T3 + HOMES + SCOPED + PLAN,
+    m1_t4::M1T4 + HOMES + SCOPED + PLAN,
+    m1_t5::M1T5 + HOMES + SCOPED + PLAN,
+    m1_t7::M1T7 + HOMES + SCOPED + PLAN,
+    m1_t8::M1T8 + HOMES + SCOPED + PLAN,
+    m1_t10::M1T10 + HOMES + SCOPED + PLAN,
+    m1_t12::M1T12 + HOMES + SCOPED + PLAN,
+    m1_t13::M1T13 + HOMES + SCOPED + PLAN,
+    m1_t14b::M1T14b + HOMES + SCOPED + PLAN,
+    m1_t15::M1T15 + HOMES + SCOPED + PLAN,
+    m1_t16::M1T16 + HOMES + SCOPED + PLAN,
+    m1_counters::M1Counters + HOMES + SCOPED + PLAN,
+    m1_state::M1State + HOMES + SCOPED + PLAN,
+    m1_thisway::M1Thisway + HOMES + SCOPED + PLAN,
 }
 
 mod ext;
@@ -274,6 +336,10 @@ impl HookPlan {
         ext_before: false,
     };
 
+    /// An M1 lane stub's default (SEAM-M1): every snapshot and both `ext`
+    /// hooks, until the lane narrows its group's `plan`.
+    const LANE: Self = Self::ext(true, true, true);
+
     const fn w1(slots: bool, lives: bool, library: bool) -> Self {
         Self {
             active: true,
@@ -296,10 +362,14 @@ impl HookPlan {
         }
     }
 
-    /// Computes the snapshot and hook plan for `m` once at game creation.
-    /// Exhaustive over all [`Mutation`] group variants so a new group must
-    /// declare its snapshot needs.
+    /// Computes the snapshot and hook plan for `m` once at game creation:
+    /// a `+ PLAN` group's own `plan`, else the arms below, which list every
+    /// other group so a new group must declare its snapshot needs here or
+    /// in its file.
     pub(super) const fn of(m: Mutation) -> Self {
+        if let Some(p) = m.own_plan() {
+            return p;
+        }
         match m {
             Mutation::Cr60(cr_60::M::SpellIsManaAbility)
             | Mutation::TrigFaces(trig_faces::M::AdventureCopyUsesCreature) => {
@@ -395,6 +465,10 @@ impl HookPlan {
             }
             Mutation::Cr2Status(_) | Mutation::Cr2Objects(_) => Self::ext(true, false, true),
             Mutation::Cr2Keywords(_) => Self::ext(true, true, true),
+
+            // `+ PLAN` groups (the M1 lane stubs of SEAM-M1) answered from
+            // their own file above.
+            _ => Self::NONE,
         }
     }
 }

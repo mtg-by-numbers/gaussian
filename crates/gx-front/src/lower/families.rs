@@ -147,15 +147,16 @@ pub const ALL: [Family; 24] = [
     },
 ];
 
-/// Whether some family lowers `kind`.
+/// Whether some family, or some M1 lane (`super::lanes`), lowers `kind`.
 pub fn lowered(kind: &str) -> bool {
-    ALL.iter().any(|f| f.kinds.contains(&kind))
+    ALL.iter().any(|f| f.kinds.contains(&kind)) || super::lanes::lowered(kind)
 }
 
 /// Every family's name, version and kinds, in order: the part of the
-/// lowered-faces cache key the families own (`super::cache_path`).
+/// lowered-faces cache key the families own (`super::cache_path`), then
+/// the M1 lanes' part (`super::lanes::key`).
 pub fn key() -> String {
-    key_of(&ALL)
+    key_of(&ALL) + &super::lanes::key()
 }
 
 /// [`key`] of any list of families.

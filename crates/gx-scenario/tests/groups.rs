@@ -98,9 +98,9 @@ fn every_group_has_rows() {
     let names = Mutation::group_names();
     assert!(names.len() > 1, "more than one group");
     for g in names {
-        if g.starts_with("cr2_") {
-            // A wave-2 lane's stub group has no row until its lane adds one
-            // (`cr2_groups_are_registered`).
+        if g.starts_with("cr2_") || g.starts_with("m1_") {
+            // A wave-2 or M1 lane's stub group has no row until its lane
+            // adds one (`cr2_groups_are_registered`, SEAM-M1).
             continue;
         }
         assert!(
@@ -178,8 +178,13 @@ fn cr2_groups_are_registered() {
         .iter()
         .position(|n| n.starts_with("cr2_"))
         .expect("a cr2 group");
+    let cr2: Vec<&str> = names[first..]
+        .iter()
+        .copied()
+        .take_while(|n| n.starts_with("cr2_"))
+        .collect();
     assert_eq!(
-        &names[first..],
+        cr2,
         LANES
             .map(|k| format!("cr2_{k}"))
             .iter()
