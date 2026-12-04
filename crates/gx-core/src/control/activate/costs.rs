@@ -354,7 +354,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
-            leg::DISCARD_RANDOM if !random::payable(cx, seat, l) => return false,
+            // CR 601.2h: the discard legs are tested together below.
             leg::DISCARD_RANDOM => {}
             // CR 118.13: its options are tested together by `flex::pays`.
             leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
@@ -406,6 +406,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if life > 0
         && life_loss_prohibited(cx, seat, u32::try_from(life).unwrap_or(u32::MAX)).unwrap_or(false)
     {
+        return false;
+    }
+    if !random::payable(cx, seat, ab.costs) {
         return false;
     }
     match picks {

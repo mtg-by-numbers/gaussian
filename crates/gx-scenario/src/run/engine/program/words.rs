@@ -556,6 +556,8 @@ fn leg_dropped(l: &LegWord, m: Mutation) -> bool {
         ),
         LegWord::OncePerTurn => m == Mutation::OncePerTurnDropped,
         LegWord::RequiresControl(..) => m == Mutation::RestrictionDropped,
+        // CR 601.2h: the chosen leg no longer counts toward the hand check.
+        LegWord::Discard(..) => m == Mutation::DiscardLegsSeparate,
         _ => false,
     }
 }
