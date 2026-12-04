@@ -13,7 +13,6 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
 
-use gx_prog::filter as pf;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
@@ -34,12 +33,14 @@ use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use self::part_filter::{on_battlefield, passes_part_filter};
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod combat;
 mod instances;
 pub(crate) use instances::flanking as flanking_instances;
+mod part_filter;
 mod pt_mod;
 pub use combat::{exalted_attacks_alone, pend_flanking};
 pub(crate) use pt_mod::resolve as resolve_pt_mod;
@@ -345,52 +346,6 @@ pub(super) fn started_before_l6(rd: &WardRead<'_>, ce_e: &CeEntry) -> bool {
         && ce::entries(rd.v).any(|o| o.effect == ce_e.effect && o.layer < layer::L6)
 }
 
-/// Whether slot `si` (`e` its `chars` entry) passes `ce_e`'s program filter `f`
-/// (mirroring `gx_view::chars::scope::program_filter`, CR 611.3a).
-fn passes_part_filter(
-    rd: &WardRead<'_>,
-    ce_e: &CeEntry,
-    f: &pf::Filter,
-    you: u8,
-    si: usize,
-    e: &ChEntry,
-) -> bool {
-    let Some(slot) = rd.slots.get(si) else {
-        return false;
-    };
-    let obj = ObjRef {
-        slot: si as u16,
-        incarnation: slot.incarnation,
-    }
-    .to_u32();
-    let cand = chars::candidate(rd.prog, e, obj, f, Some(slot));
-    let attached = if f.reads_attached() {
-        store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
-            .and_then(|s| rd.slots.get(usize::from(s)))
-            .map(|x| x.attached)
-            .filter(|&a| a != 0 && store::resolve(rd.slots, ObjRef::from_u32(a)).is_some())
-            .unwrap_or(0)
-    } else {
-        0
-    };
-    let mut fcx = pf::FilterCx {
-        controller: you,
-        source: ce_e.src,
-        attached,
-        source_card: 0,
-        ..pf::FilterCx::default()
-    };
-    // CR 607.2: the static's own choice, read only for an atom that asks for
-    // it.
-    if f.reads_chosen() {
-        crate::chosen::set_cx(
-            &mut fcx,
-            crate::chosen::marks_in(rd.links, rd.links_free, ce_e.src),
-        );
-    }
-    pf::test(f, &cand, &fcx)
-}
-
 /// Result of resolving a static entry's source and attachment/self/other
 /// scope tests against target slot `si`.
 enum ScopeCheck {
@@ -507,7 +462,10 @@ pub(super) fn ce_reaches_slot(
         .slots
         .get(si)
         .is_some_and(|s| s.status & status::PHASED_OUT == 0);
-    if !live || (p.filter.types_any != 0 && chars::types(e) & p.filter.types_any == 0) {
+    if !live
+        || !on_battlefield(e)
+        || (p.filter.types_any != 0 && chars::types(e) & p.filter.types_any == 0)
+    {
         return false;
     }
     let ctl_ok = match p.filter.ctl {
