@@ -282,6 +282,7 @@ groups! {
     pb1::Pb1 + HOMES + SCOPED + PLAN,
     pb2::Pb2 + HOMES + SCOPED + PLAN,
     pb4b::Pb4b + HOMES + SCOPED + PLAN,
+    pb8::Pb8 + HOMES + SCOPED + PLAN,
     pb9::Pb9 + HOMES + SCOPED + PLAN,
 }
 
@@ -311,7 +312,7 @@ pub(super) use rules::Hidden;
 
 use super::verbs::Kind;
 use super::{Game, Layout};
-use crate::dsl::Verb;
+use crate::dsl::{Action, Verb};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -525,13 +526,16 @@ pub(super) struct Before {
 
 impl<G: Layout> Game<G> {
     /// A decision verb the mutation answers itself: `Some` when it did.
-    pub(super) fn mutate_decide(&self, verb: Verb) -> Option<u32> {
+    pub(super) fn mutate_decide(&mut self, a: &Action) -> Option<u32> {
         let ignored = match self.mutation {
-            Mutation::PassIgnored => verb == Verb::Pass,
-            Mutation::ConcedeIgnored => verb == Verb::Concede,
+            Mutation::PassIgnored => a.verb == Verb::Pass,
+            Mutation::ConcedeIgnored => a.verb == Verb::Concede,
             _ => false,
         };
-        ignored.then_some(1)
+        if ignored {
+            return Some(1);
+        }
+        self.wrong_seat_answers(a)
     }
 
     /// The legal index answered for the chosen `index` of `count`: a

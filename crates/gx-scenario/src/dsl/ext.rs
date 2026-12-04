@@ -159,6 +159,7 @@ pub const BASE_EXPECTS: &[&str] = &[
     "mode",
     "library",
     "share",
+    "picked",
 ];
 
 /// The setup words `stmt::setup_stmt` parses itself (and `tape`).

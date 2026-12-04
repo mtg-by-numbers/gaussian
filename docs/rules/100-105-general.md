@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 101.2 | "Can't" beats "can" | `gx-core::control::combat::rule` combat candidate filter (with `gx-core::legal` for spells and activations); `gx-core::exec` `LOSE_GAME` probes its `SeatLeaves` row first; `gx-core::replace` probes both the `SeatLeaves` row (qualifier `LOST`) and the `GameOver` row (qualifier `WON`, `gx-view::repl_index`) | `check` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`); a real card's "you can't lose" and "your opponents can't win" statics serve the same `ReplDef`s the stub served, so an effect's loss or win is dropped (`scenarios/104/a-real-card-stops-a-loss-and-a-win.scn`) |
 | 101.2a | Adding and removing abilities is not "can't" | `gx-view::ce` layer 6 | `view` | follows |
 | 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand; `DRAW`, `ADD_MANA` and a seat's counters do nothing on a departed seat (`gx-core::exec::each::left`, CR 800.4a) | `op` | partial: per-player effects; follows the departed-seat part (`scenarios/101/a-departed-seat-draws-nothing-and-gets-no-counters-or-mana.scn`) |
-| 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames; a replacement batch's rows are sorted by decider (`gx-core::replace::apnap_order`, entry choices included); a for-each-player body (`FOR_EACH_SEAT`, `gx-compile::routine::players`) walks the seats from the active player, and one `BATCH_OPEN` per step of a for-each-player body that creates or moves objects (`gx-compile::routine::players`): the players choose in APNAP order, then each step's actions happen simultaneously (CR 101.4) | `decision` | partial: 101.4a, 101.4c and 101.4e follow (sacrifice round, two picks in order, mulligan bottoms from the starting seat); 101.4b needs a view of the pending picks, 101.4d a choice that raises another seat's choice; a for-each loop from the active seat only (`w11_players`), and its seats act in one batch when the body creates or moves objects (a draw body keeps CR 121.2) |
+| 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames, whose picks collect in the frame and are delivered once; `gx-view::seat_view::round_picks` shows a deciding seat the objects the round has picked so far, a pick hidden from it as a card (101.4a); a replacement batch's rows are sorted by decider (`gx-core::replace::apnap_order`, entry choices included); a for-each-player body (`FOR_EACH_SEAT`, `gx-compile::routine::players`) walks the seats from the active player, and one `BATCH_OPEN` per step of a for-each-player body that creates or moves objects (`gx-compile::routine::players`): the players choose in APNAP order, then each step's actions happen simultaneously (CR 101.4) | `decision` | follows: 101.4a, 101.4c and 101.4e follow (sacrifice round, two picks in order, mulligan bottoms from the starting seat); 101.4b: each seat sees the picks the round has made (`scenarios/101/each-seat-sees-the-earlier-seats-picks.scn`), a pick from a hidden zone as a face-down card (`scenarios/101/the-picks-of-a-hidden-choice-stay-face-down.scn`); 101.4d: a choice a seat's pick raises is asked at once and a round it starts begins at the active seat, so an earlier seat is asked before the seats still outstanding (`scenarios/101/a-choice-that-asks-an-earlier-seat-restarts-the-round.scn`); a for-each loop from the active seat only (`w11_players`), and its seats act in one batch when the body creates or moves objects (a draw body keeps CR 121.2) |
 | 102 | Group title | none | `definition` | none |
 | 102.1 | Players, active player, opponents | `gx-state::store` seats and header `active` | `table` | follows |
 | 102.2 | In a multiplayer game an opponent is every other player | `gx-compile::filter` `Opponents` operand, `gx-prog::filter::seats::OPPONENTS` | `compile` | follows: "target opponent" lowers to `Players::Opponents`, `Target::OPPONENTS` in the spec's `types`, and listing and legality skip the controller's seat (`gx-core/tests/target_opp2.rs`); filters and "each opponent" read every other seat |
@@ -143,7 +143,7 @@ three (Forge names 7 ids here, XMage 10).
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -152,7 +152,8 @@ three (Forge names 7 ids here, XMage 10).
 | A seat at 0 life and another drawing from an empty library in one SBA pass: both lose; the game ends in a draw if no seat remains | 104.3b, 104.3c, 104.4a |
 | Concede while an opponent is choosing targets | 104.3a |
 | Two mandatory triggers that loop forever with no choice: the game is a draw | 104.4b |
-| "Each player sacrifices a creature": active player chooses first, the rest see earlier choices | 101.4, 101.4b |
+| "Each player sacrifices a creature": active player chooses first, and the seats that follow see the choices already made; a pick from a hand is shown as a face-down card | 101.4, 101.4b |
+| A choice p3's pick raises for p1 is asked before p4, the seat of the walk still outstanding, because APNAP restarts from the active seat | 101.4d |
 | An effect allows a play the opponent's "can't" forbids: it can't be done | 101.2 |
 
 </details>

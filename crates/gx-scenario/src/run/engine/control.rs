@@ -179,7 +179,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// The action code a decision verb names (04 action classes).
-    fn code_for(&mut self, a: &Action) -> Result<u32, Refusal> {
+    pub(super) fn code_for(&mut self, a: &Action) -> Result<u32, Refusal> {
         Ok(match a.verb {
             Verb::Pass => code(class::PASS, 0),
             Verb::Keep => code(class::KEEP, 0),
@@ -265,7 +265,7 @@ impl<G: Layout> Game<G> {
         if let Some(r) = self.may_answer(a) {
             return r;
         }
-        if let Some(n) = self.mutate_decide(a.verb) {
+        if let Some(n) = self.mutate_decide(a) {
             return Ok(n);
         }
         if let Some(n) = self.ext_decide(a) {

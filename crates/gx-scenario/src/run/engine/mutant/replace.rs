@@ -10,7 +10,7 @@ use super::{Before, Mutation};
 use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_core::control::{Ctx, Decision, FrameKind, StepError, replace_run};
-use gx_core::legal::{self, arg_of, class, class_of};
+use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_core::replace::DECLINE;
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
@@ -227,6 +227,76 @@ impl<G: Layout> Game<G> {
             r.turn_plan.active = next;
             r.header.seat_fields[2] = next;
         }
+    }
+
+    /// `AskedFromWrongSeat`: a choice the scenario scripts is answered with a
+    /// legal answer of the seat the wrong engine is asking, instead of being
+    /// refused: the action's own answer when that seat may give it, else the
+    /// seat's first listed answer (a pass at a priority decision). The run
+    /// then reaches the fact the wrong order breaks (CR 101.4) instead of
+    /// stopping at "p2 acts but p3 decides" or "cast is not legal".
+    pub(in crate::run::engine) fn wrong_seat_answers(
+        &mut self,
+        a: &crate::dsl::Action,
+    ) -> Option<u32> {
+        if self.mutation != Mutation::AskedFromWrongSeat {
+            return None;
+        }
+        let dec = self.pending().ok()??;
+        let codes: Vec<u32> = match self.posed(&dec) {
+            Some(c) => c.to_vec(),
+            None => self
+                .control(|g, d, log, env| {
+                    let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                    let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+                    Ok((0..u32::from(dec.count))
+                        .filter_map(|i| legal::nth(&mut cx, posing, dec.kind, i))
+                        .collect())
+                })
+                .ok()?,
+        };
+        let asked = dec.answerer == a.seat.0;
+        if asked {
+            // Only a cast or a choose can be listed for the seat and still be
+            // refused as illegal (the wrong engine's active seat makes a
+            // sorcery uncastable): a verb whose legality is not a single code
+            // runs as the scenario wrote it.
+            let offered = match a.verb {
+                crate::dsl::Verb::Cast => match a.args.first() {
+                    Some(crate::dsl::Arg::Handle(h)) => self.live_slot(h).is_some_and(|si| {
+                        self.listed(code(
+                            class::CAST,
+                            gx_core::control::cast::operand(si as u16, 0, 0),
+                        ))
+                        .unwrap_or(false)
+                    }),
+                    _ => false,
+                },
+                crate::dsl::Verb::Choose => self
+                    .code_for(a)
+                    .ok()
+                    .is_some_and(|c| codes.contains(&c)),
+                _ => return None,
+            };
+            if offered {
+                return None;
+            }
+        }
+        let own = self.code_for(a).ok();
+        let want = own
+            .filter(|c| !asked && codes.contains(c))
+            .or_else(|| codes.first().copied())?;
+        let play = crate::dsl::Action {
+            seat: crate::dsl::Seat(dec.answerer),
+            verb: a.verb,
+            args: Vec::new(),
+        };
+        let ans = super::super::verbs::Answer {
+            want,
+            alt: None,
+            kind: super::super::verbs::Kind::Verb,
+        };
+        self.answer(&play, ans).ok()
     }
 
     /// After an action, applies the active `replace` group's post-action

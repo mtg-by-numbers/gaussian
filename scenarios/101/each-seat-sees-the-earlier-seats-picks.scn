@@ -1,0 +1,85 @@
+# Four seats, the active seat is p1: "each player sacrifices a creature". The
+# round is APNAP from p1, and a seat that chooses later knows the choices the
+# earlier seats already made (CR 101.4b): at p2's decision p1's creature is
+# already picked, at p3's the picks are p1's and p2's, and at p4's all three
+# earlier ones. The picks are permanent cards on the battlefield, so every
+# seat sees them by name (101.4a's face-down case is the discard scenario).
+scenario each-seat-sees-the-earlier-seats-picks
+cites 101.4b
+source cr-rule 101.4b
+seats 4
+format commander
+tag multiplayer apnap decision
+
+def "Ashen Levy" sorcery cost {0} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Bramble Cub" as @a1
+card p1 battlefield "Ridge Cub" as @a2
+card p2 battlefield "Bramble Cub" as @b1
+card p2 battlefield "Ridge Cub" as @b2
+card p3 battlefield "Bramble Cub" as @d1
+card p3 battlefield "Ridge Cub" as @d2
+card p4 battlefield "Bramble Cub" as @e1
+card p4 battlefield "Ridge Cub" as @e2
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Ashen Levy" as @spell
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+picked
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+picked @a1
+
+[actions]
+p2 choose @b1
+
+[expect]
+decision p3 choose
+picked @a1 @b1
+
+[actions]
+p3 choose @d1
+
+[expect]
+decision p4 choose
+picked @a1 @b1 @d1
+
+[actions]
+p4 choose @e1
+
+[expect]
+zone @a1 graveyard
+zone @b1 graveyard
+zone @d1 graveyard
+zone @e1 graveyard
+zone @a2 battlefield
+zone @spell graveyard
+decision p1 priority main1

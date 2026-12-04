@@ -123,6 +123,7 @@ impl<G: Layout> Game<G> {
             Expect::ChosenType(..) | Expect::ChosenColour(..) | Expect::ChosenWord(..) => {
                 self.entry_choice(e)
             }
+            Expect::Picked(want) => self.picked(want),
         }
     }
 
@@ -396,6 +397,68 @@ impl<G: Layout> Game<G> {
         let at = crate::dsl::STEPS.get(cursor).copied().unwrap_or("?");
         let ok = d.answerer == s.0 && name == kind && step.is_none_or(|w| w == at);
         check(ok, format!("p{} {name} in {at}", d.answerer + 1))
+    }
+
+    /// `picked @h... hidden...`: the objects the open APNAP round has
+    /// picked so far, as the pending decision's seat sees them (CR 101.4b,
+    /// 101.4a) through `gx_view::seat_view::round_picks`. A pick the seat
+    /// knows must be the card its handle named; one 101.4a leaves face down
+    /// must be `hidden` (shown as a card, never by its name). Compared as a
+    /// multiset: 101.4b is about what the seat knows, not the slot order.
+    pub(super) fn picked(&mut self, want: &[crate::dsl::Pick]) -> Observed {
+        use crate::dsl::Pick;
+        let mut want_cards: Vec<u16> = Vec::with_capacity(want.len());
+        for p in want {
+            let Pick::Card(h) = p else {
+                want_cards.push(gx_view::seat_view::UNKNOWN_CARD);
+                continue;
+            };
+            let Some(b) = self.bound(h) else {
+                return Observed::Differs(format!("@{h} is not named in [setup]"));
+            };
+            want_cards.push(b.card);
+        }
+        let d = match self.pending() {
+            Ok(Some(d)) => d,
+            Ok(None) => return Observed::Differs("no decision: the game is over".into()),
+            Err(e) => return broken("picked", e),
+        };
+        let n = self.n();
+        let mut got: Vec<u16> = Vec::new();
+        {
+            let r = self.g.regions();
+            let Some(f) = gx_core::control::frame_at(r.frames, r.control.used, d.frame) else {
+                return Observed::Differs("the decision's frame is gone".into());
+            };
+            let at = usize::from(f.at);
+            let Some(count) =
+                gx_view::seat_view::round_picks(r.frames, at, r.slots, d.answerer, n, |_, card| {
+                    got.push(card)
+                })
+            else {
+                return Observed::Differs("the decision is no APNAP round over objects".into());
+            };
+            if count != got.len() {
+                return Observed::Broken("round_picks counted its own calls wrong".into());
+            }
+        }
+        want_cards.sort_unstable();
+        got.sort_unstable();
+        let ok = want_cards == got;
+        let shown: Vec<String> = got.iter().map(|&c| self.card_word(c)).collect();
+        check(ok, format!("picked {}: {}", got.len(), shown.join(", ")))
+    }
+
+    /// A card id as a scenario word: its handle when one names it, else
+    /// "a card" for a face-down pick (CR 101.4a), else its number.
+    fn card_word(&self, card: u16) -> String {
+        if card == gx_view::seat_view::UNKNOWN_CARD {
+            return "a card".into();
+        }
+        match self.handles.iter().find(|(_, b)| b.card == card) {
+            Some((h, _)) => format!("@{h}"),
+            None => format!("card {card}"),
+        }
     }
 }
 
