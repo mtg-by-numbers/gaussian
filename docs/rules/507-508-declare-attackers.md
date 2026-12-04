@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.3b | "Whenever [a player or permanent] is attacked" | `gx-core::trigger::attack` `first` on the declaration's `seat::DEFENDER` and `seat::FIRST` bits: the first creature declared against the controller this combat, once (each declaration is its own event batch) | `index` | follows |
 | 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | the `seat::YOU` relation on the attacker's controller, and `gx-core::trigger::attack` `first` on the `seat::FIRST` bit for "whenever you attack": the first creature the controller declares this combat, once | `index` | follows |
 | 508.3e | "Whenever [a player] attacks [another player]" | `gx-core::trigger::attack` `first` on the `seat::EACH_PLAYER` bit: once for each player attacked, only when the declaration's target is a seat (an attack on a planeswalker or battle is not one) | `index` | follows |
-| 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlocker` event (509.3g) | `index` | follows |
+| 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `gx-core::control::combat` `block` `pc::SENT` stages one `Act` of cause `act_kind::BLOCKERS_DECLARED` per live attacking row once the last defending seat finishes, after the `DeclareBlocker` batches and before the step's priority (508.2b, 509.2a); `gx-view::trig_index` maps `On::Unblocked` to it and `gx-core::trigger::program` takes an attacker only with `c` 0 and no blocked mark (`scenarios/508/an-unblocked-attacker-triggers-after-blockers-are-declared.scn`) | `index` | follows |
 | 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-state::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
 | 508.4a | Named player gone or permanent gone: enters, not attacking | enter-attacking path target resolve (`ObjRef` stale or seat left) | `check` | follows |
 | 508.4b | Effect stating a creature is attacking a gone target: does not attack | `ENTER_ATTACKING` op target resolve | `check` | follows |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 17 rows</summary>
+<summary>Full numbers: scenarios, 18 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -113,6 +113,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Attack tax of {1} on "you or planeswalkers you control": the taxed seat and its planeswalker are not offered, another seat is | 508.1g, 508.1h |
 | Vigilance attacker is not tapped; others are tapped before attack triggers resolve | 508.1f, 508.2b |
 | "Whenever a player attacks you" does not trigger for a creature put onto the battlefield attacking | 508.3e |
+| "Attacks and isn't blocked" fires at the declaration of blockers, for each unblocked attacker, and not for one whose blocker left combat | 508.3f, 509.3g |
 | "Whenever a creature attacks you or a planeswalker you control": two creatures on the second seat trigger each wording twice, a third seat's attacker none, and the second seat's planeswalker only the wording that names one | 508.3a, 603.2 |
 | "Whenever you attack" triggers once per combat: the first seat's watcher fires for the first of two creatures it declares against two different players, and a third seat's watcher of the same wording never fires | 508.3d |
 | "Whenever you're attacked" triggers once for each attacked player: two creatures on the second seat fire its watcher once, a third seat's attacker once, and an un-attacked seat's watcher never | 508.3b |

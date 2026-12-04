@@ -35,6 +35,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_prog::spell::Pips;
 
 mod landwalk;
+mod send;
 
 /// The frame's stages (its header `pc`).
 pub mod pc {
@@ -48,6 +49,8 @@ pub mod pc {
     pub const MANA: u16 = 3;
     /// Pay locked block costs or roll back this seat's declaration (CR 509.1f).
     pub const PAY: u16 = 4;
+    /// The declaration is complete: send the `BLOCKERS_DECLARED` batch, then pop.
+    pub const SENT: u16 = 5;
 }
 
 /// Bits of `FrameBlockers.flags`.
@@ -127,6 +130,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
         pc::PAY if super::pay::pay_or_rollback(cx, f, PAY_LAYOUT)? => finish_seat(cx, f)?,
         pc::PAY => {}
+        // Sets `POP` first, so a batch suspended in `Replace` never re-stages.
+        pc::SENT => send::declared(cx, f)?,
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
@@ -188,7 +193,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The current seat is done: on to the next defending seat, or pop.
+/// The current seat is done: the next defending seat, or the declaration point.
 fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -203,7 +208,7 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + DECLARED, 2, 0)?;
             cx.set_pc(f.at, pc::DECLARE)
         }
-        None => cx.set_pc(f.at, pc::POP),
+        None => cx.set_pc(f.at, pc::SENT),
     }
 }
 

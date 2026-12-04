@@ -257,7 +257,9 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::Discard => (EventKind::ZoneMove, 0),
             On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
-            On::ManifestDread | On::RingTempts => (EventKind::Act, 0),
+            On::ManifestDread | On::RingTempts | On::Unblocked | On::BlockersDeclared => {
+                (EventKind::Act, 0)
+            }
         }
     };
     let mut f = if t.on.looks_back() {

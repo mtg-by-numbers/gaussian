@@ -66,9 +66,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 509.3b | "Whenever [a creature] blocks a creature": once per attacker blocked | trigger per pair in the event batch | `index` | follows |
 | 509.3c | "Whenever [a creature] becomes blocked": once per combat | trigger on the attacker's first pair; a `DeclareBlocker` makes it blocked only if not already blocked | `index` | follows |
 | 509.3d | "Becomes blocked by a creature": once per blocker | trigger per pair, including entered `DeclareBlocker` pairs | `index` | partial: a creature can now enter blocking (509.4), but the TokenBlocks entry... |
-| 509.3e | Triggers on a number of blockers count at declaration or when an effect adds or removes blockers | trigger filter counts the attacker's pairs after the event | `index` | follows |
+| 509.3e | Triggers on a number of blockers count at declaration or when an effect adds or removes blockers | `gx-core::control::combat` `block` `pc::SENT` writes an attacker's live blocker count in the `Act`'s `c` (`act_kind::BLOCKERS_DECLARED`, a removed pair is not a blocker); `cond::EVENT_N` compares it at the event and the trigger's amount carries it to `ctx.event_n` at resolution (`scenarios/509/blocked-by-two-or-more-counts-at-the-declaration.scn`) | `index` | follows |
 | 509.3f | Characteristics are checked at declaration or when the effect makes it block | trigger filter reads `chars` at the event (no LKI) | `index` | follows |
-| 509.3g | "Attacks and isn't blocked": no blockers declared for it, even if it entered attacking | the commit event batch lists unblocked attackers; trigger filter on that list | `index` | follows |
+| 509.3g | "Attacks and isn't blocked": no blockers declared for it, even if it entered attacking | `gx-core::control::combat` `block` `pc::SENT` names every live attacking row (an entered attacker too) with its blocker count and its blocked mark in flags bit 0 (`act_kind::BLOCKERS_DECLARED`), so an attacker whose blockers left is not unblocked (509.1h): `scenarios/508/an-unblocked-attacker-triggers-after-blockers-are-declared.scn`, `scenarios/509/an-attacker-entered-attacking-and-unblocked-triggers.scn` | `index` | follows |
 | 509.4 | Entering blocking: controller chooses which attacker, or the effect says; not "declared" | `gx-core::exec` `ENTER_BLOCKING` emits `DeclareBlocker` with the entered flag, not `DeclareBlockers` | `op` | follows |
 | 509.4a | Named attacker no longer attacking, or not attacking that player: enters, not blocking | `gx-core::exec` `ENTER_BLOCKING` attacker check | `check` | follows |
 | 509.4b | Entering blocking ignores declaration requirements and restrictions | `gx-core::exec` `ENTER_BLOCKING` skips the declaration solver | `op` | follows |
@@ -85,7 +85,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -95,6 +95,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Block tax of {1}: not blocking is legal even with a requirement | 509.1c, 509.1d |
 | Menace attacker, block tax {1} per blocker, two blockers, one mana: no block offered | 509.1d, 702.111b |
 | Blocker removed: attacker stays blocked | 509.1h |
+| An attacker blocked by two creatures triggers "blocked by two or more" once, one blocked by a single creature does not | 509.3e |
+| "Attacks and isn't blocked" waits for the declaration and fires for an attacker that entered attacking | 509.3g |
 | Creature blocking two attackers: "whenever blocks" once, "blocks a creature" twice | 509.3a, 509.3b |
 | Creature put onto the battlefield blocking: no "whenever blocks" trigger, "becomes blocked by a creature" does | 509.3d, 509.4 |
 | Two defending players: two declarations, APNAP order | 509.1 |

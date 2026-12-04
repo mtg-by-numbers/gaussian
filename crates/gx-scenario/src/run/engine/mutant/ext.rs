@@ -197,6 +197,7 @@ ext_groups! {
     core_value::CoreValue,
     cgap_costs::CgapCosts,
     pb1::Pb1,
+    pb3a::Pb3a,
     pb4b::Pb4b,
     pb8::Pb8,
     pb9::Pb9,

@@ -289,6 +289,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // that has left the battlefield, and a look-back event is matched
         // before the batch is written, while the mark is still there.
         cond::CHOSEN_WORD => chosen_word(g, source, c.value),
+        // CR 509.3e: the event's own count compares with the value: the
+        // number of creatures blocking the attacker at the declaration.
+        cond::EVENT_N => {
+            ev.is_some_and(|e| compare(e.c().min(i32::MAX as u32) as i32, c.cmp, c.value))
+        }
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
