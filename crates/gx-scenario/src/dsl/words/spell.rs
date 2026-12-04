@@ -21,6 +21,7 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         Some(
             "sacrifice"
                 | "sacrifice-another-as-x"
+                | "sacrifice-as-x"
                 | "discard"
                 | "discard-random"
                 | "pay"

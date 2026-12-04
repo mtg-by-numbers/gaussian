@@ -73,6 +73,11 @@ pub enum LegWord {
     /// permanent other than the source, and its power as it is sacrificed is
     /// the ability's X (CR 602.2b, 400.7j, 608.2h).
     SacrificeAnotherAsX(FilterWords),
+    /// `cost sacrifice-as-x power|toughness|mana-value|another-toughness
+    /// "FILTER"`: sacrifice exactly one permanent, the source among them
+    /// unless "another", and that number of it is X: the recording leg kind
+    /// (`gx_prog::spell::leg`, CR 400.7j).
+    SacrificeAsX(u8, FilterWords),
     /// `cost discard N ["FILTER"]` (CR 701.9a).
     Discard(u16, FilterWords),
     /// `cost discard-random N`: N cards at random (CR 701.9b).
@@ -606,6 +611,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         .filter_map(|l| match l {
             LegWord::Sacrifice(_, f)
             | LegWord::SacrificeAnotherAsX(f)
+            | LegWord::SacrificeAsX(_, f)
             | LegWord::Discard(_, f)
             | LegWord::Tap(_, f)
             | LegWord::TapPower(_, f)

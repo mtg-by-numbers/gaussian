@@ -394,7 +394,9 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::IdentityLifeIsFixed
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
-        | M::GiftForgottenOnLeaving => {}
+        | M::GiftForgottenOnLeaving
+        | M::SacrificeRecordsPower
+        | M::SacrificeAsXNeverSelf => {}
     }
     Ok(())
 }

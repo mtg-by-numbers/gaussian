@@ -6,17 +6,22 @@
 //! resolution. The engine leg [`leg::SACRIFICE_OTHER_POWER`] writes that
 //! object's last-known power into the ability's X (M1D-4a); this module marks
 //! the leg so a routine reading `ctx.x` is fed, and refuses every other use of
-//! a paid object.
+//! a paid object. "Sacrifice a creature: ... equal to the sacrificed
+//! creature's toughness" (or power, or an artifact's mana value) where the
+//! sacrifice may be the source itself takes the recording leg of that number
+//! that may take the source (`gx_prog::spell_legs`: `SACRIFICE_POWER`,
+//! `SACRIFICE_TOUGHNESS`, `SACRIFICE_MANA_VALUE`), and "another" toughness
+//! `SACRIFICE_OTHER_TOUGHNESS`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Body;
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
 use crate::filter::Refusal;
-use crate::routine::targets::{paid_mask, paid_other};
+use crate::routine::targets::{paid_mask, paid_other, paid_prop};
 
 /// The one refusal a paid object outside this shape gives.
 const PAID_OBJECT: &str = "compile:paid object";
@@ -39,11 +44,11 @@ fn another(set: &ObjSet) -> bool {
     excludes_source(filter)
 }
 
-/// Marks the sacrifice leg `body` reads as the paid object's power, returning
-/// whether it did (CR 400.7j, 608.2h). Refuses `compile:paid object` unless
-/// every read is `Expr::Of(Prop::Power, ObjRef::Paid(k))` for one `k`, part
-/// `k` is a sacrifice of count 1 that may not take the source (CR 109.2), and
-/// no mana part has `X` (CR 107.3c).
+/// Marks the sacrifice leg `body` reads as the paid object's power, toughness
+/// or mana value, returning whether it did (CR 400.7j, 608.2h). Refuses
+/// `compile:paid object` unless every read is `Expr::Of(p, ObjRef::Paid(k))`
+/// for one `p` and one `k`, part `k` is a sacrifice of count 1 (a mana value
+/// read not of "another", CR 109.2), and no mana part has `X` (CR 107.3c).
 pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<bool, Refusal> {
     let mask = paid_mask(body);
     if mask == 0 {
@@ -73,17 +78,23 @@ pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<
     let Some(l) = legs.get_mut(before) else {
         return Err(PAID_OBJECT.into());
     };
-    match l.kind {
-        leg::SACRIFICE_OTHER => {}
-        // The release nests "another" in the set's card-kind conjunction
-        // (`AllOf([Permanent, AllOf([Type, Not(SameObject(Source))]))]`),
-        // which `parts::leg` reads as a plain sacrifice; the compiled filter
-        // still excludes the source, so the leg records the power all the
-        // same (CR 109.2, 400.7j).
-        leg::SACRIFICE if another(set) => {}
+    // The release nests "another" in the set's card-kind conjunction
+    // (`AllOf([Permanent, AllOf([Type, Not(SameObject(Source))]))]`), which
+    // `parts::leg` reads as a plain sacrifice; the compiled filter still
+    // excludes the source, so it is "another" all the same (CR 109.2).
+    let other = match l.kind {
+        leg::SACRIFICE_OTHER => true,
+        leg::SACRIFICE => another(set),
         _ => return Err(PAID_OBJECT.into()),
-    }
-    l.kind = leg::SACRIFICE_OTHER_POWER;
+    };
+    l.kind = match (paid_prop(body), other) {
+        (Some(Prop::Power), true) => leg::SACRIFICE_OTHER_POWER,
+        (Some(Prop::Power), false) => gx_prog::spell_legs::SACRIFICE_POWER,
+        (Some(Prop::Toughness), true) => gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS,
+        (Some(Prop::Toughness), false) => gx_prog::spell_legs::SACRIFICE_TOUGHNESS,
+        (Some(Prop::ManaValue), false) => gx_prog::spell_legs::SACRIFICE_MANA_VALUE,
+        _ => return Err(PAID_OBJECT.into()),
+    };
     Ok(true)
 }
 

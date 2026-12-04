@@ -88,10 +88,8 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     if (no_me
-        || matches!(
-            l.kind,
-            leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER | leg::TAP_POWER
-        ))
+        || matches!(l.kind, leg::SACRIFICE_OTHER | leg::TAP_POWER)
+        || power_x::records(l.kind).is_some_and(|(_, other)| other))
         && si == usize::from(me)
     {
         return false;
@@ -214,10 +212,8 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether leg kind `k` takes chosen objects.
 const fn chosen(k: u8) -> bool {
-    matches!(
-        k,
-        leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::SACRIFICE_OTHER_POWER | leg::DISCARD
-    )
+    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD)
+        || power_x::records(k).is_some()
 }
 
 /// Whether leg kind `k` needs candidates of its own: the chosen legs and the
@@ -239,7 +235,7 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
-        .any(|l| matches!(l.kind, leg::SACRIFICE_OTHER_POWER | leg::X_MANA))
+        .any(|l| l.kind == leg::X_MANA || power_x::records(l.kind).is_some())
 }
 
 /// The slots that may pay leg `l`, as a set.
@@ -360,9 +356,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                     return false;
                 }
             }
-            // The leg that carries the sacrificed power records exactly one
-            // object's power: any other count is a program error.
-            leg::SACRIFICE_OTHER_POWER if l.n != 1 => return false,
+            // A leg that records the sacrificed object's number records
+            // exactly one object's: any other count is a program error.
+            k if power_x::records(k).is_some() && l.n != 1 => return false,
             // CR 602.2b, 702.122a: enough candidates, or enough total power.
             // A tap leg takes no pick of the sacrifice pool (`picks`).
             leg::TAP_UNTAPPED if usize::from(l.n) > NIBBLE => return false,
@@ -702,8 +698,8 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
-    if l.kind == leg::SACRIFICE_OTHER_POWER {
-        power_x::record(cx, f, si)?;
+    if power_x::records(l.kind).is_some() {
+        power_x::record(cx, f, si, l.kind)?;
     }
     sacrifice(cx, f, o)
 }

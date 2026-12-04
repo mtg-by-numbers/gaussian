@@ -45,9 +45,9 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
-        // CR 400.7j, 608.2h: the power of the object a cost moved is the
-        // power the activation leg wrote into the ability's X.
-        Expr::Of(Prop::Power, ObjRef::Paid(_)) => {
+        // CR 400.7j, 608.2h: the power (toughness, mana value) of the object
+        // a cost moved is the number the activation leg wrote into X.
+        Expr::Of(_, ObjRef::Paid(_)) => {
             c.x = true;
             Ok("ctx.x".into())
         }
