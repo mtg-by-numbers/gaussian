@@ -96,6 +96,16 @@ class PinsOpen(unittest.TestCase):
             f.write(git("diff", "--binary", cwd=self.run_dir) + "\n")
         git("checkout", "-q", "--", "docs", cwd=self.run_dir)
 
+    def open_bot_pins(self, bench="new baseline\n"):
+        """An earlier run's pushed bot/pins: its own census row and a bench rewrite, on the measured commit."""
+        git("checkout", "-q", "-b", "bot/pins", cwd=self.seed)
+        write(os.path.join(self.seed, "docs", "hld", "spec", "bench-baseline.json"), bench)
+        write(os.path.join(self.seed, "docs", "floors.txt"), FLOORS.replace("row9 9\n", "row9 10\n"))
+        git("add", "-A", cwd=self.seed)
+        git("commit", "-q", "-m", "earlier pins", cwd=self.seed)
+        git("push", "-q", self.remote, "bot/pins", cwd=self.seed)
+        git("checkout", "-q", "main", cwd=self.seed)
+
     def land_on_main(self, path, old, new):
         """Another pull request merges while the run measures."""
         full = os.path.join(self.seed, path)
@@ -140,6 +150,33 @@ class PinsOpen(unittest.TestCase):
         self.assertIn("row3 4", floors)
         self.assertIn("row18 19", floors, "the newer merge is kept")
         self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
+
+    def test_the_open_bench_change_is_kept_by_a_run_without_a_bench(self):
+        self.open_bot_pins()
+        self.measure("row3 3\n", "row3 4\n")
+        out = self.run_open(state={"open": "12"})
+        head = self.bot_pins()
+        self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "new baseline")
+        floors = git("show", head + ":docs/floors.txt", cwd=self.remote)
+        self.assertIn("row3 4", floors)
+        self.assertNotIn("row9 10", floors, "docs/floors.txt is not a bench path: only this run's census change stays")
+        self.assertIn("pins: re-pin the bench baseline and pages (carried) and the census floors",
+                      git("log", "-1", "--format=%s", head, cwd=self.remote), out)
+
+    def test_this_runs_own_bench_patch_wins_over_the_open_one(self):
+        self.open_bot_pins()
+        self.measure("row3 3\n", "row3 4\n")
+        path = os.path.join(self.run_dir, "docs", "hld", "spec", "bench-baseline.json")
+        write(path, "fresh baseline\n")
+        git("add", "-N", "docs", cwd=self.run_dir)
+        with open(os.path.join(self.run_dir, "bench.patch"), "w") as f:
+            f.write(git("diff", "--binary", cwd=self.run_dir) + "\n")
+        git("checkout", "-q", "--", "docs", cwd=self.run_dir)
+        os.remove(path)
+        git("reset", "-q", cwd=self.run_dir)
+        self.run_open(state={"open": "12"})
+        head = self.bot_pins()
+        self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "fresh baseline")
 
     def test_a_patch_that_conflicts_with_the_tip_is_not_pushed(self):
         self.measure("row3 3\n", "row3 4\n")
