@@ -234,6 +234,7 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             0
         },
+        protector: crate::chosen::protector_cx(cx.g, &spec.filter, source),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that
@@ -402,6 +403,8 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let mut fx = FilterCx {
         controller: ctl,
         source: me,
+        // CR 310.9e: a protection quality that names the protector reads it.
+        protector: crate::chosen::protector_of(cx.g.regions().slots, me),
         ..FilterCx::default()
     };
     // CR 607.2: the protected permanent's own entry choice.

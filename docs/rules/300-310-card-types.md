@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.7 | Vehicles and crew | `gx-compile::keyword` crew row (702.122) | `compile` | follows |
 | 301.7a | Vehicle P/T only while a creature | `gx-view::chars` P/T gated by the creature bit | `view` | follows |
-| 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` | `view` | follows |
+| 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` reads the layer-0 face's power and toughness once the creature bit holds (CR 301.7a) | `view` | follows: gx follows (1 scn): a Vehicle that a spell makes a creature is its printed 3/3 (`scenarios/301/a-crewed-vehicle-has-its-printed-size.scn`) |
 | 302 | Group title | none | `definition` | none |
 | 302.1 | Creatures: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows |
 | 302.2 | Creature spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
@@ -176,9 +176,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
 | 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |
 | 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows; gx follows (scenario `siege-protector-blocks-as-defending-player`) |
-| 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
+| 310.9e | "The player who protects" means the protector | `gx-prog::filter` `atom::PROTECTOR` reads the source battle's `PROTECTOR` designation (the scenario DSL's `where protector-controls`); the tester fills `FilterCx::protector` from the source slot | `filter` | follows: gx follows (1 scn): a Siege's own ability counts only the creatures of the opponent that protects it (`scenarios/310/the-player-who-protects-it-means-its-protector.scn`) |
 | 310.9f | One protector at a time | `gx-state::store` single field (`Slot.cmdr` bits 2-5) | `table` | follows; gx follows (scenario `a-new-protector-replaces-the-old-one`) |
-| 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
+| 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` `Slot.cmdr` keeps the protector bits 2-5 across every layer change: no layer part writes them | `table` | follows: gx follows (1 scn): a Siege that becomes a copy of a creature is no battle and keeps the protector it entered with (`scenarios/310/a-battle-keeps-its-protector-when-it-stops-being-a-battle.scn`) |
 | 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | follows |
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) and `gx-core::control::leave` departure clear | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | n/a |

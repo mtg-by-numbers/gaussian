@@ -246,6 +246,7 @@ fn subject_ok<G: EmitStore, D: Buffer + ?Sized>(
     let mut fcx = FilterCx {
         controller: ctl,
         source: entry_source,
+        protector: crate::chosen::protector_cx(g, &t.filter, entry_source),
         ..FilterCx::default()
     };
     if t.filter.reads_chosen() {

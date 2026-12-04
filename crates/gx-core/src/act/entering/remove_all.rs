@@ -263,6 +263,7 @@ fn part_filter_ok<B: ?Sized>(
         source: e.src,
         attached,
         source_card: 0,
+        protector: crate::chosen::protector_of(r.slots, e.src),
         ..FilterCx::default()
     };
     // CR 607.2: the static's own choice, which only a chosen-type or

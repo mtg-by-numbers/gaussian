@@ -155,6 +155,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             0
         },
         source_card: 0,
+        protector: crate::chosen::protector_cx(cx.g, &l.filter, src),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

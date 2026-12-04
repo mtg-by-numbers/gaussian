@@ -102,6 +102,7 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fx = FilterCx {
         controller: seat,
         source: o.to_u32(),
+        protector: crate::chosen::protector_cx(cx.g, &l.filter, o.to_u32()),
         ..FilterCx::default()
     };
     pf::test(&l.filter, &cand, &fx).then_some(obj)

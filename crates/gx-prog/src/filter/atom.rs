@@ -1,0 +1,64 @@
+//! `gx-prog::filter::atom`: the residual atom kinds a [`Filter`](super::Filter)
+//! tests after its clause, and what each reads of the candidate or the
+//! [`FilterCx`](super::FilterCx) (02 "Filter form"). Kept in its own file so
+//! the record and test code in `filter.rs` has room (under 750 lines).
+
+/// Power (CR 208.1).
+pub const POWER: u8 = 1;
+/// Toughness (CR 208.1).
+pub const TOUGHNESS: u8 = 2;
+/// Mana value (CR 202.3).
+pub const MANA_VALUE: u8 = 3;
+/// Has subtype `value` (CR 205.3): `EQ` has it, `NE` lacks it. The
+/// value is a program subtype id, never 0 ([`Candidate::subtypes`]).
+pub const SUBTYPE: u8 = 4;
+/// Is the source of the ability (`value` 1): `NE` is "another" (CR
+/// 115.1 family, 109.2), read against [`FilterCx::source`](super::FilterCx::source).
+pub const SOURCE: u8 = 5;
+/// Has at least one card type in the 16-bit bitmask `value` (CR 205.2a,
+/// 110.4a): `EQ` has at least one (`(types & mask) != 0`), `NE` has none.
+pub const TYPE_ANY: u8 = 6;
+/// Is the object the source is attached to now (`value` 1): `EQ` is
+/// "enchanted/equipped" (CR 301.5, 303.4), `NE` is "other than the
+/// attached object", read against [`FilterCx::attached`](super::FilterCx::attached).
+pub const ATTACHED: u8 = 7;
+/// Selects the resolving batch trigger's event group (`targets` pool run,
+/// CR 603.2c, 608.2c) rather than scanning slots (`FOR_EACH_OBJ`, `COUNT`).
+pub const EVENT_GROUP: u8 = 8;
+/// The object is a commander (CR 903.3): `EQ` is, `NE` is not; a token or
+/// copy never is (CR 903.3a, 707.2). Reads [`Candidate::commander`], which
+/// the tester fills from the slot's commander marker and status.
+pub const COMMANDER: u8 = 9;
+/// Is the new object the source became in its public destination zone
+/// (`value` 1), compared by full object reference (incarnation included,
+/// CR 400.7, 400.7e, 603.6, 704.5d): `NE` is "another card" where
+/// [`SOURCE`] is the source object itself. Read against
+/// [`FilterCx::source_card`](super::FilterCx::source_card).
+pub const SOURCE_CARD: u8 = 10;
+/// Has the creature type the source chose as it entered (CR 607.2,
+/// 614.1c, 205.3m): `EQ` has it, `NE` lacks it. Read against
+/// [`FilterCx::chosen_type`](super::FilterCx::chosen_type); a source with
+/// no choice matches nothing (`EQ` false, `NE` true).
+pub const CHOSEN_TYPE: u8 = 11;
+/// Is the colour the source chose as it entered (CR 607.2, 614.1c,
+/// 105.1): `EQ` is, `NE` is not. Read against
+/// [`FilterCx::chosen_colour`](super::FilterCx::chosen_colour); a source
+/// with no choice matches nothing (`EQ` false, `NE` true).
+pub const CHOSEN_COLOUR: u8 = 12;
+/// `value` packs the counter kind in the low byte and the threshold in the
+/// high byte (CR 122.1); compares `Candidate::counters`. Unused until
+/// M1L-25.
+pub const COUNTERS: u8 = 13;
+/// The candidate's controller is a seat in the source's per-turn mark mask:
+/// the ability's source dealt that player combat damage this turn (CR
+/// 510.2). Unused until M1S-7.
+pub const DEALT_TO_CONTROLLER: u8 = 14;
+/// It is attacking `value`'s seat (CR 508.1b): [`defender::YOU`], another
+/// seat [`defender::OTHER`], not attacking [`defender::NONE`]. Read against
+/// [`Candidate::defender`].
+pub const ATTACKING_SEAT: u8 = 15;
+/// Its controller is the player who protects the ability's source (CR 310.9e):
+/// `EQ` is, `NE` is not. Read against [`FilterCx::protector`](super::FilterCx::protector),
+/// the battle's stored protector (CR 310.9); a source with no protector
+/// matches nothing (`EQ` false, `NE` true).
+pub const PROTECTOR: u8 = 16;

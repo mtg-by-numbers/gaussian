@@ -1,0 +1,38 @@
+# Adding and removing abilities is not a "can't" (CR 101.2a): a creature that
+# lost every ability and is given one by a later effect has it, because the
+# removal applies at its own timestamp and the later grant wins (CR 613.7).
+scenario a-later-grant-survives-an-earlier-removal
+cites 101.2a
+source cr-rule 101.2a
+seats 2
+format duel
+tag layer ability
+def "Ember Fox" creature 2/1 keywords flying
+def "Dull Brand" enchantment lose-abilities your-creatures
+def "Kind Spark" enchantment static grant flying your-creatures
+
+[setup]
+card p1 battlefield "Ember Fox" as @fox
+card p1 hand "Dull Brand" as @dull
+card p1 hand "Kind Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @fox flying
+
+[actions]
+p1 op MOVE @dull battlefield
+
+# The removal takes the printed ability away.
+[expect]
+not-keyword @fox flying
+
+[actions]
+p1 op MOVE @spark battlefield
+
+# The later grant is not stopped by the earlier removal.
+[expect]
+has-keyword @fox flying

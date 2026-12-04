@@ -199,6 +199,41 @@ pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
     cx.chosen_colour = m.col.unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
 }
 
+/// The seat that protects the ability's source (CR 310.9e): its battle
+/// `PROTECTOR` designation (CR 310.9), or [`gx_prog::filter::NO_PROTECTOR`]
+/// when the source is absent, departed or carries none. A filter with no
+/// `PROTECTOR` atom never asks.
+#[cold]
+#[inline(never)]
+pub(crate) fn protector_of(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    source: u32,
+) -> u8 {
+    let si = match gx_state::store::resolve(slots, ObjRef::from_u32(source)) {
+        Some(si) => si,
+        None => return gx_prog::filter::NO_PROTECTOR,
+    };
+    slots
+        .get(usize::from(si))
+        .and_then(|s| gx_state::event::emit::protector_of(s.cmdr))
+        .unwrap_or(gx_prog::filter::NO_PROTECTOR)
+}
+
+/// [`protector_of`] for a filter that tests the player who protects the
+/// ability's source (CR 310.9e), and
+/// [`NO_PROTECTOR`](gx_prog::filter::NO_PROTECTOR) for every other filter: one
+/// atom scan, so a filter with no `PROTECTOR` atom never reads the store.
+pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
+    g: &mut G,
+    f: &gx_prog::filter::Filter,
+    source: u32,
+) -> u8 {
+    if !f.reads_protector() {
+        return gx_prog::filter::NO_PROTECTOR;
+    }
+    protector_of(g.regions().slots, source)
+}
+
 /// Whether live link record `rec` is a mark of ours (CR 614.1c).
 pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
     rec.link == CHOSEN_TYPE_LINK || rec.link == CHOSEN_COLOUR_LINK || rec.link == CHOSEN_WORD_LINK

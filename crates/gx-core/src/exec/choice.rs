@@ -186,6 +186,7 @@ impl Exec<'_> {
             } else {
                 0
             },
+            protector: crate::chosen::protector_cx(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
             x: slot(Slot::X) as i16,
             ..FilterCx::default()
@@ -465,6 +466,7 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             } else {
                 0
             },
+            protector: crate::chosen::protector_cx(cx.g, &filter, source),
             // CR 107.3a: the X the resolving spell or ability announced.
             x,
             ..FilterCx::default()

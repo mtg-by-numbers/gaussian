@@ -139,6 +139,17 @@ impl Cx<'_, '_> {
                 0
             },
             source_card: 0,
+            // CR 310.9e: the player who protects the static's source, read
+            // only by a filter that asks.
+            protector: if f.reads_protector() {
+                facts
+                    .resolve(e.src)
+                    .and_then(|si| facts.slots.get(si))
+                    .and_then(|x| gx_state::event::emit::protector_of(x.cmdr))
+                    .unwrap_or(pf::NO_PROTECTOR)
+            } else {
+                pf::NO_PROTECTOR
+            },
             ..FilterCx::default()
         };
         // CR 607.2: the source's own choice, which only a chosen-type or
