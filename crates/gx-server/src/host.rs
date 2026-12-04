@@ -364,6 +364,7 @@ impl<P: Program> Host<P> {
                 pins: lobby.pins.clone(),
                 seats: g.kinds.to_vec(),
                 setup,
+                source: None,
             };
             s.set_sink(Box::new(FileSink::create(dir, &h, lobby.sync)?));
         }
