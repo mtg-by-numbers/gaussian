@@ -328,6 +328,34 @@ pub(super) fn one_unit_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, chosen)))
 }
 
+/// The one `(key, amount)` a branched ability guarantees, when its proved arm
+/// adds one constant amount of one typed mana: the same shape an unbranched
+/// `ADD_MANA` word gives [`super::alts::Alts`], so a proved arm worth two
+/// units is carried at its amount, not the per-key minimum (CR 605.3a, 601.2g).
+#[cold]
+#[inline(never)]
+pub(super) fn branched_const<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) -> Option<(u16, u8)> {
+    let (cells, _) = branched_guaranteed(cx, ab, seat, chosen);
+    let mut out = None;
+    for &c in &cells {
+        let n = unit::count(c);
+        if n == 0 {
+            continue;
+        }
+        let k = unit::key_of(c);
+        if out.is_some() || usize::from(unit::ty(k)) >= unit::TYPES {
+            return None;
+        }
+        out = Some((k, u8::try_from(n).ok()?));
+    }
+    out
+}
+
 /// The one unit `cells` guarantees, when it holds exactly one unit of one type.
 fn single_unit(cells: &[u32; unit::CELLS]) -> Option<u16> {
     let mut out = None;
