@@ -38,8 +38,16 @@ gx_census(
 
 gx_tests(
     lib = ":gx_search",
-    card_data = ["playout", "fair", "sim", "tree"],
-    census_data = ["playout", "fair", "sim", "tree"],
+    card_data = ["playout", "fair", "sim", "tree", "dup_rollouts"],
+    # tests/dup_rollouts/sim.rs compiles the walk and the world unedited (their
+    # buffers are private to the crate), so both files are srcs of that test.
+    extra_srcs = {
+        "dup_rollouts": [
+            "src/sim/walk.rs",
+            "src/sim/world.rs",
+        ],
+    },
+    census_data = ["playout", "fair", "sim", "tree", "dup_rollouts"],
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
