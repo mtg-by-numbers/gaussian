@@ -57,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats; gx follows (2 scn): a two-seat and a four-seat game each deal one deck per seat and nothing else |
 | 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host; the Limited row (100.2b) is in `gx-prog::format` |
 | 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng; gx follows (1 scn): a flip and a die roll in one resolution each draw a result from the generator and log a `Chance` event |
-| 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows; gx partial: 100.4a follows (the sideboard has its size limit) and a sideboard card is set aside at the deal (`scenarios/100/a-sideboard-card-is-not-in-the-library-at-the-deal.scn`); 100.4b and 100.4d (limited and team card pools) have no observable shape |
+| 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows; gx partial: 100.4a follows (the sideboard has its size limit) and a sideboard card is set aside at the deal (`scenarios/100/a-sideboard-card-is-not-in-the-library-at-the-deal.scn`); 100.4b and 100.4d (limited and team card pools) have no observable shape; gx n/a: 100.4b in `scenarios/variant-only.txt` (D-PB2) |
 | 100.5 | Deck size | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 100.6-100.6b | Tournament rules, matches, finding events | none: tournament procedure outside the game, no game effect | `definition` | n/a |
 | 100.7 | Casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
@@ -96,7 +96,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.1 | The game ends at a win, a draw or a restart | `gx-core::control::game` `GameOver` | `frame` | follows |
 | 104.2-104.2b | Winning: opponents all gone; an effect says so | `gx-core::control::game` (a departure that leaves one seat is its `SeatLeaves`, then `GameOver` alone: the leavers' objects are kept, #468); `gx-core::replace` drops a `GameOver` a can't-win row (qualifier `WON`, `gx-view::repl_index`) names | `frame` | follows: a real card's "your opponents can't win" static drops an effect's `WIN_GAME` (`scenarios/104/a-real-card-stops-a-loss-and-a-win.scn`), the same def shape the stub's loss row used |
 | 104.2c-104.2d | Team and Emperor wins | `gx-core::control::game` | `frame` | n/a |
-| 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial; gx partial: 104.3e follows and one seat's loss leaves the other three playing (`scenarios/104/a-seat-that-loses-leaves-and-the-game-goes-on.scn`); 104.3h (range of influence) has no observable shape |
+| 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial; gx partial: 104.3e follows and one seat's loss leaves the other three playing (`scenarios/104/a-seat-that-loses-leaves-and-the-game-goes-on.scn`); 104.3h (range of influence) has no observable shape; gx n/a: 104.3h in `scenarios/variant-only.txt` (D-PB2) |
 | 104.3a | Concession at any time | `gx-core::control::game` concede action at every decision (`SeatLeaves` cause `CONCEDE` cannot be prevented by can't-lose replacements; the 800.4a departure always follows the `SeatLeaves` batch, #423; during another seat's open cast or activation the concession waits until it closes, `withdraw::abandon_casts`, `Abandon`, `blocked`, #433); the loss a "you can't lose" static drops is the `SeatLeaves` row `gx-core::replace` probes (qualifier `LOST`) | `decision` | partial: only at priority; the real card's "you can't lose" static serves the same loss row the stub did (`scenarios/104/a-real-card-stops-a-loss-and-a-win.scn`) |
 | 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
@@ -109,7 +109,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows |
 | 104.4b | Mandatory loop with no way out is a draw | `gx-core::control::game` loop detection over journal store hashes | `check` | deviates: aborts the game |
 | 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | follows |
-| 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a |
+| 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a; gx n/a: 104.4e and 104.4f in `scenarios/variant-only.txt` (D-PB2) |
 | 104.4i | Intentional draw in a tournament | `gx-core::control::game` agreed draw: `GameOver` draw; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows |
 | 104.6 | Restarting the game | `gx-core::control::game` `Restart` | `frame` | follows |

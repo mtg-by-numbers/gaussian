@@ -16,6 +16,8 @@
 //!
 //! `--files PATH...` runs only the named repo-relative scenario files on the real engine
 //! and prints one tab-separated verdict line per file; it is the red-first proof's runner.
+//! `--mutant NAME --files PATH...` runs them on that wrong engine instead: a `fail` with
+//! cause `expectation` is the kill a mutant row needs.
 //!
 //! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem
 //! (`--files` exits 0 whatever the verdicts are, and 2 on a usage error, missing file
@@ -36,6 +38,7 @@ struct Args {
     tickets: Option<PathBuf>,
     affected: Vec<String>,
     files: Vec<String>,
+    mutant: Option<String>,
     run_only: bool,
 }
 
@@ -77,6 +80,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 }
             }
             "--run-only" => a.run_only = true,
+            "--mutant" => {
+                a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
@@ -88,6 +94,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     }
     if a.run_only {
         reject_mode_flags("--run-only", &a, affected_seen)?;
+    }
+    if a.mutant.is_some() && !files_seen {
+        return Err("--mutant needs --files".into());
     }
     if files_seen {
         reject_mode_flags("--files", &a, affected_seen)?;
@@ -161,7 +170,12 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 
 /// Runs only the named repo-relative scenario files on the real engine,
 /// printing one tab-separated verdict line per file to stdout.
-fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
+fn run_files(
+    root: &Path,
+    pin: &ledger::Pin,
+    files: &[String],
+    mutation: run::engine::Mutation,
+) -> ExitCode {
     let mut paths = Vec::with_capacity(files.len());
     for rel in files {
         let full = root.join(rel);
@@ -173,7 +187,7 @@ fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
     }
     for (rel, full) in paths {
         let (res, cause) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run::run_file_traced(root, &full, pin, &mut run::CoreEngine::new())
+            run::run_file_traced(root, &full, pin, &mut run::CoreEngine::mutant(mutation))
         })) {
             Ok(pair) => pair,
             Err(payload) => (
@@ -219,7 +233,15 @@ fn main() -> ExitCode {
         eprintln!("rule map: {p}");
     }
     if !args.files.is_empty() {
-        return run_files(&root, &inputs.pin, &args.files);
+        let mutation = match args.mutant.as_deref().map(run::engine::Mutation::by_name) {
+            None => run::engine::Mutation::None,
+            Some(Some(m)) => m,
+            Some(None) => {
+                eprintln!("gx-ledger: no mutant row names {:?}", args.mutant);
+                return ExitCode::from(2);
+            }
+        };
+        return run_files(&root, &inputs.pin, &args.files, mutation);
     }
     // `--affected` reads citations only: the dry engine runs nothing, so the
     // selection costs no engine run (16 "Affected scenarios"; REVIEW-228 F7).
@@ -317,5 +339,16 @@ mod tests {
         assert!(parse_args(&s(&["--files", "a.scn", "--tickets", "dir"])).is_err());
         assert!(parse_args(&s(&["--tickets", "dir", "--files", "a.scn"])).is_err());
         assert!(parse_args(&s(&["--files", "a.scn", "--run-only"])).is_err());
+    }
+
+    #[test]
+    fn parse_mutant_needs_files() {
+        let a =
+            parse_args(&s(&["--mutant", "X", "--files", "a.scn"])).expect("--mutant with --files");
+        assert_eq!(a.mutant.as_deref(), Some("X"));
+        assert_eq!(a.files, s(&["a.scn"]));
+        assert!(parse_args(&s(&["--mutant", "X"])).is_err());
+        assert!(parse_args(&s(&["--mutant"])).is_err());
+        assert!(parse_args(&s(&["--mutant", "X", "--run-only"])).is_err());
     }
 }

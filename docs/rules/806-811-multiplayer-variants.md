@@ -20,7 +20,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 806.2 | Options are fixed before play | `gx-prog::format` row, read once at game start | `table` | follows |
 | 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows |
 | 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
-| 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows |
+| 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
 | 806.3 | Random seating | `gx-core::control::game` start: seat order from the table; a random seating travels as a random result | `frame` | deviates: seats not randomised |
 | 807-807.5b | Grand Melee: several simultaneous turns, turn markers | `gx-core::control::turn` turn markers, several active seats ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no such variant |
 | 808-808.5 | Team vs. Team | `gx-prog::format` row; `gx-state::store` team field ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no teams |

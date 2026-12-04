@@ -78,3 +78,13 @@
 701.33a setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
 701.33b setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
 701.34b Two-Headed Giant is a team variant gaussian does not play
+
+# Owner D-PB2 (12-04): limited play, the limited range of influence option,
+# Conspiracy Draft and stickers. A Commander pod uses none of them.
+100.4b limited play (a card pool built at the event) is a format gaussian does not play
+104.3h the limited range of influence option is a multiplayer option Commander pods do not use
+104.4e the limited range of influence option is a multiplayer option Commander pods do not use
+104.4f the limited range of influence option is a multiplayer option Commander pods do not use
+109.4g conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+613.7j conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+613.7k stickers come from non-tournament sets gaussian does not play

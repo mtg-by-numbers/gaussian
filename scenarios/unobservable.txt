@@ -46,3 +46,10 @@
 702.15a classification: names the keyword a static ability, no behaviour beyond its siblings
 702.17a classification: names the keyword a static ability, no behaviour beyond its siblings
 702.90a classification: names the keyword a static ability, no behaviour beyond its siblings
+
+# Owner D-PB3 (12-04): rules no engine can be seen to break.
+106.4a announcing the pool: every seat's view shows every mana pool, so an announcement changes nothing
+106.4b announcing the pool: every seat's view shows every mana pool, so an announcement changes nothing
+510.1e the total assignment cannot be illegal: the damage `Choose` in `gx-core::control::combat::assign` offers only amounts within `bounds`, so nothing is ever reversed; drop this line if those bounds widen
+605.3c a mana ability resolves at once (605.3a), so there is no window in which it could be activated again before it resolves
+806.2c the deploy creatures option is not used in free-for-all, and gaussian has no such option
