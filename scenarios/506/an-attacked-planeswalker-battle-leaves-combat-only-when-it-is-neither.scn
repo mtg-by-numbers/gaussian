@@ -1,0 +1,54 @@
+# An attacked permanent that is both a planeswalker and a battle stays in
+# combat while it is either one (CR 506.4e): losing the planeswalker type
+# leaves the attacked row, since the permanent is still a battle; losing the
+# battle type as well removes it.
+scenario an-attacked-planeswalker-battle-leaves-combat-only-when-it-is-neither
+cites 506.4e
+source cr-rule 506.4e
+seats 2
+format duel
+tag combat type layer
+def "Field Hound" creature 2/2
+def "Twin Sigil" planeswalker battle
+def "Mute Rune" instant cost {0} target permanent set-type battle target eot
+def "Blank Rune" instant cost {0} target permanent set-type artifact target eot
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p2 battlefield "Twin Sigil" as @sigil counter loyalty 5 counter defense 4
+card p1 hand "Mute Rune" as @mute
+card p1 hand "Blank Rune" as @blank
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk @sigil
+p1 pass
+p2 pass
+
+[expect]
+attacking @atk
+events RemoveFromCombat 0
+
+[actions]
+p1 cast @mute target @sigil
+p1 pass
+p2 pass
+
+# Still a battle: the attacked row stays.
+[expect]
+events RemoveFromCombat 0
+attacking @atk
+
+[actions]
+p1 cast @blank target @sigil
+p1 pass
+p2 pass
+
+# Neither a planeswalker nor a battle: the attacked row leaves.
+[expect]
+events RemoveFromCombat 1
+attacking @atk
