@@ -55,6 +55,7 @@ gx_tests(
         "legality_memo",
         "link",
         "m1_precons",
+        "m1_standins",
         "playable",
         "policy_cost",
         "real_act_pay",
@@ -101,6 +102,7 @@ gx_tests(
         "legality_memo",
         "link",
         "m1_precons",
+        "m1_standins",
         "playable",
         "policy_cost",
         "real_act_pay",
@@ -144,6 +146,7 @@ gx_tests(
     deps = DEPS,
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"],
     shards = {
+        "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "real_attached": ["a", "b"],
         "real_commander": ["a", "b", "c"],
         "standins": ["a", "b", "c", "d", "e", "f", "g"],
