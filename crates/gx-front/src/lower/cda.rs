@@ -189,6 +189,18 @@ pub(super) fn star(v: &Value) -> bool {
         && !matches!(s.get("subtract"), Some(Value::Bool(true)))
 }
 
+/// Whether the reading's `power_toughness` under a `Variable` printed kind is
+/// a plain `*/*` (CR 208.2a): the two `star(..)` objects (the shape the unit
+/// fixtures build), or `[0, 0]`, the release shape. The release holds only the
+/// fixed part there, so `*/*` is `[0, 0]`, while `1+*/1+*` is `[1, 1]` and `*/4`
+/// is `[0, 4]`; neither of those is plain.
+pub(super) fn plain_star_sides(sides: &[Value]) -> bool {
+    match sides {
+        [p, t] => (star(p) && star(t)) || (p.int() == Some(0) && t.int() == Some(0)),
+        _ => false,
+    }
+}
+
 /// Whether one of the face's abilities is a characteristic-defining static
 /// (CR 604.3) that sets a base size, so a printed `*` is a counted base
 /// (CR 208.2a, 604.3a): the shape [`size_count`] takes.
