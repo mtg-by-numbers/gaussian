@@ -3,7 +3,7 @@
 # (CR 903.9a); once there it is no longer on an adventure, so it is offered
 # as a creature spell only through the command zone's cast.
 scenario an-adventurer-commander-returns-to-the-command-zone-after-its-adventure
-cites 716.3d 903.9a
+cites 716.3d
 source cr-rule 716.3d
 seats 4
 format commander

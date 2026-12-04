@@ -1,5 +1,6 @@
 # A spell cast from its owner's hand carries no flashback exile: an effect that
-# moves it from the stack to its owner's hand leaves it there (CR 702.34a).
+# moves it from the stack to its owner's hand leaves it there; a copy cast for
+# its flashback cost is exiled instead (CR 702.34a).
 scenario a-spell-cast-from-hand-returned-to-hand-stays-there
 cites 702.34a
 source cr-rule 702.34a
@@ -11,9 +12,11 @@ def "Bounce Snare" instant cost {U} target spell does "MOVE r0, #1, #0; RET"
 
 [setup]
 card p1 hand "Ember Verse" as @verse
+card p1 graveyard "Ember Verse" as @flash
 card p2 hand "Bounce Snare" as @bounce
-mana p2 {U}
-mana p1 {2}{R}
+card p2 hand "Bounce Snare" as @bounce2
+mana p2 {U}{U}
+mana p1 {2}{R}{R}{R}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -30,4 +33,17 @@ p1 pass
 zone @verse hand
 count p1 hand 1
 zone @bounce graveyard
+life p2 20
+
+[actions]
+p1 cast @flash as flashback target p2
+p1 pass
+p2 cast @bounce2 target @flash
+p2 pass
+p1 pass
+
+[expect]
+zone @flash exile
+count p1 hand 1
+zone @bounce2 graveyard
 life p2 20

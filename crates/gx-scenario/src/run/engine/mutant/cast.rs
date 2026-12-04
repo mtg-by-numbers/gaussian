@@ -93,6 +93,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 pub(in crate::run::engine) struct OnStack {
     obj: ObjRef,
     card: u16,
+    /// Which face is on the stack (an Adventure is not face 0).
+    face: u8,
     seat: u8,
     /// Its object targets (players are never stale).
     targets: Vec<u32>,
@@ -330,6 +332,7 @@ impl<G: Layout> Game<G> {
             out.push(OnStack {
                 obj,
                 card: s.card,
+                face: s.face,
                 seat: s.controller(),
                 targets,
                 regs,
@@ -346,6 +349,7 @@ impl<G: Layout> Game<G> {
     ) -> Result<(), Refusal> {
         for s in list {
             let gone = store::resolve(self.g.regions().slots, s.obj).is_none();
+
             let slots = self.g.regions().slots;
             let fizzled = !s.targets.is_empty()
                 && s.targets
@@ -354,7 +358,7 @@ impl<G: Layout> Game<G> {
             if !gone || !fizzled {
                 continue;
             }
-            let Some(ops) = self.prog.spell(s.card, 0).map(|sp| sp.ops.to_vec()) else {
+            let Some(ops) = self.prog.spell(s.card, s.face).map(|sp| sp.ops.to_vec()) else {
                 continue;
             };
             let _ = self.exec(s.seat, s.regs, &ops)?;

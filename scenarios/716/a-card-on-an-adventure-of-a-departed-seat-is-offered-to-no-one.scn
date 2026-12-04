@@ -1,7 +1,7 @@
 # Four seats: a seat's card on an adventure leaves the game with it (CR
 # 800.4a), so nobody is offered a cast of it from exile (CR 716.3d).
 scenario a-card-on-an-adventure-of-a-departed-seat-is-offered-to-no-one
-cites 716.3d 800.4a
+cites 716.3d
 source cr-rule 716.3d
 seats 4
 format duel

@@ -8,7 +8,7 @@ seats 2
 format duel
 tag faces resolve
 def "Wandering Squire" creature 2/2 cost {1} back "Errand Abroad" layout adventure
-def "Errand Abroad" sorcery cost {R} target creature does "DEAL_DAMAGE ctx.self, r0, #3; RET"
+def "Errand Abroad" sorcery cost {R} target creature does "GAIN_LIFE ctx.controller, #3; DEAL_DAMAGE ctx.self, r0, #3; RET"
 def "Quarry Ox" creature 3/3
 
 [setup]
@@ -29,3 +29,4 @@ p2 pass
 [expect]
 zone @sq graveyard
 count p1 exile 0
+life p1 20
