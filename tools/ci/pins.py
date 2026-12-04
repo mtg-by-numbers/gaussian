@@ -13,6 +13,7 @@ rises, and the bench gate compares against the baseline the workflow keeps curre
   python3 tools/ci/pins.py --base REF   # fail when REF..HEAD mixes a pinned path with any other
   python3 tools/ci/pins.py --list       # the pinned and generated paths, one per line
   python3 tools/ci/pins.py --only-ours  # fail when a path read from stdin (one per line) is not one of them
+  python3 tools/ci/pins.py --census     # print 1 when the paths on stdin move a census floor, else 0
 
 A change that touches only pinned and generated paths passes: that is the workflow's own
 pull request, or a reviewed hand edit that lowers a floor. The gate runs this on pull
@@ -23,10 +24,16 @@ import fnmatch
 import subprocess
 import sys
 
-# Files a feature pull request must not change.
-PINNED = (
+# The census floors, the files the workflow's `raise the census floors` step writes
+# (GX_CENSUS_PIN=1). They are the only part of its patch that moves a count: the red-first step's
+# strength.json row is also a derived pin, but a run that merely appended a row re-measured nothing,
+# so the bench is not due (tools/bench/due.py --census-changed).
+CENSUS = (
     "crates/gx-compile/tests/census.counts",
     "crates/gx-compile/tests/census.ids",
+)
+# Files a feature pull request must not change.
+PINNED = CENSUS + (
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/analytics.json",
     "docs/hld/spec/strength.json",
@@ -59,6 +66,11 @@ def ours(path):
     return pinned(path) or any(fnmatch.fnmatch(path, g) for g in GENERATED)
 
 
+def census_moved(paths):
+    """Whether a change moved a census floor, not merely another derived pin or page."""
+    return any(p in CENSUS for p in paths)
+
+
 def problems(paths):
     """The pinned paths a change must not hold, empty when it is a feature or a pins-only change."""
     hit = sorted(p for p in paths if pinned(p))
@@ -85,9 +97,13 @@ def main(argv=None):
     ap.add_argument("--base", help="the commit the change builds on")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--only-ours", action="store_true", help="check the paths on stdin: the workflow's patch holds nothing else")
+    ap.add_argument("--census", action="store_true", help="print 1 when the paths on stdin move a census floor, else 0")
     a = ap.parse_args(argv)
     if a.list:
         print("\n".join(PINNED + GENERATED))
+        return 0
+    if a.census:
+        print(int(census_moved(sys.stdin.read().splitlines())))
         return 0
     if a.only_ours:
         stray = strays(sys.stdin.read().splitlines())

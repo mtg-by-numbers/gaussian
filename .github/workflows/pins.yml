@@ -76,6 +76,7 @@ jobs:
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     outputs:
       changed: ${{ steps.d.outputs.changed }}
+      census: ${{ steps.d.outputs.census }}
       bench: ${{ steps.due.outputs.bench }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,12 +116,15 @@ jobs:
         run: |
           git diff --stat
           git diff --binary > pins.patch
+          # Only the census floors make the bench due: this job also appends the red-first row
+          # (docs/hld/spec/strength.json), and a run that only appended a row moved no count.
+          echo "census=$(git diff --name-only | python3 -I tools/ci/pins.py --census)" >> "$GITHUB_OUTPUT"
           if [ -s pins.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "pins: nothing to raise"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: bench due
         id: due
         env:
           EVENT: ${{ github.event_name }}
-          CENSUS_CHANGED: ${{ steps.d.outputs.changed }}
+          CENSUS_CHANGED: ${{ steps.d.outputs.census }}
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
