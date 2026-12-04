@@ -303,7 +303,7 @@ names = "activate (602), trigger put (603.3)"
 ordinal = 31
 name = "PopStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL", "LKI"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "PENDING", "KNOWN", "CONTROLLER", "TIMESTAMP", "CONTROL", "LKI", "DESIGNATION"]
 payload = [{ operand = "a", width = 32, means = "ability obj" }, { operand = "cause", width = 8, means = "resolved, countered, or `Cease` when its controller left the game (800.4a)" }]
 names = "an ability leaves the stack; a spell leaves by `ZoneMove`"
 

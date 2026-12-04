@@ -472,11 +472,14 @@ Facts word, v1 (bit numbers within the 64-bit word):
 
 </details>
 
-`CARRY_MASK` is bits 0 to 27. A word past `slot_high` is always 0 (`Cease`
-clears it), so the live-bytes fork stops at the mark. `Designate` journals the
-old word under undo region `FACTS` (14); a `ZoneMove` journals it only when it
-changes, and a copy takes bits 0 to 27 of its original's word (`CopyStack`,
-CR 707.10). Bit 48 `MARK_SRC` is engine bookkeeping: the trigger-record fold
+`CARRY_MASK` is bits 0 to 27. A word past `slot_high` is always 0 (`Cease` and
+`PopStack` clear it), so the live-bytes fork stops at the mark. `Designate`
+journals the old word under undo region `FACTS` (14); a `ZoneMove` or a
+`PopStack` journals it only when it changes. A copy takes `COPY_MASK` of its
+original's word (`CopyStack`, CR 707.10): `alt`, `opt` and `ref_seat`, the
+choices made casting it, not the cast-from `zone` nor the colours `spent`,
+since a copy is not cast and no mana was spent on it. Bit 48 `MARK_SRC` is
+engine bookkeeping: the trigger-record fold
 sets it when a record naming the slot is written, a zone move clears it (it is
 not carried), and the facet report and the canonical blob mask it out. An object that leaves with a nonzero word keeps it in one entry of
 the store's LKI spill pool ([06](06-layers.md)), so a trigger that resolves
