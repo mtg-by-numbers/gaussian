@@ -1292,6 +1292,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
 | `COLLECT_NEXT` | 0x8A | `set` | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
+| `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
+| `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove`, `TurnFaceUp` | [702](../rules/702-a-triggered.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1314,10 +1316,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 12, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 14, 12, 2]
 ```
 
-127 ops, against the 120 target of the vocabulary chart below. Every op that
+129 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

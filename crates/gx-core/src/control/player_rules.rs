@@ -12,11 +12,12 @@
 //! walk instead of scanning the battlefield again.
 
 use gx_prog::player_rule::PlayerRule;
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
 use gx_view::chars::{self, ch_flag};
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::derive::{Buffer, Program, View, ViewId};
 
 use super::{Ctx, GameStore, StepError};
 
@@ -67,19 +68,29 @@ pub fn active<'c, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     kind: u8,
 ) -> Result<Active<'c>, StepError> {
     let prog = cx.env.derive.prog;
-    let mut out = Active {
-        prog,
-        rows: [Hit::default(); MAX_ACTIVE],
-        n: 0,
-        i: 0,
-    };
     if !prog.has_player_rules() {
-        return Ok(out);
+        return Ok(empty(prog));
     }
     cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
+    Ok(collect(prog, cx.g, &cx.d.view(), seat, kind))
+}
+
+/// The same walk from an already pulled `chars` view and a store: a
+/// resolution reads a rule through [`crate::exec`], where no [`Ctx`] is in
+/// scope. Only a program with a player rule reaches the walk.
+pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
+    prog: &'a dyn Program,
+    g: &mut G,
+    v: &View<'_>,
+    seat: u8,
+    kind: u8,
+) -> Active<'a> {
+    let mut out = empty(prog);
+    if !prog.has_player_rules() {
+        return out;
+    }
     let copies = chars::copies(v.ce_orders);
-    let r = cx.g.regions();
+    let r = g.regions();
     let bf = zone::battlefield(r.n);
     for &si in zone::segment(r.order, r.zones, r.index, bf) {
         let Some(s) = r.slots.get(usize::from(si)) else {
@@ -96,7 +107,7 @@ pub fn active<'c, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         if list.is_empty() {
             continue;
         }
-        let Some(e) = chars::get(&v, usize::from(si)) else {
+        let Some(e) = chars::get(v, usize::from(si)) else {
             continue;
         };
         if e.flags & ch_flag::LOST_ALL != 0 || e.controller() != seat {
@@ -117,7 +128,17 @@ pub fn active<'c, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             out.n += 1;
         }
     }
-    Ok(out)
+    out
+}
+
+/// A walk that reads nothing: the program has no player rule.
+fn empty(prog: &dyn Program) -> Active<'_> {
+    Active {
+        prog,
+        rows: [Hit::default(); MAX_ACTIVE],
+        n: 0,
+        i: 0,
+    }
 }
 
 /// Whether `seat` has any rule of `kind` now.

@@ -1,7 +1,8 @@
-//! The seam's ten appended IR variants are reachable and refused by name
-//! (D-LABEL): each one compiles a hand-built body and asserts the exact
-//! `engine:` refusal, so a lane that fills the variant in starts from a
-//! red-first proof that the variant is wired to its own stub.
+//! The seam's ten appended IR variants are reachable (D-LABEL): each one
+//! compiles a hand-built body. A variant whose lane has not landed asserts
+//! the exact `engine:` refusal of its stub, so a lane that fills one in
+//! starts from a red-first proof that the variant is wired to its own stub;
+//! M1T-10's `PlayHidden` and `Library::Hideaway` now compile.
 //!
 //! One test per variant: the six `Effect` appends (briefs M1T-7, -8, -10, -12,
 //! -15), the `Filter`, `ObjRef` and `Relation` appends (M1T-8, -15, -16) and
@@ -15,6 +16,7 @@ use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::library::Library;
 use gx_ir::shield::CreatedShield;
+use gx_prog::op::{Instr, Opcode};
 
 /// The refusal compiling `effect` alone produces.
 fn refusal(effect: Effect) -> String {
@@ -54,10 +56,18 @@ fn create_shield_refuses() {
 }
 
 #[test]
-fn play_hidden_refuses() {
-    assert_eq!(
-        refusal(Effect::PlayHidden { link: 0 }),
-        "engine:play hidden not built"
+fn play_hidden_compiles() {
+    // M1T-10 fills the stub: the hidden card's play is one `HIDDEN` op.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::PlayHidden { link: 0 }],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("PlayHidden compiles");
+    assert!(
+        c.ops
+            .iter()
+            .any(|&w| { Instr::decode(w).is_ok_and(|i| i.op == Opcode::Hidden) }),
+        "PlayHidden compiles to HIDDEN"
     );
 }
 
@@ -124,12 +134,29 @@ fn a_relation_to_a_target_player_refuses() {
 }
 
 #[test]
-fn hideaway_refuses() {
-    assert_eq!(
-        refusal(Effect::Library(Box::new(Library::Hideaway {
+fn hideaway_compiles() {
+    // M1T-10 fills the stub: the look's forced pick, the exile and link, and
+    // the random bottom.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Library(Box::new(Library::Hideaway {
             n: 4,
-            link: 0
-        }))),
-        "engine:hideaway not built"
-    );
+            link: 0,
+        }))],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("Hideaway compiles");
+    let ops: Vec<Opcode> = c
+        .ops
+        .iter()
+        .filter_map(|&w| Instr::decode(w).ok().map(|i| i.op))
+        .collect();
+    for want in [
+        Opcode::TakeTop,
+        Opcode::Search,
+        Opcode::Hideaway,
+        Opcode::MoveSet,
+    ] {
+        assert!(ops.contains(&want), "Hideaway compiles to {want:?}");
+    }
+    assert!(c.library, "a hideaway moves library cards");
 }

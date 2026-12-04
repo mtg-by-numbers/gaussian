@@ -29,6 +29,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Seat;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::Buffer;
 
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
@@ -72,21 +73,26 @@ pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.derive.prog.has_player_rules() {
         return Ok(1);
     }
-    extra_lands(cx, seat)
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    Ok(limit_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
 }
 
-/// One plus the `n` of each active `EXTRA_LANDS` rule of `seat`, out of line:
-/// only a program with a player rule reaches it (CR 305.2).
+/// [`limit`] from an already pulled `chars` view and a store: a resolution
+/// reads the limit through [`crate::exec`], where no [`Ctx`] is in scope.
+/// Only a program with a player rule reaches this walk (CR 305.2).
 #[cold]
-fn extra_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+#[inline(never)]
+pub(crate) fn limit_of<G: EmitStore + ?Sized>(
+    prog: &dyn gx_view::derive::Program,
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
     seat: u8,
-) -> Result<u8, StepError> {
+) -> u8 {
     let mut n = 1u16;
-    for r in player_rules::active(cx, seat, gx_prog::player_rule::kind::EXTRA_LANDS)? {
+    for r in player_rules::collect(prog, g, v, seat, gx_prog::player_rule::kind::EXTRA_LANDS) {
         n += u16::from(r.n);
     }
-    Ok(n.min(u16::from(u8::MAX)) as u8)
+    n.min(u16::from(u8::MAX)) as u8
 }
 
 /// `seat`'s lands played this turn (the seat record's `lands_played`).
