@@ -262,6 +262,30 @@ web_client() {
 	touch "$GX_TOOLS/client-$key.ok"
 }
 
+# The landing helpers' tests (tools/orch/tests/test_orch.py, which also runs tools/orch/test_preflight.py),
+# stamped like web_client: a pass is remembered in the tools cache under a key of everything they
+# read, so an unchanged tools/orch costs nothing (51 s median in a merge group's static job). The
+# inputs: every file under tools/orch (scripts, tests, fixtures), the files test_preflight.py copies
+# into its synthetic repository (tools/ci/{lanes,scope,pins}.py, tools/bench/paths.py), and the
+# interpreters they run (python3, bash, git). Byte-compiled caches are not inputs.
+orch_tests() {
+	local key
+	key=$({
+		echo orch-tests-v1
+		find tools/orch tools/ci/lanes.py tools/ci/scope.py tools/ci/pins.py tools/bench/paths.py \
+			-name __pycache__ -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+		python3 --version
+		bash --version | head -n1
+		git --version
+	} | sha256sum | cut -c1-16)
+	if [ -e "$GX_TOOLS/orch-tests-$key.ok" ]; then
+		echo "orch-tests: cached $key"
+		return 0
+	fi
+	python3 -m unittest tools/orch/tests/test_orch.py || return
+	mkdir -p "$GX_TOOLS" && touch "$GX_TOOLS/orch-tests-$key.ok"
+}
+
 # The card-data tests (census floors, real-card games and sessions) read the pinned release
 # through the `@oracle_grammar` repository rule (tools/build/oracle.bzl), which finds the release
 # through GX_ORACLE_DIR, else GX_CARD_DATA, else the fetch cache, and fails the build when a
@@ -365,7 +389,7 @@ group_static() {
 	step chart-tests python3 -m unittest tools/bench/test_charts.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
-	toolstep orch-tests python3 -m unittest tools/orch/tests/test_orch.py
+	toolstep orch-tests orch_tests
 	toolstep handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
 	toolstep report-tests python3 -m unittest tools/static/test_report.py
 	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
