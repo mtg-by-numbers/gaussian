@@ -176,6 +176,24 @@ fn run_loop_stalls_at_max_turns_inclusive() {
     assert!(has_turn_stall, "expected stall turns exception in trace");
 }
 
+/// Guard on the stop detail of a blocker declaration the engine cannot end:
+/// it names every native kind the listing offered, in hex, and never
+/// allocates (the armed-handler path calls it).
+#[test]
+fn a_blocker_stop_detail_names_the_native_kinds() {
+    let mut msg = [0u8; 160];
+    let detail = super::no_done_detail(&[0x8013_9000, 0x8019_1000], &mut msg);
+    assert_eq!(
+        detail, "blockers ended without DONE, native kinds [80139000,80191000]",
+        "the stop detail must name the native kinds"
+    );
+    let none = super::no_done_detail(&[], &mut msg);
+    assert!(
+        none.ends_with("native kinds []"),
+        "an empty listing is named too: {none}"
+    );
+}
+
 /// `#1269` item 4: perf-mode (`record_trace == false`) `pose_canon` at Priority
 /// under `canon-heuristic` must run with zero heap allocations after warmup.
 #[test]
