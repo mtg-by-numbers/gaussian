@@ -4,6 +4,8 @@
 //! and "Evaluation model" (D14).
 
 use gx_prog::op::{Arg, Opcode};
+use gx_state::event::{EmitStore, Event, Purpose};
+use gx_state::rng::ChanceSource;
 
 use super::{Exec, ExecError, Routine};
 
@@ -52,6 +54,45 @@ impl Exec<'_> {
             _ => (sx <= sy) as u32,
         };
         self.set(a, r);
+        Ok(())
+    }
+
+    /// Executes `Flip | Roll` (CR 705.1, 706.1): a coin or a die for a seat. A
+    /// dead operand is information about an illegal target that cannot be
+    /// determined, so nothing is flipped or rolled and the destination `a`
+    /// goes dead (CR 608.2b).
+    pub(super) fn dice_op<G: EmitStore + ?Sized, C: ChanceSource>(
+        &mut self,
+        g: &mut G,
+        chance: &mut C,
+        routine: &Routine<'_>,
+        op: Opcode,
+        [a, b, c]: [Arg; 3],
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let coin = op == Opcode::Flip;
+        let (who, sides) = if coin {
+            (b, Some(2))
+        } else {
+            (c, self.val(routine, b, pc, op)?)
+        };
+        let (Some(who), Some(sides)) = (self.val(routine, who, pc, op)?, sides) else {
+            self.kill(a);
+            return Ok(());
+        };
+        let s = Self::seat(g, who, pc, op)?;
+        if sides == 0 {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let purpose = if coin { Purpose::Coin } else { Purpose::Die };
+        let (x, next) = self.chance(g, chance, purpose, sides, pc)?;
+        self.stage(
+            Event::chance(0, purpose, sides, x, C::FLAG).with_seat(s),
+            pc,
+        )?;
+        self.commit(0, next);
+        // `chance` refused any x >= sides, so x + 1 <= sides (F24).
+        self.set(a, if coin { x } else { x.saturating_add(1) });
         Ok(())
     }
 }

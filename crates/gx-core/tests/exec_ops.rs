@@ -582,6 +582,25 @@ fn dead_registers_skip() {
     assert!(t.live(b));
 }
 
+/// CR 608.2b, 705.1, 706.1: a coin or die with a dead operand is not
+/// determined: nothing is staged and the register it fills goes dead, so
+/// the `LOSE_LIFE` that reads it does nothing (#1623).
+#[test]
+fn flip_and_roll_with_a_dead_operand_kill_the_result() {
+    for text in [
+        "FLIP r0, r1",
+        "ROLL r0, #6, r1",
+        "ROLL r0, r1, ctx.controller",
+    ] {
+        let mut t = Game::new();
+        let text = format!("GET r1, r2, #1\n{text}\nLOSE_LIFE ctx.controller, r0\nRET");
+        let before = t.g.seats[0].life;
+        t.run_with(&text, &[3, 0, 1 << 30], &mut tape()).unwrap();
+        assert_eq!(t.g.seats[0].life, before, "{text}: r0 stayed alive");
+        assert_eq!(t.log.of(K::Chance), 0, "{text}: a chance row was staged");
+    }
+}
+
 /// Ops whose events emit does not fold yet, and control ops that need
 /// routines or frames, are `Unsupported` (`COUNT` and the loops read their
 /// filter from the constant pool now: `real_gaps`, the scenarios).

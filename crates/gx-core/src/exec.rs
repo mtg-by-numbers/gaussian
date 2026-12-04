@@ -837,31 +837,7 @@ impl<'w> Exec<'w> {
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)
-            Opcode::Flip => {
-                let s = Self::seat(g, get!(b), pc, op)?;
-                let (x, next) = self.chance(g, chance, Purpose::Coin, 2, pc)?;
-                self.stage(
-                    Event::chance(0, Purpose::Coin, 2, x, C::FLAG).with_seat(s),
-                    pc,
-                )?;
-                self.commit(0, next);
-                self.set(a, x);
-            }
-            Opcode::Roll => {
-                let sides = get!(b);
-                let s = Self::seat(g, get!(c), pc, op)?;
-                if sides == 0 {
-                    return Err(bad);
-                }
-                let (x, next) = self.chance(g, chance, Purpose::Die, sides, pc)?;
-                self.stage(
-                    Event::chance(0, Purpose::Die, sides, x, C::FLAG).with_seat(s),
-                    pc,
-                )?;
-                self.commit(0, next);
-                // `chance` refused any x >= sides, so x + 1 <= sides (F24).
-                self.set(a, x.saturating_add(1));
-            }
+            Opcode::Flip | Opcode::Roll => self.dice_op(g, chance, routine, op, [a, b, c], pc)?,
             Opcode::LoseGame => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 self.lose_game(g, d, s, pc)?;
