@@ -22,7 +22,7 @@ use crate::json::Value;
 use gx_ir::effect::Effect;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
+pub const KINDS: &[&str] = &["CardPlayAction::Either"];
 
 /// This lane's hooks: `PlayCards` with the hidden card's query.
 pub const HOOKS: Hooks = Hooks {
@@ -33,8 +33,9 @@ pub const HOOKS: Hooks = Hooks {
 
 /// Whether `v` holds this lane's hidden-card `PlayCards`.
 fn holds_hidden(v: &Value) -> bool {
-    if kind(v) == Some("PlayCards") && v.get("action").and_then(Value::str) == Some("Either") {
-        return hidden_card(args(v));
+    if kind(v) == Some("PlayCards") {
+        let a = args(v);
+        return a.get("action").and_then(Value::str) == Some("Either") && hidden_card(a);
     }
     match v {
         Value::Arr(xs) => xs.iter().any(holds_hidden),
