@@ -13,14 +13,21 @@
 //! integers (`i128`), for the node's acting seat `s` alone:
 //!
 //! ```text
-//! Q     = child.sum[s] / child.visits           (Q16 of the pot)
+//! q     = child.sum[s] / child.visits           (Q16 of the pot)
 //!         or, unvisited, the node's own mean for s (first-play value)
+//! Q     = (q - lo) x 65_536 / (hi - lo)         (lo, hi: the least and
+//!         greatest q among the available edges; 0 when they are equal)
 //! P     = 65_536 / A                            (A = available candidates)
 //! score = Q + C x P x isqrt(avail << 16) / ((1 + n) x 65_536 x 256)
 //! C     = 81_920                                (1.25 in Q16)
 //! ```
 //!
-//! `avail` is the edge's availability count: the visits in which it was
+//! The rescale (S3): the heuristic leaf's differences between actions are
+//! about 1% of the pot, far below the exploration term at `C = 1.25`, so
+//! without it the visits stayed near uniform. Rescaling each node's values to
+//! their own span makes `C` mean the same at every node whatever the leaf's
+//! scale (as MuZero's min-max normalisation does, per node rather than per
+//! tree). `avail` is the edge's availability count: the visits in which it was
 //! legal, not its parent's visits (the availability rule). Ties go to the
 //! candidate order.
 //!
@@ -270,14 +277,26 @@ impl Tree {
         i128::from(self.sums[i as usize][seat]) / i128::from(n.visits)
     }
 
-    /// Edge `e`'s PUCT score at node `i` for its acting seat, with `a` edges
-    /// available.
-    pub fn score(&self, i: u32, e: u32, a: usize) -> i128 {
+    /// Edge `e`'s value for node `i`'s acting seat in Q16 of the pot: its
+    /// child's mean, or, with no visits yet, the node's own mean (first-play
+    /// value).
+    pub fn q(&self, i: u32, e: u32) -> i128 {
         let seat = usize::from(self.nodes[i as usize].seat) % SEATS;
-        let edge = &self.edges[e as usize];
-        let q = match edge.child {
+        match self.edges[e as usize].child {
             c if c != NONE && self.nodes[c as usize].visits > 0 => self.mean(c, seat),
             _ => self.mean(i, seat),
+        }
+    }
+
+    /// Edge `e`'s PUCT score at node `i`, with `a` edges available and the
+    /// available edges' values spanning `lo..=hi`: the value is rescaled to
+    /// that span (`0..=ONE`) before the exploration term is added.
+    pub fn score(&self, i: u32, e: u32, a: usize, lo: i128, hi: i128) -> i128 {
+        let edge = &self.edges[e as usize];
+        let q = if hi > lo {
+            (self.q(i, e) - lo) * ONE / (hi - lo)
+        } else {
+            0
         };
         let p = ONE / a.max(1) as i128;
         let root = i128::from(isqrt(u64::from(edge.avail) << 16));
@@ -287,9 +306,15 @@ impl Tree {
     /// PUCT over `avail` (edges of node `i`, in candidate order): the highest
     /// score, ties to the first.
     pub fn select(&self, i: u32, avail: &[u32]) -> Option<u32> {
+        let (mut lo, mut hi) = (i128::MAX, i128::MIN);
+        for &e in avail {
+            let q = self.q(i, e);
+            lo = lo.min(q);
+            hi = hi.max(q);
+        }
         let mut best: Option<(i128, u32)> = None;
         for &e in avail {
-            let s = self.score(i, e, avail.len());
+            let s = self.score(i, e, avail.len(), lo, hi);
             if best.is_none_or(|(b, _)| s > b) {
                 best = Some((s, e));
             }
