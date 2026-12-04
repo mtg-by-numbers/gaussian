@@ -673,7 +673,9 @@ that read the changed chars fields refresh when next read.
 R is seeded from the dirty summary
 ([03](03-events-journal.md#incremental-behaviour)): the slots whose summary bit
 is set and whose mask meets `chars`' slot inputs, found a summary word at a
-time, so a one-slot change reads one word and one mask. The scan, the walk
+time, so a one-slot change reads one word and one mask; the 64 masks of a summary
+word are read as one fixed block, so the per-bit test carries no bounds check (a
+short last block reads each mask singly). The scan, the walk
 and the commit stop at `derived`'s slot high-water mark (no slot past it is
 ever dirty), and a refresh that only patches status bits commits nothing, so a
 one-slot refresh costs the slots in use, not S.

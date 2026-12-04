@@ -37,13 +37,13 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-04 09:07 UTC.
+As of 2026-12-04 14:10 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
 | Milestones and owner gates | Flow gate: landing, overlap, issue changes in | planned | Dec 06 | Dec 06 | F1, F3, F4 merged; seams cut in; lanes at target, 8 ready |
 | Milestones and owner gates | Lockstep on: every decision compared, all day | planned | Dec 08 | Dec 08 | two hand runs; 26 to 48 of 200 excluded |
-| Milestones and owner gates | M1b: all 400 cards of four decks compile | planned | Dec 10 | Dec 10 | 322 of 400; 76 cards blocked by 113 kinds |
+| Milestones and owner gates | M1b: all 400 cards of four decks compile | planned | Dec 10 | Dec 10 | 341 of 400; 59 cards blocked by 85 kinds |
 | Milestones and owner gates | M1: verdict MET, owner closes issue #1548 | planned | Dec 12 | Dec 12 | verdict NOT MET; issue #1548 open |
 | Milestones and owner gates | M2: four decks agree across engines | planned | Dec 19 | Dec 19 | 0 of 174 compared games identical |
 | Milestones and owner gates | M3: rule decks, bots, search and net, a person | planned | Dec 31 | Dec 31 | 0 of 4 parts met; eight decks in the verdict |
@@ -53,24 +53,25 @@ As of 2026-12-04 09:07 UTC.
 | Rules first: ledger and lockstep | Adapters encode every decision | in work | Dec 04 | Dec 08 | 26 to 48 of 200 games excluded |
 | Rules first: ledger and lockstep | Lockstep with the reference engine, standing | in work | Dec 04 | Dec 31 and on | run by hand twice; patched build in work |
 | Rules first: ledger and lockstep | Each first difference diagnosed by rule | in work | Dec 04 | Dec 19 | 11 difference classes named on Dec 04; the class census is a tool |
-| Rules first: ledger and lockstep | One written payment rule, every engine | in work | Dec 04 | Dec 09 | leader, follower and gorge driver write the M record; XPAY3 to 5 left |
+| Rules first: ledger and lockstep | One written payment rule, every engine | in work | Dec 04 | Dec 09 | leader, follower and gorge driver write and follow the M record; offered-source sets report-only (XPAY4, XPAY5); payment class not yet zero |
 | Rules first: ledger and lockstep | Proof strength: red-first, coverage ratchet | in work | Dec 02 02:23 | Dec 12 | red-first in; ratchet report-only |
-| Rules correctness | Review rounds of main so far | done | Nov 29 08:00 | Dec 04 09:07 | 183 of 197 bug issues closed |
-| Rules correctness | Open findings burned down, engine first | in work | Dec 04 | Dec 08 | about 28 items open in 14 issues |
+| Rules correctness | Review rounds of main so far | done | Nov 29 08:00 | Dec 04 14:10 | 196 of 198 bug issues closed |
+| Rules correctness | Open findings burned down, engine first | in work | Dec 04 | Dec 08 | 2 bug issues open of 198; the rest wait in grouped issues |
 | Rules correctness | Shipped limits get their finishing briefs | planned | Dec 04 | Dec 06 | four shipped limits have no brief |
 | Rules correctness | Class guards: a check closes a defect class | planned | Dec 05 | Dec 10 | label check in; three classes open |
 | Rules correctness | Control returning at turn start (#426) | done | Dec 04 | Dec 04 03:48 | reorder and CR 302.6 scenario merged; #426 closed |
 | Rules correctness | Structure owed: link registry, LKI, features | in work | Dec 03 | Dec 12 | facts word, link registry, shared LKI row in; features word queued |
+| Rules correctness | Granted abilities as layer-6 grants (#1587) | in work | Dec 04 | Dec 07 | granted trigger op and a Role's attack trigger in; granted activated and mana abilities queued |
 | M1: four precon decks, every card real | Verdict and replay tests, lists, substitutes | done | Dec 02 05:54 | Dec 02 20:30 | tests in; games end with substitutes |
-| M1: four precon decks, every card real | Card families lowered and compiled so far | done | Dec 02 07:18 | Dec 04 09:07 | 254 to 322 of 400 in two days |
-| M1: four precon decks, every card real | Shared pieces: kinds blocking 3 or more cards | in work | Dec 04 | Dec 06 | 10 tracks: 51 of the 76 blocked cards |
+| M1: four precon decks, every card real | Card families lowered and compiled so far | done | Dec 02 07:18 | Dec 04 14:10 | 254 to 341 of 400 in two days |
+| M1: four precon decks, every card real | Shared pieces: kinds blocking 3 or more cards | in work | Dec 04 | Dec 06 | 341 of 400 compile; 59 cards blocked; about 24 M1 briefs queued |
 | M1: four precon decks, every card real | Commanders: four of four compile | in work | Dec 04 | Dec 06 | 3 of 4 |
-| M1: four precon decks, every card real | No stall: rollback loop, pool capacity | in work | Dec 04 | Dec 06 | soak loop classes fixed (#1787, #1792); 38 looping games untraced (#1771) |
-| M1: four precon decks, every card real | Long tail: items ranked by cards cleared | planned | Dec 06 | Dec 10 | 25 cards lack a kind no brief names; about 20 briefs to write |
+| M1: four precon decks, every card real | No stall: rollback loop, pool capacity | in work | Dec 04 | Dec 06 | soak loop classes fixed (#1787, #1792); replayable soak bundles and a batched four-seat runner in; looping games untraced (#1771) |
+| M1: four precon decks, every card real | Long tail: items ranked by cards cleared | planned | Dec 06 | Dec 10 | 59 cards blocked by 85 kinds; M1 tail briefs queued, rest to write |
 | M1: four precon decks, every card real | Link, deck check, seeds end, repeat, replay | planned | Dec 08 | Dec 12 | not run on real lists yet |
-| Flow: from brief to merge | Built: gate, merge queue, pins, brief queue | done | Nov 29 05:30 | Dec 04 09:07 | one required check, batches, file queue |
-| Flow: from brief to merge | Seams 3: cut the shared lines | in work | Dec 04 | Dec 05 | design today; S-a ready, S-b and S-c to design |
-| Flow: from brief to merge | Pipeline train: 18 held items, 7 solo pull requests | planned | Dec 04 | Dec 05 | 0 of 7 batches landed; 18 items held |
+| Flow: from brief to merge | Built: gate, merge queue, pins, brief queue | done | Nov 29 05:30 | Dec 04 14:10 | one required check, batches, file queue |
+| Flow: from brief to merge | Seams 3: cut the shared lines | in work | Dec 04 | Dec 05 | S-a (forward macro, slot codec) and S-c1 (plan codes) in; S-b and the rest to design |
+| Flow: from brief to merge | Pipeline train: 18 held items, 7 solo pull requests | planned | Dec 04 | Dec 05 | gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held |
 | Flow: from brief to merge | Landing by script, no agent per landing | planned | Dec 04 | Dec 05 | finished lanes wait for an agent to land |
 | Flow: from brief to merge | One finding, one issue; review before merge | planned | Dec 04 | Dec 06 | 16 grouped issues open; 40 findings unfiled |
 | Flow: from brief to merge | M1 count measured on every merge, and gated | planned | Dec 04 | Dec 05 | local script today; GATE5A1 rides batch PIPE-B2 |
@@ -85,11 +86,11 @@ As of 2026-12-04 09:07 UTC.
 | Decks chosen for the rules they exercise | Lowering families: layouts, Prototype first | planned | Dec 17 | Dec 29 | 1,133 pool cards need a layout; none in the four M1 lists |
 | Bots, search and nets | Baseline policies and the portable bot view | done | Dec 02 04:59 | Dec 02 15:19 | five baselines, bot view, three adapters |
 | Bots, search and nets | Heuristic bots play the real decks | in work | Dec 02 10:16 | Dec 17 | plays substituted lists; real lists wait |
-| Bots, search and nets | Default policy port: the in-walk heuristic as hbot | planned | Dec 05 | Dec 12 | no hbot yet; policy_hbot@4 rows not added |
-| Bots, search and nets | Search S0: tree-simulation bench and counters | in work | Dec 04 | Dec 09 | flat playout planner and four report-only Commander search-sim rows in; SB0, SB1 to queue |
-| Bots, search and nets | Search S1: redeal by known masks, leak test | planned | Dec 06 | Dec 10 | known masks exist; SR3' (redeal) and SH1 (paired harness) to queue |
-| Bots, search and nets | Search S2: tree core with a heuristic leaf | planned | Dec 08 | Dec 14 | not started |
-| Bots, search and nets | Search S3: first strength gates on M1 decks | planned | Dec 14 | Dec 19 | waits on M1 and S2 |
+| Bots, search and nets | Default policy port: the in-walk heuristic as hbot | in work | Dec 04 10:43 | Dec 12 | uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; HB3 to HB10 queued |
+| Bots, search and nets | Search S0: tree-simulation bench and counters | in work | Dec 04 | Dec 09 | flat playout planner, the honest simulation loop and four report-only Commander search-sim rows in |
+| Bots, search and nets | Search S1: redeal by known masks, leak test | done | Dec 04 09:31 | Dec 04 10:18 | redeal by known masks with its fairness test in, under its cost bar; paired harness in |
+| Bots, search and nets | Search S2: tree core with a heuristic leaf | in work | Dec 04 11:49 | Dec 14 | PUCT tree with max-n opponents, semantic edge keys and macro edges in; first tree-against-heuristic A/B report-only; heuristic leaf waits on hbot |
+| Bots, search and nets | Search S3: first strength gates on M1 decks | planned | Dec 14 | Dec 19 | paired harness has flat and tree arms; strength gates wait on M1 |
 | Bots, search and nets | Search S4: held worlds, resume, early stop | planned | Dec 15 | Dec 23 | waits on S2 and S3 |
 | Bots, search and nets | Evaluator interface with a heuristic body | planned | Dec 08 | Dec 12 | stub and header check only |
 | Bots, search and nets | Int8 net, SIMD kernels, batch driver | planned | Dec 12 | Dec 22 | eight briefs held |
@@ -104,9 +105,10 @@ As of 2026-12-04 09:07 UTC.
 | A person at the table | Service phases, spectator, WASM client | planned | Dec 31 | Dec 31 and on | parked |
 | A person at the table | Everything in: subgames, team variants | planned | Dec 31 | Dec 31 and on | landing plans written; stub only |
 | Speed | Bench suite, gate on instruction counts | in work | Nov 29 10:32 | Dec 31 and on | 10,583 instr. per decision |
-| Speed | Search-speed levers: listing, fork, chars, start-up | in work | Dec 04 | Dec 08 | fork by use and the one-link table in; SP4, PERF-RC1, CG1 left |
-| Speed | Accepted costs paid back | in work | Dec 03 | Dec 12 | paybacks and speed levers merged (#1760, #1774, #1794, #1795); no list of costs |
+| Speed | Search-speed levers: listing, fork, chars, start-up | in work | Dec 04 | Dec 08 | fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; SP4, PERF-RC1 left |
+| Speed | Accepted costs paid back | in work | Dec 03 | Dec 12 | paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888); no list of costs |
 | Speed | Structural passes from the game profile | planned | Dec 12 | Dec 24 | held behind M1 except paybacks |
+| Speed | Incremental legality: reuse a seat's listing | in work | Dec 04 | Dec 10 | payment test narrowed, empty pool shortcut, reuse rate measured report-only, memo records in; listing memo queued |
 | Docs | Site and this roadmap in step with main | in work | Nov 29 03:04 | Dec 31 and on | roadmap edited by a lane every 6 hours |
 
 Measures filled from the data: bench counts at `921ff6e8f4`; ledger and census counts at `56138f5e70` ([manifest](hld/spec/bench-manifest.json)).
