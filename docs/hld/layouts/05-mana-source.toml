@@ -1,6 +1,6 @@
 [record]
 name = "05-mana-source"
-title = "mana_potential source entry: 4 bytes per slot"
+title = "mana_potential source entry: 4 bytes per slot - retired design (D-IL2), kept for the layout lock; built: 05-seat-supply, 05-listing-memo"
 size = 4
 fields = [
   { name = "mask", bits = 6, type = "u6", kind = "index", note = "producible types" },

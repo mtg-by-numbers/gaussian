@@ -11,7 +11,8 @@ Each [record] spec becomes one `#[repr(C)]` struct, fields in spec order:
 - a field of 1, 2, 4 or 8 bytes is a `u8`/`u16`/`u32`/`u64` (or the `iN` its type names)
   when its offset is a multiple of its size; a `uN x K` type is `[uN; K]` on the same terms;
 - every other field is a `[u8; N]`, with a const little-endian getter and setter when its
-  type names an unsigned integer of at most 8 bytes (`u24`, a misaligned `u32`);
+  type names one unsigned integer of at most 8 bytes (`u24`, a misaligned `u32`); an array
+  type (`u8 x 8`) names no single integer and takes none;
 - consecutive sub-byte (`bits`) fields share one backing integer named `bits_<first>`;
   the first listed field takes the lowest bits; each has a const getter and setter;
 - a size assert, `assert!(size_of::<T>() == N)`, and one `offset_of!` assert per field;
@@ -255,7 +256,12 @@ def record_rs(path, rel, owner, crate):
                     o.append(f"        pub const fn set_{s['ident']}(&mut self, x: {st}) {{")
                     o.append(f"            self.{m['ident']} = (self.{m['ident']} & !({mask:#x} << {s['shift']})) | (((x as {m['rust']}) & {mask:#x}) << {s['shift']});")
                     o.append("        }")
-        elif m["rust"].startswith("[u8;") and m["size"] <= 8 and re.match(r"u(8|16|24|32|40|48|56|64)\b", m["spec"].get("type", "")):
+        elif (
+            m["rust"].startswith("[u8;")
+            and m["size"] <= 8
+            and re.match(r"u(8|16|24|32|40|48|56|64)\b", m["spec"].get("type", ""))
+            and " x " not in m["spec"].get("type", "")
+        ):
             st = uint_for(8 * m["size"])
             fid = rid(m["ident"])
             o.append("")

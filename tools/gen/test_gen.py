@@ -57,12 +57,15 @@ class Layouts(unittest.TestCase):
             n += 1
             consts = dict((k, int(v)) for k, v in re.findall(r"pub const (\w+): usize = (\d+);", text))
             self.assertEqual(consts.pop("SIZE"), rec["size"], p)
-            off = 0
-            for f in rec["fields"]:
-                c = layouts.ident(f["name"], [g["name"] for g in rec["fields"]]).upper()
-                self.assertEqual(consts[c], off // 8, f"{p}: {f['name']}")
-                off += f.get("bits", 8 * f.get("bytes", 0))
-        self.assertEqual(n, 5)  # slot, seat, counter cell (gx-state event::bytes), slot facts, seat facts
+            # The plan names each constant, so a record's two `reserve`s stay distinct.
+            expected = {}
+            for m in layouts.plan(rec, rel):
+                subs = m["subs"] if m["kind"] == "bits" else [dict(m, ident=m["ident"])]
+                for s in subs:
+                    expected[s["ident"].upper()] = m["off"]
+            self.assertEqual(consts, expected, p)
+        self.assertEqual(n, 7)  # slot, seat, counter cell (gx-state event::bytes), slot facts,
+        # seat facts, the seat supply and the listing memo (05 "Incremental behaviour")
 
     def test_signature_keyword_bits_follow_the_toml(self):
         # L1 (02 "Keyword bits"): 48 rows, bits 0 to 47 once each, masks inside `keywords`.

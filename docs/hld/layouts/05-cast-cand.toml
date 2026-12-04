@@ -1,6 +1,6 @@
 [record]
 name = "05-cast-cand"
-title = "cast_cand entry: 32 bytes"
+title = "cast_cand entry: 32 bytes - retired design (D-IL2), kept for the layout lock; built: 05-seat-supply, 05-listing-memo"
 size = 32
 fields = [
   { name = "obj", bytes = 4, type = "ObjRef", kind = "identity" },

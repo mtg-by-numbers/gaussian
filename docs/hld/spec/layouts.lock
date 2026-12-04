@@ -988,3 +988,28 @@ E event_kind LibraryRandomBottom 91
 E event_kind GroupLki 92
 E event_kind SourceLki 93
 E chars_field CHARS_RULES 9
+R 05-listing-memo size=2560
+F 05-listing-memo key off=0 bits=32 kind=dirty
+F 05-listing-memo flags off=32 bits=8 kind=index
+F 05-listing-memo reserve off=40 bits=8 kind=reserve
+F 05-listing-memo n_mana off=48 bits=16 kind=index
+F 05-listing-memo n_cast off=64 bits=16 kind=index
+F 05-listing-memo n_act off=80 bits=16 kind=index
+F 05-listing-memo reserve off=96 bits=32 kind=reserve
+F 05-listing-memo codes off=128 bits=20352 kind=index
+R 05-seat-supply size=368
+F 05-seat-supply key off=0 bits=32 kind=dirty
+F 05-seat-supply flags off=32 bits=8 kind=index
+F 05-seat-supply reserve off=40 bits=24 kind=reserve
+F 05-seat-supply cells off=64 bits=384 kind=index
+F 05-seat-supply flex_keys off=448 bits=640 kind=index
+F 05-seat-supply flex_masks off=1088 bits=320 kind=index
+F 05-seat-supply flex_counts off=1408 bits=320 kind=index
+F 05-seat-supply flex_len off=1728 bits=8 kind=index
+F 05-seat-supply multi_len off=1736 bits=8 kind=index
+F 05-seat-supply multi_count off=1744 bits=64 kind=index
+F 05-seat-supply multi_n_alts off=1808 bits=64 kind=index
+F 05-seat-supply multi_alt_key off=1872 bits=512 kind=index
+F 05-seat-supply multi_alt_amt off=2384 bits=256 kind=index
+F 05-seat-supply multi_alt_mask off=2640 bits=256 kind=index
+F 05-seat-supply reserve off=2896 bits=48 kind=reserve

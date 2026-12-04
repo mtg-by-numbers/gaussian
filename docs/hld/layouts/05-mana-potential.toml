@@ -1,6 +1,6 @@
 [record]
 name = "05-mana-potential"
-title = "mana_potential seat header: 32 bytes, then 12 planes of 64 u16 cells (1,568 bytes per seat)"
+title = "mana_potential seat header: 32 bytes, then 12 planes of 64 u16 cells (1,568 bytes per seat) - retired design (D-IL2), kept for the layout lock; built: 05-seat-supply, 05-listing-memo"
 size = 32
 fields = [
   { name = "seat", bytes = 1, type = "u8", kind = "seats" },
