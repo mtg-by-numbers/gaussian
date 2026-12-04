@@ -98,8 +98,10 @@ impl<P: Program> CanonSession<'_, P> {
         let out = self.apply_native(&d, ch.native_idx)?;
         // XPAY2a: the mana window this cast or activation opens carries this
         // decision's Grain Rule 10 code as its `M` record's `purpose`.
+        // XPAY2b: a follower looks the leader's window up under the same code.
         if matches!(unpack(ch.code).act, act::CAST | act::ACTIVATE) {
             self.pay_note_action(ch.code);
+            self.follow_note_action(ch.code);
         }
         Ok(out)
     }

@@ -175,6 +175,26 @@ impl RefTable {
             .filter(|&r| r != REF_NONE)?;
         Some((r, dealt_seat(r)))
     }
+
+    /// The slot that canonical ref `r` names, if any object still carries it.
+    /// A follower checks a payment part (`~tap`, `~exile`, `~sac`) by the
+    /// object the leader named, so it needs the ref-to-slot direction.
+    pub fn slot_of(&mut self, g: &mut St, r: u16) -> Option<u16> {
+        let n = EmitStore::regions(g).n;
+        for i in 0..n {
+            let Some(&sl) = EmitStore::regions(g).slots.get(i) else {
+                continue;
+            };
+            let slot = i as u16;
+            if sl.card == 0 && sl.status & status::TOKEN == 0 {
+                continue;
+            }
+            if self.ref_of(g, slot) == Some(r) {
+                return Some(slot);
+            }
+        }
+        None
+    }
 }
 
 /// Maps `gx_core::control::step::id` to `gx_oracle::canon::step`.

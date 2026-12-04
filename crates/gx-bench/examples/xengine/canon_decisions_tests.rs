@@ -15,7 +15,10 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 
 use super::super::mana::ManaPlan;
-use super::super::{Cand, CanonKind, CanonRunCfg, CanonSession, PayLog, SeatPolicy, play_canon};
+use super::super::{
+    Cand, CanonKind, CanonRunCfg, CanonSession, FollowLog, PayLog, PayScript, SeatPolicy,
+    play_canon,
+};
 use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::{FactsTable, ViewBuffers, ViewError};
 use crate::self_check::{StandInBook, standin_decks};
@@ -73,6 +76,7 @@ fn test_session<'a, P: Program>(
         pay: PayLog::new(false),
         last_answer: None,
         fallback_answer: None,
+        follow: FollowLog::new(false, PayScript::default()),
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,
@@ -156,6 +160,7 @@ fn run_loop_stalls_at_max_turns_inclusive() {
         format: FormatId::Commander as u8,
         record_trace: true,
         pay_trace: false,
+        pay_follow: None,
         verbose: false,
         max_turns: 1,
         max_decisions: 10_000,
@@ -230,6 +235,7 @@ fn pose_canon_perf_mode_zero_alloc_after_warmup() {
         format: FormatId::Commander as u8,
         record_trace: false,
         pay_trace: false,
+        pay_follow: None,
         verbose: false,
         max_turns: 1,
         max_decisions: 100,
@@ -320,6 +326,7 @@ fn canon_heuristic_perf_and_trace_rolling_match() {
         format: FormatId::Commander as u8,
         record_trace: true,
         pay_trace: false,
+        pay_follow: None,
         verbose: true,
         max_turns: crate::MAX_TURNS,
         max_decisions: crate::MAX_DECISIONS,
@@ -329,6 +336,7 @@ fn canon_heuristic_perf_and_trace_rolling_match() {
     let perf_cfg = CanonRunCfg {
         record_trace: false,
         pay_trace: false,
+        pay_follow: None,
         verbose: false,
         ..trace_cfg
     };
@@ -542,6 +550,7 @@ fn cast_spell_as_seat0(spell_card: u16, board: &[u16]) -> (Vec<bool>, Vec<u16>) 
         format: FormatId::Commander as u8,
         record_trace: false,
         pay_trace: false,
+        pay_follow: None,
         verbose: false,
         max_turns: 10,
         max_decisions: 1000,

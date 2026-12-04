@@ -318,6 +318,7 @@ fn trace_cfg<'a>(seats: &'a [SeatDeck<'a>], max_decisions: u64, verbose: bool) -
         format: FormatId::Commander as u8,
         record_trace: true,
         pay_trace: false,
+        pay_follow: None,
         verbose,
         max_turns: 5,
         max_decisions,

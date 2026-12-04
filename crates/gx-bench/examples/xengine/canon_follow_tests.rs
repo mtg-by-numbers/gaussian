@@ -146,3 +146,261 @@ fn no_m_record_without_the_flag() {
         "the trace without its M lines must equal the run without the flag"
     );
 }
+
+// XPAY2b: the follower. The same fixtures, driven by a leader's `M` record
+// instead of the canonical plan (design §4.3).
+
+/// What one following window did: the trace, the board's refs, whether the run
+/// stopped, and the run's `pay_policy_diff`.
+struct FollowRun {
+    trace: String,
+    refs: Vec<u16>,
+    tapped: Vec<bool>,
+    stopped: bool,
+    policy_diff: u32,
+}
+
+/// One `M` line for the fixture's first payment: game 0, seat 0, ordinal 0, at
+/// the `k` the fixture's window is posed under (the driver poses no canonical
+/// decision before it, so `k` is 0).
+fn m_line(purpose: u64, steps: &str, cost: &str, pool: &str) -> String {
+    format!("M\t0\t0\t0\t{purpose:016x}\t0\t{steps}\t{cost}\t{pool}\n")
+}
+
+/// Runs the cast's mana window as a follower of the script `script` builds from
+/// the board (so it can name the board's refs). `tap` taps board slots before
+/// the cast, so a source the record names is not offered.
+fn run_follow<F>(spell: u16, board: &[(u32, u16)], tap: &[usize], script: F) -> FollowRun
+where
+    F: Fn(u64, &EdgeBoard) -> String,
+{
+    let tap = tap.to_vec();
+    with_edge_cast(
+        spell,
+        board,
+        false,
+        true,
+        move |sess, _, b| {
+            for &i in &tap {
+                let slot = b.slots[i];
+                EmitStore::regions(sess.g).slots[usize::from(slot)].status |= status::TAPPED;
+            }
+        },
+        move |sess, mut o, b| {
+            // The cast's own Grain Rule 10 code, as the leader's `M` record
+            // carries it.
+            let purpose = sess.cast_purpose();
+            let text = script(purpose, b);
+            let parsed = PayScript::parse(&text).expect("the script parses");
+            assert_eq!(parsed.len(), 1, "one payment in the fixture: {text}");
+            sess.follow = FollowLog::new(true, parsed);
+            sess.follow_note_action(purpose);
+            for _ in 0..64 {
+                let Outcome::Decision(dec) = o else {
+                    panic!("unexpected outcome during payment: {o:?}");
+                };
+                if dec.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = sess.handle_decision(dec).expect("handle mana");
+            }
+            let r = EmitStore::regions(sess.g);
+            let tapped = b
+                .slots
+                .iter()
+                .map(|&sl| r.slots[usize::from(sl)].status & status::TAPPED != 0)
+                .collect();
+            FollowRun {
+                trace: std::mem::take(&mut sess.out.trace),
+                refs: b.refs.clone(),
+                tapped,
+                stopped: sess.stopped,
+                policy_diff: sess.follow.policy_diff(),
+            }
+        },
+    )
+}
+
+/// The `X` records of a trace, as their `detail` field.
+fn x_details(trace: &str) -> Vec<String> {
+    trace
+        .lines()
+        .filter(|l| l.starts_with("X\t"))
+        .map(|l| l.split('\t').nth(4).unwrap_or("").to_owned())
+        .collect()
+}
+
+/// The mana step naming `aref` that made one unit of type `t`.
+fn step_of(aref: u16, t: usize) -> String {
+    let mut counts = [0u8; unit::TYPES];
+    counts[t] = 1;
+    let s: String = counts.iter().map(|n| format!("{n:x}")).collect();
+    format!("{aref:04x}/{s}")
+}
+
+#[test]
+fn a_follower_taps_the_leaders_sources_not_its_own() {
+    // Three blue sources. The canonical plan takes the two lowest refs; the
+    // leader's record names the two highest, and the follower repeats that.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE), (302, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[2], 1), step_of(b.refs[1], 1));
+            m_line(purpose, &steps, "01/010000", "000000")
+        },
+    );
+    assert!(
+        !res.stopped,
+        "the follower must not stop: {:?}",
+        x_details(&res.trace)
+    );
+    assert!(
+        x_details(&res.trace).is_empty(),
+        "{:?}",
+        x_details(&res.trace)
+    );
+    assert_eq!(
+        res.tapped,
+        vec![false, true, true],
+        "the leader's two sources are tapped and the lowest ref is left alone"
+    );
+}
+
+#[test]
+fn a_source_the_follower_does_not_offer_stops_with_follow_not_offered() {
+    // The record names a land the leader tapped before this window: gaussian
+    // does not offer it, so the payment cannot be followed.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE)],
+        &[0],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            m_line(purpose, &steps, "01/010000", "000000")
+        },
+    );
+    assert!(res.stopped, "the run must stop");
+    let x = x_details(&res.trace);
+    assert_eq!(x.len(), 1, "{x:?}");
+    assert!(
+        x[0].starts_with(&format!("not-offered {:04x}", res.refs[0])),
+        "{x:?}"
+    );
+}
+
+#[test]
+fn a_wrong_locked_cost_stops_with_follow_cost() {
+    // The record's cost is not the cost gaussian locked at 601.2f.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            m_line(purpose, &steps, "02/010000", "000000")
+        },
+    );
+    assert!(res.stopped, "the run must stop");
+    let x = x_details(&res.trace);
+    assert_eq!(x.len(), 1, "{x:?}");
+    assert!(x[0].starts_with("cost "), "{x:?}");
+}
+
+#[test]
+fn a_pool_mismatch_stops_with_follow_pool() {
+    // The steps and the cost are the leader's, but the pool the record leaves
+    // is not the pool this payment leaves.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            m_line(purpose, &steps, "01/010000", "000010")
+        },
+    );
+    assert!(res.stopped, "the run must stop");
+    assert_eq!(x_details(&res.trace), vec!["pool".to_owned()]);
+}
+
+#[test]
+fn the_policy_difference_is_counted_not_reported() {
+    // The leader's set differs from gaussian's own canonical set: the old G5
+    // noise, now a statistic of the run and never an `X`.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE), (302, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[2], 1), step_of(b.refs[1], 1));
+            m_line(purpose, &steps, "01/010000", "000000")
+        },
+    );
+    assert!(!res.stopped, "{:?}", x_details(&res.trace));
+    assert_eq!(res.policy_diff, 1, "one window, one different set");
+}
+
+#[test]
+fn a_follower_answers_the_flex_announce_from_the_row_cost() {
+    // A hybrid {R/G} pip: the record's cost paid red, so the follower announces
+    // red — announced green, the locked cost would not be the leader's and the
+    // window would stop with `follow cost`.
+    let res = run_follow(
+        CARD_HYBRID,
+        &[(300, CARD_DUAL), (301, CARD_DUAL)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 3), step_of(b.refs[1], 3));
+            m_line(purpose, &steps, "01/000100", "000000")
+        },
+    );
+    assert!(
+        !res.stopped,
+        "the follower must not stop: {:?}",
+        x_details(&res.trace)
+    );
+    assert!(
+        x_details(&res.trace).is_empty(),
+        "{:?}",
+        x_details(&res.trace)
+    );
+    assert!(res.tapped[0] && res.tapped[1], "{:?}", res.tapped);
+}
+
+#[test]
+fn a_window_the_leader_never_paid_stops_with_follow_no_script() {
+    // The trace's only record is another game's, so this window has no script.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            format!("M\t9\t0\t0\t{purpose:016x}\t0\t{steps}\t01/010000\t000000\n")
+        },
+    );
+    assert!(res.stopped, "the run must stop");
+    let x = x_details(&res.trace);
+    assert_eq!(x.len(), 1, "{x:?}");
+    assert!(x[0].starts_with("no-script"), "{x:?}");
+}
+
+#[test]
+fn a_window_under_another_purpose_stops_with_script_mismatch() {
+    // The leader recorded this window for a different cast or activation.
+    let res = run_follow(
+        CARD_TIDE,
+        &[(300, CARD_ISLE), (301, CARD_ISLE)],
+        &[],
+        |purpose, b| {
+            let steps = format!("{},{}", step_of(b.refs[0], 1), step_of(b.refs[1], 1));
+            m_line(purpose ^ 1, &steps, "01/010000", "000000")
+        },
+    );
+    assert!(res.stopped, "the run must stop");
+    let x = x_details(&res.trace);
+    assert_eq!(x.len(), 1, "{x:?}");
+    assert!(x[0].starts_with("script-mismatch"), "{x:?}");
+}

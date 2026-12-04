@@ -4,6 +4,8 @@
 
 #[path = "canon_attackers.rs"]
 mod canon_attackers;
+#[path = "canon_flex_announce.rs"]
+mod flex_announce;
 
 use std::mem::offset_of;
 
@@ -272,9 +274,30 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     fn purpose_of(&mut self, d: &Decision) -> u64 {
+        self.purpose_at(d.frame)
+    }
+
+    /// The purpose of the cast frame on top of the stack, for a caller that has
+    /// no decision in hand: the announce comes before the window, so a test
+    /// names the cast's Grain Rule 10 code this way for the script it builds.
+    #[cfg(test)]
+    pub(super) fn cast_purpose(&mut self) -> u64 {
+        let at = {
+            let r = EmitStore::regions(self.g);
+            frame_at(r.frames, r.control.used, r.control.top).map(|f| f.at)
+        };
+        match at {
+            Some(at) => self.purpose_at(at),
+            None => 0,
+        }
+    }
+
+    /// Grain Rule 10's code for the frame at `at`: the cast or activation the
+    /// decision belongs to, or 0 for a decision outside one.
+    pub(super) fn purpose_at(&mut self, at: u16) -> u64 {
         let info = {
             let r = EmitStore::regions(self.g);
-            frame_at(r.frames, r.control.used, d.frame).map(|f| {
+            frame_at(r.frames, r.control.used, at).map(|f| {
                 let off = usize::from(f.at) + offset_of!(CastFrame, obj);
                 let w = r
                     .frames
@@ -329,6 +352,18 @@ impl<P: Program> CanonSession<'_, P> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let purpose = self.purpose_of(&d);
+        // XPAY2b: the hybrid and Phyrexian announce is settled by the payment,
+        // not by the policy (design §4.3 step 5), so it is answered here and
+        // posed to nobody (`canon_flex_announce.rs`).
+        if let Some(pick) = self.flex_announce(&d, &buf[..n], purpose) {
+            return match pick {
+                Ok(i) => self.apply_native(&d, i),
+                Err(detail) => {
+                    self.stop_with(ExceptionClass::Follow, &detail);
+                    Ok(Outcome::Decision(d))
+                }
+            };
+        }
         if self.encode_choose_options(&d, &buf[..n]).is_none() {
             return Ok(Outcome::Decision(d));
         }

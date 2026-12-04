@@ -24,11 +24,15 @@ mod canon_state;
 mod canon_view;
 #[path = "xengine/native.rs"]
 mod native;
+#[path = "xengine/report.rs"]
+mod report;
 #[path = "xengine/self_check.rs"]
 mod self_check;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use report::{RunTotals, print_report};
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Names, Resolved};
@@ -38,6 +42,8 @@ use gx_oracle::trace::{Header, PayRole as TracePayRole, ViewMode as TraceViewMod
 use gx_policy::ViewMode;
 use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
+
+use canon_adapter::PayScript;
 
 use canon_adapter::{CanonKind, CanonRunCfg, play_canon};
 use canon_state::SeatDeck;
@@ -102,6 +108,9 @@ pub(crate) struct Args {
     pub trace_verbose: bool,
     /// `--pay-trace`: gaussian leads every payment, one `M` per window (XPAY2a).
     pub pay_trace: bool,
+    /// `--pay-follow FILE`: gaussian follows the `M` records of a leader trace
+    /// (XPAY2b; design `xpar-payment-design-1204.md` §4.2, §4.3).
+    pub pay_follow: Option<PathBuf>,
     pub policy: PolicyChoice,
     pub view: ViewMode,
     pub check: bool,
@@ -142,6 +151,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "trace" => a.trace = Some(val()?.into()),
             "trace-verbose" => a.trace_verbose = true,
             "pay-trace" => a.pay_trace = true,
+            "pay-follow" => a.pay_follow = Some(val()?.into()),
             "policy" => a.policy = PolicyChoice::parse(&val()?)?,
             "view" => {
                 let v = val()?;
@@ -185,6 +195,14 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
     }
     if a.pay_trace && a.trace.is_none() {
         return Err("--pay-trace requires --trace (the `M` records go into the trace)".into());
+    }
+    if a.pay_follow.is_some() && !a.policy.is_canon() {
+        return Err("--pay-follow requires a canonical policy (canon-fixed, canon-random, or canon-heuristic)".into());
+    }
+    if a.pay_trace && a.pay_follow.is_some() {
+        return Err(
+            "--pay-trace (leader) and --pay-follow (follower) are one run each; pick one".into(),
+        );
     }
     Ok(())
 }
@@ -414,22 +432,6 @@ fn format_digest_line(
     )
 }
 
-#[derive(Default)]
-struct RunTotals {
-    turns: u64,
-    decisions: u64,
-    canon: u64,
-    native: u64,
-    elided: u64,
-    stalls: u64,
-    lands: u64,
-    casts: u64,
-    attackers: u64,
-    /// `M` records written, and those with an unnamed part (`--pay-trace`).
-    pay: u64,
-    pay_unknown: u64,
-}
-
 fn run(a: &Args) -> Result<(), String> {
     if a.self_check {
         println!("{}", run_self_check()?);
@@ -444,6 +446,15 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let games = a.games.ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
+    // XPAY2b: the leader's `M` records, read once and searched by key; no
+    // per-game file read and no hash table (design §4.2 step 1).
+    let script = match a.pay_follow.as_deref() {
+        Some(p) => {
+            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            Some(PayScript::parse(&text).map_err(|e| format!("{}: {e}", p.display()))?)
+        }
+        None => None,
+    };
     let (book, loaded) = load_decks(dir, a.seats)?;
     let need_facts = a.facts_out.is_some()
         || a.facts.is_some()
@@ -482,6 +493,7 @@ fn run(a: &Args) -> Result<(), String> {
     let mut tot = RunTotals::default();
     let mut kinds = (a.kinds || a.policy.is_canon()).then(Kinds::default);
     let mut buf = RunBuffers {
+        script: script.as_ref(),
         tot: &mut tot,
         fold: &mut fold,
         digest: &mut digest,
@@ -524,6 +536,8 @@ fn run(a: &Args) -> Result<(), String> {
 }
 
 struct RunBuffers<'a> {
+    /// `--pay-follow`: the leader's `M` records, shared by every game.
+    script: Option<&'a PayScript>,
     tot: &'a mut RunTotals,
     fold: &'a mut u64,
     digest: &'a mut String,
@@ -554,6 +568,7 @@ fn run_one_game(
                 record_trace: a.trace.is_some(),
                 verbose: a.trace_verbose,
                 pay_trace: a.pay_trace,
+                pay_follow: out.script,
                 max_turns: MAX_TURNS,
                 max_decisions: MAX_DECISIONS,
                 seats: seat_decks,
@@ -571,6 +586,7 @@ fn run_one_game(
             out.tot.attackers += u64::from(r.attackers);
             out.tot.pay += u64::from(r.pay);
             out.tot.pay_unknown += u64::from(r.pay_unknown);
+            out.tot.pay_policy_diff += u64::from(r.pay_policy_diff);
             *out.fold = fnv1a64_update(*out.fold, &r.rolling.to_le_bytes());
             out.start_buf.push_str(&r.start_line);
             out.start_buf.push('\n');
@@ -650,8 +666,13 @@ fn write_outputs(
             start: &start_sha,
             seats: a.seats as u8,
             // XPAY2a: `--pay-trace` names gaussian the leader of each payment
-            // window, so the header says which role wrote the `M` records.
-            pay: a.pay_trace.then_some(TracePayRole::Lead),
+            // window; `--pay-follow` names it the follower of a leader's `M`
+            // records, so the header says which role wrote this trace.
+            pay: if a.pay_trace {
+                Some(TracePayRole::Lead)
+            } else {
+                a.pay_follow.as_ref().map(|_| TracePayRole::Follow)
+            },
             ..Header::default()
         };
         let _ = hdr.write(&mut out);
@@ -660,51 +681,6 @@ fn write_outputs(
         std::fs::write(p, out).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     Ok(())
-}
-
-fn print_report(
-    a: &Args,
-    games: u64,
-    tot: &RunTotals,
-    cpu: &str,
-    fold: u64,
-    kinds: Option<&Kinds>,
-) {
-    let view_json = format_report_view(a.view);
-    let canon_json = if a.policy.is_canon() {
-        let nk = kinds.map_or_else(String::new, Kinds::totals_json_field);
-        format!(
-            ",\"canonical_decisions\":{},\"native_decisions\":{},\"elided\":{},\"trace_hash\":\"{fold:016x}\"{nk}",
-            tot.canon, tot.native, tot.elided
-        )
-    } else {
-        String::new()
-    };
-    let kinds_json = if a.kinds {
-        kinds.map_or_else(String::new, Kinds::json_field)
-    } else {
-        String::new()
-    };
-    // XPAY2a: `M` records written, and those with a part the record could not
-    // name (`~unknown`).
-    let pay_json = if a.pay_trace {
-        format!(
-            ",\"pay_records\":{},\"pay_unknown\":{}",
-            tot.pay, tot.pay_unknown
-        )
-    } else {
-        String::new()
-    };
-    println!(
-        "{{\"engine\":\"gaussian\",\"policy\":\"{}\"{view_json},\"games\":{games},\"turns\":{},\"decisions\":{}{cpu},\"stalls\":{},\"lands\":{},\"casts\":{},\"attackers\":{}{canon_json}{kinds_json}{pay_json}}}",
-        a.policy.name(),
-        tot.turns,
-        tot.decisions,
-        tot.stalls,
-        tot.lands,
-        tot.casts,
-        tot.attackers
-    );
 }
 
 /// This thread's on-CPU nanoseconds (`/proc/self/schedstat`, first field).
