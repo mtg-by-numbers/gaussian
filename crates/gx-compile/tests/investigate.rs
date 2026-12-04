@@ -350,11 +350,13 @@ fn proliferate_lowers_and_compiles() {
         .iter()
         .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
         .collect();
+    // CR 701.34a: one choice of any number of permanents and players.
     assert_eq!(
-        ops.iter().filter(|&&op| op == Opcode::ChooseMay).count(),
-        2,
-        "one may-choose per walk: {ops:?}"
+        ops.iter().filter(|&&op| op == Opcode::ChooseObjs).count(),
+        1,
+        "one choice over the whole set: {ops:?}"
     );
+    assert!(!ops.contains(&Opcode::ChooseMay), "ops {ops:?}");
     assert!(ops.contains(&Opcode::AddCounters), "ops {ops:?}");
 }
 
