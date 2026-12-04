@@ -1,7 +1,7 @@
 //! The `hbot` baseline: the frame of the default policy port (HB2), gorge's
 //! in-walk heuristic bot (`bots/botpolicy` driven by `heuristic.Bot`) ported
 //! rule by rule, with every stage not yet ported answering exactly as
-//! `heuristic-v0` ([`Heuristic`]) does.
+//! `heuristic-v0` ([`Heuristic`]) does. [`ability`] is HB4.
 //!
 //! Design: `docs/hld/00-overview.md` (module map row `gx-policy`);
 //! `docs/hld/26-policies.md` (proposal §3, §3.1); D-SR4 (owner:
@@ -10,8 +10,9 @@
 //! # The frame
 //!
 //! [`choose`](Policy::choose) fills `board::Board` once for the decision,
-//! lazily by kind (a priority decision reads the seat's hand, pool and mana
-//! producers; a combat decision reads battlefield creatures only), then
+//! lazily by kind (a priority decision reads the seat's hand, pool, mana
+//! producers, ability sources and its own battlefield creatures; a combat
+//! decision reads battlefield creatures only), then
 //! dispatches on the decision kind and topic to one stage function. A stage
 //! returns `Option<usize>`, the index of an answer in `p.codes`; `None` falls
 //! back to [`Heuristic`], so an unported stage answers exactly as today's
@@ -25,8 +26,8 @@
 //! |---|---|---|---|
 //! | mulligan | keep a hand of 2 to 5 lands, else mulligan once (as `heuristic-v0`) | too few lands cannot cast, too many cast nothing | 103.5 |
 //! | priority, own main, a land listed | the land `land` ranks L1 to L4 | the drop that covers the hand's largest colour gap is the one that unlocks the most cards | 305.1 |
-//! | priority, a cast the engine allows | `cast` (HB3; a stub in HB2) | | 601.2 |
-//! | priority, an ability listed | `ability` (HB4; a stub in HB2) | | 602 |
+//! | priority, a cast the engine allows | `cast` (HB3; a stub in HB4) | | 601.2 |
+//! | priority, an ability listed | `ability` takes the top-ranked one; when none ranks, the pass (A4) | the pass is what ends a turn no activation improves | 602.1 |
 //! | priority, anything else | pass (class `PASS`, entry 0) | | 117.3d |
 //! | a mana window | done if listed, else abandon if listed and cast nothing more this turn | the engine pays | 601.2g, 601.2h |
 //! | declare attackers | `combat` and `attack` (HB5; a stub in HB2) | | 508.1 |
@@ -35,6 +36,18 @@
 //! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
 //! | every other choose | `choose` answers nothing, so `heuristic-v0` does | the stage is not ported | 117.3d |
+//!
+//! # The ability rules (HB4)
+//!
+//! | Rule | Answer | Reason | CR |
+//! |---|---|---|---|
+//! | A1 | never a provable no-op: an attach already on a creature of the seat's, an attach with no creature of the seat's to receive it, a keyword grant the source already gained from that same ability this turn | an activation that leaves the board as it is spends a decision on nothing | 701.3a, 611.2 |
+//! | A2 | among the rest, the cheaper mana cost ranks higher | a free ability forgoes nothing, so it is at least as good a trial as one that spends mana | 602.2, 118.3 |
+//! | A3 | a tie goes to the lowest listed index | nothing here draws, so the answer stays a pure function of the decision | 117.3d |
+//! | A4 | when nothing ranks as worth taking, pass | the explicit pass is what ends a turn no activation improves | 117.3d |
+//! | A5 | at most four activations of one source a turn; a source the turn's table has no cell for is not activated again this turn | an activation the seat can repeat with no change to the board is offered again at the next priority | 605.1a |
+//! | A6 | an ability that would make its activator skip a turn is never taken: the printed facts carry no rider | a skipped turn costs an untap, a draw, a land drop and an attack, and nothing here proves the gain | 500.1 |
+//! | A7 | a loyalty ability outranks an ordinary one: ultimate, plus, zero, then the other minuses cheapest first; a minus that would kill the walker ranks below ordinary | a walker activates one loyalty ability a turn, but spending the walker itself forgoes what it can still pay for | 606.2, 606.4 |
 //!
 //! # Overflow
 //!
@@ -76,18 +89,131 @@ use board::Board;
 /// No turn.
 const NEVER: u32 = u32::MAX;
 
+/// The most sources the activation table counts in one turn (A5).
+const ACT_SOURCES: usize = 16;
+
+/// The most activations one source may make in one turn (A5).
+const MAX_ACTIVATIONS: u8 = 4;
+
+/// The per-turn activation table (A5, A1).
+///
+/// One cell per activated source: its list position, how many times the seat
+/// has activated it this turn, and the ability index and keyword set of that
+/// last activation. A5 reads the count; A1's redundant keyword grant reads
+/// the keyword sets the source has gained since (a grant that added one is a
+/// no-op the second time).
+///
+/// The table is `Copy` and keyed by turn, so a clone of the policy in a walk
+/// re-derives it from the turn number, and the table is cleared when the turn
+/// changes (CR 500.1).
+///
+/// A source is keyed by its list position, as the brief orders. Positions
+/// move when a permanent enters or leaves the battlefield ahead of it, so a
+/// source that moves takes a fresh cell: the budget is one per source as
+/// listed, not one per store object, and a shift can only ever spend the
+/// budget twice on one permanent, never activate a source the seat never
+/// chose.
+#[derive(Clone, Copy, Debug)]
+struct Acts {
+    /// The turn the table belongs to.
+    turn: u32,
+    /// The counted sources, by list position.
+    at: [u16; ACT_SOURCES],
+    /// How many times each of [`Acts::at`] has been activated this turn.
+    count: [u8; ACT_SOURCES],
+    /// The ability index of each source's last activation this turn.
+    ability: [u8; ACT_SOURCES],
+    /// Each source's keyword set before that activation (A1).
+    keywords: [u64; ACT_SOURCES],
+    /// How many cells are in use.
+    used: u8,
+    /// An activation found no cell: no more activations this turn (A5).
+    full: bool,
+    /// The table was full since the last decision: reported in the [`Note`].
+    spill: bool,
+}
+
+impl Acts {
+    const NEW: Acts = Acts {
+        turn: NEVER,
+        at: [0; ACT_SOURCES],
+        count: [0; ACT_SOURCES],
+        ability: [0; ACT_SOURCES],
+        keywords: [0; ACT_SOURCES],
+        used: 0,
+        full: false,
+        spill: false,
+    };
+
+    /// Clears the table when turn `t` is a new turn (CR 500.1).
+    fn turn(&mut self, t: u32) {
+        if self.turn != t {
+            *self = Acts {
+                turn: t,
+                ..Acts::NEW
+            };
+        }
+    }
+
+    /// The cell counting source `at`, if the table holds one.
+    fn cell(&self, at: u16) -> Option<usize> {
+        self.at[..usize::from(self.used)]
+            .iter()
+            .position(|&x| x == at)
+    }
+
+    /// How many times source `at` has been activated this turn (A5).
+    fn count(&self, at: u16) -> u8 {
+        self.cell(at).map_or(0, |i| self.count[i])
+    }
+
+    /// A1: source `at` gained a keyword since it last activated ability
+    /// `ability` this turn, so that activation's grant already landed.
+    fn granted(&self, at: u16, ability: u8, keywords: u64) -> bool {
+        self.cell(at)
+            .is_some_and(|i| self.ability[i] == ability && keywords & !self.keywords[i] != 0)
+    }
+
+    /// Records one activation of ability `ability` of source `at`, whose
+    /// keyword set was `keywords` before it; `false` when the table is full.
+    fn note(&mut self, at: u16, ability: u8, keywords: u64) -> bool {
+        let i = match self.cell(at) {
+            Some(i) => i,
+            None => {
+                let i = usize::from(self.used);
+                if i >= ACT_SOURCES {
+                    self.full = true;
+                    self.spill = true;
+                    return false;
+                }
+                self.at[i] = at;
+                self.used += 1;
+                i
+            }
+        };
+        self.count[i] = self.count[i].saturating_add(1);
+        self.ability[i] = ability;
+        self.keywords[i] = keywords;
+        true
+    }
+}
+
 /// What the policy remembers between decisions, fixed-size and `Copy`.
 ///
-/// A later lane keys its own cached derivation by turn or combat here. HB5
-/// keys the combat's declared mask by turn and the step cursor, so a clone in
-/// a walk recomputes the same declaration; every other fact its rules read is
-/// re-derived from the view.
+/// A later lane keys its own cached derivation by turn or combat here. HB4
+/// keeps the facts its ported rules need (the mulligan, the abandoned cast
+/// and the turn's activation table), so a clone in a walk re-derives the
+/// answer. HB5 keys the combat's declared mask by turn and the step cursor,
+/// so a clone in a walk recomputes the same declaration; every other fact its
+/// rules read is re-derived from the view.
 #[derive(Clone, Copy, Debug)]
 struct Memory {
     /// A mulligan was taken: the next hand is kept.
     mulled: bool,
     /// The turn a cast was abandoned in: nothing more is cast in it.
     no_cast: u32,
+    /// This turn's activations, per source (A5, A1).
+    acts: Acts,
     /// A board table overflowed since the last [`reset`](Policy::reset).
     overflow: bool,
     /// The combat the declared mask belongs to: turn and step cursor.
@@ -100,6 +226,7 @@ impl Memory {
     const NEW: Memory = Memory {
         mulled: false,
         no_cast: NEVER,
+        acts: Acts::NEW,
         overflow: false,
         combat: (NEVER, 0),
         declared: 0,
@@ -184,7 +311,7 @@ impl Hbot {
             return cast::choose(v, p, b);
         }
         if activate_listed(p) {
-            return ability::choose(v, p, b);
+            return ability::choose(v, p, b, &mut self.m.acts);
         }
         pass(p)
     }
@@ -259,7 +386,9 @@ impl Policy for Hbot {
         // `None` (and on a table overflow).
         let fallback = self.fallback.choose(v, p, cx);
         self.m.overflow = false;
-        // One fill per decision, lazily by kind.
+        // One fill per decision, lazily by kind: a stage reads it, never the
+        // object list itself.
+        self.m.acts.spill = false;
         let b = match p.kind {
             DecisionKind::Priority => Board::priority(v, p),
             DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Board::combat(v, p),
@@ -280,6 +409,7 @@ impl Policy for Hbot {
             DecisionKind::Choose if p.topic == Topic::Target => target::choose(v, p, &b),
             DecisionKind::Choose | DecisionKind::TriggerOrder => choose::choose(v, p, &b),
         };
+        self.m.overflow |= self.m.acts.spill;
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(fallback)
     }
 
