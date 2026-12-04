@@ -167,3 +167,41 @@ fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
         res.trace
     );
 }
+
+#[test]
+fn a_tap_and_sacrifice_source_is_the_plans_second_pass() {
+    // `{G}` with one source on offer: a land whose `{T}` ability sacrifices it
+    // (CR 605.1a, 701.21a). No set of `{T}`-only sources pays, so the second
+    // pass admits it, once (CR 601.2g).
+    let res = run_edge(CARD_G_BOLT, &[(300, CARD_SAC)], false, true, false);
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn a_window_a_tap_only_set_pays_never_takes_the_sacrifice_source() {
+    // The first pass finds the land, so the sacrifice source is not offered to
+    // the plan and is left on the battlefield untapped.
+    let res = run_edge(
+        CARD_G_BOLT,
+        &[(300, CARD_SAC), (301, CARD_GLADE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        !res.tapped[0] && res.tapped[1],
+        "expected only the plain land tapped, got {:?}",
+        res.tapped
+    );
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window:\n{}",
+        res.trace
+    );
+}

@@ -14,13 +14,15 @@
 //! shape `gx-compile::routine::flow` emits for a conditional amount (CR 605.3a).
 //! The branch's own predicate is not read here: both arms must add the same
 //! type, so the smaller arm is what the plan may rely on, exactly as the
-//! engine's potential counts it (`branch_unit_of`).
+//! engine's potential counts it (`branch_unit_of`). A source whose ability also
+//! sacrifices itself is a candidate only in a second pass, tried when the first
+//! finds no set (CR 605.1a, 601.2g).
 
 use std::mem::offset_of;
 
 use gx_compile::layout::types;
-use gx_core::control::cast::autopay::mechanical;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
+use gx_core::control::cast::autopay::pure_ops;
 use gx_core::control::{Decision, FrameKind, Outcome, StepError, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::REF_NONE;
@@ -124,13 +126,16 @@ fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
 }
 
 /// Whether the ability costs nothing but `{T}`: the engine's rule 1 reads a
-/// mana ability this way, and a source with a mana, life or sacrifice part is
-/// never part of the plan (CR 605.1a, 601.2g).
-fn tap_only(ab: &Ability<'_>) -> bool {
+/// mana ability this way. A source with a mana, life or other sacrifice part is
+/// never part of the plan; one that also sacrifices itself (CR 605.1a, 701.21a)
+/// is, but only when `sacrifice` is set, the plan's second pass (CR 601.2g).
+fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
     ab.mana
         && ab.tap
         && ab.cost == [0; 8]
-        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+        && ab.costs.iter().all(|l| {
+            l.kind == leg::REQUIRES_CONTROL || (sacrifice && l.kind == leg::SACRIFICE_SELF)
+        })
 }
 
 /// Whether `op` is control flow: a jump, or a loop (which may run zero times).
@@ -488,6 +493,7 @@ impl<P: Program> CanonSession<'_, P> {
         &mut self,
         codes: &[u32],
         out: &mut [PlanCand; MAX_CANDS],
+        sacrifice: bool,
     ) -> Option<usize> {
         chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
         let mut n = 0usize;
@@ -505,7 +511,8 @@ impl<P: Program> CanonSession<'_, P> {
             // A source the plan cannot read is not a candidate: it costs more
             // than `{T}`, or its effect neither is constant `ADD_MANA` nor
             // guarantees one unit of one type (CR 605.1a, 605.3a).
-            if !tap_only(&ab) || (mechanical(&ab) == 0 && branch_unit_only(&ab).is_none()) {
+            if !tap_only(&ab, sacrifice) || (pure_ops(&ab) == 0 && branch_unit_only(&ab).is_none())
+            {
                 continue;
             }
             if let Some(cm) = cur.as_mut() {
@@ -532,12 +539,23 @@ impl<P: Program> CanonSession<'_, P> {
     ) -> Result<(), &'static str> {
         let pips = self.locked_pips(d).ok_or("pips")?;
         let mut cands = [PlanCand::EMPTY; MAX_CANDS];
-        let n = self
-            .collect_window_cands(codes, &mut cands)
-            .ok_or("cands")?;
         let pool = gx_core::mana::pool(self.g, d.seat);
         let mut chosen = [false; MAX_CANDS];
-        match plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]) {
+        // The second pass admits a `{T}`, sacrifice-this source, and runs only
+        // when the first finds no set, so a window that plans today is unchanged.
+        let mut found = None;
+        let mut n = 0;
+        for sacrifice in [false, true] {
+            n = self
+                .collect_window_cands(codes, &mut cands, sacrifice)
+                .ok_or("cands")?;
+            chosen = [false; MAX_CANDS];
+            found = plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]);
+            if found.is_some() {
+                break;
+            }
+        }
+        match found {
             None => return Err("best"),
             Some(0) => return Err("empty"),
             Some(_) => {}

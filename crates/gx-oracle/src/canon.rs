@@ -100,7 +100,10 @@
 //!    non-creature non-land source (a rock) has no preference over a land:
 //!    they tie on (a) and (b) and fall to (c). Then the chosen sources are
 //!    tapped in ascending key order, each for the mana the set was proved
-//!    with. Surplus mana a multi-mana source adds stays in the pool.
+//!    with. Surplus mana a multi-mana source adds stays in the pool. A source
+//!    whose mana ability costs `{T}` and sacrificing itself (CR 605.1a, 701.21a)
+//!    is a candidate only when no set without one pays, and a set uses each
+//!    such source once (CR 601.2g-h).
 //!
 //! 2a. In a followed run the follower does not apply this rule. It pays exactly the leader's `M`
 //! steps, in order, through its own offered options, and stops with `X follow` when it cannot. The
