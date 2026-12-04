@@ -157,7 +157,7 @@ TKIND     := player | creature | permanent | spell | any
            | player-or-planeswalker | graveyard-card
 WHERE     := you-control | opponent-controls | you-own | another
            | "power<="N | "power>="N | "subtype" NAME | "not-subtype" NAME
-           | commander | not-source-card
+           | commander | not-source-card | source-card
 SUBOP     := add-subtype | remove-subtype | set-subtype
 SCOPE     := this | attached | yours | others-yours | opponents | all
            | self | creatures | your-creatures | other-creatures
@@ -427,7 +427,8 @@ count, so every occurrence fires the trigger.
 its owner's graveyard, so a `where` word names whose. `where you-own` is the
 owner patch (108.3), `where another` the source atom (`NE`: not the ability's
 source), `where not-source-card` the source-card atom (`NE`: not the card the
-source became, in whatever zone it is now; 400.7e, 603.6c), `where subtype NAME`
+source became, in whatever zone it is now; 400.7e, 603.6c), `where source-card` its
+`EQ` (the card itself, a filter word of a loop over a zone; 400.7, 603.10a), `where subtype NAME`
 and `not-subtype NAME` the subtype atom, `where commander` the commander atom
 (CR 903.3: the seat's designated card, never a token or a copy of one, 903.3a).
 `target spell` is a spell or ability on the stack, never the one targeting

@@ -255,14 +255,13 @@ fn apply_where(
         // the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
-        // CR 400.7: the source's card in any zone, by slot
-        // (`SourceCardComparesIncarnation`: the whole reference).
+        // CR 400.7: the source's card in any zone (`SourceCardComparesIncarnation`: whole ref).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
-        // CR 607.2: the type or colour the source chose as it entered, read
-        // from its mark (`ChosenAtomIgnoresMark` drops the atom: all match).
+        Where::SourceCard => push_atom(f, atom::SOURCE_CARD, cmp::EQ, 1)?,
+        // CR 607.2: the source's chosen type or colour (`ChosenAtomIgnoresMark`: all match).
         Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
         Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
         Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => {}

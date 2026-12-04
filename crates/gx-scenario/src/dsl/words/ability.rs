@@ -273,6 +273,7 @@ fn where_of(
         ("chosen-type", _) => Where::ChosenType,
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
+        ("source-card", _) => Where::SourceCard,
         ("attacking-you", _) => Where::AttackingYou,
         ("attacking", _) => Where::Attacking,
         // CR 110.5: the status literal, which only a static scope's `where`
