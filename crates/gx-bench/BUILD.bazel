@@ -64,6 +64,7 @@ gx_tests(
         "link",
         "m1_precons",
         "m1_standins",
+        "play_evidence",
         "play_suites",
         "playable",
         "policy_cost",
@@ -116,6 +117,7 @@ gx_tests(
         "link",
         "m1_precons",
         "m1_standins",
+        "play_evidence",
         "play_suites",
         "playable",
         "policy_cost",
@@ -163,7 +165,10 @@ gx_tests(
     compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["tests/m1/*.ids.tsv"]) + [
         "//runs:suites",
     ],
-    extra_srcs = {"play_suites": glob(["examples/play/*.rs"])},
+    extra_srcs = {
+        "play_evidence": glob(["examples/play/*.rs"]),
+        "play_suites": glob(["examples/play/*.rs"]),
+    },
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "real_attached": ["a", "b"],

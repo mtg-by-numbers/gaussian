@@ -6,15 +6,16 @@
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::List;
 
 use super::decks::Prepared;
-use super::game::{Played, Table, link_table};
+use super::game::{Extras, Played, Table, link_table};
 use super::rows::Row;
+use super::trace::Trace;
 
 /// One game to play: its place in the run's canonical order, the seat order
 /// (an index into the run's orders) and the seed.
@@ -33,14 +34,21 @@ pub struct Shared<'a> {
     pub cap: u64,
     pub commit: &'a str,
     pub seats: &'a str,
+    /// Set to stop taking games: each worker finishes the one it plays.
+    pub stop: Option<&'a AtomicBool>,
+    /// Tests only: panic at this decision of every game.
+    pub fault: Option<u64>,
 }
 
 /// A worker's linked table for one order; the program is out while a game runs.
-struct Linked {
+pub struct Linked {
     order: usize,
     table: Table,
     book: Option<RealBook>,
 }
+
+/// An empty worker cache.
+pub type Cache = Option<Linked>;
 
 fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
     let four: Vec<List> = sh.orders[order]
@@ -62,7 +70,9 @@ fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "panic".to_owned())
 }
 
-fn one_game(sh: &Shared, cache: &mut Option<Linked>, it: &Item) -> Played {
+/// Plays one item on this thread's cached table. With `trace`, the game is
+/// recorded and a panic is caught inside the game, its site in the trace.
+pub fn one_game(sh: &Shared, cache: &mut Cache, it: &Item, trace: Option<&mut Trace>) -> Played {
     if cache
         .as_ref()
         .is_none_or(|c| c.order != it.order || c.book.is_none())
@@ -81,7 +91,13 @@ fn one_game(sh: &Shared, cache: &mut Option<Linked>, it: &Item) -> Played {
     let Some(book) = l.book.take() else {
         return Played::error("no program".into());
     };
-    match catch_unwind(AssertUnwindSafe(|| l.table.play(book, it.seed, sh.cap))) {
+    let mut x = Extras {
+        panic_at: sh.fault,
+        trace,
+    };
+    match catch_unwind(AssertUnwindSafe(|| {
+        l.table.play_ex(book, it.seed, sh.cap, &mut x)
+    })) {
         Ok((played, back)) => {
             l.book = back;
             played
@@ -104,6 +120,7 @@ fn row_of(sh: &Shared, it: &Item, p: Played) -> Row {
         casts: p.casts,
         commander_casts: p.commander_casts,
         stalls: p.stalls,
+        allocs: p.allocs,
         message: p.message,
     }
 }
@@ -112,8 +129,11 @@ fn work(sh: &Shared, items: &[Item], next: &AtomicUsize, tx: &mpsc::Sender<(usiz
     let mut cache: Option<Linked> = None;
     loop {
         let pos = next.fetch_add(1, Ordering::Relaxed);
+        if sh.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+            break;
+        }
         let Some(it) = items.get(pos) else { break };
-        let row = row_of(sh, it, one_game(sh, &mut cache, it));
+        let row = row_of(sh, it, one_game(sh, &mut cache, it, None));
         if tx.send((pos, row)).is_err() {
             break;
         }

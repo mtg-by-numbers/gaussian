@@ -1275,6 +1275,56 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 
 </details>
 
+## Continuous soak
+
+
+`GX_SOAK_DIR=DIR play runs/continuous.toml` plays the batched runner forever, so the next
+class of bad game shows up within minutes of the merge that causes it, and every bad game
+leaves a bundle that replays it. Run it as a local service at nice 19; it is not part of CI.
+
+A cycle is one table, one seat order and `batch` seeds. The tables rotate, one per cycle, and
+each keeps its own next seed. When the commit changed since the last start, the first
+`rebase_seeds` seeds of every table and order play again before the cursor moves on. After
+each block, the evidence is written, then the rows are appended to `out`, then the cursor
+(commit, position, `out`'s length, next seeds) is saved by an atomic rename. A start cuts
+`out` back to the length the cursor names, so a killed run never leaves a torn row. A
+`STOP` file in `GX_SOAK_DIR` (or `stop_after_games` in a test) finishes the game each worker is
+playing, writes the whole rows and the cursor, and exits 0.
+
+A game is bad if it ends `deccap`, `panic` or `error`, if the play loop allocates outside a
+signed-off scope, or if its replay differs. Every `replay_every`th ended game is played twice
+more with a recording; the first must give the played game's hash and outcome, and the two
+must give the same journal rows and chain hash.
+
+Each bad game writes `evidence/<signature>/<commit>-<table>-<order>-<seed>/`:
+
+<details>
+<summary>Full numbers: the six files of a bundle, 6 rows</summary>
+
+| File | Contents |
+|---|---|
+| `repro.toml` | a run file for that one game; `play repro.toml` plays it and its `[expect]` states the bad outcome |
+| `meta.json` | commit, toolchain, run file, table, order, seed, seats, outcome, decisions, turns, wall time |
+| `events.log` | the `Full` journal rows: chain hash, first row index and row count (little-endian u64 each), then the 16-byte rows |
+| `decisions.tsv` | index, turn, seat, decision kind, topic, option count, game hash after it; all of a loop, else the last 2,000 |
+| `panic.txt` | panics only: message, site and backtrace |
+| `cycle.txt` | loops only: the start and length of the shortest repeating window (period under 40, repeating for over five periods), or `none` |
+
+</details>
+
+The signature is the outcome plus its site: `panic:file:line`; `loop:k<kind>t<topic>n<options>:p<period>`
+(the decision at the cycle start and the period) or `loop:nocycle`; `error:<message>`; `alloc`;
+`replay:hash`, `replay:ev<kind>` (the first journal row that differs) or `replay:chain`.
+The first five bundles per signature and commit are kept; every bad game is a line of
+`evidence/index.jsonl`, with the bundle's path or `counted`. A signature never seen prints
+`NEW-SIGNATURE <sig> <path>` on stdout, and a full directory (`evidence_max_mb`) prints
+`EVIDENCE-FULL` once and counts from then on.
+
+To replay a bundle, run `play repro.toml` from inside it (it needs the repository for the
+deck lists, or `GX_DECKS_DIR`). To look closer, read `decisions.tsv` beside the panic or the
+cycle, and the last rows of `events.log`.
+
+
 ## Cadence and budgets
 
 

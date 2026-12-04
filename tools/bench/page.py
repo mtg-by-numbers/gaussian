@@ -1139,6 +1139,7 @@ def render_methods(doc, ref, sim, scaling):
     out += ["", "## Number audit", "", f"*Number audit at the baseline measured at `{str(doc['commit'])[:10]}`.*", ""]
     out += demote(notes.AUDIT.splitlines())
     out += [""] + trend(doc, ref)
+    out += ["## Continuous soak", ""] + mp["Continuous soak"] + [""]
     g = doc.get("gate") or {}
     extra = json.load(open(GATE_ROWS))["rows"] if os.path.exists(GATE_ROWS) else []
     gated = list(g.get("rows", [])) + [k for k in extra if k not in g.get("rows", [])]

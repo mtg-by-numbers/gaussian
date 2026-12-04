@@ -10,6 +10,8 @@ use gx_core::control::{Outcome, game::Options};
 use gx_prog::card::DeckFacts;
 use gx_state::journal::Full;
 
+use super::trace::{Trace, quiet, take_panic};
+
 /// The turn cap per game (`gx-bench --decks`' default).
 pub const TURNS: u32 = 240;
 
@@ -62,6 +64,8 @@ pub struct Played {
     pub casts: u32,
     pub commander_casts: u32,
     pub stalls: u32,
+    /// Allocations in the play loop outside a signed-off scope.
+    pub allocs: u32,
 }
 
 impl Played {
@@ -76,6 +80,7 @@ impl Played {
             casts: 0,
             commander_casts: 0,
             stalls: 0,
+            allocs: 0,
         }
     }
 
@@ -87,6 +92,71 @@ impl Played {
     /// A game that panicked.
     pub fn panic(message: String) -> Self {
         Self::failed("panic", message)
+    }
+}
+
+/// What a game may be asked for beyond its play.
+#[derive(Default)]
+pub struct Extras<'a> {
+    /// Tests only: panic when the game reaches this decision.
+    pub panic_at: Option<u64>,
+    /// Record the game; a panic is then caught inside the game.
+    pub trace: Option<&'a mut Trace>,
+}
+
+/// The play loop's running state, kept outside the loop so a panic leaves it.
+struct Drive {
+    h: u64,
+    allocs: u32,
+    outcome: &'static str,
+    message: Option<String>,
+}
+
+fn drive(
+    w: &mut RealWorld,
+    mut d: gx_core::control::Decision,
+    cap: u64,
+    x: &mut Extras,
+    st: &mut Drive,
+) {
+    while w.stats.turns <= TURNS {
+        if w.stats.decisions >= cap {
+            st.outcome = "deccap";
+            break;
+        }
+        let key = u64::from(d.seat)
+            | (u64::from(d.kind as u8) << 8)
+            | (u64::from(d.topic as u8) << 16)
+            | (u64::from(d.count) << 24)
+            | (u64::from(d.frame) << 40);
+        st.h ^= key;
+        st.h = st.h.wrapping_mul(0x0100_0000_01b3);
+        if let Some(t) = x.trace.as_deref_mut() {
+            t.push(w.stats.decisions, w.stats.turns, &d, key, st.h);
+        }
+        if x.panic_at == Some(w.stats.decisions) {
+            panic!("fault: forced panic at decision {}", w.stats.decisions);
+        }
+        let armed = gx_alloc::check::arm();
+        let r = w.play_j::<Full>(&d);
+        st.allocs = st.allocs.saturating_add(armed.disarm());
+        match r {
+            Ok(Outcome::Decision(next)) => d = next,
+            Ok(Outcome::Over) => {
+                st.outcome = "ended";
+                break;
+            }
+            Ok(Outcome::Halt(k)) => {
+                st.outcome = "error";
+                st.message = Some(format!("halt: {k:?}"));
+                break;
+            }
+            Err(e) => {
+                st.outcome = "error";
+                st.message = Some(format!("{e:?}"));
+                break;
+            }
+        }
     }
 }
 
@@ -116,53 +186,74 @@ impl Table {
     /// Plays `seed` to its end, the turn cap or `cap` decisions. The program
     /// comes back unless the game failed to seat or step.
     pub fn play(&self, book: RealBook, seed: u64, cap: u64) -> (Played, Option<RealBook>) {
+        self.play_ex(book, seed, cap, &mut Extras::default())
+    }
+
+    /// [`Self::play`] with `x`: a fault to inject, a trace to fill.
+    pub fn play_ex(
+        &self,
+        book: RealBook,
+        seed: u64,
+        cap: u64,
+        x: &mut Extras,
+    ) -> (Played, Option<RealBook>) {
         let (real, seating) = self.seating(book, seed);
-        let (mut w, mut d) = match RealWorld::seat(real, seating) {
+        let (mut w, d) = match RealWorld::seat(real, seating) {
             Ok(x) => x,
             Err(e) => return (Played::error(format!("seat: {e:?}")), None),
         };
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut st = Drive {
+            h: 0xcbf2_9ce4_8422_2325,
+            allocs: 0,
+            outcome: "turncap",
+            message: None,
+        };
+        let caught = if x.trace.is_some() {
+            quiet(true);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                drive(&mut w, d, cap, x, &mut st);
+            }));
+            quiet(false);
+            r.is_err()
+        } else {
+            drive(&mut w, d, cap, x, &mut st);
+            false
+        };
+        if let Some(t) = x.trace.as_deref_mut() {
+            if let Some(r) = w.reach.as_deref() {
+                t.rows = r.ring.rows().copied().collect();
+                t.first_row = r.ring.oldest();
+                t.chain = r.ring.hash();
+            }
+            if caught {
+                t.panic = take_panic();
+            }
+        }
+        if caught {
+            let msg = x
+                .trace
+                .as_deref()
+                .and_then(|t| t.panic.as_ref())
+                .and_then(|p| p.text.lines().next())
+                .unwrap_or("panic")
+                .to_owned();
+            let mut p = Played::panic(msg);
+            p.decisions = w.stats.decisions;
+            p.turns = w.stats.turns;
+            return (p, None);
+        }
+        let mut h = st.h;
         let mut mix = |v: u64| {
             h ^= v;
             h = h.wrapping_mul(0x0100_0000_01b3);
         };
-        let mut outcome = "turncap";
-        let mut message = None;
-        while w.stats.turns <= TURNS {
-            if w.stats.decisions >= cap {
-                outcome = "deccap";
-                break;
-            }
-            mix(u64::from(d.seat)
-                | (u64::from(d.kind as u8) << 8)
-                | (u64::from(d.topic as u8) << 16)
-                | (u64::from(d.count) << 24)
-                | (u64::from(d.frame) << 40));
-            match w.play_j::<Full>(&d) {
-                Ok(Outcome::Decision(next)) => d = next,
-                Ok(Outcome::Over) => {
-                    outcome = "ended";
-                    break;
-                }
-                Ok(Outcome::Halt(k)) => {
-                    outcome = "error";
-                    message = Some(format!("halt: {k:?}"));
-                    break;
-                }
-                Err(e) => {
-                    outcome = "error";
-                    message = Some(format!("{e:?}"));
-                    break;
-                }
-            }
-        }
         mix(u64::from(w.stats.winners));
         for l in w.stats.life {
             mix(l as u64);
         }
         let played = Played {
-            outcome,
-            message,
+            outcome: st.outcome,
+            message: st.message,
             winners: w.stats.winners,
             turns: w.stats.turns,
             decisions: w.stats.decisions,
@@ -170,6 +261,7 @@ impl Table {
             casts: w.stats.casts,
             commander_casts: w.cmdr.commander_casts,
             stalls: w.cmdr.stalls,
+            allocs: st.allocs,
         };
         (played, Some(w.real.book))
     }

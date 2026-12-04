@@ -32,6 +32,7 @@ pub enum Lists {
 #[serde(deny_unknown_fields)]
 struct RawRun {
     name: String,
+    #[serde(default)]
     decks: Vec<String>,
     #[serde(default = "ids")]
     lists: Lists,
@@ -39,10 +40,19 @@ struct RawRun {
     standins: bool,
     #[serde(default)]
     orders: RawOrders,
-    seeds: (u64, u64),
+    seeds: Option<(u64, u64)>,
     #[serde(default = "cap")]
     cap: u64,
     out: PathBuf,
+    #[serde(default)]
+    mode: Option<String>,
+    batch: Option<u64>,
+    cursor: Option<PathBuf>,
+    rebase_seeds: Option<u64>,
+    replay_every: Option<u64>,
+    evidence: Option<PathBuf>,
+    evidence_max_mb: Option<u64>,
+    stop_after_cycles: Option<u64>,
 }
 
 fn ids() -> Lists {
@@ -93,6 +103,8 @@ pub struct Expect {
     pub panics: Option<u64>,
     pub errors: Option<u64>,
     pub same_at_workers: Option<Vec<usize>>,
+    /// Continuous mode: games whose replay differed from the played game.
+    pub replay_mismatches: Option<u64>,
     #[serde(default)]
     pub seat: Vec<SeatExpect>,
 }
@@ -105,6 +117,8 @@ struct Doc {
     seat: Vec<SeatSpec>,
     #[serde(default)]
     expect: Expect,
+    #[serde(default)]
+    table: Vec<RawTable>,
 }
 
 /// `[run]`, checked.
@@ -119,7 +133,8 @@ pub struct Run {
     pub seeds: (u64, u64),
     /// Decisions per game before a game counts as a loop.
     pub cap: u64,
-    /// The output file, made absolute against the run file's directory.
+    /// The output file, made absolute against the run file's directory (in
+    /// continuous mode: as written, relative to `GX_SOAK_DIR`).
     pub out: PathBuf,
 }
 
@@ -131,6 +146,8 @@ pub struct RunFile {
     /// Always four entries.
     pub seats: Vec<SeatSpec>,
     pub expect: Expect,
+    /// `Some` when `[run] mode = "continuous"`.
+    pub soak: Option<Soak>,
 }
 
 /// Seat order `k` of the cyclic family: seat `s` takes deck `(s + k) % 4`.
@@ -222,6 +239,11 @@ impl RunFile {
                 return Err(at(find_line(text, &["policy", &q]), &m));
             }
         }
+        if doc.run.mode.as_deref() == Some("continuous") {
+            return continuous(
+                path, text, doc.run, doc.table, doc.expect, &doc.seat, policies,
+            );
+        }
         let seats = match doc.seat.len() {
             1 => vec![doc.seat[0].clone(); 4],
             4 => doc.seat,
@@ -232,10 +254,19 @@ impl RunFile {
         };
         let r = doc.run;
         let line = |k: &str| find_line(text, &[k, "="]);
+        if !doc.table.is_empty() {
+            return Err(at(
+                line("table"),
+                "[[table]] is for `mode = \"continuous\"`",
+            ));
+        }
+        let Some(seeds) = r.seeds else {
+            return Err(at(line("name"), "`seeds` is required"));
+        };
         if r.decks.len() != 4 {
             return Err(at(line("decks"), "`decks` names exactly four decks"));
         }
-        if r.seeds.0 > r.seeds.1 {
+        if seeds.0 > seeds.1 {
             return Err(at(
                 line("seeds"),
                 "`seeds` is [first, last] with first <= last",
@@ -268,7 +299,7 @@ impl RunFile {
                 lists: r.lists,
                 standins: r.standins,
                 orders,
-                seeds: r.seeds,
+                seeds,
                 cap: r.cap,
                 out: if r.out.is_absolute() {
                     r.out
@@ -278,6 +309,7 @@ impl RunFile {
             },
             seats,
             expect: doc.expect,
+            soak: None,
         })
     }
 
@@ -286,4 +318,155 @@ impl RunFile {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::parse(path, &text, policies)
     }
+}
+
+/// `[[table]]`: one deck set and seating a continuous soak rotates through.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTable {
+    name: String,
+    decks: Vec<String>,
+    #[serde(default = "ids")]
+    lists: Lists,
+    #[serde(default)]
+    standins: bool,
+    #[serde(default)]
+    orders: RawOrders,
+    #[serde(default)]
+    seats: Vec<String>,
+}
+
+/// A checked `[[table]]`.
+#[derive(Clone, Debug)]
+pub struct Table {
+    pub name: String,
+    pub decks: Vec<String>,
+    pub lists: Lists,
+    pub standins: bool,
+    pub orders: Orders,
+    /// Always four entries.
+    pub seats: Vec<SeatSpec>,
+}
+
+/// The continuous keys of `[run]`, checked. Every path is relative to
+/// `GX_SOAK_DIR`.
+#[derive(Clone, Debug)]
+pub struct Soak {
+    /// Seeds per table, order and cycle.
+    pub batch: u64,
+    pub cursor: PathBuf,
+    pub evidence: PathBuf,
+    pub evidence_max_mb: u64,
+    /// Seeds replayed first, per table and order, when the commit changed.
+    pub rebase_seeds: u64,
+    /// Every this many games a played game is replayed and compared.
+    pub replay_every: u64,
+    /// Tests only: stop after this many cycles. Default: forever.
+    pub stop_after_cycles: Option<u64>,
+    pub tables: Vec<Table>,
+}
+
+fn continuous(
+    path: &Path,
+    text: &str,
+    r: RawRun,
+    tables: Vec<RawTable>,
+    expect: Expect,
+    seat: &[SeatSpec],
+    policies: &[&str],
+) -> Result<RunFile, String> {
+    let file = path.display().to_string();
+    let line = |k: &str| find_line(text, &[k, "="]);
+    let at = |k: &str, m: &str| format!("{file}:{}: {m}", line(k));
+    if !seat.is_empty() || !r.decks.is_empty() || r.seeds.is_some() {
+        return Err(at(
+            "mode",
+            "continuous mode takes `[[table]]` entries, not `[[seat]]`, `decks` or `seeds`",
+        ));
+    }
+    let need = |v: Option<u64>, k: &str| match v {
+        Some(n) if n >= 1 => Ok(n),
+        _ => Err(at(k, &format!("continuous mode wants `{k}`, at least 1"))),
+    };
+    let batch = need(r.batch, "batch")?;
+    let replay_every = need(r.replay_every.or(Some(50)), "replay_every")?;
+    let evidence_max_mb = need(r.evidence_max_mb.or(Some(2048)), "evidence_max_mb")?;
+    let rebase_seeds = r.rebase_seeds.unwrap_or(64);
+    let Some(cursor) = r.cursor else {
+        return Err(at("mode", "continuous mode wants `cursor`"));
+    };
+    if tables.is_empty() {
+        return Err(at("mode", "continuous mode wants at least one [[table]]"));
+    }
+    let mut out_tables: Vec<Table> = Vec::new();
+    for t in tables {
+        let tl = |m: &str| {
+            format!(
+                "{file}:{}: table `{}`: {m}",
+                find_line(text, &["name", &t.name]),
+                t.name
+            )
+        };
+        if t.decks.len() != 4 {
+            return Err(tl("`decks` names exactly four decks"));
+        }
+        if out_tables.iter().any(|o| o.name == t.name) {
+            return Err(tl("listed twice"));
+        }
+        let policy_names = if t.seats.is_empty() {
+            vec!["commander".to_owned()]
+        } else {
+            t.seats
+        };
+        let mut seats: Vec<SeatSpec> = Vec::new();
+        for p in policy_names {
+            if !policies.contains(&p.as_str()) {
+                return Err(tl(&format!(
+                    "unknown policy `{p}`; valid: {}",
+                    policies.join(", ")
+                )));
+            }
+            seats.push(SeatSpec { policy: p });
+        }
+        let seats = match seats.len() {
+            1 => vec![seats[0].clone(); 4],
+            4 => seats,
+            _ => return Err(tl("`seats` names one policy (all four seats) or four")),
+        };
+        let orders = orders_of(t.orders).map_err(|m| tl(&m))?;
+        out_tables.push(Table {
+            name: t.name,
+            decks: t.decks,
+            lists: t.lists,
+            standins: t.standins,
+            orders,
+            seats,
+        });
+    }
+    let seats = out_tables[0].seats.clone();
+    Ok(RunFile {
+        path: path.to_path_buf(),
+        run: Run {
+            name: r.name,
+            decks: Vec::new(),
+            lists: Lists::Ids,
+            standins: false,
+            orders: Orders::Cyclic,
+            seeds: (1, batch),
+            cap: r.cap,
+            out: r.out,
+        },
+        seats,
+        expect,
+        soak: Some(Soak {
+            batch,
+            cursor,
+            evidence: r.evidence.unwrap_or_else(|| PathBuf::from("evidence")),
+            evidence_max_mb,
+            rebase_seeds,
+            replay_every,
+            stop_after_cycles: r.stop_after_cycles,
+            tables: out_tables,
+        }),
+    })
 }

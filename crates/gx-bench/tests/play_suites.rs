@@ -16,8 +16,12 @@ use gx_bench::real_cmdr::playable;
 use play::{Fail, Opts, RunFile, execute};
 
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
-const SUITES: [(&str, &str); 3] = [
+const SUITES: [(&str, &str); 4] = [
     ("smoke.toml", SMOKE),
+    (
+        "continuous.toml",
+        include_str!("../../../runs/continuous.toml"),
+    ),
     ("m1-soak.toml", include_str!("../../../runs/m1-soak.toml")),
     (
         "m1-soak-names.toml",
@@ -64,7 +68,11 @@ fn with(text: &str, out: &Path, seeds: &str, orders: &str) -> RunFile {
 }
 
 fn opts(workers: usize, resume: bool) -> Opts {
-    Opts { workers, resume }
+    Opts {
+        workers,
+        resume,
+        ..Opts::default()
+    }
 }
 
 /// Runs, or `None` (a printed SKIP) when the card data is absent.

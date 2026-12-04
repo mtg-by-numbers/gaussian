@@ -1,0 +1,47 @@
+# The continuous soak: `GX_SOAK_DIR=... play runs/continuous.toml` plays
+# forever from a persisted cursor and keeps an evidence bundle for every game
+# that ends wrong. Every path below is relative to GX_SOAK_DIR; without it the
+# runner refuses to start. Run it as a local service at nice 19, not in CI.
+[run]
+name = "continuous"
+mode = "continuous"
+batch = 2000
+cursor = "state/continuous.cursor"
+out = "out/continuous.jsonl"
+evidence = "evidence"
+evidence_max_mb = 2048
+rebase_seeds = 64
+replay_every = 50
+cap = 20000
+
+# The tables rotate, one per cycle. Only the Commander policy exists, so the
+# mixed-policy table of the design waits for a second policy.
+[[table]]
+name = "ids-cyclic"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seats = ["commander"]
+
+[[table]]
+name = "ids-all-orders"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "all"
+seats = ["commander"]
+
+[[table]]
+name = "names-cyclic"
+decks = ["001", "002", "004", "005"]
+lists = "names"
+standins = true
+orders = "cyclic"
+seats = ["commander"]
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
+replay_mismatches = 0
