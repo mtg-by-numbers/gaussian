@@ -9,8 +9,8 @@
 # [oracle_grammar] in tools/spike/pins.toml). The release's files are downloaded to a temp
 # directory beside the cache, checked against the release's SHA256SUMS (and the schema against
 # the pin), and only then moved into place, so a failed download never leaves a half cache.
-# `lowered-*.jsonl` and `poc-decks.tsv` in the directory are derived caches the front end and
-# the real_game test write themselves; they are not fetched.
+# `lowered-*.jsonl`, `source-*.jsonl` and `poc-decks.tsv` in the directory are derived caches the
+# front end and the real_game test write themselves; they are not fetched.
 # Prints the directory on its last line; exits 1 on a failed download or checksum.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
