@@ -11,7 +11,7 @@
 //! bucket in [`Multi`]; [`pays_multi`] enumerates every split of each bucket's
 //! count across its alternatives and checks the fixed-plus-flex matching.
 
-use gx_prog::spell::Pips;
+use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
 use super::Supply;
@@ -20,6 +20,8 @@ use super::Supply;
 pub const MULTI: usize = 8;
 /// Maximum alternatives per multi-unit bucket.
 pub const ALTS: usize = 4;
+/// `alt_mask` value of an alternative whose unit pays only a generic pip.
+pub const GEN_ONLY: u8 = 0x80;
 
 /// A seat's multi-unit alternative sources, grouped into counted buckets: each
 /// bucket holds `count[b]` identical sources, each of which picks one
@@ -37,6 +39,11 @@ pub struct Multi {
     pub alt_key: [[u16; ALTS]; MULTI],
     /// Units added by each alternative.
     pub alt_amt: [[u8; ALTS]; MULTI],
+    /// What each alternative's units pay (CR 702.51a, 702.126a): `0` the fixed
+    /// `alt_key` mana as always, bits 0-5 one flexible unit of those types
+    /// per source (attributes from the key), [`GEN_ONLY`] one unit that pays
+    /// only a generic pip (never `{C}`).
+    pub alt_mask: [[u8; ALTS]; MULTI],
 }
 
 impl Multi {
@@ -47,6 +54,7 @@ impl Multi {
         n_alts: [0; MULTI],
         alt_key: [[0; ALTS]; MULTI],
         alt_amt: [[0; ALTS]; MULTI],
+        alt_mask: [[0; ALTS]; MULTI],
     };
 
     /// Zeroed literal for [`Supply::of`]: zeroed in place, never copied from a
@@ -59,6 +67,7 @@ impl Multi {
             n_alts: [0; MULTI],
             alt_key: [[0; ALTS]; MULTI],
             alt_amt: [[0; ALTS]; MULTI],
+            alt_mask: [[0; ALTS]; MULTI],
         }
     }
 
@@ -68,19 +77,37 @@ impl Multi {
     /// lengths differ, or `keys` is empty). Alternatives with amount 0 are
     /// dropped.
     pub fn push(&mut self, keys: &[u16], amts: &[u8]) -> bool {
-        if keys.is_empty() || keys.len() != amts.len() || keys.len() > ALTS {
+        let zeros = [0u8; ALTS];
+        match zeros.get(..keys.len()) {
+            Some(masks) => self.push_with(keys, amts, masks),
+            None => false,
+        }
+    }
+
+    /// [`push`](Self::push) with each alternative's `alt_mask` (`masks` is as
+    /// long as `keys`); buckets merge only when their masks are equal too.
+    pub fn push_with(&mut self, keys: &[u16], amts: &[u8], masks: &[u8]) -> bool {
+        if keys.is_empty()
+            || keys.len() != amts.len()
+            || keys.len() != masks.len()
+            || keys.len() > ALTS
+        {
             return false;
         }
         let mut k_buf = [0u16; ALTS];
         let mut a_buf = [0u8; ALTS];
+        let mut m_buf = [0u8; ALTS];
         let mut n = 0usize;
-        for (&k, &a) in keys.iter().zip(amts) {
+        for ((&k, &a), &m) in keys.iter().zip(amts).zip(masks) {
             if a == 0 {
                 continue;
             }
-            if let (Some(dk), Some(da)) = (k_buf.get_mut(n), a_buf.get_mut(n)) {
+            if let (Some(dk), Some(da), Some(dm)) =
+                (k_buf.get_mut(n), a_buf.get_mut(n), m_buf.get_mut(n))
+            {
                 *dk = k;
                 *da = a;
+                *dm = m;
                 n += 1;
             }
         }
@@ -89,7 +116,7 @@ impl Multi {
         }
         let nb = usize::from(self.len).min(MULTI);
         for b in 0..nb {
-            if self.bucket_eq(b, n, &k_buf, &a_buf) {
+            if self.bucket_eq(b, n, &k_buf, &a_buf, &m_buf) {
                 let Some(c) = self.count.get_mut(b) else {
                     return false;
                 };
@@ -103,16 +130,18 @@ impl Multi {
         if nb >= MULTI {
             return false;
         }
-        if let (Some(c), Some(na), Some(ak), Some(aa)) = (
+        if let (Some(c), Some(na), Some(ak), Some(aa), Some(am)) = (
             self.count.get_mut(nb),
             self.n_alts.get_mut(nb),
             self.alt_key.get_mut(nb),
             self.alt_amt.get_mut(nb),
+            self.alt_mask.get_mut(nb),
         ) {
             *c = 1;
             *na = n as u8;
             *ak = k_buf;
             *aa = a_buf;
+            *am = m_buf;
             self.len = (nb + 1) as u8;
             true
         } else {
@@ -120,10 +149,66 @@ impl Multi {
         }
     }
 
-    fn bucket_eq(&self, b: usize, n: usize, keys: &[u16; ALTS], amts: &[u8; ALTS]) -> bool {
+    fn bucket_eq(
+        &self,
+        b: usize,
+        n: usize,
+        keys: &[u16; ALTS],
+        amts: &[u8; ALTS],
+        masks: &[u8; ALTS],
+    ) -> bool {
         self.n_alts.get(b) == Some(&(n as u8))
             && self.alt_key.get(b).and_then(|s| s.get(..n)) == keys.get(..n)
             && self.alt_amt.get(b).and_then(|s| s.get(..n)) == amts.get(..n)
+            && self.alt_mask.get(b).and_then(|s| s.get(..n)) == masks.get(..n)
+    }
+
+    /// Takes one source with alternatives `(keys[j], amts[j], masks[j])` out
+    /// of its equal bucket: decrements the count, and at 0 removes the bucket
+    /// and shifts the later buckets down (order kept). `false`, nothing
+    /// changed, when no equal bucket exists.
+    pub fn remove_one(&mut self, keys: &[u16], amts: &[u8], masks: &[u8]) -> bool {
+        let n = keys.len();
+        if n == 0 || n > ALTS || amts.len() != n || masks.len() != n {
+            return false;
+        }
+        let (mut k_buf, mut a_buf, mut m_buf) = ([0u16; ALTS], [0u8; ALTS], [0u8; ALTS]);
+        for i in 0..n {
+            if let (Some(dk), Some(da), Some(dm)) =
+                (k_buf.get_mut(i), a_buf.get_mut(i), m_buf.get_mut(i))
+            {
+                *dk = keys.get(i).copied().unwrap_or(0);
+                *da = amts.get(i).copied().unwrap_or(0);
+                *dm = masks.get(i).copied().unwrap_or(0);
+            }
+        }
+        let nb = usize::from(self.len).min(MULTI);
+        let Some(b) = (0..nb).find(|&b| self.bucket_eq(b, n, &k_buf, &a_buf, &m_buf)) else {
+            return false;
+        };
+        if let Some(c) = self.count.get_mut(b)
+            && *c > 1
+        {
+            *c -= 1;
+            return true;
+        }
+        self.count.copy_within(b + 1..nb, b);
+        self.n_alts.copy_within(b + 1..nb, b);
+        self.alt_key.copy_within(b + 1..nb, b);
+        self.alt_amt.copy_within(b + 1..nb, b);
+        self.alt_mask.copy_within(b + 1..nb, b);
+        let last = nb - 1;
+        if let (Some(c), Some(na), Some(ak), Some(aa), Some(am)) = (
+            self.count.get_mut(last),
+            self.n_alts.get_mut(last),
+            self.alt_key.get_mut(last),
+            self.alt_amt.get_mut(last),
+            self.alt_mask.get_mut(last),
+        ) {
+            (*c, *na, *ak, *aa, *am) = (0, 0, [0; ALTS], [0; ALTS], [0; ALTS]);
+        }
+        self.len = last as u8;
+        true
     }
 
     /// Upper bound on total units across all multi-unit buckets:
@@ -212,33 +297,55 @@ fn choice_pays(
             *c = 0;
         }
     }
+    // Tap-pay alternatives (CR 702.51a, 702.126a): flexible units join a local
+    // `Flex`; generic-only units shave generic pips off a local cost.
+    let mut flex = s.flex;
+    let mut left = *pips;
     for b in 0..nb {
         let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
-        let (Some(split), Some(keys), Some(amts)) = (
+        let (Some(split), Some(keys), Some(amts), Some(masks)) = (
             splits.get(b),
             s.multi.alt_key.get(b),
             s.multi.alt_amt.get(b),
+            s.multi.alt_mask.get(b),
         ) else {
             continue;
         };
         for j in 0..m {
             let k = split.get(j).copied().unwrap_or(0);
             let amt = amts.get(j).copied().unwrap_or(0);
-            if k != 0 && amt != 0 {
-                let key = keys.get(j).copied().unwrap_or(0);
-                if !super::admits(admit, key) {
-                    continue;
+            if k == 0 || amt == 0 {
+                continue;
+            }
+            let key = keys.get(j).copied().unwrap_or(0);
+            match masks.get(j).copied().unwrap_or(0) {
+                0 => {
+                    if super::admits(admit, key) {
+                        merge_amount(&mut cells, key, (k as u32).saturating_mul(u32::from(amt)));
+                    }
                 }
-                merge_amount(&mut cells, key, (k as u32).saturating_mul(u32::from(amt)));
+                GEN_ONLY => {
+                    if let Some(g) = left.get_mut(GENERIC) {
+                        let take = u32::from(*g).min((k as u32).saturating_mul(u32::from(amt)));
+                        *g -= take as u8;
+                    }
+                }
+                mask => {
+                    for _ in 0..k.saturating_mul(usize::from(amt)) {
+                        if !flex.push_counted(key, mask) {
+                            return false;
+                        }
+                    }
+                }
             }
         }
     }
-    if s.flex.len == 0 {
-        super::pays_cells(&cells, pips, admit)
+    if flex.len == 0 {
+        super::pays_cells(&cells, &left, admit)
     } else {
         let mut sup = Supply::of(cells);
-        sup.flex = s.flex;
-        super::plan_flex(&sup, pips, admit).is_some()
+        sup.flex = flex;
+        super::plan_flex(&sup, &left, admit).is_some()
     }
 }
 
@@ -252,7 +359,7 @@ fn choice_pays(
 /// groups that only one bucket can pay, which the per-group check lets through
 /// (#1615).
 fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
-    use super::{GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
+    use super::{G_GENERIC, GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
     let flex_n = usize::from(s.flex.len).min(super::FLEX);
     let nb = usize::from(s.multi.len).min(MULTI);
     for set in 1u32..(1u32 << GROUPS) {
@@ -296,7 +403,13 @@ fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
                 .filter_map(|j| {
                     let k = *s.multi.alt_key.get(b)?.get(j)?;
                     let a = *s.multi.alt_amt.get(b)?.get(j)?;
-                    (admits(admit, k) && serves(k, type_mask(k))).then_some(u32::from(a))
+                    let mk = *s.multi.alt_mask.get(b)?.get(j)?;
+                    let pays_set = match mk {
+                        0 => admits(admit, k) && serves(k, type_mask(k)),
+                        GEN_ONLY => (set >> G_GENERIC) & 1 != 0,
+                        _ => serves(k, mk & TYPE_BITS),
+                    };
+                    pays_set.then_some(u32::from(a))
                 })
                 .max()
                 .unwrap_or(0);

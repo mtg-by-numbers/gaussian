@@ -15,7 +15,7 @@ use super::alts::Alts;
 use super::branch::unmerge_units;
 use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, free, mana_mask, merge_all};
 use crate::control::activate::{SLOT_WORDS, costs, try_ready};
-use crate::mana::{self, Supply};
+use crate::mana::{self, ALTS, Supply};
 
 /// The card and face whose abilities the permanent in `slot` has (as
 /// `activate::ability_of` reads them), read once per source.
@@ -222,8 +222,55 @@ pub(crate) enum SlotMana {
     SingleFixed { key: u16 },
     /// One admitted flexible unit `(key, mask)` pushed into `supply.flex`.
     SingleFlex { key: u16, mask: u8 },
-    /// Two or more admitted units (leave mana contribution intact).
-    Multi,
+    /// Two or more admitted units (leave mana contribution intact), with the
+    /// shape `supply` holds them in.
+    Multi(MultiShape),
+}
+
+/// How a [`SlotMana::Multi`] source sits in the supply, so tap-pay can take
+/// exactly it out and offer its mana or its tap-pay unit (CR 702.51a, 601.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MultiShape {
+    /// One admitted key, `amount >= 2`, merged into `supply.cells`.
+    Cells { key: u16, amount: u8 },
+    /// The source's `Multi` bucket alternatives (`alt.multi_alts()`).
+    Alts {
+        keys: [u16; ALTS],
+        amts: [u8; ALTS],
+        n: u8,
+    },
+    /// Several keys at once, or several flexible units.
+    Other,
+}
+
+impl MultiShape {
+    /// The source's mana alternatives `(keys, amts, n)`; `None` for
+    /// [`Other`](Self::Other), which tap-pay leaves as mana only.
+    pub(crate) fn alts(&self) -> Option<([u16; ALTS], [u8; ALTS], usize)> {
+        match *self {
+            Self::Cells { key, amount } => Some(([key, 0, 0, 0], [amount, 0, 0, 0], 1)),
+            Self::Alts { keys, amts, n } => Some((keys, amts, usize::from(n))),
+            Self::Other => None,
+        }
+    }
+
+    /// Takes this source's mana out of `supply`; `false` (and `supply` in an
+    /// unspecified state: callers work on a copy) when it is not all there.
+    pub(crate) fn take_out(&self, supply: &mut Supply) -> bool {
+        match *self {
+            Self::Cells { key, amount } => {
+                (0..amount).all(|_| unmerge_unit(&mut supply.cells, key))
+            }
+            Self::Alts { keys, amts, n } => {
+                let (n, zeros) = (usize::from(n), [0u8; ALTS]);
+                match (keys.get(..n), amts.get(..n), zeros.get(..n)) {
+                    (Some(k), Some(a), Some(m)) => supply.multi.remove_one(k, a, m),
+                    _ => false,
+                }
+            }
+            Self::Other => false,
+        }
+    }
 }
 
 /// Evaluates `slot`'s admitted constant mana contribution under `admit`,
@@ -255,34 +302,55 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                     _ => SlotMana::None,
                 });
             }
-            if let Some((keys, _)) = alt.multi_alts() {
-                return Ok(if keys.iter().any(|&k| mana::admits(admit, k)) {
-                    SlotMana::Multi
-                } else {
-                    SlotMana::None
-                });
+            if let Some((keys, amts)) = alt.multi_alts() {
+                if !keys.iter().any(|&k| mana::admits(admit, k)) {
+                    return Ok(SlotMana::None);
+                }
+                // One key is merged into the cells, as `source_tracked` does.
+                if let (&[key], &[amount]) = (keys, amts) {
+                    return Ok(SlotMana::Multi(MultiShape::Cells { key, amount }));
+                }
+                let (mut ks, mut am) = ([0u16; ALTS], [0u8; ALTS]);
+                for (i, (&k, &a)) in keys.iter().zip(amts).enumerate() {
+                    if let (Some(dk), Some(da)) = (ks.get_mut(i), am.get_mut(i)) {
+                        *dk = k;
+                        *da = a;
+                    }
+                }
+                return Ok(SlotMana::Multi(MultiShape::Alts {
+                    keys: ks,
+                    amts: am,
+                    n: keys.len() as u8,
+                }));
             }
             if nb > 1 {
-                return Ok(SlotMana::Multi);
+                return Ok(SlotMana::Multi(MultiShape::Other));
             }
         }
     }
     let mut cells = [0u32; unit::CELLS];
     let chosen = chosen_ty(cx, slot);
     merge_all(cx, &mut cells, &ab, seat, chosen);
-    let (mut total, mut single_key) = (0u32, 0u16);
+    let (mut total, mut single_key, mut keys) = (0u32, 0u16, 0u8);
     for &c in &cells {
         let cnt = u32::from(unit::count(c));
         let k = unit::key_of(c);
         if cnt != 0 && mana::admits(admit, k) {
             total = total.saturating_add(cnt);
             single_key = k;
+            keys += 1;
         }
     }
     Ok(match total {
         0 => SlotMana::None,
         1 => SlotMana::SingleFixed { key: single_key },
-        _ => SlotMana::Multi,
+        _ => SlotMana::Multi(match u8::try_from(total) {
+            Ok(amount) if keys == 1 => MultiShape::Cells {
+                key: single_key,
+                amount,
+            },
+            _ => MultiShape::Other,
+        }),
     })
 }
 

@@ -491,13 +491,15 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// Merges one permanent's tap-pay capability (`allow`) with its existing
 /// admitted mana contribution (`sm`) in `supply`, bumping `gen_only` when the
-/// permanent contributes a generic-only unit.
+/// permanent contributes a generic-only unit. Returns `true` when the
+/// permanent's mana stays counted without its tap-pay unit (a counted
+/// approximation: `env.mana_approx`).
 fn merge_slot_tap_pay(
     sm: activate::SlotMana,
     allow: u8,
     supply: &mut mana::Supply,
     gen_only: &mut u8,
-) {
+) -> bool {
     let tap_mask = allow & 0x3f;
     let can_generic = allow & (1 << GENERIC) != 0;
     let gen_attr = if can_generic { unit::GENERIC } else { 0 };
@@ -542,8 +544,43 @@ fn merge_slot_tap_pay(
                 }
             }
         }
-        activate::SlotMana::Multi => {}
+        activate::SlotMana::Multi(shape) => {
+            // CR 702.51a, 702.126a, 601.2h: one tap is the mana or the
+            // tap-pay unit. The source becomes one `Multi` bucket of
+            // exclusive alternatives: each mana alternative, and the unit.
+            let (tap_key, tap_alt) = if tap_mask != 0 {
+                (unit::key(0, 0, gen_attr), tap_mask)
+            } else if can_generic {
+                (0, mana::multi::GEN_ONLY)
+            } else {
+                return false;
+            };
+            let Some((mut keys, mut amts, n)) = shape.alts() else {
+                return true;
+            };
+            let mut masks = [0u8; mana::ALTS];
+            if n >= mana::ALTS {
+                return true;
+            }
+            if let (Some(k), Some(a), Some(m)) =
+                (keys.get_mut(n), amts.get_mut(n), masks.get_mut(n))
+            {
+                (*k, *a, *m) = (tap_key, 1, tap_alt);
+            }
+            let mut next = *supply;
+            let ok = match (keys.get(..=n), amts.get(..=n), masks.get(..=n)) {
+                (Some(k), Some(a), Some(m)) => {
+                    shape.take_out(&mut next) && next.multi.push_with(k, a, m)
+                }
+                _ => false,
+            };
+            if ok {
+                *supply = next;
+            }
+            return !ok;
+        }
     }
+    false
 }
 
 #[cold]
@@ -599,7 +636,9 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
-        merge_slot_tap_pay(sm, allow, supply, &mut gen_only);
+        if merge_slot_tap_pay(sm, allow, supply, &mut gen_only) {
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
     }
     Ok(gen_only)
 }
