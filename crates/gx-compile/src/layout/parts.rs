@@ -78,6 +78,49 @@ pub(super) fn targets(
     Ok(out)
 }
 
+/// Drops the "not the source" atom at any depth of a conjunction,
+/// collapsing what is left. A `leg::TAP_POWER` leg never takes
+/// the source as a candidate (CR 702.122a), so the atom carries nothing for
+/// it; a `leg::TAP_UNTAPPED` leg lets the source pay when it passes the
+/// filter, so there it stays (CR 109.2, 602.2b).
+fn without_other(f: &Filter) -> Filter {
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    if *f == other {
+        return Filter::Any;
+    }
+    let Filter::AllOf(v) = f else {
+        return f.clone();
+    };
+    let mut rest: Vec<Filter> = v
+        .iter()
+        .map(without_other)
+        .filter(|x| *x != Filter::Any)
+        .collect();
+    match rest.len() {
+        0 => Filter::Any,
+        1 => rest.pop().unwrap_or(Filter::Any),
+        _ => Filter::AllOf(rest),
+    }
+}
+
+/// The filter of a tap cost (CR 602.2b, 702.122a): a shared battlefield set
+/// the activator controls, as the sacrifice arm reads its set.
+fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players,
+        filter: f,
+    } = set
+    else {
+        return Err("engine:cost tap".into());
+    };
+    if !(players.is_none() || *players == Some(PlayerSet::One(PlayerRef::You))) {
+        return Err("engine:cost tap".into());
+    }
+    let f = if another { without_other(f) } else { f.clone() };
+    filter::compile(&f, Site::Other, st)
+}
+
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
 pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
@@ -145,6 +188,18 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             }
         }
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        // CR 602.2b: a tap of other permanents the activator controls, and
+        // CR 702.122a: crew's any-number tap whose power sums to `n`.
+        CostPart::TapUntapped { count, set } => spell::Leg {
+            kind: leg::TAP_UNTAPPED,
+            n: u16::from(*count),
+            filter: tap_set(set, false, st)?,
+        },
+        CostPart::TapPower { power, set } => spell::Leg {
+            kind: leg::TAP_POWER,
+            n: u16::from(*power),
+            filter: tap_set(set, true, st)?,
+        },
         _ => return Err("engine:cost part".into()),
     })
 }

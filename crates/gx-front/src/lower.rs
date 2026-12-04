@@ -138,6 +138,8 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Exalted",
     "Keyword::Flanking",
     "ActivationOrigin::Ordinary",
+    // Crew is an activated ability like any other (CR 702.122a).
+    "ActivationOrigin::Crew",
     "Instruction::Effect",
     // Costs (CR 118, 602.1a).
     "CostPart::TapSymbol",
@@ -146,6 +148,10 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Sacrifice",
     "CostPart::Discard",
     "CostPart::Life",
+    // A tap of other permanents (CR 602.2b) and crew's total-power tap
+    // (CR 702.122a); the constraint is crew's own.
+    "CostPart::Constrained",
+    "SelectionConstraint::TotalProperty",
     "ManaSymbol::Generic",
     "ManaSymbol::Color",
     "ManaSymbol::X",
@@ -585,6 +591,9 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
         let replace_ok = replace::lowers_battlefield(a);
+        // Crew's cost is the one position a count of "any number" lowers
+        // (CR 702.122a); every other one keeps the count's refusal.
+        let tap_ok = ability::tapcost::handles(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {
@@ -601,6 +610,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
+                && !(tap_ok && k == "Count::AnyNumber")
             {
                 missing_set.insert(k.clone());
             }

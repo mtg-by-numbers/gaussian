@@ -22,6 +22,8 @@ use gx_ir::keyword::Keyword;
 
 mod event;
 mod parts;
+// `judge` asks it where a count of "any number" lowers (CR 702.122a).
+pub(crate) mod tapcost;
 mod unions;
 mod ward;
 
@@ -137,6 +139,11 @@ fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     let Some([(k, a)]) = p.obj() else {
         return Err(format!("CostPart::{}", p.str().unwrap_or("?")));
     };
+    // A cost that taps other permanents (CR 602.2b, 702.122a) is the tap
+    // cost module's, before "untap this" and the by-kind refusal.
+    if let Some(r) = tapcost::part(k, a) {
+        return r;
+    }
     Ok(match k.as_str() {
         "Mana" => CostPart::Mana(mana_cost(a)?),
         "ChangeTapState"
@@ -622,11 +629,12 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             announcement(x.get("announcement"))?,
         )?)),
         Some("Activated") => {
-            if field(x, "origin").str() != Some("Ordinary") {
-                return Err(format!(
-                    "ActivationOrigin::{}",
-                    field(x, "origin").str().unwrap_or("?")
-                ));
+            // Crew is an activated ability like any other (CR 702.122a): its
+            // cost prices it, and it may be activated any time its controller
+            // has priority.
+            let origin = field(x, "origin").str();
+            if !matches!(origin, Some("Ordinary" | "Crew")) {
+                return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
             Ok(Ability::Activated {
                 cost: cost(field(x, "cost"))?,

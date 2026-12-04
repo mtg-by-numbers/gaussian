@@ -1,0 +1,52 @@
+# A Vehicle's printed size is read only while it is a creature (CR 208.3,
+# 301.7b): an artifact with a printed 3/3 that has not been crewed has no
+# power, and it is never an attacker candidate, while the same permanent with
+# the creature type added is a 3/3 that attacks for 3.
+scenario a-vehicle-without-a-crew-is-no-creature
+cites 208.3
+source cr-rule 208.3
+seats 4
+format duel
+tag combat type
+def "Stand-in Cart" artifact 3/3
+def "Stand-in Hauler" artifact 3/3 add-type creature self
+
+[setup]
+card p1 battlefield "Stand-in Cart" as @cart
+card p1 battlefield "Stand-in Hauler" as @hauler
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[expect]
+has-type @cart artifact
+not-type @cart creature
+power @cart 0
+has-type @hauler artifact
+has-type @hauler creature
+power @hauler 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @hauler p2
+not-offered attack @cart p2
+not-offered attack @cart p3
+
+[actions]
+p1 attack @hauler p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 17

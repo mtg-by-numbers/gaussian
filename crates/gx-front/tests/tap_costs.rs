@@ -1,0 +1,322 @@
+//! Tap costs that tap other permanents (`gx_front::lower::ability`): "tap
+//! three untapped Zombies you control" lowers to [`CostPart::TapUntapped`]
+//! (CR 602.2b) and crew N, a `Constrained` cost whose one total-power
+//! constraint wraps the same tap, lowers to [`CostPart::TapPower`]
+//! (CR 702.122a). A crew ability is an ordinary activated ability
+//! (CR 702.122a), so an `origin` of `Crew` lowers like `Ordinary` and its
+//! body is the type-adding continuous effect that makes the Vehicle an
+//! artifact creature.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::filter::and;
+use gx_front::lower::{ability, families};
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::cda::{Cda, CdaChange};
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}\n{s}"))
+}
+
+/// One selection's `objects`: a Zone of battlefield permanents passing
+/// `filter`.
+fn objects(filter: &str) -> String {
+    format!(
+        r#"{{"args":{{"filter":{filter},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}}"#
+    )
+}
+
+const YOU_CONTROL: &str =
+    r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
+const NOT_TAPPED: &str = r#"{"args":{"kind":"Tapped"},"kind":"Not"}"#;
+const NOT_SOURCE: &str = r#"{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}"#;
+/// "Gain 1 life": the smallest body an activated ability can carry.
+const BODY: &str = r#"{"instructions":[{"args":{"operation":{"args":{
+    "amount":{"args":1,"kind":"Constant"},
+    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},
+    "kind":"GainLife"},"result":4294967295},"kind":"Effect"}]}"#;
+
+/// The filter `set` builds for a `Zone` of battlefield permanents passing
+/// `f`: the object kind conjoined with the filter.
+fn battlefield(f: Filter) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: and(Filter::Permanent, f),
+    }
+}
+
+/// An activation whose `origin` is `origin`, whose only cost part is `part`,
+/// whose body is `body`, and whose `sorcery` timing is `sorcery`.
+fn activation(part: &str, origin: &str, body: &str, sorcery: bool) -> String {
+    let limits = format!(
+        r#""limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":{sorcery}}},"#
+    );
+    format!(
+        r#"{{"kind":"Activated","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{body},"cost":{{"parts":[{part}]}},{limits}"origin":"{origin}"}}}}"#
+    )
+}
+
+/// The same with the ordinary origin, sorcery timing and no body.
+fn ordinary(part: &str) -> String {
+    activation(part, "Ordinary", BODY, true)
+}
+
+/// "tap `n` untapped objects passing `filter` you control" as a cost part.
+fn tap_part(n: u32, filter: &str) -> String {
+    let objects = objects(filter);
+    format!(
+        r#"{{"ChangeTapState":{{"selections":[{{
+            "choose":{{"Exactly":{{"args":{n},"kind":"Constant"}}}},
+            "objects":{objects}}}],"symbol":false,"tapped":true}}}}"#
+    )
+}
+
+/// Crew's cost part: a `Constrained` with `constraints` around an
+/// any-number tap of other untapped creatures you control.
+fn crew_part(constraints: &str, choose: &str) -> String {
+    let objects = objects(&creatures());
+    format!(
+        r#"{{"Constrained":{{"constraints":[{constraints}],"part":{{"ChangeTapState":{{"selections":[{{
+            "choose":{choose},"objects":{objects}}}],"symbol":false,"tapped":true}}}}}}}}"#
+    )
+}
+
+/// The crew set's filter: creatures you control, other than the source, not
+/// tapped.
+fn creatures() -> String {
+    format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{YOU_CONTROL},{NOT_SOURCE},{NOT_TAPPED}],"kind":"AllOf"}}"#
+    )
+}
+
+/// Crew N's one total-power constraint.
+fn power_ge(power: u32) -> String {
+    format!(
+        r#"{{"TotalProperty":{{"amount":{{"args":{power},"kind":"Constant"}},
+            "comparison":"GreaterOrEqual","property":"Power"}}}}"#
+    )
+}
+
+/// The crew body: the source becomes an artifact creature until end of turn.
+const CREW_BODY: &str = r#"{"instructions":[{"args":{"operation":{"args":{
+    "affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},
+    "changes":[{"args":"Artifact","kind":"AddCardType"},{"args":"Creature","kind":"AddCardType"}],
+    "duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},
+    "kind":"CreateContinuousEffect"},"result":4294967295},"kind":"Effect"}]}"#;
+
+/// A crew N ability.
+fn crew(power: u32) -> String {
+    activation(
+        &crew_part(&power_ge(power), r#""AnyNumber""#),
+        "Crew",
+        CREW_BODY,
+        false,
+    )
+}
+
+/// The activated ability a sample lowers to.
+fn activated(sample: String) -> Ability {
+    ability::ability(&json(&sample)).expect("the sample lowers")
+}
+
+fn refused(sample: String) -> String {
+    ability::ability(&json(&sample)).expect_err("refused")
+}
+
+fn cost_of(a: &Ability) -> &Cost {
+    match a {
+        Ability::Activated { cost, .. } => cost,
+        other => panic!("not an activated ability: {other:?}"),
+    }
+}
+
+/// CR 602.2b: "tap three untapped Zombies you control" is a tap cost of
+/// three, not the `{T}` of the source. The "not tapped" atom goes: the leg
+/// taps untapped permanents only.
+#[test]
+fn tapping_three_zombies_is_a_counted_tap_cost() {
+    let filter = format!(
+        r#"{{"args":[{{"args":"Zombie","kind":"Subtype"}},{YOU_CONTROL},{NOT_TAPPED}],"kind":"AllOf"}}"#
+    );
+    let a = activated(ordinary(&tap_part(3, &filter)));
+    let want = CostPart::TapUntapped {
+        count: 3,
+        set: battlefield(Filter::AllOf(vec![
+            Filter::Subtype("Zombie".to_owned()),
+            Filter::Controller(Relation::You),
+        ])),
+    };
+    assert_eq!(cost_of(&a).parts, vec![want]);
+}
+
+/// CR 702.122a: crew 3's cost is the same tap of any number of creatures,
+/// with its total power at least 3.
+#[test]
+fn crew_is_a_power_tap_cost() {
+    let a = activated(crew(3));
+    let parts = match a {
+        Ability::Activated {
+            cost,
+            limits,
+            ref body,
+        } => {
+            assert_eq!(
+                limits,
+                Limits {
+                    sorcery: false,
+                    once_each_turn: false
+                }
+            );
+            assert_eq!(body.effects.len(), 1, "the crew effect lowers");
+            cost.parts.clone()
+        }
+        other => panic!("not an activated ability: {other:?}"),
+    };
+    let want = CostPart::TapPower {
+        power: 3,
+        set: battlefield(Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            Filter::Not(Box::new(Filter::Tapped)),
+        ])),
+    };
+    assert_eq!(parts, vec![want]);
+}
+
+/// CR 702.122a: crew's effect makes the Vehicle an artifact creature until
+/// end of turn (CR 205.1b, 611.2a).
+#[test]
+fn a_crew_ability_is_an_ordinary_activated_ability() {
+    let Ability::Activated { body, .. } = activated(crew(3)) else {
+        panic!("crew lowers to an activated ability");
+    };
+    let add = |t: CardType| {
+        Change::Cda(Box::new(Cda {
+            change: CdaChange::AddTypes(vec![t]),
+            cda: false,
+        }))
+    };
+    assert_eq!(
+        body,
+        Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Continuous(Continuous {
+                changes: vec![add(CardType::Artifact), add(CardType::Creature)],
+                on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+            })],
+        }
+    );
+}
+
+/// CR 602.2b: a tap cost of another shape keeps its refusal: a variable
+/// count (`X`), a tap of permanents the activator does not control, and a
+/// tap of one designated object.
+#[test]
+fn other_tap_shapes_keep_their_refusals() {
+    // A tap of creatures, with no "you control" in the filter: the leg taps
+    // the activator's permanents, so this shape is not one it can carry.
+    let filter = format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{NOT_TAPPED}],"kind":"AllOf"}}"#
+    );
+    assert_eq!(refused(ordinary(&tap_part(1, &filter))), "shape:tap cost");
+    // A count of X is a variable tap cost.
+    let any_creature = format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{YOU_CONTROL}],"kind":"AllOf"}}"#
+    );
+    let x_tap = tap_part(1, &any_creature).replace(
+        r#"{"Exactly":{"args":1,"kind":"Constant"}}"#,
+        r#"{"Exactly":{"kind":"AnnouncedX"}}"#,
+    );
+    assert_eq!(refused(ordinary(&x_tap)), "shape:tap cost");
+    // The source's own attached permanent ("tap the enchanted creature").
+    let attached = r#"{"ChangeTapState":{"selections":[{"choose":null,
+        "objects":{"args":{"args":{"kind":"Source"},"kind":"AttachedTo"},"kind":"One"}}],
+        "symbol":false,"tapped":true}}"#;
+    assert_eq!(refused(ordinary(attached)), "shape:tap cost");
+}
+
+/// CR 702.122a: only one total-power constraint reads as crew; another
+/// property, another comparison, a variable amount, or a second constraint
+/// keeps the refusal.
+#[test]
+fn other_constrained_taps_keep_their_refusals() {
+    for constraints in [
+        power_ge(3).replace("\"Power\"", "\"Toughness\""),
+        power_ge(3).replace("\"GreaterOrEqual\"", "\"LessOrEqual\""),
+        power_ge(3).replace("\"kind\":\"Constant\"", "\"kind\":\"AnnouncedX\""),
+        format!("{},{}", power_ge(3), power_ge(1)),
+        String::new(),
+    ] {
+        let sample = activation(
+            &crew_part(&constraints, r#""AnyNumber""#),
+            "Crew",
+            CREW_BODY,
+            false,
+        );
+        assert_eq!(refused(sample), "shape:tap cost", "{constraints}");
+    }
+}
+
+/// CR 702.122a: "any number" is a count this lowering has in crew's power
+/// tap only, so a bare any-number tap keeps the count's own name.
+#[test]
+fn an_any_number_tap_without_the_power_constraint_names_its_count() {
+    let any_creature = format!(
+        r#"{{"args":[{{"args":"Creature","kind":"CardType"}},{YOU_CONTROL}],"kind":"AllOf"}}"#
+    );
+    let tap = tap_part(1, &any_creature).replace(
+        r#"{"Exactly":{"args":1,"kind":"Constant"}}"#,
+        r#""AnyNumber""#,
+    );
+    assert_eq!(refused(ordinary(&tap)), "Count::AnyNumber");
+}
+
+/// `{T}` itself is unchanged (CR 107.5).
+#[test]
+fn a_plain_tap_cost_is_still_the_sources_own() {
+    assert!(matches!(
+        cost_of(&activated(crew(3))).parts[0],
+        CostPart::TapPower { .. }
+    ));
+    assert_eq!(
+        cost_of(&activated(ordinary(r#""TapSymbol""#))).parts,
+        vec![CostPart::Tap]
+    );
+}
+
+/// The kinds the lowering now has a case for. `Count::AnyNumber` is not one
+/// of them: crew's cost is the only position it lowers in, so `judge` exempts
+/// it there (`lower::ability::tapcost::handles`) and every other card keeps
+/// the count's refusal.
+#[test]
+fn the_new_kinds_are_fully_lowered() {
+    for k in [
+        "CostPart::Constrained",
+        "SelectionConstraint::TotalProperty",
+        "ActivationOrigin::Crew",
+    ] {
+        assert!(
+            families::lowered(k) || gx_front::lower::LOWERED.contains(&k),
+            "{k}"
+        );
+    }
+    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
+}
+
+/// A count of "any number" outside a tap cost keeps its own refusal
+/// (CR 602.2b).
+#[test]
+fn any_number_outside_the_cost_position_is_still_refused() {
+    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
+    let sacrifice = r#"{"Sacrifice":{"choose":"AnyNumber",
+        "objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
+    assert_eq!(refused(ordinary(sacrifice)), "shape:cost count");
+}
