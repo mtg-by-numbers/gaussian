@@ -562,6 +562,10 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             // CR 701.34a: proliferate reads no target; its player is the
             // ability's controller.
             Effect::Proliferate(_) => {}
+            Effect::ChooseMove { player, set, .. } => {
+                player_ref(*player, seen);
+                obj_set(set, seen);
+            }
         }
     }
 }

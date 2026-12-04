@@ -363,6 +363,19 @@ pub enum Effect {
     /// permanents and players with counters, then give each chosen one another
     /// counter of each kind it already has.
     Proliferate(crate::filter::PlayerRef),
+    // SK-CHOOSE (seam)
+    /// `player` chooses one permanent of the battlefield set `set` that they
+    /// control and moves it to `to` (CR 608.2d, 400.3): "return a land you
+    /// control to its owner's hand". The choice is the player's, made as the
+    /// instruction runs; with no candidate nothing moves (CR 608.2d).
+    ChooseMove {
+        /// Who chooses (and controls the chosen permanent).
+        player: crate::filter::PlayerRef,
+        /// The permanents to choose among.
+        set: ObjSet,
+        /// Where the chosen permanent goes.
+        to: Destination,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
