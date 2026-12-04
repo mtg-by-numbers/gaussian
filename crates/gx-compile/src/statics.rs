@@ -421,6 +421,8 @@ fn cond_arg(
         Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
         Some(StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
+        // The IR names it (CR 102.1, 500.1); the view does not read it yet.
+        Some(StaticCond::DuringYourTurn) => return Err("engine:static during your turn".to_owned()),
     })
 }
 
