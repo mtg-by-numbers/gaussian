@@ -25,6 +25,7 @@ use gx_view::ce::{self, Point};
 use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, GameStore, Proposed, StepError, combat, entry, full, propose, stage};
+use crate::control::leave::{Ends, stage_shield_ends};
 
 /// Rows of `CeEnd` for the records whose duration ends at `at` (06
 /// "Durations"; AUDIT-w4 W4-16), from row `from` of `env.staged`; returns
@@ -104,16 +105,53 @@ pub fn none_used(free: &[u32], rows: usize) -> bool {
 /// proposed, so the answer is `false` from the header's counts alone
 /// ([`ce_can_end`]), here in the caller: the state-based check asks at every
 /// priority (611.2b) and must not pay [`end_after`]'s frame for it.
+///
+/// A turn beginning also ends the seat's "until your next turn" shield rows
+/// (07 "Shield lifetime", CR 611.2b), staged first so they ride the batch
+/// the turn's `CeEnd` rows fill; the shield test runs on that point alone,
+/// never at a state-based check.
 #[inline]
 pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     at: Point,
 ) -> Result<bool, StepError> {
+    if let Point::TurnBegins(seat) = at {
+        let can = can_end(cx.g, at);
+        return end_turn_begins(cx, f, seat, can);
+    }
     if !can_end(cx.g, at) {
         return Ok(false);
     }
     end_after(cx, f, 0, at)
+}
+
+/// [`end_durations`] for a turn that begins: its "until your next turn"
+/// shield rows end first, in the batch its `CeEnd` rows fill, and with
+/// neither a record that can end nor a used shield row nothing is staged at
+/// all (the path runs at every turn start).
+#[inline(never)]
+fn end_turn_begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    seat: u8,
+    can: bool,
+) -> Result<bool, StepError> {
+    let mut n = 0;
+    if any_used(cx.g) {
+        n = stage_shield_ends(cx, 0, Ends::TurnBegins(seat))?;
+    }
+    if n == 0 && !can {
+        return Ok(false);
+    }
+    end_after(cx, f, n, Point::TurnBegins(seat))
+}
+
+/// Whether some row of the shield pool is in use: the free mask's used bits.
+#[inline]
+fn any_used<G: GameStore>(g: &G) -> bool {
+    let (free, shields) = g.shields_live();
+    !none_used(free, shields.len())
 }
 
 /// [`end_durations`] with `n` rows staged before the first `CeEnd` (514.2).
@@ -184,16 +222,18 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     n = super::super::trigger::expire_delayed(cx, n)?;
-    n = super::super::leave::stage_shield_ends(cx, n)?;
+    n = stage_shield_ends(cx, n, Ends::Cleanup)?;
     end_after(cx, f, n, Point::Cleanup)
 }
 
 /// CR 511.3: as the combat phase ends, every combatant is removed from
-/// combat and "until end of combat" effects end, in one batch through `act`.
+/// combat and "until end of combat" effects, shields among them, end, in one
+/// batch through `act`.
 pub(super) fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
 ) -> Result<bool, StepError> {
     let n = combat::end_rows(cx, 0)?;
+    let n = stage_shield_ends(cx, n, Ends::EndOfCombat)?;
     end_after(cx, f, n, Point::EndOfCombat)
 }

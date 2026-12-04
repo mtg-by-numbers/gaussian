@@ -512,18 +512,40 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code.
 spends the row goes straight to the free path, whose row record already holds
 `remaining`, so it writes no second record for the same bytes (#469).
 
+The row's `expires` nibble names the clock that ends it
+(`emit::shield_dur`, read through `emit::dur`): 0, end of turn; 1, until its
+controller's next turn; 2, static, which no clock ends; 3, end of combat. A
+row written before the nibble meant anything holds 0, the end-of-turn code, so
+it ends at cleanup exactly as it did, and codes 4 to 15 read as static, so a
+row cannot spell a clock end that no point names. `control::leave::Ends` is
+the point: `Cleanup` ends the end-of-turn rows and the rows whose recipient no
+longer resolves, `TurnBegins(seat)` the "until your next turn" rows of that
+seat, `EndOfCombat` the end-of-combat rows, and `Leavers(mask)` a departure's.
+
+<details>
+<summary>Shield ends when: 7 rows</summary>
+
 | Shield ends when | Freed by |
 |---|---|
 | used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
-| its duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per used row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn; nothing makes a static shield yet (it would take a "static" flag bit and be skipped) |
-| its recipient no longer resolves (CR 400.7) | the same cleanup batch; inert until then |
+| its end-of-turn duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per live end-of-turn row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn unless its caller picks another duration |
+| its controller's next turn begins (CR 611.2b) | `control::turn`'s `ended` stage, in the batch the turn's `CeEnd` rows fill, and not at another seat's turn |
+| the combat phase ends (CR 511.3) | `control::step`'s `end_combat`, in the batch the combat removals fill |
+| its recipient no longer resolves (CR 400.7) | the cleanup batch, whatever its duration; inert until then |
 | its recipient leaves or a leaver owns its recipient; a leaver owning only its source ends nothing (CR 800.4a) | the departure's first batch (`control::leave`), one `ShieldEnd` each, staged before any of the leavers' objects cease, so a recipient still resolves to its owner when a large departure splits (#427) |
+| a static row's clock: never | nothing but a use, a departure or a later effect frees it |
+
+</details>
 
 Cost: the walk reads the free mask's words first and stops when every row is
-free, so a game with no shield pays a few word compares per cleanup and per
-departure (the store hands it the mask and the rows alone, not the whole
-`Facts`); with a live row it visits the set bits of the used words, one
-`trailing_zeros` a live row, rather than testing every row (`control::leave::shield_ends`).
+free, so a game with no shield pays a few word compares per cleanup, per
+departure and per turn start (the store hands it the mask and the rows alone,
+not the whole `Facts`, and a turn start asks the shield pool one question
+before the duration watch asks its own); with a live row it visits the set
+bits of the used words, one `trailing_zeros` a live row, rather than testing
+every row, and it reads the slot table only when a departure, or a cleanup
+meeting a row that no clock ends, asks whether a recipient still exists
+(`control::leave::shield_ends`). The state-based check pays none of it.
 
 #### Skip (CR 614.10, 614.1b)
 
