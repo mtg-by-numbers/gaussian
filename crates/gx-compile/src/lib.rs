@@ -82,6 +82,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/fight.rs", include_str!("routine/fight.rs")),
     ("routine/discard.rs", include_str!("routine/discard.rs")),
     ("routine/flow.rs", include_str!("routine/flow.rs")),
+    (
+        "routine/flow/count.rs",
+        include_str!("routine/flow/count.rs"),
+    ),
     ("routine/guards.rs", include_str!("routine/guards.rs")),
     ("routine/hidden.rs", include_str!("routine/hidden.rs")),
     ("routine/library.rs", include_str!("routine/library.rs")),

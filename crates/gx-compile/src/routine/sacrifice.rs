@@ -11,11 +11,14 @@
 //! `CHOOSE_OBJ` (APNAP when `All` or `Opponents(You)` via seat `#255`, or a
 //! single seat for `One(p)`), which delivers all picks into set register `s0`,
 //! then moves them to their owners' graveyards at once with cause `Sacrifice`
-//! (`#2`). For `Opponents(You)`, `Filter::Controller(Relation::Opponent)` is
+//! (`#2`). When an earlier line already names `s0` (a search, an earlier
+//! sacrifice or another mode's), the picks go to the first set register no
+//! line names instead (`CHOOSE_OBJ rN` and `MOVE_SET sN`). For `Opponents(You)`, `Filter::Controller(Relation::Opponent)` is
 //! conjoined into the filter so the spell's controller has no candidate
 //! (CR 109.5, 102.3).
 //! Refusals: `engine:sacrifice in a mana ability`, `engine:sacrifice choice in a batch`,
-//! `engine:sacrifice beside a set register`, `engine:sacrifice players`, and
+//! `engine:sacrifice beside a set register` (every set register named),
+//! `engine:sacrifice players`, and
 //! `engine:sacrifice set`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -36,13 +39,32 @@ fn with_opponent(f: &Filter) -> Filter {
     Filter::AllOf(parts)
 }
 
-/// Whether an earlier line of the routine uses set register `s0` (explicitly
-/// or through `SEARCH`, which writes `s0`).
-fn uses_set(t: &Text<'_>) -> bool {
-    t.lines
-        .iter()
-        .any(|l| l.contains(" s0,") || l.starts_with("SEARCH "))
+/// Whether an earlier line of the routine names set register `i`: as `sN`,
+/// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
+/// `SEARCH`, which writes it.
+fn names_set(t: &Text<'_>, i: u8) -> bool {
+    let s = format!("s{i}");
+    let choose = format!("CHOOSE_OBJ r{i},");
+    t.lines.iter().any(|l| {
+        l.starts_with(&choose)
+            || (i == 0 && l.starts_with("SEARCH "))
+            || l.split(|ch: char| !ch.is_ascii_alphanumeric())
+                .any(|w| w == s)
+    })
 }
+
+/// The set register a sacrifice's picks go to: `s0`, or, when an earlier
+/// line already names it, the first set register no line names, so a set an
+/// earlier instruction filled is never overwritten (CR 608.2c: each
+/// instruction acts on its own objects).
+fn free_set(t: &Text<'_>) -> Result<u8, Refusal> {
+    (0..MAX_SET)
+        .find(|&i| !names_set(t, i))
+        .ok_or_else(|| "engine:sacrifice beside a set register".into())
+}
+
+/// Set registers a routine may name (`s0` to `s5`, `effects::sets`).
+const MAX_SET: u8 = 6;
 
 /// Compiles an `Effect::Sacrifice` instruction `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -71,9 +93,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if t.batched {
         return Err("engine:sacrifice choice in a batch".into());
     }
-    if uses_set(t) {
-        return Err("engine:sacrifice beside a set register".into());
-    }
+    let set_reg = free_set(t)?;
     if !matches!(
         players,
         PlayerSet::All | PlayerSet::One(_) | PlayerSet::Opponents(PlayerRef::You)
@@ -105,7 +125,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         PlayerSet::One(p) => player(p, t)?,
         PlayerSet::Opponents(_) => return Err("engine:sacrifice players".into()),
     };
-    t.lines.push(format!("CHOOSE_OBJ r0, {f}, {seat}"));
-    t.lines.push("MOVE_SET s0, #3, #2".into());
+    t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
     Ok(())
 }

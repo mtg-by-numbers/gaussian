@@ -130,19 +130,31 @@ fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
         .count() as i32
 }
 
+/// The seat the event names ("that player"; a step names the active seat),
+/// `None` with no event.
+fn event_seat<G: EmitStore + ?Sized>(g: &mut G, ev: Option<&Event>) -> Option<u8> {
+    let e = ev?;
+    Some(if e.seat() == 15 {
+        g.regions().turn_plan.active
+    } else {
+        e.seat()
+    })
+}
+
 /// Whether a life condition holds (CR 119.1, 603.4): the controller's life
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
 /// the row's number. No event, no seat: it does not hold.
 fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>) -> bool {
-    let r = g.regions();
-    let seat = match (c.kind, ev) {
-        (cond::LIFE, _) => ctl,
-        (_, Some(e)) if e.seat() == 15 => r.turn_plan.active,
-        (_, Some(e)) => e.seat(),
-        (_, None) => return false,
+    let seat = match c.kind {
+        cond::LIFE => ctl,
+        _ => match event_seat(g, ev) {
+            Some(s) => s,
+            None => return false,
+        },
     };
-    r.seats
+    g.regions()
+        .seats
         .get(usize::from(seat))
         .is_some_and(|s| compare(s.life, c.cmp, c.value))
 }
@@ -217,6 +229,14 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
         }
         cond::LIFE | cond::EVENT_LIFE => life(g, c, ctl, ev),
+        // CR 603.4: "that player" is the filter's "you".
+        cond::EVENT_COUNT => event_seat(g, ev).is_some_and(|s| {
+            let cx = FilterCx {
+                controller: s,
+                ..cx
+            };
+            compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value)
+        }),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),

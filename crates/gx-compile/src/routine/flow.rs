@@ -27,8 +27,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) "Routine compile"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+mod count;
+
 use super::{Compiled, Text, amount, filter_ref, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
+use count::count_set;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
@@ -648,7 +651,7 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
     };
     Ok(match fold(k)? {
         Fold::Count(s, op, n) => {
-            let (f, excluded) = set_filter(&s)?;
+            let (f, excluded, kind) = count_set(&s, on)?;
             // Re-attach peeled identity exclusions (`Source` compiles to
             // `atom::SOURCE != 1`, CR 109.2; targets refuse).
             let f = if excluded.is_empty() {
@@ -661,7 +664,7 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
                 Filter::AllOf(all)
             };
             Cond {
-                kind: cond::COUNT,
+                kind,
                 filter: filter::compile(&f, Site::Other, st)?,
                 cmp: code(op),
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,

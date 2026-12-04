@@ -271,12 +271,13 @@ apart.
 "if", or its event's own condition, as a `gx_prog::spell::Cond`:
 
 <details>
-<summary>Full numbers: condition kinds, 8 rows</summary>
+<summary>Full numbers: condition kinds, 9 rows</summary>
 
 | kind | holds when |
 |---|---|
 | `NONE` | always |
 | `COUNT` | the objects passing its filter (on `chars`, phased-out left out) compare with its value |
+| `EVENT_COUNT` | as `COUNT`, with the seat the event names (a step names the active seat) as the filter's "you": "if that player has two or fewer cards in hand" (CR 603.4, 108.3) |
 | `SOURCE` | the source passes its filter |
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |

@@ -27,6 +27,9 @@ group! {
     /// An intervening "if" on a total power counts the objects when the event
     /// occurs instead of adding their power (CR 603.4, 208.1 broken).
     InterveningPowerCountsObjects,
+    /// An intervening "if" on what "that player" owns counts what the
+    /// trigger's controller owns when the event occurs (CR 603.4 broken).
+    InterveningCountReadsController,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -51,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.4"],
         &["an-intervening-if-reads-a-life-total-or-a-total-power"],
     ),
+    (
+        M::InterveningCountReadsController,
+        &["603.4"],
+        &["an-intervening-if-counts-the-cards-in-that-players-hand"],
+    ),
 ];
 
 impl super::Mutation {
@@ -61,6 +69,7 @@ impl super::Mutation {
         match (self, k) {
             (super::Mutation::InterveningLifeReadsController, cond::EVENT_LIFE) => cond::LIFE,
             (super::Mutation::InterveningPowerCountsObjects, cond::SUM_POWER_AT_LEAST) => cond::COUNT,
+            (super::Mutation::InterveningCountReadsController, cond::EVENT_COUNT) => cond::COUNT,
             _ => k,
         }
     }
