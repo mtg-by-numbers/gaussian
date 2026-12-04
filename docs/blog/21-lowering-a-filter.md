@@ -94,6 +94,9 @@ clause. Any clause that passes passes the filter. The cost and the call sites ar
 A refusal is a string naming the first thing a stage could not do. The card is not
 compiled, and the census counts the string. The two stages refuse differently.
 
+<details>
+<summary>Full table: every refusal and its stage, 6 rows</summary>
+
 | Stage | Refusal | Example (running example, changed) |
 |---|---|---|
 | Lowering, unknown kind | `ObjectFilter::<kind>` | a counters test: `ObjectFilter::Counters` |
@@ -102,6 +105,8 @@ compiled, and the census counts the string. The two stages refuse differently.
 | Compile, unbuilt literal | `engine:...` | a number that is a count or a property: `engine:filter number` |
 | Compile, over capacity | `compile:filter clauses`, `atoms`, `patches` | five subtypes in a union: five clauses |
 | Compile, X at a spell target | `engine:filter number` | `power <= X` on a spell's target: refused on purpose |
+
+</details>
 
 The last row is the one case that looks like a gap and is a decision. A routine's filter
 reads the announced X (`compile_x`), but a spell's target does not yet, because

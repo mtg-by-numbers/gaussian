@@ -26,6 +26,9 @@ compared: gaussian, gorge, a two-seat Rust kernel built for training (mtg-kernel
 cantrip-rs, and SpellBench v2, a published agent protocol gorge speaks. ManaBrew, a
 published client protocol for humans, is a sixth way in to gorge.
 
+<details>
+<summary>Full table: how each engine is driven, 6 rows</summary>
+
 | | gaussian | gorge | mtg-kernel | cantrip-rs | SpellBench v2 |
 |---|---|---|---|---|---|
 | Unit | one decision, 6 kinds | one decision, 13 kinds | one `Action` per step | one typed request | one candidate id per step |
@@ -34,6 +37,8 @@ published client protocol for humans, is a sixth way in to gorge.
 | Paying | autopay or window | plans or window | at priority | pay window | engine autopay |
 | Seats | 2 to 4 | 2 to N | 2 | 2 to 8 | 2 |
 | Wire | JSON lines, HTTP | HTTP, stdio | JSONL, WASM | stdio, WebSocket | NDJSON |
+
+</details>
 
 <details>
 <summary>Full table: 16 aspects by engine and protocol (column order: gorge, SpellBench v2, mtg-kernel, cantrip-rs, gaussian)</summary>

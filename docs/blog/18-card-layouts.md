@@ -112,6 +112,9 @@ Mutate is the largest engine piece of the family.
 
 ## 6. What is on main, and what is not
 
+<details>
+<summary>Full numbers: what is on main, per family, 6 rows</summary>
+
 | Family | Engine | Real cards |
 |---|---|---|
 | Class, Case, Prototype | built | lowered |
@@ -120,6 +123,8 @@ Mutate is the largest engine piece of the family.
 | Aftermath, fuse, Saga, Room, bands, Prepare, Mutate | not built | refused |
 | Flip | built (one way, CR 710.4) | refused; 3 to 8 cards freeable |
 | Meld | refused in the fold | refused; designed as an outline, not worth a lane |
+
+</details>
 
 The design notes were written against `9bd2b319f`. The 47 commits since, by their
 subjects, touch none of these families, so the notes still describe main.
