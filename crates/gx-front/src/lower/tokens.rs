@@ -219,7 +219,8 @@ fn clue_face() -> TokenFace {
     }
 }
 
-/// Lowers `Operation::Keyword` (`KeywordAction::Investigate`, CR 701.16a;
+/// Lowers `Operation::Keyword` (`KeywordAction::Proliferate`, CR 701.34a;
+/// `KeywordAction::Investigate`, CR 701.16a;
 /// `KeywordAction::BecomeMonarch`, CR 726.2) into one or more sequential
 /// effects. Under CR 701.16a, investigating `N` times performs `N` separate
 /// sequential "Create a Clue token" actions rather than one simultaneous batch.
@@ -229,6 +230,21 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return match player_set(field(a, "actor"))? {
             PlayerSet::One(p) => Ok(vec![Effect::BecomeMonarch(p)]),
             _ => Err(super::shape("monarch actor")),
+        };
+    }
+    // CR 701.34a: "the player proliferates". `times` is null or 1 (the one
+    // keyword action); another count or another actor refuses by its shape.
+    if let Some(p) = act.get("Proliferate") {
+        let times_ok = match p.get("times") {
+            None | Some(Value::Null) => true,
+            Some(t) => kind(t) == Some("Constant") && args(t).int() == Some(1),
+        };
+        if !times_ok {
+            return Err(super::shape("proliferate times"));
+        }
+        return match player_set(field(a, "actor"))? {
+            PlayerSet::One(p) => Ok(vec![Effect::Proliferate(p)]),
+            _ => Err(super::shape("proliferate actor")),
         };
     }
     let Some(inv) = act.get("Investigate") else {

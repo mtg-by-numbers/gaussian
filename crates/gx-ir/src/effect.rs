@@ -359,6 +359,10 @@ pub enum Effect {
         /// The object whose leaving the battlefield returns them.
         until: ObjRef,
     },
+    /// The player proliferates (CR 701.34a): they choose any number of
+    /// permanents and players with counters, then give each chosen one another
+    /// counter of each kind it already has.
+    Proliferate(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

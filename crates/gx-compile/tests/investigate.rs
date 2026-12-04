@@ -312,7 +312,7 @@ fn investigate_nested_in_optional_lowers_unbatched() {
 }
 
 #[test]
-fn unlowered_keyword_action_refuses_by_action_kind() {
+fn proliferate_lowers_and_compiles() {
     let f = face_rec(
         r#"{
             "characteristics": {
@@ -343,7 +343,19 @@ fn unlowered_keyword_action_refuses_by_action_kind() {
             }]
         }"#,
     );
-    assert_eq!(lower::lower(&f).unwrap_err(), "KeywordAction::Proliferate");
+    let card = lower::lower(&f).expect("proliferate lowers (CR 701.34a)");
+    let row = layout::compile(&card, &Subtypes::default()).expect("proliferate compiles");
+    let ops: Vec<Opcode> = row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect();
+    assert_eq!(
+        ops.iter().filter(|&&op| op == Opcode::ChooseMay).count(),
+        2,
+        "one may-choose per walk: {ops:?}"
+    );
+    assert!(ops.contains(&Opcode::AddCounters), "ops {ops:?}");
 }
 
 /// Compiles `card_json` and returns its op codes.

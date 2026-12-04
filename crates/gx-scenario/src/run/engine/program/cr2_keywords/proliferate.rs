@@ -1,8 +1,7 @@
 //! `gx-scenario::run::engine::program::cr2_keywords::proliferate`: the
-//! hand-written routine of the `proliferate` word (CR 701.34, 701.34a). It is
-//! not compiled from IR: that waits for a proliferate node in `gx-ir`, a
-//! routine in `gx-compile::keyword`, and a multi-pick choice op (`CHOOSE_OBJS`
-//! / `CHOOSE_SEAT` or a mixed permanent-and-player pick).
+//! hand-written routine of the `proliferate` word (CR 701.34, 701.34a). The
+//! compiled routine is `gx_compile::routine::proliferate`; this hand-written one
+//! keeps the mutants.
 //!
 //! 1. Walk every permanent on the battlefield (`FOR_EACH_OBJ` over filter `#0`,
 //!    all battlefield permanents); skip any with no counters, ask `CHOOSE_MAY`
