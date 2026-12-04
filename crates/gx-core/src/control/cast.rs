@@ -64,6 +64,7 @@ pub(crate) mod modes;
 pub(crate) mod origin;
 mod targets;
 mod total;
+mod turn_bound;
 mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of};
@@ -337,6 +338,12 @@ fn castable_card<
         && (c, f) == (card, face)
     {
         return Ok(ok && targets_feasible(cx, &spell, slot, seat)?);
+    }
+    // CR 601.3, 117.1a: a face's turn bound refuses the cast until the seat's
+    // own turns begun reach it. The `has_casting` flag pays for the record read.
+    if cx.env.has_casting && !turn_bound::allows(cx, seat, card, face)? {
+        memo.paid = Some((card, face, false));
+        return Ok(false);
     }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.

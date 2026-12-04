@@ -207,6 +207,16 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
             alternative(c, st)?
         }
+        // CR 601.3, 117.1a: one face names one turn it may be cast from.
+        Casting::OnlyAfterTurn(n) => {
+            if *n < 2 || rows.records.iter().any(|r| r.after_turn() != 0) {
+                return Err("engine:cast turn bound".into());
+            }
+            prog::Casting {
+                min_turns: *n,
+                ..Default::default()
+            }
+        }
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
