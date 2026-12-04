@@ -103,6 +103,15 @@ impl Policy {
         }
     }
 
+    /// Whether this policy needs the table's automatic payment: a native
+    /// baseline that pays for no spell itself (`Info::needs_autopay`).
+    pub fn needs_autopay(&self) -> bool {
+        match self {
+            Policy::Native(b) => b.info().needs_autopay,
+            _ => false,
+        }
+    }
+
     /// The answer to `ask`. A native policy has no wire answer: it gets no
     /// ids, which the session refuses (the host answers it through
     /// `Session::native_choose`, never by this call).

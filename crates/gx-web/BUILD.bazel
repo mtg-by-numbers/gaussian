@@ -51,6 +51,7 @@ gx_tests(
         "web_game",
         "web_legal",
         "web_lobby",
+        "web_native_seat",
         "web_reference",
     ],
     oracle = ORACLE,
