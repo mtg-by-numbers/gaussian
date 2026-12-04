@@ -1,0 +1,304 @@
+//! `gx-search::sim::walk`: answer every decision with the base policy until a
+//! searched point, the game's end, a frame with no handler, or the decision
+//! cap.
+//!
+//! The walk is what makes a simulation faithful rather than a rollout: it
+//! answers every decision the game poses on the way — mana windows and
+//! announcements included (D1 (b): the base policy owns them) — and stops
+//! *before* the decisions a search scores, which it leaves to the caller.
+//!
+//! The searched point (D1 (b)) is a decision with at least two legal actions
+//! that is one of
+//! - `Priority` (CR 117.3d);
+//! - a `Choose` with [`Topic::Target`] (CR 601.2c);
+//! - the first `DeclareAttackers` or `DeclareBlockers` decision of a
+//!   declaration, which is the one whose `(kind, answerer, frame)` differs
+//!   from the previous decision's (CR 508.1, 509.1).
+//!
+//! `stop_at` is a seat mask: flat stops at the searching seat's points, the
+//! tree at any seat's. Nothing in the walk is journalled (`NoJournal`): a
+//! world is forked per simulation and dropped, never rolled back.
+
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, step,
+};
+use gx_core::legal;
+use gx_policy::seed::{self, tag};
+use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
+use gx_state::event::EmitStore;
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::Program;
+
+use crate::determinise::{Dv, St};
+
+use super::world::World;
+use super::{CODES, SEATS, SearchCtx};
+
+/// What one walk did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tallies {
+    /// Decisions answered by the base policy.
+    pub decisions: u32,
+    /// Turn boundaries the walk crossed.
+    pub turns: u32,
+}
+
+/// Where a walk stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    /// A searched point, left unanswered for the caller to search or score.
+    Searched(Decision),
+    /// The game ended.
+    Over,
+    /// The decision cap was reached; the leaf is scored here.
+    Capped,
+    /// An apply error or a frame with no handler.
+    Stalled,
+}
+
+impl At {
+    /// Whether the walk reached a position worth scoring.
+    pub fn scored(&self) -> bool {
+        !matches!(self, At::Stalled)
+    }
+}
+
+/// A walk's settings: whose searched points stop it, and how many decisions
+/// it may answer before it is [`At::Capped`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WalkCfg {
+    /// The seats whose searched points stop the walk, as a mask.
+    pub stop_at: u8,
+    /// Decisions the walk may answer.
+    pub cap: u32,
+}
+
+impl WalkCfg {
+    /// A walk that stops only at `seat`'s searched points, capped at `cap`
+    /// decisions.
+    pub const fn at(seat: u8, cap: u32) -> Self {
+        Self {
+            stop_at: seat_bit(seat),
+            cap,
+        }
+    }
+}
+
+/// Seat `s`'s bit, or none for a seat this four-seat layout does not have.
+const fn seat_bit(s: u8) -> u8 {
+    if s < SEATS as u8 { 1 << s } else { 0 }
+}
+
+/// What a walk reached, and what it did on the way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reached {
+    /// Where it stopped.
+    pub at: At,
+    /// The walk's counts.
+    pub tallies: Tallies,
+}
+
+/// The legal list of `dec` in this world: the `Scratch`'s posed list when it
+/// still holds it, else a listing (as `playout` and the benches list one).
+pub(crate) fn list_codes(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    program: &dyn Program,
+    dec: &Decision,
+    out: &mut [u32; CODES],
+) -> usize {
+    if let Some(codes) = legal::posed(&*x, &*g, dec)
+        && let Some(dst) = out.get_mut(..codes.len())
+    {
+        dst.copy_from_slice(codes);
+        return codes.len();
+    }
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, program, &mut *x);
+    let mut log = ();
+    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let Some(f) = cx.frame(dec.frame) else {
+        return 0;
+    };
+    let n = usize::from(dec.count).min(out.len());
+    let mut sink = legal::Sink::all(&mut out[..n]);
+    legal::enumerate(&mut cx, f, dec.kind, &mut sink);
+    n
+}
+
+/// Asks `pol` for one decision, pulling `chars` first when the policy reads
+/// derived numbers.
+#[inline(never)]
+pub(crate) fn ask<P: Policy + ?Sized>(
+    w: &mut World,
+    program: &dyn Program,
+    pol: &mut P,
+    dec: &Decision,
+    codes: &[u32],
+    cx: &PolCtx,
+) -> u16 {
+    let chars = if pol.info().needs_chars {
+        match gx_view::chars::pull(&*w.g, &mut *w.d, &program, &mut *w.x) {
+            Ok(_) => Some(gx_view::derive::Buffer::view(&*w.d)),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    answer_with_names(
+        pol,
+        &mut *w.g,
+        chars,
+        dec,
+        codes,
+        cx,
+        program.choosable_names(),
+    )
+}
+
+/// Applies answer `ans` at `tag`; on a stale tag, re-poses with `step` and
+/// tries once more (04 "Flow": a caller that reaches a decision through a
+/// copy can hold a tag the derived generation no longer has).
+pub(crate) fn answer(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    program: &dyn Program,
+    tag: u32,
+    ans: u16,
+) -> Option<Outcome> {
+    match apply_at(g, d, x, program, tag, ans) {
+        Ok(o) => Some(o),
+        Err(StepError::Stale) => {
+            let dec = re_pose(g, d, x, program)?;
+            apply_at(g, d, x, program, dec.tag, ans).ok()
+        }
+        Err(_) => None,
+    }
+}
+
+/// `apply` in the walk's world, on [`NoJournal`].
+fn apply_at(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    program: &dyn Program,
+    tag: u32,
+    ans: u16,
+) -> Result<Outcome, StepError> {
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, program, &mut *x);
+    apply::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env, tag, ans)
+}
+
+/// `step` re-poses the pending decision, returning it with its current tag.
+fn re_pose(g: &mut St, d: &mut Dv, x: &mut Scratch, program: &dyn Program) -> Option<Decision> {
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, program, &mut *x);
+    match step::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env) {
+        Ok(Outcome::Decision(dec)) => Some(dec),
+        _ => None,
+    }
+}
+
+/// The searched-point rule of this module's header.
+pub fn searched(dec: &Decision, prev: Option<(DecisionKind, u8, u16)>) -> bool {
+    if dec.count < 2 {
+        return false;
+    }
+    match dec.kind {
+        DecisionKind::Priority => true,
+        DecisionKind::Choose => dec.topic == Topic::Target,
+        DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+            prev != Some((dec.kind, dec.answerer, dec.frame))
+        }
+        _ => false,
+    }
+}
+
+/// Walks `w` from `from` (the outcome that applying the root action returned)
+/// with the base policy, simulation `j` of `cx`, until a searched point of a
+/// seat in `cfg.stop_at`, the game's end, a halt, or `cfg.cap` decisions
+/// answered. A searched point wins over the cap it sits at: the walk never
+/// answers more than `cfg.cap` decisions either way.
+///
+/// Every seat's policy is one clone of the caller's, and the `Ctx` seed is
+/// `stream(cx.seed, SIMULATION, j)` (the caller has already reset the
+/// policies with it). `ordinal` counts the decisions this walk answers.
+pub fn walk<P: Policy>(
+    w: &mut World,
+    pols: &mut [P; SEATS],
+    program: &dyn Program,
+    cx: &SearchCtx,
+    j: u32,
+    from: Outcome,
+    cfg: &WalkCfg,
+) -> Reached {
+    let seed = seed::stream(cx.seed, tag::SIMULATION, j as u64);
+    let mut tallies = Tallies::default();
+    let mut prev: Option<(DecisionKind, u8, u16)> = None;
+    let mut last_turn: Option<u32> = None;
+    let mut o = from;
+    loop {
+        let dec = match o {
+            Outcome::Decision(dec) => dec,
+            Outcome::Over => {
+                return Reached {
+                    at: At::Over,
+                    tallies,
+                };
+            }
+            Outcome::Halt(_) => {
+                return Reached {
+                    at: At::Stalled,
+                    tallies,
+                };
+            }
+        };
+        let turn = EmitStore::regions(&mut *w.g).turn_plan.turn_no;
+        if last_turn.is_some_and(|t| t != turn) {
+            tallies.turns += 1;
+        }
+        last_turn = Some(turn);
+        if cfg.stop_at & seat_bit(dec.answerer) != 0 && searched(&dec, prev) {
+            return Reached {
+                at: At::Searched(dec),
+                tallies,
+            };
+        }
+        if tallies.decisions >= cfg.cap {
+            return Reached {
+                at: At::Capped,
+                tallies,
+            };
+        }
+        let Some(pol) = pols.get_mut(usize::from(dec.answerer)) else {
+            return Reached {
+                at: At::Stalled,
+                tallies,
+            };
+        };
+        let mut codes = [0u32; CODES];
+        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut codes);
+        let pcx = PolCtx {
+            seed,
+            seat: dec.answerer,
+            ordinal: tallies.decisions,
+            turn,
+        };
+        let ans = ask(w, program, pol, &dec, &codes[..n], &pcx);
+        prev = Some((dec.kind, dec.answerer, dec.frame));
+        tallies.decisions += 1;
+        o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
+            Some(o) => o,
+            None => {
+                return Reached {
+                    at: At::Stalled,
+                    tallies,
+                };
+            }
+        };
+    }
+}
