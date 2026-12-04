@@ -45,8 +45,9 @@ const MAX_DECISIONS: u64 = 4000;
 
 /// `r`'s world 0 (the world `Searcher::run` reads its root candidates in), or
 /// a plain copy of the root when the redeal refuses it.
-fn world0(r: &roots::Root) -> (St, Dv) {
-    let (mut g, mut d) = (St::EMPTY, Dv::ZERO);
+fn world0(r: &roots::Root) -> (Box<St>, Box<Dv>) {
+    // Boxed: a world is too big for a debug-build test thread's stack.
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
     let mut redeal = Redeal::new();
     match redeal.world(
         &r.g,
@@ -57,14 +58,14 @@ fn world0(r: &roots::Root) -> (St, Dv) {
         world_seed(SEED, 0),
     ) {
         Ok(_) => (g, d),
-        Err(_) => (*r.g, *r.d),
+        Err(_) => (Box::new(*r.g), Box::new(*r.d)),
     }
 }
 
 /// The plans at `r`'s lead cast in world 0, for the base answer `base`.
 fn plans_at(r: &roots::Root, fx: &roots::Fixture, base: u16, max: u8) -> pay::Plans {
     let (mut g, mut d) = world0(r);
-    let mut x = Scratch::ZERO;
+    let mut x = Box::new(Scratch::ZERO);
     let mut buf = Buf {
         g: &mut g,
         d: &mut d,
@@ -123,14 +124,15 @@ fn source_set(p: &Plan) -> Vec<u16> {
 /// decision whose answer is a cast with two distinct-signature plans.
 fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
     let start = fx.roots.first()?;
-    let (mut g, mut d) = (*start.g, *start.d);
-    let mut x = Scratch::ZERO;
+    // Boxed: these are too big for a debug-build test thread's stack.
+    let (mut g, mut d) = (Box::new(*start.g), Box::new(*start.d));
+    let mut x = Box::new(Scratch::ZERO);
     let mut buf = [0u32; 1024];
     let mut pols = [Heuristic::new(); roots::N];
     let mut ords = [0u32; roots::N];
     let mut dec = start.dec;
     for decisions in 0..MAX_DECISIONS {
-        let turn = EmitStore::regions(&mut g).turn_plan.turn_no;
+        let turn = EmitStore::regions(&mut *g).turn_plan.turn_no;
         if turn > 40 {
             break;
         }
@@ -143,12 +145,12 @@ fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
             turn,
         };
         ords[s] = ords[s].saturating_add(1);
-        let chars = gx_view::chars::pull(&g, &mut d, &fx.cmdr.book, &mut x)
+        let chars = gx_view::chars::pull(&*g, &mut *d, &fx.cmdr.book, &mut *x)
             .ok()
-            .map(|_| gx_view::derive::Buffer::view(&d));
+            .map(|_| gx_view::derive::Buffer::view(&*d));
         let ans = answer_with_names(
             &mut pols[s],
-            &mut g,
+            &mut *g,
             chars,
             &dec,
             &buf[..n],
@@ -159,8 +161,8 @@ fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
             && let Some(&code) = buf.get(usize::from(ans))
             && matches!(decode(code), Action::Cast { .. })
         {
-            let (mut g2, mut d2) = (g, d);
-            let mut x2 = Scratch::ZERO;
+            let (mut g2, mut d2) = (g.clone(), d.clone());
+            let mut x2 = Box::new(Scratch::ZERO);
             let mut pb = Buf {
                 g: &mut g2,
                 d: &mut d2,
@@ -170,15 +172,15 @@ fn played_on(fx: &roots::Fixture) -> Option<roots::Root> {
             if plans.n >= 2 {
                 return Some(roots::Root {
                     label: format!("played@{decisions}"),
-                    g: Box::new(g),
-                    d: Box::new(d),
+                    g,
+                    d,
                     dec,
                     codes: buf[..n].to_vec(),
                 });
             }
         }
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, fx.program(), &mut x);
+        let mut env = Env::new(&mut src, fx.program(), &mut *x);
         match apply::<NoJournal, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, ans)
         {
             Ok(Step::Decision(nd)) => dec = nd,
@@ -314,7 +316,7 @@ fn playing_a_plan_taps_exactly_its_sources_and_casts() {
             continue;
         };
         let (mut g, mut d) = world0(r);
-        let mut x = Scratch::ZERO;
+        let mut x = Box::new(Scratch::ZERO);
         let mut buf = [0u32; 1024];
         let mut dec = r.dec;
         assert_eq!(dec.kind, DecisionKind::Priority, "root {i}: not priority");
