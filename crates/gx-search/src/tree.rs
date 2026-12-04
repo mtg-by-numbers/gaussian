@@ -57,12 +57,17 @@
 //! `parent`/`via` ([`node::Tree::backup_path`]). Off, the search is
 //! bit-identical to a tree with no table: the same simulation, the same sums.
 //!
+//! A leaf is read after the stack (or the turn) is settled when
+//! `Config::leaf_settle` asks for it (off by default): the tree decides the
+//! node's `(seat, kind)` at the point it reached and only the value moves.
+//!
 //! Slabs are sized from the budget and allocated inside
 //! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]); the
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
-//! brief: tree reuse across decisions, progressive widening, a learned prior,
-//! paranoid backup.
+//! brief: progressive widening, tree reuse across decisions, a learned prior,
+//! paranoid backup, opponent narrowing (`Config::opponent_nodes` and
+//! `opponent_limit` are the SRCH-N2 brief, which this lane did not reach).
 
 pub mod key;
 pub mod macros;
@@ -125,6 +130,13 @@ pub struct Outcome {
     pub replayed: u64,
     /// Turn boundaries the walks crossed.
     pub turns: u64,
+    /// Decisions the leaf settles answered (`Config::leaf_settle`).
+    pub settled: u64,
+    /// Leaves scored with a non-empty stack.
+    pub leaf_stack: u32,
+    /// Settles that stalled (an apply error or a halt); the leaf is scored
+    /// where the settle stopped.
+    pub settle_stalled: u32,
     /// The run stopped before the budget, or scored nothing: the choice is
     /// `base`.
     pub stopped: bool,
@@ -175,6 +187,9 @@ impl Default for Outcome {
             decisions: 0,
             replayed: 0,
             turns: 0,
+            settled: 0,
+            leaf_stack: 0,
+            settle_stalled: 0,
             stopped: false,
             stopped_early: false,
             tt_probes: 0,

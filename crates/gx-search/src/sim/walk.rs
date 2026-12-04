@@ -18,6 +18,11 @@
 //! `stop_at` is a seat mask: flat stops at the searching seat's points, the
 //! tree at any seat's. Nothing in the walk is journalled (`NoJournal`): a
 //! world is forked per simulation and dropped, never rolled back.
+//!
+//! [`settle`] is the walk without stops, used where a leaf is scored: a leaf
+//! read at the walk's point sees a just-cast spell still on the stack, its card
+//! gone from hand and the spell worth nothing (audit F9), so `Config::leaf_settle`
+//! answers on with the same policies until the stack is empty or the turn ends.
 
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, Topic, apply, step,
@@ -28,12 +33,13 @@ use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
+use gx_state::zone;
 use gx_view::ce::part::Program;
 
 use crate::determinise::{Dv, St};
 
 use super::world::World;
-use super::{CODES, SEATS, SearchCtx};
+use super::{CODES, SEATS, SearchCtx, Settle};
 
 /// What one walk did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -328,6 +334,117 @@ pub fn walk<P: Policy>(
             &pcx,
         );
         prev = Some((dec.kind, dec.answerer, dec.frame));
+        tallies.decisions += 1;
+        o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
+            Some(o) => o,
+            None => {
+                return Reached {
+                    at: At::Stalled,
+                    tallies,
+                };
+            }
+        };
+    }
+}
+
+/// Whether the stacked objects are resolved (the stack zone is empty).
+pub(crate) fn stack_empty(w: &World) -> bool {
+    w.g.zone_slots(zone::stack(SEATS)).is_empty()
+}
+
+/// Answers from `dec` with the base policy, every decision and no stops,
+/// until `mode`'s condition holds at a posed decision, the game ends, a halt
+/// stops it, or `cap` decisions are answered. [`Settle::None`] returns at once
+/// at `dec`, and a settle that stops on its condition returns the decision it
+/// stopped at ([`At::Searched`]) so the caller scores the leaf there.
+///
+/// The policy context is `walk`'s: `seed` is the simulation's
+/// `stream(cx.seed, SIMULATION, j)`, one clone per seat from the caller's
+/// (already reset for simulation `j`), and `ordinal` counts the decisions this
+/// settle answers. Reads and writes only `w`, whose seated policies are the
+/// caller's for simulation `j`.
+pub fn settle<P: Policy>(
+    w: &mut World,
+    pols: &mut [P; SEATS],
+    program: &dyn Program,
+    seed: u64,
+    dec: Decision,
+    mode: Settle,
+    cap: u32,
+) -> Reached {
+    let mut tallies = Tallies::default();
+    if mode == Settle::None {
+        return Reached {
+            at: At::Searched(dec),
+            tallies,
+        };
+    }
+    let start_turn = EmitStore::regions(&mut *w.g).turn_plan.turn_no;
+    let mut last_turn = start_turn;
+    let mut o = Outcome::Decision(dec);
+    loop {
+        let dec = match o {
+            Outcome::Decision(dec) => dec,
+            Outcome::Over => {
+                return Reached {
+                    at: At::Over,
+                    tallies,
+                };
+            }
+            Outcome::Halt(_) => {
+                return Reached {
+                    at: At::Stalled,
+                    tallies,
+                };
+            }
+        };
+        let turn = EmitStore::regions(&mut *w.g).turn_plan.turn_no;
+        if turn != last_turn {
+            tallies.turns += 1;
+            last_turn = turn;
+        }
+        let settled = match mode {
+            Settle::Stack => stack_empty(w),
+            Settle::Turn => turn != start_turn,
+            Settle::None => true,
+        };
+        if settled {
+            return Reached {
+                at: At::Searched(dec),
+                tallies,
+            };
+        }
+        if tallies.decisions >= cap {
+            return Reached {
+                at: At::Capped,
+                tallies,
+            };
+        }
+        let Some(pol) = pols.get_mut(usize::from(dec.answerer)) else {
+            return Reached {
+                at: At::Stalled,
+                tallies,
+            };
+        };
+        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut w.codes);
+        let pcx = PolCtx {
+            seed,
+            seat: dec.answerer,
+            ordinal: tallies.decisions,
+            turn,
+        };
+        let ans = ask_parts(
+            Parts {
+                g: &mut w.g,
+                d: &mut w.d,
+                x: &mut w.x,
+            },
+            program,
+            pol,
+            &dec,
+            &w.codes[..n],
+            &pcx,
+        );
         tallies.decisions += 1;
         o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
             Some(o) => o,

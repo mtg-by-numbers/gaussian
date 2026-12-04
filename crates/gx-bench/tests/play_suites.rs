@@ -370,6 +370,25 @@ fn search_diverge_siblings_off_is_labelled() {
 }
 
 #[test]
+fn search_leaf_settle_is_labelled() {
+    use gx_search::sim::{Config, Settle};
+    use play::search::{Search, Strategy};
+    let t = "\n[seat.search]\nleaf_settle = \"stack\"\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let want = Search {
+        strategy: Strategy::Tree,
+        config: Config {
+            leaf_settle: Settle::Stack,
+            ..Config::DEFAULT
+        },
+    };
+    assert_eq!(rf.seats[0].search, Some(want));
+    assert_eq!(rf.seats[0].label(), "search[leaf_settle=stack]");
+    let bad = search_file("\n[seat.search]\nleaf_settle = \"later\"\n");
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
+}
+
+#[test]
 fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
     let cases: [(&str, String, usize, &str); 8] = [
         (

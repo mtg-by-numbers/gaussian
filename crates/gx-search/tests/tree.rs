@@ -28,7 +28,9 @@
 //!   search starts (`tree/held.rs`);
 //! - (o) the transposition table behind `Config::tt`: off is main, on links
 //!   transpositions and still adds up, and `backup_path` is `backup`
-//!   (`tree/tt.rs`).
+//!   (`tree/tt.rs`);
+//! - (p) a leaf settle scores no leaf on a stack under `Settle::Stack`, and the
+//!   mode off is today (`tree/settle.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -54,6 +56,8 @@ mod mana;
 mod perm;
 #[path = "tree/roots.rs"]
 mod roots;
+#[path = "tree/settle.rs"]
+mod settle;
 #[path = "tree/sibling.rs"]
 mod sibling;
 #[path = "tree/tt.rs"]

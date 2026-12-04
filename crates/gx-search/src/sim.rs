@@ -121,6 +121,22 @@ pub struct SearchCtx {
     pub seed: u64,
 }
 
+/// Where a leaf's stack has to be before it is scored (audit F9): where the
+/// walk stopped (today), an empty stack, or a new turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Settle {
+    /// Score the leaf where the walk stopped, whatever is on the stack (the
+    /// default, bit for bit today).
+    #[default]
+    None,
+    /// Answer the base policy until a decision is posed with an empty stack
+    /// (CR 117.3c: a cast's caster gets priority again, so a walk stops with
+    /// the spell unresolved), the game ends or the cap is spent.
+    Stack,
+    /// Answer the same way until the turn number changes.
+    Turn,
+}
+
 /// One search's settings: no other knobs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -153,12 +169,17 @@ pub struct Config {
     /// share its statistics (`tree::tt`, experiment X1). Off by default, and
     /// off too when no table was reserved (`Searcher::tt_reserve`).
     pub tt: bool,
+    /// Where a leaf's stack has to be before the leaf is scored: the walk's
+    /// searched point ([`Settle::None`], today), an empty stack, or a new
+    /// turn.
+    pub leaf_settle: Settle,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
-    /// stop and diverged siblings on, no transposition table.
+    /// stop and diverged siblings on, no transposition table, and a leaf
+    /// scored where the walk stopped.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -168,6 +189,7 @@ impl Config {
         stop_early: true,
         diverge_siblings: true,
         tt: false,
+        leaf_settle: Settle::None,
     };
 }
 

@@ -6,7 +6,7 @@
 //! default is refused, so a run file never asks for something it does not
 //! get. A feature that lands flips its key to built here and in the table.
 
-use gx_search::sim::{Config, MAX_CANDIDATES};
+use gx_search::sim::{Config, MAX_CANDIDATES, Settle};
 use gx_search::tree::node::ONE;
 use serde::Deserialize;
 
@@ -21,6 +21,30 @@ pub enum Strategy {
     Flat,
 }
 
+/// `leaf_settle`, as written: where a leaf's stack has to be before the leaf
+/// is scored.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SettleMode {
+    /// Score the leaf where the walk stopped (today).
+    #[default]
+    None,
+    /// Answer until a decision is posed with an empty stack.
+    Stack,
+    /// Answer until the turn number changes.
+    Turn,
+}
+
+impl SettleMode {
+    fn into_settle(self) -> Settle {
+        match self {
+            SettleMode::None => Settle::None,
+            SettleMode::Stack => Settle::Stack,
+            SettleMode::Turn => Settle::Turn,
+        }
+    }
+}
+
 /// `[seat.search]`, as written.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +57,7 @@ pub struct RawSearch {
     cpuct: Option<f64>,
     stop_early: Option<bool>,
     diverge_siblings: Option<bool>,
+    leaf_settle: Option<SettleMode>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -136,6 +161,9 @@ impl RawSearch {
                 cpuct,
                 stop_early: self.stop_early.unwrap_or(d.stop_early),
                 diverge_siblings: self.diverge_siblings.unwrap_or(d.diverge_siblings),
+                leaf_settle: self
+                    .leaf_settle
+                    .map_or(d.leaf_settle, SettleMode::into_settle),
                 ..Config::DEFAULT
             },
         })
@@ -168,6 +196,14 @@ pub fn label(policy: &str, s: &Search) -> String {
     }
     if !c.diverge_siblings {
         parts.push("diverge_siblings=false".into());
+    }
+    if c.leaf_settle != dc.leaf_settle {
+        let mode = match c.leaf_settle {
+            Settle::None => "none",
+            Settle::Stack => "stack",
+            Settle::Turn => "turn",
+        };
+        parts.push(format!("leaf_settle={mode}"));
     }
     if parts.is_empty() {
         policy.to_owned()

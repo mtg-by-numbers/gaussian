@@ -23,7 +23,7 @@
 //! the crate's own types, re-exported or imported below.
 
 pub use gx_search::sim::{
-    CODES, Config, MAX_CANDIDATES, Never, SEATS, SearchCtx, Stop, leaf, world_index,
+    CODES, Config, MAX_CANDIDATES, Never, SEATS, SearchCtx, Settle, Stop, leaf, world_index,
 };
 
 use gx_core::control::{Decision, DecisionKind};
@@ -218,6 +218,9 @@ impl Flat {
             }
             if r.at == At::Capped {
                 out.capped += 1;
+            }
+            if !walk::stack_empty(&self.world) {
+                out.leaf_stack += 1;
             }
             let v = leaf::value(&self.world.g, &mut self.world.d, program, &mut self.world.x);
             let key = u64::from(root.codes[usize::from(cand[c])]);

@@ -20,13 +20,15 @@ use gx_view::ce::part::Program;
 use crate::determinise::{Redeal, world_seed};
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::{Refuse, World};
-use crate::sim::{CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, leaf, world_index};
+use crate::sim::{CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, world_index};
 
 use super::Outcome;
 use super::key::{Cand, Cands, candidates};
 use super::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use super::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE, Tree};
 use super::tt::Tt;
+
+mod leaf;
 
 /// Every seat's searched points stop the tree's walks (D2 (c)).
 const ALL_SEATS: u8 = ((1u16 << SEATS) - 1) as u8;
@@ -415,7 +417,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 }
             }
             if child == NONE {
-                let v = self.leaf();
+                let v = self.leaf_at(at, sim, out);
                 match self.tree.add(rs, rk, node, e) {
                     Some(c) => {
                         out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
@@ -441,7 +443,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
             };
             let Some(c) = hit else {
-                self.diverged((rs, rk), node, e, &mut trail, sim, out);
+                self.diverged(at, (rs, rk), (node, e), &mut trail, sim, out);
                 return true;
             };
             if self.tree.node(c).leaf() {
@@ -507,15 +509,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// a sibling child under the edge, so its value reaches the edge's Q.
     fn diverged(
         &mut self,
+        at: At,
         rs: (u8, u8),
-        node: u32,
-        e: u32,
+        (node, e): (u32, u32),
         trail: &mut Trail,
-        sim: &Sim,
+        sim: &mut Sim,
         out: &mut Outcome,
     ) {
         out.diverged += 1;
-        let v = self.leaf();
+        let v = self.leaf_at(at, sim, out);
         let leaf = sim
             .cfg
             .diverge_siblings
@@ -696,16 +698,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             self.program,
             dec.tag,
             ans,
-        )
-    }
-
-    /// The leaf where the world stands.
-    fn leaf(&mut self) -> [i64; SEATS] {
-        leaf::value(
-            &self.world.g,
-            &mut self.world.d,
-            self.program,
-            &mut self.world.x,
         )
     }
 
