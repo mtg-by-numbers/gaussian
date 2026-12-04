@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
 | 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built: no shield-counter replacement entry exists, only the CR 615.7 prevention-shield rows) | `index` | follows; gx unbuilt |
-| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun-counter entry (not built: no stun-counter replacement entry exists) | `index` | follows; gx unbuilt |
+| 122.1d | Stun counters: one replacement for untapping | `gx-core::stun` `untap_or_unstun`, staged by the untap step (`gx-core::control::step::untap`, CR 502.3) and the `UNTAP` op (`gx-core::exec` `tap_untap`) | `event` | follows: `scenarios/122/a-stun-counter-replaces-an-untap.scn` |
 | 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
 | 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
@@ -98,7 +98,7 @@ None of the three cites CR 123; all three treat stickers as absent.
 |---|---|
 | A creature with two +1/+1 and three -1/-1 counters ends with one -1/-1 | 122.3 |
 | Shield counter: destroy is replaced and the counter removed; a second destroy succeeds (not built) | 122.1c |
-| Stunned creature stays tapped during untap and loses the counter (not built) | 122.1d |
+| Stunned creature stays tapped during untap and loses the counter | 122.1d |
 | A creature with five counter kinds keeps all five (spill pool) | 122.1 |
 | A creature with +1/+1 counters bounced and recast has none | 122.2 |
 | Creature enters with counters: "whenever counters are put on" triggers | 122.6a |

@@ -159,15 +159,19 @@ impl Exec<'_> {
         let tapped = st & status::TAPPED != 0;
         // CR 701.26a: only an untapped permanent taps; only a tapped one untaps.
         if zn == zone::battlefield(n) && tapped == (op == Opcode::Untap) {
-            let obj = ObjRef {
-                slot: si as u16,
-                incarnation: inc,
-            }
-            .to_u32();
             let ev = if op == Opcode::Tap {
-                Event::tap(0, obj)
+                let obj = ObjRef {
+                    slot: si as u16,
+                    incarnation: inc,
+                };
+                Event::tap(0, obj.to_u32())
             } else {
-                Event::untap(0, obj)
+                // CR 122.1d: a stun counter is removed instead of untapping.
+                let r = g.regions();
+                r.slots.get(si).map_or_else(
+                    || Event::untap(0, si as u32),
+                    |s| crate::stun::untap_or_unstun(si as u16, r.counter_spill, s),
+                )
             };
             self.stage(ev, pc)?;
         }
