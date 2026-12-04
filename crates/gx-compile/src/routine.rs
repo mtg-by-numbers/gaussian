@@ -51,6 +51,7 @@ mod damage;
 mod discard;
 mod fight;
 mod flow;
+mod follow;
 mod hidden;
 mod library;
 pub(crate) mod linked;
@@ -362,6 +363,10 @@ fn each_obj(
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
     match s {
+        // CR 400.7, 603.10a: the card the source became is a loop over its zone.
+        ObjSet::One(ObjRef::SourceBecame) => {
+            each_obj(&follow::source_became(), alone, moves, t, c, op)?;
+        }
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
         ObjSet::Created(_) => created::each(alone, t, op)?,
         set => {
@@ -698,6 +703,10 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     // `Resolve` frame's target LKI) instead of the followed register. A target
     // the body never moves keeps its followed register and needs no copy, so a
     // body without a moving effect gains no register.
+    // CR 400.7: an object a move made is read only after that move.
+    if targets::became_early(b) != 0 {
+        return Err("compile:object after a move before the move".into());
+    }
     let info = targets::info_mask(b) & targets::moved_mask(b);
     if info & targets::info_after_return_mask(b) != 0 {
         return Err("compile:target read after return".into());
