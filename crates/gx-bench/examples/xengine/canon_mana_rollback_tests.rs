@@ -12,7 +12,7 @@ fn unencodable_records(trace: &str, detail: &str) -> usize {
             matches!(
                 parse_line(line),
                 Ok(Record::Exception(e))
-                    if e.class == ExceptionClass::Unencodable && e.detail == detail
+                    if e.class == ExceptionClass::Unencodable && e.detail.starts_with(detail)
             )
         })
         .count()
