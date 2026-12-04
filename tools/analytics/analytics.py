@@ -118,15 +118,23 @@ def head_commit(root=ROOT):
 
 
 def ledger_from_tsv(text, source="gx-ledger"):
-    """Status counts overall and by CR section, from gx-ledger's report."""
+    """Status counts overall and by CR section, from gx-ledger's report. The two newest counts,
+    `unproven` and `partial_four_seat_only`, are added only when the report carries the `dry`
+    column (the newest one does): an older report leaves them out rather than reading zero, so
+    the page can say "n/a" and the compliance page leaves its tile out."""
     if not text:
         return None
     lines = text.strip().split("\n")
     head = lines[0].split("\t")
     if head[:2] != ["cr", "status"]:
         return None
-    four = head.index("four_seat") if "four_seat" in head else None
+    four, dry = (head.index(n) if n in head else None for n in ("four_seat", "dry"))
+    fail = head.index("fail") if "fail" in head else None
     out = {"source": source, "ids": 0, **dict.fromkeys(STATUSES, 0), "four_seat_needed": 0, "sections": {}}
+    if dry is not None:
+        out["unproven"] = 0
+        if four is not None:
+            out["partial_four_seat_only"] = 0
     for line in lines[1:]:
         c = line.split("\t")
         status = c[1]
@@ -136,6 +144,13 @@ def ledger_from_tsv(text, source="gx-ledger"):
         sec[status] = sec.get(status, 0) + 1
         if four is not None and c[four] == "needed":
             out["four_seat_needed"] += 1
+        if dry is not None and fail is not None and int(c[fail]) == 0:
+            # a not-impl id whose citing scenarios all ran dry: one mutant away from follows
+            if status == "not-impl" and int(c[dry]) > 0:
+                out["unproven"] += 1
+            # a partial id that only lacks a four-seat pass (a one-seat pass, no fail)
+            if four is not None and status == "partial" and c[four] == "needed":
+                out["partial_four_seat_only"] += 1
     return out
 
 
@@ -523,8 +538,19 @@ def table_fold(now, first):
     body = [
         ["Rule ids that follow", f"{num(led.get('follows'))} of {num(led.get('ids'))}", num(led0.get('follows')), "`gx-ledger`"],
         ["Rule ids partial, not-impl", f"{num(led.get('partial'))}, {num(led.get('not-impl'))}", f"{num(led0.get('partial'))}, {num(led0.get('not-impl'))}", "`gx-ledger`"],
+    ]
+    # the two counts the newest ledger reports: a row from before them keeps the table's shape
+    if "unproven" in led:
+        body.append(["Rule ids tested but unproven (dry scenarios only)", num(led.get("unproven")),
+                     num(led0.get("unproven")), "`gx-ledger`"])
+    body += [
         ["Rule ids n/a, deferred", f"{num(led.get('n/a'))}, {num(led.get('deferred'))}", f"{num(led0.get('n/a'))}, {num(led0.get('deferred'))}", "`gx-ledger`"],
         ["Multiplayer ids still needing a four-seat pass", num(led.get('four_seat_needed')), num(led0.get('four_seat_needed')), "`gx-ledger`"],
+    ]
+    if "partial_four_seat_only" in led:
+        body.append(["Partial ids that only lack a four-seat pass", num(led.get("partial_four_seat_only")),
+                     num(led0.get("partial_four_seat_only")), "`gx-ledger`"])
+    body += [
         ["Scenarios, mutants", f"{num(now.get('scenarios'))}, {num(now.get('mutants'))}", f"{num(first.get('scenarios'))}, {num(first.get('mutants'))}", "`scenarios/`, mutation catalogue"],
         ["Pool cards that lower", f"{num(cen.get('lowered'))} of {num(cen.get('cards'))}", num(cen0.get('lowered')), "census run"],
         ["Pool cards that compile", num(cen.get('compiled')), num(cen0.get('compiled')), "census run"],

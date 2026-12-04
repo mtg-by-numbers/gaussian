@@ -33,13 +33,23 @@ def _pinned_markdown_version():
     return ""
 
 
+SITE_PY = ""  # the PYTHONPATH directory an earlier resolve had to add ("" when the interpreter has markdown)
+
+
 def _resolve_markdown_path():
-    """Return a PYTHONPATH directory that provides markdown, '' if already importable, or None."""
+    """Return a PYTHONPATH directory that provides markdown, '' if already importable, or None.
+
+    A second call finds markdown importable only because the first one added `SITE_PY` to this
+    process's `sys.path`; it returns that directory again, so a subprocess the tests spawn
+    (the CLI check) gets markdown too.
+    """
+    global SITE_PY
     if importlib.util.find_spec("markdown") is not None:
-        return ""
+        return SITE_PY
     gx_tools = os.environ.get("GX_TOOLS") or os.path.expanduser("~/.cache/gaussian/tools")
     for cand in sorted(glob.glob(os.path.join(gx_tools, "site-py-*"))):
         if os.path.isdir(os.path.join(cand, "markdown")):
+            SITE_PY = cand
             return cand
     dist = "/usr/lib/python3/dist-packages"
     if os.path.isdir(os.path.join(dist, "markdown")):
@@ -50,6 +60,7 @@ def _resolve_markdown_path():
             capture_output=True, text=True,
         )
         if p.returncode == 0 and (not want or p.stdout.strip() == want):
+            SITE_PY = dist
             return dist
     return None
 
@@ -161,6 +172,34 @@ class SiteBuildCheck(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("site: ok (", p.stdout)
         self.assertFalse(os.path.exists(os.path.join(ROOT, "_site")))
+
+
+class ComplianceTiles(unittest.TestCase):
+    """The compliance page's tiles: the unproven one only when the ledger row carries the count."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, _ = _load_build()
+
+    def _row(self, **led):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+        return {"commit": "a" * 40, "scenarios": 5, "mutants": 4,
+                "ledger": {"ids": 3_329, "follows": 600, "deferred": 300, **led}}
+
+    def test_the_unproven_tile_names_its_count_and_links_the_statuses(self):
+        tiles = self.build.compliance_tiles(self._row(unproven=12), "analytics.html")
+        self.assertIn('<span class="stat-q">Unproven</span><span class="stat-v">12</span>'
+                      '<span class="stat-u">rule ids whose scenarios pass but no mutant proves them</span>', tiles)
+        self.assertIn('<a class="stat" href="#statuses">', tiles)
+        self.assertIn('class="stats cols5"', tiles)
+
+    def test_the_unproven_tile_is_omitted_when_the_row_lacks_the_count(self):
+        tiles = self.build.compliance_tiles(self._row(), "analytics.html")
+        self.assertNotIn("Unproven", tiles)
+        self.assertNotIn("cols5", tiles)
+        self.assertEqual(tiles.count('<a class="stat"'), 4)
 
 
 if __name__ == "__main__":

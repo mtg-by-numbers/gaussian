@@ -240,6 +240,11 @@ figure.chart svg { width: 100%; max-width: 760px; height: auto; display: block; 
 @media (max-width: 520px) { .stats { grid-template-columns: minmax(0, 1fr); } .stat { border-left: 0; }
   .stat + .stat { border-top: 1px solid var(--rule); } }
 
+/* Five tiles (the compliance page once the ledger carries the unproven count): one row of five. */
+.stats.cols5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .stats.cols5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .stats.cols5 { grid-template-columns: minmax(0, 1fr); } }
+
 /* Six tiles (or any multiple of three): .stats.cols3 lays them three across, two rows. */
 .stats.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stats.cols3 .stat:nth-child(3n+1) { border-left: 0; }

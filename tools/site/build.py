@@ -259,13 +259,18 @@ def stat(q, v, u, href):
 
 
 def compliance_tiles(row, analytics_href):
-    """Four tiles from the newest analytics row, and the line that names its commit."""
+    """Four tiles from the newest analytics row, and the line that names its commit. A row that
+    carries `unproven` gets a fifth: the rule ids one mutant away from `follows`. An older row
+    leaves it out, never at zero."""
     led = row["ledger"]
     tiles = [stat("Rule ids that follow", f"{led['follows']:,}", f"of {led['ids']:,} at the CR pin", "#where-the-ledger-stands"),
              stat("Scenarios", f"{row['scenarios']:,}", "small games that can fail", "#how-a-rule-is-proved"),
              stat("Mutants", f"{row['mutants']:,}", "deliberately wrong engines", "#how-a-rule-is-proved"),
              stat("Deferred", f"{led['deferred']:,}", "rule ids, each with a landing plan", "#statuses")]
-    return (f'<div class="stats">{"".join(tiles)}</div>\n<p class="asof">Counts at commit <code>{html.escape(row["commit"])}</code>, '
+    if "unproven" in led:
+        tiles.append(stat("Unproven", f"{led['unproven']:,}",
+                          "rule ids whose scenarios pass but no mutant proves them", "#statuses"))
+    return (f'<div class="stats{" cols5" if len(tiles) == 5 else ""}">{"".join(tiles)}</div>\n<p class="asof">Counts at commit <code>{html.escape(row["commit"])}</code>, '
             f'from the newest row of the <a href="{analytics_href}">measures</a>.</p>')
 
 

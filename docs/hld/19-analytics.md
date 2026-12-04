@@ -90,13 +90,15 @@ not go red because main moved.
 ### The metrics
 
 <details>
-<summary>Every metric: source, computation, storage and question, 17 rows</summary>
+<summary>Every metric: source, computation, storage and question, 19 rows</summary>
 
 | Metric | Source of truth | Computed by | Stored | Question |
 |---|---|---|---|---|
 | Ledger by status | `.spike/ledger.tsv` from `gx-ledger` | count rows per status | `ledger.follows` ... `ledger.deferred`, `ledger.ids` | How much of the CR follows? |
 | Ledger by section | the same, the id's first digit | count per CR section and status | `ledger.sections` | Which part of the CR moves? |
+| Rule ids tested but unproven | the same, the `dry` and `fail` columns | count `not-impl` rows with `dry` over 0 and `fail` 0 | `ledger.unproven` (rows that carry it) | How many ids is one mutant away from following? |
 | Four-seat debt | the ledger's `four_seat` column | count `needed` | `ledger.four_seat_needed` | Which multiplayer ids still lack a four-seat pass? |
+| Partial ids short only a four-seat pass | the same, the `fail` and `four_seat` columns | count `partial` rows with `fail` 0 and `four_seat` `needed` | `ledger.partial_four_seat_only` (rows that carry it) | Which partial ids lack nothing else? |
 | Scenarios | `scenarios/**/*.scn` | count files | `scenarios` | Is the proof growing? |
 | Mutants | the mutation catalogue's length | read `Mutation::ALL`'s size | `mutants` | Does each rule have a wrong engine to fail? |
 | Pool cards | the census test's `cards` line; `census.counts` on a backfill | read the live count | `census.cards` | What is the denominator of reach? |

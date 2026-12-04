@@ -19,7 +19,33 @@ LEDGER = ("cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenar
           "800.4\tnot-impl\tgx-core\tleave\t0\t0\t0\tneeded\t-\t-\n")
 
 
+UNPROVEN = ("cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenarios\n"
+            "112.2\tnot-impl\tgx-core\treplace\t0\t0\t2\tneeded\t-\t-\n"
+            "112.3\tnot-impl\tgx-core\tfold\t0\t1\t2\t-\t-\tz.scn\n"
+            "112.4\tnot-impl\tgx-core\tfold\t0\t0\t0\t-\t-\t-\n"
+            "800.4\tpartial\tgx-core\tleave\t1\t0\t0\tneeded\t-\ty.scn\n"
+            "800.5\tpartial\tgx-core\tleave\t1\t0\t0\t-\t-\ty.scn\n"
+            "119.3\tfollows\tgx-state\tfold\t1\t0\t0\t-\t-\tx.scn\n"
+            "100\tn/a\tnone\tdefinition\t0\t0\t0\t-\t-\t-\n")
+
+
 class Readers(unittest.TestCase):
+    def test_unproven_counts_the_not_impl_ids_with_only_dry_scenarios(self):
+        led = a.ledger_from_tsv(UNPROVEN)
+        self.assertEqual(led["unproven"], 1)
+
+    def test_partial_four_seat_only_counts_the_partial_ids_that_only_lack_a_four_seat_pass(self):
+        led = a.ledger_from_tsv(UNPROVEN)
+        self.assertEqual(led["partial_four_seat_only"], 1)
+
+    def test_a_tsv_without_the_dry_column_adds_no_counts(self):
+        old = ("cr\tstatus\thome\tmechanism\tpass\tfail\tfour_seat\tcert\tscenarios\n"
+               "800.4\tpartial\tgx-core\tleave\t1\t0\tneeded\t-\ty.scn\n")
+        led = a.ledger_from_tsv(old)
+        self.assertNotIn("unproven", led)
+        self.assertNotIn("partial_four_seat_only", led)
+        self.assertEqual(led["four_seat_needed"], 1)
+
     def test_ledger_counts_and_sections(self):
         led = a.ledger_from_tsv(LEDGER)
         self.assertEqual((led["ids"], led["follows"], led["n/a"], led["not-impl"]), (3, 1, 1, 1))
@@ -239,6 +265,18 @@ class Page(unittest.TestCase):
         none = dict(_row("a", 10, 20), ledger=None)
         page = a.text({"rows": [none, _row("c", 14, 30)]})
         self.assertIn("no earlier row", tile("Rule ids that follow"))
+
+    def test_the_unproven_rows_appear_only_when_the_newest_row_carries_them(self):
+        never = a.text({"rows": [_row("a", 10, 20)]})
+        self.assertNotIn("Rule ids tested but unproven", never)
+        self.assertNotIn("Partial ids that only lack a four-seat pass", never)
+        self.assertIn("Full numbers: every measure: 9 rows", never)
+        row = _row("a", 10, 20)
+        row["ledger"].update(unproven=12, partial_four_seat_only=104)
+        page = a.text({"rows": [row]})
+        self.assertIn("| Rule ids tested but unproven (dry scenarios only) | 12 | 12 | `gx-ledger` |", page)
+        self.assertIn("| Partial ids that only lack a four-seat pass | 104 | 104 | `gx-ledger` |", page)
+        self.assertIn("Full numbers: every measure: 11 rows", page)
 
     def test_reviews_table_is_one_column_of_values(self):
         page = a.text({"rows": [_row("a", 10, 20)]})
