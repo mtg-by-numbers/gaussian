@@ -1,0 +1,356 @@
+//! `gx-search::tree::node`: the node, edge and value-vector slabs, the
+//! availability count, PUCT selection and the max-n backup.
+//!
+//! Three slabs, `u32` indices only, no pointers and no hash map. Their
+//! capacity is SG1's signed formula (`alloc/signoffs.toml`, `search.node`):
+//! for a budget of `S` simulations, `S + 2` nodes, `6` edges a node and one
+//! value vector (one `i64` per seat) a node. A node's edges are the six slots
+//! from `node x 6`, so a node needs no edge allocator. [`Tree::reserve`] is
+//! the only allocating call, inside `alloc_scope!(search.node)`, and it grows
+//! only: a later search at the same budget reuses the slabs.
+//!
+//! **Selection** at a node is PUCT over the edges available this visit, in
+//! integers (`i128`), for the node's acting seat `s` alone:
+//!
+//! ```text
+//! Q     = child.sum[s] / child.visits           (Q16 of the pot)
+//!         or, unvisited, the node's own mean for s (first-play value)
+//! P     = 65_536 / A                            (A = available candidates)
+//! score = Q + C x P x isqrt(avail << 16) / ((1 + n) x 65_536 x 256)
+//! C     = 81_920                                (1.25 in Q16)
+//! ```
+//!
+//! `avail` is the edge's availability count: the visits in which it was
+//! legal, not its parent's visits (the availability rule). Ties go to the
+//! candidate order.
+//!
+//! **Backup** is max-n (D2 (c)): the leaf's whole value vector is added to
+//! every node on the path, so each node's selection reads its own seat's
+//! entry. No scalar is ever formed (lesson B1).
+
+use crate::sim::{MAX_CANDIDATES, SEATS};
+
+use super::key::EdgeKey;
+
+/// No node: an edge with no child, the root's parent.
+pub const NONE: u32 = u32::MAX;
+/// The exploration constant, 1.25 in Q16.
+pub const C_PUCT: i128 = 81_920;
+/// One in Q16.
+pub const ONE: i128 = 65_536;
+/// Node `kind` of a terminal node: the game was over there.
+pub const KIND_OVER: u8 = 0xF0;
+/// Node `kind` of a leaf at the decision cap.
+pub const KIND_CAPPED: u8 = 0xF1;
+/// Node `seat` of a terminal or capped node.
+pub const NO_SEAT: u8 = 0xFF;
+
+/// One tree node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Node {
+    /// The acting seat (absolute), or [`NO_SEAT`].
+    pub seat: u8,
+    /// The decision kind (`DecisionKind as u8`), [`KIND_OVER`] or [`KIND_CAPPED`].
+    pub kind: u8,
+    /// Edges in use.
+    pub n_edges: u8,
+    /// The node's depth: the root is 0.
+    pub depth: u8,
+    /// Its first edge's index (`node x 6`).
+    pub first_edge: u32,
+    /// The parent node, or [`NONE`].
+    pub parent: u32,
+    /// The parent's edge that leads here, or [`NONE`].
+    pub via: u32,
+    /// Simulations backed up through this node.
+    pub visits: u32,
+}
+
+impl Node {
+    /// An unused node.
+    pub const EMPTY: Node = Node {
+        seat: NO_SEAT,
+        kind: 0,
+        n_edges: 0,
+        depth: 0,
+        first_edge: 0,
+        parent: NONE,
+        via: NONE,
+        visits: 0,
+    };
+
+    /// Whether the node is a terminal or capped leaf.
+    pub fn leaf(&self) -> bool {
+        self.kind == KIND_OVER || self.kind == KIND_CAPPED
+    }
+}
+
+/// One tree edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edge {
+    /// The action's key.
+    pub key: EdgeKey,
+    /// The child node, or [`NONE`].
+    pub child: u32,
+    /// Simulations through this edge.
+    pub n: u32,
+    /// Visits of the parent in which this edge was available.
+    pub avail: u32,
+}
+
+impl Edge {
+    /// An unused edge.
+    pub const EMPTY: Edge = Edge {
+        key: EdgeKey(0),
+        child: NONE,
+        n: 0,
+        avail: 0,
+    };
+}
+
+/// The bytes the signed formula allows for a budget of `sims` simulations.
+pub const fn formula_bytes(sims: u32) -> usize {
+    let nodes = sims as usize + 2;
+    nodes * core::mem::size_of::<Node>()
+        + nodes * MAX_CANDIDATES * core::mem::size_of::<Edge>()
+        + nodes * SEATS * core::mem::size_of::<i64>()
+}
+
+/// The slabs.
+#[derive(Default)]
+pub struct Tree {
+    nodes: Vec<Node>,
+    edges: Vec<Edge>,
+    sums: Vec<[i64; SEATS]>,
+    len: u32,
+}
+
+impl Tree {
+    /// An empty tree with no slabs.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Node capacity.
+    pub fn capacity(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Makes room for a search of `sims` simulations and empties the tree.
+    /// Allocates (inside `alloc_scope!(search.node)`) only when the slabs
+    /// held are smaller than the formula; otherwise resets in place.
+    pub fn reserve(&mut self, sims: u32) {
+        let need = sims as usize + 2;
+        if self.nodes.len() < need {
+            gx_alloc::alloc_scope!(search.node);
+            self.nodes = vec![Node::EMPTY; need];
+            self.edges = vec![Edge::EMPTY; need * MAX_CANDIDATES];
+            self.sums = vec![[0; SEATS]; need];
+        }
+        self.len = 0;
+    }
+
+    /// Nodes in use.
+    pub fn len(&self) -> u32 {
+        self.len
+    }
+
+    /// Whether the tree has no node.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Node `i`.
+    pub fn node(&self, i: u32) -> &Node {
+        &self.nodes[i as usize]
+    }
+
+    /// Edge `e`.
+    pub fn edge(&self, e: u32) -> &Edge {
+        &self.edges[e as usize]
+    }
+
+    /// Node `i`'s value sum.
+    pub fn sum(&self, i: u32) -> [i64; SEATS] {
+        self.sums[i as usize]
+    }
+
+    /// Node `i`'s edges in use.
+    pub fn edges_of(&self, i: u32) -> core::ops::Range<u32> {
+        let n = &self.nodes[i as usize];
+        n.first_edge..n.first_edge + u32::from(n.n_edges)
+    }
+
+    /// Adds a node acting for `seat` at `kind`, under `via` of `parent` (or
+    /// [`NONE`] for the root); `None` when the slab is full.
+    pub fn add(&mut self, seat: u8, kind: u8, parent: u32, via: u32) -> Option<u32> {
+        let i = self.len;
+        if i as usize >= self.nodes.len() {
+            return None;
+        }
+        let depth = if parent == NONE {
+            0
+        } else {
+            self.nodes[parent as usize].depth.saturating_add(1)
+        };
+        self.nodes[i as usize] = Node {
+            seat,
+            kind,
+            n_edges: 0,
+            depth,
+            first_edge: i * MAX_CANDIDATES as u32,
+            parent,
+            via,
+            visits: 0,
+        };
+        self.sums[i as usize] = [0; SEATS];
+        for e in self.edges_of_slots(i) {
+            self.edges[e as usize] = Edge::EMPTY;
+        }
+        if via != NONE {
+            self.edges[via as usize].child = i;
+        }
+        self.len += 1;
+        Some(i)
+    }
+
+    fn edges_of_slots(&self, i: u32) -> core::ops::Range<u32> {
+        let f = i * MAX_CANDIDATES as u32;
+        f..f + MAX_CANDIDATES as u32
+    }
+
+    /// One visit of node `i` with the available keys `keys` in candidate
+    /// order: each key's edge (appended while the node has fewer than `cap`
+    /// edges) gets `avail += 1` and is written to `out` in the same order.
+    /// Returns how many edges are available, and how many keys found no room
+    /// (the cut).
+    pub fn visit(
+        &mut self,
+        i: u32,
+        keys: impl Iterator<Item = EdgeKey>,
+        cap: usize,
+        out: &mut [u32; MAX_CANDIDATES],
+    ) -> (usize, u32) {
+        let cap = cap.clamp(1, MAX_CANDIDATES);
+        let (mut n, mut cut) = (0usize, 0u32);
+        for k in keys {
+            let found = self.edges_of(i).find(|&e| self.edges[e as usize].key == k);
+            let e = match found {
+                Some(e) => e,
+                None => {
+                    let node = &mut self.nodes[i as usize];
+                    if usize::from(node.n_edges) >= cap {
+                        cut += 1;
+                        continue;
+                    }
+                    let e = node.first_edge + u32::from(node.n_edges);
+                    node.n_edges += 1;
+                    self.edges[e as usize] = Edge {
+                        key: k,
+                        ..Edge::EMPTY
+                    };
+                    e
+                }
+            };
+            self.edges[e as usize].avail += 1;
+            if let Some(o) = out.get_mut(n) {
+                *o = e;
+                n += 1;
+            }
+        }
+        (n, cut)
+    }
+
+    /// The node's mean for `seat` in Q16, 0 before any visit.
+    fn mean(&self, i: u32, seat: usize) -> i128 {
+        let n = &self.nodes[i as usize];
+        if n.visits == 0 {
+            return 0;
+        }
+        i128::from(self.sums[i as usize][seat]) / i128::from(n.visits)
+    }
+
+    /// Edge `e`'s PUCT score at node `i` for its acting seat, with `a` edges
+    /// available.
+    pub fn score(&self, i: u32, e: u32, a: usize) -> i128 {
+        let seat = usize::from(self.nodes[i as usize].seat) % SEATS;
+        let edge = &self.edges[e as usize];
+        let q = match edge.child {
+            c if c != NONE && self.nodes[c as usize].visits > 0 => self.mean(c, seat),
+            _ => self.mean(i, seat),
+        };
+        let p = ONE / a.max(1) as i128;
+        let root = i128::from(isqrt(u64::from(edge.avail) << 16));
+        q + C_PUCT * p * root / ((1 + i128::from(edge.n)) * ONE * 256)
+    }
+
+    /// PUCT over `avail` (edges of node `i`, in candidate order): the highest
+    /// score, ties to the first.
+    pub fn select(&self, i: u32, avail: &[u32]) -> Option<u32> {
+        let mut best: Option<(i128, u32)> = None;
+        for &e in avail {
+            let s = self.score(i, e, avail.len());
+            if best.is_none_or(|(b, _)| s > b) {
+                best = Some((s, e));
+            }
+        }
+        best.map(|(_, e)| e)
+    }
+
+    /// Max-n backup: `v` is added to node `i` and every node above it, each
+    /// `visits += 1`, and each edge on the way `n += 1`.
+    pub fn backup(&mut self, mut i: u32, v: &[i64; SEATS]) {
+        loop {
+            let n = &mut self.nodes[i as usize];
+            n.visits += 1;
+            let (parent, via) = (n.parent, n.via);
+            for (s, x) in self.sums[i as usize].iter_mut().zip(v) {
+                *s += x;
+            }
+            if parent == NONE {
+                return;
+            }
+            self.edges[via as usize].n += 1;
+            i = parent;
+        }
+    }
+
+    /// Backup through edge `e` of node `i` with no child to add to: the edge
+    /// counts the simulation and the path from `i` up takes the value.
+    pub fn backup_edge(&mut self, i: u32, e: u32, v: &[i64; SEATS]) {
+        self.edges[e as usize].n += 1;
+        self.backup(i, v);
+    }
+}
+
+/// The integer square root: the largest `r` with `r * r <= x`.
+pub const fn isqrt(x: u64) -> u64 {
+    if x < 2 {
+        return x;
+    }
+    // Newton from above: 2^ceil(bits / 2) is at least the root.
+    let mut r = 1u128 << (32 - x.leading_zeros() / 2);
+    let x = x as u128;
+    loop {
+        let next = (r + x / r) / 2;
+        if next >= r {
+            break;
+        }
+        r = next;
+    }
+    r as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isqrt_is_the_floor_root() {
+        for x in 0..20_000u64 {
+            let r = isqrt(x);
+            assert!(r * r <= x && (r + 1) * (r + 1) > x, "{x}: {r}");
+        }
+        assert_eq!(isqrt(u64::from(u32::MAX) << 16), 16_777_215);
+    }
+}

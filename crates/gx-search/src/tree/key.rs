@@ -1,0 +1,263 @@
+//! `gx-search::tree::key`: an edge's semantic key, and the candidates of a
+//! searched point.
+//!
+//! A tree edge keyed by its index in the legal list names a different action
+//! in each world (audit F3), so an edge is keyed by what its action *is*, as
+//! the seat that takes it perceives it. The key is one `u64`:
+//!
+//! | bits | field |
+//! |---|---|
+//! | 61-63 | the decision kind (`DecisionKind as u8`) |
+//! | 58-60 | the acting seat, relative to the searching seat |
+//! | 50-57 | the code's class (`legal::class`), or [`MACRO`] |
+//! | 48-49 | the object tag: [`OBJ_NONE`], [`OBJ_CARD`], [`OBJ_SLOT`], [`OBJ_SEAT`] |
+//! | 24-47 | the object: `card << 8 \| face`, a slot, or a relative seat |
+//! | 8-23 | zero |
+//! | 0-7 | the aux byte: an ability index, a cast's face and mode, an attack's relative defender, a block's row, a macro variant |
+//!
+//! The object part is `(card id, face)` when the acting seat knows the slot in
+//! this world (`seat_view::sees`, CR 400.2), else `(0, slot)`: slot numbers
+//! are public and the same in every world, card ids the actor knows are the
+//! same in every world the searching seat can build. A code whose operand
+//! does not fit (a class this module does not map, an attack at a permanent,
+//! a block row past 255) is keyed by its whole operand under [`OBJ_NONE`]
+//! and counted in [`Cands::raw`]; nothing is ever keyed by list index.
+//!
+//! Two codes with one key (two copies of one basic land in hand) are one
+//! action: the first listed is kept.
+
+use core::fmt;
+
+use gx_core::control::{Decision, DecisionKind, Topic};
+use gx_core::legal::operand::{Action, Ref, decode, target};
+use gx_core::legal::{arg_of, class_of};
+use gx_view::seat_view;
+
+use crate::determinise::St;
+use crate::sim::{MAX_CANDIDATES, SEATS};
+
+use super::macros::Variant;
+
+/// The class byte a macro edge carries (no engine class uses it).
+pub const MACRO: u8 = 0xFE;
+/// Object tag: no object, or a raw operand.
+pub const OBJ_NONE: u64 = 0;
+/// Object tag: a card the acting seat knows, `card << 8 | face`.
+pub const OBJ_CARD: u64 = 1;
+/// Object tag: a slot the acting seat does not know.
+pub const OBJ_SLOT: u64 = 2;
+/// Object tag: a seat, relative to the searching seat.
+pub const OBJ_SEAT: u64 = 3;
+
+/// A tree edge's key: the action as its actor perceives it, packed as the
+/// module header lays out.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct EdgeKey(pub u64);
+
+impl fmt::Debug for EdgeKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "EdgeKey({:#018x})", self.0)
+    }
+}
+
+impl EdgeKey {
+    /// Packs the fields.
+    pub const fn pack(kind: u8, rel: u8, class: u8, tag: u64, obj: u32, aux: u8) -> Self {
+        EdgeKey(
+            (kind as u64 & 7) << 61
+                | (rel as u64 & 7) << 58
+                | (class as u64) << 50
+                | (tag & 3) << 48
+                | (obj as u64 & 0xFF_FFFF) << 24
+                | aux as u64,
+        )
+    }
+
+    /// The class byte.
+    pub const fn class(self) -> u8 {
+        (self.0 >> 50) as u8
+    }
+
+    /// The aux byte.
+    pub const fn aux(self) -> u8 {
+        self.0 as u8
+    }
+
+    /// The acting seat, relative to the searching seat.
+    pub const fn rel(self) -> u8 {
+        ((self.0 >> 58) & 7) as u8
+    }
+}
+
+/// `seat` relative to `searching` (0 is the searching seat).
+pub const fn rel(seat: u8, searching: u8) -> u8 {
+    ((seat as usize + SEATS - (searching as usize % SEATS)) % SEATS) as u8
+}
+
+/// The object part of `slot` as `actor` perceives it in `g`.
+fn object(g: &St, slot: u16, actor: u8) -> (u64, u32) {
+    match g.slots.get(usize::from(slot)) {
+        Some(s) if seat_view::sees(s, actor, SEATS) => {
+            (OBJ_CARD, u32::from(s.card) << 8 | u32::from(s.face))
+        }
+        _ => (OBJ_SLOT, u32::from(slot)),
+    }
+}
+
+/// The key of `code`, posed by `dec` in `g`, for the search of seat
+/// `searching`; the flag says it fell back to the raw operand.
+pub fn key(g: &St, dec: &Decision, searching: u8, code: u32) -> (EdgeKey, bool) {
+    let actor = dec.answerer;
+    let (kind, r, c) = (dec.kind as u8, rel(actor, searching), class_of(code));
+    let at = |tag: u64, obj: u32, aux: u8| EdgeKey::pack(kind, r, c, tag, obj, aux);
+    let slot = |s: u16, aux: u8| {
+        let (tag, obj) = object(g, s, actor);
+        at(tag, obj, aux)
+    };
+    let raw = (at(OBJ_NONE, arg_of(code), 0), true);
+    let k = match decode(code) {
+        Action::Pass | Action::Keep | Action::Mulligan | Action::Done | Action::Abandon => {
+            at(OBJ_NONE, arg_of(code), 0)
+        }
+        Action::PlayLand { slot: s, face } => slot(s, face),
+        Action::TurnFaceUp { slot: s } => slot(s, arg_of(code) as u8),
+        Action::Mana { slot: s, ability } | Action::Activate { slot: s, ability } => {
+            slot(s, ability)
+        }
+        Action::Cast {
+            slot: s,
+            face,
+            mode,
+        } => slot(s, (face & 0xF) | (mode & 0xF) << 4),
+        Action::Choose { n } if dec.kind == DecisionKind::Choose && dec.topic == Topic::Target => {
+            match target(n) {
+                Ref::Seat(t) => at(OBJ_SEAT, u32::from(rel(t, searching)), 0),
+                Ref::Object(s) => slot(s, 0),
+            }
+        }
+        Action::Attack {
+            slot: s,
+            target: Ref::Seat(t),
+        } => slot(s, rel(t, searching)),
+        Action::Block {
+            slot: s,
+            attacker_row,
+        } if attacker_row <= 0xFF => slot(s, attacker_row as u8),
+        _ => return raw,
+    };
+    (k, false)
+}
+
+/// One candidate of a searched point: its key, the index of the first listed
+/// code with that key (for a macro, its first step), and the macro variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Cand {
+    /// The key.
+    pub key: EdgeKey,
+    /// The code index this candidate plays first.
+    pub code: u16,
+    /// The macro variant, for a declaration's candidate.
+    pub variant: Option<Variant>,
+}
+
+/// The candidates of one searched point, in candidate order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Cands {
+    /// How many of `c` are set.
+    pub n: u8,
+    /// The candidates: the base answer first, then ascending by key.
+    pub c: [Cand; MAX_CANDIDATES],
+    /// Codes whose key the cut left out.
+    pub cut: u16,
+    /// Codes keyed by their raw operand.
+    pub raw: u16,
+}
+
+impl Cands {
+    /// The candidates set.
+    pub fn as_slice(&self) -> &[Cand] {
+        &self.c[..usize::from(self.n)]
+    }
+
+    /// Their keys, in candidate order.
+    pub fn keys(&self) -> impl Iterator<Item = EdgeKey> + '_ {
+        self.as_slice().iter().map(|c| c.key)
+    }
+
+    /// The candidate with key `k`.
+    pub fn find(&self, k: EdgeKey) -> Option<&Cand> {
+        self.as_slice().iter().find(|c| c.key == k)
+    }
+}
+
+/// The candidates at a searched point that is not a declaration: the key of
+/// `codes[base]` (the base policy's answer) first, then the other distinct
+/// keys ascending, cut to `cap` (clamped to `1..=MAX_CANDIDATES`).
+///
+/// The order is a function of the key set and the base answer's key, never of
+/// the list's order: a shuffled list gives the same keys (the code indices
+/// name each key's first listed code).
+pub fn candidates(
+    g: &St,
+    dec: &Decision,
+    searching: u8,
+    codes: &[u32],
+    base: u16,
+    cap: usize,
+) -> Cands {
+    let cap = cap.clamp(1, MAX_CANDIDATES);
+    let mut out = Cands::default();
+    let Some(&bc) = codes.get(usize::from(base)) else {
+        return out;
+    };
+    let (bk, braw) = key(g, dec, searching, bc);
+    out.c[0] = Cand {
+        key: bk,
+        code: base,
+        variant: None,
+    };
+    out.n = 1;
+    // The rest: the `cap - 1` smallest distinct keys other than the base's,
+    // kept sorted, each with how many codes it stands for.
+    let mut rest = [(EdgeKey(0), 0u16, 0u16); MAX_CANDIDATES];
+    let mut n_rest = 0usize;
+    let mut kept_base = 0u16;
+    out.raw = u16::from(braw);
+    for (i, &c) in codes.iter().enumerate() {
+        if i == usize::from(base) {
+            kept_base += 1;
+            continue;
+        }
+        let (k, raw) = key(g, dec, searching, c);
+        out.raw += u16::from(raw);
+        if k == bk {
+            kept_base += 1;
+            continue;
+        }
+        if let Some(e) = rest[..n_rest].iter_mut().find(|e| e.0 == k) {
+            e.2 += 1;
+            continue;
+        }
+        let pos = rest[..n_rest].partition_point(|e| e.0 < k);
+        if n_rest < cap - 1 {
+            rest.copy_within(pos..n_rest, pos + 1);
+            rest[pos] = (k, i as u16, 1);
+            n_rest += 1;
+        } else if pos < n_rest {
+            rest.copy_within(pos..n_rest - 1, pos + 1);
+            rest[pos] = (k, i as u16, 1);
+        }
+    }
+    let mut kept = u32::from(kept_base);
+    for &(k, code, count) in &rest[..n_rest] {
+        out.c[usize::from(out.n)] = Cand {
+            key: k,
+            code,
+            variant: None,
+        };
+        out.n += 1;
+        kept += u32::from(count);
+    }
+    out.cut = (codes.len() as u32).saturating_sub(kept) as u16;
+    out
+}

@@ -1,3 +1,150 @@
-//! `gx-search::tree`: the search tree.
+//! `gx-search::tree`: the search tree — single-observer PUCT over semantic
+//! edge keys, opponents as max-n nodes, declarations as macro edges.
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! It is SR1B's loop ([`crate::sim`]) with a tree on top: each simulation
+//! builds a world of the root redealt by what the searching seat may know,
+//! descends the tree from the root, and walks with the base policy between
+//! searched points of *any* seat, so an opponent's searched point is a node
+//! that chooses for its own entry of the value vector (D2 (c)).
+//!
+//! Four properties are built in, not measured later:
+//!
+//! - **Semantic keys** ([`key`]): an edge names an action as its actor
+//!   perceives it, never a list index, so its statistics mean the same action
+//!   in every world (audit F3). Root keys come from the searching seat's view
+//!   and are the same in every world.
+//! - **The availability rule** ([`node`]): an edge's exploration term counts
+//!   only the visits in which it was legal.
+//! - **Max-n** ([`node`]): the leaf's per-seat vector is backed up whole and a
+//!   node reads its acting seat's entry; no scalar is formed (lesson B1).
+//! - **Macro edges** ([`macros`]): a whole attack or block declaration is one
+//!   edge (D1 (b)), so gaussian's one-decision-per-creature combat (D16) does
+//!   not multiply depth.
+//!
+//! A simulation at node `v`: list this world's candidates at `v`'s point
+//! (the base answer first, then ascending by key, at most six), count each
+//! existing edge's availability, add new edges while `v` has fewer than six,
+//! pick one by PUCT, apply it (a code, or the macro's steps), and walk to the
+//! next point of any seat. A missing child is created there and the leaf
+//! scored once; a child whose `(acting seat, kind)` is not the point this
+//! world reached ends the simulation with a leaf too (`diverged`); otherwise
+//! the simulation descends. A searched point with one candidate is not a
+//! node: it is applied and the walk goes on.
+//!
+//! The root's choice is the edge with the most visits (ties to candidate
+//! order). A [`Stop`](crate::sim::Stop) before the budget, or no scored
+//! simulation, plays the base answer, as SR1B's flat strategy does.
+//!
+//! Slabs are sized from the budget and allocated inside
+//! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]). Not
+//! built here, by the brief: transpositions, tree reuse across decisions,
+//! early stops, progressive widening, a learned prior, paranoid backup.
+
+pub mod key;
+pub mod macros;
+pub mod node;
+pub mod select;
+
+pub use select::Searcher;
+
+use crate::sim::{MAX_CANDIDATES, SEATS};
+
+use key::EdgeKey;
+use macros::Variant;
+
+/// What one tree search decided, and what it saw on the way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    /// The chosen index into the root's legal list (for a macro, its first
+    /// step).
+    pub choice: u16,
+    /// The base policy's answer at the root.
+    pub base: u16,
+    /// Whether the root was searched: `false` for a declaration's later
+    /// decision, a root with one candidate, or a root with fewer than two
+    /// codes, whose choice is the base answer.
+    pub searched: bool,
+    /// The macro variant chosen at a declaration root.
+    pub variant: Option<Variant>,
+    /// Simulations attempted, refusals and stalls included.
+    pub sims: u32,
+    /// Simulations whose leaf was backed up.
+    pub scored: u32,
+    /// Simulations whose world the redeal refused.
+    pub refused_mark: u32,
+    /// Simulations whose world's root list was not the root's.
+    pub refused_list: u32,
+    /// Simulations that could not finish (an apply error, a halt).
+    pub stalled: u32,
+    /// Simulations that reached the walk cap; their leaf is scored.
+    pub capped: u32,
+    /// Codes or keys a candidate list or a full node left out.
+    pub cut: u32,
+    /// Simulations that met a child whose point differs from the world's.
+    pub diverged: u32,
+    /// Macro steps that had no legal step and were finished by the base
+    /// policy.
+    pub macro_failed: u32,
+    /// Codes keyed by their raw operand.
+    pub raw_keyed: u32,
+    /// Nodes in the tree.
+    pub nodes: u32,
+    /// The deepest node's depth (the root is 0).
+    pub max_depth: u32,
+    /// Decisions the base-policy walks answered.
+    pub decisions: u64,
+    /// Decisions applied along tree edges that already had a child.
+    pub replayed: u64,
+    /// Turn boundaries the walks crossed.
+    pub turns: u64,
+    /// The run stopped before the budget, or scored nothing: the choice is
+    /// `base`.
+    pub stopped: bool,
+    /// The root's candidates, in candidate order.
+    pub root_n: u8,
+    /// Their keys.
+    pub root_keys: [EdgeKey; MAX_CANDIDATES],
+    /// Their visits.
+    pub root_visits: [u32; MAX_CANDIDATES],
+    /// The root's value sum.
+    pub root_value: [i64; SEATS],
+}
+
+impl Default for Outcome {
+    fn default() -> Self {
+        Self {
+            choice: 0,
+            base: 0,
+            searched: false,
+            variant: None,
+            sims: 0,
+            scored: 0,
+            refused_mark: 0,
+            refused_list: 0,
+            stalled: 0,
+            capped: 0,
+            cut: 0,
+            diverged: 0,
+            macro_failed: 0,
+            raw_keyed: 0,
+            nodes: 0,
+            max_depth: 0,
+            decisions: 0,
+            replayed: 0,
+            turns: 0,
+            stopped: false,
+            root_n: 0,
+            root_keys: [EdgeKey(0); MAX_CANDIDATES],
+            root_visits: [0; MAX_CANDIDATES],
+            root_value: [0; SEATS],
+        }
+    }
+}
+
+impl Outcome {
+    /// Simulations refused or failed, for a test that must see zero.
+    pub fn failures(&self) -> u32 {
+        self.refused_mark + self.refused_list + self.stalled
+    }
+}
