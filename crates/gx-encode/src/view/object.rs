@@ -9,6 +9,22 @@ use super::{Object, Pending, Place, SeatView};
 use crate::facts::FaceFacts;
 
 impl SeatView<'_> {
+    /// The object at list position `at`, exactly as [`super::SeatView::objects`]
+    /// yields it there, and `None` when `at` is not a listed position. The
+    /// zone offset table names the one listed zone that holds the position
+    /// (an empty zone's equal offsets are skipped by the strict upper bound),
+    /// so one zone header read replaces walking the list: the caller reads one
+    /// object of `n` in `O(LISTED)` rather than in `O(n)`.
+    pub fn object_at(&self, at: u16) -> Option<Object> {
+        let (i, l) = self
+            .zones()
+            .enumerate()
+            .find(|&(i, _)| self.offs[i] <= at && at < self.offs[i + 1])?;
+        let l = *l;
+        let slot = *self.b.zone(l.zone).get(usize::from(at - self.offs[i]))?;
+        Some(self.object(at, l.place, l.zone_seat, slot, false))
+    }
+
     /// The object in `slot`, listed at position `at`. `reveal` is the
     /// [`super::FullView`]'s one difference: the object counts as known to
     /// the viewer whatever `seat_view::sees` says.

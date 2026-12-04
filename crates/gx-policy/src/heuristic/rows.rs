@@ -3,9 +3,10 @@
 //!
 //! Design: `docs/hld/00-overview.md` (module map row `gx-policy`).
 //!
-//! [`super::object`] is `SeatView::objects().nth`, so a rule that reads one
-//! object per option walks the whole list per option. [`Rows`] walks the list
-//! once, keyed by [`Object::at`], and every lookup after that is an array read.
+//! [`super::object`] reads the one object an action names
+//! ([`SeatView::object_at`]), so a rule that reads one object per option pays
+//! that read per option. [`Rows`] walks the list once, keyed by
+//! [`Object::at`], and every lookup after that is an array read.
 //! It is a plain array, so nothing allocates.
 
 use gx_encode::SeatView;

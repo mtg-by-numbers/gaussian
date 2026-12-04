@@ -226,10 +226,7 @@ fn commander_cast(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
     p.codes.iter().enumerate().position(|(i, &c)| {
         class_of(c) == class::CAST
             && o.get(i).is_some_and(|a| match a.subject {
-                Named::Object(at) => v
-                    .objects()
-                    .nth(usize::from(at))
-                    .is_some_and(|ob| ob.place == Place::Command),
+                Named::Object(at) => v.object_at(at).is_some_and(|ob| ob.place == Place::Command),
                 _ => false,
             })
     })
@@ -238,7 +235,7 @@ fn commander_cast(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
 /// Whether `named` is an object owned by the answering seat (relative 0).
 fn own_is_self(v: &SeatView<'_>, named: Named) -> bool {
     matches!(named, Named::Object(at)
-        if v.objects().nth(usize::from(at)).is_some_and(|ob| ob.owner == 0))
+        if v.object_at(at).is_some_and(|ob| ob.owner == 0))
 }
 
 /// The wire bot's target rule (CR 601.2c, applied topic-blind to any
