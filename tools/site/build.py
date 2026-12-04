@@ -14,7 +14,9 @@ redirects, MOVED). Markdown, Mermaid fences and byte-layout SVGs go through
 tools/spike/site.py's renderer; Mermaid renders in the browser from one pinned CDN build
 (MERMAID_URL, MERMAID_SRI). Generated on every build: the reports index (table and chart, so
 adding a report is a file drop: see docs/reports/README.md), and the compliance page's tiles,
-chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json).
+chart and roadmap dates (from docs/hld/spec/analytics.json and docs/roadmap.json), and the
+roadmap page's chart and table with each linked row's state read from GitHub and the newest
+commit as "we are here" (tools/site/roadmap_live.py); --check draws them as committed.
 
 The build fails on a broken link or anchor, a table cell too wide for its box, a nav title
 over nav.NAV_MAX characters, a `<details>` and `<summary>` written on one line, and a `## `
@@ -313,9 +315,10 @@ def roadmap_rows():
     return {r["name"]: r for sec in data["sections"] for r in sec["rows"]}
 
 
-def roadmap_dates(text):
-    """`<!-- roadmap:NAME -->` becomes that roadmap row's state and dates, so no date is typed by hand."""
-    rows = roadmap_rows()
+def roadmap_dates(text, live=None):
+    """`<!-- roadmap:NAME -->` becomes that roadmap row's state and dates, so no date is typed by hand.
+    `live` is the live roadmap (live_roadmap) when the build has one: its rows' states are the derived ones."""
+    rows = {r["name"]: r for sec in live["sections"] for r in sec["rows"]} if live else roadmap_rows()
 
     def one(m):
         r = rows.get(m.group(1).strip())
@@ -340,6 +343,35 @@ def mask_code(text):
 
 
 WAVES_MARK = "<!-- waves -->"
+ROADMAP_SVG_MARK = "ROADMAPLIVESVG"
+
+
+def live_roadmap(offline=False):
+    """The roadmap with each linked row's state and counts read from GitHub, and `as_of` the newest
+    commit (tools/site/roadmap_live.py). None offline: the page then shows the committed chart and
+    table as they are. Never committed."""
+    if offline:
+        return None
+    import roadmap
+    import roadmap_live
+    with open(ROADMAP, encoding="utf-8") as f:
+        data = roadmap.measures(json.load(f))
+    return roadmap_live.derive(data, roadmap_live.facts_for_build(offline), roadmap_live.head_time())
+
+
+def with_live_roadmap(text, live):
+    """roadmap.md with the generated table and the chart reference replaced by the live ones."""
+    import roadmap
+    head, rest = text.split(roadmap.BEGIN, 1)
+    text = head + roadmap.table(live) + rest.split(roadmap.END, 1)[1]
+    return re.sub(r"!\[[^\]]*\]\(img/roadmap\.svg\)", ROADMAP_SVG_MARK, text, count=1)
+
+
+def live_roadmap_figure(live):
+    """The live chart, inlined as the committed one would be (tools/spike/site.py inline_svg)."""
+    import roadmap
+    svg = re.sub(r"@media \(prefers-color-scheme: dark\)\{.*\}\s*</style>", "</style>", roadmap.svg(live), flags=re.S)
+    return f'<figure class="lay">{svg}</figure>'
 
 
 def waves_text(offline=False):
@@ -444,6 +476,7 @@ class Site:
     def __init__(self, out=None, offline=False):
         self.out = out
         self.offline = offline
+        self._live_roadmap = False
         self.metas = reports()
         self.titles = all_titles()
         self.sections = plan(self.titles, self.metas)
@@ -453,6 +486,12 @@ class Site:
         self.errors, self.anchor_checks, self.anchors = [], [], {}
         self.headings = {}
         self.errors += nav.long_titles(self.sections)
+
+    def live_roadmap(self):
+        """The live roadmap, read once per build (None offline)."""
+        if self._live_roadmap is False:
+            self._live_roadmap = live_roadmap(self.offline)
+        return self._live_roadmap
 
     def href(self, src, full, frag):
         """The href for a link in docs/src to `full` (relative to docs/), or None if broken."""
@@ -496,15 +535,19 @@ class Site:
             text = with_index(text, self.metas, CHART_MARK)
             chart = chart_svg(self.metas, False)
         if rel == "compliance.md":
-            text = roadmap_dates(text)
+            text = roadmap_dates(text, self.live_roadmap())
         if rel == "roadmap.md":
             text = text.replace(WAVES_MARK, waves_text(offline=self.offline))
+            if self.live_roadmap():
+                text = with_live_roadmap(text, self.live_roadmap())
         self.errors += nav.one_line_folds(rel, text)
         self.scan_links(rel, text)
         md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", TocExtension(slugify=gh_slug)])
         body = spike.render(rel, self.known, link=lambda full, frag: self.href(rel, full, frag) or "#broken", md=md, text=text)
         if chart:
             body = body.replace(f"<p>{CHART_MARK}</p>", f'<figure class="chart">{chart}</figure>')
+        if rel == "roadmap.md" and self.live_roadmap():
+            body = body.replace(f"<p>{ROADMAP_SVG_MARK}</p>", live_roadmap_figure(self.live_roadmap()))
         if rel == "compliance.md":
             row = ledger_row()
             body = body.replace(COMPLIANCE_TILES, compliance_tiles(row, out_path("analytics.md")))

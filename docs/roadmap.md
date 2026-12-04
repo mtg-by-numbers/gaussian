@@ -132,5 +132,15 @@ The rule ids that follow and the compiled count are read from the newest row of
 ## Keeping it current
 
 The chart and the table are generated from [`roadmap.json`](roadmap.json) by
-[`tools/site/roadmap.py`](../tools/site/roadmap.py). Update the data file and
-its `as_of` time, run the tool, and commit all three.
+[`tools/site/roadmap.py`](../tools/site/roadmap.py). The JSON is the plan: names,
+start and end estimates, gates and each row's `done_when`. Progress is not typed
+there. A row names what proves it in `links` (issue or pull request numbers, a
+milestone, a label, or a branch or title pattern with the number of pull requests
+`expect`ed), and the published site reads them from GitHub each time it builds
+([`tools/site/roadmap_live.py`](../tools/site/roadmap_live.py)): a row is done when
+every linked issue is closed and every linked pull request merged, in work while a
+linked pull request is open or merged or an open linked issue is `in-progress`, and
+its measure leads with the counts. "We are here" is the newest commit. A row with no
+links keeps its written state and shows "not linked" on the site. The committed
+chart and table draw the JSON as written; a change to the plan is an edit to the
+JSON, a run of the tool, and a commit of all three.

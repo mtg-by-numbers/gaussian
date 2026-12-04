@@ -10,6 +10,10 @@ place of `measure` takes its measure from the newest row of docs/hld/spec/analyt
 `{transition_4:,.0f} instr. per decision` a bench row (`<bench>_<seats>`, the baseline's count the
 row copies). Each filled measure is a row of docs/hld/spec/bench-manifest.json.
 
+This tool draws the JSON as written: the committed chart and table. The published site draws the
+live roadmap instead (tools/site/roadmap_live.py): each row's `links` read from GitHub, and `as_of`
+from the newest commit, at build time, never committed.
+
   python3 tools/site/roadmap.py            write the SVG and the table
   python3 tools/site/roadmap.py --check    exit 1 if either is stale
 """
@@ -105,7 +109,8 @@ def svg(data):
         y += SECTION
         for r in s["rows"]:
             x0, x1 = ax.x(when(r["start"])), ax.x(when(r["end"]) + (dt.timedelta(days=1) if "T" not in r["end"] else dt.timedelta()))
-            tip = f'{r["name"]}: {STATE[r["state"]]}, {r["measure"]}'
+            word = STATE[r["state"]] + (", not linked" if r.get("_unlinked") else "")
+            tip = f'{r["name"]}: {word}, {r["measure"]}'
             out.append(f'<text class="gxn" x="8" y="{y + 15}">{html.escape(r["name"])}</text>')
             if r["state"] == "done":
                 out.append(bar(x0, x1, y + 5, "rmd", tip))
@@ -120,7 +125,7 @@ def svg(data):
                 out.append(f'<path class="{"rmp" if r["state"] == "planned" else "rma"}" '
                            f'd="M{e:.1f},{y + 5}l7,6l-7,6z"/>')
             out.append(f'<text class="gxm" x="{split + DAYS_W + 16}" y="{y + 15}">'
-                       f'{html.escape(STATE[r["state"]] + " · " + r["measure"])}</text>')
+                       f'{html.escape(word + " · " + r["measure"])}</text>')
             y += ROW
     for m in data["milestones"]:
         x = ax.x(when(m["at"]) + dt.timedelta(days=1))
@@ -150,7 +155,11 @@ def table(data):
     for s in data["sections"]:
         for r in s["rows"]:
             end = day(r["end"]) + (" and on" if r.get("open") else "")
-            lines.append(f'| {s["name"]} | {r["name"]} | {STATE[r["state"]]} | {day(r["start"])} | {end} | {r["measure"]} |')
+            word = STATE[r["state"]] + (" (not linked)" if r.get("_unlinked") else "")
+            lines.append(f'| {s["name"]} | {r["name"]} | {word} | {day(r["start"])} | {end} | {r["measure"]} |')
+    if data.get("_live"):
+        lines += ["", "State and counts of linked rows read from GitHub when the site was built; "
+                  "\"not linked\" rows show the state written in `roadmap.json`."]
     src = data.get("_from_commits") or {}
     if src:
         lines += ["", "Measures filled from the data: " + "; ".join(f"{k} at `{v[:10]}`" for k, v in sorted(src.items()))
