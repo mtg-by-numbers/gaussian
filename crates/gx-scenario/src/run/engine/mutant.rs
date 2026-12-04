@@ -287,6 +287,7 @@ groups! {
     pb12::Pb12 + HOMES + SCOPED + PLAN,
     adventures::Adventures + SCOPED + PLAN,
     stack_exits::StackExits + HOMES + SCOPED + PLAN,
+    aftermath::Aftermath + SCOPED + PLAN,
 }
 
 mod ext;

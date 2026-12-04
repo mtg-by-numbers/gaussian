@@ -9,8 +9,8 @@ use std::any::Any;
 
 group! {
     StackExits;
-    /// The exile a spell cast with flashback owes (CR 702.34a) is skipped when
-    /// an effect's `MOVE` takes the spell off the stack: it goes where the
+    /// The exile a spell cast with flashback or as an aftermath half owes (CR
+    /// 702.34a, 702.127a) is skipped when an effect's `MOVE` takes the spell off the stack: it goes where the
     /// effect says. The fixture names the moving spell `@bounce`.
     GraveyardCastExitByMove,
 }
@@ -23,8 +23,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::GraveyardCastExitByMove,
-    &["702.34a"],
-    &["a-flashback-spell-returned-to-hand-is-exiled"],
+    &["702.34a", "702.127a"],
+    &[
+        "a-flashback-spell-returned-to-hand-is-exiled",
+        "aftermath-spell-returned-to-its-owners-hand-is-exiled",
+    ],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -55,7 +58,7 @@ impl Hooks for M {
             let Some(now) = g.g.regions().slots.get(i).copied() else {
                 continue;
             };
-            if old.zone == stack && now.zone == exile && old.cast_as == 8 {
+            if old.zone == stack && now.zone == exile && (old.cast_as == 8 || old.cast_as == 11) {
                 let to = zone::hand(usize::from(now.owner()));
                 g.move_slot_dirty(i, now.zone, to, Pos::Top)?;
             }

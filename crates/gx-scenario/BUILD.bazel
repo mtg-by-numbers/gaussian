@@ -108,6 +108,7 @@ gx_tests(
     ],
     data = {
         "adventures_mutants": LEDGER_DATA,
+        "aftermath_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
