@@ -1,0 +1,97 @@
+//! `gx-compile::layout::paid`: the object an activated ability's cost
+//! sacrificed becomes the ability's X (CR 400.7j, 608.2h, 107.3c).
+//!
+//! "{B}, {T}, sacrifice another creature: create X 2/2 black Zombie tokens,
+//! where X is the sacrificed creature's power" reads the cost part's object at
+//! resolution. The engine leg [`leg::SACRIFICE_OTHER_POWER`] writes that
+//! object's last-known power into the ability's X (M1D-4a); this module marks
+//! the leg so a routine reading `ctx.x` is fed, and refuses every other use of
+//! a paid object.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::Body;
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_prog::spell::{self, leg};
+
+use crate::filter::Refusal;
+use crate::routine::targets::{paid_mask, paid_other};
+
+/// The one refusal a paid object outside this shape gives.
+const PAID_OBJECT: &str = "compile:paid object";
+
+/// Whether `f` excludes the ability's source at any depth (CR 109.2).
+fn excludes_source(f: &Filter) -> bool {
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    match f {
+        x if *x == other => true,
+        Filter::AllOf(v) => v.iter().any(excludes_source),
+        _ => false,
+    }
+}
+
+/// Whether the sacrifice at part `k` is "another creature" (CR 109.2).
+fn another(set: &ObjSet) -> bool {
+    let ObjSet::Zone { filter, .. } = set else {
+        return false;
+    };
+    excludes_source(filter)
+}
+
+/// Marks the sacrifice leg `body` reads as the paid object's power, returning
+/// whether it did (CR 400.7j, 608.2h). Refuses `compile:paid object` unless
+/// every read is `Expr::Of(Prop::Power, ObjRef::Paid(k))` for one `k`, part
+/// `k` is a sacrifice of count 1 that may not take the source (CR 109.2), and
+/// no mana part has `X` (CR 107.3c).
+pub(super) fn mark(cost: &Cost, body: &Body, legs: &mut [spell::Leg]) -> Result<bool, Refusal> {
+    let mask = paid_mask(body);
+    if mask == 0 {
+        return Ok(false);
+    }
+    if mask.count_ones() != 1 || paid_other(body) {
+        return Err(PAID_OBJECT.into());
+    }
+    let k = mask.trailing_zeros();
+    let Some(CostPart::Sacrifice { count: 1, set }) = cost.parts.get(k as usize) else {
+        return Err(PAID_OBJECT.into());
+    };
+    // CR 107.3c: an `{X}` in the cost is chosen on announcement, so it can
+    // never be the sacrificed object's power.
+    if cost
+        .parts
+        .iter()
+        .any(|p| matches!(p, CostPart::Mana(m) if m.x > 0))
+    {
+        return Err(PAID_OBJECT.into());
+    }
+    // `ability_row` pushes one leg for every part but mana and `{T}`.
+    let before = cost.parts[..k as usize]
+        .iter()
+        .filter(|p| !matches!(p, CostPart::Mana(_) | CostPart::Tap))
+        .count();
+    let Some(l) = legs.get_mut(before) else {
+        return Err(PAID_OBJECT.into());
+    };
+    match l.kind {
+        leg::SACRIFICE_OTHER => {}
+        // The release nests "another" in the set's card-kind conjunction
+        // (`AllOf([Permanent, AllOf([Type, Not(SameObject(Source))]))]`),
+        // which `parts::leg` reads as a plain sacrifice; the compiled filter
+        // still excludes the source, so the leg records the power all the
+        // same (CR 109.2, 400.7j).
+        leg::SACRIFICE if another(set) => {}
+        _ => return Err(PAID_OBJECT.into()),
+    }
+    l.kind = leg::SACRIFICE_OTHER_POWER;
+    Ok(true)
+}
+
+/// Refuses `compile:paid object` when a body outside an activated ability
+/// reads a paid object: only an activation has cost parts (CR 400.7j).
+pub(super) fn none(body: &Body) -> Result<(), Refusal> {
+    if paid_mask(body) != 0 || paid_other(body) {
+        return Err(PAID_OBJECT.into());
+    }
+    Ok(())
+}

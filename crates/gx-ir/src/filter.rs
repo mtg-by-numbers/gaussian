@@ -113,6 +113,9 @@ pub enum ObjRef {
     /// after a zone change made it a new object (CR 400.7: "it" in an ability
     /// that refers to the card the source became).
     SourceCard,
+    /// The object paid for cost part `k` of this activated ability (CR 400.7j:
+    /// an effect finds what its cost moved; CR 608.2h: as it last existed).
+    Paid(u8),
 }
 
 /// One player the ability names.

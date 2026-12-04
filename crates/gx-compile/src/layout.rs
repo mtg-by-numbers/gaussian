@@ -39,6 +39,7 @@ use colours::ability_colours;
 
 mod keyword;
 pub use keyword::keyword_bit;
+mod paid;
 mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
 /// Card type bits, 02-signature order.
@@ -273,6 +274,8 @@ fn ability_row(
             filter: gx_prog::filter::Filter::ANY,
         });
     }
+    // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
+    let paid = paid::mark(cost, body, &mut legs)?;
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
@@ -284,7 +287,7 @@ fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x {
+    if c.x && !paid {
         return Err("engine:activated X".into());
     }
     if c.reads_group {
@@ -422,7 +425,10 @@ fn abilities<'a>(
                 ta.resize(row.abilities.len(), Vec::new());
                 ea.resize(row.abilities.len(), Vec::new());
             }
-            Ability::Spell(b) => spell_body = Some(b),
+            Ability::Spell(b) => {
+                paid::none(b)?;
+                spell_body = Some(b);
+            }
             Ability::Activated { cost, limits, body } => {
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
@@ -447,6 +453,7 @@ fn abilities<'a>(
                 }
             }
             Ability::Triggered { event, body } => {
+                paid::none(body)?;
                 if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
                     return Err("engine:triggers per face".into());
                 }
