@@ -1,0 +1,39 @@
+# Four seats: a seat's card on an adventure leaves the game with it (CR
+# 800.4a), so nobody is offered a cast of it from exile (CR 716.3d).
+scenario a-card-on-an-adventure-of-a-departed-seat-is-offered-to-no-one
+cites 716.3d 800.4a
+source cr-rule 716.3d
+seats 4
+format duel
+tag multiplayer leave faces
+def "Wandering Squire" creature 2/2 cost {1} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+mana p1 {R}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sq exile
+castable-face @sq 0
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+stale @sq
+count p1 exile 0
