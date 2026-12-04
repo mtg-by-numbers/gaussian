@@ -69,12 +69,14 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // action's own mark makes it all or nothing from its first write on,
         // and nothing between `ChoiceMade` and it can fail (below).
         let ready = prepare(cx, dec.seat, code)?;
+        super::loops::on_answer(cx, dec, code)?;
         cx.answer(dec.frame, code)?;
         return ready.open(cx);
     }
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(stall)?;
     let r = cx
         .answer(dec.frame, code)
+        .and_then(|()| super::loops::on_answer(cx, dec, code))
         .and_then(|()| resume(cx, posing, dec, code));
     if let Err(e) = r {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
@@ -91,6 +93,7 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if inner {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         cx.answer(dec.frame, code)?;
+        super::loops::on_answer(cx, dec, code)?;
         return resume(cx, posing, dec, code).map(|_| ());
     }
     commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))

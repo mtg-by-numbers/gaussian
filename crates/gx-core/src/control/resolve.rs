@@ -461,6 +461,7 @@ fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Flow, StepError> {
     cx.pop()?;
+    super::loops::on_resolve(cx)?;
     if !super::turn_end::ending(cx) {
         to_active(cx)?;
     }
