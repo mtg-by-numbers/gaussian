@@ -722,3 +722,6 @@ oracle!(
     600,
     true
 );
+
+#[path = "incremental_oracle/keyword_dep.rs"]
+mod keyword_dep;
