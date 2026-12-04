@@ -564,39 +564,51 @@ close.
 
 ```mermaid
 flowchart TB
-  P["Priority push"] --> A{"armed?"}
+  P["priority grant<br/>after a resolve"] --> A{"armed?"}
   A -->|no| X(["no work"])
-  A -->|yes| F["fingerprint masked<br/>store bytes"]
+  A -->|yes| F["fingerprint of the<br/>canonical state"]
   F --> RG[("Game frame:<br/>ring of 8")]
   RG --> Q{"same period<br/>seen twice?"}
   Q -->|yes| D["GameOver: draw"]
   Q -->|no| X
 ```
 
-`Game.forced` counts `Resolve` pops since the last action other than a pass or
-a one-option `Choose`; at 16 the detector is armed, and any such action
-disarms it and clears the ring. Armed, each `Priority` push hashes the store
-with the masks below into a 64-bit fingerprint; when a fingerprint repeats at
-the same distance twice in the ring, the cycle is a mandatory loop and
-`GameOver` ends the game as a draw.
+`Game.forced` counts `Resolve` pops since the last answer other than a pass or
+a one-option answer, and only once turns have begun (during the mulligans the
+same frame holds the bottom counts in `ring[0]`, so the `Game` frame must be at
+`PLAYING`); it stops counting at 16, which arms the detector, and any other
+answer clears it, `ring_n` and `ring_at` in one write (a yes or no "may" is a
+real choice, CR 104.4b's second sentence). Armed, each priority grant that
+follows a resolution (the pass counter is 0), after rule 117.5's loop has gone
+quiet, hashes the state with the masks below into a 64-bit fingerprint; when a
+fingerprint equals the ones at distance `d` and `2d` back in the ring (`d` from
+1 to 4, with `ring_n` above `2d`), the cycle is a mandatory loop and `GameOver`
+with no winner ends the game as a draw (CR 104.4a, 104.4b, 733.4). A game
+already over is not checked.
 
 <details>
-<summary>Full numbers: rollback (CR 734), 6 rows</summary>
+<summary>Full numbers: loop fingerprint, 7 rows</summary>
 
 | Store bytes | In the fingerprint | Why |
 |---|---|---|
-| incarnation in slots and in every stored ObjRef | masked to 0 | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
-| slot timestamps, `ce` timestamps, the header's next timestamp | replaced by rank among live values | grow every cycle; only their order matters (CR 613.7) |
-| this-turn history tallies, event batch counter, payload area | masked | grow or churn every cycle |
-| LKI records and the LKI spill pool | masked | follow the objects; freed by reference count ([D17](00-decisions.md)) |
-| mark buffer | masked | no mark is open at a `Priority` push; its bytes are stale records |
-| everything else: zones, slots, counters, life, pools, frames, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
+| incarnation in slots and in every stored ObjRef | masked; a reference is hashed as the zone and the place it holds in that zone's order | bumps on every zone change (CR 400.7), so a bounce loop never repeats raw |
+| slot timestamps, header's next timestamp | masked; `ce` records are walked with their rank among the live ones | grow every cycle; only their order matters (CR 613.7) |
+| this-turn history tallies, event batch counter | masked | grow or churn every cycle |
+| LKI records and the LKI spill pool, mark buffer, the `Game` frame's own `forced` and ring bytes | masked | follow the objects ([D17](00-decisions.md)); no mark is open at a grant; the ring is the record |
+| zones in order (card, face, owner, controller, status, damage, counters and their spill chain, facts word, attachment, stack ability and cast words, targets as zone positions, choice words), seat records and facts, turn plan, seat bytes of the header, RNG state | kept | a real loop repeats them exactly; a shuffle draws new results, so no repeat |
+| shields, links, delayed and trigger records, frame kinds and pcs, the combat header | kept | the rest of the rules state a cycle can change |
+| seat commander bytes, commander damage, the `ce` scope and `until` words, the locked sets | kept as raw bytes | no reader decodes them without more context; a loop through an incarnation in them is not found, never a false draw |
 
 </details>
 
-The rank pass and the hash run in `Scratch`: one walk of the store, about
-15,000 instructions at four seats, paid only while armed. A false draw needs a
-64-bit collision repeated at one period, which is accepted.
+The walk runs in place, with no allocation, at four seats about as much as
+one pass over the objects, paid only while armed; unarmed, a resolve writes
+`forced` at most 16 times between choices and an answer reads it once. A false
+draw needs a 64-bit collision repeated at one period, which is accepted.
+CR 733.6 ("[A] unless [B]") is not built: no such effect is lowered today, so
+no loop can reach it; when one is, its declined [B] must count as forced (not
+disarm), so the lane that lowers it adds that. A this-turn tally that changes
+behaviour inside a masked loop is #618.
 
 **Ending the turn (CR 725.1).**
 

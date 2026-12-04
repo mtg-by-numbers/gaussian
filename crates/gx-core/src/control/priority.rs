@@ -436,6 +436,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // F1; CR 117.5, 704.3: the next action is checked).
         let fl = (fl & !super::sba::QUIET) | flag::LOOP_DONE;
         cx.set(at + FLAGS, 1, fl as u64)?;
+        // CR 733.4, 104.4b: once per grant that follows a resolution.
+        if passes == 0 && super::loops::check(cx)? {
+            return Ok(Flow::Continue);
+        }
     }
     Ok(Flow::Decide(Ask {
         seat: h,

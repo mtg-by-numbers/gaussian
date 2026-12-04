@@ -25,6 +25,7 @@ mod admit;
 mod answer;
 pub mod game;
 pub mod leave;
+pub mod loops;
 
 pub mod activate;
 pub mod cast;

@@ -1,0 +1,111 @@
+# Four seats: a token whose dies trigger makes another such token, and an
+# enchantment whose enters trigger destroys the entering creature, make a
+# loop of mandatory actions with no choice anywhere in it. Nobody can stop
+# it, so the game is a draw (CR 104.4b, 733.4).
+scenario a-mandatory-loop-is-a-draw
+cites 733.4 104.4b
+source cr-rule 733.4
+seats 4
+format duel
+tag game loop
+def "Ember Spawn" creature 1/1 triggered dies this "CREATE_TOKEN r0, #61439, ctx.controller; RET"
+def "Pyre Field" enchantment triggered enters another from "creature" "FOR_EACH_OBJ r1, #0, #3; DESTROY r1; NEXT #0; RET" filter "event-group"
+def "Spark Seed" sorcery cost {0} token 1 "Ember Spawn" does "CREATE_TOKEN r0, #61439, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Pyre Field" as @field
+card p1 hand "Spark Seed" as @seed
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+winner none
+events GameOver 1
+decision none
