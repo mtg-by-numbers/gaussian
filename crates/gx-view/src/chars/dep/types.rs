@@ -181,27 +181,63 @@ fn apply_wide_subtype(
     }
 }
 
+/// A slot's subtype set and "every creature type" flag as the parts of one
+/// effect group have left them (CR 613.8a: a later part works on what the
+/// earlier parts produced).
+#[derive(Clone, Copy)]
+struct SubState {
+    cur: WideSubtypes,
+    all: bool,
+}
+
+impl SubState {
+    fn of(prog: &dyn Program, orig: &ChEntry) -> Self {
+        let mut cur = [0u16; WIDE];
+        for (dst, src) in cur.iter_mut().zip(subtype::of(prog, orig)) {
+            *dst = src;
+        }
+        Self {
+            cur,
+            all: orig.flags & ch_flag::ALL_CREATURE_TYPES != 0,
+        }
+    }
+
+    /// Steps the state over part `p` applied at card-type mask `t` (the mask
+    /// before the part): subtype ops through `apply_wide_subtype`, type ops
+    /// through the `subtype::retain_fitting` drop (CR 205.1a, 205.3d).
+    fn step(&mut self, prog: &dyn Program, p: &Part, t: u16) {
+        if subtype_output_reads_types(p.op) || p.op == Op::RemoveSubtypes {
+            apply_wide_subtype(prog, &mut self.cur, &mut self.all, p, t);
+        } else if matches!(p.op, Op::SetTypes | Op::RemoveTypes) {
+            let t = step_types(p.op, p.arg, t);
+            if t & (ty::CREATURE | ty::KINDRED) == 0 {
+                self.all = false;
+            }
+            for c in self.cur.iter_mut().filter(|c| **c != 0) {
+                let kind = prog.subtype_types(*c);
+                if kind != 0 && kind & t == 0 {
+                    *c = 0;
+                }
+            }
+        }
+    }
+}
+
 /// Exact added/removed subtype and `ALL_CREATURE_TYPES` delta of applying
-/// subtype part `p` to `orig` at card-type mask `t`.
+/// subtype part `p` to `base` at card-type mask `t`.
 fn subtype_delta_for(
     prog: &dyn Program,
-    orig: &ChEntry,
+    base: &SubState,
     p: &Part,
     t: u16,
 ) -> (WideSubtypes, WideSubtypes, bool, bool) {
-    let base = subtype::of(prog, orig);
-    let orig_all = orig.flags & ch_flag::ALL_CREATURE_TYPES != 0;
-    let mut cur = [0u16; WIDE];
-    for (dst, src) in cur.iter_mut().zip(base) {
-        *dst = src;
-    }
-    let mut all_out = orig_all;
-    apply_wide_subtype(prog, &mut cur, &mut all_out, p, t);
+    let mut st = *base;
+    apply_wide_subtype(prog, &mut st.cur, &mut st.all, p, t);
     (
-        wide_diff(&base, &cur),
-        wide_diff(&cur, &base),
-        all_out && !orig_all,
-        orig_all && !all_out,
+        wide_diff(&base.cur, &st.cur),
+        wide_diff(&st.cur, &base.cur),
+        st.all && !base.all,
+        base.all && !st.all,
     )
 }
 
@@ -211,12 +247,10 @@ fn subtype_delta_for(
 fn output_differs(
     prog: &dyn Program,
     p: &Part,
-    before: &ChEntry,
-    t_before: u16,
-    after: &ChEntry,
-    t_after: u16,
+    before: (&SubState, u16),
+    after: (&SubState, u16),
 ) -> bool {
-    subtype_delta_for(prog, before, p, t_before) != subtype_delta_for(prog, after, p, t_after)
+    subtype_delta_for(prog, before.0, p, before.1) != subtype_delta_for(prog, after.0, p, after.1)
 }
 
 fn step_types(op: Op, arg: u64, t: u16) -> u16 {
@@ -280,6 +314,8 @@ fn slot_depends(
     let (before, after) = pair;
     let mut t_before = types(before);
     let mut t_after = types(after);
+    let mut sub_before = SubState::of(w.prog, before);
+    let mut sub_after = SubState::of(w.prog, after);
     let mut multi_mem: Option<(bool, bool)> = None;
     let mut xm = x_mask;
     while xm != 0 {
@@ -312,12 +348,19 @@ fn slot_depends(
                 && subtype_output_reads_types(px.op)
                 && was
                 && now
-                && output_differs(w.prog, &px, before, t_before, after, t_after))
+                && output_differs(w.prog, &px, (&sub_before, t_before), (&sub_after, t_after)))
         {
             return true;
         }
-        t_before = step_types(px.op, px.arg, t_before);
-        t_after = step_types(px.op, px.arg, t_after);
+        // CR 613.8a: only a side the part applies to is changed by it.
+        if was {
+            sub_before.step(w.prog, &px, t_before);
+            t_before = step_types(px.op, px.arg, t_before);
+        }
+        if now {
+            sub_after.step(w.prog, &px, t_after);
+            t_after = step_types(px.op, px.arg, t_after);
+        }
     }
     false
 }

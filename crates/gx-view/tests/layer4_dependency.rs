@@ -555,3 +555,29 @@ fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_oth
     assert_eq!(chars::types(&hound), CREATURE | ENCHANTMENT);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }
+
+/// CR 613.8a, 205.1a, 205.3d: a later part of a multi-part layer-4 effect
+/// works on the types and subtypes its earlier parts produced. The older
+/// two-part effect first sets every permanent to a land (dropping the creature
+/// subtype), then clears subtypes; the newer "everything becomes an artifact"
+/// changes nothing that second part does, so there is no dependency and the
+/// timestamp order holds: the permanent ends as an artifact.
+#[test]
+fn later_part_of_a_multipart_effect_sees_the_types_its_earlier_part_set() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_GOBLIN_HOUND, 0); // creature, Goblin
+    create(&mut g, &mut d, 1, CARD_WIPE_FORGE, 0); // older 2-part
+    create(&mut g, &mut d, 2, CARD_ARTIFACT_FIAT, 0); // newer
+    pull_all(&g, &mut d, &prog, &mut w);
+    let e = entry(&d, 0);
+    assert_eq!(
+        chars::types(&e),
+        ARTIFACT,
+        "613.8a: no false dependency, the newer effect applies last"
+    );
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}

@@ -69,6 +69,9 @@ pub const CARD_SWAMP_SCOUR: u16 = 35; // L4: Swamps lose LAND (subtype-filtered 
 pub const CARD_ZOMBIE_MARK: u16 = 36; // L4: Zombies gain ENCHANTMENT
 pub const CARD_CREATURE_CRYPT: u16 = 37; // L4: creatures gain ZOMBIE
 pub const CARD_LAND_FORGE: u16 = 38; // L4: lands become ARTIFACT
+pub const CARD_GOBLIN_HOUND: u16 = 39; // creature with subtype Goblin
+pub const CARD_WIPE_FORGE: u16 = 40; // 2-part L4: all become LAND, then SetSubtypes(none)
+pub const CARD_ARTIFACT_FIAT: u16 = 41; // L4: everything becomes ARTIFACT
 pub const ROUTINE_CRYPT_SPELL: u16 = 28; // resolving spell record AddSubtypes(ZOMBIE)
 
 /// Serialises the trial-count test against concurrent tests in this binary.
@@ -122,6 +125,12 @@ const S_SWAMP_SCOUR: [Static; 1] = st(35);
 const S_ZOMBIE_MARK: [Static; 1] = st(36);
 const S_CREATURE_CRYPT: [Static; 1] = st(37);
 const S_LAND_FORGE: [Static; 1] = st(38);
+const S_WIPE_FORGE: [Static; 1] = [Static {
+    routine: 40,
+    parts: 2,
+    zones: 0,
+}];
+const S_ARTIFACT_FIAT: [Static; 1] = st(41);
 
 const fn of_type(types_any: u16) -> Filter {
     Filter {
@@ -185,7 +194,7 @@ impl Program for Prog {
                 name,
                 ..Face::default()
             },
-            CARD_HOUND => Face {
+            CARD_HOUND | CARD_GOBLIN_HOUND => Face {
                 types: CREATURE,
                 power: 2,
                 toughness: 2,
@@ -222,6 +231,7 @@ impl Program for Prog {
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         match card {
             CARD_GROVE | CARD_BOG_GROVE => [SUB_FOREST, 0, 0, 0],
+            CARD_GOBLIN_HOUND => [SUB_GOBLIN, 0, 0, 0],
             CARD_QUAD_MOOR => [SUB_PLAINS, SUB_ISLAND, SUB_SWAMP, SUB_MOUNTAIN],
             _ => [0; SUBTYPE_CELLS],
         }
@@ -266,6 +276,8 @@ impl Program for Prog {
             CARD_ZOMBIE_MARK => &S_ZOMBIE_MARK,
             CARD_CREATURE_CRYPT => &S_CREATURE_CRYPT,
             CARD_LAND_FORGE => &S_LAND_FORGE,
+            CARD_WIPE_FORGE => &S_WIPE_FORGE,
+            CARD_ARTIFACT_FIAT => &S_ARTIFACT_FIAT,
             _ => &[],
         }
     }
@@ -292,6 +304,13 @@ impl Program for Prog {
                 return Some(match i {
                     0 => l4(Op::AddTypes, u64::from(ARTIFACT), of_type(LAND)),
                     1 => l4(Op::SetSubtypes, u64::from(SUB_CLUE), of_type(LAND)),
+                    _ => return None,
+                });
+            }
+            40 => {
+                return Some(match i {
+                    0 => l4(Op::SetTypes, u64::from(LAND), Filter::default()),
+                    1 => l4(Op::SetSubtypes, 0, Filter::default()),
                     _ => return None,
                 });
             }
@@ -337,6 +356,7 @@ impl Program for Prog {
             36 => l4(Op::AddTypes, u64::from(ENCHANTMENT), Filter::default()),
             37 => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), of_type(CREATURE)),
             38 => l4(Op::SetTypes, u64::from(ARTIFACT), of_type(LAND)),
+            41 => l4(Op::SetTypes, u64::from(ARTIFACT), Filter::default()),
             ROUTINE_CRYPT_SPELL => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), Filter::default()),
             _ => return None,
         })
