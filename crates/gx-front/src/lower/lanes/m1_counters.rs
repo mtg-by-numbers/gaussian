@@ -36,6 +36,7 @@ pub const KINDS: &[&str] = &[
     "CounterName::PageCounter",
     "CostPart::PutCounters",
     "CostPart::RemoveCounters",
+    "CounterAmount::Count",
     "KeywordAction::Proliferate",
 ];
 
@@ -111,15 +112,21 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
     let [p] = a.get("removals").and_then(Value::arr)? else {
         return None;
     };
-    if !null(p.get("player"))
+    if !controller_or_null(p.get("player"))
         || !source_only(p.get("recipients").unwrap_or(&Value::Null))
         || !null(p.get("selection"))
     {
         return None;
     }
     // `CounterAmount::Count(Count)`, a non-adjacent enum: the count is under
-    // its variant name.
+    // its variant name, and the release's exact count is `Exactly(Expr)`
+    // (CR 122.1); `AtLeast` and any other count keep the shape refusal.
     let count = p.get("amount").and_then(|v| v.get("Count"))?;
+    let count = match count.get("Exactly") {
+        Some(c) => c,
+        None if kind(count) == Some("Constant") => count,
+        None => return Some(Err(shape("counter cost"))),
+    };
     let Ok(kind) = counter_kind(p.get("kind").unwrap_or(&Value::Null)) else {
         return None;
     };
@@ -128,6 +135,20 @@ fn remove_from_source(a: &Value) -> Option<Result<CostPart, Refusal>> {
         counter: Some(kind),
         count: Num::Fixed(i32::from(count)),
     }))
+}
+
+/// The removing player: absent, or the ability's controller (CR 122.1: the
+/// source is on the battlefield under that player's control); any other player
+/// refuses the cost part.
+fn controller_or_null(p: Option<&Value>) -> bool {
+    let Some(p) = p.filter(|p| !p.is_null()) else {
+        return true;
+    };
+    match kind(p) {
+        Some("AbilityController") => true,
+        Some("One") => kind(args(p)) == Some("AbilityController"),
+        _ => false,
+    }
 }
 
 /// Whether a `Recipients` names exactly the source.
