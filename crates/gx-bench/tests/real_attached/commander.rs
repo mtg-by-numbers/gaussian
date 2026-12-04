@@ -380,7 +380,9 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     }
     // measured, seeds 1..=8: `ctrl_cast` is 1 at seed 1 (shard a) and 1 at seed
     // 7 (shard b), and 0 at the other six. Before the deck seated the colour's
-    // other control Auras it was 1 at seed 1 and 0 at seeds 2..=8.
+    // other control Auras it was 1 at seed 1 and 0 at seeds 2..=8. Since the
+    // policy draws its targets by seat (no first-listed seat), seeds 5..=8
+    // attach no Aura; seed 10 attaches six, so shard b plays 5..=10.
     assert!(
         aura_casts > 0,
         "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"
