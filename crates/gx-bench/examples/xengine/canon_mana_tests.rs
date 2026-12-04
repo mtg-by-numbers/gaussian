@@ -119,6 +119,10 @@ impl EdgeBook {
         let mut cond_ops = Vec::with_capacity(unit::TYPES);
         let mut cond_consts = [0u32; 2 * unit::TYPES];
         for t in 0..unit::TYPES {
+            // The first ability is green: an any-colour source worth two units
+            // a colour is more keys than the potential holds, so it falls back
+            // to the first ability's colour (CR 605.3a; follow-up POT-2).
+            let ty = (t + 4) % unit::TYPES;
             // A forward if/else the potential's branch analyzer reads, in the
             // layout `Effect::If` compiles to since #1851 (`JUMP_IF` onto the
             // `then` arm, `otherwise` as the fall-through; CR 608.2b): the
@@ -133,8 +137,8 @@ impl EdgeBook {
             let n = gx_prog::op::assemble(&text, &mut ops).expect("conditional mana");
             ops.truncate(n);
             cond_ops.push(ops);
-            cond_consts[2 * t] = unit::word(unit::key(0, t as u8, unit::GENERIC), 1);
-            cond_consts[2 * t + 1] = unit::word(unit::key(0, t as u8, unit::GENERIC), 2);
+            cond_consts[2 * t] = unit::word(unit::key(0, ty as u8, unit::GENERIC), 1);
+            cond_consts[2 * t + 1] = unit::word(unit::key(0, ty as u8, unit::GENERIC), 2);
         }
         // One ability, two arms of different types: whichever arm runs, the
         // unit's colour is the branch's to decide, so no plan can name it. The
