@@ -389,6 +389,9 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
     let bf = zone_bit::BATTLEFIELD | wide;
     let (zones, types, players) = match k {
         TargetKind::Player => (0, 0, true),
+        // "Target opponent" (CR 102.2, 115.1c): the seat flag rides in the
+        // unused bit of `types`, as `gx_prog::spell::Target::OPPONENTS` does.
+        TargetKind::Opponent => (0, Target::OPPONENTS, true),
         TargetKind::Creature => (bf, CREATURE, false),
         TargetKind::Permanent => (bf, 0, false),
         TargetKind::Any => (bf, CREATURE | PLANESWALKER | BATTLE, true),

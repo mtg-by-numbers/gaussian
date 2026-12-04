@@ -50,6 +50,8 @@ pub const SUPERTYPES: [&str; 5] = ["basic", "legendary", "ongoing", "snow", "wor
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetKind {
     Player,
+    /// "Target opponent" (CR 102.2, 115.1c).
+    Opponent,
     Creature,
     Permanent,
     /// A spell or ability on the stack (CR 115.1a).

@@ -1,5 +1,5 @@
 //! A rule whose subject is a player compiles to the face's `player_rules`
-//! (CR 402.2) and no layer part. The rules whose reader is not built yet, a
+//! (CR 402.2) and no layer part. Every player rule has its reader now; a
 //! player rule under an object scope, another seat's rule and a fifth rule on
 //! one face refuse by their own reason.
 
@@ -81,14 +81,19 @@ fn an_unlimited_hand_size_compiles_to_one_rule() {
     );
 }
 
-/// The rule whose reader is not built yet refuses by its own name, never
-/// serve a row nothing reads (M1L-16e).
+/// CR 702.11c: the seat's hexproof is one rule, with no filter.
 #[test]
-fn a_rule_without_its_reader_refuses_by_name() {
-    let refused = |rule: &str| compile(&card(YOU, &[&player_rule(rule)])).expect_err("refused");
+fn player_hexproof_compiles_to_one_rule() {
+    let r = rules(&card(
+        YOU,
+        &[&player_rule(r#"{"GrantKeyword":"Hexproof"}"#)],
+    ));
     assert_eq!(
-        refused(r#"{"GrantKeyword":"Hexproof"}"#),
-        "engine:player hexproof"
+        r,
+        vec![PlayerRule {
+            kind: kind::HEXPROOF,
+            ..PlayerRule::NONE
+        }]
     );
 }
 

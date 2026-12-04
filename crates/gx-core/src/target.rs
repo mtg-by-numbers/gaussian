@@ -31,7 +31,7 @@ use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, GameStore, StepError, player_rules};
 use crate::exec::{SEAT_LIMIT, zone_code};
 
 /// The zone code (exec's `zone_code`) of zone number `z` at `n` seats.
@@ -107,6 +107,23 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Some((si, z, ctl, n))
 }
 
+/// Whether seat `v` is a legal target for `spec` of a spell or ability
+/// controlled by `by` (CR 115.1, 702.11c): a live seat the spec takes, and
+/// not a seat with hexproof that `by` does not control (its own spells and
+/// abilities may still target it, CR 702.11c).
+#[inline]
+fn player_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    by: u8,
+) -> Result<bool, StepError> {
+    if !(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0) {
+        return Ok(false);
+    }
+    Ok(!player_rules::hexproof(cx, v as u8, by)?)
+}
+
 /// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
 /// card types of `q` (typically the stack object on resolution, CR 608.2b)
 /// while `source` keeps feeding `FilterCx.source` ("another" and attachment
@@ -120,7 +137,7 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     q: u32,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
+        return player_legal(cx, spec, v, by);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
@@ -149,7 +166,7 @@ pub(crate) fn legal_pulled_prepared<
     fx: &FilterCx,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
+        return player_legal(cx, spec, v, by);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);

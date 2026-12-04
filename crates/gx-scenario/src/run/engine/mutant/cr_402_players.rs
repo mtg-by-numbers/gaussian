@@ -27,11 +27,12 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PlayerRulesIgnored,
-        &["402.2", "305.2", "601.3e"],
+        &["402.2", "305.2", "601.3e", "702.11c"],
         &[
             "no-maximum-hand-size",
             "an-additional-land-each-turn",
             "cast-creature-spells-as-though-they-had-flash",
+            "a-player-with-hexproof",
         ],
     ),
     (
