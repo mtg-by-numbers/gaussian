@@ -63,6 +63,9 @@ pub enum StaticCond {
     /// Applies only while the static's controller has at least `n` more life
     /// than their starting life total (CR 611.3a, 119.1, 103.4).
     LifeOverStart(u8),
+    /// Applies only during its controller's turn: the controller is the
+    /// active player (CR 102.1, 500.1, 611.3a). "During your turn".
+    DuringYourTurn,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
