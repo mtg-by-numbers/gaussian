@@ -253,7 +253,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 &d,
                 &mut pt.codes,
             );
-            let (cands, plans, _) = self.point(&d, &pt.codes[..pt.n], sim);
+            let (cands, plans, base) = self.point(&d, &pt.codes[..pt.n], sim);
             pt.cands = cands;
             pt.plans = plans;
             pt.plan = Plan::default();
@@ -263,6 +263,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             match pt.cands.n {
                 0 => return None,
                 1 => {
+                    let c = pt.cands.c[0];
+                    o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
+                }
+                _ if sim.cfg.skip_pass
+                    && walk::skippable(&mut self.world.g, &d, &pt.codes[..pt.n], base) =>
+                {
+                    // The base passes in a window this arm does not search:
+                    // play it as a single-candidate point, not a node.
+                    out.skipped += 1;
                     let c = pt.cands.c[0];
                     o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
                 }

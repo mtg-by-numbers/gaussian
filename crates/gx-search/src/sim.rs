@@ -204,6 +204,11 @@ pub struct Config {
     /// tree's shape is that of `opponent_nodes: false`). Gaussian-only. The
     /// flat strategy ignores it.
     pub opponent_limit: u8,
+    /// A priority point outside a main phase with an empty stack where the
+    /// base policy passes is not searched: the walk plays the pass, as gorge's
+    /// `SkipPass` does ([`walk::skippable`]). The root is never skipped. Off
+    /// by default.
+    pub skip_pass: bool,
 }
 
 impl Config {
@@ -213,7 +218,7 @@ impl Config {
     /// where the walk stopped, no widening (every candidate offered at
     /// once), the public-state digest in the edge keys, and mana payment left
     /// to the base policy (one plan), opponents' points as nodes capped at six
-    /// candidates,.
+    /// candidates, and no skipped passes.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -230,6 +235,7 @@ impl Config {
         payment_plans: 1,
         opponent_nodes: true,
         opponent_limit: MAX_CANDIDATES as u8,
+        skip_pass: false,
     };
 }
 

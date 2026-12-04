@@ -226,13 +226,14 @@ that is not built is read and refused with `file:line` unless it holds its defau
 run never ignores a setting. `policy = "search"` selects the seat that plays the table.
 
 Built, and playable at any value in range: `strategy`, `sims`, `worlds`, `max_steps`, `limit`,
-`cpuct`, `max_n`, `opponent_nodes`, `opponent_limit`, `payment_plans` (1 to 3), `tt`, `edge_state` and
+`cpuct`, `max_n`, `opponent_nodes`, `opponent_limit`, `skip_pass`, `payment_plans` (1 to 3), `tt`, `edge_state` and
 `[game] autopay`. Reserved, refused unless at the default: `tt_entries`, `dedupe_rollouts`,
 `rollout_random`, and the rest listed in `runs/README.md`. A hosted search seat in the server takes
-`tt` and `edge_state` and still refuses a `payment_plans` above 1.
+`tt`, `edge_state`, `opponent_nodes`, `opponent_limit` and `skip_pass`, and still refuses a
+`payment_plans` above 1.
 
 <details>
-<summary>Full numbers: settings, defaults and gorge counterparts, 11 rows</summary>
+<summary>Full numbers: settings, defaults and gorge counterparts, 12 rows</summary>
 
 | Run-file key | Default | What it does | gorge counterpart |
 |---|---|---|---|
@@ -243,6 +244,9 @@ Built, and playable at any value in range: `strategy`, `sims`, `worlds`, `max_st
 | `cpuct` | 1.25 | PUCT's exploration constant | `CPUCT` |
 | `opponent_nodes` | true | opponents' searched points are tree nodes; `false` lets the base policy answer them | `OpponentNodes` |
 | `opponent_limit` | 6 | candidates an opponent's node keeps; `1` is no node at all | none |
+| `opponent_nodes` | true | opponents' searched points are tree nodes; `false` lets the base policy answer them | `OpponentNodes` |
+| `opponent_limit` | 6 | candidates an opponent's node keeps; `1` is no node at all | none |
+| `skip_pass` | false | a priority point outside a main phase with an empty stack where the base passes is played, not searched | `SkipPass` |
 | `tt` (`tt_entries` reserved) | false, 4,096 | transposition table at tree nodes, the experiment's key | none; `NodeCache` stores engine states for a fixed world, a different cache |
 | `payment_plans` | 1 (the engine's plan only) | up to three plans per cast as edges | `AutoPayment` with `PaymentPlans` |
 | `edge_state` | on | public-state digest in edge keys | `NameKeys` (keys new objects by name) |

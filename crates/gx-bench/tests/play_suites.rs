@@ -416,6 +416,12 @@ fn search_prior_widening_is_labelled() {
         rf.seats[0].label(),
         "search[opponent_limit=2;opponent_nodes=false]"
     );
+    let t = "\n[seat.search]\nskip_pass = true\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    assert!(rf.seats[0].search.unwrap().config.skip_pass);
+    assert_eq!(rf.seats[0].label(), "search[skip_pass=true]");
+    let bad = search_file("\n[seat.search]\nskip_pass = 3\n");
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
     let bad = search_file("\n[seat.search]\nopponent_limit = 0\n");
     assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
     let bad = search_file("\n[seat.search]\nopponent_limit = 7\n");

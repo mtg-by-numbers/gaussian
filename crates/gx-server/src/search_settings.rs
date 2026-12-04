@@ -6,7 +6,7 @@
 //! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
 //! `runs/README.md`): `strategy` (`tree` or `flat`), `sims`, `worlds`,
 //! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`, `opponent_nodes`,
-//! `opponent_limit`. `cpuct` is read as a decimal and converted
+//! `opponent_limit`, `skip_pass`. `cpuct` is read as a decimal and converted
 //! to the Q16 `u32` the tree reads, as that file does with
 //! [`gx_search::tree::node::ONE`]. A key whose feature is not built yet is
 //! reserved, as it is there: it is read, and any value but its default is
@@ -57,6 +57,9 @@ pub struct SearchSettings {
     pub opponent_nodes: bool,
     /// Candidates an opponent's node keeps, `1..=limit`.
     pub opponent_limit: u8,
+    /// Whether a priority pass outside a main phase with an empty stack is
+    /// played without a search.
+    pub skip_pass: bool,
 }
 
 impl SearchSettings {
@@ -72,6 +75,7 @@ impl SearchSettings {
         edge_state: Config::DEFAULT.edge_state,
         opponent_nodes: Config::DEFAULT.opponent_nodes,
         opponent_limit: Config::DEFAULT.opponent_limit,
+        skip_pass: Config::DEFAULT.skip_pass,
     };
 
     /// The settings as a [`Config`] a searcher reads. A `Config` field these
@@ -87,6 +91,7 @@ impl SearchSettings {
         c.edge_state = self.edge_state;
         c.opponent_nodes = self.opponent_nodes;
         c.opponent_limit = self.opponent_limit;
+        c.skip_pass = self.skip_pass;
         c
     }
 }
@@ -234,6 +239,7 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
                 }
                 s.cpuct = (c * ONE as f64).round().max(1.0) as u32;
             }
+            "skip_pass" => s.skip_pass = boolean(key, got)?,
             "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
             "opponent_limit" => {
                 let v = integer(key, got)?;
@@ -288,6 +294,9 @@ mod tests {
         let c = s.config();
         assert_eq!((c.opponent_nodes, c.opponent_limit), (false, 2));
         assert_eq!(parse("search", &caps).unwrap().config(), Config::DEFAULT);
+        let s = parse("search[skip_pass=true]", &caps).unwrap();
+        assert!(s.config().skip_pass);
+        assert!(parse("search[skip_pass=1]", &caps).is_err());
         assert!(parse("search[opponent_limit=0]", &caps).is_err());
         assert!(parse("search[opponent_limit=7]", &caps).is_err());
         assert!(parse("search[opponent_nodes=maybe]", &caps).is_err());

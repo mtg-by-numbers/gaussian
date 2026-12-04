@@ -64,6 +64,7 @@ pub struct RawSearch {
     edge_state: Option<bool>,
     opponent_nodes: Option<bool>,
     opponent_limit: Option<u8>,
+    skip_pass: Option<bool>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -187,6 +188,7 @@ impl RawSearch {
                 edge_state: self.edge_state.unwrap_or(d.edge_state),
                 opponent_nodes: self.opponent_nodes.unwrap_or(d.opponent_nodes),
                 opponent_limit,
+                skip_pass: self.skip_pass.unwrap_or(d.skip_pass),
                 ..Config::DEFAULT
             },
         })
@@ -241,6 +243,9 @@ pub fn label(policy: &str, s: &Search) -> String {
     }
     if c.edge_state != dc.edge_state {
         parts.push(format!("edge_state={}", c.edge_state));
+    }
+    if c.skip_pass {
+        parts.push("skip_pass=true".into());
     }
     if !c.opponent_nodes {
         parts.push("opponent_nodes=false".into());

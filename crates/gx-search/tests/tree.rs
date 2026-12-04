@@ -42,7 +42,9 @@
 //!   one pre-taps its sources and casts, two identical sources are one plan,
 //!   and the default is main (`tree/pay.rs`);
 //! - (t) with opponents' nodes off, or narrowed to one candidate, every node
-//!   is the searching seat's (`tree/opp.rs`).
+//!   is the searching seat's (`tree/opp.rs`);
+//! - (u) `skip_pass` plays a priority pass outside a main phase with an empty
+//!   stack instead of searching it, and off changes nothing (`tree/skip.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -78,6 +80,8 @@ mod roots;
 mod settle;
 #[path = "tree/sibling.rs"]
 mod sibling;
+#[path = "tree/skip.rs"]
+mod skip;
 #[path = "tree/tt.rs"]
 mod tt;
 #[path = "tree/widen.rs"]

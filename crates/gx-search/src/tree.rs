@@ -135,6 +135,9 @@ pub struct Outcome {
     pub plan_float: u32,
     /// Two plans of one cast with one 16-bit signature: the first was kept.
     pub plan_merged: u32,
+    /// Priority points `Config::skip_pass` played the base pass at instead of
+    /// searching (two or more candidates, no node made).
+    pub skipped: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -201,6 +204,7 @@ impl Default for Outcome {
             plan_short: 0,
             plan_float: 0,
             plan_merged: 0,
+            skipped: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,
