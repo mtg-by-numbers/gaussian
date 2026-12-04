@@ -107,6 +107,7 @@ gx_tests(
         "//:cr_ids",
     ],
     data = {
+        "adventures_mutants": LEDGER_DATA,
         "choosable_names": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
