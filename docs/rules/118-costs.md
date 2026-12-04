@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.9c | Alternative costs do not change the mana cost | `gx-view::chars` | `view` | follows |
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
 | 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
-| 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement | `index` | unknown: not reached |
+| 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement; `gx-core::control::cast::convoke` lowers the locked `PLAN` pip when a tap replacement drops or skips the convoke tap, inline (`answer`) or after a CR 616.1 choice (`resumed`) | `index` | unknown: not reached |
 | 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`) |
 | 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |

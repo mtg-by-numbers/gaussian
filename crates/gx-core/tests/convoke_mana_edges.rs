@@ -3,9 +3,9 @@
 //! 1. Dual-use tap-pay + mana permanents in `convoke::units_slow` and
 //!    `activate::potential` (unadmitted restricted mana, narrower-colour mana,
 //!    and no double-counting).
-//! 2. `convoke` respects `class::CANT` tap prohibitions and suspends/resumes
-//!    cleanly across optional `EventKind::Tap` replacements without prematurely
-//!    decrementing `PLAN`.
+//! 2. `convoke` respects `class::CANT` tap prohibitions and, when a mandatory
+//!    `EventKind::Tap` replacement drops the tap, still pays the pip (CR 118.11;
+//!    `convoke_replaced_tap.rs` proves the optional and suspended forms).
 //! 3. `SacCache::keeps_payable` includes tap-pay permanents (other than the
 //!    sacrificed slot) during a convoke mana window.
 //! 4. `sacrifice::first_sacrificing` uses `sacrifices_self` (not non-empty
@@ -24,11 +24,10 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, SORCERY};
 use gx_core::control::activate::{self, Bar};
 use gx_core::control::cast::{self, autopay, convoke};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, step,
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
 };
 use gx_core::legal::{self, Sink, class, class_of, code};
 use gx_core::mana as core_mana;
-use gx_core::replace::DECLINE;
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
@@ -539,79 +538,6 @@ fn item2_cant_tap_blocks_convoke_listing_and_affordability() {
         Err(StepError::OutOfRange),
         "convoke::answer must refuse a permanent blocked by CANT tap"
     );
-}
-
-/// #1397 item 2(b): an optional `EventKind::Tap` replacement suspends in a
-/// `Replace` frame; `PLAN` stays unchanged while suspended, stays unchanged if
-/// the tap is skipped, and decrements only if the tap happens.
-#[test]
-fn item2_optional_tap_replacement_suspends_and_respects_outcome() {
-    let mut w = World::new(true);
-    let bf = zone::battlefield(4);
-    let spell = w.add_card(0, zone::hand(0), BIG_1G);
-    let sprout = w.add_card(0, bf, SPROUT);
-    let _skip = w.add_card(0, bf, SKIP_TAP);
-    w.add_mana(0, 5, 1);
-
-    let d = w.enter_main1();
-    w.apply_code(d, code(class::CAST, cast::operand(spell, 0, 0)));
-    let win1 = w.step_dec();
-    let cast_frame = win1.frame;
-    assert_eq!(w.cast_plan(cast_frame)[4], 1);
-
-    w.apply_code(win1, code(class::CHOOSE, convoke::encode(sprout, 4)));
-    let repl1 = w.step_dec();
-    assert_eq!(
-        w.with_cx(|cx| cx.frame(repl1.frame).map(|f| f.kind)),
-        Some(FrameKind::Replace),
-        "optional tap replacement must suspend in Replace frame"
-    );
-    assert_eq!(
-        w.cast_plan(cast_frame)[4],
-        1,
-        "PLAN[G] must not decrement while Replace frame is still open"
-    );
-
-    let apply_skip = w
-        .list(repl1)
-        .into_iter()
-        .find(|&c| (c & u32::from(DECLINE)) == 0)
-        .expect("apply-skip choice");
-    w.apply_code(repl1, apply_skip);
-
-    let win2 = w.step_dec();
-    assert_eq!(win2.frame, cast_frame);
-    assert!(
-        !w.tapped(sprout),
-        "skipped tap must leave permanent untapped"
-    );
-    assert_eq!(
-        w.cast_plan(cast_frame)[4],
-        1,
-        "skipped tap must NOT decrement PLAN[G]"
-    );
-    assert!(!w.list(win2).contains(&code(class::DONE, 0)));
-
-    w.apply_code(win2, code(class::CHOOSE, convoke::encode(sprout, 4)));
-    let repl2 = w.step_dec();
-    assert_eq!(w.cast_plan(cast_frame)[4], 1);
-    let decline_skip = w
-        .list(repl2)
-        .into_iter()
-        .find(|&c| (c & u32::from(DECLINE)) != 0)
-        .expect("decline-skip choice");
-    w.apply_code(repl2, decline_skip);
-
-    assert!(
-        w.tapped(sprout),
-        "declining skip replacement taps permanent"
-    );
-    assert_eq!(
-        w.cast_plan(cast_frame)[4],
-        0,
-        "completed tap must decrement PLAN[G]"
-    );
-    assert_eq!(w.step_dec().kind, DecisionKind::Priority);
 }
 
 /// #1620 (CR 118.11): a mandatory replacement that drops the tap still pays

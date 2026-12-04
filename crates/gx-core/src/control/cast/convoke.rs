@@ -414,8 +414,9 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Finishes a suspended convoke tap after its `Replace` frame pops
 /// (CR 118.3, 614.1, 702.51a): clears the pending pip byte and lowers
-/// `PLAN[pip]` only when the tap actually happened (neither skipped nor
-/// dropped).
+/// `PLAN[pip]` when the tap happened or a replacement dropped it: a replaced
+/// cost action still pays the cost (CR 118.11), exactly as [`answer`] decides
+/// for a tap dropped without a choice.
 pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -429,8 +430,7 @@ pub(crate) fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if let Acted::Done {
         emitted, result, ..
     } = acted
-        && emitted > 0
-        && result & crate::replace::result::SKIPPED == 0
+        && (emitted > 0 || result & crate::replace::result::SKIPPED != 0)
     {
         return dec_plan_pip(cx, f, pending - 1);
     }
