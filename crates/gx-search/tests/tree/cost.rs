@@ -78,6 +78,7 @@ fn a_hundred_simulations_of_every_root_fit_the_budget() {
     };
     let cfg = Config::DEFAULT;
     let mut s = Searcher::new(fx.program());
+    let (mut top_share, mut uniform) = (0.0f64, 0.0f64);
     let (mut sims, mut depth, mut decisions, mut replayed, mut turns) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
     for (i, r) in fx.all().enumerate() {
@@ -116,8 +117,16 @@ fn a_hundred_simulations_of_every_root_fit_the_budget() {
         decisions += o.decisions;
         replayed += o.replayed;
         turns += o.turns;
+        let top = o.root_visits.iter().copied().max().unwrap_or(0);
+        top_share += f64::from(top) / f64::from(o.scored.max(1));
+        uniform += 1.0 / f64::from(o.root_n.max(1));
     }
     let roots = fx.all().count() as f64;
+    eprintln!(
+        "tree: (j) root-visit concentration: mean top-edge share {:.3} (uniform would be {:.3})",
+        top_share / roots,
+        uniform / roots
+    );
     eprintln!(
         "tree: (j) {roots} roots x {} sims: mean max_depth {:.2} per root; per simulation \
          {:.1} decisions walked, {:.2} replayed, {:.2} turns crossed",

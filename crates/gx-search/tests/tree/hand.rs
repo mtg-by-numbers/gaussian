@@ -156,3 +156,40 @@ fn availability_counts_only_the_visits_an_edge_was_legal() {
     assert_eq!((eb.key, eb.avail), (B, 10));
     assert_eq!(ea.n + eb.n, 30);
 }
+
+/// Root visits concentrate on a clearly better action. One edge's leaf is
+/// worth 1,000 more to the acting seat (about 1.5% of the pot, the size of
+/// the gaps the heuristic leaf gives between real actions); after 100 visits
+/// it holds most of them. Before the values were rescaled to their span, the
+/// exploration term dwarfed such gaps and the visits stayed near uniform.
+#[test]
+fn root_visits_concentrate_on_a_clearly_better_action() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
+    let keys = [EdgeKey(1), EdgeKey(2), EdgeKey(3)];
+    let mut t = Tree::new();
+    t.reserve(128);
+    let root = t.add(0, 0, NONE, NONE).unwrap();
+    for i in 0..100 {
+        let mut av = [0u32; MAX_CANDIDATES];
+        let (n, _) = t.visit(root, keys.iter().copied(), MAX_CANDIDATES, &mut av);
+        let e = t.select(root, &av[..n]).unwrap();
+        let mut child = t.edge(e).child;
+        if child == NONE {
+            child = t.add(1, 0, root, e).unwrap();
+        }
+        // A small, deterministic wobble so no two leaves are equal.
+        let wobble = (i as i64 * 37) % 200 - 100;
+        let better = if t.edge(e).key == keys[1] { 1_000 } else { 0 };
+        let me = POT / 4 + better + wobble;
+        let rest = (POT - me) / 3;
+        t.backup(child, &[me, rest, rest, POT - me - 2 * rest]);
+    }
+    let first = t.node(root).first_edge;
+    let n: Vec<u32> = (first..first + 3).map(|e| t.edge(e).n).collect();
+    eprintln!("tree: concentration on the better action: visits {n:?}");
+    assert!(
+        n[1] >= 70,
+        "the better action has only {} of 100 visits: {n:?}",
+        n[1]
+    );
+}
