@@ -216,7 +216,7 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         name: "repl",
         triggers: &[],
         words: repl::WORDS,
-        check: no_check,
+        check: repl::check,
     },
 ];
 
