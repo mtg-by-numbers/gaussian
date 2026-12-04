@@ -1,0 +1,75 @@
+# A crew leg's running total is signed (CR 702.122a): the powers of the
+# creatures tapped so far add up as written, so two -1/1 creatures tapped
+# before two 2/2 creatures leave a total of 2. A total floored at 0 would
+# have offered `done` at 4 after those four picks, and it is not offered
+# until a third 2/2 lands.
+scenario crew-runs-a-signed-power-total
+cites 702.122a
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Stand-in Ox" creature 2/2
+def "Stand-in Witherer" creature -1/1
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox1
+card p1 battlefield "Stand-in Ox" as @ox2
+card p1 battlefield "Stand-in Ox" as @ox3
+card p1 battlefield "Stand-in Witherer" as @wither1
+card p1 battlefield "Stand-in Witherer" as @wither2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three 2/2s beside two -1/1s: a subset total of 6 pays a crew 3.
+[expect]
+offered activate @hull
+
+[actions]
+p1 activate @hull
+p1 choose @wither1
+p1 choose @wither2
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @ox1
+
+[expect]
+not-offered choose done
+
+# -1 -1 + 2 + 2 is 2, one short of 3.
+[actions]
+p1 choose @ox2
+
+[expect]
+not-offered choose done
+
+# The third 2/2 makes the total 4 and leaves no creature to tap, so the leg
+# is paid without a `done`.
+[actions]
+p1 choose @ox3
+
+[expect]
+tapped @ox1
+tapped @ox2
+tapped @ox3
+tapped @wither1
+tapped @wither2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21

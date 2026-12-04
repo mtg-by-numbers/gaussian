@@ -355,4 +355,21 @@ mod tests {
             "expected Offered(false, Activate, [Handle(\"hull\"), Int(0)]), engine has offered true"
         );
     }
+
+    /// CR 702.122a: the activator's subset and its signed running total are
+    /// the rule too, so a crew leg that stops at one creature fails both.
+    #[test]
+    fn a_crew_leg_that_stops_at_one_fails_the_subset_and_the_signed_total() {
+        for (file, at) in [
+            ("702/crew-taps-a-subset-of-positive-power.scn", 48),
+            ("702/crew-runs-a-signed-power-total.scn", 54),
+        ] {
+            let (msg, line) = killed("CrewCountsOne", file);
+            assert_eq!(line, at, "{file}: {msg}");
+            assert_eq!(
+                msg, "expected Offered(false, Choose, [Word(\"done\")]), engine has offered true",
+                "{file}"
+            );
+        }
+    }
 }
