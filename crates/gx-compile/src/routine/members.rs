@@ -1,0 +1,128 @@
+//! `gx-compile::routine::members`: a battlefield set that names its members
+//! one by one, as one simultaneous batch of single objects (CR 608.2c,
+//! 608.2f, 101.4).
+//!
+//! The release lowers "destroy target creature and target land" and "return
+//! this creature and target creature to their owners' hands" as the
+//! permanents that are one of the named objects (`AllOf([Permanent,
+//! AnyOf([SameObject(a), SameObject(b)])])`). That is the union of the named
+//! objects, each acted on at once: the arms of a union batch
+//! (`routine::flow`), one single-object arm each. A target that is no longer
+//! legal is a dead register and its arm does nothing (CR 608.2b), as a
+//! permanent no longer on the battlefield is no member of the set.
+
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+use gx_ir::flow::Cond;
+
+use super::{Text, patch_skips, resolve_obj, skip_hole};
+use crate::filter::Refusal;
+
+/// The named members of `s`, when it is a battlefield set of exactly the
+/// permanents that are one of the source or a target.
+fn members(s: &ObjSet) -> Option<Vec<ObjRef>> {
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(parts),
+    } = s
+    else {
+        return None;
+    };
+    let mut out = None;
+    for f in parts {
+        match f {
+            Filter::Permanent => {}
+            Filter::AnyOf(arms) if out.is_none() && arms.len() > 1 => {
+                let refs = arms.iter().map(|a| match a {
+                    Filter::SameObject(o @ (ObjRef::Source | ObjRef::Target(_))) => Some(*o),
+                    _ => None,
+                });
+                out = Some(refs.collect::<Option<Vec<_>>>()?);
+            }
+            _ => return None,
+        }
+    }
+    out
+}
+
+/// `e` as a union batch of single-object arms (the sentinel `If` that
+/// `routine::flow` opens one batch for), when its set names its members.
+pub(super) fn as_batch(e: &Effect) -> Option<Effect> {
+    let (s, arm): (&ObjSet, &dyn Fn(ObjSet) -> Effect) = match e {
+        Effect::Destroy(s) => (s, &Effect::Destroy),
+        Effect::Tap(s) => (s, &Effect::Tap),
+        Effect::Untap(s) => (s, &Effect::Untap),
+        Effect::Move(s, d) => (s, &|x| Effect::Move(x, *d)),
+        _ => return None,
+    };
+    let then = members(s)?
+        .into_iter()
+        .map(|o| arm(ObjSet::One(o)))
+        .collect();
+    Some(Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then,
+        otherwise: Vec::new(),
+    })
+}
+
+/// Scratch register `i` of the single-object arms ([`Text::arm_regs`]): each
+/// arm writes it and reads it back before the next op, so one register serves
+/// every arm of the routine.
+fn arm_reg(t: &mut Text<'_>, i: usize) -> Result<u8, Refusal> {
+    if let Some(&Some(r)) = t.arm_regs.get(i) {
+        return Ok(r);
+    }
+    let r = t.reg()?;
+    if let Some(slot) = t.arm_regs.get_mut(i) {
+        *slot = Some(r);
+    }
+    Ok(r)
+}
+
+/// Emits `op` for one single-object arm. Inside a simultaneous union batch
+/// (`alone`), skips if `oref` matches an earlier single-object arm, and when
+/// `moves` is true copies a target register so `exec::moved` does not clobber
+/// it for later arms in the same batch.
+pub(super) fn one_obj(
+    oref: ObjRef,
+    alone: bool,
+    moves: bool,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    let o = resolve_obj(oref, t)?;
+    if !alone {
+        t.lines.push(op(&o));
+        return Ok(());
+    }
+    if t.batch_ones.contains(&oref) {
+        return Ok(());
+    }
+    let mut skips = Vec::new();
+    if !t.batch_ones.is_empty() {
+        let k = arm_reg(t, 0)?;
+        let prevs = t.batch_ones.clone();
+        for prev in prevs {
+            let p = resolve_obj(prev, t)?;
+            if prev == ObjRef::AttachedToSource {
+                t.lines.push(format!("LOAD r{k}, #0"));
+            }
+            t.lines.push(format!("EQ r{k}, {o}, {p}"));
+            skips.push(skip_hole(&mut t.lines, k, true));
+        }
+    }
+    let operand = if moves && matches!(oref, ObjRef::Target(_)) {
+        let tmp = arm_reg(t, 1)?;
+        t.lines.push(format!("LOAD r{tmp}, {o}"));
+        format!("r{tmp}")
+    } else {
+        o
+    };
+    t.lines.push(op(&operand));
+    let after = t.lines.len();
+    patch_skips(&mut t.lines, &skips, after);
+    t.batch_ones.push(oref);
+    Ok(())
+}

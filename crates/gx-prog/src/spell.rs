@@ -408,8 +408,13 @@ pub mod this {
     pub const SOURCE: u8 = 1;
     /// Any object but the source ("another").
     pub const OTHER: u8 = 2;
-    /// Low-nibble mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
-    pub const RELATION_MASK: u8 = 0x0F;
+    /// Mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
+    pub const RELATION_MASK: u8 = 0x07;
+    /// "This ability triggers only once each turn" (CR 603.2h) on a row that
+    /// is not a counters-put row (that row carries its own mark): once it
+    /// has triggered in a turn, its later events that turn are spent, and
+    /// several events of one batch trigger it once.
+    pub const ONCE_EACH_TURN: u8 = 0x08;
     /// A damage row (`On::Damage`) triggers once per recipient of a batch,
     /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
     /// once per source and recipient; its event amount is the sum.

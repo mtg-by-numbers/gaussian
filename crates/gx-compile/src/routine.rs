@@ -53,6 +53,8 @@ mod hidden;
 mod library;
 pub(crate) mod linked;
 mod mana;
+mod members;
+use members::one_obj;
 mod modal;
 mod pay;
 mod players;
@@ -142,6 +144,9 @@ pub(crate) struct Text<'s> {
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
+    /// The two scratch registers of a single-object arm in a union batch
+    /// (its compare and its target copy), taken on first use.
+    pub(super) arm_regs: [Option<u8>; 2],
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -323,52 +328,6 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
     }
 }
 
-/// Emits `op` for one single-object arm. Inside a simultaneous union batch
-/// (`alone`), skips if `oref` matches an earlier single-object arm, and when
-/// `moves` is true copies a target register so `exec::moved` does not clobber
-/// it for later arms in the same batch.
-fn one_obj(
-    oref: ObjRef,
-    alone: bool,
-    moves: bool,
-    t: &mut Text<'_>,
-    op: impl Fn(&str) -> String,
-) -> Result<(), Refusal> {
-    let o = resolve_obj(oref, t)?;
-    if !alone {
-        t.lines.push(op(&o));
-        return Ok(());
-    }
-    if t.batch_ones.contains(&oref) {
-        return Ok(());
-    }
-    let mut skips = Vec::new();
-    if !t.batch_ones.is_empty() {
-        let k = t.reg()?;
-        let prevs = t.batch_ones.clone();
-        for prev in prevs {
-            let p = resolve_obj(prev, t)?;
-            if prev == ObjRef::AttachedToSource {
-                t.lines.push(format!("LOAD r{k}, #0"));
-            }
-            t.lines.push(format!("EQ r{k}, {o}, {p}"));
-            skips.push(skip_hole(&mut t.lines, k, true));
-        }
-    }
-    let operand = if moves && matches!(oref, ObjRef::Target(_)) {
-        let tmp = t.reg()?;
-        t.lines.push(format!("LOAD r{tmp}, {o}"));
-        format!("r{tmp}")
-    } else {
-        o
-    };
-    t.lines.push(op(&operand));
-    let after = t.pc();
-    patch_skips(&mut t.lines, &skips, after);
-    t.batch_ones.push(oref);
-    Ok(())
-}
-
 /// Emits `op` once for one object, or in a `FOR_EACH_OBJ` loop over every
 /// member of a set. When `alone` is false, a set loop opens and closes its
 /// own batch (`BATCH_OPEN`/`BATCH_CLOSE`); when `alone` is true (inside a
@@ -481,6 +440,10 @@ const fn returns_to_battlefield(d: Destination) -> bool {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // CR 608.2f: a set of named objects is the union batch of those objects.
+    if let Some(b) = members::as_batch(e) {
+        return flow::line(&b, c, t);
+    }
     let alone = t.batched;
     match e {
         Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => {
@@ -676,6 +639,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         copies: [NO_COPY; 8],
         prologue: 0,
         token_dest: None,
+        arm_regs: [None; 2],
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the

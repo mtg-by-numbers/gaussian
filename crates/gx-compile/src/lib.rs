@@ -94,6 +94,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
         "routine/mana_choices.rs",
         include_str!("routine/mana_choices.rs"),
     ),
+    ("routine/members.rs", include_str!("routine/members.rs")),
     ("routine/modal.rs", include_str!("routine/modal.rs")),
     ("routine/pay.rs", include_str!("routine/pay.rs")),
     ("routine/players.rs", include_str!("routine/players.rs")),

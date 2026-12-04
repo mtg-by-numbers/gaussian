@@ -1,0 +1,73 @@
+# "Whenever another creature dies, draw a card. This ability triggers only
+# once each turn" (CR 603.2h): two creatures dying together trigger it once,
+# a third death the same turn does not trigger it, and a death on the next
+# turn triggers it again.
+scenario a-dies-trigger-fires-only-once-each-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger zone multiplayer
+def "Grave Ledger" enchantment triggered dies another once-each-turn "DRAW ctx.controller, #1; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Grave Ledger"
+card p2 battlefield "Marsh Vole" as @a
+card p2 battlefield "Marsh Vole" as @b
+card p3 battlefield "Marsh Vole" as @c
+card p4 battlefield "Marsh Vole" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two creatures die in one event: the ability triggers once.
+[actions]
+p1 op DESTROY @a @b
+
+[expect]
+count p2 graveyard 2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 4
+
+# A third creature dies the same turn: the ability is spent this turn.
+[actions]
+p1 op DESTROY @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+count p1 library 4
+
+# The next turn the limit is fresh: a death draws again (p1's library is
+# untouched by p2's draw step).
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p2 main1
+p2 op DESTROY @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d graveyard
+count p1 library 3

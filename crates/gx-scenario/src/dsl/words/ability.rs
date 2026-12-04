@@ -8,6 +8,7 @@
 
 use super::Word;
 mod counters;
+mod once;
 mod tapped;
 use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
@@ -375,12 +376,15 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     } else {
         None
     };
+    // CR 603.2h: "this ability triggers only once each turn".
+    let once = c.peek_word() == Some("once-each-turn");
+    c.i += usize::from(once);
     let does = c.string("op assembly")?;
     d.triggered.push(Triggered {
         on: on.to_string(),
         nth,
         counter: None,
-        once: false,
+        once,
         batch,
         this,
         filter,
@@ -446,20 +450,6 @@ fn as_instant(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
             Ok(())
         }
         _ => err(c.line, "as-instant follows an activated ability"),
-    }
-}
-
-/// `once-each-turn`: the last activated ability once per turn per permanent
-/// (CR 602.5b).
-fn once_each_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    match d.last {
-        Owner::Activated(i) => {
-            if let Some(a) = d.activated.get_mut(i) {
-                a.costs.push(LegWord::OncePerTurn);
-            }
-            Ok(())
-        }
-        _ => err(c.line, "once-each-turn follows an activated ability"),
     }
 }
 
@@ -648,7 +638,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "triggered",
         parse: triggered_word,
-        help: "triggered EVENT [this|another] \"ASM\" (CR 603.1)",
+        help: "triggered EVENT [batch] [this|another] [from \"FILTER\"] [once-each-turn] \"ASM\" (CR 603.1, 603.2h)",
     },
     Word {
         name: "triggered-tapped-for-mana",
@@ -672,7 +662,7 @@ pub const WORDS: &[Word] = &[
     },
     Word {
         name: "once-each-turn",
-        parse: once_each_turn,
+        parse: once::once_each_turn,
         help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
     },
     Word {

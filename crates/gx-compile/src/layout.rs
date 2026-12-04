@@ -435,16 +435,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::CountersPut { counter, .. } = ev {
         this |= counters::this_bits(*counter, nth);
     }
-    let cond = if counters && nth.is_some() {
-        // CR 603.2h: the once-each-turn mark is on the row, not a tally.
-        spell::Cond::NONE
-    } else {
-        match nth {
-            Some(n) => nth::nth_cond(on, n, body, st)?,
-            None => routine::trigger_cond_on(body, on, st)?,
-        }
-    };
-    let this = manatrig::finish(this, cond, for_mana)?;
+    let (cond, once) = nth::cond(on, nth, counters, body, st)?;
+    let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,
         seat,
