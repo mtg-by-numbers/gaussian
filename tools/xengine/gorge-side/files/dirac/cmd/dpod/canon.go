@@ -11,6 +11,9 @@
 //   - Attackers and blockers are posed one creature at a time in ascending
 //     canonical ref.
 //   - Cast choices follow dirac's CR 601.2 order (modes, X, targets).
+//   - A scry's or surveil's arrange is the same pick list cmd/enginebench
+//     poses, of the cards that leave the top; any other arrange, and a full
+//     ordering, has no canonical form.
 //   - Trigger order is one placement per decision.
 //   - Any inexpressible decision stops the game with X ... unencodable.
 //   - A kernel capacity stall stops the game with X ... stall (never a pass).
@@ -159,6 +162,10 @@ type canonGame struct {
 	handObjs     []dirac.Obj
 	declCached   bool
 	declFactsErr string
+
+	// arrangeNext is the rest of an arrange's kernel answer (canon_decide.go's
+	// arrange): the kernel re-poses the ask once per kept card.
+	arrangeNext []dirac.Action
 }
 
 func (c *canonGame) emit() { c.sink.line(c.line) }
@@ -431,6 +438,7 @@ func (c *canonGame) play() {
 		return
 	}
 	c.refs.init(c.deal)
+	c.arrangeNext = c.arrangeNext[:0]
 	c.ctxSrc = dirac.NoObj
 	func() {
 		defer func() {

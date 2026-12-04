@@ -59,6 +59,8 @@ func (c *canonGame) handle(d *decision.Decision) {
 		})
 	case decision.KChoose:
 		c.choosing(d)
+	case decision.KArrange:
+		c.arrange(d)
 	default:
 		c.unencodable("%s decision has no canonical form", d.Kind)
 	}
@@ -324,6 +326,97 @@ func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)
 	if !c.stopped {
 		c.choose(d, chosen...)
 	}
+}
+
+// arrange poses a scry's or surveil's library-arranging ask (KArrange, pile B
+// "bottom" or "graveyard") as the pick list gaussian poses for the same rule
+// (CR 701.22a, 701.25a): one CHOOSE decision per pick, every card not yet
+// taken as a PICK, plus done once the pile-B minimum is met. A canonical PICK
+// names a card that LEAVES the top -- the pile B gaussian's own pick denotes
+// (its `scenarios/701/scry-bottoms-the-chosen-cards` and
+// `surveil-puts-the-chosen-cards-into-the-graveyard` rows) -- so the gorge
+// answer is the complement: pile A, the cards that stay on top, in the order
+// gorge offered them (no Rest).
+//
+// Gorge's Min/Max bound pile A, so the picks' bounds are the mirror image: at
+// least n-Max must leave and at most n-Min may. `pickList` cannot be reused:
+// its picks ARE the answer and its bounds bound the picks, while here the
+// answer is the complement. A full ordering (Min == Max == n, so pile B is
+// empty: a full reorder) is not a pick list -- its answer is the
+// order of every card -- and neither is any other pile B destination, so both
+// stop unencodable with the kind named. Returns the gorge option indices
+// answered and false once the game stopped.
+func (c *canonGame) arrange(d *decision.Decision) ([]int, bool) {
+	n := len(d.Options)
+	pile := ""
+	for i := range d.Options {
+		kind := d.Options[i].Kind
+		if i == 0 {
+			pile = kind
+		} else if kind != pile {
+			c.unencodable("arrange decision with pile B kinds %q and %q", pile, kind)
+			return nil, false
+		}
+	}
+	if pile != "bottom" && pile != "graveyard" {
+		c.unencodable("arrange decision with pile B %q has no canonical form", pile)
+		return nil, false
+	}
+	if n == 0 {
+		// Nothing to arrange: no decision (CR 701.22b, an empty library).
+		c.choose(d)
+		return nil, !c.stopped
+	}
+	if d.Min >= n {
+		c.unencodable("arrange decision with pile B %q and Min == Max == %d is a full order", pile, n)
+		return nil, false
+	}
+	lo, hi := n-d.Max, n-d.Min
+	if lo < 0 {
+		lo = 0
+	}
+	if hi > n {
+		hi = n
+	}
+	taken := make([]bool, n)
+	picked := 0
+	for picked < hi && !c.stopped {
+		cands := make([]cand, 0, n-picked+1)
+		for i := range d.Options {
+			if taken[i] {
+				continue
+			}
+			o := &d.Options[i]
+			if o.Obj == 0 {
+				c.unencodable("arrange decision: option %d names no card", i)
+				return nil, false
+			}
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), idx: i})
+		}
+		if picked >= lo {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
+		}
+		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
+		if !ok {
+			return nil, false
+		}
+		if ch.idx < 0 {
+			break
+		}
+		taken[ch.idx] = true
+		picked++
+	}
+	if c.stopped {
+		return nil, false
+	}
+	keep := make([]int, 0, n-picked)
+	for i := range d.Options {
+		if !taken[i] {
+			keep = append(keep, i)
+		}
+	}
+	c.choose(d, keep...)
+	return keep, true
 }
 
 // triggerOrder places the simultaneous triggers one per decision; the first
