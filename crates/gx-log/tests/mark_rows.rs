@@ -386,3 +386,25 @@ fn link_set_reclaim_dead_mark_matches_full_replay() {
         .map_err(|e| format!("{e:?}"));
     assert!(r.is_ok(), "reclaimed LinkSet rows must replay: {r:?}");
 }
+
+/// #1639: after a checkpoint the log's tail continues, so a `Full` mark opened
+/// then holds `ring_tail = base_tail + index`; a replay must rebuild the same
+/// tail and verify against the live store.
+#[test]
+fn a_mark_opened_after_a_checkpoint_replays_with_the_continued_tail() {
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+    for _ in 0..5 {
+        let b = next_batch(&mut *live).unwrap();
+        let gain = Event::gain_life(b, 0, 1, 0);
+        emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &gain, &[]).unwrap();
+    }
+    rec.checkpoint().unwrap();
+    assert_eq!(rec.log.len(), 5);
+    open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert_eq!(r, Ok(1), "the mark's tail continues from the checkpoint");
+}
