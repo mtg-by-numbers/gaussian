@@ -762,9 +762,6 @@ func (c *canonGame) rankPlan(p *decision.PaymentPlan) planRank {
 	creatures := 0
 	for i := range p.Activations {
 		src := p.Activations[i].Source
-		if c.isBattlefieldCreature(src) {
-			creatures++
-		}
 		dup := false
 		for _, prev := range seen {
 			if prev == src {
@@ -773,6 +770,12 @@ func (c *canonGame) rankPlan(p *decision.PaymentPlan) planRank {
 			}
 		}
 		if !dup {
+			// 2(a): fewest creature sources. One creature activated twice is
+			// one creature source, the count hasBetterCanonicalSubset
+			// reaches by deduping objects, so count it only here.
+			if c.isBattlefieldCreature(src) {
+				creatures++
+			}
 			seen = append(seen, src)
 			refs = append(refs, c.ref(src))
 		}

@@ -38,13 +38,21 @@ const CARD_WATCH_TAPPER: u16 = 26;
 /// Invented card id of a non-vigilance 2/2 that attacks each combat if able,
 /// with `{T}: Add {G}{G}`.
 const CARD_REQ_TAPPER: u16 = 27;
+/// Invented card id of a 2/2 that can't attack (CR 508.1a) with `{T}: Add {G}`:
+/// an untapped mana creature that stays available to pay a cost.
+const CARD_MANA_WALL: u16 = 28;
 const REQ_ROUTINE: u16 = 0x5A00;
 const REQ_STATIC: [Static; 1] = [Static {
     routine: REQ_ROUTINE,
     parts: 1,
     zones: 0,
 }];
-
+const WALL_ROUTINE: u16 = 0x5A01;
+const WALL_STATIC: [Static; 1] = [Static {
+    routine: WALL_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 const TOLL_CHECK: [Check; 1] = [Check {
     kind: CombatCheckKind::AttackCost,
     scope: CombatScope::AttackingYou,
@@ -86,7 +94,7 @@ impl ModeTaxBook {
 impl Program for ModeTaxBook {
     fn face(&self, card: u16, face: u8) -> Face {
         match card {
-            CARD_TAPPER | CARD_REQ_TAPPER => Face {
+            CARD_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL => Face {
                 types: types::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -131,18 +139,25 @@ impl Program for ModeTaxBook {
     }
 
     fn statics(&self, card: u16, face: u8) -> &[Static] {
-        if card == CARD_REQ_TAPPER {
-            &REQ_STATIC
-        } else {
-            self.base.statics(card, face)
+        match card {
+            CARD_REQ_TAPPER => &REQ_STATIC,
+            CARD_MANA_WALL => &WALL_STATIC,
+            _ => self.base.statics(card, face),
         }
     }
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (routine == REQ_ROUTINE && part == 0).then_some(Part {
+        let arg = if routine == REQ_ROUTINE && part == 0 {
+            ch_flag::MUST_ATTACK
+        } else if routine == WALL_ROUTINE && part == 0 {
+            ch_flag::CANT_ATTACK
+        } else {
+            return None;
+        };
+        Some(Part {
             layer: layer::RULES,
             op: PartOp::Rule,
-            arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+            arg: u64::from(arg >> ch_flag::RULE_SHIFT),
             p: 0,
             t: 0,
             from_regs: false,
@@ -193,7 +208,7 @@ impl Program for ModeTaxBook {
         if i == 0
             && matches!(
                 card,
-                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER
+                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL
             )
         {
             Some(Ability {
@@ -201,7 +216,7 @@ impl Program for ModeTaxBook {
                 mana: true,
                 effect: Spell {
                     ops: &self.add_ops,
-                    consts: if card == CARD_SPRING {
+                    consts: if card == CARD_SPRING || card == CARD_MANA_WALL {
                         &self.green_1
                     } else {
                         &self.green_2
@@ -220,7 +235,7 @@ impl Program for ModeTaxBook {
         if let Some(card) = routine.checked_sub(0x5B00)
             && matches!(
                 card,
-                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER
+                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER | CARD_MANA_WALL
             )
         {
             return self.ability(card, 0, 0);
@@ -595,4 +610,44 @@ fn attack_tax_window_is_planned_not_a_fallback() {
         "attack tax window fell back to greedy payment, trace:\n{trace}"
     );
     assert!(tapped >= 2, "both lands pay the tax, tapped={tapped}");
+}
+
+/// `#1564` (CR 508.1i, canonical payment rule 2(a)): the attack-tax window is
+/// planned from the frame's locked total, so a `{2}` tax taps the two untapped
+/// lands and leaves the untapped mana creature, which has the *lower* ref,
+/// untapped. The greedy fallback taps the lowest-ref source, the creature.
+#[test]
+fn attack_tax_window_taps_lands_before_a_lower_ref_mana_creature() {
+    let (_, posed, _, stopped, trace, (wall_tapped, lands_tapped)) = run_taxed_attack_then(
+        &[CARD_MANA_WALL, CARD_SPRING, CARD_SPRING, CARD_PLAIN],
+        |sess, out| {
+            let mut o = out;
+            while let Outcome::Decision(d) = o {
+                if d.topic != Topic::Mana {
+                    break;
+                }
+                o = sess.handle_mana_window(d).expect("mana window");
+            }
+            // Slots follow the helper: the toll, then the board in order.
+            let r = EmitStore::regions(sess.g);
+            let tapped = |slot: usize| r.slots[slot].status & status::TAPPED != 0;
+            (tapped(301), tapped(302) && tapped(303))
+        },
+    );
+    assert!(
+        !stopped,
+        "attack tax payment must not stop, trace:\n{trace}"
+    );
+    assert!(
+        !trace.contains("mana plan fallback"),
+        "attack tax window fell back to greedy payment, trace:\n{trace}"
+    );
+    // The wall can't attack, so it is offered `NO_ATTACK` alone and elided;
+    // only the plain creature's declaration is recorded.
+    assert_eq!(posed.len(), 1, "only the plain attacker is posed");
+    assert!(lands_tapped, "both lands pay the tax, trace:\n{trace}");
+    assert!(
+        !wall_tapped,
+        "the lower-ref mana creature must stay untapped, trace:\n{trace}"
+    );
 }

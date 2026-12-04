@@ -87,11 +87,12 @@
 //! 10. `purpose` on each `D` record: for every decision asked while a cast or
 //!     activation is in progress (modes, X, targets, optional-cost and payment
 //!     picks), `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)`;
-//!     for a trigger-order decision, and for the target and mode choices made
-//!     while a triggered ability is put on the stack, `pack(ORDER, the
-//!     trigger's source permanent ref, 0, 0, owner_flag)`; for every other
-//!     decision (priority, mulligan, combat, choices made while a spell or
-//!     ability resolves, state-based choices), `0`.
+//!     for the target and mode choices made while a triggered ability is put
+//!     on the stack, `pack(ORDER, the trigger's source permanent ref, 0, 0,
+//!     owner_flag)`; for every other decision (priority, mulligan, combat,
+//!     trigger-order decisions -- their triggers may have different sources,
+//!     so no one source's ref describes the decision -- choices made while a
+//!     spell or ability resolves, state-based choices), `0`.
 //!
 //! ## Projection (at each sync point)
 //!

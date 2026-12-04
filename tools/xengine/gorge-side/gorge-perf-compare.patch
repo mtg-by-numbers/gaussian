@@ -694,10 +694,10 @@ index 0000000000..c5053c6476
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..230988b376
+index 0000000000..40b5608ac5
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,978 @@
+@@ -0,0 +1,981 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -1462,9 +1462,6 @@ index 0000000000..230988b376
 +	creatures := 0
 +	for i := range p.Activations {
 +		src := p.Activations[i].Source
-+		if c.isBattlefieldCreature(src) {
-+			creatures++
-+		}
 +		dup := false
 +		for _, prev := range seen {
 +			if prev == src {
@@ -1473,6 +1470,12 @@ index 0000000000..230988b376
 +			}
 +		}
 +		if !dup {
++			// 2(a): fewest creature sources. One creature activated twice is
++			// one creature source, the count hasBetterCanonicalSubset
++			// reaches by deduping objects, so count it only here.
++			if c.isBattlefieldCreature(src) {
++				creatures++
++			}
 +			seen = append(seen, src)
 +			refs = append(refs, c.ref(src))
 +		}
@@ -2475,10 +2478,10 @@ index 0000000000..425ad0ccda
 +}
 diff --git a/cmd/enginebench/canon_test.go b/cmd/enginebench/canon_test.go
 new file mode 100644
-index 0000000000..0f8d5e67e3
+index 0000000000..a20572bc5e
 --- /dev/null
 +++ b/cmd/enginebench/canon_test.go
-@@ -0,0 +1,1574 @@
+@@ -0,0 +1,1607 @@
 +// Tests for the canonical-policy row of cmd/enginebench: canonical start
 +// lines load, and a short game from a two-line start plays to its end twice
 +// with byte-equal traces.
@@ -3252,6 +3255,39 @@ index 0000000000..0f8d5e67e3
 +				t.Fatalf("canonicalPlan = (pi=%d, ok=%v), want (%d, %v)", pi, ok, tc.wantPlan, tc.wantOK)
 +			}
 +		})
++	}
++}
++
++// TestRankPlanCountsACreatureOnce (canonical payment rule 2(a)): a plan that
++// activates the same battlefield creature twice has one creature source and
++// one source in all, the same count hasBetterCanonicalSubset reaches by
++// deduping objects, so a creature-plus-land plan is the worse rank and the
++// twice-activated creature is never ranked as two creatures.
++func TestRankPlanCountsACreatureOnce(t *testing.T) {
++	c, _ := newTestCanonGame(2)
++	creature := c.e.G.AddObject(&cards.Card{Faces: []*cards.Face{{Types: []string{"Creature"}}}}, 0).ID
++	c.e.G.Obj(creature).Zone = state.ZBattlefield
++	land := c.e.G.AddObject(&cards.Card{Faces: []*cards.Face{{Types: []string{"Land"}}}}, 0).ID
++	c.e.G.Obj(land).Zone = state.ZBattlefield
++	c.e.G.SetZone(state.ZBattlefield, 0, []state.ObjID{creature, land})
++	c.deal.dealt = []uint16{0x4000, 0x4001}
++	c.deal.nDealt = 2
++
++	twice := &decision.PaymentPlan{ID: "creature-twice", Activations: []decision.PaymentActivation{
++		{Source: creature, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
++		{Source: creature, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
++	}}
++	if got := c.rankPlan(twice); got.creatures != 1 || got.sources != 1 {
++		t.Fatalf("rankPlan(one creature activated twice) = creatures %d, sources %d, want 1, 1",
++			got.creatures, got.sources)
++	}
++	mixed := &decision.PaymentPlan{ID: "creature-and-land", Activations: []decision.PaymentActivation{
++		{Source: creature, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
++		{Source: land, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
++	}}
++	if !lessPlanRank(c.rankPlan(twice), c.rankPlan(mixed)) {
++		t.Fatalf("a plan activating one creature twice must sort before creature-plus-land: %+v vs %+v",
++			c.rankPlan(twice), c.rankPlan(mixed))
 +	}
 +}
 +

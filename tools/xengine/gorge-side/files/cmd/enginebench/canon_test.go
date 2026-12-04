@@ -774,6 +774,39 @@ func TestCanonCanonicalPlanRule(t *testing.T) {
 	}
 }
 
+// TestRankPlanCountsACreatureOnce (canonical payment rule 2(a)): a plan that
+// activates the same battlefield creature twice has one creature source and
+// one source in all, the same count hasBetterCanonicalSubset reaches by
+// deduping objects, so a creature-plus-land plan is the worse rank and the
+// twice-activated creature is never ranked as two creatures.
+func TestRankPlanCountsACreatureOnce(t *testing.T) {
+	c, _ := newTestCanonGame(2)
+	creature := c.e.G.AddObject(&cards.Card{Faces: []*cards.Face{{Types: []string{"Creature"}}}}, 0).ID
+	c.e.G.Obj(creature).Zone = state.ZBattlefield
+	land := c.e.G.AddObject(&cards.Card{Faces: []*cards.Face{{Types: []string{"Land"}}}}, 0).ID
+	c.e.G.Obj(land).Zone = state.ZBattlefield
+	c.e.G.SetZone(state.ZBattlefield, 0, []state.ObjID{creature, land})
+	c.deal.dealt = []uint16{0x4000, 0x4001}
+	c.deal.nDealt = 2
+
+	twice := &decision.PaymentPlan{ID: "creature-twice", Activations: []decision.PaymentActivation{
+		{Source: creature, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+		{Source: creature, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+	}}
+	if got := c.rankPlan(twice); got.creatures != 1 || got.sources != 1 {
+		t.Fatalf("rankPlan(one creature activated twice) = creatures %d, sources %d, want 1, 1",
+			got.creatures, got.sources)
+	}
+	mixed := &decision.PaymentPlan{ID: "creature-and-land", Activations: []decision.PaymentActivation{
+		{Source: creature, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+		{Source: land, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+	}}
+	if !lessPlanRank(c.rankPlan(twice), c.rankPlan(mixed)) {
+		t.Fatalf("a plan activating one creature twice must sort before creature-plus-land: %+v vs %+v",
+			c.rankPlan(twice), c.rankPlan(mixed))
+	}
+}
+
 // TestCanonPickListUnlimitedMax checks that pickList treats d.Max == 0 as
 // unlimited (len(d.Options)), and that attackers/blockers enforce GroupAdmits
 // and blockers enforces d.Max > 0.
