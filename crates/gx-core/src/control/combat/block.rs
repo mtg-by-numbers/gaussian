@@ -275,7 +275,7 @@ fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(a) = au else {
                 break;
             };
-            if pair_may_block(cx, a, b, mine) {
+            if pair_may_block(cx, a, b, mine, active) {
                 prob.set_edge(i, j, super::solver::pair_is_free(active, b, a));
             }
         }
@@ -343,7 +343,7 @@ fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     for slot in super::members(&mine.slots, 0) {
         if slot != u.obj.slot as usize
             && let Some(b2) = super::unit(cx, slot)
-            && pair_may_block(cx, a, &b2, mine)
+            && pair_may_block(cx, a, &b2, mine, active)
             && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))?
         {
             return Ok(true);
@@ -380,7 +380,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if owed.is_some_and(|o| o != row) {
                 continue;
             }
-            if can_block(cx, &u, row, seat, &mine)
+            if can_block(cx, &u, row, seat, &mine, &active)
                 && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)?
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
@@ -401,8 +401,9 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     a: &Unit,
     b: &Unit,
     mine: &Blockers,
+    active: &Active,
 ) -> bool {
-    if !super::rule::blockable(cx, a, b, &mine.bearers) || !evasion_allows(a, b) {
+    if !super::rule::blockable(cx, a, b, &mine.bearers, active) || !evasion_allows(a, b) {
         return false;
     }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (the program has no
@@ -421,11 +422,12 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     seat: u8,
     mine: &Blockers,
+    active: &Active,
 ) -> bool {
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
-    if !pair_may_block(cx, &a, u, mine) {
+    if !pair_may_block(cx, &a, u, mine, active) {
         return false;
     }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
@@ -433,7 +435,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for slot in super::members(&mine.slots, 0) {
         if slot != u.obj.slot as usize
-            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, mine))
+            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, mine, active))
         {
             return true;
         }
@@ -665,7 +667,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .is_some_and(|w| w & (1 << (u.obj.slot % 32)) != 0);
     if !ok_slot
         || owed.is_some_and(|o| o != row as usize)
-        || !can_block(cx, &u, row as usize, seat, &mine)
+        || !can_block(cx, &u, row as usize, seat, &mine, &active)
         || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)?
     {
         return Err(StepError::OutOfRange);

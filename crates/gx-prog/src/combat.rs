@@ -4,12 +4,15 @@
 //!
 //! One [`Check`] is a static combat requirement or combat cost on a
 //! permanent's face: block requirements ("blocks each combat if able",
-//! "must be blocked if able", "all creatures able to block it do so") and
-//! per-creature attack or block mana costs. A face holds at most
-//! [`MAX_PER_FACE`] of them.
+//! "must be blocked if able", "all creatures able to block it do so"),
+//! per-creature attack or block mana costs, and a restriction on which
+//! creatures may block which others ("can't be blocked by ...", CR 509.1b,
+//! the one rule the `chars` bits cannot hold: every bit of that byte is
+//! taken). A face holds at most [`MAX_PER_FACE`] of them.
 //!
 //! Design: [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::Filter;
 use crate::spell::Pips;
 
 /// Most combat checks one face holds.
@@ -32,6 +35,9 @@ pub enum Kind {
     AttackCost = 4,
     /// Per-creature mana cost to block (CR 509.1d-509.1f).
     BlockCost = 5,
+    /// Attackers in scope can't be blocked by blockers that pass [`Check::by`]
+    /// (CR 509.1b), when they also pass [`Check::who`].
+    CantBeBlockedBy = 6,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source
@@ -72,6 +78,13 @@ pub struct Check {
     pub flags: u8,
     /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]).
     pub pips: Pips,
+    /// Which attackers of the scope a [`Kind::CantBeBlockedBy`] check covers,
+    /// tested on their current characteristics with the source's controller
+    /// as "you" (CR 109.5, 509.1b): [`Filter::ANY`] for all of them.
+    pub who: Filter,
+    /// Which blockers may not block them (CR 509.1b), tested the same way:
+    /// [`Filter::ANY`] for every blocker, which is "can't be blocked".
+    pub by: Filter,
 }
 
 /// Game-state conditions on a combat check (CR 611.3a): a check whose
@@ -94,5 +107,7 @@ impl Check {
         scope: Scope::SelfOnly,
         flags: 0,
         pips: [0; 8],
+        who: Filter::ANY,
+        by: Filter::ANY,
     };
 }

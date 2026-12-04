@@ -1,4 +1,4 @@
-//! `gx-compile::combat`: rules that tax attacking or blocking (CR 508.1g-508.1h, 509.1d), as combat checks.
+//! `gx-compile::combat`: rules that tax attacking or blocking (CR 508.1g-508.1h, 509.1d) or forbid a blocker (CR 509.1b), as combat checks.
 //!
 //! A [`Rule::AttackTax`] or [`Rule::BlockTax`] is not a layer part: it is one
 //! [`Check`] of the face's [`Row::combat`](crate::layout::Row::combat), which
@@ -7,6 +7,15 @@
 //! every creature, the one scope a tax serves: the check's own scope says
 //! which attackers or blockers it covers (the taxed seat and, when the card
 //! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
+//!
+//! A `Change::BlockedBy` is the same kind of check ("the objects can't be
+//! blocked by objects that pass the filter", CR 509.1b): its `by` is the
+//! printed filter and its `who` narrows the scope's attackers. Two scopes
+//! serve: the static's own source (`SelfOnly`, `who` every attacker), and a
+//! battlefield set of "you control" and at most one card type or subtype
+//! (`YourCreatures`, `who` that set). Any other scope refuses as
+//! `engine:blocked by scope`, and a game-state condition as
+//! `engine:blocked by condition` (a check carries no layer condition).
 //!
 //! A tax's game-state condition ("as long as this is untapped", "as long as
 //! this is attacking", CR 611.3a) rides on the check's
@@ -21,12 +30,15 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Site, Subtypes};
 use crate::layout::types;
 use crate::statics::{Rel, Scope};
 use gx_ir::cost::ManaCost;
+use gx_ir::filter::{Filter as IrFilter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
+use gx_ir::statics::Scope as IrScope;
 use gx_prog::combat::{Check, Kind, Scope as CheckScope};
+use gx_prog::filter::Filter;
 use gx_prog::spell::Pips;
 
 /// Whether `x` is a tax on declaring attackers or blockers, and so a combat
@@ -79,5 +91,65 @@ pub fn check(x: &Rule, sc: &Scope, flags: u8) -> Result<Check, Refusal> {
         scope,
         flags,
         pips: pips(&cost)?,
+        who: Filter::ANY,
+        by: Filter::ANY,
+    })
+}
+
+/// Flattens `f` through its `AllOf`s into `out`.
+fn flatten<'a>(f: &'a IrFilter, out: &mut Vec<&'a IrFilter>) {
+    match f {
+        IrFilter::AllOf(v) => v.iter().for_each(|x| flatten(x, out)),
+        other => out.push(other),
+    }
+}
+
+/// Whether `f` is a battlefield set of "you control" with at most one card
+/// type and one subtype, the one set besides the source a
+/// `Change::BlockedBy` serves (CR 509.1b): every other atom would make
+/// `who` a filter the declaration cannot test.
+fn you_control_set(f: &IrFilter) -> bool {
+    let mut parts = Vec::new();
+    flatten(f, &mut parts);
+    let mut control = false;
+    let (mut types, mut subtypes) = (0u8, 0u8);
+    for p in parts {
+        match p {
+            IrFilter::Controller(Relation::You) if !control => control = true,
+            IrFilter::Type(_) if types == 0 => types += 1,
+            IrFilter::Subtype(_) if subtypes == 0 => subtypes += 1,
+            // The set is already the battlefield's (`ObjSet::Zone`).
+            IrFilter::Any | IrFilter::Permanent | IrFilter::Zone(Zone::Battlefield) => {}
+            _ => return false,
+        }
+    }
+    control
+}
+
+/// The check a `Change::BlockedBy` `by` over the static scope `sc` compiles
+/// to (CR 509.1b): the source itself, or a set of "your" creatures, which the
+/// check's `who` names.
+pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    let (scope, who) = match sc {
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => {
+            (CheckScope::SelfOnly, Filter::ANY)
+        }
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if you_control_set(filter) => (
+            CheckScope::YourCreatures,
+            crate::filter::compile(filter, Site::Other, st)?,
+        ),
+        _ => return Err("engine:blocked by scope".to_owned()),
+    };
+    Ok(Check {
+        kind: Kind::CantBeBlockedBy,
+        scope,
+        flags: 0,
+        pips: [0; 8],
+        who,
+        by: crate::filter::compile(by, Site::Other, st)?,
     })
 }

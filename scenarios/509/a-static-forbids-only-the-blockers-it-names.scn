@@ -1,0 +1,46 @@
+# "Juggernauts you control can't be blocked by Walls" (CR 509.1b): a static
+# over others compiles to one combat check whose scope is the source's
+# controller's creatures, whose `who` names the attackers it covers and whose
+# `by` names the blockers it forbids. The Wall cannot block the Juggernaut,
+# and can block the creature the static does not name. Four seats.
+scenario a-static-forbids-only-the-blockers-it-names
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat
+def "Brass Warden" artifact creature 3/3 cant-be-blocked-by "creature subtype Wall" your-creatures who "creature subtype Juggernaut"
+def "Iron Juggernaut" artifact creature 3/3 subtype Juggernaut
+def "Plain Bear" creature 2/2
+def "Stone Wall" creature 0/6 subtype Wall
+
+[setup]
+card p2 battlefield "Brass Warden" as @warden
+card p2 battlefield "Iron Juggernaut" as @jugg
+card p2 battlefield "Plain Bear" as @bear
+card p1 battlefield "Stone Wall" as @wall
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @jugg p1
+p2 attack @bear p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+not-offered block @wall @jugg
+offered block @wall @bear
+
+[actions]
+p1 block done

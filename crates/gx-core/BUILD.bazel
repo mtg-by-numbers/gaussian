@@ -23,6 +23,7 @@ gx_tests(
     lib = ":gx_core",
     extra_srcs = {
         "attack_every_candidate": ["tests/combat_support/mod.rs"],
+        "blocked_by_filter": ["tests/combat_support/mod.rs"],
         "combat_checks": ["tests/combat_support/mod.rs"],
         "combat_mark": ["tests/combat_support/mod.rs"],
         "combat_menace_req": ["tests/combat_support/mod.rs"],

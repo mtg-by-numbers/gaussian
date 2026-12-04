@@ -2,6 +2,7 @@
 //! Seams stub: no words yet. `Def::cr2_combat` ([`Cr2CombatWords`]) holds what they
 //! fill; the engine reads it in `run::engine::program::cr2_combat`.
 
+use super::ability::{FilterWords, filter_words};
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, Scope, Tok, err, is_mana};
 use gx_prog::combat::{Kind as CheckKind, Scope as CheckScope, flags};
@@ -38,6 +39,12 @@ pub struct CombatCheckWord {
     /// `while-untapped` or `while-attacking` (CR 611.3a).
     pub flags: u8,
     pub pips: Option<String>,
+    /// `cant-be-blocked-by "FILTER"`: the blockers that may not block (CR
+    /// 509.1b); `None` for every other check.
+    pub by: Option<FilterWords>,
+    /// `cant-be-blocked-by ... who "FILTER"`: which attackers of the scope it
+    /// covers; `None` for every attacker in it.
+    pub who: Option<FilterWords>,
 }
 
 /// What the `combat` lane's words fill in a `def`.
@@ -218,6 +225,8 @@ fn must_block(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         scope,
         flags: 0,
         pips: None,
+        by: None,
+        who: None,
     });
     Ok(())
 }
@@ -229,6 +238,8 @@ fn must_be_blocked(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         scope,
         flags: 0,
         pips: None,
+        by: None,
+        who: None,
     });
     Ok(())
 }
@@ -240,6 +251,8 @@ fn lure(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         scope,
         flags: 0,
         pips: None,
+        by: None,
+        who: None,
     });
     Ok(())
 }
@@ -252,6 +265,8 @@ fn attack_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         scope,
         flags,
         pips: Some(pips),
+        by: None,
+        who: None,
     });
     Ok(())
 }
@@ -264,6 +279,53 @@ fn block_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         scope,
         flags,
         pips: Some(pips),
+        by: None,
+        who: None,
+    });
+    Ok(())
+}
+
+/// The scopes a `cant-be-blocked-by` word takes: the source itself, or the
+/// creatures its controller controls (CR 509.1b).
+fn blocked_by_scope(w: &str) -> Option<CheckScope> {
+    Some(match w {
+        "self" | "this" => CheckScope::SelfOnly,
+        "your-creatures" | "yours" => CheckScope::YourCreatures,
+        _ => return None,
+    })
+}
+
+/// `cant-be-blocked-by "FILTER" [SCOPE] [who "FILTER"]`: the objects in
+/// scope can't be blocked by blockers that pass the filter (CR 509.1b), the
+/// source itself by default; `who` narrows which creatures of a scope over
+/// others it covers.
+fn cant_be_blocked_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let by = filter_words(line, &c.string("a blocker filter")?)?;
+    let mut scope = CheckScope::SelfOnly;
+    let mut who = None;
+    while let Some(Tok::Word(w)) = c.toks.get(c.i) {
+        let w = w.as_str();
+        if let Some(s) = blocked_by_scope(w) {
+            scope = s;
+            c.i += 1;
+        } else if w == "who" {
+            c.i += 1;
+            who = Some(filter_words(line, &c.string("an attacker filter")?)?);
+        } else {
+            break;
+        }
+    }
+    if who.is_some() && scope == CheckScope::SelfOnly {
+        return err(line, "who needs a scope over others (your-creatures)");
+    }
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::CantBeBlockedBy,
+        scope,
+        flags: 0,
+        pips: None,
+        by: Some(by),
+        who,
     });
     Ok(())
 }
@@ -299,6 +361,11 @@ pub const WORDS: &[Word] = &[
         name: "block-cost",
         parse: block_cost,
         help: "block-cost \"{1}\" [SCOPE] [while-untapped|while-attacking]: mana cost per blocking creature (CR 509.1d-509.1f); a condition gates the tax on its source at the declaration (CR 611.3a)",
+    },
+    Word {
+        name: "cant-be-blocked-by",
+        parse: cant_be_blocked_by,
+        help: "cant-be-blocked-by \"FILTER\" [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by blockers that pass the filter (CR 509.1b); self by default, your-creatures with who for a static over others",
     },
     Word {
         name: "goad",

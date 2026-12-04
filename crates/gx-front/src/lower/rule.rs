@@ -2,11 +2,14 @@
 //!
 //! [`change`] lowers a `Change::Rule` whose `RuleChange` is a `Prohibit` of
 //! `Attack`, `Block` or `BeBlocked` with no further condition: "can't
-//! attack" (CR 508.1c), "can't block" and "can't be blocked" (CR 509.1b).
-//! The affected set is the static's or the effect's own. Refused by shape,
-//! each counted: a prohibition with a filter on who or what (`shape:rule
-//! attack where`, `shape:rule block except`, `shape:blocked except`, "can't
-//! be blocked except by ...").
+//! attack" (CR 508.1c), "can't block" (CR 509.1b). A `BeBlocked` with a
+//! filter is "can't be blocked by ..." (CR 509.1b): it lowers to
+//! [`Change::BlockedBy`], the one rule a `chars` bit cannot hold, with the
+//! filter lowered by [`super::filter::filter`]. The affected set is the
+//! static's or the effect's own. Refused by shape, each counted: a
+//! prohibition with a filter on who or what (`shape:rule attack where`,
+//! `shape:rule block except`), and a "can't be blocked" filter the lowering
+//! cannot take (`shape:blocked except`).
 //!
 //! A `RuleChange::CombatCost` lowers when its payer is the declaring player,
 //! its cost is one mana part and its action is one this engine taxes: an
@@ -69,27 +72,31 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/4";
+pub const VERSION: &str = "rule/5";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
     v.str() == Some("Any") || kind(v) == Some("Any")
 }
 
-/// The rule a `Prohibit` of action `a` lowers to.
-fn prohibit(a: &Value) -> Result<Rule, Refusal> {
+/// The change a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
+fn prohibit(a: &Value) -> Result<Change, Refusal> {
     let Some([(k, v)]) = a.obj() else {
         return Err(a
             .str()
             .map_or_else(|| shape("rule prohibit"), |s| format!("ObjectAction::{s}")));
     };
+    let rule = |r: Rule| Change::Rule(Box::new(r));
     match (k.as_str(), any(v)) {
-        ("Attack", true) => Ok(Rule::CantAttack),
-        ("Block", true) => Ok(Rule::CantBlock),
-        ("BeBlocked", true) => Ok(Rule::CantBeBlocked),
+        ("Attack", true) => Ok(rule(Rule::CantAttack)),
+        ("Block", true) => Ok(rule(Rule::CantBlock)),
+        ("BeBlocked", true) => Ok(rule(Rule::CantBeBlocked)),
         ("Attack", false) => Err(shape("rule attack where")),
         ("Block", false) => Err(shape("rule block except")),
-        ("BeBlocked", false) => Err(shape("blocked except")),
+        // CR 509.1b: the filter is a blocker filter, "can't be blocked by ...".
+        ("BeBlocked", false) => super::filter::filter(v)
+            .map(|f| Change::BlockedBy(Box::new(f)))
+            .map_err(|_| shape("blocked except")),
         _ => Err(format!("ObjectAction::{k}")),
     }
 }
@@ -204,9 +211,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         return None;
     }
     Some(match args(c).obj() {
-        Some([(k, v)]) if k.as_str() == "Prohibit" => {
-            prohibit(v).map(|r| Change::Rule(Box::new(r)))
-        }
+        Some([(k, v)]) if k.as_str() == "Prohibit" => prohibit(v),
         Some([(k, v)]) if k.as_str() == "CombatCost" => {
             combat_cost(v).map(|r| Change::Rule(Box::new(r)))
         }

@@ -63,6 +63,8 @@ const ATTACK_TAX_CHECKS: [Check; 1] = [Check {
     scope: CheckScope::AttackingYou,
     flags: 0,
     pips: [0, 0, 0, 0, 0, 0, 1, 0],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 
 fn add_w_ops() -> [Op; 2] {

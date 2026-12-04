@@ -40,6 +40,8 @@ const TOLL_CHECK: [Check; 1] = [Check {
     scope: CombatScope::AttackingYou,
     flags: 0,
     pips: [0, 0, 0, 0, 0, 0, 0, 2],
+    who: gx_prog::filter::Filter::ANY,
+    by: gx_prog::filter::Filter::ANY,
 }];
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
 const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
