@@ -120,13 +120,13 @@ fn store_rows_match_the_ledger_in_order() {
     );
 }
 
-/// `derived`: 99,816 B at four seats, 199,256 B at eight, row by row (D1, D8).
+/// `derived`: 99,896 B at four seats, 199,416 B at eight, row by row (D1, D8).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
         ("dirty", 5_152, 10_304),
         ("generations", 320, 320),
-        ("slot_marks", 400, 800),
+        ("slot_marks", 480, 960),
         ("chars", 30_720, 61_440),
         ("chars_spill", 5_120, 10_240),
         ("ce_entries", 10_240, 20_480),
@@ -153,21 +153,21 @@ fn derived_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Derived<4, 640>>(), 99_816);
-    assert_eq!(size_of::<Derived<8, 1280>>(), 199_256);
+    assert_eq!(size_of::<Derived<4, 640>>(), 99_896);
+    assert_eq!(size_of::<Derived<8, 1280>>(), 199_416);
 }
 
-/// A fork copies the store and `derived`: 228,776 B at four seats, 456,280 B at eight
+/// A fork copies the store and `derived`: 228,856 B at four seats, 456,440 B at eight
 /// (D-ARCH1: the facts word, the seat facts and the S/2 links pool).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        228_776
+        228_856
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        456_280
+        456_440
     );
 }
 

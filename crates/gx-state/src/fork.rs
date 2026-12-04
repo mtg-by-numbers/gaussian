@@ -262,7 +262,7 @@ macro_rules! layout {
                 copy_to(&mut dd.dirty, &d.dirty, 8 * S, d.dirty.len());
                 let sw = 8 * words(dh);
                 copy_to(&mut dd.slot_marks, &d.slot_marks, 0, sw);
-                for set in 1..5 {
+                for set in 1..6 {
                     copy_to(&mut dd.slot_marks, &d.slot_marks, set * (S / 8), set * (S / 8) + sw);
                 }
                 derived_fields!(copy!(dd, d;));

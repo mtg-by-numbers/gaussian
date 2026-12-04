@@ -58,6 +58,11 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROL_SINCE
     | facet::STACK;
 
+// gx-state sets the slot's `chars` dirty-summary bit from exactly these facets
+// (03 "Incremental behaviour"); keep the two in step at compile time, as
+// `OWED_READS` is kept against the specs' slot inputs.
+const _: () = assert!(SLOT_INPUTS == gx_state::event::emit::CHARS_READS);
+
 /// Header-level store facets `chars` reads: `SEAT_STATUS` (13-seat-header
 /// `left` mask; CR 800.4a, 800.4b: layer-2 control effects ignore a departed
 /// seat). Invalidates `chars` on departure/rollback without holding per-seat
@@ -534,8 +539,10 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         ce::take_changed(r.parts.ce_orders, s);
     }
     if all {
-        // R was every slot: take over the dirty summary in one pass.
-        r.parts.dr.take_slots(r.take_slot);
+        // R was every slot: take over the `chars` dirty summary in one pass
+        // (the set of slots `chars` has something to read in, 06
+        // "Incremental behaviour").
+        r.parts.dr.take_chars_slots(r.take_slot);
     }
     // Dependents stamp the output generation (derive::CHARS_OUT): bumped
     // only when some entry's chars field moved.

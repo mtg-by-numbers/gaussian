@@ -76,8 +76,8 @@ pub use control::{
     set_decision,
 };
 pub use derived::{
-    ANY_READ, CE_RECORDS, DerivedRegions, FRESH_WORD, OWED_READS, OWED_VIEWS, SLOT_HIGH, STALES,
-    VIEW_READS, VIEWS, stale_of,
+    ANY_READ, CE_RECORDS, CHARS_READS, DerivedRegions, FRESH_WORD, OWED_READS, OWED_VIEWS,
+    SLOT_HIGH, STALES, VIEW_READS, VIEWS, stale_of,
 };
 pub use marks::{
     Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,

@@ -121,11 +121,11 @@ fn the_layout_takes_one_more_byte_from_the_padding() {
     }
     assert_eq!(
         core::mem::size_of::<gx_state::store::Derived<4, 640>>(),
-        99_816
+        99_896
     );
     assert_eq!(
         core::mem::size_of::<gx_state::store::Derived<8, 1_280>>(),
-        199_256
+        199_416
     );
 }
 

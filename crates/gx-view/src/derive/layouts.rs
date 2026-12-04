@@ -122,6 +122,7 @@ macro_rules! layout {
                         dirty: &mut self.dirty,
                         generations: &mut self.generations,
                         marks: &mut self.slot_marks,
+                        chars_at: DerivedRegions::chars_marks_at(gx_state::store::$m::S),
                         s: gx_state::store::$m::S,
                     },
                     sba_cand: &mut self.sba_cand,

@@ -335,12 +335,33 @@ macro_rules! oracle {
             }
 
             /// The dirty summary names every slot whose mask holds a facet
-            /// some view reads (03 "Incremental behaviour").
+            /// some view reads (03 "Incremental behaviour"), and `chars`'
+            /// own summary every slot whose mask holds a facet it reads (06
+            /// "Incremental behaviour"): `chars`' seed loop and its full-R
+            /// take walk that set, so a slot it misses is a slot it never
+            /// refreshes.
             fn summary_covers(d: &mut Dv) -> bool {
                 let r = gx_state::event::EmitDerived::regions(d);
+                let chars_reads = gx_state::event::emit::CHARS_READS;
                 (0..S).all(|si| {
-                    r.dirty_slot(si) & gx_state::event::emit::ANY_READ == 0
-                        || r.summary_word(si / 64) & (1 << (si % 64)) != 0
+                    let f = r.dirty_slot(si);
+                    let b = r.summary_word(si / 64) & (1 << (si % 64)) != 0;
+                    let c = r.chars_summary_word(si / 64) & (1 << (si % 64)) != 0;
+                    (f & gx_state::event::emit::ANY_READ == 0 || b) && (f & chars_reads == 0 || c)
+                })
+            }
+
+            /// After a `chars` refresh (which takes every facet it reads from
+            /// the slots it walks), a slot holds a `chars` bit exactly when
+            /// its mask still holds a facet `chars` reads: the bits it could
+            /// not take are held back for another view, and nothing else.
+            fn chars_summary_exact(d: &mut Dv) -> bool {
+                let r = gx_state::event::EmitDerived::regions(d);
+                let chars_reads = gx_state::event::emit::CHARS_READS;
+                let hi = r.high();
+                (0..hi).all(|si| {
+                    (r.chars_summary_word(si / 64) & (1 << (si % 64)) != 0)
+                        == (r.dirty_slot(si) & chars_reads != 0)
                 })
             }
 
@@ -631,6 +652,10 @@ macro_rules! oracle {
                         if step % 3 == 1 {
                             derive::pull(&*g, &mut *d, &Prog, &mut *w, ViewId::Chars)
                                 .expect("chars");
+                            assert!(
+                                chars_summary_exact(&mut d),
+                                "seed {seed} step {step}: chars summary exact"
+                            );
                             continue;
                         }
                         full_steps += 1;
