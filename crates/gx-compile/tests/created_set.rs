@@ -1,0 +1,101 @@
+//! The objects a token-making instruction just made, read by the next
+//! instruction (CR 111.1, 608.2c, 611.2c): "create a 0/0 token, put X +1/+1
+//! counters on it" collects the creation into `s0` (`COLLECT_NEXT`) and
+//! loops over it (`FOR_EACH_IN`); "create three tokens, they gain haste
+//! until end of turn" makes one continuous effect over `s0`. A reader with
+//! two creations before it, either of which it could mean, keeps the refusal
+//! `compile:one object as a set`.
+//!
+//! The cards are invented IR: no card text.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::effect::{Body, Counter, Effect, Recipient};
+use gx_ir::filter::{CardType, ObjSet, PlayerRef};
+use gx_ir::keyword::Keyword;
+use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::value::Value;
+use gx_prog::op::{Instr, Opcode};
+
+fn tokens(n: i32) -> Effect {
+    Effect::CreateTokens(Box::new(CreateTokens {
+        count: Value::Fixed(n),
+        who: PlayerRef::You,
+        face: TokenFace {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Fractal".into()],
+            pt: Some((0, 0)),
+            ..TokenFace::default()
+        },
+    }))
+}
+
+fn counters_on_it() -> Effect {
+    Effect::AddCounters {
+        on: ObjSet::Created(0),
+        counter: Counter::PlusOne,
+        count: Value::Fixed(3),
+    }
+}
+
+fn haste_to_them() -> Effect {
+    Effect::Continuous(Continuous {
+        changes: vec![Change::GrantKeyword(Keyword::Haste)],
+        on: Recipient::Objects(ObjSet::Created(0)),
+    })
+}
+
+fn sorcery(effects: Vec<Effect>) -> Card {
+    Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects,
+        })],
+        ..Card::default()
+    }
+}
+
+fn codes(card: &Card) -> Result<Vec<Opcode>, String> {
+    let row = layout::compile(card, &Subtypes::default())?;
+    Ok(row
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("valid op").op)
+        .collect())
+}
+
+/// `COLLECT_NEXT` comes before the creation, and the counters are added in a
+/// loop over the collected set.
+#[test]
+fn counters_on_the_token_just_made_loop_over_the_collected_set() {
+    let c = codes(&sorcery(vec![tokens(1), counters_on_it()])).expect("compiles");
+    let at = |op| c.iter().position(|&x| x == op).unwrap_or(usize::MAX);
+    assert!(at(Opcode::CollectNext) < at(Opcode::CreateToken), "{c:?}");
+    assert!(at(Opcode::CreateToken) < at(Opcode::ForEachIn), "{c:?}");
+    assert!(at(Opcode::ForEachIn) < at(Opcode::AddCounters), "{c:?}");
+}
+
+/// The effect is one `ADD_EFFECT` over the set: no battlefield loop.
+#[test]
+fn haste_to_the_tokens_just_made_is_one_effect_over_the_set() {
+    let c = codes(&sorcery(vec![tokens(3), haste_to_them()])).expect("compiles");
+    assert!(c.contains(&Opcode::CollectNext), "{c:?}");
+    assert_eq!(c.iter().filter(|&&x| x == Opcode::AddEffect).count(), 1);
+    assert!(!c.contains(&Opcode::ForEachObj), "{c:?}");
+}
+
+/// Two creations before the reader: which one "it" means is not read.
+#[test]
+fn a_reader_after_two_creations_refuses() {
+    assert_eq!(
+        codes(&sorcery(vec![tokens(1), tokens(1), counters_on_it()])).err(),
+        Some("compile:one object as a set".to_owned())
+    );
+}

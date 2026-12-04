@@ -45,6 +45,7 @@ mod tokens;
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
 mod cast_permit;
+pub(crate) mod created;
 mod damage;
 mod discard;
 mod fight;
@@ -344,6 +345,7 @@ fn each_obj(
 ) -> Result<(), Refusal> {
     match s {
         ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
+        ObjSet::Created(_) => created::each(alone, t, op)?,
         set => {
             let mut zs = set_filter_owner(set)?;
             if alone {
@@ -662,8 +664,9 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
     }
     t.prologue = t.lines.len();
     for (i, e) in b.effects.iter().enumerate() {
-        // CR 111.1: the tokens a later fight pairs are collected as made.
-        if fight::collects(&b.effects, i) {
+        // CR 111.1: the tokens a later fight pairs, or the next instruction
+        // reads, are collected as made.
+        if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
         line(e, &mut c, &mut t)?;
