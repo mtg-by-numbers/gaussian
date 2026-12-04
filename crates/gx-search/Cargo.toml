@@ -11,6 +11,14 @@ publish = false
 gx-core = { path = "../gx-core" }
 gx-infer = { path = "../gx-infer" }
 gx-alloc = { path = "../gx-alloc" }
+gx-state = { path = "../gx-state" }
+gx-view = { path = "../gx-view" }
+gx-policy = { path = "../gx-policy" }
+gx-prog = { path = "../gx-prog" }
+
+[dev-dependencies]
+gx-bench = { path = "../gx-bench" }
+gx-front = { path = "../gx-front" }
 
 [lints]
 workspace = true
