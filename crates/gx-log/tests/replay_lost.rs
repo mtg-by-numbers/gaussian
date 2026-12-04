@@ -227,3 +227,26 @@ fn chance_tape_overflow_under_mark_clears_on_restore_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// An empty-library `Shuffle` writes two tape words, so a tape of
+/// `TAPE_WORDS` words holds `TAPE_WORDS / 2` of them: the entry stamp table
+/// must not mark the record lost while the word buffer is only two-thirds full.
+#[test]
+fn empty_shuffles_fill_the_tape_before_the_stamps_run_out() {
+    let _s = serial();
+    on_big_stack(empty_shuffles_fill_the_tape_body);
+}
+
+fn empty_shuffles_fill_the_tape_body() {
+    let mut live = start();
+    let mut rec = record(&mut live);
+    let sh = Event::shuffle(0, 0, 0, SourceFlag::Tape);
+    let fits = (TAPE_WORDS - rec.tape().len()) / 2;
+    for _ in 0..fits {
+        rec.record_with(&sh, &[])
+            .expect("an entry that fits the words fits the stamps");
+    }
+    assert!(!rec.is_lost());
+    assert!(rec.record_with(&sh, &[]).is_err());
+    assert!(rec.is_lost());
+}
