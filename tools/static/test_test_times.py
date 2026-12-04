@@ -138,6 +138,16 @@ class Strict(Scratch):
         self.assertEqual(rc, 0, out)
         self.assertIn(f"test-times: TIMEOUT {GAME}", out)
 
+    def test_a_test_this_run_did_not_execute_is_never_judged(self):
+        # A self-hosted runner keeps bazel-testlogs between jobs: a test.xml there from another job (203s,
+        # or a 300s timeout) must not count. Only this run's testResult events do, and bazel-testlogs is
+        # never read: bazel is called for the timeouts query alone.
+        calls = []
+        with mock.patch.object(tt, "bazel", lambda *a: calls.append(a) or ""):
+            rc, out = self.run_report(True, summary(GAME), result("//a:fast", 1))
+        self.assertEqual((rc, calls), (0, []), out)
+        self.assertIn("0 of 1 executed tests", out)
+
     def test_unreadable_build_events_fail_only_strict(self):
         for strict, want in ((True, 1), (False, 0)):
             out = io.StringIO()
