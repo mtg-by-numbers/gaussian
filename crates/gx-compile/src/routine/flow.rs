@@ -211,9 +211,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             }
             let skip = hole(t);
             let other = t.pc();
-            for x in then {
-                super::line(x, c, t)?;
-            }
+            super::created::lines(then, c, t)?;
             let end = t.pc();
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));

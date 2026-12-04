@@ -412,6 +412,15 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             emit_pump(c, t)?;
             t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
+        // CR 611.2c, 111.1: the objects the last creation made, already in
+        // `s0` (`routine::created`).
+        Recipient::Objects(ObjSet::Created(_)) => {
+            crate::routine::created::ready(t)?;
+            crate::layout::copy::line(x, c, t)?;
+            emit_pump(c, t)?;
+            let a = part as u16 | SET_SCOPE;
+            t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
+        }
         Recipient::Objects(s) => {
             let (f, excluded) = if matches!(s, ObjSet::EventGroup) {
                 (event_group_filter_ref(c), Vec::new())
