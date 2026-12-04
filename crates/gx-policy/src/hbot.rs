@@ -33,7 +33,7 @@
 //! | priority, anything else | pass (class `PASS`, entry 0) | | 117.3d |
 //! | a mana window | done if listed, else abandon if listed and cast nothing more this turn | the engine pays | 601.2g, 601.2h |
 //! | declare attackers | `combat` and `attack` (HB5; a stub in HB2) | | 508.1 |
-//! | declare blockers | `block` (HB6; a stub in HB2) | | 509.1 |
+//! | declare blockers | `block` (HB6): BR1 to BR5 below | a trade that kills and survives is free, a chump only when the damage would be lethal or close the commander clock | 509.1 |
 //! | a target | `target`: R1 to R7 below | a target of one's own is never taken while an opponent's is listed, and the face ranks below every creature | 601.2c |
 //! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
@@ -50,6 +50,22 @@
 //! | A5 | at most four activations of one source a turn; a source the turn's table has no cell for is not activated again this turn | an activation the seat can repeat with no change to the board is offered again at the next priority | 605.1a |
 //! | A6 | an ability that would make its activator skip a turn is never taken: the printed facts carry no rider | a skipped turn costs an untap, a draw, a land drop and an attack, and nothing here proves the gain | 500.1 |
 //! | A7 | a loyalty ability outranks an ordinary one: ultimate, plus, zero, then the other minuses cheapest first; a minus that would kill the walker ranks below ordinary | a walker activates one loyalty ability a turn, but spending the walker itself forgoes what it can still pay for | 606.2, 606.4 |
+//!
+//! # The blocker rules (HB6)
+//!
+//! | Rule | Answer | Reason | CR |
+//! |---|---|---|---|
+//! | BR1 | block when the blocker kills the attacker and survives, or trades even or up (the attacker's worth is no less than the blocker's), spending the cheapest viable blocker | a block that kills without losing more than it gains costs nothing | 509.1, 510.1, 704.5g |
+//! | BR2 | a chump blocks only when the still-unblocked damage this combat would be lethal; against trample it saves only the blocker's remaining toughness | a creature that dies killing nothing is thrown away unless the damage would end the game | 509.1, 702.19b |
+//! | BR3 | BR2 also fires when an unblocked commander would bring this seat to 21 commander damage from it | the commander clock is a second losing condition | 903.10a |
+//! | BR4 | attackers are handled biggest threat first, a commander closing its clock counting as power 21 | the biggest threat takes the first pick of blockers and the first chump | 509.1 |
+//! | BR5 | a block against a menace attacker needs a second unused blocker, or the attacker is left unblocked | a lone block on a menace attacker is a declaration the engine refuses | 702.111b |
+//! | BR0 | a pick the engine withholds `DONE` for is answered with the first listed pair | a requirement is not a value judgement, and the engine rejects a declaration that ends below its floor | 509.1c |
+//! | DONE | when no rule picks, the declaration ends | blocking is never mandatory | 509.1a |
+//!
+//! BR0 is this engine's floor, not one of gorge's five; the whole assignment
+//! is planned at the first pick of a combat, and [`block`]'s doc has the shape
+//! and the reason.
 //!
 //! # Overflow
 //!
@@ -206,8 +222,9 @@ impl Acts {
 /// keeps the facts its ported rules need (the mulligan, the abandoned cast
 /// and the turn's activation table), so a clone in a walk re-derives the
 /// answer. HB5 keys the combat's declared mask by turn and the step cursor,
-/// so a clone in a walk recomputes the same declaration; every other fact its
-/// rules read is re-derived from the view.
+/// and HB6 keys the block plan by turn and the step cursor too, so a clone in
+/// a walk recomputes the same declaration; every other fact their rules read
+/// is re-derived from the view.
 #[derive(Clone, Copy, Debug)]
 struct Memory {
     /// A mulligan was taken: the next hand is kept.
@@ -222,6 +239,9 @@ struct Memory {
     combat: (u32, u8),
     /// The attacking creatures this combat, one bit per creature-census row.
     declared: u64,
+    /// The blocker stage's plan for the combat this decision belongs to
+    /// (HB6), served one pick at a time.
+    plan: block::Plan,
 }
 
 impl Memory {
@@ -232,6 +252,7 @@ impl Memory {
         overflow: false,
         combat: (NEVER, 0),
         declared: 0,
+        plan: block::Plan::NEW,
     };
 }
 
@@ -423,7 +444,7 @@ impl Policy for Hbot {
             DecisionKind::Mulligan => self.mulligan(v, p),
             DecisionKind::Priority => self.priority(v, p, &b),
             DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
-            DecisionKind::DeclareBlockers => block::choose(v, p, &b),
+            DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
             DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
             DecisionKind::Choose if p.topic == Topic::Target => target::choose(v, p, &b),
             DecisionKind::Choose | DecisionKind::TriggerOrder => choose::choose(v, p, &b),

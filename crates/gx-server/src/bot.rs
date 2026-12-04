@@ -69,7 +69,7 @@ pub enum Policy {
     /// Uniform over the listed options.
     Random(Xoshiro256),
     /// A `gx_policy` baseline, answered in process from the seat view.
-    Native(Baseline),
+    Native(Box<Baseline>),
 }
 
 impl Policy {
@@ -90,7 +90,7 @@ impl Policy {
     pub fn native(name: &str, seed: u64, seat: u8) -> Option<Self> {
         let mut b = registry::baseline(name)?;
         b.reset(seed, seat);
-        Some(Policy::Native(b))
+        Some(Policy::Native(Box::new(b)))
     }
 
     /// The policy named `name`: `fixed`, `random`, or `native-<name>` for a
