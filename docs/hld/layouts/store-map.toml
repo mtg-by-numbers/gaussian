@@ -47,9 +47,9 @@ regions = [
   { name = "dirty, generations", bytes = 5952, kind = "book" },
   { name = "chars", bytes = 35840, kind = "effectsg" },
   { name = "ce", bytes = 17280, kind = "effectsg" },
-  { name = "indexes", bytes = 21230, kind = "indexes" },
+  { name = "indexes", bytes = 21234, kind = "indexes" },
   { name = "cast views", bytes = 19584, kind = "indexes" },
-  { name = "padding", bytes = 10, kind = "reserve" },
+  { name = "padding", bytes = 6, kind = "reserve" },
 ]
 
 [[map.bars]]
@@ -58,9 +58,9 @@ regions = [
   { name = "dirty, generations", bytes = 11584, kind = "book" },
   { name = "chars", bytes = 71680, kind = "effectsg" },
   { name = "ce", bytes = 34560, kind = "effectsg" },
-  { name = "indexes", bytes = 42410, kind = "indexes" },
+  { name = "indexes", bytes = 42414, kind = "indexes" },
   { name = "cast views", bytes = 39168, kind = "indexes" },
-  { name = "padding", bytes = 14, kind = "reserve" },
+  { name = "padding", bytes = 10, kind = "reserve" },
 ]
 
 [[map.bars]]

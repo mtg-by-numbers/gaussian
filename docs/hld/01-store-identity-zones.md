@@ -216,8 +216,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | padding | next region on 8 bytes | 01 | to 8 B | 1 | 5 | 8-byte regions |
 | `trig_index` | trigger entries, buckets, u128 `kinds`, u16 `zq`, u16 state-entry count, u32 state-check stamp | [08](08-triggers.md) | as `repl_index`, E = S/2, + 2 + 4 | 12,224 | 24,424 | as `repl_index`; two trigger abilities per four objects (*stated*); the count lets the CR 603.8 hook read one word (taken from the padding below) |
 | padding | next region on 8 bytes | 01 | to 8 B | 0 | 0 | 8-byte regions |
-| `sba_cand` | 24 slot sets, 6 seat masks, legend groups | [09](09-sba.md) | 4 + 24 x S/8 + 6 + 4 x S/8 | 2,250 | 4,490 | [D21](00-decisions.md): one set per object check (CR 704.5) |
-| padding | next region on 8 bytes | 01 | to 8 B | 6 | 6 | 8-byte regions |
+| `sba_cand` | 24 slot sets, 6 seat masks, legend groups, control-follow stamp | [09](09-sba.md), [06](06-layers.md) | 4 + 24 x S/8 + 6 + 4 x S/8 + 4 | 2,254 | 4,494 | [D21](00-decisions.md): one set per object check (CR 704.5); the last 4 bytes are the control sync's stamp (06 "Control follow"), a cache that saves the walk |
+| padding | next region on 8 bytes | 01 | to 8 B | 2 | 2 | 8-byte regions |
 | `mana_potential` | 32-byte header and 12 planes of 64 u16 cells per seat; source per slot; the first 3 x N x (S/8 + 8) + 3 x S bytes hold the activation sets: per seat its activators, its mana sources and its permanents with a non-mana ability (CR 602.1, 605.1a), each with a word mask, then per slot three ability masks (non-mana, mana, `{T}` in the cost, CR 107.5) that let the priority listing skip a land, or a tapped permanent whose abilities all need `{T}`, without decoding an ability (no derived byte added: the region is reserved, unbuilt) | [05](05-cast-resolve.md) | 1,568 B x N + 4 B x S | 8,832 | 17,664 | per seat and per source (CR 106) |
 | `cast_cand` | castable and activatable candidates | [05](05-cast-resolve.md) | 32 B x S/2 | 10,240 | 20,480 | half the objects castable or activatable at once (*stated*) |
 | `seat_view` | visible and countable sets | 01 | 128 B x N | 512 | 1,024 | one per seat (CR 400.2) |

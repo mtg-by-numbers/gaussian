@@ -4,7 +4,8 @@
 //!
 //! The region is 09's part table in order (01 ledger row `sba_cand`):
 //! the u32 summary word, 24 object slot sets of S bits, 6 seat masks of one
-//! byte, then S/8 legend groups of 4 bytes. All little-endian bytes.
+//! byte, then S/8 legend groups of 4 bytes, then the u32 control-follow stamp
+//! ([`follow_seen`]; 06 "Control follow"). All little-endian bytes.
 //!
 //! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose threshold is the
 //! format row's) and the object SBA checks of [`obj`] that [`OBJ_BUILT`] lists (704.5d,
@@ -22,6 +23,7 @@ use gx_state::zone::{self, DREW_EMPTY, status};
 
 pub mod attach;
 pub mod battle;
+pub mod follow_seen;
 mod read;
 pub mod role;
 pub use battle::is_siege;
@@ -119,13 +121,14 @@ struct Layout {
 }
 
 impl Layout {
-    /// From the region length `4 + 24 x S/8 + 6 + 4 x S/8` (01 ledger).
+    /// From the region length `4 + 24 x S/8 + 6 + 4 x S/8 + 4` (01 ledger):
+    /// the stamp's 4 bytes are the only ones the S/8 scale does not reach.
     const fn of(len: usize) -> Option<Self> {
-        if len < 10 || !(len - 10).is_multiple_of(28) {
+        if len < 14 || !(len - 14).is_multiple_of(28) {
             return None;
         }
         Some(Self {
-            set_bytes: (len - 10) / 28,
+            set_bytes: (len - 14) / 28,
         })
     }
     const fn obj(self, check: usize) -> usize {
@@ -133,6 +136,10 @@ impl Layout {
     }
     const fn seat(self, check: usize) -> usize {
         4 + OBJ_CHECKS * self.set_bytes + check
+    }
+    /// Where the control-follow stamp starts: after the legend groups.
+    const fn follow_seen(self) -> usize {
+        4 + OBJ_CHECKS * self.set_bytes + SEAT_CHECKS + 4 * self.set_bytes
     }
 }
 
@@ -542,7 +549,11 @@ fn refresh_objects(
     }
     live &= !(1 << obj::COMMANDER_RETURN);
     if legend {
-        let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));
+        let (head, tail) = sc.split_at_mut(legend_at.min(sc.len()));
+        // Only the legend groups: the u32 control-follow stamp after them is a cache.
+        let groups = tail
+            .get_mut(..4 * lay.set_bytes)
+            .ok_or(DeriveError::Mismatch)?;
         let set = head
             .get_mut(lay.obj(obj::LEGEND)..lay.obj(obj::LEGEND + 1))
             .ok_or(DeriveError::Mismatch)?;
