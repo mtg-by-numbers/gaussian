@@ -121,6 +121,8 @@ pub mod condition {
     pub const LIFE_10: u16 = 1;
     /// "You control no creatures" (a state, CR 603.8).
     pub const NO_CREATURES: u16 = 2;
+    /// "The stack is empty" (a state, CR 603.8): the stack, and no `ZONE`.
+    pub const STACK_EMPTY: u16 = 3;
 
     /// The facets condition `c` reads (08 "Algorithms"), for the state
     /// check's stamp ([`super::state_seen`]); `None` for a code with no
@@ -136,6 +138,7 @@ pub mod condition {
             NONE => Some(0),
             LIFE_10 => Some(facet::LIFE),
             NO_CREATURES => Some(facet::ZONE | facet::PHASING),
+            STACK_EMPTY => Some(facet::STACK),
             _ => None,
         }
     }

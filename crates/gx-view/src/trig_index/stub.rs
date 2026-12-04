@@ -181,6 +181,14 @@ stubs! {
     }];
     /// A vanilla creature (no triggered ability), for boards.
     VANILLA = 0xFE07, "Stub Vanilla" => [];
+    /// "When the stack is empty, draw a card": a state trigger whose
+    /// condition reads the stack alone (no `ZONE`), for the state stamp.
+    STACK_EMPTY = 0xF680, "Stub Stack Empty" => [TrigDef {
+        kind: None,
+        condition: condition::STACK_EMPTY,
+        flags: flags::STATE,
+        ..on(K::ZoneMove, 0, effect::DRAW_1)
+    }];
     /// "Whenever one or more creatures enter, you gain 1 life." (CR 603.2c, 701.58e).
     BATCH_ENTER_WATCH = 0xF780, "Stub Batch Enter Watch" => [TrigDef {
         zq: 1 << ZoneClass::Enter as u16,

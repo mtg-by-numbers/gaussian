@@ -379,6 +379,10 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
                         })
                 })
         }
+        // The stack's segment, not every slot (W4B-7, CR 603.8).
+        condition::STACK_EMPTY => {
+            zone::segment(f.order, f.zones, f.index, zone::stack(f.n)).is_empty()
+        }
         _ => false,
     }
 }
