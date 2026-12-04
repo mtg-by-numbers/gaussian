@@ -348,11 +348,7 @@ fn characteristics(c: &Value, printed_pt: &str, cda_size: bool) -> Result<Card, 
                 };
             }
             // CR 208.2a, 604.3, 613.4a: base 0/0 until the counted CDA applies.
-            "Variable"
-                if cda_size
-                    && sides
-                        .is_some_and(|s| matches!(s, [p, t] if cda::star(p) && cda::star(t))) =>
-            {
+            "Variable" if cda_size && sides.is_some_and(cda::plain_star_sides) => {
                 card.pt = Some((0, 0));
             }
             other => return Err(format!("PrintedPowerToughness::{other}")),

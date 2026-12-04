@@ -95,10 +95,16 @@ fn cda_static_extra(size: &str, extra: &str) -> String {
 /// An invented creature face with `star` on both printed P/T sides, the
 /// printed kind `printed`, and `abilities`.
 fn face(printed: &str, star: &str, abilities: &[String]) -> FaceRec {
+    face_release(printed, &format!("[{star},{star}]"), abilities)
+}
+
+/// [`face`] with the reading's `power_toughness` written verbatim, as the
+/// release spells it (the fixed part as integers).
+fn face_release(printed: &str, sides: &str, abilities: &[String]) -> FaceRec {
     let card = format!(
         r#"{{"characteristics":{{"card_types":["Creature"],"supertypes":[],"subtypes":[],
             "color_indicator":[],"mana_cost":[{{"Generic":2}}],
-            "power_toughness":[{star},{star}]}},
+            "power_toughness":{sides}}},
             "abilities":[{}]}}"#,
         abilities.join(",")
     );
@@ -302,5 +308,33 @@ fn two_counted_sizes_order_by_what_they_count() {
             cda: true
         }
         .code()
+    );
+}
+
+const ARTIFACT_CDA: fn() -> String = || cda_static(&battlefield(&card_type("Artifact")));
+
+#[test]
+fn a_release_shaped_star_size_lowers() {
+    // CR 208.2a, 604.3a: the release reads a plain `*/*` as `[0, 0]`.
+    let f = face_release("Variable", "[0,0]", &[ARTIFACT_CDA()]);
+    let g = face("Variable", STAR_0, &[ARTIFACT_CDA()]);
+    assert_eq!(lowered_cda(&f), lowered_cda(&g));
+}
+
+#[test]
+fn a_release_shaped_offset_keeps_the_variable_refusal() {
+    let f = face_release("Variable", "[1,1]", &[ARTIFACT_CDA()]);
+    assert_eq!(
+        lower::lower(&f),
+        Err("PrintedPowerToughness::Variable".to_owned())
+    );
+}
+
+#[test]
+fn a_release_shaped_fixed_toughness_keeps_the_variable_refusal() {
+    let f = face_release("Variable", "[0,4]", &[ARTIFACT_CDA()]);
+    assert_eq!(
+        lower::lower(&f),
+        Err("PrintedPowerToughness::Variable".to_owned())
     );
 }
