@@ -442,6 +442,11 @@ const fn returns_to_battlefield(d: Destination) -> bool {
     }
 }
 
+/// The op for one object's regeneration shield, for the turn (CR 701.19a, 514.2).
+fn regenerate(o: &str) -> String {
+    format!("REGENERATE {o}, #0")
+}
+
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 608.2f: a set of named objects is the union batch of those objects.
     if let Some(b) = members::as_batch(e) {
@@ -455,10 +460,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
-        // CR 701.19a: one regeneration shield for each object of the set.
-        Effect::Regenerate(s) => {
-            each_obj(s, alone, false, t, c, |o| format!("REGENERATE {o}, #0"))?
-        }
+        Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).
