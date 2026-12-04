@@ -196,6 +196,7 @@ fn spec() -> Target {
         players: false,
         filter: f.with_reads(),
         gift_only: false,
+        kicked_only: false,
     }
 }
 
