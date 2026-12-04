@@ -15,6 +15,11 @@
 //! 3. the ascending list of their keys, compared element by element, lowest
 //!    first.
 //!
+//! [`each_minimal`] walks the same targets and records every paying subset no
+//! kept subset contains, which is the set of distinct plans (by what they
+//! leave untapped) a payment search would choose among; it writes no store and
+//! changes nothing [`best`] does.
+//!
 //! Keys are supplied by the caller (permanent slots in the engine; object refs
 //! in parity drivers). When the candidate cap or node budget is exceeded (or
 //! the cost cannot be paid), [`best`] returns `None` so the caller keeps its
@@ -36,6 +41,8 @@ use search::{Acc, Search};
 pub const MAX_CANDS: usize = 24;
 /// Maximum search nodes explored by [`best`] before returning `None`.
 pub const MAX_NODES: u32 = 4096;
+/// Maximum distinct minimal paying subsets [`each_minimal`] records.
+pub const MAX_PLANS: usize = 32;
 /// Maximum distinct constant `ADD_MANA` words recorded per fixed ability.
 pub const MAX_WORDS: usize = unit::TYPES;
 
@@ -344,6 +351,93 @@ pub fn best_admit(
         }
     }
     Some(count)
+}
+
+/// What [`each_minimal_tally`] found and what it cost.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Minimal {
+    /// Distinct minimal masks written to the caller's array (ascending).
+    pub plans: usize,
+    /// Search nodes visited.
+    pub nodes: u32,
+    /// The [`MAX_NODES`] budget stopped the walk before it finished.
+    pub budget: bool,
+    /// [`MAX_PLANS`] masks were kept and the walk stopped there.
+    pub full: bool,
+}
+
+/// Records every inclusion-minimal paying subset of `cands` for `pips` given
+/// `pool` into `out`, one bitmask over the ORIGINAL `cands` indices each.
+///
+/// Walks the same (non-creature, creature) source targets in the same order
+/// as [`best`] and, at each paying leaf, keeps the mask only when no mask
+/// already kept is a subset of it, so the caller sees the distinct plans a
+/// payment search would choose among — a leftover of untapped sources, not a
+/// source order. The empty mask is the one plan when the pool already pays.
+///
+/// Returns the number of masks written (ascending), stopping at [`MAX_PLANS`]
+/// masks or [`MAX_NODES`] nodes with what it found; `None` only where [`best`]
+/// returns `None` for the candidate cap or an unpayable total.
+pub fn each_minimal(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    admit: u128,
+    out: &mut [u32; MAX_PLANS],
+) -> Option<usize> {
+    each_minimal_tally(pool, pips, cands, admit, out).map(|m| m.plans)
+}
+
+/// [`each_minimal`], also reporting the nodes it visited and how it stopped.
+pub fn each_minimal_tally(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    admit: u128,
+    out: &mut [u32; MAX_PLANS],
+) -> Option<Minimal> {
+    if cands.len() > MAX_CANDS {
+        return None;
+    }
+    if mana::pays(&Supply::of(*pool), pips, admit) {
+        out[0] = 0;
+        return Some(Minimal {
+            plans: 1,
+            nodes: 0,
+            budget: false,
+            full: false,
+        });
+    }
+    if cands.is_empty() {
+        return None;
+    }
+    let mut search = Search::new(pool, pips, cands, admit);
+    let found = search.all_minimal(Acc::of_pool(pool, admit))?;
+    let mut plans = 0usize;
+    for &mask in found.masks.iter().take(found.len) {
+        let mut orig = 0u32;
+        let mut bits = mask;
+        while bits != 0 {
+            let i = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            if let Some(st) = search.stats.get(i) {
+                orig |= 1u32 << u32::from(st.orig);
+            }
+        }
+        if let Some(dst) = out.get_mut(plans) {
+            *dst = orig;
+            plans += 1;
+        }
+    }
+    if let Some(slice) = out.get_mut(..plans) {
+        slice.sort_unstable();
+    }
+    Some(Minimal {
+        plans,
+        nodes: search.nodes(),
+        budget: found.budget,
+        full: found.full,
+    })
 }
 
 /// Assigns a mana type to each chosen flexible source in `chosen` (the witness

@@ -896,6 +896,13 @@ answering the window with those abilities in slot order, less the
   greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
   G, C order before generic and `{S}`). The search covers flexible sources, so
   it runs first whether or not the program has any (D-XPAR1).
+- **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
+  same source targets in the same order and records every paying subset that
+  no recorded subset contains: the distinct plans by what they leave untapped,
+  as a bitmask over the original candidate indices, up to `MAX_PLANS` masks or
+  the same `MAX_NODES` budget. It is read-only and changes nothing `best`
+  computes; `gx-search`'s report example `pay_plans` uses it to measure how
+  often a cast's payment has more than one plan that matters (SRCH-P0).
 - **Flexible fallback.** When `plan::best` returns `None` and the program
   has flexible sources, the pool, every other mechanical source's first
   ability (fixed) and every flexible mechanical source (a unit per
