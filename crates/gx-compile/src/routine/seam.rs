@@ -2,7 +2,7 @@
 //! builds each (seam M1T-IR, #1893; seam M1-IR2).
 
 use super::{Compiled, Refusal, Text, cast_permit, hidden, proliferate, put_from_hand, reflexive};
-use super::{sacrifice_any, shield, tokens};
+use super::{m1z_8, m1z_9, sacrifice_any, shield, tokens};
 use gx_ir::effect::Effect;
 
 /// Compile one of the planned effects through its own module.
@@ -23,6 +23,14 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::ReturnAfter { objects, until } => {
             crate::effects::return_after(objects, *until, c, t)
         }
+        Effect::BecomeMonarch(p) => {
+            let s = super::player(p, t)?;
+            t.lines.push(format!("DESIGNATE {s}, #0, #0"));
+            Ok(())
+        }
+        // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
+        Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
+        Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
 }

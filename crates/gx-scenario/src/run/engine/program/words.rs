@@ -14,6 +14,7 @@ use crate::run::engine::mutant::cr2_status::M as Cr2StatusM;
 use crate::run::engine::mutant::words::M as WordsM;
 use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, defender, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
+use gx_prog::spell_legs;
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
 
@@ -143,6 +144,35 @@ pub(super) fn filter(
     filter_in((types, 0, 0), wheres, zone, None, ids, m)
 }
 
+/// The signature's tapped status literal: `tapped` wants the bit set,
+/// `untapped` wants it clear (CR 110.5).
+fn tapped(w: &Where, c: &mut Clause) {
+    let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
+    c.mask |= bit;
+    if matches!(w, Where::Tapped) {
+        c.want |= bit;
+    }
+}
+
+/// The wrong engines that drop one `where` word's atom or status literal
+/// (CR 611.3a): a scope that reads nothing and so passes every object.
+fn where_dropped(w: &Where, m: Mutation) -> bool {
+    matches!(
+        (w, m),
+        (
+            Where::PowerAtMost(_) | Where::PowerAtLeast(_),
+            Mutation::Cr2Status(Cr2StatusM::PowerScopeIgnored)
+        ) | (
+            Where::Tapped | Where::Untapped,
+            Mutation::Cr2Status(Cr2StatusM::TappedScopeIgnored)
+        ) | (
+            Where::Commander,
+            Mutation::CommanderAtomMatchesAnyCreature
+                | Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
+        )
+    )
+}
+
 /// Applies one `where` word to the clause `c` or filter `f`'s residual atoms.
 fn apply_where(
     w: &Where,
@@ -151,6 +181,9 @@ fn apply_where(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<(), String> {
+    if where_dropped(w, m) {
+        return Ok(());
+    }
     match w {
         Where::YouControl | Where::OpponentControls | Where::YouOwn => {
             if c.patch != patch::NONE {
@@ -172,6 +205,8 @@ fn apply_where(
         Where::HasKeyword(_) => {}
         Where::PowerAtMost(n) => push_atom(f, atom::POWER, cmp::LE, *n)?,
         Where::PowerAtLeast(n) => push_atom(f, atom::POWER, cmp::GE, *n)?,
+        // CR 110.5, 611.3a: the signature's tapped status bit.
+        Where::Tapped | Where::Untapped => tapped(w, c),
         Where::Another => push_atom(f, atom::SOURCE, cmp::NE, 1)?,
         Where::Attached | Where::NotAttached => {
             let kind = if m == Mutation::AttachedFilterIgnored {
@@ -213,8 +248,7 @@ fn apply_where(
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
         // CR 903.3: the object's commander marker, which the tester reads from
-        // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
-        Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
+        // the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 400.7: the source's card, in whatever zone it is now, compared by
@@ -465,6 +499,29 @@ fn counter_leg(kind: u8, id: u8, n: u8) -> Leg {
     }
 }
 
+/// A cost leg that moves the ability's own source to its owner's hand
+/// (`hand`) or to exile (CR 118.3, 602.2b, 400.3, 406.2): one object, no
+/// filter, no `Choose` decision. No other object can stand in for it.
+fn self_move_leg(hand: bool, m: Mutation) -> Leg {
+    // The `MoveSelfCostStaysPut` wrong engine leaves the source where it is.
+    if m == Mutation::MoveSelfCostStaysPut {
+        return Leg {
+            kind: leg::REQUIRES_CONTROL,
+            n: 0,
+            filter: Filter::ANY,
+        };
+    }
+    Leg {
+        kind: if hand {
+            spell_legs::MOVE_SELF
+        } else {
+            spell_legs::MOVE_SELF_EXILE
+        },
+        n: 1,
+        filter: Filter::ANY,
+    }
+}
+
 /// A cost leg that returns permanents to hand (`hand`) or exiles them; the
 /// destination-swapped wrong engine reads the other kind (CR 400.3, 406.2).
 fn move_leg(
@@ -482,6 +539,26 @@ fn move_leg(
     object_leg(kind, n, fw, ids, m)
 }
 
+/// Whether the wrong engine `m` drops the leg of cost word `l`: a life
+/// payment, a loyalty cost or restriction, "once each turn", or an "activate
+/// only if you control ..." restriction, each named by its own mutation.
+fn dropped(l: &LegWord, m: Mutation) -> bool {
+    match l {
+        LegWord::Life(_) | LegWord::LifeIdentity => {
+            matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
+        }
+        LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_) => matches!(
+            m,
+            Mutation::LoyaltyCostDropped
+                | Mutation::LoyaltyRestrictionsDropped
+                | Mutation::OncePerTurnDropped
+        ),
+        LegWord::OncePerTurn => m == Mutation::OncePerTurnDropped,
+        LegWord::RequiresControl(..) => m == Mutation::RestrictionDropped,
+        _ => false,
+    }
+}
+
 /// An activated ability's cost parts, as the mutation reads them.
 pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>, String> {
     if m == Mutation::CostLegsDropped {
@@ -490,18 +567,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
     let mut out: Vec<Leg> = a
         .costs
         .iter()
-        .filter(|l| {
-            !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
-                && matches!(l, LegWord::Life(_) | LegWord::LifeIdentity))
-                && !(matches!(
-                    m,
-                    Mutation::LoyaltyCostDropped
-                        | Mutation::LoyaltyRestrictionsDropped
-                        | Mutation::OncePerTurnDropped
-                ) && matches!(l, LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_)))
-                && !(m == Mutation::OncePerTurnDropped && matches!(l, LegWord::OncePerTurn))
-                && !(m == Mutation::RestrictionDropped && matches!(l, LegWord::RequiresControl(..)))
-        })
+        .filter(|l| !dropped(l, m))
         .map(|l| match l {
             LegWord::SacrificeThis => Ok(Leg {
                 kind: leg::SACRIFICE_SELF,
@@ -519,6 +585,9 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
+            }
+            LegWord::MoveThisToHand | LegWord::MoveThisToExile => {
+                Ok(self_move_leg(matches!(l, LegWord::MoveThisToHand), m))
             }
             // CR 118.3, 602.2b, 122.6: the counters ride in `n` (amount in
             // bits 0 to 7, kind in bits 8 to 15), as the leg reads them.

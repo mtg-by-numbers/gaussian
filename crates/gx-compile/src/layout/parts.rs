@@ -116,7 +116,9 @@ fn mentions_source(f: &Filter) -> bool {
 
 /// A move cost leg (CR 118.3, 602.2b): a permanent the activator controls
 /// returns to its owner's hand (CR 400.3) or is exiled (CR 406.2), the
-/// activator choosing. "Another", the source itself, other zones and other
+/// activator choosing; or the ability's own source does, one object and no
+/// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
+/// "Another", moving more than the source itself, other zones and other
 /// destinations stay refused.
 fn move_leg(
     set: &ObjSet,
@@ -124,6 +126,23 @@ fn move_leg(
     to: Destination,
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
+    // CR 602.2b: "exile this" / "return this to its owner's hand" moves the
+    // source, which the activator chose nothing for; the ability's effect
+    // then reads its last-known information (CR 608.2h).
+    if let (ObjSet::One(ObjRef::Source), Destination::Hand | Destination::Exile) = (set, to) {
+        if count != 1 {
+            return Err("engine:cost move".into());
+        }
+        return Ok(spell::Leg {
+            kind: if to == Destination::Hand {
+                gx_prog::spell_legs::MOVE_SELF
+            } else {
+                gx_prog::spell_legs::MOVE_SELF_EXILE
+            },
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     let (
         ObjSet::Zone {
             zone: Zone::Battlefield,
@@ -288,13 +307,21 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
 /// The activation leg of condition `cond` (CR 602.5b): never paid, tested when
 /// the ability is begun. Seam M1-IR2: each lane (M1T-2, M1R-7, M1L-17)
 /// replaces its own arm.
-pub(super) fn act_cond(cond: &ActCond, _st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    Err(match cond {
-        ActCond::Controls { .. } => "engine:activation condition not built",
-        ActCond::SharedName { .. } => "engine:activation shared name not built",
-        ActCond::LifeAtLeastAboveStart(_) => "engine:activation life above start not built",
+pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match cond {
+        // CR 602.5b: the engine counts the activator's phased-in permanents
+        // that pass `filter` (the source counts when it passes) when the
+        // ability is offered; the cost stage passes the leg by.
+        ActCond::Controls { n, filter: f } => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
+        ActCond::SharedName { .. } => Err("engine:activation shared name not built".into()),
+        ActCond::LifeAtLeastAboveStart(_) => {
+            Err("engine:activation life above start not built".into())
+        }
     }
-    .into())
 }
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
@@ -476,7 +503,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
         | Cond::HighestAmong(..)
-        | Cond::SubjectHadCounters => false,
+        | Cond::SubjectHadCounters
+        | Cond::EventSubjectIs(_) => false,
     }
 }
 

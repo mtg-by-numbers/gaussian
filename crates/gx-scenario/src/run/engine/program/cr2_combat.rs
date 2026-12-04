@@ -10,6 +10,7 @@ use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
 use crate::run::engine::mutant::pb2::M as Pb2M;
+use crate::run::engine::mutant::pb3a::M as Pb3aM;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
 use gx_prog::filter::Filter as ProgFilter;
@@ -150,6 +151,32 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
                 seat::YOU | seat::FIRST | seat::EACH_PLAYER
             };
             (attack_on(m), first_seat(bits, m))
+        },
+    },
+    // "Whenever a creature attacks and isn't blocked" (CR 508.3f, 509.3g):
+    // the declaration of blockers, for each attacker it found unblocked.
+    TriggerWord {
+        name: "unblocked",
+        on: |m| {
+            let on = if m == Mutation::Pb3a(Pb3aM::UnblockedAtAttack) {
+                On::Attacks
+            } else {
+                On::Unblocked
+            };
+            (on, seat::ANY)
+        },
+    },
+    // "Whenever a creature becomes blocked by N or more creatures" (CR
+    // 509.3e): the declaration of blockers, the count in the event's `c`.
+    TriggerWord {
+        name: "blockers-declared",
+        on: |m| {
+            let on = if m == Mutation::Pb3a(Pb3aM::BlockerCountLive) {
+                On::Blocks
+            } else {
+                On::BlockersDeclared
+            };
+            (on, seat::ANY)
         },
     },
 ];

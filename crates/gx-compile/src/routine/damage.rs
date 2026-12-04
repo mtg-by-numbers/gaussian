@@ -85,6 +85,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
         Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
+        Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, alone, c, t, op)?,
     }
     Ok(())
 }

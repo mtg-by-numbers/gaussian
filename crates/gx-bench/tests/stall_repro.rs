@@ -9,6 +9,17 @@
 //! its size, how full it got over the game, and — for the pool that ran out —
 //! what was in it.
 //!
+//! A recorded stall holds only for the card pool it was recorded on:
+//! [`POOL`] fingerprints the four decks' linked cards. While the pool's
+//! fingerprint is [`POOL`], every game must match its recorded outcome
+//! exactly. When a card PR changes the pool, a game whose outcome differs
+//! prints `stall_repro: DRIFT` and passes, and one line `stall_repro: POOL
+//! CHANGED` names both fingerprints; a panic, a game that neither ends nor
+//! stalls, or two runs of one seed that differ still fail. To re-record
+//! (at main, in its own PR): `STALL_RECORD=1 cargo test --release -p gx-bench
+//! --test stall_repro -- --nocapture`, then paste the `POOL` line and each
+//! `expect:` line the run prints into this file.
+//!
 //! It asserts what each game runs out of. A game that now ends without a stall
 //! is reported as drift, not failed: card-pool changes (a stand-in replaced by a
 //! newly compiled card) change the game a seed plays, and made every card PR red
@@ -53,6 +64,53 @@ fn ids(stem: &str) -> Result<String, String> {
         .ok_or_else(|| format!("no list {stem}"))
 }
 
+/// The fingerprint of the card pool the stall tables below were recorded on.
+const POOL: &str = "1d6be8b1b51cd840";
+
+/// FNV-1a over `b`, folded into `h`.
+fn fnv(mut h: u64, b: &[u8]) -> u64 {
+    for &x in b {
+        h = (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// The fingerprint of the four decks' linked cards: every list line, with the
+/// lowered card it resolves to, in list order.
+fn fingerprint(pool: &CardPool, lists: &[List]) -> String {
+    let at: BTreeMap<&str, usize> = pool
+        .lowered_ids()
+        .enumerate()
+        .map(|(i, s)| (s, i))
+        .collect();
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    for l in lists {
+        let lines = l
+            .main
+            .iter()
+            .map(|(c, n)| (c, *n))
+            .chain(l.commanders.iter().map(|c| (c, 0)));
+        for (line, n) in lines {
+            h = fnv(h, format!("{line}x{n}:").as_bytes());
+            let card = pool
+                .resolve(line)
+                .and_then(|id| at.get(id))
+                .and_then(|&i| pool.lowered(i));
+            h = fnv(h, format!("{card:?};").as_bytes());
+        }
+        h = fnv(h, b"|");
+    }
+    format!("{h:016x}")
+}
+
+/// The `Expect` that spells outcome `got`, as source.
+fn expect_src(got: &str) -> String {
+    match got.split_once('(') {
+        Some((k, n)) => format!("Expect::{k}(\"{}\")", n.trim_end_matches(')')),
+        None => format!("Expect::{got}"),
+    }
+}
+
 /// The turn cap the sweep plays to (`gx-bench`'s `TURNS`).
 const TURNS: u32 = 240;
 
@@ -68,9 +126,13 @@ enum Expect {
     /// while every store pool has a free row: the buffer that ran out is one
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
+    // No recorded seed stalls this way on the current pool; a re-record may again.
+    #[allow(dead_code)]
     Unseen(&'static str),
     /// It stops because a `derived` view's own pool ran out, which is not in
     /// the store: the view's name.
+    // No recorded seed stalls this way on the current pool; a re-record may again.
+    #[allow(dead_code)]
     View(&'static str),
 }
 
@@ -132,32 +194,31 @@ const FOUND: [Case; 5] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 413,
-        expect: Expect::Unseen("Staging"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
-        // Card pool change (#2080): fills the slot table, no longer staging.
         expect: Expect::Full("slots"),
     },
     Case {
         policy: Policy::Uniform,
         order: "0123",
         seed: 772,
-        expect: Expect::Full("slots"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "0123",
         seed: 2319,
-        expect: Expect::Full("combatants"),
+        expect: Expect::Ends,
     },
     Case {
         policy: Policy::Uniform,
         order: "0123",
         seed: 2140,
-        expect: Expect::View("chars"),
+        expect: Expect::Ends,
     },
 ];
 
@@ -477,6 +538,17 @@ fn the_sweeps_capacity_stalls_replay() {
         Err(e) => panic!("{e:?}"),
     };
     let orders = play::runfile::Orders::Cyclic.list();
+    let record = std::env::var_os("STALL_RECORD").is_some();
+    let now = fingerprint(&prep.pool, &prep.lists);
+    let same = now == POOL;
+    if record {
+        println!("POOL: {now}");
+    } else if !same {
+        println!(
+            "stall_repro: POOL CHANGED recorded={POOL} now={now}; re-record with \
+             STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro -- --nocapture"
+        );
+    }
     let mut bad = Vec::new();
     for c in NAMED.iter().chain(&FOUND) {
         let order = orders
@@ -490,30 +562,43 @@ fn the_sweeps_capacity_stalls_replay() {
         let r = replay(&prep.pool, &four, c);
         r.print(c);
         let got = r.outcome();
+        let name = format!(
+            "{} order {} seed {}",
+            policy_name(c.policy),
+            c.order,
+            c.seed
+        );
+        // The game is deterministic: a second run of the seed must agree.
+        let again = replay(&prep.pool, &four, c);
+        if again.outcome() != got || again.decisions != r.decisions || again.end != r.end {
+            bad.push(format!(
+                "{name}: two runs differ ({got}, {})",
+                again.outcome()
+            ));
+        }
+        // A game must end or stall on a capacity; anything else is not a stall record.
+        if r.end != "ended" && r.end != "capacity stall" {
+            bad.push(format!("{name}: {} (neither ends nor stalls)", r.end));
+        }
+        if record {
+            println!("expect: {name}: {}", expect_src(&got));
+            continue;
+        }
         let want = match c.expect {
             Expect::Ends => "Ends".to_owned(),
             Expect::Full(n) => format!("Full({n})"),
             Expect::Unseen(n) => format!("Unseen({n})"),
             Expect::View(n) => format!("View({n})"),
         };
-        // A named stall that no longer happens because the game itself changed (a newly
-        // compiled card replaces a stand-in, so the seed plays a different game) is drift,
-        // not a fix: report it and keep going. A capacity fix is proven by its own test.
-        // Only a different stall, or a stall where the game used to end, is a failure.
-        if got == "Ends" && want != "Ends" {
-            println!(
-                "stall_repro: DRIFT {} order {} seed {}: ends now, wanted {want}",
-                policy_name(c.policy),
-                c.order,
-                c.seed
-            );
-        } else if got != want {
-            bad.push(format!(
-                "{} order {} seed {}: {got}, wanted {want}",
-                policy_name(c.policy),
-                c.order,
-                c.seed
-            ));
+        // Under the recorded pool the outcome must match exactly. Under another pool
+        // (a card PR compiled a card, so the seed plays a different game) a differing
+        // outcome is drift, not a failure.
+        if got != want {
+            if same {
+                bad.push(format!("{name}: {got}, wanted {want}"));
+            } else {
+                println!("stall_repro: DRIFT {name}: now {got}, wanted {want}");
+            }
         }
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));

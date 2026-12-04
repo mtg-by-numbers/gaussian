@@ -138,6 +138,7 @@ pub const BASE_EXPECTS: &[&str] = &[
     "offered",
     "not-offered",
     "poison",
+    "rad",
     "cmd-damage",
     "winner",
     "castable",
@@ -167,6 +168,7 @@ pub const BASE_EXPECTS: &[&str] = &[
 /// The setup words `stmt::setup_stmt` parses itself (and `tape`).
 pub const BASE_SETUPS: &[&str] = &[
     "life",
+    "rad",
     "card",
     "commander",
     "turn",

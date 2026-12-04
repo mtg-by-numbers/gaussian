@@ -22,10 +22,12 @@ mod builtin;
 mod cond;
 mod delta;
 pub(crate) mod head;
-pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
+pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
+mod hone;
 pub mod part;
 mod quiet;
 pub mod stamp;
+mod statics;
 
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
@@ -34,12 +36,10 @@ use build::Builder;
 use delta::{Diff, compare};
 use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
-use gx_state::zone::status;
 use part::{layer, zone_bit};
+use quiet::quiet;
 pub(crate) use quiet::seat_blessed;
-use quiet::{cond_reserve, cond_state, quiet};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -49,8 +49,9 @@ pub const ID: ViewId = ViewId::Ce;
 /// changes re-decide `CONTROL_REACHED` while control entries are live
 /// (CR 613.1b), `PHASING`: a phased-out source's statics do not function
 /// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
-/// (CR 708.2a), and `DESIGNATION`: designation-gated statics refresh when
-/// designations move (CR 726.5).
+/// (CR 708.2a), `DESIGNATION`: designation-gated statics refresh when
+/// designations move (CR 726.5), and `COUNTERS`: the CR 122.1j hone counter's
+/// built-in layer-7c effect ([`hone`]) is carried by a counter.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CE
     | facet::CHARS_BASE
@@ -59,7 +60,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::ATTACH
     | facet::PHASING
     | facet::FACE_DOWN
-    | facet::DESIGNATION;
+    | facet::DESIGNATION
+    | facet::COUNTERS;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
 /// or more entries).
@@ -439,98 +441,6 @@ fn add_records(
     Ok(effect)
 }
 
-#[inline(never)]
-fn add_statics(
-    f: &Facts<'_>,
-    prog: &dyn Program,
-    b: &mut Builder<'_>,
-    first: usize,
-    effects: usize,
-) -> Result<(), DeriveError> {
-    let mut effect = first;
-    // A phased-out permanent's statics do not function (702.26b), and a
-    // face-down one has none of its printed abilities (708.2a).
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    let conds = prog.has_static_conds();
-    let (monarch, blessing) = cond_state(f, conds);
-    b.special |= (u32::from(monarch) * head::special::MONARCH)
-        | (u32::from(blessing) << head::special::BLESSING_SHIFT);
-    let mut bases = 0u8;
-    // A program with no static ability answers no slot's statics: one flag
-    // test, not one lookup per slot (`Program::has_statics`).
-    let statics_on = prog.has_statics();
-    for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
-        // Cheapest tests first: most slots are free or hold a card with no
-        // statics, and the zone bit is only needed for one that has some.
-        // A store controller still away from its base (`ctl_base`) keeps
-        // the control bit on after the last control effect ends, so the
-        // store follows layer 2 back (CR 613.1b): one OR per slot. Only the
-        // low nibble is the base; the high one is reserved (D8).
-        bases |= slot.ctl_base;
-        if !statics_on || slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
-            continue;
-        }
-        let face = crate::chars::printed_face(prog, slot.card, slot.face);
-        let statics = prog.statics(slot.card, face);
-        if statics.is_empty() {
-            continue;
-        }
-        let here = zone_bit_of(slot.zone, f.n);
-        if here == 0 {
-            continue;
-        }
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        };
-        let level = if prog.has_class_levels() {
-            gx_state::event::emit::class_level(slot.ctl_base)
-        } else {
-            0
-        };
-        let cases = prog.has_cases();
-        let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
-        for (idx, st) in statics.iter().enumerate() {
-            if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
-                continue;
-            }
-            if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
-                continue;
-            }
-            let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
-            if zones & here == 0 {
-                continue;
-            }
-            let Some(reserve) = (!conds).then_some(0).or_else(|| {
-                cond_reserve(
-                    f,
-                    prog,
-                    (si, slot),
-                    (face, idx as u8),
-                    monarch,
-                    &mut b.dyn_codes,
-                )
-            }) else {
-                continue;
-            };
-            if effect >= effects {
-                return Err(DeriveError::Capacity(ID));
-            }
-            push_static_parts(
-                prog,
-                b,
-                st,
-                (src.to_u32(), slot.timestamp, zones),
-                (effect as u16, reserve),
-            )?;
-            effect += 1;
-        }
-    }
-    b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)
-        | (u32::from(b.dyn_codes != 0) * head::special::DYNAMIC);
-    Ok(())
-}
-
 /// Pushes each layer part of one functioning static ability `st` into `b`.
 fn push_static_parts(
     prog: &dyn Program,
@@ -641,7 +551,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u8), Der
         l4_types: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
-    add_statics(r.facts, r.prog, &mut b, first, effects)?;
+    statics::add(r.facts, r.prog, &mut b, first, effects)?;
     b.sort();
     let mut special = b.special;
     if special & head::special::CONTROL_ENTRY != 0

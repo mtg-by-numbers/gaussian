@@ -83,9 +83,10 @@ impl FlowWords {
 /// `count "FILTER" CMP N`, after the word that names it; with `measures`
 /// (an intervening "if", CR 603.4) also `power "FILTER" CMP N` (the
 /// objects' total power, CR 208.1), `life you|that-player CMP N` (the
-/// controller's or the event's seat's life total, CR 119.1) and
-/// `that-player "FILTER" CMP N` (the objects passing the filter that the
-/// event's seat owns, "if that player has two or fewer cards in hand").
+/// controller's or the event's seat's life total, CR 119.1), `that-player
+/// "FILTER" CMP N` (the objects passing the filter that the event's seat owns,
+/// "if that player has two or fewer cards in hand") and `event-n CMP N` (the
+/// event's own count, CR 509.3e).
 fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
     use gx_prog::spell::cond;
     let line = c.line;
@@ -98,6 +99,9 @@ fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
             "that-player" => (cond::EVENT_LIFE, Some(FilterWords::default())),
             w => return err(line, format!("life {w:?}: you or that-player")),
         },
+        // CR 509.3e: the event's own count (`c`), e.g. the number of creatures
+        // blocking the attacker at the declaration of blockers.
+        "event-n" if measures => (cond::EVENT_N, Some(FilterWords::default())),
         _ => return err(line, "expected `count \"FILTER\" CMP N`"),
     };
     let filter = match filter {
@@ -167,6 +171,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "intervening",
         parse: intervening_word,
-        help: "intervening count|power|that-player \"FILTER\" CMP N, or intervening life you|that-player CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
+        help: "intervening count|power|that-player \"FILTER\" CMP N, intervening life you|that-player CMP N, or intervening event-n CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
     },
 ];

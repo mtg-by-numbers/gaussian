@@ -19,6 +19,7 @@
 //! - [`resolve`] is the Resolve frame's hook for a triggered ability: the
 //!   intervening "if" is checked again (CR 603.4), then the effect runs.
 
+use gx_state::event::emit::act_kind;
 use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
@@ -30,6 +31,8 @@ use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
 mod attack;
+mod subject;
+use subject::{event_object, subject_of};
 pub(crate) mod cond;
 mod dmgtrig;
 mod group;
@@ -252,64 +255,6 @@ fn event_seat<G: Source + ?Sized>(g: &G, ev: &Event) -> u8 {
 struct Seen<'a> {
     ev: &'a Event,
     subject: u32,
-}
-
-/// The object a row names (`a` of a zone move, a tap, an attack or block
-/// declaration, a spell becoming cast (`CastCommitted`, CR 601.2i), a face
-/// change, or an attach/unattach): as it was (phase 2) or the object now in
-/// the same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
-/// player event.
-fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
-    if !names_object(ev) {
-        return 0;
-    }
-    if back {
-        return ev.a;
-    }
-    let slot = ev.a as u16;
-    g.regions().slots.get(slot as usize).map_or(0, |s| {
-        ObjRef {
-            slot,
-            incarnation: s.incarnation,
-        }
-        .to_u32()
-    })
-}
-
-/// The object an event names, from the row alone (CR 603.2): the object that
-/// moved, was tapped, attacked, blocked, became cast, changed face, or
-/// attached/unattached; `DamageDealt`'s recipient when it is an object, not a
-/// player (CR 120.3). `0` for an event that names a player or no player.
-fn event_object(ev: &Event) -> u32 {
-    match ev.event_kind() {
-        Some(K::DamageDealt) if ev.b >= crate::exec::SEAT_LIMIT => ev.b,
-        _ if names_object(ev) => ev.a,
-        _ => 0,
-    }
-}
-
-/// Whether an event's row names an object in `a`.
-#[inline]
-fn names_object(ev: &Event) -> bool {
-    // CR 122.1a: counters on an object name it in `a`; counters on a seat
-    // name the seat, not an object.
-    if ev.event_kind() == Some(K::AddCounters) {
-        return ev.a != 0;
-    }
-    matches!(
-        ev.event_kind(),
-        Some(
-            K::ZoneMove
-                | K::Tap
-                | K::DeclareAttacker
-                | K::DeclareBlocker
-                | K::CastCommitted
-                | K::SetFace
-                | K::TurnFaceUp
-                | K::Unattach
-                | K::Attach
-        )
-    )
 }
 
 /// The subject filter (08 "Observe": `sig_test` and the residual ops).
@@ -584,6 +529,10 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         Some(K::AddCounters) => ev.c() >> 8,
+        // CR 509.3e, 509.3g: the declaration of blockers counts the
+        // attacker's blockers in `c`, the amount the trigger tests at
+        // resolution (`ctx.event_n`).
+        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
         _ => 0,
     };
     let amount = u16::try_from(amount).unwrap_or(u16::MAX);

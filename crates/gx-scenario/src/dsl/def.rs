@@ -106,6 +106,10 @@ pub enum Where {
     /// Is an attacking creature (CR 506.4, 611.3a): the signature's
     /// attacking status bit.
     Attacking,
+    /// Is tapped (CR 110.5, 611.3a): the signature's tapped status bit.
+    Tapped,
+    /// Is untapped (CR 110.5, 611.3a): the signature's tapped status bit, clear.
+    Untapped,
     /// Has power at most the spell's announced X (CR 107.3a): the `POWER`
     /// atom, `LE`, flagged [`cmp::X`](gx_prog::filter::cmp::X).
     PowerAtMostX,

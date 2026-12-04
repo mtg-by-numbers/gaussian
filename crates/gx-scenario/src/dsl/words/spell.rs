@@ -14,7 +14,7 @@ fn stub(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 /// `cost MANA`, or after an activated ability
-/// `cost sacrifice|sacrifice-another-as-x|discard|pay|move-to-hand|move-to-exile`.
+/// `cost sacrifice|sacrifice-another-as-x|discard|pay|move-to-hand|move-to-exile|move-this-to-hand|move-this-to-exile`.
 fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if matches!(
         c.peek_word(),
@@ -29,6 +29,8 @@ fn cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
                 | "tap-power"
                 | "move-to-hand"
                 | "move-to-exile"
+                | "move-this-to-hand"
+                | "move-this-to-exile"
                 | "add-counter"
                 | "remove-counter",
         )

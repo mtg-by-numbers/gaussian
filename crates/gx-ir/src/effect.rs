@@ -128,6 +128,10 @@ pub enum Recipient {
     Objects(ObjSet),
     /// Each player of a set.
     Players(PlayerSet),
+    // M1Z-10 (seam M1Z-3)
+    /// The player or planeswalker (or battle) the object is attacking
+    /// (CR 120.3, 506.3).
+    AttackedBy(ObjRef),
 }
 
 /// A destination of a move (CR 400.3: a card goes to its owner's zone).
@@ -380,6 +384,20 @@ pub enum Effect {
     /// 614.8): the next time it would be destroyed this turn, it is tapped, its
     /// damage removed and it leaves combat instead. Appended variant (D-AP6).
     Regenerate(ObjSet),
+    // M1Z-7 (seam M1Z-3)
+    /// The controller of the effect chooses which player, planeswalker or
+    /// battle the attacking creature is attacking (CR 508.7).
+    ReselectAttack(ObjRef),
+    // M1Z-9 (seam M1Z-3)
+    /// The controller may tap any number of untapped permanents of `set` as
+    /// the effect resolves; the number tapped is bound to value register
+    /// `bind` (CR 118.12, 701.26a).
+    TapAnyNumber {
+        /// The permanents to choose among.
+        set: ObjSet,
+        /// The value register the number tapped is bound to.
+        bind: u8,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

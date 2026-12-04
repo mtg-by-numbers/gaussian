@@ -62,12 +62,16 @@ fn put(pool: &mut Vec<u32>, f: &Filter) -> usize {
 
 /// The lines that leave in [`COUNT`] what `w` measures (its `kind`): the
 /// number of objects passing the filter at `k`, their total power (CR
-/// 208.1), or a life total (CR 119.1), the controller's or the event's seat's.
+/// 208.1), a life total (CR 119.1), the controller's or the event's seat's,
+/// or the event's own count (CR 509.3e, the pending row's amount).
 fn measure(w: &CountWords, k: usize) -> Vec<String> {
     use gx_prog::filter::prop;
     match w.kind {
         cond::LIFE => vec![format!("GET {COUNT}, ctx.controller, #{}", prop::LIFE)],
         cond::EVENT_LIFE => vec![format!("GET {COUNT}, ctx.event_a, #{}", prop::LIFE)],
+        // CR 509.3e: the event's count rides in the trigger's amount
+        // (`ctx.event_n`), so the resolution-time test reads the same number.
+        cond::EVENT_N => vec![format!("LOAD {COUNT}, ctx.event_n")],
         // The objects at `k` the event's seat owns: a loop from line 1 to
         // its `NEXT` at line 5 adding 1 for each (CR 108.3).
         cond::EVENT_COUNT => vec![

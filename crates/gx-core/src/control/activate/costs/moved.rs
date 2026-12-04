@@ -1,7 +1,12 @@
-//! `gx-core::control::activate::costs::moved`: a cost that moves the chosen
-//! permanent (`leg::MOVE`, `leg::MOVE_EXILE`, CR 118.3, 602.2b), paid at
-//! once through `act` under the activation's undo mark.
+//! `gx-core::control::activate::costs::moved`: a cost that moves a permanent
+//! the activator chose (`leg::MOVE`, `leg::MOVE_EXILE`, CR 118.3, 602.2b), or
+//! that moves the ability's own source (`spell_legs::MOVE_SELF`,
+//! `spell_legs::MOVE_SELF_EXILE`, CR 602.2b, 400.3, 406.2), paid at once through
+//! `act` under the activation's undo mark. Either way the object leaves before
+//! the ability resolves, which reads its last-known information (CR 608.2h).
 
+use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -11,8 +16,24 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::emit;
 
-/// CR 118.3, 602.2b: a cost that moves the chosen permanent to its owner's
-/// hand ([`leg::MOVE`], CR 400.3) or to exile ([`leg::MOVE_EXILE`], CR 406.2).
+/// Whether a cost of `ab` takes its own source away as it is paid: sacrificed
+/// as "this" ([`leg::SACRIFICE_SELF`], CR 701.21a) or moved to its owner's
+/// hand or to exile ([`spell_legs::MOVE_SELF`], [`spell_legs::MOVE_SELF_EXILE`], CR 118.3,
+/// 602.2b). The source is then no candidate of another chosen leg, and a mana
+/// ability that spends it cannot pay (CR 601.2h): the same two bars
+/// [`super::sacrifices_self`] asks for a sacrifice.
+pub(crate) fn removes_self(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| {
+        matches!(
+            l.kind,
+            leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE
+        )
+    })
+}
+
+/// CR 118.3, 602.2b: a cost that moves `o` to its owner's hand
+/// ([`leg::MOVE`], [`spell_legs::MOVE_SELF`], CR 400.3) or to exile
+/// ([`leg::MOVE_EXILE`], [`spell_legs::MOVE_SELF_EXILE`], CR 406.2).
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

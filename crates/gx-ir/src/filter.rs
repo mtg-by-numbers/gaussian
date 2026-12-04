@@ -269,6 +269,11 @@ pub enum Filter {
         /// The link number (the index the linking ability gave it).
         link: u8,
     },
+    // M1Z-11 (seam M1Z-3)
+    /// The object attacked the ability's controller this combat, as declared:
+    /// a reselect does not change it, a removal from combat does not erase it
+    /// (CR 508.7a, 506.4).
+    AttackedControllerThisCombat,
 }
 
 /// A set of objects (CR 109).

@@ -9,6 +9,7 @@ use super::words::{self, CREATURE, Ids};
 use crate::dsl::{Scope, StaticWords, SubOp, SubStatic};
 use gx_prog::filter::{Filter, Subtypes};
 use gx_view::ce::part::{self, Op, Part, Rel, Static, layer};
+use gx_view::chars::ch_flag;
 
 /// Routine ids of static abilities: `STATIC_ROUTINES + row * 8 + i`, one
 /// band above every triggered ability's and below `ABILITY_RECORD`
@@ -126,6 +127,20 @@ fn part_shape(
             layer::L6,
             Op::GrantTrigger,
             granted_routine(row, trig, k)?,
+            0,
+            0,
+        ),
+        // CR 502.3, 613.11: the rules layer, after every other continuous
+        // effect, so the part's scope filter reads the final values
+        // (`RulesAppliedEarly` sweeps it with the layer-2 effects instead).
+        SubOp::CantUntap => (
+            if m == Mutation::RulesAppliedEarly {
+                layer::L2
+            } else {
+                layer::RULES
+            },
+            Op::Rule,
+            u64::from(ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT),
             0,
             0,
         ),

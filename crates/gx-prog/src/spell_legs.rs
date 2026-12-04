@@ -1,9 +1,12 @@
-//! `gx-prog::spell_legs`: the recording sacrifice legs beside
-//! [`crate::spell::leg::SACRIFICE_OTHER_POWER`] (CR 400.7j), numbered after
-//! the [`crate::spell::leg`] kinds and kept here because that file is at its
-//! line cap. The sacrificed object's power, toughness or mana value as it is
-//! sacrificed becomes the ability's X; a leg that may take the source lets it
-//! pay for itself unless its filter excludes it (CR 109.2).
+//! `gx-prog::spell_legs`: the leg kinds numbered past
+//! [`crate::spell::leg`]'s, kept here because that file is at its line cap.
+//! The recording sacrifice legs ([`SACRIFICE_POWER`] and its siblings) record
+//! the sacrificed object's power, toughness or mana value as the ability's X
+//! (CR 400.7j); a leg that may take the source lets it pay for itself unless
+//! its filter excludes it (CR 109.2). The self-move legs
+//! ([`MOVE_SELF`], [`MOVE_SELF_EXILE`]) take the ability's own source away as
+//! the cost is paid (CR 118.3, 602.2b), so its effect reads the source's
+//! last-known information (CR 608.2h).
 
 /// [`crate::spell::leg::SACRIFICE_OTHER_POWER`] that may take the source (CR 400.7j).
 pub const SACRIFICE_POWER: u8 = 24;
@@ -13,3 +16,10 @@ pub const SACRIFICE_TOUGHNESS: u8 = 25;
 pub const SACRIFICE_OTHER_TOUGHNESS: u8 = 26;
 /// [`SACRIFICE_POWER`] recording mana value instead (CR 202.3).
 pub const SACRIFICE_MANA_VALUE: u8 = 27;
+/// [`crate::spell::leg::MOVE`] of the ability's own source: it returns to its
+/// owner's hand as the cost is paid (CR 118.3, 602.2b, 400.3). One object and
+/// no filter, so no `Choose` decision; the source is gone before the ability
+/// resolves, which reads its last-known information (CR 608.2h).
+pub const MOVE_SELF: u8 = 28;
+/// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
+pub const MOVE_SELF_EXILE: u8 = 29;

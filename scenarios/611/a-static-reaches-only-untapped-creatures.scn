@@ -1,0 +1,59 @@
+# "Untapped creatures you control get +1/+1" affects the creatures that are
+# untapped at each moment (CR 611.3a; the status atom reads CR 110.5): its set
+# is not locked in, so tapping a creature ends the bonus and untapping it
+# brings the bonus back.
+# Before the tap both of its controller's creatures have it, the opponent's
+# untapped creature has nothing, and a tapped creature is never in scope.
+scenario a-static-reaches-only-untapped-creatures
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag layers status
+def "Wake Banner" enchantment static pump +1/+1 yours where untapped
+def "Stone Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Wake Banner"
+card p1 battlefield "Stone Ox" as @ox
+card p1 battlefield "Stone Ox" as @resting
+card p1 battlefield "Stone Ox" as @dozing tapped
+card p2 battlefield "Stone Ox" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @ox 3
+toughness @ox 3
+power @resting 3
+power @dozing 2
+power @theirs 2
+
+# Tapping the creature that has the bonus takes it away at once.
+[actions]
+p1 op TAP @ox
+
+[expect]
+tapped @ox
+power @ox 2
+toughness @ox 2
+power @resting 3
+
+# Untapping it returns the bonus.
+[actions]
+p1 op UNTAP @ox
+
+[expect]
+untapped @ox
+power @ox 3
+toughness @ox 3
+
+# Untapping the creature that entered tapped brings it into scope.
+[actions]
+p1 op UNTAP @dozing
+
+[expect]
+power @dozing 3
+power @theirs 2

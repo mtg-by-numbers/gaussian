@@ -15,6 +15,9 @@
 //! Names: `search-flat` and `search-tree` are [`Config::DEFAULT`];
 //! `search-flat-<sims>` and `search-tree-<sims>` set the simulations and a
 //! 48-decision walk (the depth of the report-only search-sim rows).
+//! `search-tree-tt` and `search-tree-tt-<sims>` are the same tree with
+//! [`Config::tt`] on: the searcher reserves [`TT_ENTRIES`] positions once when
+//! it is built, before any search (experiment X1).
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
@@ -37,8 +40,12 @@ use crate::arm::{Arm, Bot, Pos};
 /// The walk depth of a `search-flat-<sims>` or `search-tree-<sims>` arm.
 const WALK_CAP: u32 = 48;
 
+/// Positions a `-tt` arm's table holds, reserved once before its first search.
+const TT_ENTRIES: u32 = 4096;
+
 /// The accepted forms, for an error text.
-pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>";
+pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
+     search-tree-tt, search-tree-tt-<sims>";
 
 /// Which search an arm runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +81,12 @@ static WALKED: AtomicU64 = AtomicU64::new(0);
 static REPLAYED: AtomicU64 = AtomicU64::new(0);
 static DIVERGED: AtomicU64 = AtomicU64::new(0);
 static MACRO_STEPS: AtomicU64 = AtomicU64::new(0);
+/// Transposition probes and the probes that linked a node already in the
+/// table, over every tree search of the run.
+static TT_PROBES: AtomicU64 = AtomicU64::new(0);
+static TT_HITS: AtomicU64 = AtomicU64::new(0);
+/// The summed depth of every search's deepest node.
+static DEPTHS: AtomicU64 = AtomicU64::new(0);
 /// Searches whose choice is not the heuristic's, by the high nibble of the
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
@@ -90,14 +103,28 @@ pub fn config(name: &str) -> Option<Result<(Kind, Config), String>> {
     } else {
         return Some(Err(bad()));
     };
+    // `-tt` asks for the transposition table, after the tree's name and before
+    // the simulations; the flat strategy has no table, so it is not an option
+    // there.
+    let (tt, n) = match n.strip_prefix("-tt") {
+        Some(n) if kind == Kind::Tree => (true, n),
+        _ => (false, n),
+    };
     Some(match n {
-        "" => Ok((kind, Config::DEFAULT)),
+        "" => Ok((
+            kind,
+            Config {
+                tt,
+                ..Config::DEFAULT
+            },
+        )),
         n => match n.strip_prefix('-').and_then(|s| s.parse::<u32>().ok()) {
             Some(sims) if sims > 0 && !n[1..].starts_with('+') => Ok((
                 kind,
                 Config {
                     sims,
                     walk_cap: WALK_CAP,
+                    tt,
                     ..Config::DEFAULT
                 },
             )),
@@ -113,7 +140,14 @@ pub fn of<'p>(name: &str, program: &'p dyn Program) -> Option<Result<Box<dyn Arm
         let base = Bot::of("heuristic").expect("the registry has a heuristic");
         let s = match kind {
             Kind::Flat => Engine::Flat(flat::Searcher::new(program)),
-            Kind::Tree => Engine::Tree(tree::Searcher::new(program)),
+            Kind::Tree => {
+                let mut s = tree::Searcher::new(program);
+                if cfg.tt {
+                    // The table's only allocation, before the first run.
+                    s.tt_reserve(TT_ENTRIES);
+                }
+                Engine::Tree(s)
+            }
         };
         Box::new(SearchArm {
             name: name.to_owned(),
@@ -136,12 +170,17 @@ pub fn report() -> Option<String> {
     Some(
         format!(
             "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
-         {:.1} replayed, {:.2} diverged; {} declaration steps played by macro",
+         {:.1} replayed, {:.2} diverged, {:.1} deep; {} declaration steps played by macro; \
+         transposition: {} probes, {} hits ({:.1}%)",
             per(&NODES),
             per(&WALKED),
             per(&REPLAYED),
             per(&DIVERGED),
+            per(&DEPTHS),
             MACRO_STEPS.load(Ordering::Relaxed),
+            TT_PROBES.load(Ordering::Relaxed),
+            TT_HITS.load(Ordering::Relaxed),
+            hit_rate(),
         ) + &changed(),
     )
 }
@@ -166,12 +205,24 @@ fn changed() -> String {
     out
 }
 
+/// The share of probes that hit, in percent; `0.0` when nothing probed.
+fn hit_rate() -> f64 {
+    let probes = TT_PROBES.load(Ordering::Relaxed);
+    if probes == 0 {
+        return 0.0;
+    }
+    100.0 * TT_HITS.load(Ordering::Relaxed) as f64 / probes as f64
+}
+
 fn count(o: &tree::Outcome) {
     SEARCHES.fetch_add(1, Ordering::Relaxed);
     NODES.fetch_add(u64::from(o.nodes), Ordering::Relaxed);
     WALKED.fetch_add(o.decisions, Ordering::Relaxed);
     REPLAYED.fetch_add(o.replayed, Ordering::Relaxed);
     DIVERGED.fetch_add(u64::from(o.diverged), Ordering::Relaxed);
+    TT_PROBES.fetch_add(u64::from(o.tt_probes), Ordering::Relaxed);
+    TT_HITS.fetch_add(u64::from(o.tt_hits), Ordering::Relaxed);
+    DEPTHS.fetch_add(u64::from(o.max_depth), Ordering::Relaxed);
 }
 
 /// Whether `dec` continues the declaration `prev` was part of.
@@ -279,6 +330,21 @@ mod tests {
         assert_eq!(c.candidates, Config::DEFAULT.candidates);
         let (k, c) = config("search-tree-400").unwrap().unwrap();
         assert_eq!((k, c.sims, c.walk_cap), (Kind::Tree, 400, 48));
+        assert!(!c.tt);
+        let (k, c) = config("search-tree-tt").unwrap().unwrap();
+        assert_eq!(
+            (k, c),
+            (
+                Kind::Tree,
+                Config {
+                    tt: true,
+                    ..Config::DEFAULT
+                }
+            )
+        );
+        let (k, c) = config("search-tree-tt-80").unwrap().unwrap();
+        assert_eq!((k, c.sims, c.walk_cap, c.tt), (Kind::Tree, 80, 48, true));
+        assert_eq!(c.candidates, Config::DEFAULT.candidates);
         assert!(config("heuristic").is_none());
         for bad in [
             "search-",
@@ -287,9 +353,14 @@ mod tests {
             "search-flat-0",
             "search-flat-x",
             "search-flatx",
+            "search-flat-tt",
             "search-tree-",
             "search-tree-0",
             "search-tree-+5",
+            "search-tree-tt-",
+            "search-tree-tt-0",
+            "search-tree-tt-+5",
+            "search-tree-ttx",
         ] {
             let e = config(bad).unwrap().unwrap_err();
             assert!(e.contains(FORMS), "{bad}: {e}");

@@ -493,7 +493,7 @@ An effect from a resolution does not use this: its members are fixed once at
 resolution (CR 611.2c).
 
 <details>
-<summary>Full numbers: the atoms a static scope may use, 8 rows</summary>
+<summary>Full numbers: the atoms a static scope may use, 9 rows</summary>
 
 | Atom | Read from | Re-walked when it changes | Decision |
 |---|---|---|---|
@@ -501,8 +501,9 @@ resolution (CR 611.2c).
 | colour, keyword, supertype, two types, any of, not | the entry's signature | yes: they are `chars` fields | built |
 | token | a signature status bit fixed for the object's life | not needed | built |
 | owner, same object, card | fixed for the object's life | not needed | built |
-| tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | no | refused (`engine:static filter tapped`, `attacking`) |
-| power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8), not built | refused (`engine:static filter compare`) |
+| tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | yes: `ce::head::special::STATUS_SCOPE` walks a slot whose status alone moved while such a filter is live (CR 506.4, 611.3a) | built |
+| commander | the slot's commander marker (`chars::candidate`) | not needed: setup writes it and a zone move keeps it | built (`Filter::Commander` in `statics`) |
+| power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8a) in a layer 1 to 7 part, so it stays refused there; in a rules-layer part the scope is tested after the whole walk reads final values (CR 613.11) | built for a rules-layer part (`Op::Rule`), refused (`engine:static filter compare`) otherwise |
 | keyword filter on a keyword grant | the entry's signature; the grant is layer 6 and writes the same field | a dependency (CR 613.8a): the layer-6 keyword membership trial orders the grant after the effect that gives or takes the keyword it reads | built |
 | more than four clauses | | | refused (`compile:filter clauses`) |
 
@@ -681,7 +682,7 @@ with `n` over the starting life total the seat facts record (`START_LIFE`,
 | `AddCounters`, `RemoveCounters` | none | `COUNTERS`, keyword-counter stamps |
 | `CeAdd` (resolution of a continuous effect) | `chars` of the targets (to lock the set) | `CE`, `TIMESTAMP` (its stamp, 613.7b) |
 | `CeEnd` | none | `CE` |
-| `ce` refresh | `ZONE`, `CE`; chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
+| `ce` refresh | `ZONE`, `CE`, `COUNTERS` (the CR 122.1j hone counter's built-in part); chars fields `CHARS_ABILITIES`, `CHARS_TEXT` of sources | `ce` entries, layer orders, member sets |
 | `derive` walk | `CHAR_INPUTS` of R, `ce` | `chars` entries of R: their view generation and changed mask, over the chars fields `CHARS_COPY`, `CHARS_NAME`, `CHARS_TEXT`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_COLORS`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER`; no store facet (D12) |
 | an effect part | its filter's `chars_reads`, `self_reads`, `ctx_reads`, `board_reads`; its value's reads | its layer's chars fields only (`chars_writes` in [02](02-ir-program-filters.md)) |
 | duration check in `act` | each "for as long as" condition's reads | emits `CeEnd` through `act` |
