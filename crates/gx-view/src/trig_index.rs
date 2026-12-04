@@ -242,7 +242,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             // `Damage` and `Discard` are appended and unused: no bucket in `zone_classes`.
             On::Damage => (EventKind::DamageDealt, 0),
             On::Discard => (EventKind::ZoneMove, 0),
-            On::Transforms => (EventKind::SetFace, 0),
+            On::Transforms | On::ClassLevel => (EventKind::SetFace, 0),
             On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
             On::ManifestDread | On::RingTempts => (EventKind::Act, 0),
         }

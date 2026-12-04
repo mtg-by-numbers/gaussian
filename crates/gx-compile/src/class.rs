@@ -13,7 +13,7 @@
 //!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
 use gx_ir::statics::StaticCond;
@@ -65,6 +65,22 @@ fn level_of(idx: usize, bars: &[ClassBar]) -> u8 {
         }
     }
     lvl
+}
+
+/// The level a Class level trigger waits for (CR 717.2a), if `ab` is one.
+fn trigger_level(ab: &Ability) -> Option<u8> {
+    match ab {
+        Ability::Triggered {
+            event: TriggerEvent::ClassLevel { level, .. },
+            ..
+        } => Some(*level),
+        _ => None,
+    }
+}
+
+/// Whether `ab` is a Class level trigger.
+pub(crate) fn level_trigger(ab: &Ability) -> bool {
+    trigger_level(ab).is_some()
 }
 
 /// Validates `bars` against `ability_count` and checks each bar's mana cost.
@@ -126,6 +142,10 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
     for (idx, ab) in c.abilities.iter().enumerate() {
         if level_of(idx, bars) >= 2 && !level_gated_ok(ab) {
             return Err("engine:class level-gated ability".into());
+        }
+        // CR 717.2a: "becomes level N" sits in level N's own list.
+        if trigger_level(ab).is_some_and(|n| n != level_of(idx, bars)) {
+            return Err("engine:class level trigger".into());
         }
     }
     let mut class = ClassRows::default();

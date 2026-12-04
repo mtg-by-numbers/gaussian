@@ -288,13 +288,8 @@ fn activation_conditions_refuse() {
 
 #[test]
 fn trigger_events_refuse() {
-    let cases = [
-        TriggerEvent::State(Filter::SameObject(ObjRef::Source)),
-        TriggerEvent::ClassLevel {
-            level: 2,
-            objects: Filter::SameObject(ObjRef::Source),
-        },
-    ];
+    // `ClassLevel` is built (tests/class_level_trigger.rs).
+    let cases = [TriggerEvent::State(Filter::SameObject(ObjRef::Source))];
     for ev in cases {
         stub(face(triggered(ev)), "engine:trigger event not built");
     }

@@ -1,4 +1,4 @@
-// card-data: none (invented rows only; no card release)
+// card-data: the pinned oracle-grammar release (the last test only; it skips, saying so, when absent)
 //! Real Class enchantments: the level gates and level-up bars a lowered Class
 //! face carries reach the engine through [`RealBook`]'s [`Program`] methods
 //! (D-M2, CR 717.2a, 717.2d, 717.3).
@@ -207,4 +207,57 @@ fn class_levels_reach_the_real_program() {
             k + 2
         );
     }
+}
+
+/// One real Class face of the pinned release whose level text is a "becomes
+/// level N" trigger lowers, compiles and enters the program: its level-trigger
+/// rows are `On::ClassLevel`, gated at the level they sit in (CR 717.2a, 603.2).
+/// Prints counts only; skips, saying so, when the release is absent.
+#[test]
+fn a_real_class_face_serves_its_level_triggers() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("real_class: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = gx_front::census::Schema::new(&rel.schema).expect("schema types");
+    let mut found = None;
+    rel.faces(|f, _| {
+        if found.is_some() || f.layout != "class" {
+            return;
+        }
+        let Ok(l) = gx_front::lower::judge(&schema, f) else {
+            return;
+        };
+        let has = l.card.abilities.iter().any(|a| {
+            matches!(
+                a,
+                Ability::Triggered {
+                    event: TriggerEvent::ClassLevel { .. },
+                    ..
+                }
+            )
+        });
+        if has && RealBook::of(&[&l]).is_ok() {
+            found = Some(l);
+        }
+    })
+    .expect("the faces decode");
+    let l = found.expect("a real Class face with a level trigger enters the program");
+    let book = RealBook::of(&[&l]).expect("the class face enters the program");
+    let mut rows = 0;
+    for i in 0..gx_prog::spell::MAX_TRIGGERS {
+        let Some(t) = book.trigger(1, 0, i) else {
+            break;
+        };
+        if t.on == gx_prog::spell::On::ClassLevel {
+            rows += 1;
+            assert!(
+                (2..=3).contains(&book.trigger_min_level(1, 0, i)),
+                "real_class: a level trigger is gated at the level it sits in"
+            );
+        }
+    }
+    println!("real_class: level-trigger rows={rows}");
+    assert!(rows > 0, "real_class: the program serves the level trigger");
 }

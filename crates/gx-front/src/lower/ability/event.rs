@@ -18,7 +18,7 @@ use super::{field, filter, null, player_set, shape, zone};
 use crate::json::Value;
 use crate::lower::Refusal;
 use gx_ir::ability::{Step, TriggerEvent};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 
 /// A `TurnPoint` name as a [`Step`].
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
@@ -58,6 +58,21 @@ fn nth(ev: TriggerEvent, n: u8) -> Result<TriggerEvent, Refusal> {
         _ => return Err(shape("nth each turn")),
     }
     Ok(TriggerEvent::NthEachTurn(Box::new(ev), n))
+}
+
+/// "When this Class becomes level N" (CR 717.2a, 603.2): `level` is a
+/// constant 2 or 3 and the object is the source itself.
+fn class_level(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let l = field(a, "level");
+    let level = match (field(l, "kind").str(), field(l, "args").int()) {
+        (Some("Constant"), Some(n @ 2..=3)) => u8::try_from(n).map_err(|_| shape("class level"))?,
+        _ => return Err(shape("class level")),
+    };
+    let objects = filter(field(a, "objects"))?;
+    if objects != Filter::SameObject(ObjRef::Source) {
+        return Err(shape("class level object"));
+    }
+    Ok(TriggerEvent::ClassLevel { level, objects })
 }
 
 /// One `EventSpec` (externally tagged): the trigger events of
@@ -114,6 +129,9 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 objects: objects()?,
             }
         }
+        // CR 717.2a: "When this Class becomes level N"; the level is a
+        // constant 2 or 3 and the object is the Class itself.
+        ("ClassLevel", _) => class_level(a)?,
         // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
         ("Batch", _) => {
             let per = field(a, "per").str();

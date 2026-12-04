@@ -95,9 +95,15 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             }
         }
         Some(K::DeclareBlocker) if ev.flags() & ENTERED_BLOCKER != 0 => return false,
+        // CR 717.2a, 603.2: a Class level change fires only the row of the
+        // level just reached, on the Class itself.
+        Some(K::SetFace) if ev.cause == face_change::CLASS_LEVEL => {
+            return class_level_ok(g, d, prog, t, e, at);
+        }
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
+        Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
         // CR 701.62b ("whenever a player manifests dread") and CR 701.54d
         // ("whenever the Ring tempts you").
         Some(K::Act) => {
@@ -167,4 +173,40 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         }
         pf::test(&t.filter, &c, &cx)
     }
+}
+
+/// CR 717.2a, 603.2: whether the `CLASS_LEVEL` `SetFace` at `at` fires class
+/// row `t`: the row is a [`On::ClassLevel`](gx_prog::spell::On::ClassLevel)
+/// row of the Class that changed level, and its minimum level (the level it
+/// sits in, `Program::trigger_min_level`) is the level just reached
+/// (`ev.c`). Runs only on a Class level change, so no other event pays.
+fn class_level_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    t: &gx_prog::spell::Trigger<'_>,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
+    if t.on != gx_prog::spell::On::ClassLevel || at.subject != e.source {
+        return false;
+    }
+    let Some(si) = slot_of(g, e.source) else {
+        return false;
+    };
+    let Some(slot) = g.regions().slots.get(si) else {
+        return false;
+    };
+    let v = d.view();
+    let Some((card, face)) =
+        chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si)
+    else {
+        return false;
+    };
+
+    (0..gx_prog::spell::MAX_TRIGGERS).any(|k| {
+        prog.trigger(card, face, k)
+            .is_some_and(|r| r.effect.routine == t.effect.routine)
+            && u32::from(prog.trigger_min_level(card, face, k)) == at.ev.c()
+    })
 }

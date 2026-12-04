@@ -95,7 +95,8 @@ fn carries_group(on: On) -> bool {
         | On::LoseLife
         | On::Damage
         | On::ManifestDread
-        | On::RingTempts => false,
+        | On::RingTempts
+        | On::ClassLevel => false,
     }
 }
 

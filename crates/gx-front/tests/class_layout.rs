@@ -345,7 +345,7 @@ fn class_face_flattens_abilities_and_records_level_ranges() {
 }
 
 #[test]
-fn class_level_trigger_event_refuses_by_kind_name() {
+fn class_level_trigger_event_lowers_in_its_level() {
     let raw = mini_schema();
     let schema = Schema::new(&raw).expect("schema");
 
@@ -377,14 +377,30 @@ fn class_level_trigger_event_refuses_by_kind_name() {
         "#
     );
     let f = face("class", &class_card(&upkeep_gain(1), &levels, true));
-    assert_eq!(
-        lower::judge(&schema, &f).unwrap_err(),
-        vec!["EventSpec::ClassLevel".to_owned()]
-    );
-    assert_eq!(
-        lower::lower(&f).unwrap_err(),
-        "EventSpec::ClassLevel".to_owned()
-    );
+    let lowered = lower::judge(&schema, &f).expect("a level trigger lowers (CR 717.2a)");
+    assert!(matches!(
+        &lowered.card.abilities[1],
+        Ability::Triggered {
+            event: TriggerEvent::ClassLevel { level: 2, .. },
+            ..
+        }
+    ));
+    assert_eq!(lower::lower(&f).expect("lower() matches"), lowered.card);
+
+    // Only a constant level 2 or 3 on the Class itself lowers.
+    for bad in [
+        on_level_2.replace(r#""args": 2"#, r#""args": 4"#),
+        on_level_2.replace(r#""kind": "Source""#, r#""kind": "Target""#),
+    ] {
+        let f = face(
+            "class",
+            &class_card(&upkeep_gain(1), &levels.replace(on_level_2, &bad), true),
+        );
+        assert!(
+            lower::lower(&f).is_err(),
+            "a mis-shaped level trigger refuses"
+        );
+    }
 }
 
 #[test]
@@ -563,5 +579,55 @@ fn multi_ability_levels_record_exact_ranges_and_normal_layout_refuses_class_node
     assert_eq!(
         lower::judge(&schema, &normal_with_class).unwrap_err(),
         vec!["Ability::Class".to_owned()]
+    );
+}
+
+/// A real Class face of the pinned release lowers, and its level trigger sits
+/// in its own level's ability list (CR 717.2a, 603.2). Prints counts only.
+#[test]
+fn real_class_faces_lower_with_level_triggers() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        println!("class_layout: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let (mut class, mut lowered, mut checked) = (0usize, 0usize, 0usize);
+    let mut seen = false;
+    rel.faces(|f, _| {
+        if f.layout != "class" {
+            return;
+        }
+        class += 1;
+        let Ok(l) = lower::judge(&schema, f) else {
+            return;
+        };
+        lowered += 1;
+        // Level N's abilities run from `levels[N-2].first` to the next bar.
+        let end = |k: usize| {
+            l.levels
+                .get(k + 1)
+                .map_or(l.card.abilities.len(), |b| usize::from(b.first))
+        };
+        for (k, lv) in l.levels.iter().enumerate() {
+            let want = u8::try_from(k + 2).expect("level");
+            for ab in &l.card.abilities[usize::from(lv.first)..end(k)] {
+                if let Ability::Triggered {
+                    event: TriggerEvent::ClassLevel { level, .. },
+                    ..
+                } = ab
+                {
+                    assert_eq!(*level, want, "a level trigger sits in its own level");
+                    checked += 1;
+                    seen = true;
+                }
+            }
+        }
+    })
+    .expect("the faces decode");
+    println!("class_layout: class faces={class} lowered={lowered} level triggers={checked}");
+    assert!(
+        lowered > 0 && seen,
+        "a real Class face with a level trigger lowers"
     );
 }

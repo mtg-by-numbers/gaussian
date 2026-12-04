@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: Option<usize>,
-    source: u32,
+    (source, at): (u32, u16),
 ) -> Result<(), StepError> {
     let routine = si
         .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
@@ -26,12 +26,13 @@ pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             .is_some_and(|s| s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
     };
     if on_bf {
-        let b = cx.batch()?;
-        let ev = Event::new(K::SetFace, b)
+        // CR 717.2a, 603.2: proposed through `act`, so a "becomes level N"
+        // trigger hears it.
+        let ev = Event::new(K::SetFace, 0)
             .with_a(source)
             .with_c(u32::from(up_to))
             .with_cause(gx_state::event::emit::face_change::CLASS_LEVEL);
-        cx.emit_with(&ev, &[])?;
+        crate::control::step::propose_one(cx, at, ev)?;
     }
     Ok(())
 }
