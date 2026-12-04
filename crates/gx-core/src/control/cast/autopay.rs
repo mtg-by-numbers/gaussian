@@ -321,7 +321,7 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             m.first = Some(i);
         }
-        match act_::one_unit(&ab) {
+        match act_::one_unit(cx, &ab, seat) {
             Some(k) => {
                 let t = usize::from(unit::ty(k));
                 if m.mask & (1 << t) == 0 {

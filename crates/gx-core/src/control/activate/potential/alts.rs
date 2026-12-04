@@ -12,9 +12,11 @@
 
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 
 use super::branch::one_unit_branched;
-use super::{SingleAdd, single_add};
+use super::{Ctx, GameStore, SingleAdd, single_add};
 use crate::mana::ALTS;
 
 /// The class-and-attributes part of a unit key (`k & 0xf0ff`): the type nibble
@@ -106,7 +108,13 @@ impl Alts {
 
     /// Reads one ready mana ability into both single-unit and multi-unit
     /// trackers in a single op pass.
-    pub(super) fn note(&mut self, ab: &Ability<'_>, chosen: u8) {
+    pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        ab: &Ability<'_>,
+        chosen: u8,
+    ) {
         match single_add(ab, chosen) {
             SingleAdd::Const(k, amt) => {
                 if amt == 1 && self.units {
@@ -121,7 +129,7 @@ impl Alts {
             SingleAdd::Branched => {
                 self.exact = false;
                 if self.units {
-                    match one_unit_branched(ab, chosen) {
+                    match one_unit_branched(cx, ab, seat, chosen) {
                         Some(k) => self.record_unit(k),
                         None => self.units = false,
                     }

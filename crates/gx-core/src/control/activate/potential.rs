@@ -143,22 +143,29 @@ pub(super) fn free(ab: &Ability<'_>) -> bool {
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
-/// unbranched routines; minimum across `if / else` branches otherwise).
-pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) {
+/// unbranched routines; the yield of the arm a proved predicate takes, else the
+/// minimum across `if / else` branches).
+pub(super) fn merge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cells: &mut [u32; unit::CELLS],
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) {
     let mut first = None;
     for &op in ab.effect.ops {
         match classify_op(op, ab.effect.consts, chosen) {
             ManaOp::Add(w) => {
                 if let Some(prev) = first.replace(w) {
                     if has_branch(ab.effect.ops) {
-                        merge_branched(cells, ab, chosen);
+                        merge_branched(cx, cells, ab, seat, chosen);
                         return;
                     }
                     mana::merge(cells, prev);
                 }
             }
             ManaOp::Branch => {
-                merge_branched(cells, ab, chosen);
+                merge_branched(cx, cells, ab, seat, chosen);
                 return;
             }
             ManaOp::Other => {}
@@ -173,7 +180,13 @@ pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen
 /// `false` if any cell is saturated (`0xffff`), all cells are full, or a
 /// matching cell lacks the subtracted units (callers fall back to a fresh
 /// potential walk).
-fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) -> bool {
+fn unmerge_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cells: &mut [u32; unit::CELLS],
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
         return false;
@@ -184,13 +197,13 @@ fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) -> 
             ManaOp::Add(w) => {
                 if !unmerge_units(&mut next, unit::key_of(w), ((w >> 16) & 0xff) as u16) {
                     return if has_branch(ab.effect.ops) {
-                        unmerge_branched(cells, ab, chosen)
+                        unmerge_branched(cx, cells, ab, seat, chosen)
                     } else {
                         false
                     };
                 }
             }
-            ManaOp::Branch => return unmerge_branched(cells, ab, chosen),
+            ManaOp::Branch => return unmerge_branched(cx, cells, ab, seat, chosen),
             ManaOp::Other => {}
         }
     }
@@ -307,7 +320,8 @@ impl SlotPot {
                     }
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         self.mark_contributed(slot);
-                        merge_all(&mut self.full.cells, &ab, chosen_ty(cx, slot));
+                        let chosen = chosen_ty(cx, slot);
+                        merge_all(cx, &mut self.full.cells, &ab, seat, chosen);
                     } else {
                         self.add_source(cx, seat, slot, lost)?;
                     }
@@ -388,12 +402,17 @@ impl SlotPot {
             return Ok(None);
         };
         let mut s = self.full;
-        Ok(unmerge_all(&mut s.cells, &ab, chosen_ty(cx, slot)).then_some(s))
+        let chosen = chosen_ty(cx, slot);
+        Ok(unmerge_all(cx, &mut s.cells, &ab, seat, chosen).then_some(s))
     }
 }
 
 /// The one unit `ab` guarantees, when it adds exactly one unit of one type.
-pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
+pub(crate) fn one_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+) -> Option<u16> {
     let mut out = None;
     for &op in ab.effect.ops {
         match classify_op(op, ab.effect.consts, unit::NO_TYPE) {
@@ -402,14 +421,14 @@ pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
                 if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES
                 {
                     return if has_branch(ab.effect.ops) {
-                        one_unit_branched(ab, unit::NO_TYPE)
+                        one_unit_branched(cx, ab, seat, unit::NO_TYPE)
                     } else {
                         None
                     };
                 }
                 out = Some(k);
             }
-            ManaOp::Branch => return one_unit_branched(ab, unit::NO_TYPE),
+            ManaOp::Branch => return one_unit_branched(cx, ab, seat, unit::NO_TYPE),
             ManaOp::Other => {}
         }
     }
@@ -533,7 +552,8 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                 continue;
             }
             if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                merge_all(cells, &ab, chosen_ty(cx, slot));
+                let chosen = chosen_ty(cx, slot);
+                merge_all(cx, cells, &ab, seat, chosen);
                 break;
             }
             ok = false;
@@ -643,7 +663,8 @@ pub(crate) fn try_potential_into_without<
                     continue;
                 }
                 if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                    merge_all(&mut s.cells, &ab, chosen_ty(cx, slot));
+                    let chosen = chosen_ty(cx, slot);
+                    merge_all(cx, &mut s.cells, &ab, seat, chosen);
                 } else {
                     // A sacrifice/restriction leg on this source: the flag may
                     // not count it, so read all alternatives, never just first.

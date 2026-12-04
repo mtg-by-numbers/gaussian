@@ -94,7 +94,8 @@ impl SacCache {
             return Ok(true);
         }
         let mut s = self.without(cx, seat, slot, bar)?;
-        merge_all(&mut s.cells, ab, chosen_ty(cx, slot));
+        let chosen = chosen_ty(cx, slot);
+        merge_all(cx, &mut s.cells, ab, seat, chosen);
         if mana::pays(&s, total, self.admit) {
             return Ok(true);
         }
@@ -251,7 +252,8 @@ pub(crate) fn try_first_sacrificing<
                 continue;
             }
             let kept = base.cells;
-            merge_all(&mut base.cells, &ab, chosen_ty(cx, slot));
+            let chosen = chosen_ty(cx, slot);
+            merge_all(cx, &mut base.cells, &ab, seat, chosen);
             let pays = mana::pays(&base, total, admit);
             base.cells = kept;
             if pays {

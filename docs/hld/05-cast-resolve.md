@@ -408,6 +408,20 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   One-unit sources admitted under several restriction classes (CR 106.6) land
   in `mana::Multi` below when their distinct keys fit `mana::ALTS` (exact for
   one tap), and otherwise fall back to one flexible bucket per restriction key.
+- **A branched ability yields the arm its predicate proves.** `if / else`
+  inside a mana ability (CR 608.2c) is one routine with a `JUMP_IF_NOT`
+  around two arms, so an `ADD_MANA` in one arm is conditional (605.3a).
+  `control::activate::potential::branch` sums the unconditional prefix and
+  suffix plus the per-key minimum of both arms, and, when the jump's own
+  predicate is one it can evaluate from the layer walk (`potential::branch::cond`:
+  a `COUNT` of a filter over `chars`, and the register arithmetic over it),
+  the yield of the one arm that runs. A predicate over a context value
+  (`ctx.x`, a target, a kicker count), a filter over one object (`TEST`), or a
+  filter whose atoms read the ability rather than the candidate is not proved
+  and keeps the minimum, so a `then` arm is never counted without a proof. The
+  proved yield reaches the fixed cells and a single-unit alternative; a source
+  whose proved arm is several units of one chosen colour stays one flexible
+  unit, which is still guaranteed and keeps its colour choice.
 - **Multi-unit alternatives (exact counted buckets).** A source whose two or
   more cost-free ready mana abilities add several units, unequal amounts, or
   differently restricted keys (for example `{R}{R}` or `{G}{G}`, `{G}` or
