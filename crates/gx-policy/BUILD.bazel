@@ -36,6 +36,9 @@ gx_tests(
         "obs",
     ],
     oracle = ORACLE,
+    # One target per baseline's series test (tests/game.rs `_shard_<letter>`):
+    # in one target the games ran 220-260 s of the 300 s timeout.
+    shards = {"game": ["a", "b", "c", "d", "e"]},
     compile_data = [
         "src/lib.rs",
         "golden/seed.tsv",
