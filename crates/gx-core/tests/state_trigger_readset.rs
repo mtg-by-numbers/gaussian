@@ -7,6 +7,7 @@ gx_alloc::install!();
 use gx_core::act;
 use gx_core::control::{self, Ctx, Env, StoreRng};
 use gx_core::trigger;
+use gx_state::event::emit::EmitStore;
 use gx_state::event::facet;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::NoJournal;
@@ -127,6 +128,25 @@ impl World {
             incarnation: self.g.slots[s as usize].incarnation,
         }
     }
+    /// Moves one facet's generation by one, as `emit` does for an event whose
+    /// only written facet is that one (`StackWord` for `STACK`, `PendingLki`
+    /// for `PENDING`), and nothing else, so a new move of the stamp can be
+    /// shown to be that facet's alone.
+    fn move_facet(&mut self, f: facet::FacetSet) {
+        let at = 4 * f.trailing_zeros() as usize;
+        let mut b = [0u8; 4];
+        b.copy_from_slice(&self.d.generations[at..at + 4]);
+        let g = u32::from_le_bytes(b).wrapping_add(1);
+        self.d.generations[at..at + 4].copy_from_slice(&g.to_le_bytes());
+    }
+    /// Clears every trigger record's `on_stack` by hand, as a `PopStack` of
+    /// the ability's stack object would, leaving out that event's `PENDING`
+    /// bump: the answer can pend again while only one other facet moves.
+    fn clear_on_stack(&mut self) {
+        for m in self.g.regions().trig_records.iter_mut() {
+            m.set_on_stack(0);
+        }
+    }
 }
 
 fn destroy(obj: ObjRef, owner: u8) -> Event {
@@ -197,6 +217,45 @@ fn a_life_condition_reads_life() {
     assert_eq!(state_seen::now(&*w.d, reads), before, "a tap is not read");
     w.act(&[Event::new(K::LoseLife, 0).with_seat(0).with_b(15)]);
     assert_ne!(state_seen::now(&*w.d, reads), before, "life moved");
+}
+
+/// CR 603.8: the state stub whose condition reads the stack alone re-runs when
+/// `STACK` moves, and its read-set holds no `ZONE`. Every event that changes
+/// the stack's occupancy writes `PENDING` too, so the record's `on_stack` mark
+/// is cleared by hand (as a `PopStack` of its object would) and the move is a
+/// bare `STACK` bump: `STACK` is then the only generation the stamp holds that
+/// moves. Red before: with `STACK` out of the stamp, the last check pends 0.
+#[test]
+fn a_stack_only_change_reruns_the_condition() {
+    assert_eq!(
+        condition::read_set(condition::STACK_EMPTY),
+        Some(facet::STACK),
+        "the stack alone, and no ZONE"
+    );
+    let mut w = world();
+    w.create(0, stub::STACK_EMPTY);
+    assert_eq!(w.check(), 1, "the stack is empty: it pends");
+    w.clear_on_stack();
+    assert_eq!(w.check(), 0, "nothing moved: the stamp held");
+    w.move_facet(facet::STACK);
+    assert_eq!(w.check(), 1, "the stack moved: the condition re-ran");
+    assert_eq!(w.check(), 0, "and its record is pending again");
+}
+
+/// CR 603.8: `PENDING` is common to every state condition's answer: the
+/// trigger records whose `on_stack` the check reads live in the pending
+/// region, and `TriggerPend`, `TriggerPut` and `PopStack` bump its generation.
+/// A move of it alone re-runs the condition. Red before: with `PENDING` out of
+/// the stamp, the last check pends 0.
+#[test]
+fn a_pending_only_change_reruns_the_condition() {
+    let mut w = world();
+    w.create(0, stub::STACK_EMPTY);
+    assert_eq!(w.check(), 1, "the stack is empty: it pends");
+    w.clear_on_stack();
+    assert_eq!(w.check(), 0, "nothing moved: the stamp held");
+    w.move_facet(facet::PENDING);
+    assert_eq!(w.check(), 1, "the pending pool moved: it re-ran");
 }
 
 /// A zeroed `derived` re-runs every condition without changing the answer,
