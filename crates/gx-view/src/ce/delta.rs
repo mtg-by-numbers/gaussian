@@ -3,7 +3,7 @@
 //! reach), and whether anything else moved (06 "Incremental behaviour").
 
 use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u16_at, u32_at};
-use crate::ce::part::{Op, Part, Program, Rel};
+use crate::ce::part::{Op, Part, Program, Rel, static_cond};
 use crate::derive::{self, Facts, Refresh};
 use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
 use gx_state::event::emit::ce_scope;
@@ -295,9 +295,11 @@ fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool
 /// Whether layer-2 control entries may have a CR 613.8a dependency among the
 /// `n` sorted entries in `ents` (06 "Layer 2's you", #353): either a static
 /// control entry that reads its source's controller has its source reached by
-/// another layer-2 control entry, or a controller-filtered layer-2 control
-/// entry coexists with another layer-2 control entry that could change its
-/// membership.
+/// another layer-2 control entry, a controller-filtered layer-2 control entry
+/// coexists with another layer-2 control entry that could change its
+/// membership, or a `CONTROLS_AT_LEAST`-gated layer-2 control entry coexists
+/// with another control entry of its CDA class that could move its count
+/// (CR 611.3a).
 #[cold]
 #[inline(never)]
 pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
@@ -326,6 +328,11 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
             .flatten();
         let reads_src = reads_source_controller(&ex, &px, pf_x);
         let filters_ctl = filters_by_controller(&ex, &px, pf_x);
+        // Case C (CR 611.3a): the gate's count moves with any control change,
+        // whatever the control effect's scope, so one condition check stands in
+        // for the reach and candidate-controller tests. It implies `reads_src`
+        // (`reads_source_controller` reads any reserve).
+        let gated = ex.record == NO_RECORD && ex.reserve as u8 == static_cond::CONTROLS_AT_LEAST;
         if !reads_src && !filters_ctl {
             continue;
         }
@@ -336,7 +343,9 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
             }
             if let Some((ey, _)) = control(j)
                 && ey.effect != ex.effect
-                && (filters_ctl || reaches(f, prog, &ey, src))
+                && (filters_ctl
+                    || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
+                    || reaches(f, prog, &ey, src))
             {
                 return true;
             }
