@@ -56,6 +56,7 @@ gx_tests(
         "hbot_block",
         "hbot_cast",
         "hbot_choose",
+        "hbot_strength",
         "obs",
     ],
     census_data = [
@@ -68,6 +69,7 @@ gx_tests(
         "hbot_block",
         "hbot_cast",
         "hbot_choose",
+        "hbot_strength",
         "obs",
     ],
     oracle = ORACLE,
@@ -91,6 +93,7 @@ gx_tests(
         ],
         "hbot_cast": ["tests/hbot/harness.rs"],
         "hbot_choose": ["tests/hbot/harness.rs"],
+        "hbot_strength": ["tests/hbot/harness.rs"],
     },
     compile_data = [
         "src/lib.rs",
