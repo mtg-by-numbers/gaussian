@@ -125,6 +125,7 @@ pub(super) fn refresh(
         walk: &mut *work.walk,
         started: &mut *work.started,
         sets: &mut *work.sets,
+        grants: &mut *work.grants,
     };
     let mut r = Refresh {
         facts,

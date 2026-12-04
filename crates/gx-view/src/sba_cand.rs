@@ -475,6 +475,7 @@ fn refresh_objects(
         repl_index: &[],
         mana_potential: &[],
         chars: &*r.parts.chars,
+        chars_spill: &[],
         ce_entries: &[],
         trig_index: &[],
         // `act_sets::classify` reads a copy's face (CR 707.2).

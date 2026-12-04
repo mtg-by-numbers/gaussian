@@ -10,14 +10,17 @@
 //! mask, `by_object` per slot and `next` per entry.
 //!
 //! Sources: every battlefield slot whose definition carries triggered
-//! abilities (a phased-out or face-down one has none, CR 702.26b, 708.2a),
-//! and every used delayed record of the store (CR 603.7; D1: the index is
-//! rebuilt from them). A source's triggered abilities are its program rows
-//! (`Program::trigger`, compiled from card text; [`program_entry`] maps each
-//! to its bucket key), or for a reserved stub card id the hand-built
-//! definitions of [`stub`], as `repl_index::stub` does for replacements. A
-//! state entry (CR 603.8) carries [`flags::STATE`] and no kind: it is live
-//! but in no bucket.
+//! abilities (a phased-out one has none, CR 702.26b; a face-down one has
+//! none of its printed ones, CR 708.2a, but keeps what layer 6 granted it,
+//! CR 708.2), every slot with a granted chain in the `chars` spill pool
+//! (CR 113.10, 613.1f: the routine is served by `Program::trigger_by_routine`
+//! and the slot is its source, CR 603.3a), and every used delayed record of
+//! the store (CR 603.7; D1: the index is rebuilt from them). A source's
+//! printed triggered abilities are its program rows (`Program::trigger`,
+//! compiled from card text; [`program_entry`] maps each to its bucket key), or
+//! for a reserved stub card id the hand-built definitions of [`stub`], as
+//! `repl_index::stub` does for replacements. A state entry (CR 603.8) carries
+//! [`flags::STATE`] and no kind: it is live but in no bucket.
 //!
 //! A refresh is a full rebuild; subject filters and conditions run at
 //! observe time (gx-core `trigger`). A full index is
@@ -463,18 +466,25 @@ pub const fn zq_of_row(row: u8) -> u16 {
     }
 }
 
-/// Whether slot `si` is a source a rebuild would list: on the battlefield,
-/// not phased out or face down, not stripped of its abilities (layer 6),
-/// with at least one triggered ability on the face
-/// [`crate::chars::ability_face`] names (`copies`: a copy effect exists).
-fn lists(facts: &Facts<'_>, prog: &dyn Program, (chars, copies): (&[u8], bool), si: usize) -> bool {
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+/// Whether slot `si` is a source a rebuild would list: on the battlefield, not
+/// phased out (CR 702.26b), with a granted chain in the pool (CR 113.10), or —
+/// not face down and not stripped of its abilities in layer 6 — with at least
+/// one triggered ability on the face [`crate::chars::ability_face`] names
+/// (`copies`: a copy effect exists).
+fn lists(
+    facts: &Facts<'_>,
+    prog: &dyn Program,
+    (chars, copies, pool): (&[u8], bool, bool),
+    si: usize,
+) -> bool {
     facts.slots.get(si).is_some_and(|slot| {
         crate::emblem::functions(slot, prog, facts.n)
-            && slot.status & hidden == 0
-            && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && crate::chars::ability_face(prog, copies, slot, chars, si)
-                .is_some_and(|f| has_defs(prog, f))
+            && slot.status & status::PHASED_OUT == 0
+            && ((pool && crate::chars::grants_at(chars, si).1 != 0)
+                || (slot.status & status::FACE_DOWN == 0
+                    && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
+                    && crate::chars::ability_face(prog, copies, slot, chars, si)
+                        .is_some_and(|f| has_defs(prog, f))))
     })
 }
 
@@ -491,8 +501,11 @@ fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     }
     let (buf, ch, f, p) = (&*r.parts.trig_index, &*r.parts.chars, r.facts, r.prog);
     let copies = crate::chars::copies(r.parts.ce_orders);
+    // A slot that gained or lost a granted list is a source either way, so
+    // the pool's header and the slot's count are part of the test.
+    let pool = crate::chars::granted_high_water(&*r.parts.chars_spill) != 0;
     !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, (ch, copies), si)
+        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, (ch, copies, pool), si)
     })
 }
 

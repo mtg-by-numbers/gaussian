@@ -43,6 +43,7 @@ impl Builder<'_> {
             }
             Some(part::Op::RemoveAll) => sp::REMOVE_ALL,
             Some(part::Op::Copy) => sp::COPY,
+            Some(o) if o.is_grant_op() => sp::GRANTS_TRIGGER,
             Some(o) if layer == part::layer::L4 && o.is_type_op() => {
                 self.l4_types = self.l4_types.saturating_add(1);
                 0

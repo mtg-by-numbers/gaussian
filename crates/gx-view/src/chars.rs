@@ -17,9 +17,10 @@
 //!
 //! Not built: layers 1a, 1b and 3, player and rules effects, and 613.8
 //! dependencies beyond layers 2, 4, 6 and 7 ([`dep`]); a pull with an entry in one
-//! of them reports [`DeriveError::NotBuilt`]. Text maps and the `chars` spill pool are not
-//! built either; a face's subtypes are the program's ([`subtypes`]), and an
-//! entry holds its own only after a layer-4 change. Nothing allocates.
+//! of them reports [`DeriveError::NotBuilt`]. Text maps are not built either; a
+//! face's subtypes are the program's ([`subtypes`]), and an entry holds its own
+//! only after a layer-4 change. The `chars` spill pool holds layer 6's granted
+//! trigger routines ([`granted`]) and nothing else. Nothing allocates.
 //!
 //! Keyword bits (02 "Keyword bits"): layer 0 takes the face's printed
 //! keywords, layer 6 adds and removes them (`AddKeywords`, `RemoveKeywords`,
@@ -98,6 +99,8 @@ pub(crate) use dep::{
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
+mod granted;
+pub(crate) use granted::high_water as granted_high_water;
 mod members;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
@@ -115,7 +118,7 @@ use base::base;
 pub use cmdr::{commander_of, is_commander};
 pub use codec::controller_at;
 use codec::put_entry;
-pub(crate) use codec::{entry_at, flags_at};
+pub(crate) use codec::{entry_at, flags_at, grants_at};
 pub use colour::colour_byte;
 use keyword::keyword_counters_pass;
 pub use keyword::{
@@ -230,6 +233,10 @@ struct Walk<'w, 'f> {
     /// later part applies (CR 611.3a, 613.6).
     declined: [u16; 16],
     ndeclined: usize,
+    /// Layer-6 grant records this walk makes, in walk order (06 "Granted
+    /// abilities"): word 0 is the count. A full table is a counted capacity
+    /// stall.
+    grants: &'w mut [u32],
     /// The last source whose chosen marks a program filter read, and its
     /// marks: the links pool does not change during a walk, so one lookup per
     /// source serves every slot its scope tests (CR 607.2).
@@ -290,6 +297,15 @@ impl Walk<'_, '_> {
         let regs = (e.record != ce::NO_RECORD)
             .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
             .flatten();
+        // CR 113.10, 613.1f: layer 6's one grant op and its removal, decided
+        // once per entry so a member loop over any other entry pays one test.
+        // None is a removal (113.10b); the recording stays out of `apply`, so
+        // the trial apply (`chars::dep`) never acts on it.
+        let grants = match p.op {
+            Op::GrantTrigger => Some(Some(p.arg as u16)),
+            Op::RemoveAll => Some(None),
+            _ => None,
+        };
         for o in derive::members(mem) {
             // CR 613.1d, 607.2: a layer-4 "is the chosen type" part adds what
             // its source chose; a source with no mark adds nothing.
@@ -309,6 +325,13 @@ impl Walk<'_, '_> {
                     subtype::apply(self.prog, x, p)?;
                 }
                 _ => apply(p, x, (ctl, self.f.left), regs),
+            }
+            // In this member's walk order, so a grant applied after a
+            // removal stays and one before it is dropped (113.10b, 113.10c).
+            match grants {
+                Some(Some(routine)) => granted::grant(self.grants, o, routine)?,
+                Some(None) => granted::revoke(self.grants, o),
+                None => {}
             }
         }
         derive::put(self.started, e.effect as usize, true);
@@ -457,6 +480,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     let s = r.parts.dr.s;
     let words = s / 32;
+    if let Some(n) = r.work.grants.first_mut() {
+        *n = 0;
+    }
     let mut count = 0;
     for &si in seeded.patch.iter().take(seeded.patches) {
         patch_status(r, usize::from(si));
@@ -465,6 +491,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let mut moved = r.full;
     // R empty: a status-only change, or an entry added with nothing to reach.
     if seeded.nonempty {
+        // Does the pool hold a granted chain? A game with no grant reads this
+        // one word and then touches neither the pool nor a slot's link (06
+        // "Granted abilities").
+        let pool = granted::high_water(r.parts.chars_spill) != 0;
+        let keep_links = pool && !r.full;
         let hi = r.parts.dr.high();
         let r_words = words.min(hi.div_ceil(32));
         count += seed_walk(r, n_entries, r_words, hi);
@@ -480,13 +511,24 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         for k in 0..r_words {
             let word = r.work.sets.get(k).copied().unwrap_or(0);
             for si in derive::members(&[word]).map(|b| 32 * k + b) {
-                let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
+                let mut w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
+                // The pool link is layer 6's cache, rewritten by
+                // `granted::commit` right after this loop: keep the committed
+                // one, so that rewrite can tell an unchanged list from a
+                // changed one and nothing here writes a stale link as new. A
+                // refresh from zero carries nothing over (F13, D11).
+                if keep_links {
+                    let (head, count) = grants_at(r.parts.chars, si);
+                    w.spill = head;
+                    w.granted = count;
+                }
                 moved |= commit(r, si, &w);
                 if !all {
                     r.parts.dr.take_slot(si, r.take_slot);
                 }
             }
         }
+        moved |= granted::after_commit(r, pool)?;
     } else if changed {
         ce::take_changed(r.parts.ce_orders, s);
     }
@@ -534,6 +576,7 @@ fn walk_layers(
         pfs: r.prog.has_part_filters(),
         declined: [0; 16],
         ndeclined: 0,
+        grants: &mut *r.work.grants,
         chosen_memo: core::cell::Cell::new(None),
         bf: [0; MAX_WORDS],
     };

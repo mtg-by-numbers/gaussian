@@ -230,13 +230,14 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 **Scratch** (per thread, sized at the largest seat count the thread runs)
 
 <details>
-<summary>Full numbers: byte ledger, 16 rows</summary>
+<summary>Full numbers: byte ledger, 17 rows</summary>
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
 | layer walk copies | working `ChEntry` per object in R, started bits | [06](06-layers.md) | 48 B x S + S/2 bits | 30,760 | 61,520 | every object can be in R (CR 613) |
 | walk-made entries | statics a layer-1b copy or layer-3 text change made during the walk | [06](06-layers.md) | 32 B x 64 | 2,048 | 2,048 | 64 at once (*stated*) |
 | walk member sets | working member set of each effect started in the walk, up to 64 | [06](06-layers.md) | S bits x 64 | 5,120 | 10,240 | as walk-made entries |
+| grant records | layer 6's granted routines, in walk order: one word a grant, word 0 the count | [06](06-layers.md) | 4 B x S/2 | 1,280 | 2,560 | a grant a slot is the pool's own bound ([06](06-layers.md#granted-abilities)) |
 | can't-have masks | per object in R: abilities it can't have or gain, built at layer 6 | [06](06-layers.md) | 16 B x S | 10,240 | 20,480 | one per object in R (CR 613.1f) |
 | solver nodes | min-cost flow nodes | [10](10-combat.md) | 12 B x S | 7,680 | 15,360 | one node per object (CR 509.1) |
 | solver arcs | min-cost flow arcs | [10](10-combat.md) | 12 B x 8S | 61,440 | 122,880 | eight arcs per node (*stated*) |
@@ -249,7 +250,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
 | replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 184 + 40 B x 184 | 10,304 | 10,304 | `MAX_ROWS` |
-| **total** | | | | **148,024** | **278,944** | |
+| **total** | | | | **149,304** | **281,504** | |
 
 </details>
 
@@ -258,7 +259,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | store | 128,960 | 257,024 | 131,072 at four seats (98.4%, 2,112 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 99,816 | 199,256 | no target; copied by every fork |
 | fork (store + `derived`) | 228,776 | 456,280 | one store-slab block ([14](14-speed-alloc.md)) |
-| `Scratch` | 148,024 | 278,944 | one per thread, never forked |
+| `Scratch` | 149,304 | 281,504 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
 Commander table: each seat has a 99-card deck and a commander, 39 cards in the

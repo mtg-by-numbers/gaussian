@@ -185,15 +185,14 @@ which `verify` may renumber. The copied entry's `spill` field then names an
 `LkiSpill` id (0 none). Freeing the LKI record (its reference count reaches
 zero) returns its chain to the pool's free list.
 
-Copying that chain is not built at `96e26b37`: no LKI copy holds a spill
-chain, because no `chars` entry can hold one — the derived `chars` spill pool
-([01](01-store-identity-zones.md#byte-ledger)) has no writer, so a layer-4
-subtype change past the four inline cells is a capacity stall
-([02](02-ir-program-filters.md#failure-modes)). An LKI copy therefore keeps the
-four inline subtypes and the inline grant bits, and the `FACTS` entry below is
-the pool's only writer. Follow-up: the owner question D-LKI3 filed from the
-pull request that added this note — no `ChSpill` kind exists to number a copied
-chain ([facts.rs](../../crates/gx-state/src/facts.rs)).
+Copying that chain is not built: no LKI copy holds a spill chain, because
+copying it is D-LKI3's question and the derived `chars` spill pool writes only
+the granted-trigger lists below (a layer-4 subtype change past the four inline
+cells is still a capacity stall, [02](02-ir-program-filters.md#failure-modes)).
+An LKI copy therefore keeps the four inline subtypes, and it copies neither
+pool link: its `spill` field names the store's own pool, and its `granted`
+count is zeroed, so a copy never claims a granted chain it does not hold
+([facts.rs](../../crates/gx-state/src/facts.rs)).
 
 The pool's first kind is `FACTS` ([D-ARCH1](00-decisions.md)): an object that
 leaves with a nonzero facts word ([01](01-store-identity-zones.md#facts-word))
@@ -201,8 +200,25 @@ takes one entry holding it — `count` 4, `items` the word's four little-endian
 u16 words — and the row's copied `spill` field names it, so a trigger that
 resolves after its source left reads the word its source had (CR 608.2h).
 Holders of one departed object share its LKI row, so the word is stored once;
-a row freed takes its entries with it. The kinds share `ChSpill`'s
-numbering, and a later kind appends after `FACTS`.
+a row freed takes its entries with it. The two pools share `ChSpill`'s kind
+numbering and name no code in common: `lki_spill_kind::FACTS` is 0 and
+`chars_spill_kind::GRANTED_TRIGGER` is 1.
+
+<a id="granted-abilities"></a>**Granted abilities (CR 113.10, 613.1f).** The
+`chars` walk applies a layer-6 `GrantTrigger` part to each of its members and
+records the part's routine in walk order; a `RemoveAll` part applied to that
+member drops every grant recorded for it so far (113.10b), and a grant applied
+after that adds again (113.10c). At the end of the walk the pool is rewritten
+canonically: entry 0 is the pool header, its u16 high-water mark (one past the
+last used entry) at bytes 0-1; chains follow from entry 1 in ascending slot
+order, six routines an entry, routines in walk order; each `ChEntry.spill`
+names its chain's head and `ChEntry.granted` counts its routines. A game with
+no grant therefore writes nothing — header 0, every link 0, every byte zero —
+and the same packing from an incremental walk and from a full rebuild is byte
+equal. `trig_index` lists each routine with the granted-to object as its
+source, so that object's controller controls the trigger (CR 603.3a). More
+grants than the `Scratch` table holds, or more chain entries than the pool
+holds, is a counted capacity stall.
 
 ![LKI spill pool header, 8 bytes](img/06-lki-spill-pool.svg)
 
@@ -220,9 +236,9 @@ numbering, and a later kind appends after `FACTS`.
 | member set (an entry's affected slots) | derived (`ce`) | ledger in 01 | S bits |
 | layer orders, candidate pairs, `ReadIndex` | derived (`ce`) | ledger in 01 | per-layer arrays; `ReadIndex` is 64 facets x a bit per entry |
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
-| `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start | 16 B |
+| `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start, entry 0 the header | 16 B; the granted-trigger kind holds six routines |
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
-| walk work copies, started bits per effect id, walk-made entries, walk member sets, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect |
+| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; S/2 grant records (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
 
 </details>
 
