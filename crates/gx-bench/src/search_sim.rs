@@ -231,8 +231,12 @@ impl RealWorld {
 }
 
 /// The main-line trace is on (`GX_SIM_TRACE` set; the report mode only).
+///
+/// Read once per process: the main-line loop asks this at every common
+/// decision, and an environment lookup there takes the environment lock.
 fn trace_on() -> bool {
-    std::env::var_os("GX_SIM_TRACE").is_some()
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("GX_SIM_TRACE").is_some())
 }
 
 #[inline(never)]
