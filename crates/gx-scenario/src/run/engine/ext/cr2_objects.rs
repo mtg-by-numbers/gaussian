@@ -83,7 +83,7 @@ impl<G: Layout> Game<G> {
     /// engine's: any land card in its owner's hand, whatever the timing, stack
     /// or count.
     fn playable(&mut self, h: &str, face: u8, want: bool) -> Observed {
-        let Some(si) = self.live_slot(h) else {
+        let Some(si) = self.follow(h) else {
             return Observed::Differs("no live object".into());
         };
         let mut listed = match self.listed(code(class::SPECIAL, land::operand(si as u16, face))) {
