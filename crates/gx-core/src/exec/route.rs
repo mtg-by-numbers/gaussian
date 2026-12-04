@@ -91,6 +91,10 @@ impl Exec<'_> {
             | Opcode::Undesignate => {
                 self.status_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
+            // CR 701.14a: each of some tokens fights a different object (`fight`).
+            Opcode::CollectNext | Opcode::FightEach => {
+                self.fight_step::<J, L, G>(g, d, log, ins, pc)?;
+            }
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // The set family's; a random order draws from `chance` (CR 401.4).
             Opcode::MoveSet => self.move_set_step::<J, L, G, C>(g, d, log, chance, at)?,

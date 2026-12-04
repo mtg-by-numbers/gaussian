@@ -1,0 +1,64 @@
+# A sorcery creates a 4/4 token for each creature the opponents control; each
+# of those tokens fights a different one of those creatures (CR 701.14a). The
+# tokens are made together (CR 111.1), each fighter deals damage equal to its
+# power to its opponent and takes the other's power back, all at once
+# (CR 120.3). With no creature there is nothing to make and nothing to fight.
+scenario each-created-beast-fights-a-different-creature
+cites 701.14a
+source cr-rule 701.14a
+seats 3
+format duel
+tag damage token
+
+def "Thicket Ambush" sorcery cost {0} filter "creature opponent-controls" does "COLLECT_NEXT s0; COUNT r1, #0; BATCH_OPEN; LOAD r2, r1; LE r3, r2, #0; JUMP_IF r3, #9; CREATE_TOKEN r4, #61438, ctx.controller; SUB r2, r2, #1; JUMP #4; BATCH_CLOSE; SET_OP s1, s1, #0; FOR_EACH_OBJ r5, #0, #14; SET_ADD s1, r5, #0; NEXT #11; SET_OP s1, s0, #3; FIGHT_EACH s0, s1; RET"
+def "Thicket Beast" creature 4/4
+def "Beast Binder" sorcery cost {0} token 1 "Thicket Beast"
+def "Field Mouse" creature 2/2
+def "Boulder Troll" creature 5/5
+def "Stone Imp" creature 3/1 keywords indestructible
+
+[setup]
+card p1 hand "Thicket Ambush" as @ambush
+card p1 hand "Thicket Ambush" as @empty
+card p2 battlefield "Field Mouse" as @mouse
+card p2 battlefield "Boulder Troll" as @troll
+card p3 battlefield "Stone Imp" as @imp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three opposing creatures: three Beasts, each fighting a different one. The
+# 2/2 dies of the Beast's four damage; the 5/5 is dealt four and kills its
+# Beast; the indestructible 3/1 lives, as does the Beast it fought.
+[actions]
+p1 cast @ambush
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @ambush graveyard
+zone @mouse graveyard
+zone @troll battlefield
+damage @troll 4
+zone @imp battlefield
+damage @imp 4
+count p1 battlefield 2
+
+# With no creature an opponent controls there is nothing to make and nothing to
+# fight: the sorcery resolves and no damage is dealt (the six events are the
+# first fights' three pairs).
+[actions]
+p1 op EXILE @troll
+p1 op EXILE @imp
+p1 cast @empty
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @empty graveyard
+count p1 battlefield 2
+events DamageDealt 6
