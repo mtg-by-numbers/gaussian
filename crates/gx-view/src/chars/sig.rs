@@ -12,6 +12,8 @@ pub const OWNER: u32 = CTL + 8;
 pub const ZONE: u32 = OWNER + 8;
 /// Spare: 8 bits.
 pub const SPARE: u32 = ZONE + 8;
+/// The object does not untap (CR 502.3): bit 0 of [`SPARE`].
+pub const SPARE_CANT_UNTAP: u32 = SPARE;
 /// Status: 16 bits.
 pub const STATUS: u32 = SPARE + 8;
 /// Keywords: 48 bits.

@@ -555,7 +555,7 @@ Outputs of the layer walk in `derived`, read through `chars_reads`, versioned by
 view generations; never written by an event ([D12](hld/00-decisions.md)). Owner: [06](hld/06-layers.md).
 
 <details>
-<summary>Full numbers: chars fields, 9 rows</summary>
+<summary>Full numbers: chars fields, 10 rows</summary>
 
 | Field | Holds |
 |---|---|
@@ -568,6 +568,7 @@ view generations; never written by an event ([D12](hld/00-decisions.md)). Owner:
 | `CHARS_ABILITIES` | abilities after layer 6, spill pool included |
 | `CHARS_PT` | power and toughness after layer 7 |
 | `CHARS_CONTROLLER` | the layer-2 controller filters read |
+| `CHARS_RULES` | rules effects that are not the four flags-byte rule bits (the signature's spare byte) |
 
 </details>
 

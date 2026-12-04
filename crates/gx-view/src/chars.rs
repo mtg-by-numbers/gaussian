@@ -110,6 +110,8 @@ mod members;
 pub use members::words_visited;
 use members::{counter_pt_pass, seed_walk};
 mod patch;
+mod rules;
+pub use rules::cant_untap;
 mod scope;
 mod seed;
 mod subtype;
@@ -503,7 +505,7 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
         // Rules effects: the object's rule bits (CR 613.11).
-        Op::Rule => x.flags |= ((p.arg as u8) << ch_flag::RULE_SHIFT) & ch_flag::RULE_BITS,
+        Op::Rule => rules::apply(p, x, &mut s),
         // Sublayer 1a and the subtype parts read the program; never here.
         _ => {}
     }

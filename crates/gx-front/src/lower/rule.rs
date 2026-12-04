@@ -39,6 +39,14 @@
 //! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
 //! schema).
 //!
+//! A `RuleChange::UntapStep` with `behavior: "Skip"` and
+//! `players: One(ControllerOf(Affected))` lowers to [`Rule::CantUntap`]
+//! ("does not untap during its controller's untap step", CR 502.3). Every
+//! other behavior or player set refuses by shape (`shape:untap step
+//! behavior`, `shape:untap step who`), and any other key refuses
+//! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
+//! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
+//!
 //! Not in [`KINDS`], so refused by kind name: `RequirementAmount::Each`,
 //! `ObjectAction::Counter` (no counterspell is built) and the other
 //! `RuleChange`s.
@@ -61,6 +69,8 @@ pub const KINDS: &[&str] = &[
     "RuleChange::Prohibit",
     "RuleChange::CombatCost",
     "RuleChange::RequireCombat",
+    "RuleChange::UntapStep",
+    "UntapBehavior::Skip",
     "RequirementAmount::AtLeast",
     "ObjectAction::Attack",
     "AttackDefenders::Any",
@@ -72,7 +82,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/5";
+pub const VERSION: &str = "rule/6";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -205,6 +215,42 @@ fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
+/// The keys an `UntapStep` reads; any other non-inert key refuses.
+const UNTAP_KEYS: [&str; 2] = ["behavior", "players"];
+
+/// Whether `v` is exactly `{kind: name, args: ...}` with no other key.
+fn tagged(v: &Value, name: &str) -> bool {
+    kind(v) == Some(name) && v.obj().is_some_and(|p| p.len() == 2)
+}
+
+/// The rule an `UntapStep` body `v` lowers to (CR 502.3): the one shape
+/// "Skip / One(ControllerOf(Affected))" is [`Rule::CantUntap`]; any other
+/// behavior or player set refuses by shape, and any other key by kind name.
+fn untap_step(v: &Value) -> Result<Rule, Refusal> {
+    let Some(pairs) = v.obj() else {
+        return Err("RuleChange::UntapStep".into());
+    };
+    for (k, x) in pairs {
+        if !UNTAP_KEYS.contains(&k.as_str()) && !super::statics::is_inert(x) {
+            return Err("RuleChange::UntapStep".into());
+        }
+    }
+    if v.get("behavior").and_then(Value::str) != Some("Skip") {
+        return Err(shape("untap step behavior"));
+    }
+    let players = v.get("players").unwrap_or(&Value::Null);
+    let who = args(players);
+    let affected = args(who);
+    let exact = tagged(players, "One")
+        && tagged(who, "ControllerOf")
+        && kind(affected) == Some("Affected")
+        && affected.obj().is_some_and(|p| p.len() == 1);
+    if !exact {
+        return Err(shape("untap step who"));
+    }
+    Ok(Rule::CantUntap)
+}
+
 /// The change a static's `Change` `c` of kind `Rule` lowers to, or `None` for any other kind (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("Rule") {
@@ -217,6 +263,9 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         }
         Some([(k, v)]) if k.as_str() == "RequireCombat" => {
             require_combat(v).map(|r| Change::Rule(Box::new(r)))
+        }
+        Some([(k, v)]) if k.as_str() == "UntapStep" => {
+            untap_step(v).map(|r| Change::Rule(Box::new(r)))
         }
         Some([(k, _)]) => Err(format!("RuleChange::{k}")),
         _ => Err(shape("rule change")),

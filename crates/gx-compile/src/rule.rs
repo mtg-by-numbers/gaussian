@@ -22,6 +22,9 @@ pub const CANT_BLOCK: u8 = 2;
 pub const CANT_BE_BLOCKED: u8 = 4;
 /// The object attacks each combat if able (`ch_flag::MUST_ATTACK >> 4`, CR 508.1d).
 pub const MUST_ATTACK: u8 = 8;
+/// The object does not untap during its controller's untap step
+/// (`ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT`, CR 502.3).
+pub const CANT_UNTAP: u8 = 16;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]).
@@ -31,6 +34,7 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         Rule::CantBlock => CANT_BLOCK,
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
         Rule::MustAttack => MUST_ATTACK,
+        Rule::CantUntap => CANT_UNTAP,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => return None,
     })
 }

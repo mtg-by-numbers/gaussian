@@ -132,6 +132,10 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
             a.subtypes != b.subtypes || (a.flags ^ b.flags) & SUBTYPE_FLAGS != 0,
             cf::CHARS_SUBTYPES,
         ),
+        (
+            field(sa, sig::SPARE, 8) != field(sb, sig::SPARE, 8),
+            cf::CHARS_RULES,
+        ),
     ];
     for (d, bit) in fields {
         if d {

@@ -9,6 +9,11 @@
 //! other seat remains or the owner left, else `LinkSet` with the remaining
 //! seats), so the permanent untaps on its controller's following untap step.
 //!
+//! A permanent whose signature says it does not untap (CR 502.3, the rules
+//! layer's spare bit; `chars::cant_untap`) is skipped too. Its exert mark, if
+//! any, still clears at that step: the next untap step has happened, so
+//! CR 701.43a's effect is used up even when another effect also kept it tapped.
+//!
 //! Cost: one free-mask check (`none_used(r.links_free, r.links.len())`) per
 //! untap step when no link records are live; the cold helpers run only when
 //! at least one link record exists.
@@ -181,6 +186,9 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         let ctl = chars::get(&cx.d.view(), usize::from(o.slot)).map_or(base, |e| e.controller());
         if ctl as usize != a {
+            continue;
+        }
+        if chars::cant_untap(&cx.d.view(), usize::from(o.slot)) {
             continue;
         }
         if exerted.any && exerted.has(o.slot) {
