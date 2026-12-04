@@ -29,12 +29,14 @@ const PLAYER: [Target; 1] = [Target {
     types: 0,
     players: true,
     filter: gx_prog::filter::Filter::ANY,
+    gift_only: false,
 }];
 const PERMANENT: [Target; 1] = [Target {
     zones: 1 << 2,
     types: 0,
     players: false,
     filter: gx_prog::filter::Filter::ANY,
+    gift_only: false,
 }];
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`.
@@ -693,6 +695,7 @@ fn shroud_and_hexproof_work_only_on_the_battlefield() {
         types: 0,
         players: false,
         filter: gx_prog::filter::Filter::ANY,
+        gift_only: false,
     };
     let armed = gx_alloc::check::arm();
     let (yard, field) = w.with(|cx| {

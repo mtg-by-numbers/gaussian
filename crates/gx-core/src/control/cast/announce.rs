@@ -31,6 +31,9 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         if kick::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
+        if gift::list(cx, f, &spell, seat, sink)? {
+            return Ok(());
+        }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => {
                 // 700.2, 700.2d: a spell that chooses several modes.
@@ -46,7 +49,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
         // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
-        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? {
+        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -99,31 +102,34 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         match kick::answer(cx, f, seat, &spell, o, v)? {
             kick::Answer::Declined => return Ok(()),
             kick::Answer::Paid(bits) => (stack_word::FLAGS, 0, 1, u32::from(bits)),
-            kick::Answer::NotKick => match announcing(&spell, cx.read(at + PART, 1) as u8) {
-                Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {
-                    let word = modes::several::choose(cx, f, (&spell, o.slot, seat), pick, v)?;
-                    (stack_word::CHOICES, 0, words, word)
-                }
-                Some(Announce::Mode)
-                    if v < u32::from(spell.modes).min(MAX_MODES)
-                        && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
-                {
-                    cx.set(at + MODES, 4, 1u64 << v)?;
-                    cx.set(at + PART, 1, 2)?;
-                    // 601.2c: the target stage starts at the mode's first target.
-                    cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
-                    (stack_word::CHOICES, 0, words, 1 << v)
-                }
-                Some(Announce::X) => {
-                    if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
-                        return Err(StepError::OutOfRange);
+            kick::Answer::NotKick => match gift::answer(cx, f, seat, &spell, o, v)? {
+                gift::Answer::NotGift => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                    Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {
+                        let word = modes::several::choose(cx, f, (&spell, o.slot, seat), pick, v)?;
+                        (stack_word::CHOICES, 0, words, word)
                     }
-                    cx.set(at + X_AT, 2, u64::from(v))?;
-                    cx.set(at + PART, 1, 3)?;
-                    (stack_word::X, 0, 1, v)
-                }
-                None => return flex::answer(cx, f, seat, o, action),
-                Some(Announce::Mode) => return Err(StepError::OutOfRange),
+                    Some(Announce::Mode)
+                        if v < u32::from(spell.modes).min(MAX_MODES)
+                            && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? =>
+                    {
+                        cx.set(at + MODES, 4, 1u64 << v)?;
+                        cx.set(at + PART, 1, 2)?;
+                        // 601.2c: the target stage starts at the mode's first target.
+                        cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
+                        (stack_word::CHOICES, 0, words, 1 << v)
+                    }
+                    Some(Announce::X) => {
+                        if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
+                            return Err(StepError::OutOfRange);
+                        }
+                        cx.set(at + X_AT, 2, u64::from(v))?;
+                        cx.set(at + PART, 1, 3)?;
+                        (stack_word::X, 0, 1, v)
+                    }
+                    None => return flex::answer(cx, f, seat, o, action),
+                    Some(Announce::Mode) => return Err(StepError::OutOfRange),
+                },
+                _ => return Ok(()),
             },
         }
     };

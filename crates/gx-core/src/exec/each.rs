@@ -467,6 +467,18 @@ impl Exec<'_> {
         if p == prop::LIFE {
             return Ok(Self::life_of(g, v));
         }
+        if p == prop::GIFT_PROMISED || p == prop::GIFTED {
+            let group = self.group;
+            let w = crate::facts::of(g, group, v);
+            return Ok(Some(if p == prop::GIFT_PROMISED {
+                u32::from(gx_state::facts::get(w, gx_state::facts::GIFT) != 0)
+            } else {
+                match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
+                    0 => u32::from(gx_state::event::SEAT_NONE),
+                    s => (s - 1) as u32,
+                }
+            }));
+        }
         let Some(si) = live(g, v) else {
             // CR 113.7a, 603.10a, 608.2h: a departed ability source or
             // event-group member reads its held LKI.

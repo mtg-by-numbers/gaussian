@@ -203,6 +203,7 @@ fn target_filter_takes_the_commander_and_no_other_creature() {
         types: types::CREATURE,
         players: false,
         filter: f,
+        gift_only: false,
     };
 
     let armed = gx_alloc::check::arm();

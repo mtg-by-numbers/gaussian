@@ -35,6 +35,7 @@ const PLAYER: Target = Target {
     types: 0,
     players: true,
     filter: gx_prog::filter::Filter::ANY,
+    gift_only: false,
 };
 const ONE: [Target; 1] = [PLAYER];
 
@@ -116,6 +117,7 @@ impl Book {
             modes: self.modes,
             x: self.x,
             divide: 0,
+            gift: false,
         }
     }
 
@@ -125,6 +127,7 @@ impl Book {
             types: 0,
             players: false,
             filter: gx_prog::filter::Filter::ANY,
+            gift_only: false,
         }];
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
@@ -138,6 +141,7 @@ impl Book {
             modes: 0,
             x: false,
             divide: 0,
+            gift: false,
         }
     }
 }

@@ -27,6 +27,9 @@ pub mod flag {
     /// A copy's new targets (CR 707.10c): the frame starts at 601.2c and
     /// ends after 601.2e with no payment and no `CastCommitted` (707.10).
     pub const NEW_TARGETS: u8 = 32;
+    /// The gift was asked (CR 601.2b): the answer is on the stack object's
+    /// facts word (D-ARCH1), never asked again.
+    pub const GIFT_ASKED: u8 = 64;
 }
 
 /// A cast during a resolution (CR 608.2g; 05 "Cast during resolution"):

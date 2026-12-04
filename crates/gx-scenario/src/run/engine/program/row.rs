@@ -26,6 +26,8 @@ pub(super) struct Row {
     pub(super) x: bool,
     pub(super) modes: u8,
     pub(super) divide: u16,
+    /// The spell has gift (CR 702.174a); a lane's `row` sets it.
+    pub(super) gift: bool,
     pub(super) abilities: Vec<AbilityRow>,
     /// The routine's `regs` byte (02 "Set registers").
     pub(super) regs: u8,

@@ -25,7 +25,7 @@ use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::candidates::{first_candidate, targets_feasible};
+use super::candidates::first_candidate;
 use super::{CURSOR, ask, controller, mode_of, stage, targets_of};
 use crate::target;
 
@@ -55,10 +55,12 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> Picked {
-    if spell.modes == 0 {
-        return Picked::all(spell.targets.len());
-    }
-    modal_range(g, prog, spell, o)
+    let p = if spell.modes == 0 {
+        Picked::all(spell.targets.len())
+    } else {
+        modal_range(g, prog, spell, o)
+    };
+    super::gift::restrict(g, spell, o, p)
 }
 
 /// [`range`] of a modal spell, kept out of line so a spell that is not
@@ -112,6 +114,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     slot: u16,
     seat: u8,
     mode: u32,
+    promised: Option<bool>,
 ) -> Result<bool, StepError> {
     let r = target_range(
         prog.mode_targets(spell.routine),
@@ -121,7 +124,12 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if spell.divide > 0 && r.len() > usize::from(spell.divide) {
         return Ok(false);
     }
+    let gift_only = promised != Some(true) && spell.gift;
     for t in spell.targets.get(r).unwrap_or(&[]) {
+        // 702.174m: a gift-only target exists only after a promise.
+        if gift_only && t.gift_only {
+            continue;
+        }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
             return Ok(false);
         }
@@ -148,6 +156,10 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(false);
     }
     for t in spell.targets {
+        // 702.174m: a gift-only target is only chosen after a promise.
+        if t.gift_only {
+            continue;
+        }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
             return Ok(false);
         }
@@ -184,7 +196,7 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let mut need = prog.mode_pick(spell.routine).min.max(1);
     if spell.divide == 0 {
         for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
-            if feasible_mode(cx, prog, spell, slot, seat, m)? {
+            if feasible_mode(cx, prog, spell, slot, seat, m, None)? {
                 need -= 1;
                 if need == 0 {
                     return Ok(true);
@@ -197,7 +209,7 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let n_tgt = spell.targets.len().min(8);
     let mut buckets = [0u8; 9];
     for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
-        if feasible_mode(cx, prog, spell, slot, seat, m)? {
+        if feasible_mode(cx, prog, spell, slot, seat, m, None)? {
             let t = target_range(offsets, n_tgt, m).len();
             if let Some(b) = buckets.get_mut(t) {
                 *b = b.saturating_add(1);
@@ -220,8 +232,17 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     o: ObjRef,
     seat: u8,
 ) -> Result<bool, StepError> {
+    let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
-        return targets_feasible(cx, spell, o.slot, seat);
+        for t in spell.targets {
+            if t.gift_only && promised != Some(true) {
+                continue;
+            }
+            if first_candidate(cx, t, o.slot, (seat, 0))?.is_none() {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
     }
     if spell.divide > 0 && count(cx.g, prog, spell, o) > usize::from(spell.divide) {
         return Ok(false);
@@ -232,7 +253,15 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         w => w,
     };
     while word != 0 {
-        if !feasible_mode(cx, prog, spell, o.slot, seat, word.trailing_zeros())? {
+        if !feasible_mode(
+            cx,
+            prog,
+            spell,
+            o.slot,
+            seat,
+            word.trailing_zeros(),
+            promised,
+        )? {
             return Ok(false);
         }
         word &= word - 1;

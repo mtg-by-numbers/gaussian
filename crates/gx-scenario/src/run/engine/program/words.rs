@@ -319,6 +319,7 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         types,
         players,
         filter: Filter::ANY,
+        gift_only: false,
     }
 }
 
@@ -557,6 +558,9 @@ pub(super) fn filtered(
         .collect();
     if !ws.is_empty() {
         t.filter = filter(0, &ws, 0, ids, mutation)?;
+    }
+    if d.cr2_costs.gift_only.contains(&(i as u8)) {
+        t.gift_only = true;
     }
     spell_target_card_only(&mut t, *k, mutation);
     Ok(t)

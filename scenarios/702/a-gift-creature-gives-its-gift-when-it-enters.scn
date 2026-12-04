@@ -1,0 +1,89 @@
+# Gift on a permanent spell (CR 702.174b): the gift is given by an enters
+# trigger whose intervening "if the gift was promised" is tested when the
+# permanent enters and again as the trigger resolves (CR 603.4). A permanent
+# that leaves while its trigger waits keeps the promise as last-known
+# information (CR 608.2h), so the gift is still given.
+scenario a-gift-creature-gives-its-gift-when-it-enters
+cites 702.174b 603.4 608.2h
+source cr-rule 702.174b
+seats 2
+format duel
+tag cast gift trigger lki
+def "Gifted Archer" creature 2/2 cost {0} gift triggered enters this "GET r2, ctx.self, #11; EQ r3, r2, #1; JUMP_IF_NOT r3, #5; GET r1, ctx.self, #12; DRAW r1, #1; GAIN_LIFE ctx.controller, #2; RET" if-gift
+def "Snap Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Gifted Archer" as @archer
+card p1 hand "Gifted Archer" as @archer2
+card p1 hand "Gifted Archer" as @archer3
+card p2 hand "Snap Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: promised, so the enters trigger resolves and p2 draws.
+[actions]
+p1 cast @archer gift p2
+
+[expect]
+gift-promised @archer
+gifted @archer p2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @archer battlefield
+gift-promised @archer
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p2 hand 2
+life p1 22
+
+# Case 2: no promise, so the intervening "if" is false when it enters and the
+# trigger is never put on the stack.
+[actions]
+p1 cast @archer2 gift none
+p1 pass
+p2 pass
+
+[expect]
+zone @archer2 battlefield
+not-gift-promised @archer2
+count p2 hand 2
+life p1 22
+
+# Case 3: promised, then the archer dies to an instant while its enters
+# trigger waits; the trigger still reads the kept word and p2 draws.
+[actions]
+p1 cast @archer3 gift p2
+p1 pass
+p2 pass
+
+[expect]
+zone @archer3 battlefield
+gift-promised @archer3
+
+[actions]
+p1 pass
+p2 cast @bolt target @archer3
+p2 pass
+p1 pass
+
+[expect]
+zone @archer3 graveyard
+zone @bolt graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p2 hand 2

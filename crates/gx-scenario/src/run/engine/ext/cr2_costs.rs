@@ -8,6 +8,7 @@ use crate::dsl::{Action, Arg, ExtFact, Verb};
 use gx_core::legal::{class, code};
 use gx_prog::op::Opcode;
 use crate::run::Refusal;
+use gx_state::store::ObjRef;
 
 /// `costs`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
@@ -16,6 +17,10 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("castable-yard" | "not-castable-yard", [Arg::Handle(h)]) => {
             yard_castable(g, h, f.word == "castable-yard")
         }
+        ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
+            gift_fact(g, h, f.word == "gift-promised")
+        }
+        ("gifted", [Arg::Handle(h), Arg::Seat(s)]) => gifted(g, h, s.0),
         _ => Observed::Unknown,
     }
 }
@@ -38,6 +43,49 @@ fn yard_castable<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
             "{}: the engine failed while observing: {e}",
             if want { "castable-yard" } else { "not-castable-yard" }
         )),
+    }
+}
+
+/// The facts word of the object the handle names now, wherever the card is.
+fn word_of<G: Layout>(g: &mut Game<G>, h: &str) -> Option<u64> {
+    let si = g.follow(h)?;
+    let inc = g.g.regions().slots.get(si)?.incarnation;
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: inc,
+    }
+    .to_u32();
+    Some(gx_core::facts::of(&mut *g.g, None, obj))
+}
+
+/// Whether the object's facts word has the gift promised bit (CR 702.174b).
+fn gift_fact<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
+    let Some(w) = word_of(g, h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    let got = gx_state::facts::get(w, gx_state::facts::GIFT) != 0;
+    if got == want {
+        Observed::Holds
+    } else {
+        Observed::Differs(format!("gift promised {got}"))
+    }
+}
+
+/// The seat the object's `ref_seat` names, less 1 (`SEAT_NONE` when none).
+fn gifted<G: Layout>(g: &mut Game<G>, h: &str, seat: u8) -> Observed {
+    let Some(w) = word_of(g, h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    match gx_state::facts::get(w, gx_state::facts::REF_SEAT) {
+        0 => Observed::Differs("no gifted seat".into()),
+        s => {
+            let got = (s - 1) as u8;
+            if got == seat {
+                Observed::Holds
+            } else {
+                Observed::Differs(format!("gifted p{}", got + 1))
+            }
+        }
     }
 }
 

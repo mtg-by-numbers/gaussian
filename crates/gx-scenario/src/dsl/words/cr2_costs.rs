@@ -69,6 +69,14 @@ pub struct Cr2CostsWords {
     pub kickers: Vec<String>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
+    /// `gift`: the spell has gift (CR 702.174a).
+    pub gift: bool,
+    /// `if-gift`: gates the def's triggered abilities on the gift having been
+    /// promised (CR 702.174b, 603.4).
+    pub if_gift: bool,
+    /// `gift-only`: target indices chosen only when the gift was promised
+    /// (CR 702.174m).
+    pub gift_only: Vec<u8>,
     /// `affinity "TYPE"`: card-type bit masks per affinity instance (CR 702.41a-b).
     pub affinity: Vec<u16>,
     /// `affinity-subtype NAME`: subtype names per subtype-affinity instance (CR 702.41a, 205.3).
@@ -281,6 +289,28 @@ fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn gift(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.gift = true;
+    Ok(())
+}
+
+fn if_gift(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.if_gift = true;
+    Ok(())
+}
+
+fn gift_only(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.last != Owner::Spell {
+        return err(line, "gift-only follows a spell target");
+    }
+    let Some(i) = d.targets.len().checked_sub(1) else {
+        return err(line, "gift-only follows a target");
+    };
+    d.cr2_costs.gift_only.push(i as u8);
+    Ok(())
+}
+
 fn if_kicked_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let n = match c.word("a kicker index, 0 or 1")? {
@@ -409,6 +439,21 @@ pub const WORDS: &[Word] = &[
         help: "surcharge {G}: a cost for each mode chosen past the first (CR 702.120a)",
     },
     Word {
+        name: "gift",
+        parse: gift,
+        help: "gift: the spell has gift, promising an opponent a gift as it is cast (CR 702.174a)",
+    },
+    Word {
+        name: "if-gift",
+        parse: if_gift,
+        help: "if-gift: gates the def's triggered abilities on the source's spell having had its gift promised (CR 702.174b, 603.4)",
+    },
+    Word {
+        name: "gift-only",
+        parse: gift_only,
+        help: "gift-only: the target before it is chosen only if the gift was promised (CR 702.174m)",
+    },
+    Word {
         name: "if-kicked",
         parse: if_kicked,
         help: "if-kicked: gates the def's triggered abilities on the source's spell having been kicked (CR 702.33d, 603.4)",
@@ -452,6 +497,17 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + usize::from(w.improvise);
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
+    }
+    // CR 702.174m, 601.2c: a gift-only target comes after every other target,
+    // so the resolution reads it by a fixed index.
+    let mut gift_only = false;
+    for i in 0..d.targets.len() {
+        let marked = w.gift_only.contains(&(i as u8));
+        if marked {
+            gift_only = true;
+        } else if gift_only {
+            return err(line, "gift-only targets come after every other target");
+        }
     }
     match w.modes_pick {
         Some((_, max)) if max > d.modes => err(line, "modes-pick: MAX is at most the def's modes"),

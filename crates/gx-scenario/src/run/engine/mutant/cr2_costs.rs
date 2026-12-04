@@ -97,6 +97,12 @@ group! {
     /// A per-counter spell cost reduction applies once instead of once per
     /// counter on its source permanent (CR 601.2f broken).
     PerCounterOnce,
+    /// The gift answer writes no `Designate`: the promise is never recorded
+    /// (CR 702.174a, 702.174j broken).
+    GiftNeverPromised,
+    /// The gift-promised condition reads only a live source: a departed
+    /// source's kept word is forgotten (CR 702.174b broken).
+    GiftForgottenOnLeaving,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -133,6 +139,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConvokeIgnored, &["702.51a", "702.126a"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
+    (M::GiftNeverPromised, &["702.174a", "702.174j"]),
+    (M::GiftForgottenOnLeaving, &["702.174b"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
@@ -267,6 +275,11 @@ impl super::hooks::Hooks for M {
                     }
                 }
             }
+            // CR 702.174a, 702.174j broken: the promise is not recorded.
+            M::GiftNeverPromised => gift_never_promised(g),
+            // CR 702.174b broken: a departed source's kept facts word loses
+            // its gift bit in every LKI row and source snapshot.
+            M::GiftForgottenOnLeaving => gift_forgotten_on_leaving(g),
             M::FlashbackStaysInGraveyard => {
                 let n = g.n();
                 let stack = gx_state::zone::stack(n);
@@ -284,6 +297,67 @@ impl super::hooks::Hooks for M {
             _ => {}
         }
         Ok(())
+    }
+}
+
+
+/// CR 702.174a, 702.174j broken: every stack object's promise is cleared, so
+/// the spell and the permanent it becomes have no gift fact.
+fn gift_never_promised<G: crate::run::engine::Layout>(g: &mut crate::run::engine::Game<G>) {
+    let stack = gx_state::zone::stack(g.n());
+    let slots: Vec<usize> = g
+        .g
+        .regions()
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.zone == stack)
+        .map(|(i, _)| i)
+        .collect();
+    for si in slots {
+        if let Some(w) = g.g.regions().facts.get_mut(si) {
+            let nw = gx_state::facts::put(*w, gx_state::facts::GIFT, 0);
+            *w = gx_state::facts::put(nw, gx_state::facts::REF_SEAT, 0);
+        }
+    }
+}
+
+/// CR 702.174b broken: a departed source's kept facts word loses its gift bit
+/// in every LKI spill entry and stack source snapshot.
+fn gift_forgotten_on_leaving<G: crate::run::engine::Layout>(g: &mut crate::run::engine::Game<G>) {
+    for e in g.g.regions().lki_spill.iter_mut() {
+        if e.kind == gx_state::facts::lki_spill_kind::FACTS
+            && usize::from(e.count) == gx_state::facts::WORDS
+            && let Some(w) = gx_state::facts::from_words(&e.items)
+        {
+            let nw = gx_state::facts::put(w, gx_state::facts::GIFT, 0);
+            let words = gx_state::facts::to_words(nw);
+            e.items[..gx_state::facts::WORDS].copy_from_slice(&words);
+        }
+    }
+    let stack = gx_state::zone::stack(g.n());
+    let runs: Vec<(usize, usize)> = g
+        .g
+        .regions()
+        .slots
+        .iter()
+        .filter(|s| s.zone == stack && s.stack_source != 0)
+        .filter_map(|s| gx_state::event::stack_word::run(s.choice_at))
+        .filter(|&(_, count)| count == 15 || count == 16)
+        .collect();
+    for (first, _) in runs {
+        let Some(lo) = g.g.regions().choices.get(first + 13).copied() else {
+            continue;
+        };
+        let hi = g.g.regions().choices.get(first + 14).copied().unwrap_or(0);
+        let w = u64::from(lo) | u64::from(hi) << 32;
+        let w = gx_state::facts::put(w, gx_state::facts::GIFT, 0);
+        if let Some(x) = g.g.regions().choices.get_mut(first + 13) {
+            *x = w as u32;
+        }
+        if let Some(x) = g.g.regions().choices.get_mut(first + 14) {
+            *x = (w >> 32) as u32;
+        }
     }
 }
 
@@ -340,6 +414,33 @@ mod tests {
         let (msg, line) = killed("TapLegSkipsTap", "602/tap-three-untapped-permanents-as-a-cost.scn");
         assert_eq!(line, 64, "{msg}");
         assert_eq!(msg, "expected Tapped(\"tapper\"), engine has tapped false");
+    }
+
+    /// CR 702.174a, 702.174j: an unrecorded promise leaves the first
+    /// expectation with no gift fact.
+    #[test]
+    fn a_gift_that_is_never_recorded_fails_the_first_expect() {
+        let (msg, line) = killed(
+            "GiftNeverPromised",
+            "702/a-promised-gift-is-given-first.scn",
+        );
+        assert_eq!(line, 26, "{msg}");
+        assert_eq!(
+            msg,
+            "expected Ext(ExtFact { group: \"cr2_costs\", word: \"gift-promised\", args: [Handle(\"offer\")] }), engine has gift promised false"
+        );
+    }
+
+    /// CR 702.174b: a promise forgotten when the source leaves kills the
+    /// departed-source case's draw.
+    #[test]
+    fn a_gift_forgotten_on_leaving_fails_the_departed_draw() {
+        let (msg, line) = killed(
+            "GiftForgottenOnLeaving",
+            "702/a-gift-creature-gives-its-gift-when-it-enters.scn",
+        );
+        assert_eq!(line, 89, "{msg}");
+        assert_eq!(msg, "expected Count(Seat(1), Hand, 2), engine has count 1");
     }
 
     /// CR 702.122a: a crew leg needs the total power, not one creature.

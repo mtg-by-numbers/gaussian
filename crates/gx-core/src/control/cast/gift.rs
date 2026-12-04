@@ -1,0 +1,195 @@
+//! `gx-core::control::cast::gift`: the gift an opponent is promised at CR
+//! 601.2b, the gift-only targets it opens at 601.2c, and the facts it writes
+//! for the gift's readers (CR 702.174a, 702.174b, 702.174j, 702.174k,
+//! 702.174m; D-ARCH1).
+//!
+//! The promise is a per-object fact, not a frame byte: `Designate` of
+//! `facts::id::GIFT` and `facts::id::REF_SEAT` on the stack object, under the
+//! cast's undo mark, so a rolled-back cast takes both back with it and the
+//! carry moves them to the battlefield (D-ARCH1). A target marked
+//! `Target::gift_only` exists only when that bit is set.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::spell::Spell;
+use gx_state::event::{EmitStore, Event, EventKind as K, designation};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::derive::Program;
+
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::modes::Picked;
+use super::{FLAGS, N_TGT, ask, flag};
+use crate::legal::{Sink, class, code};
+
+/// Outcome of answering a stage-1 gift decision.
+pub(super) enum Answer {
+    /// Stage 1 is not currently asking for a gift.
+    NotGift,
+    /// The caster promised no gift (chose 0).
+    Declined,
+    /// The caster promised the gift to a seat.
+    Promised,
+}
+
+/// Whether stage 1 still has to ask the spell's gift (CR 601.2b): it has one
+/// and the frame has not recorded the answer yet.
+pub(super) fn asks<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, flags: u8) -> bool {
+    flags & flag::GIFT_ASKED == 0 && super::spell_of(g, prog, slot).is_some_and(|s| s.gift)
+}
+
+/// Whether the fact the gift was promised holds for stack object `o` (the
+/// live word; a copy keeps it, CR 707.10, D-ARCH1).
+pub(super) fn promised<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> bool {
+    gx_state::facts::get(crate::facts::of(g, None, o.to_u32()), gx_state::facts::GIFT) != 0
+}
+
+/// The first target that is gift-only, or the spell's target count: where a
+/// declined gift's target list ends (`Propose` writes the whole list first).
+pub(super) fn target_count(spell: &Spell<'_>, promised: bool) -> usize {
+    let n = spell.targets.len().min(8);
+    if promised {
+        return n;
+    }
+    spell.targets.iter().position(|t| t.gift_only).unwrap_or(n)
+}
+
+/// A target list where every gift-only target comes after every other one
+/// (the resolution's `targets_of` reads a gift-only target by its index); a
+/// spell that breaks this is a program error (CR 601.2c).
+pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
+    let mut gift_only = false;
+    for t in spell.targets.iter().take(8) {
+        if t.gift_only {
+            gift_only = true;
+        } else if gift_only {
+            return Err(StepError::OutOfRange);
+        }
+    }
+    Ok(())
+}
+
+/// Drops the gift-only targets of `p` when the gift was not promised
+/// (CR 702.174m). One bool test for a spell without gift, so the hot target
+/// stage pays nothing on nearly every cast.
+#[inline]
+pub(super) fn restrict<G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    p: Picked,
+) -> Picked {
+    if !spell.gift {
+        return p;
+    }
+    restrict_gift(g, spell, o, p)
+}
+
+#[inline(never)]
+fn restrict_gift<G: EmitStore + ?Sized>(
+    g: &mut G,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    p: Picked,
+) -> Picked {
+    if promised(g, o) {
+        return p;
+    }
+    let mut mask = 0u8;
+    for (i, t) in spell.targets.iter().take(8).enumerate() {
+        if t.gift_only {
+            mask |= 1 << i;
+        }
+    }
+    p.without(mask)
+}
+
+/// Advances stage `ANNOUNCE` to the gift decision (CR 601.2b): after the
+/// kickers, before modes and X. `Some(ask)` when it posed one.
+#[inline(never)]
+pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    spell: &Spell<'_>,
+    seat: u8,
+) -> Result<Option<Flow>, StepError> {
+    if !spell.gift || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::GIFT_ASKED != 0 {
+        return Ok(None);
+    }
+    Ok(Some(ask(seat)))
+}
+
+/// Lists the gift options (CR 601.2b): `CHOOSE 0` (no promise), then each
+/// opponent of the caster still in the game as `CHOOSE seat + 1`, in turn
+/// order from the caster. Returns `true` when stage 1 is asking the gift.
+#[inline(never)]
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    spell: &Spell<'_>,
+    seat: u8,
+    sink: &mut Sink,
+) -> Result<bool, StepError> {
+    if !spell.gift || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::GIFT_ASKED != 0 {
+        return Ok(false);
+    }
+    if !sink.push(code(class::CHOOSE, 0)) {
+        return Ok(true);
+    }
+    let n = cx.seats().min(8);
+    let live = cx.live_mask();
+    for k in 1..n {
+        let s = (usize::from(seat) + k) % n;
+        if live & (1 << s) != 0 && !sink.push(code(class::CHOOSE, s as u32 + 1)) {
+            return Ok(true);
+        }
+    }
+    Ok(true)
+}
+
+/// Validates and records the caster's answer to a pending gift decision
+/// (CR 601.2b): `0` promises nothing; `seat + 1` writes `Designate` of
+/// `GIFT` and `REF_SEAT` on the stack object, in one batch under the cast's
+/// mark (D-ARCH1). The frame's `GIFT_ASKED` flag is set either way.
+#[inline(never)]
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    v: u32,
+) -> Result<Answer, StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    if !spell.gift || fl & flag::GIFT_ASKED != 0 {
+        return Ok(Answer::NotGift);
+    }
+    if v == 0 {
+        cx.set(at + FLAGS, 1, u64::from(fl | flag::GIFT_ASKED))?;
+        cx.set(at + N_TGT, 1, target_count(spell, false) as u64)?;
+        return Ok(Answer::Declined);
+    }
+    let Ok(s) = u8::try_from(v - 1) else {
+        return Err(StepError::OutOfRange);
+    };
+    let n = cx.seats().min(8);
+    if usize::from(s) >= n || s == seat || (cx.live_mask() >> s) & 1 == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    cx.set(at + FLAGS, 1, u64::from(fl | flag::GIFT_ASKED))?;
+    let bt = cx.batch()?;
+    let gift = Event::new(K::Designate, bt)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(designation::GIFT));
+    cx.emit_with(&gift, &[])?;
+    let ref_seat = Event::new(K::Designate, bt)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(designation::REF_SEAT) | (u32::from(s) + 1) << 8);
+    cx.emit_with(&ref_seat, &[])?;
+    cx.set(at + N_TGT, 1, target_count(spell, true) as u64)?;
+    Ok(Answer::Promised)
+}

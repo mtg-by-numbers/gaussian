@@ -23,6 +23,7 @@ const PLAYER: [Target; 1] = [Target {
     types: 0,
     players: true,
     filter: gx_prog::filter::Filter::ANY,
+    gift_only: false,
 }];
 
 /// The benches' program.
@@ -54,6 +55,7 @@ impl Book {
             modes: 0,
             x: false,
             divide: 0,
+            gift: false,
         }
     }
 }

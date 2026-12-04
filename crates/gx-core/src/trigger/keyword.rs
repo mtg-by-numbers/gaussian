@@ -208,6 +208,7 @@ pub fn ward_spell(ability: u16) -> Spell<'static> {
         modes: 0,
         x: false,
         divide: 0,
+        gift: false,
     }
 }
 
@@ -235,6 +236,7 @@ pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static
             modes: 0,
             x: false,
             divide: 0,
+            gift: false,
         },
         costs: ward_life::legs(n),
         identity: 0,
