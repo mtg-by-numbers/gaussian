@@ -1,6 +1,6 @@
 //! Seam M1-IR2: the appended IR variants of the queued M1 briefs are reachable
-//! and refused by name, so the lane that builds each one starts from a
-//! red-first proof that the variant is wired to its own refusal arm.
+//! and refused by name, each by its own refusal arm ([`stub`]); the lane that
+//! builds a variant replaces that arm and leaves this file alone.
 //!
 //! Routine-level variants compile a hand-built body; face-level variants
 //! (cost parts, the activation condition, trigger events and static
@@ -23,23 +23,36 @@ use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value};
 
-/// The refusal compiling `effect` alone produces.
-fn refusal(effect: Effect) -> String {
+/// Asserts a seam refusal: `got` is exactly the variant's own `want` while the
+/// variant is a stub. Once its lane builds it, the compile succeeds or refuses
+/// for another reason (never a "not built"), and this passes, so no lane edits
+/// this file. A variant wired to another variant's stub always fails.
+#[track_caller]
+fn stub(got: Option<String>, want: &str) {
+    match got {
+        Some(e) if e.ends_with(" not built") => assert_eq!(e, want),
+        _ => {}
+    }
+}
+
+/// The refusal compiling `effect` alone produces, `None` when it compiles.
+fn refusal(effect: Effect) -> Option<String> {
     let body = Body {
         targets: Vec::new(),
         effects: vec![effect],
     };
-    compile(&body, &Subtypes::default()).expect_err("the seam's arm refuses")
+    compile(&body, &Subtypes::default()).err()
 }
 
-/// The refusal compiling a card with `ability` alone produces.
-fn face(ability: Ability) -> String {
+/// The refusal compiling a card with `ability` alone produces, `None` when it
+/// compiles.
+fn face(ability: Ability) -> Option<String> {
     let card = Card {
         types: vec![CardType::Artifact],
         abilities: vec![ability],
         ..Card::default()
     };
-    layout::compile(&card, &Subtypes::default()).expect_err("the seam's arm refuses")
+    layout::compile(&card, &Subtypes::default()).err()
 }
 
 /// A battlefield set filtered by `filter`.
@@ -113,16 +126,16 @@ fn routine_effects_refuse() {
         who: PlayerRef::You,
         face,
     };
-    assert_eq!(
+    stub(
         refusal(Effect::CreateTokensTapped(Box::new(tokens))),
-        "engine:create tokens tapped not built"
+        "engine:create tokens tapped not built",
     );
-    assert_eq!(
+    stub(
         refusal(Effect::ReturnAfter {
             objects: ObjSet::Moved(0),
             until: ObjRef::Source,
         }),
-        "engine:return after not built"
+        "engine:return after not built",
     );
 }
 
@@ -148,7 +161,7 @@ fn numbers_refuse() {
         ),
     ];
     for (v, want) in cases {
-        assert_eq!(refusal(gain(v)), want);
+        stub(refusal(gain(v)), want);
     }
 }
 
@@ -161,7 +174,7 @@ fn conditions_refuse() {
         Cond::SubjectHadCounters,
     ];
     for c in cases {
-        assert_eq!(refusal(when(c)), "engine:condition not built");
+        stub(refusal(when(c)), "engine:condition not built");
     }
 }
 
@@ -172,12 +185,12 @@ fn objects_after_a_move_refuse() {
         ObjRef::SourceBecame,
         ObjRef::EventDestination,
     ] {
-        assert_eq!(
+        stub(
             refusal(Effect::Damage {
                 to: Recipient::Objects(ObjSet::One(o)),
                 amount: Value::Fixed(1),
             }),
-            "engine:object after a move not built"
+            "engine:object after a move not built",
         );
     }
 }
@@ -189,15 +202,15 @@ fn filters_refuse() {
         cmp: Cmp::Ge,
         value: Value::Fixed(4),
     };
-    assert_eq!(
+    stub(
         refusal(Effect::Destroy(battlefield(counters))),
-        "engine:counter filter not built"
+        "engine:counter filter not built",
     );
-    assert_eq!(
+    stub(
         refusal(Effect::Destroy(battlefield(
-            Filter::DealtDamageToControllerBySource
+            Filter::DealtDamageToControllerBySource,
         ))),
-        "engine:damage history filter not built"
+        "engine:damage history filter not built",
     );
 }
 
@@ -207,7 +220,7 @@ fn moved_set_refuses() {
         PlayerSet::One(PlayerRef::You),
         Value::Count(Box::new(ObjSet::Moved(0))),
     ));
-    assert_eq!(got, "engine:moved this way not built");
+    stub(got, "engine:moved this way not built");
 }
 
 #[test]
@@ -238,32 +251,38 @@ fn cost_parts_refuse() {
         ),
     ];
     for (part, want) in cases {
-        assert_eq!(face(activated(part, Limits::default())), want);
+        stub(face(activated(part, Limits::default())), want);
     }
 }
 
 #[test]
 fn activation_conditions_refuse() {
     let cases = [
-        ActCond::Controls {
-            n: 1,
-            filter: Filter::Type(CardType::Creature),
-        },
-        ActCond::SharedName {
-            n: 3,
-            filter: Filter::Type(CardType::Land),
-        },
-        ActCond::LifeAtLeastAboveStart(7),
+        (
+            ActCond::Controls {
+                n: 1,
+                filter: Filter::Type(CardType::Creature),
+            },
+            "engine:activation condition not built",
+        ),
+        (
+            ActCond::SharedName {
+                n: 3,
+                filter: Filter::Type(CardType::Land),
+            },
+            "engine:activation shared name not built",
+        ),
+        (
+            ActCond::LifeAtLeastAboveStart(7),
+            "engine:activation life above start not built",
+        ),
     ];
-    for cond in cases {
+    for (cond, want) in cases {
         let limits = Limits {
             cond: Some(cond),
             ..Limits::default()
         };
-        assert_eq!(
-            face(activated(CostPart::Tap, limits)),
-            "engine:activation condition not built"
-        );
+        stub(face(activated(CostPart::Tap, limits)), want);
     }
 }
 
@@ -277,18 +296,18 @@ fn trigger_events_refuse() {
         },
     ];
     for ev in cases {
-        assert_eq!(face(triggered(ev)), "engine:trigger event not built");
+        stub(face(triggered(ev)), "engine:trigger event not built");
     }
 }
 
 #[test]
 fn static_changes_refuse() {
-    assert_eq!(
+    stub(
         face(static_change(Change::ProhibitGameEnd { win: false })),
-        "engine:prohibit game end not built"
+        "engine:prohibit game end not built",
     );
-    assert_eq!(
+    stub(
         face(static_change(Change::MaxBlockers(1))),
-        "engine:max blockers not built"
+        "engine:max blockers not built",
     );
 }

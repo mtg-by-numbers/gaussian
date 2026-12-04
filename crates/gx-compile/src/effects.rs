@@ -413,6 +413,17 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     Ok(())
 }
 
+/// Seam M1-IR2 (M1S-11): `objects` return to the battlefield when `until`
+/// leaves it (CR 610.3a), built by that lane.
+pub(crate) fn return_after(
+    _objects: &ObjSet,
+    _until: ObjRef,
+    _c: &mut Compiled,
+    _t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    Err("engine:return after not built".into())
+}
+
 /// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
 /// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
 /// emits `CAST s0, #flags, #65535` (`flags = CAST_FREE` when `free`, else `0`,
