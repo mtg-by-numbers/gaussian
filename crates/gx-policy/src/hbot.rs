@@ -31,8 +31,10 @@
 //! | a mana window | done if listed, else abandon if listed and cast nothing more this turn | the engine pays | 601.2g, 601.2h |
 //! | declare attackers | `combat` and `attack` (HB5; a stub in HB2) | | 508.1 |
 //! | declare blockers | `block` (HB6; a stub in HB2) | | 509.1 |
-//! | a target | `target` (HB7; a stub in HB2) | | 601.2c |
-//! | every other choose, every trigger order | `choose` (HB7; a stub in HB2) | | 603.3b |
+//! | a target | `target`: R1 to R7 below | a target of one's own is never taken while an opponent's is listed, and the face ranks below every creature | 601.2c |
+//! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
+//! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
+//! | every other choose | `choose` answers nothing, so `heuristic-v0` does | the stage is not ported | 117.3d |
 //!
 //! # Overflow
 //!
@@ -261,6 +263,8 @@ impl Policy for Hbot {
         let b = match p.kind {
             DecisionKind::Priority => Board::priority(v, p),
             DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Board::combat(v, p),
+            DecisionKind::Choose if p.topic == Topic::Target => Board::target(v, p),
+            DecisionKind::TriggerOrder => Board::trigger(v, p),
             _ => Board::EMPTY,
         };
         if b.overflow {

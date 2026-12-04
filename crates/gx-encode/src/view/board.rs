@@ -9,6 +9,7 @@ use gx_state::event::emit::combat_role;
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
 use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d08_triggers::Pending;
 use gx_state::store::d10_combat::Combatant;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, ZoneHeader};
@@ -30,6 +31,10 @@ pub struct Board<'a> {
     pub(super) turn: &'a TurnPlan,
     pub(super) frames: &'a [u8],
     pub(super) used: u16,
+    /// The pending trigger rows (08): what an `ORDER` option's source is.
+    pub(super) pending: &'a [Pending],
+    /// The pending free mask: bit set = row free.
+    pub(super) pending_free: &'a [u32],
     pub(super) chars: Option<View<'a>>,
     combatants: &'a [Combatant],
     rows: usize,
@@ -54,6 +59,8 @@ impl<'a> Board<'a> {
             turn: r.turn_plan,
             used: r.control.used,
             frames: r.frames,
+            pending: r.pending,
+            pending_free: r.pending_free,
             chars,
             combatants: r.combatants,
             rows: combat::rows(&*r.combat),
