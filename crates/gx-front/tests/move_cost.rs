@@ -1,6 +1,8 @@
 //! A cost part that moves objects (CR 118.3, 602.2b): "{1}, {T}, return an
 //! artifact you control to its owner's hand" and its exile form lower to
 //! `CostPart::Move`. On main the parser kind refused as `CostPart::Move`.
+//! "Return this to its owner's hand" and "exile this" are the same kind over
+//! `ObjSet::One(ObjRef::Source)` (CR 602.2b, 608.2h).
 //!
 //! The JSON literals are invented samples, never card text.
 
@@ -10,6 +12,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, families};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -28,6 +31,8 @@ fn cost(dest: &str, choose: &str, objects: &str) -> String {
 const HAND: &str = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
 const EXILE: &str = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
 const ONE: &str = r#"{"Exactly":{"args":1,"kind":"Constant"}}"#;
+/// The ability's own source, as the parser names it.
+const SOURCE: &str = r#"{"args":{"kind":"Source"},"kind":"One"}"#;
 
 fn part(dest: &str, choose: &str, objects: &str) -> Result<CostPart, String> {
     let c = ability::cost(&json(&cost(dest, choose, objects)))?;
@@ -63,6 +68,29 @@ fn an_exile_lowers_and_a_null_choice_is_one() {
             ..
         }
     ));
+}
+
+/// A cost that moves the ability's own source: no choice, one object, and the
+/// zone is named by the destination alone (CR 602.2b, 400.3, 406.2).
+#[test]
+fn the_source_itself_lowers_to_a_move_of_one() {
+    let set = ObjSet::One(ObjRef::Source);
+    assert_eq!(
+        part(HAND, "null", SOURCE),
+        Ok(CostPart::Move {
+            set: set.clone(),
+            count: 1,
+            to: Destination::Hand
+        })
+    );
+    assert_eq!(
+        part(EXILE, "null", SOURCE),
+        Ok(CostPart::Move {
+            set,
+            count: 1,
+            to: Destination::Exile
+        })
+    );
 }
 
 #[test]

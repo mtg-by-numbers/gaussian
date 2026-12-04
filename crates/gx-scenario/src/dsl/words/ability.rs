@@ -96,6 +96,13 @@ pub enum LegWord {
     /// `cost move-to-exile N "FILTER"`: exile N such permanents (CR 118.3,
     /// 602.2b, 406.2).
     MoveToExile(u16, FilterWords),
+    /// `cost move-this-to-hand`: the source itself returns to its owner's hand
+    /// as the cost (CR 118.3, 602.2b, 400.3), one object and no choice
+    /// (`gx_prog::spell_legs::MOVE_SELF`).
+    MoveThisToHand,
+    /// `cost move-this-to-exile`: the source itself is exiled as the cost
+    /// (CR 118.3, 602.2b, 406.2, `gx_prog::spell_legs::MOVE_SELF_EXILE`).
+    MoveThisToExile,
     /// `cost add-counter KIND N`: put N counters of KIND on the source as a
     /// cost (CR 118.3, 602.2b); KIND is a counter id name (`stun`, `page`,
     /// `+1/+1`, ...) and N is 1 to 255.

@@ -5,12 +5,12 @@
 //! "Mana potential".
 //!
 //! Two kinds of source are lost to an activation: one a chosen cost leg needs
-//! as a candidate, which a mana ability that sacrifices it would take away
-//! (CR 602.2b), and one a tap leg needs, whose `{T}` would leave the leg short
-//! (CR 601.2h, 702.122a). [`lost`] answers with the two sets back to back, and
-//! a reader acts on a bit only through
+//! as a candidate, which a mana ability that takes it away as its cost would
+//! take with it (CR 602.2b), and one a tap leg needs, whose `{T}` would leave
+//! the leg short (CR 601.2h, 702.122a). [`lost`] answers with the two sets
+//! back to back, and a reader acts on a bit only through
 //! [`bar::lost_bars`](super::super::bar::lost_bars), which reads the first set
-//! for a mana ability that sacrifices its source and the second for one with
+//! for a mana ability that takes its source away and the second for one with
 //! `{T}`. A source with no mana ability of the matching kind is therefore
 //! barred in nothing anyone looks at, so [`barrable`] collects the sources that
 //! have one, once per listing, and [`lost_with`] asks the payment test of those
@@ -25,10 +25,10 @@ use gx_view::derive::Buffer;
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::bar::{self, Lost};
 use super::super::{SLOT_WORDS, ability_of, bits, try_controlled};
-use super::{needs_candidates, payable_without, sacrifices_self, tap};
+use super::{needs_candidates, payable_without, removes_self, tap};
 
 /// The mana sources of `seat` whose bit of a [`Lost`] set some reader acts on:
-/// those with a mana ability that sacrifices it (the first set) and those with
+/// those with a mana ability that takes it away (the first set) and those with
 /// one that has `{T}` (the second). Every mana ability the slot's mask names is
 /// decoded, tapped or not: whether a source is barred may not depend on its
 /// tapped state, which is `ready`'s test alone (CR 602.5a), and a slot's
@@ -63,10 +63,10 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(out)
 }
 
-/// The mana sources `ab` cannot use: its own source when it sacrifices it as
+/// The mana sources `ab` cannot use: its own source when it removes it as
 /// "this", and the mana sources that `ab`'s chosen and tap legs need as
-/// candidates. A source in the first set, once sacrificed by a mana ability
-/// paid for `ab`'s activation, leaves a chosen leg short; one in the second,
+/// candidates. A source in the first set, once a mana ability paid for `ab`'s
+/// activation has taken it away, leaves a chosen leg short; one in the second,
 /// once tapped by its `{T}`, leaves a tap leg short (CR 602.2b, 601.2h). `None`
 /// when there are none, which is every ability with no chosen or tap leg.
 ///
@@ -105,14 +105,15 @@ pub(in super::super) fn lost_with<
     ab: &Ability<'_>,
     among: &mut Option<Lost>,
 ) -> Result<Option<Lost>, StepError> {
-    let mine = sacrifices_self(ab);
+    let mine = removes_self(ab);
     if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(None);
     }
     let mut out = [0u32; 2 * SLOT_WORDS];
     let mut any = false;
-    // An activation that sacrifices its source as "this" cannot pay with that
-    // source's own sacrificing mana ability (CR 601.2h, 701.21a).
+    // An activation that removes its own source as "this" cannot pay with that
+    // source's own mana ability that would take it away (CR 601.2h, 701.21a,
+    // 118.3).
     if mine && let Some(w) = out.get_mut(usize::from(slot) / 32) {
         *w |= 1 << (slot % 32);
         any = true;

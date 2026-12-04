@@ -26,18 +26,19 @@ pub struct Bar {
 }
 
 /// The sources an activation's cost legs need, as two slot sets back to back:
-/// the first holds those whose mana ability sacrificing them leaves a leg
-/// short, the second those whose `{T}` leaves a tap leg short (CR 602.2b,
-/// 601.2h). A tapped source is still a candidate of a sacrifice or discard leg,
-/// so the two differ.
+/// the first holds those whose mana ability taking them away as its cost
+/// leaves a leg short, the second those whose `{T}` leaves a tap leg short
+/// (CR 602.2b, 601.2h). A tapped source is still a candidate of a sacrifice or
+/// discard leg, so the two differ.
 pub(super) type Lost = [u32; 2 * SLOT_WORDS];
 
 /// Which halves of a [`Lost`] set bar ability `ab`: the first bars a mana
-/// ability that sacrifices its source (CR 602.2b), the second one with `{T}`
+/// ability that takes its source away as its cost (a sacrifice, or a move of
+/// it to hand or exile, CR 602.2b, 118.3), the second one with `{T}`
 /// (CR 601.2h). The one place that says which of a lost source's mana
 /// abilities the set leaves out.
 pub(super) fn lost_halves(ab: &Ability<'_>) -> [bool; 2] {
-    [costs::sacrifices_self(ab), ab.tap]
+    [costs::removes_self(ab), ab.tap]
 }
 
 /// Whether `slot` sits in half `half` of `lost`.
@@ -47,8 +48,8 @@ pub(super) fn lost_bit(lost: &Lost, half: usize, slot: u16) -> bool {
 }
 
 /// Whether `lost` bars ability `ab` of the permanent in `slot`: a source that
-/// sacrifices itself and sits in the first set, or one with `{T}` in the
-/// second.
+/// takes itself away as its cost and sits in the first set, or one with `{T}`
+/// in the second.
 pub(super) fn lost_bars(lost: &Lost, slot: u16, ab: &Ability<'_>) -> bool {
     let [sacs, taps] = lost_halves(ab);
     (sacs && lost_bit(lost, 0, slot)) || (taps && lost_bit(lost, 1, slot))
