@@ -336,10 +336,12 @@ A unit outside N(P) is one whose mask misses X and that the included generic
 and snow pips also reject, which is what `miss` counts. Two-colour hybrid with
 a generic half (`{2/W}`) and Phyrexian pips are split at 601.2b (CR 118.13a),
 so by payment every pip has a fixed kind; for the listing, `cast_cand` tries
-each split class, at most 3 per pip kind. Cost: about 900 additions and
-comparisons with one bin (no attributed unit at the seat, `attr_any` = 0),
-about 3,000 with four, no branch on the board size; the zeta tables are
-5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
+each split class, at most 3 per pip kind. A payment spends a unit admitted
+under a restriction class before an unrestricted unit of the same type,
+because the restricted unit can pay fewer later costs (CR 106.6). Cost: about
+900 additions and comparisons with one bin (no attributed unit at the seat,
+`attr_any` = 0), about 3,000 with four, no branch on the board size; the zeta
+tables are 5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
 #### Mana potential
 
