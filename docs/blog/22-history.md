@@ -1,4 +1,4 @@
-# What happened this turn: how the engine stores history
+# What happened this turn
 
 Many cards ask a question about the turn so far: "if you gained life this turn", "the first time
 you draw each turn", "if this creature dealt damage this turn". This page answers where the
