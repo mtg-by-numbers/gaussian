@@ -29,11 +29,13 @@ fn scope_dirty(
 }
 
 /// `SPECIAL` header bits that always widen R to every slot: a live removal of
-/// abilities (CR 613.1f) or a layer-4 or layer-7 dependency pair (CR 613.8a).
-/// A full-walk entry ([`ce::head::special::FULL_WALK_ANY`]) widens R to the
-/// battlefield and its own source instead ([`Reach::Battlefield`]).
+/// abilities (CR 613.1f) or a layer-4, layer-5 or layer-7 dependency pair (CR
+/// 613.8a: the trial must see every object a provider reaches, not only dirty
+/// slots). A full-walk entry ([`ce::head::special::FULL_WALK_ANY`]) widens R to
+/// the battlefield and its own source instead ([`Reach::Battlefield`]).
 const WIDEN_ALL: u32 = ce::head::special::REMOVE_ALL
     | ce::head::special::TYPES_REACHED
+    | ce::head::special::COLOUR_REACHED
     | ce::head::special::PT_REACHED;
 
 /// What the entries' reach can add to R, on top of the dirty slots.
