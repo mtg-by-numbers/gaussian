@@ -42,6 +42,17 @@ import subprocess
 import sys
 import time
 
+# The payment phase is its own module (design 4.2, XPAY4). `-I` keeps the script's directory
+# off sys.path and the file's name is not an identifier, so it is loaded by path.
+import importlib.util
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location(
+    "perf_compare_payment", os.path.join(_HERE, "perf-compare-payment.py"))
+paymod = importlib.util.module_from_spec(_spec)
+sys.modules["perf_compare_payment"] = paymod
+_spec.loader.exec_module(paymod)
+
 SCHEMA = "perf-compare/3"
 WARNING = "Numbers collected on a loaded machine are not valid benchmark results."
 METRICS = [
@@ -836,6 +847,11 @@ def self_check_parity_trace(parity_py, policy, traces, work):
 
 def print_parity_dry_run(a, out, decks_dir, engines, seats, parity_py, seeds_path, n_parity):
     """Print the parity phase's planned engine and compare commands without running engines."""
+    if a.payment != "own":
+        paymod.print_dry_run(a, out, decks_dir, engines, seats, parity_py, seeds_path, n_parity,
+                             canon_args=canon_args, skips=skips,
+                             skip_reason=THIRD_PARTY_HEURISTIC_SKIP)
+        return
     ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
     start_path = os.path.join(out, "start.jsonl")
     facts_path = os.path.join(out, "facts.tsv")
@@ -875,6 +891,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
     """Run chance filter (unless skipped for -sub lists), start/facts generation, traces, and parity.py compare."""
     parity_dir = os.path.join(out, "parity")
     os.makedirs(parity_dir, exist_ok=True)
+    plan = paymod.Plan(a.payment, parity_dir)
     start_path = os.path.join(out, "start.jsonl")
     facts_path = os.path.join(out, "facts.tsv")
     excluded_path = os.path.join(out, "excluded.tsv")
@@ -914,10 +931,12 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
 
     # Ordered engine list: gaussian first so it writes start.jsonl and facts.tsv before the others read them.
     ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
+    ordered = plan.roster(ordered)
     traces_by_policy = {}
     parity_hashes = {}
     prefix_hashes = {}
     parity_runs = {}
+    parity_stdout = {}
     policy_skipped = {}
     start_sha = ""
     facts_sha = ""
@@ -930,6 +949,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         parity_hashes = {p: {} for p in PARITY_POLICIES}
         prefix_hashes = {p: {} for p in PARITY_POLICIES}
         parity_runs = {p: {} for p in PARITY_POLICIES}
+        parity_stdout = {p: {} for p in PARITY_POLICIES}
         policy_skipped = {}
         start_games = []
 
@@ -941,16 +961,18 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                     pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
                     print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
                     continue
-                tr_path = os.path.join(parity_dir, f"{name}.{tag}.trace")
+                tr_path = plan.trace(name, tag)
                 pre = os.path.join(work, f"parity-{name}-{tag}")
                 want_start_out = start_path if (name == "gaussian" and policy == "canon-fixed") else ""
                 want_facts_out = facts_path if (name == "gaussian" and policy == "canon-fixed") else ""
                 want_facts = facts_path if policy == "canon-heuristic" else ""
-                args = canon_args(name, seats, cur_decks_dir, n_parity, policy,
+                args = canon_args(plan.base(name), seats, cur_decks_dir, n_parity, policy,
                                   parity_seeds_path, start_path, trace_path=tr_path,
                                   start_out=want_start_out, facts_out=want_facts_out,
                                   facts_path=want_facts, verbose=a.trace_verbose)
-                m = run_once(core, binary, args, pre, False, extra_env=engine_env(name, manifest, start_sha))
+                args += plan.extra_args(name, tag)
+                m = run_once(core, binary, args, pre, False,
+                             extra_env=engine_env(plan.base(name), manifest, start_sha))
                 if want_start_out:
                     start_sha = sha256(start_path)
                     with open(start_path) as sfh:
@@ -969,6 +991,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                 parity_hashes[policy][name] = reported or ph[n_parity]
                 prefix_hashes[policy][name] = ph
                 parity_runs[policy][name] = m
+                parity_stdout[policy][name] = pre + ".stdout"
                 print(f"parity {policy} {name}: {n_parity} games, trace_hash={parity_hashes[policy][name]}", flush=True)
             if policy == "canon-heuristic" and "third-party" not in pol_skips:
                 pol_skips["third-party"] = THIRD_PARTY_HEURISTIC_SKIP
@@ -1017,9 +1040,15 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         tag = POLICY_TAG[policy]
         self_check_parity_trace(parity_py, policy, traces_by_policy[policy], work)
         out_json = os.path.join(out, f"parity-{tag}.json")
-        parity_docs[policy] = run_parity_compare(
-            parity_py, traces_by_policy[policy], out_json, skipped=policy_skipped.get(policy)
-        )
+        if a.payment == "own":
+            parity_docs[policy] = run_parity_compare(
+                parity_py, traces_by_policy[policy], out_json, skipped=policy_skipped.get(policy)
+            )
+        else:
+            parity_docs[policy] = paymod.compare(
+                parity_py, plan, traces_by_policy[policy], out_json, tag, work,
+                skipped=policy_skipped.get(policy), stdout=parity_stdout[policy],
+            )
 
     return {
         "decks_dir": cur_decks_dir,
@@ -1035,6 +1064,9 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         "parity_hashes": parity_hashes,
         "prefix_hashes": prefix_hashes,
         "parity_runs": parity_runs,
+        "parity_stdout": parity_stdout,
+        "payment": a.payment,
+        "pay_policy_diff": paymod.totals(parity_docs),
         "docs": parity_docs,
     }
 
@@ -1069,6 +1101,13 @@ def cmd_run(argv):
     ap.add_argument("--parity", action="store_true", help="run parity phase first, then timed canon perf rows")
     ap.add_argument("--parity-only", action="store_true", help="run parity phase only (skip timed rounds)")
     ap.add_argument("--dry-run", action="store_true", help="print planned parity commands without running engines")
+    ap.add_argument("--payment", default="own", choices=list(paymod.PAYMENTS),
+                    help="own: every engine pays its own way (default, today's numbers); "
+                         "follow: each leader records its payments and each follower pays them; "
+                         "both: follow plus the own-versus-own pairs")
+    ap.add_argument("--batch-games", type=int, default=0,
+                    help="with --payment follow|both and --parity-only: play the seed list in "
+                         "batches of N seeds, one invocation per batch (needs --seed-list)")
     ap.add_argument("--parity-games", type=int, default=0, help="games for parity traces (0: auto)")
     ap.add_argument("--parity-py", default="", help="path to tools/xengine/parity/parity.py")
     ap.add_argument("--seed-list", default="", help="input seed list file (one u64 per line)")
@@ -1152,6 +1191,17 @@ def cmd_run(argv):
         print_parity_dry_run(a, out, decks, engines, seats, parity_py, seeds_path, n_parity)
         return
 
+    if a.batch_games > 0:
+        if a.payment == "own":
+            die("--batch-games needs --payment follow or both (the own phase plays one batch)")
+        if not a.parity_only:
+            die("--batch-games needs --parity-only: the timed rounds play one trace per engine")
+        if not a.seed_list:
+            die("--batch-games needs --seed-list (a batch is a slice of the seed list)")
+        paymod.run_batches(os.path.abspath(__file__), argv, out, read_seed_file(a.seed_list),
+                           a.batch_games, a.payment, SCHEMA, WARNING)
+        return
+
     phys = physical_cores()
     core = a.core if a.core >= 0 else phys[-1]
     use_perf, perf_note = False, "not requested"
@@ -1214,6 +1264,9 @@ def cmd_run(argv):
             "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
             "skipped_by_policy": parity_info["policy_skipped"],
+            "payment": a.payment,
+            "pay_policy_diff": parity_info["pay_policy_diff"],
+            "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
         }
@@ -1229,7 +1282,7 @@ def cmd_run(argv):
                 "seats": seats, "rounds": 0, "target_secs": a.target_secs, "games_g": {},
                 "seed_list": seeds_path, "seed_list_sha256": sha256(seeds_path), "sweep": [],
                 "engines": [{"name": n, "bin": b, "bin_sha256": sha256(b)} for n, b in engines],
-                "manifest": manifest, "parity": True, "parity_only": True,
+                "manifest": manifest, "parity": True, "parity_only": True, "payment": a.payment,
             },
             "parity": parity_doc,
             "floor": {}, "warm": {}, "startup": {}, "runs": [], "rounds": [], "sweep": [], "summary": {}, "digests": {},
@@ -1514,10 +1567,18 @@ def cmd_run(argv):
             with open(tmp_perf, "w") as fh:
                 json.dump({"summary": valid_only}, fh)
             out_json = os.path.join(out, f"parity-{tag}.json")
-            parity_info["docs"][policy] = run_parity_compare(
-                parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf,
-                skipped=parity_info["policy_skipped"].get(policy),
-            )
+            if a.payment == "own":
+                parity_info["docs"][policy] = run_parity_compare(
+                    parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf,
+                    skipped=parity_info["policy_skipped"].get(policy),
+                )
+            else:
+                parity_info["docs"][policy] = paymod.compare(
+                    parity_py, paymod.Plan(a.payment, os.path.join(out, "parity")),
+                    parity_info["traces"][policy], out_json, tag, work, perf_path=tmp_perf,
+                    skipped=parity_info["policy_skipped"].get(policy),
+                    stdout=parity_info["parity_stdout"][policy],
+                )
     else:
         summary = {}
         for name, _ in engines:
@@ -1541,7 +1602,7 @@ def cmd_run(argv):
             "seats": seats, "rounds": a.rounds, "target_secs": a.target_secs, "games_g": games_g,
             "seed_list": seeds, "seed_list_sha256": sha256(seeds), "sweep": levels,
             "engines": [{"name": n, "bin": b, "bin_sha256": sha256(b)} for n, b in engines],
-            "manifest": manifest, "parity": a.parity,
+            "manifest": manifest, "parity": a.parity, "payment": a.payment,
         },
         "floor": floor, "warm": warm, "startup": startup, "runs": runs, "rounds": rounds, "sweep": sweep, "summary": summary,
         "digests": {} if a.parity else {n: os.path.join(out, "digests", f"r0-fixed-{n}-3g.tsv") for n, _ in engines},
@@ -1558,6 +1619,9 @@ def cmd_run(argv):
             "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
             "skipped_by_policy": skipped_by_policy,
+            "payment": a.payment,
+            "pay_policy_diff": parity_info["pay_policy_diff"],
+            "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
         }
@@ -1771,6 +1835,9 @@ def print_parity_section(par):
         if counts:
             parts = ", ".join(f"{e}={n}" for e, n in sorted(counts.items()))
             print(f"- chance-excluded games ({pol}): {parts}")
+    if (par.get("payment") or "own") != "own":
+        paymod.print_section(par, PARITY_POLICIES)
+        return
     for pol in PARITY_POLICIES:
         pdoc = par.get(pol)
         if not pdoc:

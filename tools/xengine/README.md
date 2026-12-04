@@ -39,4 +39,22 @@ Caveats:
 - Numbers are only meaningful on a quiet box (the run refuses above 0.1 load per physical core).
 - Third-party row uses that engine's own release profile (no LTO); `--third-party-lto` adds an LTO row.
 - Four-seat parity plays the substituted lists exactly; a refusal stops the run.
+- `--payment own|follow|both` says how a payment is compared. `own` (the default, and every number
+  measured before it) lets each engine pay its own way, so two legal payments for one locked cost
+  show up as first differences even though neither breaks a rule (CR 106.4, 107.4, 601.2b,
+  601.2f-h, 605.3a: any set of sources that pays the cost is legal, and which one a player picks is
+  their choice). `follow` makes the comparison do the paying: each leader records every payment it
+  made (gaussian `--pay-trace`, gorge `-pay-trace`, one `M` record per window) and each follower
+  pays that record back (gaussian `--pay-follow`, gorge `-pay-follow`), then one direction is one
+  `parity.py` comparison — `gorge-lead`: gorge, dirac and gaussian-f (pairs `dirac~gorge`,
+  `gaussian-f~gorge`, `dirac~gaussian-f`); `gaussian-lead`: gaussian and gorge-f. `both` adds the
+  own-versus-own pairs. Every pair in `parity-<policy>.json` carries its `direction`, and each
+  follower's `pay_policy_diff` (how often its own canonical pick was not the leader's, the noise
+  the mode removes) is summed in `results.json["parity"]["pay_policy_diff"]`. A `payment` class in
+  a followed pair is printed as a **driver defect**: it means a follow gap the follower failed to
+  report as `X follow` (`parity.py` marks the field `after-follow`).
+- `--batch-games N` (with `--payment follow|both`, `--parity-only` and `--seed-list`) plays the
+  seed list N seeds at a time, one `run` invocation per batch, and sums the batches into one
+  `parity-<policy>.json`. One game process at a time, so an invocation stays inside ten minutes;
+  a batch over 540 s stops the run (a smaller batch is the fix, never a longer timeout).
 - The `canon-heuristic` parity row compares gaussian, gorge and dirac using gaussian's `facts.tsv` (`botview` names differing bot-input fields); the third-party engine is skipped for `canon-heuristic` (two-seat driver, no bot view yet; owner question D-XB2).

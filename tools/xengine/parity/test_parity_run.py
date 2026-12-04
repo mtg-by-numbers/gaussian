@@ -2,7 +2,10 @@
 
     python3 -I -m unittest tools/xengine/parity/test_parity_run.py
 """
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import stat
@@ -72,7 +75,7 @@ opts = {}
 i = 0
 while i < len(args):
     k = args[i].lstrip("-")
-    if k in ("check", "trace-verbose"):
+    if k in ("check", "trace-verbose", "pay-trace"):
         opts[k] = True
         i += 1
     else:
@@ -252,11 +255,19 @@ if opts.get("digest"):
         for g in range(games):
             fh.write(f"{g+1}\t5\t2\t1\t1\t40,40,40,40\t0\n")
 
-print(json.dumps({
+summary = {
     "engine": name, "policy": policy, "games": games, "turns": games * 5,
     "decisions": games, "secs": 0.001 * max(games, 1), "stalls": 0,
     "trace_hash": f"{fold:016x}",
-}))
+}
+# The two ways a follower counts the payments it did not choose itself: gaussian's
+# top-level key and gorge's `detail` struct (canon_payfollow.go).
+if "--pay-follow" in args:
+    # one shape per driver: gaussian's top-level key, gorge's `detail` struct
+    summary["pay_policy_diff"] = 1
+elif "-pay-follow" in args:
+    summary["detail"] = {"PayPolicyDiff": 2, "Follow": 0}
+print(json.dumps(summary))
 '''
 
 
@@ -728,6 +739,176 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn(f"--trace dirac={os.path.join(out, 'parity', 'dirac.heuristic.trace')}", txt)
         self.assertIn(f"--out {os.path.join(out, 'parity-heuristic.json')}", txt)
         self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+        # The default is `--payment own`: no payment flag on any leader.
+        self.assertNotIn("--pay-trace", txt)
+        self.assertNotIn("-pay-follow", txt)
+
+    def test_dry_run_payment_follow_lists_five_runs_per_batch(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-dry-pay")
+        seeds = os.path.join(self.root, "seeds.txt")
+        write_standin_decks(decks, seats=4)
+        with open(seeds, "w", encoding="utf-8") as fh:
+            fh.write("1\n2\n")
+        gx = make_wrapper(self.root, "gaussian", {"fail_if_run": True})
+        go = make_wrapper(self.root, "gorge", {"fail_if_run": True})
+        di = make_wrapper(self.root, "dirac", {"fail_if_run": True})
+
+        r = self.run_pcr(
+            "--parity", "--dry-run", "--payment", "follow", "--seats", "4",
+            "--seed-list", seeds, "--out", out, "--decks", decks, "--parity-py", PARITY_PY,
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        runs = [ln for ln in r.stdout.splitlines() if "--policy canon-fixed" in ln]
+        self.assertEqual(len(runs), 5, r.stdout)
+        # Leaders first, then each leader's follower; gaussian deals the start.
+        self.assertTrue(runs[0].startswith(gx + " "), runs)
+        self.assertIn("--pay-trace", runs[0])
+        self.assertTrue(runs[1].startswith(go + " "), runs)
+        self.assertIn("-pay-trace", runs[1])
+        self.assertTrue(runs[2].startswith(di + " "), runs)
+        self.assertNotIn("pay-", runs[2])
+        gorge_trace = os.path.join(out, "parity", "gorge.fixed.trace")
+        gaussian_trace = os.path.join(out, "parity", "gaussian.fixed.trace")
+        self.assertTrue(runs[3].startswith(gx + " "), runs)
+        self.assertIn(f"--pay-follow {gorge_trace}", runs[3])
+        self.assertIn(os.path.join(out, "parity", "gaussian-f.fixed.trace"), runs[3])
+        self.assertTrue(runs[4].startswith(go + " "), runs)
+        self.assertIn(f"-pay-follow {gaussian_trace}", runs[4])
+        self.assertIn(os.path.join(out, "parity", "gorge-f.fixed.trace"), runs[4])
+        # Each direction is one comparison; the merged document carries both.
+        gorge_lead = [ln for ln in r.stdout.splitlines() if "dir-gorge-lead-fixed" in ln]
+        gaussian_lead = [ln for ln in r.stdout.splitlines() if "dir-gaussian-lead-fixed" in ln]
+        self.assertEqual(len(gorge_lead), 1, r.stdout)
+        self.assertEqual(len(gaussian_lead), 1, r.stdout)
+        for eng in ("gorge", "dirac", "gaussian-f"):
+            self.assertIn(f"--trace {eng}=", gorge_lead[0])
+        self.assertNotIn("--trace gaussian=", gorge_lead[0])
+        for eng in ("gaussian", "gorge-f"):
+            self.assertIn(f"--trace {eng}=", gaussian_lead[0])
+        self.assertIn(f"merge -> {os.path.join(out, 'parity-fixed.json')}", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+
+    def test_payment_follow_runs_leaders_then_followers_and_merges_directions(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-pay")
+        argv_log = os.path.join(self.root, "argv-pay.jsonl")
+        write_standin_decks(decks, seats=4)
+        gx = make_wrapper(self.root, "gaussian", {"argv_log": argv_log})
+        go = make_wrapper(self.root, "gorge", {"argv_log": argv_log})
+        di = make_wrapper(self.root, "dirac", {"argv_log": argv_log})
+
+        r = self.run_pcr(
+            "--parity-only", "--payment", "follow", "--seats", "4", "--out", out,
+            "--decks", decks, "--parity-py", PARITY_PY, "--parity-games", "4",
+            "--perf-policies", "canon-fixed",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        with open(argv_log, encoding="utf-8") as fh:
+            calls = [json.loads(ln) for ln in fh if ln.strip()]
+        fixed = [c for c in calls if "--policy" in c["argv"]
+                 and c["argv"][c["argv"].index("--policy") + 1] == "canon-fixed"]
+        self.assertEqual(
+            [c["name"] for c in fixed],
+            ["gaussian", "gorge", "dirac", "gaussian", "gorge"],
+        )
+        self.assertIn("--pay-trace", fixed[0]["argv"])
+        self.assertIn("-pay-trace", fixed[1]["argv"])
+        gorge_trace = os.path.join(out, "parity", "gorge.fixed.trace")
+        gaussian_trace = os.path.join(out, "parity", "gaussian.fixed.trace")
+        self.assertEqual(
+            fixed[3]["argv"][fixed[3]["argv"].index("--pay-follow") + 1], gorge_trace)
+        self.assertEqual(
+            fixed[4]["argv"][fixed[4]["argv"].index("-pay-follow") + 1], gaussian_trace)
+        # A follower plays the leader's games: the same start and facts, not its own deal.
+        self.assertEqual(fixed[3]["argv"][fixed[3]["argv"].index("--games") + 1], "4")
+        self.assertEqual(fixed[4]["argv"][fixed[4]["argv"].index("--start") + 1],
+                         os.path.join(out, "start.jsonl"))
+        with open(os.path.join(out, "parity-fixed.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["payment"], "follow")
+        # parity.py labels a pair in sorted engine order, so a direction's pair names are
+        # its group's pairs, not the order the design writes them in.
+        self.assertEqual(
+            sorted(doc["pairs"]),
+            ["gaussian-lead gaussian~gorge-f", "gorge-lead dirac~gaussian-f",
+             "gorge-lead dirac~gorge", "gorge-lead gaussian-f~gorge"],
+        )
+        self.assertEqual(doc["pairs"]["gorge-lead gaussian-f~gorge"]["direction"], "gorge-lead")
+        self.assertEqual(doc["directions"]["gorge-lead"]["engines"],
+                         ["dirac", "gaussian-f", "gorge"])
+        self.assertEqual(doc["directions"]["gaussian-lead"]["engines"],
+                         ["gaussian", "gorge-f"])
+        self.assertNotIn("own", doc["directions"])
+        # pay_policy_diff is read from both follower summary shapes and summed.
+        self.assertEqual(doc["pay_policy_diff"], {"gaussian-f": 1, "gorge-f": 2})
+        self.assertEqual(doc["driver_defects"], [])
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            res = json.load(fh)
+        self.assertEqual(res["parity"]["payment"], "follow")
+        self.assertIn("pay_policy_diff", res["parity"])
+
+    def test_payment_both_keeps_the_own_pairs(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-pay-both")
+        write_standin_decks(decks, seats=4)
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {})
+        di = make_wrapper(self.root, "dirac", {})
+
+        r = self.run_pcr(
+            "--parity-only", "--payment", "both", "--seats", "4", "--out", out,
+            "--decks", decks, "--parity-py", PARITY_PY, "--parity-games", "4",
+            "--perf-policies", "canon-fixed",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        with open(os.path.join(out, "parity-fixed.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["payment"], "both")
+        self.assertIn("own", doc["directions"])
+        self.assertEqual(sorted(doc["directions"]["own"]["pairs"]),
+                         ["dirac~gaussian", "dirac~gorge", "gaussian~gorge"])
+        for pair in ("dirac~gaussian", "dirac~gorge", "gaussian~gorge"):
+            self.assertIn(f"own {pair}", doc["pairs"])
+        # dirac and gorge are leaders on both sides: the pair must read the same either way.
+        self.assertEqual(doc["pairs"]["own dirac~gorge"]["identical"],
+                         doc["pairs"]["gorge-lead dirac~gorge"]["identical"])
+
+    def test_payment_driver_defect_is_named_and_never_masked(self):
+        # A `payment` class in a followed pair is a follow gap the follower failed to report
+        # (parity.py marks the field `after-follow`, XPAY1); the acceptance for the mode is
+        # zero of them, so the report must name every one and never read a leader-only policy
+        # count as a defect.
+        spec = importlib.util.spec_from_file_location(
+            "perf_compare_payment_t", os.path.join(os.path.dirname(RUN_PY), "perf-compare-payment.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        defect = {"direction": "gaussian-lead", "games_compared": 20, "games_excluded": 0,
+                  "identical": 10, "identical_rate": 0.5, "class_histogram": {"payment": 2},
+                  "first_divergences": {"payment": [{"field": "battlefield.tapped after-follow"}]}}
+        own = dict(defect, direction="own", class_histogram={"payment": 11},
+                   first_divergences={"payment": [{"field": "battlefield.tapped"}]})
+        pairs = {"gaussian-lead gaussian~gorge-f": defect, "own gaussian~gorge": own}
+        self.assertEqual(
+            [(d["pair"], d["followed"], d["games"]) for d in mod.driver_defects(pairs)],
+            [("gaussian-lead gaussian~gorge-f", True, 2), ("own gaussian~gorge", False, 11)],
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            mod.print_section({"payment": "follow", "canon-fixed": {"pairs": pairs}},
+                              ("canon-fixed",))
+        txt = out.getvalue()
+        self.assertIn("DRIVER DEFECT", txt)
+        self.assertIn("gaussian~gorge-f", txt)
+        self.assertNotIn("no driver defect", txt)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            mod.print_section({"payment": "follow", "canon-fixed": {"pairs": {"own gaussian~gorge": own}}},
+                              ("canon-fixed",))
+        self.assertIn("no driver defect", out.getvalue())
 
     def test_heuristic_timed_rows_omit_third_party(self):
         decks = os.path.join(self.root, "decks2")
