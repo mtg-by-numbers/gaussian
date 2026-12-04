@@ -31,6 +31,16 @@ pub(in crate::event::emit) fn restore<B: MarkOps>(
                 .map(|x| *x = lki_from_bytes(p))
                 .is_some(),
             target::LKI_SPILL => spill::restore(r, off, p),
+            // One row's `refs` byte, which a hold or a release that leaves
+            // holders wrote alone (#391): any other offset or length is a
+            // bad record.
+            target::LKI_REFS => match (p, r.lki.get_mut(off / Lki::SIZE)) {
+                (&[v], Some(x)) if off % Lki::SIZE == REFS_AT => {
+                    x.refs = v;
+                    true
+                }
+                _ => false,
+            },
             _ => put_word(r.lki_free, off, p),
         };
     }

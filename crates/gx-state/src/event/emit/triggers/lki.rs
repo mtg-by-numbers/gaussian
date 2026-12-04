@@ -26,7 +26,9 @@ fn lki_row(v: u16) -> u16 {
 
 impl<B: MarkOps> Regions<'_, B> {
     /// Journals LKI row `row`, and for a free row its free word, before
-    /// [`Self::lki_hold`].
+    /// [`Self::lki_hold`]. A hold that finds a live row adds holders and
+    /// changes only its `refs` byte, so that hold journals the one byte (16 B
+    /// against the row's 72; #391, D17).
     pub(in crate::event::emit) fn lki_save(
         &mut self,
         row: usize,
@@ -34,9 +36,13 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<(), EmitError> {
         let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
-        self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &prior, ev)?;
         if fresh {
+            self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &prior, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, row / 32, ev)?;
+        } else {
+            let refs = prior.get(REFS_AT..REFS_AT + 1).ok_or(full(1))?;
+            let off = Lki::SIZE * row + REFS_AT;
+            self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
         }
         Ok(())
     }
@@ -98,7 +104,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// Journals what [`Self::lki_release_put`] writes for row `row`.
+    /// Journals what [`Self::lki_release_put`] writes for row `row`: the
+    /// `refs` byte alone while it keeps a holder, the whole row and its free
+    /// word when the last one goes and the row is zeroed (#391).
     pub(super) fn lki_release_save(&mut self, row: u16, n: u8, ev: u16) -> Result<(), EmitError> {
         let k = row as usize;
         if row == NO_LKI || is_free(self.lki_free, k) {
@@ -107,8 +115,13 @@ impl<B: MarkOps> Regions<'_, B> {
         let Some(prior) = self.lki.get(k).copied() else {
             return Ok(());
         };
-        self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * k, &lki_to_bytes(&prior), ev)?;
-        if prior.refs <= n {
+        let b = lki_to_bytes(&prior);
+        if prior.refs > n {
+            let refs = b.get(REFS_AT..REFS_AT + 1).ok_or(full(1))?;
+            let off = Lki::SIZE * k + REFS_AT;
+            self.save_row::<{ region::LKI }>(target::LKI_REFS, off, refs, ev)?;
+        } else {
+            self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * k, &b, ev)?;
             self.free_word::<{ region::LKI }>(target::LKI_FREE, k / 32, ev)?;
             self.lki_spill_free_save(k, ev)?;
         }

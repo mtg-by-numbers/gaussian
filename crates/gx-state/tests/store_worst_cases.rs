@@ -272,6 +272,16 @@ macro_rules! cases {
 cases!(n4, 4);
 cases!(n8, 8);
 
+/// Bytes an `UndoRec` costs for `k` prior bytes: the 8 B header and the
+/// stored bytes padded to 8 (03 "Undo marks").
+const fn rec_bytes(k: usize) -> usize {
+    8 + k.next_multiple_of(8)
+}
+/// The record a hold that only raises `refs` journals: one stored byte (#391).
+const LKI_REF: usize = rec_bytes(1);
+/// The record a freed or newly taken LKI row journals: its whole 64 bytes.
+const LKI_ROW: usize = rec_bytes(64);
+
 #[test]
 fn record_costs_are_the_ledgers() {
     assert_eq!(RESHUFFLE_SEAT, 10_288);
@@ -338,7 +348,7 @@ fn ledger_states_the_measured_wipe() {
         .and_then(|t| t.split("<details>").next())
         .expect("the worst-cases paragraph");
     let flat = para.split_whitespace().collect::<Vec<_>>().join(" ");
-    for cost in [shapes[0][0], shapes[1][0], shapes[0][1] - shapes[0][0]] {
+    for cost in [shapes[0][0], shapes[1][0], LKI_REF, LKI_ROW] {
         assert!(
             flat.contains(&format!("{cost} B")),
             "paragraph lacks {cost} B"
@@ -371,25 +381,31 @@ fn ledger_states_the_measured_wipe() {
     }
 }
 
-/// REVIEW-main-c078104 F36: the wipe measured from emitted events. A
-/// `TriggerPend` row journals 120 B with one image and 192 B with two (the
-/// record, its free word and trigger record, and 72 B for each image row it
-/// takes a reference on); the first holder of an image adds 16 B for the free
-/// word. The ledger's stated 80 B a pending row and 88 B an LKI write were
-/// arithmetic from before those folds landed. Measured, the four-seat wipe is
-/// 36,448 B plus the spell (192 B), the control stack (4,032 B) and four `Full`
-/// marks (96 B) = 40,768 B under the 45,496 B buffer (4,728 B headroom; the
-/// ledger's earlier arithmetic gave less); at eight seats 72,896 B + 192 B +
-/// 7,992 B + 96 B = 81,176 B under 90,616 B (9,440 B headroom).
+/// REVIEW-main-c078104 F36: the wipe measured from emitted events, with the
+/// hold that only raises `refs` at one byte (#391). A `TriggerPend` row
+/// journals 64 B with one image and 80 B with two (the record, its free word
+/// and one `refs` byte for each image row it takes a reference on); the first
+/// holder of an image adds 16 B for the free word and takes the whole row
+/// (72 B) instead of a reference. The ledger's stated 80 B a pending row and
+/// 88 B an LKI write were arithmetic from before those folds landed.
+/// Measured, the four-seat wipe is 21,664 B plus the spell (192 B), the
+/// control stack (4,032 B) and four `Full` marks (96 B) = 25,984 B under the
+/// 45,496 B buffer (19,512 B headroom; the ledger's earlier arithmetic gave
+/// less); at eight seats 43,328 B + 192 B + 7,992 B + 96 B = 51,608 B under
+/// 90,616 B (39,008 B headroom).
 #[test]
 fn measured_wipe_fits_one_undo_mark() {
     let (used, rows, refs, pends, ceases, shapes) = n4::measured_wipe();
     assert_eq!((rows, pends, ceases), (40, 160, 20));
-    assert_eq!(shapes, [[120, 136, 0], [192, 208, 0]]);
+    assert_eq!(shapes, [[64, 136, 0], [80, 152, 0]]);
     assert_eq!(refs, 264);
     // 40 deaths and 20 ceases are a move each; 16 records name one image,
-    // 144 two; each of the 40 images is first held once (+16 B).
-    assert_eq!(used, 60 * MOVE + 16 * 120 + 144 * 192 + 40 * 16);
+    // 144 two; each of the 40 images is first held once (its row and +16 B
+    // for the free word, against the 16 B a further reference costs).
+    assert_eq!(
+        used,
+        60 * MOVE + 16 * 64 + 144 * 80 + 40 * (LKI_ROW + 16 - LKI_REF)
+    );
     assert!(used + SPELL + undo_control(n4::S) + FULL_MARKS <= n4::capacity());
     let (used8, rows8, _, pends8, ceases8, shapes8) = n8::measured_wipe();
     assert_eq!((rows8, pends8, ceases8), (80, 320, 40));
