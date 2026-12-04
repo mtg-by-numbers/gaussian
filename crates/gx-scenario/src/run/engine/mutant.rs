@@ -194,6 +194,7 @@ groups! {
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,
     cr_401_order::Cr401Order,
+    cr_402_players::Cr402Players + SCOPED,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat + HOMES + SCOPED,
@@ -325,6 +326,7 @@ impl HookPlan {
                 | cr_701_search::M::SearchMustFind,
             )
             | Mutation::Cr401Order(_)
+            | Mutation::Cr402Players(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Cr2Damage(_)
             | Mutation::Life(life::M::DepartedLifeReadsZero)

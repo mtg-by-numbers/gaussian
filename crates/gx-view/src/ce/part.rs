@@ -338,6 +338,27 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
+    /// Whether any face carries a player rule
+    /// ([`player_rules`](Self::player_rules)): a fact of the program, so the
+    /// readers (maximum hand size, the land limit, cast timing, player
+    /// hexproof) read nothing when false (CR 402.2, 305.2, 601.3e, 702.11c).
+    /// False by default.
+    fn has_player_rules(&self) -> bool {
+        false
+    }
+    /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
+    /// 601.3e, 702.11c). Empty by default.
+    fn player_rules(&self, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
+        let _ = (card, face);
+        &[]
+    }
+    /// Whether face `face` of card `card` can't be countered (CR 101.2): a
+    /// property of the card, not of a player, read by the `COUNTER` op.
+    /// False by default.
+    fn cant_be_countered(&self, card: u16, face: u8) -> bool {
+        let _ = (card, face);
+        false
+    }
     /// Whether any face has Class level-gated abilities or level-up bars (CR 717.2a).
     fn has_class_levels(&self) -> bool {
         false

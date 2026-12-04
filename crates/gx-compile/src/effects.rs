@@ -165,9 +165,18 @@ fn parts(
                 // A combat tax is a check of a face's statics, not a layer
                 // part: an effect that made one has no home (`crate::combat`).
                 Change::Rule(ref x) => EffectPart {
-                    op: crate::rule::op(x).ok_or("engine:combat tax effect")?,
+                    op: crate::rule::op(x).ok_or_else(|| {
+                        if crate::player_rule::is_seat_rule(x) {
+                            "engine:player rule effect"
+                        } else {
+                            "engine:combat tax effect"
+                        }
+                    })?,
                     from_regs: false,
                 },
+                // A flash grant's subject is a seat: an effect's recipient is
+                // an object, so the change has no home (CR 601.3e).
+                Change::FlashFor(_) => return Err("engine:player rule effect".to_owned()),
                 // A check of a face's statics too: an effect that made one has
                 // no home either (a layer part is per object, CR 509.1b).
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),

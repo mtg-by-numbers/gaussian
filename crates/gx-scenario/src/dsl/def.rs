@@ -10,6 +10,7 @@
 
 pub use super::words::ability::{Activated, Owner, Triggered};
 pub use super::words::faces::LAYOUTS;
+pub use super::words::player_rule::RuleWord;
 use super::words::{self, ability::FilterWords};
 use super::words::{attach::AttachWords, effects::EffectWords, face::FaceWords};
 use super::words::{
@@ -162,6 +163,8 @@ pub struct Def {
     pub cr2_turns: Cr2TurnsWords,
     /// The `combat` lane's words (`words::cr2_combat`).
     pub cr2_combat: Cr2CombatWords,
+    /// `player-rule` (`words::player_rule`).
+    pub player_rule: super::words::player_rule::PlayerRuleWords,
     /// The `pwbattle` lane's words (`words::cr2_pwbattle`).
     pub cr2_pwbattle: Cr2PwbattleWords,
     /// The `status` lane's words (`words::cr2_status`).

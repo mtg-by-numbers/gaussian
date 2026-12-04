@@ -46,7 +46,9 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::Point;
 
-use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, priority};
+use super::{
+    Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, player_rules, priority,
+};
 use crate::act::{self, ActError, Acted};
 
 mod ends;
@@ -565,10 +567,17 @@ fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The seat's maximum hand size (CR 402.2): seven plus its hand modifier
-/// (902.3). "No maximum hand size" (chars) is not built.
-pub fn max_hand<G: EmitStore>(g: &mut G, s: usize) -> u32 {
-    let m = g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    (HAND_SIZE + m as i32).max(0) as u32
+/// (902.3), and no maximum at all while a "you have no maximum hand size"
+/// permanent it controls is active (CR 402.2, `Program::player_rules`).
+pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    s: usize,
+) -> Result<u32, StepError> {
+    let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
+    if player_rules::any(cx, s as u8, gx_prog::player_rule::kind::NO_MAX_HAND)? {
+        return Ok(u32::MAX);
+    }
+    Ok((HAND_SIZE + m as i32).max(0) as u32)
 }
 
 fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
@@ -586,7 +595,7 @@ fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     f: FrameRef,
     a: usize,
 ) -> Result<bool, StepError> {
-    let over = hand_count(cx.g, a).saturating_sub(max_hand(cx.g, a));
+    let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
     if over == 0 {
         return Ok(false);
     }

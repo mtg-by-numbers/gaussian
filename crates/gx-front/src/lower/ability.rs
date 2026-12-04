@@ -637,7 +637,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other
         // static is `statics`'.
-        Some("Static") => super::costred::ability(x).unwrap_or_else(|| super::statics::ability(x)),
+        Some("Static") => super::costred::ability(x)
+            .or_else(|| super::player_rule::ability(x))
+            .unwrap_or_else(|| super::statics::ability(x)),
         // "As long as" and "unless" on a static (CR 611.3a): one condition on
         // the one static its `then` carries (`lower::statics`).
         Some("Conditional") => super::statics::conditional(x),

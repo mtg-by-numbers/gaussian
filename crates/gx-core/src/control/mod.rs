@@ -54,7 +54,7 @@ pub mod follow;
 pub mod replace;
 
 pub mod combat;
-
+pub mod player_rules;
 pub mod subgame;
 
 use core::marker::PhantomData;

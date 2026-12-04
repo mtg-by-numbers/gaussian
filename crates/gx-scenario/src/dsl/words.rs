@@ -31,6 +31,7 @@ pub mod face;
 pub mod faces;
 pub mod flow;
 pub mod mana;
+pub mod player_rule;
 pub mod repl;
 pub mod spell;
 pub mod statics;
@@ -211,6 +212,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: cr2_damage::TRIGGERS,
         words: cr2_damage::WORDS,
         check: cr2_damage::check,
+    },
+    WordGroup {
+        name: "player_rule",
+        triggers: &[],
+        words: player_rule::WORDS,
+        check: player_rule::check,
     },
     WordGroup {
         name: "repl",

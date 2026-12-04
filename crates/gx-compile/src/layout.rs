@@ -220,6 +220,9 @@ pub struct Row {
     /// Its combat requirement and cost checks (CR 508.1d, 508.1g-508.1j,
     /// 509.1c-509.1f; [`crate::combat`], `Program::combat_checks`).
     pub combat: Vec<gx_prog::combat::Check>,
+    /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
+    /// [`crate::player_rule`], `Program::player_rules`).
+    pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -439,6 +442,9 @@ fn abilities<'a>(
                 }
                 row.triggers.push(trigger_row(event, body, st)?);
             }
+            Ability::Static(s) if matches!(s.scope, gx_ir::statics::Scope::Players(_)) => {
+                crate::player_rule::row(s, st, &mut row.player_rules)?;
+            }
             Ability::Static(s) => {
                 if row.statics.len() == crate::statics::MAX_STATICS {
                     return Err("engine:static count".into());
@@ -457,6 +463,9 @@ fn abilities<'a>(
             }
             Ability::Prototype { .. } => {}
             Ability::Replacement(r) => crate::replace::row(*r, &mut row.repl)?,
+            // "Can't be countered" (CR 101.2) is lowered by no family yet: its
+            // `COUNTER` reader lands with M1L-16d, so the ability refuses.
+            Ability::CantBeCountered => return Err("engine:cant be countered".into()),
         }
         on_ability(idx, s0, t0, a0, row);
     }

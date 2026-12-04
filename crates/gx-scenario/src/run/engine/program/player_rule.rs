@@ -1,0 +1,63 @@
+//! `gx-scenario::run::engine::program::player_rule`: the `player-rule` group's
+//! card-table words compiled for the engine (CR 402.2, 305.2, 601.3e, 702.11c).
+//! `row` runs for every def after the base row is built; the group has no
+//! `link` and no `triggered` event word.
+
+use super::{Ids, Row, TriggerWord, words};
+use crate::dsl::Def;
+use crate::dsl::RuleWord;
+use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr_402_players::M;
+use gx_prog::player_rule::{PlayerRule, kind};
+use gx_view::ce::part::zone_bit;
+
+/// The `player-rule` group's `triggered` event words: none.
+pub(super) const TRIGGERS: &[TriggerWord] = &[];
+
+/// The `player-rule` group adds no links: its rules carry no routine.
+pub(super) fn link(
+    _p: &mut super::ScenarioProgram,
+    _defs: &[&Def],
+    _ids: &mut Ids,
+    _m: Mutation,
+) -> Result<(), (usize, String)> {
+    Ok(())
+}
+
+/// The `player-rule` group's part of def `i`'s row.
+pub(super) fn row(
+    d: &Def,
+    _i: usize,
+    ids: &mut Ids,
+    mutation: Mutation,
+    row: &mut Row,
+) -> Result<(), String> {
+    // `PlayerRulesIgnored`: the face serves no rule of a seat, so every
+    // reader finds nothing (CR 402.2, 305.2, 601.3e, 702.11c).
+    if mutation == Mutation::Cr402Players(M::PlayerRulesIgnored) {
+        return Ok(());
+    }
+    for r in &d.player_rule.rules {
+        row.player_rules.push(match r {
+            RuleWord::NoMaxHand => PlayerRule {
+                kind: kind::NO_MAX_HAND,
+                ..PlayerRule::NONE
+            },
+            RuleWord::ExtraLands(n) => PlayerRule {
+                kind: kind::EXTRA_LANDS,
+                n: *n,
+                ..PlayerRule::NONE
+            },
+            RuleWord::FlashFor(f) => PlayerRule {
+                kind: kind::FLASH_FOR,
+                n: 0,
+                filter: words::words_filter(f, zone_bit::STACK, ids, mutation)?,
+            },
+            RuleWord::Hexproof => PlayerRule {
+                kind: kind::HEXPROOF,
+                ..PlayerRule::NONE
+            },
+        });
+    }
+    Ok(())
+}

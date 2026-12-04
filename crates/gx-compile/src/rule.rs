@@ -27,7 +27,8 @@ pub const MUST_ATTACK: u8 = 8;
 pub const CANT_UNTAP: u8 = 16;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
-/// not a rule bit: [`crate::combat`]).
+/// not a rule bit: [`crate::combat`]) and for a seat rule (a player rule,
+/// [`crate::player_rule`]).
 pub const fn bits(x: &Rule) -> Option<u8> {
     Some(match x {
         Rule::CantAttack => CANT_ATTACK,
@@ -36,6 +37,9 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         Rule::MustAttack => MUST_ATTACK,
         Rule::CantUntap => CANT_UNTAP,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => return None,
+        // A rule of a seat is no layer bit: it is a player rule
+        // (`crate::player_rule`, CR 402.2, 305.2, 702.11c).
+        Rule::NoMaxHandSize | Rule::ExtraLands(_) | Rule::Hexproof => return None,
     })
 }
 
@@ -50,6 +54,12 @@ pub const fn op(x: &Rule) -> Option<Op> {
 /// Compiles a rule change `x` of a static whose scope is `sc` into one part
 /// row; a combat tax is [`crate::combat`]'s check, never a part.
 pub fn part(x: &Rule, sc: &Scope) -> Result<PartRow, Refusal> {
-    let op = op(x).ok_or_else(|| "engine:combat tax part".to_owned())?;
+    let op = op(x).ok_or_else(|| {
+        if crate::player_rule::is_seat_rule(x) {
+            "engine:player rule part".to_owned()
+        } else {
+            "engine:combat tax part".to_owned()
+        }
+    })?;
     Ok(PartRow { op, scope: *sc })
 }

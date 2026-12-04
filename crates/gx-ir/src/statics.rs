@@ -25,6 +25,9 @@ pub enum Scope {
     Attached,
     /// Every object of the set, as it stands at each moment (CR 611.3a).
     Objects(ObjSet),
+    /// Every player of the set (CR 102.1, 102.3): a rule that names a player
+    /// rather than the battlefield (CR 402.2, 305.2, 601.3e, 702.11c).
+    Players(crate::filter::PlayerSet),
 }
 
 /// A game-state condition on a static ability: when it does not hold, the
@@ -77,7 +80,7 @@ pub struct StaticAbility {
 /// A total order key of one change, consistent with its equality: the
 /// variant, the two amounts (X above every fixed number) and the keyword.
 /// Two changes whose payload has no bits in the key (`PumpExpr`'s values,
-/// `BlockedBy`'s filter) order alike.
+/// `BlockedBy`'s and `FlashFor`'s filters) order alike.
 pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
     let n = |a: Amount| match a {
         Amount::Fixed(n) => i32::from(n),
@@ -101,6 +104,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         // The boxed filter holds no bits in the key (as `PumpExpr`'s values do
         // not): it has no number or keyword that orders it.
         Change::BlockedBy(_) => (7, 0, 0, None),
+        Change::FlashFor(_) => (8, 0, 0, None),
     }
 }
 

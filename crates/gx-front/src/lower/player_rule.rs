@@ -1,0 +1,157 @@
+//! `gx-front::lower::player_rule`: the player-rule lowering family: statics
+//! whose subject is a player rather than the battlefield (CR 402.2, 305.2,
+//! 601.3e, 702.11c).
+//!
+//! | Parser shape | IR | CR |
+//! |---|---|---|
+//! | `PlayerRule::HandSize` `"Unlimited"` | `Rule::NoMaxHandSize` | 402.2 |
+//! | `PlayerRule::AdditionalLandPlays` `Exactly` a constant | `Rule::ExtraLands(n)` | 305.2 |
+//! | `PlayerRule::SpellTiming` `"Flash"` over a spell filter | `Change::FlashFor(filter)` | 601.3e, 702.8a |
+//! | `PlayerRule::GrantKeyword` `"Hexproof"` | `Rule::Hexproof` | 702.11c |
+//!
+//! The subject must be this static's controller ("you",
+//! `PlayerSet::One(AbilityController)`), which is the one subject the reader
+//! serves: it walks the permanents a seat controls. Any other subject refuses
+//! `shape:player rule players`. Refused by shape, one reason each: another
+//! hand size (`shape:hand size`), another land-play count
+//! (`shape:additional land plays`), another timing (`shape:spell timing`),
+//! another keyword for a player (`shape:player keyword`), and any other change
+//! beside these (`shape:player rule change`). A static with none of these
+//! changes returns `None`: today's path and today's refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::filter::{filter, player_set};
+use super::{Refusal, args, kind, shape};
+use crate::json::Value;
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::rule::Rule;
+use gx_ir::statics::{Scope, StaticAbility};
+
+/// The parser kinds this family lowers (joined to `super::lowered`): each
+/// rule's own kind, the schema kind of its payload (the census names a
+/// payload's variant, such as `HandSizeRule::Unlimited`), and the subject.
+pub const KINDS: &[&str] = &[
+    "Change::PlayerRule",
+    "EffectSubjects::Players",
+    "PlayerRule::HandSize",
+    "HandSizeRule::Unlimited",
+    "PlayerRule::AdditionalLandPlays",
+    "PlayerRule::SpellTiming",
+    "SpellTiming::Flash",
+    "PlayerRule::GrantKeyword",
+    "PlayerKeyword::Hexproof",
+    "Expr::Constant",
+];
+
+/// Bumped whenever this family's lowering changes (`super::families::key`).
+pub const VERSION: &str = "player_rule/1";
+
+/// The key of a one-entry object, and its value.
+fn only(v: &Value) -> Option<(&str, &Value)> {
+    match v.obj()? {
+        [(k, x)] => Some((k.as_str(), x)),
+        _ => None,
+    }
+}
+
+/// The player rules this family owns, by the name of a `PlayerRule` change.
+const OWNED: [&str; 4] = [
+    "HandSize",
+    "AdditionalLandPlays",
+    "SpellTiming",
+    "GrantKeyword",
+];
+
+/// The arguments of a change that is one player rule this family lowers.
+fn owned(c: &Value) -> Option<&Value> {
+    if kind(c) != Some("PlayerRule") {
+        return None;
+    }
+    let a = args(c);
+    let (k, _) = only(a)?;
+    OWNED.contains(&k).then_some(a)
+}
+
+/// The number of additional land plays a `AdditionalLandPlays` names
+/// (CR 305.2): `Exactly` a positive constant.
+fn land_plays(rule: &Value) -> Result<u8, Refusal> {
+    let Some(("Exactly", amount)) = only(rule) else {
+        return Err(shape("additional land plays"));
+    };
+    if kind(amount) != Some("Constant") {
+        return Err(shape("additional land plays"));
+    }
+    args(amount)
+        .int()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(|| shape("additional land plays"))
+}
+
+/// The change one owned player rule lowers to (CR 402.2, 305.2, 601.3e,
+/// 702.11c).
+fn change(c: &Value) -> Result<Change, Refusal> {
+    let rule = owned(c).ok_or_else(|| shape("player rule change"))?;
+    Ok(match only(rule) {
+        Some(("HandSize", s)) if s.str() == Some("Unlimited") => {
+            Change::Rule(Box::new(Rule::NoMaxHandSize))
+        }
+        Some(("HandSize", _)) => return Err(shape("hand size")),
+        Some(("AdditionalLandPlays", v)) => {
+            Change::Rule(Box::new(Rule::ExtraLands(land_plays(v)?)))
+        }
+        Some(("SpellTiming", v)) => {
+            if v.get("timing").and_then(Value::str) != Some("Flash") {
+                return Err(shape("spell timing"));
+            }
+            Change::FlashFor(Box::new(filter(v.get("spells").unwrap_or(&Value::Null))?))
+        }
+        Some(("GrantKeyword", k)) if k.str() == Some("Hexproof") => {
+            Change::Rule(Box::new(Rule::Hexproof))
+        }
+        Some(("GrantKeyword", _)) => return Err(shape("player keyword")),
+        _ => return Err(shape("player rule change")),
+    })
+}
+
+/// The subject: this static's controller, and no other player set.
+fn who(affected: &Value) -> Result<PlayerSet, Refusal> {
+    let players = affected
+        .get("Players")
+        .ok_or_else(|| shape("player rule players"))?;
+    match player_set(players)? {
+        PlayerSet::One(PlayerRef::You) => Ok(PlayerSet::One(PlayerRef::You)),
+        _ => Err(shape("player rule players")),
+    }
+}
+
+/// The ability a `Static` ability's arguments `x` lower to when it is a
+/// player rule, or `None` for today's path (`super::statics::ability`).
+pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if kind(x) != Some("Ordinary") {
+        return None;
+    }
+    let changes = x.get("changes").and_then(Value::arr)?;
+    // Ours only when some change is a player rule this family lowers: any
+    // other static keeps today's refusal.
+    if !changes.iter().any(|c| owned(c).is_some()) {
+        return None;
+    }
+    Some((|| {
+        // A key this family does not read refuses, never drops (TC1-I363).
+        super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        if x.get("affected").is_none() {
+            return Err(shape("player rule players"));
+        }
+        let who = who(x.get("affected").unwrap_or(&Value::Null))?;
+        let changes = changes.iter().map(change).collect::<Result<Vec<_>, _>>()?;
+        Ok(Ability::Static(StaticAbility {
+            scope: Scope::Players(who),
+            changes,
+            cond: None,
+        }))
+    })())
+}

@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 97 rows</summary>
+<summary>Full numbers: module map, 100 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -92,6 +92,7 @@ not listed here does not exist.
 | | `enter` | how a permanent enters the battlefield (CR 614.1c, 614.1d, 614.12) as the face's entry rows (`gx_prog::enter::Entry`) | `compile` |
 | | `family` | the census family of a compiled card, the newest pipeline family it needs | `compile` |
 | | `pay` | the synthetic cost entries of payments made as an instruction resolves (CR 118.1, 608.2c) | `compile` |
+| | `player_rule` | static abilities whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c) as the face's player-rule rows | `compile` |
 | | `proto` | compiling a card's `Ability::Prototype` into a `Proto` inset row (CR 719.1, 719.2, 719.5) | `compile` |
 | | `replace` | a face's replacement and prevention definitions (CR 614.1, 614.1a, 615.1) as `ReplDef` rows | `compile` |
 | | `rule` | rule-changing static effects, such as what may attack or block (CR 613.11, 508.1), as layer parts | `compile` |
@@ -103,6 +104,7 @@ not listed here does not exist.
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
+| | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` row covers | `filter` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |
@@ -129,6 +131,7 @@ not listed here does not exist.
 | | `control::replace` | `Replace`: CR 616.1 order and choices, and the entry stage that asks "as this enters, choose ..." (CR 614.1c, 614.12) | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
+| | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
 | | `chosen` | the creature type or colour an entering permanent chose, as a mark on the object (CR 614.1c, 614.12, 607.2, 205.3m, 105.1) | `event` |

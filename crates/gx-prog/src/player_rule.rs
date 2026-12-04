@@ -1,0 +1,61 @@
+//! `gx-prog::player_rule`: a face's rules that name a player
+//! (CR 402.2, 305.2, 601.3e, 702.11c), read through
+//! `gx_view::ce::part::Program::player_rules`.
+//!
+//! One [`PlayerRule`] is a static whose subject is a player rather than the
+//! battlefield: "you have no maximum hand size" (CR 402.2), "you may play an
+//! additional land on each of your turns" (CR 305.2), "you may cast creature
+//! spells as though they had flash" (CR 601.3e, 702.8a) and "you have
+//! hexproof" (CR 702.11c). A face holds at most [`MAX_PER_FACE`] of them.
+//! The rules that name an object stay where they are: combat's checks
+//! (`crate::combat`), layer parts and the rule parts of the layer walk.
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::Filter;
+
+/// Most player rules one face holds.
+pub const MAX_PER_FACE: usize = 4;
+
+/// What a player rule grants (CR 402.2, 305.2, 601.3e, 702.11c).
+pub mod kind {
+    /// No rule.
+    pub const NONE: u8 = 0;
+    /// The seat has no maximum hand size (CR 402.2).
+    pub const NO_MAX_HAND: u8 = 1;
+    /// The seat may play `n` more lands each turn (CR 305.2).
+    pub const EXTRA_LANDS: u8 = 2;
+    /// The seat may cast the spells [`PlayerRule::filter`] passes as though
+    /// they had flash (CR 601.3e, 702.8a).
+    pub const FLASH_FOR: u8 = 3;
+    /// The seat has hexproof: an opponent's spell or ability can't target it
+    /// (CR 702.11c).
+    pub const HEXPROOF: u8 = 4;
+}
+
+/// One player rule of a face (CR 402.2, 305.2, 601.3e, 702.11c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerRule {
+    /// What it grants ([`kind`]).
+    pub kind: u8,
+    /// Its count: lands for [`kind::EXTRA_LANDS`], 0 for every other kind.
+    pub n: u8,
+    /// The spells it covers ([`kind::FLASH_FOR`]), tested on their printed
+    /// characteristics: [`Filter::ANY`] for every other kind.
+    pub filter: Filter,
+}
+
+impl PlayerRule {
+    /// A rule that grants nothing.
+    pub const NONE: PlayerRule = PlayerRule {
+        kind: kind::NONE,
+        n: 0,
+        filter: Filter::ANY,
+    };
+}
+
+impl Default for PlayerRule {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
