@@ -92,13 +92,14 @@ None of the three cites CR 123; all three treat stickers as absent.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | A creature with two +1/+1 and three -1/-1 counters ends with one -1/-1 | 122.3 |
 | Shield counter: destroy is replaced and the counter removed; a second destroy succeeds (not built) | 122.1c |
 | Stunned creature stays tapped during untap and loses the counter | 122.1d |
+| "{T}, remove a page counter: draw" is offered only with the counter, and paying removes it | 602.2b |
 | A creature with five counter kinds keeps all five (spill pool) | 122.1 |
 | A creature with +1/+1 counters bounced and recast has none | 122.2 |
 | Creature enters with counters: "whenever counters are put on" triggers | 122.6a |

@@ -5,6 +5,9 @@
 //!
 //! - `StunNeverReplaces`: a permanent with a stun counter untaps like any
 //!   other, so the counter never holds it tapped (CR 122.1d).
+//! - `RemoveCounterFree`: a "remove a counter from the source" cost is
+//!   payable with no counter on the source (CR 602.2b, 122.6); the
+//!   scenario program builds the leg as a no-op add (`program::words`).
 
 use super::Before;
 use super::hooks::Hooks;
@@ -19,6 +22,9 @@ group! {
     /// A permanent with a stun counter untaps like any other: the counter
     /// never replaces the untap (CR 122.1d).
     StunNeverReplaces,
+    /// "Remove a counter from the source" is payable with no counter on it
+    /// (CR 602.2b, 122.6).
+    RemoveCounterFree,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -27,7 +33,11 @@ pub const ALL: &[(M, &[&str])] = &[(M::StunNeverReplaces, &["122.1d"])];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::RemoveCounterFree,
+    &["602.2b"],
+    &["remove-a-counter-as-a-cost"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[(M::StunNeverReplaces, "gx-core::stun")];

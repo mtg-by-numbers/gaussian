@@ -1,0 +1,81 @@
+//! `gx-scenario::dsl::words::ability::legs`: the cost words of an activated
+//! ability (`cost sacrifice | discard | pay life | tap | tap-power |
+//! add-counter | remove-counter`), parsed into [`LegWord`]s.
+
+use super::{FilterWords, LegWord, MAX_COST, filter_words};
+use crate::dsl::{Cur, Problem, Tok, err};
+
+pub(super) fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
+    let line = c.line;
+    u16::try_from(c.uint(what)?)
+        .ok()
+        .filter(|&n| (1..=MAX_COST as u16).contains(&n))
+        .ok_or_else(|| Problem {
+            line,
+            msg: format!("{what}: 1 to {MAX_COST}"),
+        })
+}
+
+/// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
+/// discard N ["F"] | pay life N | tap N "F" | tap-power N "F" | add-counter
+/// KIND N | remove-counter KIND N`.
+pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
+    let line = c.line;
+    Ok(match c.word("sacrifice, discard or pay")? {
+        "sacrifice" if c.peek_word() == Some("this") => {
+            c.i += 1;
+            LegWord::SacrificeThis
+        }
+        "sacrifice-another-as-x" => {
+            LegWord::SacrificeAnotherAsX(filter_words(line, &c.string("a filter")?)?)
+        }
+        "sacrifice" => {
+            let n = count(c, "a sacrifice count")?;
+            LegWord::Sacrifice(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        "discard" => {
+            let n = count(c, "a discard count")?;
+            let f = match c.toks.get(c.i) {
+                Some(Tok::Str(_)) => filter_words(line, &c.string("a filter")?)?,
+                _ => FilterWords::default(),
+            };
+            LegWord::Discard(n, f)
+        }
+        // CR 602.2b: N untapped permanents, one `Choose` decision each.
+        "tap" => {
+            let n = count(c, "a tap count")?;
+            LegWord::Tap(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        // CR 702.122a: any number of creatures, their total power at least N
+        // (up to any power a creature can have).
+        "tap-power" => {
+            let n = u16::try_from(c.uint("a total power")?).map_err(|_| Problem {
+                line,
+                msg: "cost tap-power: 0 to 65535".into(),
+            })?;
+            LegWord::TapPower(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        "add-counter" => super::cost_counters::leg(c, true)?,
+        "remove-counter" => super::cost_counters::leg(c, false)?,
+        "pay" => {
+            if c.word("life")? != "life" {
+                return err(line, "cost pay life N");
+            }
+            if c.peek_word() == Some("identity") {
+                c.i += 1;
+                return Ok(LegWord::LifeIdentity);
+            }
+            let n = u16::try_from(c.uint("life to pay")?).map_err(|_| Problem {
+                line,
+                msg: "cost pay life: 0 to 65535".into(),
+            })?;
+            LegWord::Life(n)
+        }
+        w => {
+            return err(
+                line,
+                format!("cost {w:?}: sacrifice, discard, pay life, tap, tap-power or a counter"),
+            );
+        }
+    })
+}

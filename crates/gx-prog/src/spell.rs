@@ -685,12 +685,11 @@ pub mod leg {
     /// until the re-land of #1647 (M1R-5a).
     pub const REDUCE_EACH: u8 = 15;
     /// Put `n & 0xFF` counters of the kind `n >> 8` on the source as a cost (CR
-    /// 118.3, 602.2b), in the cost stage under the activation's undo mark.
-    /// Unused until M1L-9a.
+    /// 118.3, 602.2b), in the cost stage under the activation's undo mark
+    /// (`gx-core::control::activate::costs::counters`).
     pub const ADD_COUNTERS_SELF: u8 = 16;
     /// Remove `n & 0xFF` counters of the kind `n >> 8` from the source as a
-    /// cost (CR 118.3, 602.2b); unpayable while it has fewer. Unused until
-    /// M1L-9a.
+    /// cost (CR 118.3, 602.2b, 122.6); unpayable while it has fewer.
     pub const REMOVE_COUNTERS_SELF: u8 = 17;
     /// Return `n` permanents the activator controls that pass the filter to
     /// their owners' hands as a cost, each a `Choose` decision (CR 118.3,

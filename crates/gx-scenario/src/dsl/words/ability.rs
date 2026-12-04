@@ -10,9 +10,12 @@ use super::Word;
 mod counters;
 mod tapped;
 use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
-use crate::dsl::{Cur, Def, Problem, Tok, err, is_mana};
+use crate::dsl::{Cur, Def, Problem, err, is_mana};
 use counters::counters_put_trigger;
 use tapped::tapped_for_mana_trigger;
+mod cost_counters;
+mod legs;
+use legs::leg;
 
 /// Which routine the last `activated` or `triggered` word opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -78,6 +81,13 @@ pub enum LegWord {
     /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
     /// other than the source whose total power is at least N (CR 702.122a).
     TapPower(u16, FilterWords),
+    /// `cost add-counter KIND N`: put N counters of KIND on the source as a
+    /// cost (CR 118.3, 602.2b); KIND is a counter id name (`stun`, `page`,
+    /// `+1/+1`, ...) and N is 1 to 255.
+    AddCountersSelf(u8, u8),
+    /// `cost remove-counter KIND N`: remove N counters of KIND from the source
+    /// as a cost (CR 118.3, 602.2b, 122.6), unpayable while it has fewer.
+    RemoveCountersSelf(u8, u8),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
     /// `cost pay life identity`: life equal to the colours in the activator's
@@ -285,78 +295,6 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
 /// Objects one cost part may choose, and cost parts one ability may have:
 /// the Activate frame counts both in a 4-bit field (REVIEW-328 F4).
 pub const MAX_COST: usize = 15;
-
-fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
-    let line = c.line;
-    u16::try_from(c.uint(what)?)
-        .ok()
-        .filter(|&n| (1..=MAX_COST as u16).contains(&n))
-        .ok_or_else(|| Problem {
-            line,
-            msg: format!("{what}: 1 to {MAX_COST}"),
-        })
-}
-
-/// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
-/// discard N ["F"] | pay life N | tap N "F" | tap-power N "F"`.
-fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
-    let line = c.line;
-    Ok(match c.word("sacrifice, discard or pay")? {
-        "sacrifice" if c.peek_word() == Some("this") => {
-            c.i += 1;
-            LegWord::SacrificeThis
-        }
-        "sacrifice-another-as-x" => {
-            LegWord::SacrificeAnotherAsX(filter_words(line, &c.string("a filter")?)?)
-        }
-        "sacrifice" => {
-            let n = count(c, "a sacrifice count")?;
-            LegWord::Sacrifice(n, filter_words(line, &c.string("a filter")?)?)
-        }
-        "discard" => {
-            let n = count(c, "a discard count")?;
-            let f = match c.toks.get(c.i) {
-                Some(Tok::Str(_)) => filter_words(line, &c.string("a filter")?)?,
-                _ => FilterWords::default(),
-            };
-            LegWord::Discard(n, f)
-        }
-        // CR 602.2b: N untapped permanents, one `Choose` decision each.
-        "tap" => {
-            let n = count(c, "a tap count")?;
-            LegWord::Tap(n, filter_words(line, &c.string("a filter")?)?)
-        }
-        // CR 702.122a: any number of creatures, their total power at least N
-        // (up to any power a creature can have).
-        "tap-power" => {
-            let n = u16::try_from(c.uint("a total power")?).map_err(|_| Problem {
-                line,
-                msg: "cost tap-power: 0 to 65535".into(),
-            })?;
-            LegWord::TapPower(n, filter_words(line, &c.string("a filter")?)?)
-        }
-        "pay" => {
-            if c.word("life")? != "life" {
-                return err(line, "cost pay life N");
-            }
-            if c.peek_word() == Some("identity") {
-                c.i += 1;
-                return Ok(LegWord::LifeIdentity);
-            }
-            let n = u16::try_from(c.uint("life to pay")?).map_err(|_| Problem {
-                line,
-                msg: "cost pay life: 0 to 65535".into(),
-            })?;
-            LegWord::Life(n)
-        }
-        w => {
-            return err(
-                line,
-                format!("cost {w:?}: sacrifice, discard, pay life, tap or tap-power"),
-            );
-        }
-    })
-}
 
 /// The ability the last ability word opened, if any.
 pub(super) fn aim(d: &mut Def) -> Option<&mut Aim> {
