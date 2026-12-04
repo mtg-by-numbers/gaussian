@@ -9,9 +9,9 @@
 
 gx_alloc::install!();
 
-use gx_bench::real::RealBook;
+use gx_bench::real::{RealBook, compile_row};
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::{Row, compile};
+use gx_compile::layout::Row;
 use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
 use gx_prog::casting::Casting;
@@ -77,7 +77,18 @@ const CLASSES: &[Class] = &[
     Class {
         name: "class_levels",
         has: |row| row.class.is_some(),
-        served: |book, _, _| book.has_class_levels(),
+        served: |book, id, row| {
+            let Some(want) = row.class.as_ref() else {
+                return true;
+            };
+            book.has_class_levels()
+                && want.static_min.iter().enumerate().all(|(i, &min)| {
+                    u8::try_from(i).is_ok_and(|idx| book.static_min_level(id, 0, idx) == min)
+                })
+                && want.trigger_min.iter().enumerate().all(|(i, &min)| {
+                    u8::try_from(i).is_ok_and(|idx| book.trigger_min_level(id, 0, idx) == min)
+                })
+        },
     },
     Class {
         name: "casting",
@@ -186,7 +197,7 @@ fn compiled_card_data_reaches_the_real_program() {
     let st = Subtypes::default();
     let pool: Vec<(&Lowered, Row)> = all
         .iter()
-        .filter_map(|l| compile(&l.card, &st).ok().map(|r| (l, r)))
+        .filter_map(|l| compile_row(l, &st).ok().map(|r| (l, r)))
         .collect();
     let failures: Vec<String> = CLASSES
         .iter()

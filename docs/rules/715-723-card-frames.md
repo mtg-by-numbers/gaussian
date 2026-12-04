@@ -36,11 +36,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 716.5 | Choosing the inset's name | `gx-core::control::choose` (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 717 | Group title | none | `definition` | none |
 | 717.1 | Class frame | `gx-compile::layout` class layout | `definition` — class layout lowers (#1071a) and compiles (#1071b); real-card program wiring waits on `RealBook` | n/a: definitional |
-| 717.2, 717.2a | Class level bars: activated level-up at sorcery speed, and statics per level | `gx-compile::class` class bar expansion | `compile` — `717.2a` proven by scenario + mutant in the scenario program (`717.2` unproven); lowers from the parse (#1071a); compiles from `Lowered` (#1071b); real-card program wiring waits on `RealBook` | follows |
+| 717.2, 717.2a | Class level bars: activated level-up at sorcery speed, and statics per level | `gx-compile::class` class bar expansion | `compile` — `717.2a` proven by scenario + mutant in the scenario program (`717.2` unproven); lowers from the parse (#1071a); compiles from `Lowered` (#1071b); the real-card program serves the gates and the bars from `gx-bench::real::class`; a real Class face does not lower yet (its level text parses as a trigger on gaining a level) | follows |
 | 717.2b | Level is a non-copiable designation kept even if it stops being a Class | `gx-state::store` `DESIGNATION` class level | `table` | follows |
 | 717.2c | "Gain a level" means activate a level bar | `gx-compile::keyword` | `compile` | follows |
 | 717.2d | No level reads as 1 | `gx-compile::filter` level read default | `filter` — proven by scenario + mutant in the scenario program; real cards do not lower to this yet (#1071a, #1071b; real-card program pending an owner decision on `crates/gx-bench/src`) | follows |
-| 717.3 | Unbarred abilities work normally | `gx-compile::keyword` | `compile` | follows |
+| 717.3 | Unbarred abilities work normally | `gx-compile::keyword` | `compile` — the real-card program serves the level-1 gates from `gx-bench::real::class` | follows |
 | 717.4 | Leveler level counters are not class levels | `gx-compile::keyword` separate expansions | `compile` | follows |
 | 718 | Group title | none | `definition` | none |
 | 718.1, 718.2, 718.2a, 718.2b | Attractions and the Attraction deck | `gx-state::zone` per-seat Attraction deck zone; deck checks in `gx-core::control::game` | `event` | not-impl |

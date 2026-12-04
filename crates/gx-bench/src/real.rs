@@ -15,6 +15,7 @@
 
 pub mod casting;
 pub mod cda;
+pub mod class;
 pub mod cmdr;
 pub mod costred;
 pub mod cycling;
@@ -34,6 +35,7 @@ pub mod statics;
 pub mod tokens;
 mod trig;
 
+use gx_compile::filter::{Refusal, Subtypes};
 use gx_compile::layout::{Row, compile, types};
 use gx_core::trigger::keyword;
 use gx_front::{lower, ogram};
@@ -80,6 +82,10 @@ pub struct RealBook {
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
     statics: statics::Statics,
+    /// The Class level gates (`Program::has_class_levels`,
+    /// `Program::static_min_level`, `Program::trigger_min_level`,
+    /// `Program::ability_level_req`).
+    class: class::Levels,
     /// Token faces: rows past the cards ([`tokens`]).
     tokens: usize,
     /// Each row's layer-0 face, built once (a card's name id is its card
@@ -248,6 +254,24 @@ impl Program for RealBook {
     fn has_landwalk(&self) -> bool {
         self.mech.landwalk()
     }
+    fn has_class_levels(&self) -> bool {
+        self.class.any()
+    }
+    fn static_min_level(&self, card: u16, _: u8, i: u8) -> u8 {
+        self.class.static_min(card, i)
+    }
+    fn trigger_min_level(&self, card: u16, _: u8, i: u8) -> u8 {
+        self.class.trigger_min(card, i)
+    }
+    fn ability_level_req(&self, routine: u16) -> (u8, u8) {
+        let Some(k) = (routine < TRIGGERS)
+            .then(|| routine.checked_sub(ABILITIES))
+            .flatten()
+        else {
+            return (0, 0);
+        };
+        self.class.ability_req(k / 8, (k % 8) as u8)
+    }
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
     }
@@ -401,6 +425,25 @@ pub(crate) fn colour_of(r: &Row) -> Option<Option<u8>> {
     Some(c)
 }
 
+/// The row of one lowered card: a face carrying Class level bars through
+/// [`gx_compile::class::compile_class`] (CR 717.2a), every other card through
+/// [`compile`]. The bars are the levels the lowering recorded beside the card
+/// ([`lower::Lowered::levels`]).
+pub fn compile_row(l: &lower::Lowered, st: &Subtypes) -> Result<Row, Refusal> {
+    if l.levels.is_empty() {
+        return compile(&l.card, st);
+    }
+    let bars: Vec<gx_compile::class::ClassBar> = l
+        .levels
+        .iter()
+        .map(|lv| gx_compile::class::ClassBar {
+            cost: lv.cost,
+            first: lv.first,
+        })
+        .collect();
+    gx_compile::class::compile_class(&l.card, &bars, st)
+}
+
 impl RealBook {
     /// The program of these lowered cards, card id = index + 1; a card that
     /// does not compile is an error.
@@ -414,10 +457,10 @@ impl RealBook {
             m::word(m::key(0, t, m::GENERIC), n)
         };
         // One subtype table for the program: faces and filters agree.
-        let st = gx_compile::filter::Subtypes::default();
+        let st = Subtypes::default();
         let mut compiled = cards
             .iter()
-            .map(|l| compile(&l.card, &st))
+            .map(|l| compile_row(l, &st))
             .collect::<Result<Vec<_>, _>>()?;
         // Token faces become rows past the cards (card id = index + 1).
         let linked = tokens::link(&mut compiled)?;
@@ -448,6 +491,7 @@ impl RealBook {
         }
         let triggers = rows.iter().any(|r| !r.triggers.is_empty());
         let statics = statics::Statics::of(&rows)?;
+        let class = class::Levels::of(&rows);
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
@@ -478,6 +522,7 @@ impl RealBook {
         });
         Ok(Self {
             statics,
+            class,
             tokens: token_names.len(),
             faces,
             rows,
