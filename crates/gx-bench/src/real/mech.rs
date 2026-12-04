@@ -155,3 +155,33 @@ pub fn face(r: &Row, base: Face) -> Face {
         ..base
     }
 }
+
+/// Each row's layer-0 face, with its keyword mechanics' bytes
+/// ([`face`]); the rows past the cards are token faces named by
+/// `tokens` (in order), a card's name id is its card id.
+pub(super) fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
+    let first = rows.len() - tokens.len();
+    rows.iter()
+        .enumerate()
+        .map(|(i, r)| {
+            face(
+                r,
+                Face {
+                    types: r.types,
+                    supertypes: r.supertypes,
+                    colours: r.colours,
+                    keywords: r.keywords,
+                    power: r.power,
+                    toughness: r.toughness,
+                    name: i
+                        .checked_sub(first)
+                        .and_then(|k| tokens.get(k).copied())
+                        .unwrap_or(i as u32 + 1),
+                    mana_value: r.mana_value,
+                    no_cost: r.no_cost,
+                    ..Face::default()
+                },
+            )
+        })
+        .collect()
+}

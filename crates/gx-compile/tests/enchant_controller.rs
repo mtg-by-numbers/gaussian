@@ -11,6 +11,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
+use gx_compile::layout::types::CREATURE;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
@@ -18,8 +19,6 @@ use gx_ir::filter::{CardType, Relation};
 use gx_ir::keyword::{Hosts, Keyword};
 use gx_prog::filter::patch;
 use gx_prog::spell::enchant;
-
-const CREATURE: u16 = 1 << gx_compile::filter::type_bit(CardType::Creature);
 
 fn aura(controller: Option<Relation>) -> Card {
     Card {
