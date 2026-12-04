@@ -25,7 +25,7 @@
 
 use super::{Compiled, Text, each_obj, filter_ref, player};
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
@@ -127,5 +127,39 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     };
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
+    Ok(())
+}
+
+/// Compiles an `Effect::ChooseMove` instruction `e` into `t` (CR 608.2d,
+/// 400.3): the player picks one permanent of `set` they control with
+/// `CHOOSE_OBJ`, and `MOVE_SET` sends the pick to its owner's hand. Only the
+/// ability's controller chooses, only to the hand, and only among a shared
+/// battlefield set; any other shape refuses by name.
+pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Effect::ChooseMove { player, set, to } = e else {
+        return Ok(());
+    };
+    if !c.adds.is_empty() {
+        return Err("engine:choose move in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose move in a batch".into());
+    }
+    if *player != PlayerRef::You || *to != Destination::Hand {
+        return Err("engine:choose move shape".into());
+    }
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Err("engine:choose move set".into());
+    };
+    let set_reg = free_set(t)?;
+    let f = filter_ref(c, filter, t.st)?;
+    let seat = super::player(player, t)?;
+    t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
+    t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));
     Ok(())
 }

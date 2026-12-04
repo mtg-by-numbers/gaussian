@@ -480,6 +480,12 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
             i += used;
             continue;
         }
+        // A choice of one permanent and its move (`super::lanes::m1_t15`).
+        if let Some((used, res)) = super::lanes::m1_t15::pair(ins, i) {
+            out.push(res?);
+            i += used;
+            continue;
+        }
         let inst = &ins[i];
         super::library::look::note_search(inst, &mut searched);
         if kind(inst) == Some("Effect") {

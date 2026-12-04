@@ -117,20 +117,6 @@ fn put_from_hand_refuses() {
     );
 }
 
-/// SK-CHOOSE (CR 608.2d): `ChooseMove` is reachable and refused by name
-/// until the compile lands.
-#[test]
-fn choose_move_refuses() {
-    assert_eq!(
-        refusal(Effect::ChooseMove {
-            player: PlayerRef::You,
-            set: battlefield(Filter::Any),
-            to: gx_ir::effect::Destination::Hand,
-        }),
-        "engine:choose move not built"
-    );
-}
-
 /// M1T-8 filled the filter in too: "destroy each creature attacking you"
 /// compiles, its atom reading the candidate's combat-table defender.
 #[test]
