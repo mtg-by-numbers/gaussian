@@ -124,7 +124,7 @@ fn widen_reach(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     let reach = ce::reach_src_words(orders, s);
     for k in 0..dr.slot_words() {
         let rw = reach.get(k).map_or(0, |w| u64::from_le_bytes(*w));
-        let mut m = dr.summary_word(k) & rw;
+        let mut m = dr.chars_summary_word(k) & rw;
         while m != 0 {
             let si = 64 * k + m.trailing_zeros() as usize;
             m &= m - 1;
@@ -279,11 +279,13 @@ fn clear_set(set: &mut [u32]) {
     set.fill(0);
 }
 
-/// Fills R from the dirty summary (03 "Incremental behaviour"): only the
-/// slots it names can hold a dirty input, a word of 64 at a time. A slot
-/// dirty in status facets alone is patched rather than walked, unless an
-/// entry was added (`added` walks every slot its reach names). Returns
-/// whether R's list overflowed.
+/// Fills R from the `chars` dirty summary (03 "Incremental behaviour"): only
+/// the slots it names can hold a dirty input, a word of 64 at a time. It is
+/// the slots whose mask may hold a [`SLOT_INPUTS`] facet, not the shared
+/// summary, which a stale view keeps a slot in long after `chars` read its
+/// bits. A slot dirty in status facets alone is patched rather than walked,
+/// unless an entry was added (`added` walks every slot its reach names).
+/// Returns whether R's list overflowed.
 #[inline(always)]
 fn dirty_reach(
     dr: &gx_state::event::DerivedRegions<'_>,
@@ -301,7 +303,7 @@ fn dirty_reach(
     // last block reads the mask through `dirty_slot`, as before).
     let rows = dr.dirty.as_chunks::<8>().0;
     for k in 0..dr.slot_words() {
-        let mut m = dr.summary_word(k);
+        let mut m = dr.chars_summary_word(k);
         let block = rows
             .get(64 * k..64 * k + 64)
             .and_then(|b| <&[[u8; 8]; 64]>::try_from(b).ok());

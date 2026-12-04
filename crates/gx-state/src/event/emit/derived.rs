@@ -3,6 +3,8 @@
 use crate::event::facet::{self, FacetSet};
 use crate::event::{EventKind, WRITES};
 
+mod take;
+
 /// View generations in `derived` (16, after the 64 facet generations; D11).
 pub const VIEWS: usize = 16;
 
@@ -148,6 +150,14 @@ pub const STALES: [u32; 128] = {
     t
 };
 
+/// The slot facets `chars` reads: its `SLOT_INPUTS` in gx-view, which asserts
+/// its equality at compile time. A slot marking that meets it sets the slot's
+/// `chars`-only dirty-summary bit ([`CHARS_SET`]), so a `chars` refresh walks
+/// only slots it has something to read in (06 "Incremental behaviour").
+/// [`VIEW_READS`]' `chars` row is this set plus the seat header facet
+/// `SEAT_STATUS`, which no slot mask holds.
+pub const CHARS_READS: FacetSet = VIEW_READS[1] & !facet::SEAT_STATUS;
+
 /// Every facet some view reads: a slot marking that meets it sets the
 /// slot's dirty-summary bit (03 "Incremental behaviour").
 pub const ANY_READ: FacetSet = {
@@ -276,13 +286,30 @@ pub struct DerivedRegions<'a> {
     /// Slot summaries (01 ledger): the dirty summary (S bits: a slot whose
     /// mask may hold an [`ANY_READ`] facet), then the `chars` moves (S bits:
     /// a slot whose `chars` entry changed since `sba_cand`'s last refresh),
-    /// then one owed set per [`OWED_VIEWS`] view (S bits each).
+    /// then one owed set per [`OWED_VIEWS`] view (S bits each), then `chars`'
+    /// own dirty summary ([`CHARS_SET`]: a slot whose mask may hold a
+    /// [`CHARS_READS`] facet).
     pub marks: &'a mut [u8],
+    /// Byte offset of `chars`' own dirty summary in `marks`
+    /// ([`Self::chars_marks_at`]), held so a slot marking does no `s`
+    /// arithmetic.
+    pub chars_at: usize,
     /// Slot count S.
     pub s: usize,
 }
 
 impl DerivedRegions<'_> {
+    /// Index of the `chars` dirty summary in `marks`, after the shared dirty
+    /// summary, the `chars` moves and the three owed sets (01 ledger).
+    pub const CHARS_SET: usize = 5;
+
+    /// Byte offset of the `chars` dirty summary in `marks` at S slots, the
+    /// one constant a marking needs (a marking is the hottest write in
+    /// `emit`; `self.s` arithmetic there is not free).
+    pub const fn chars_marks_at(s: usize) -> usize {
+        Self::CHARS_SET * (s / 8)
+    }
+
     #[inline]
     pub(super) fn or_mask(&mut self, i: usize, f: FacetSet) {
         if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(i) {
@@ -308,7 +335,9 @@ impl DerivedRegions<'_> {
             return;
         }
         // One compare per marking: a slot past the mark raises it (SLOT_HIGH).
-        if slot >= self.high() {
+        // The raw word, not `high()`: `slot < s` here, and a raw mark at or
+        // past S can never be raised by a slot below S, so the clamp is moot.
+        if slot >= self.generation(64 + SLOT_HIGH) as usize {
             self.set_generation(64 + SLOT_HIGH, slot as u32 + 1);
         }
         if let Some(w) = self.dirty.as_chunks_mut::<8>().0.get_mut(slot) {
@@ -316,8 +345,18 @@ impl DerivedRegions<'_> {
         }
         // Unconditional: a summary bit is a superset, and the first `take`
         // of a slot holding no read facet clears it.
-        if let Some(b) = self.marks.get_mut(slot / 8) {
-            *b |= 1 << (slot % 8);
+        let (marks, chars_at) = (&mut *self.marks, self.chars_at);
+        let (byte, bit) = (slot / 8, 1u8 << (slot % 8));
+        if let Some(b) = marks.get_mut(byte) {
+            *b |= bit;
+        }
+        // The `chars` summary names only the slots `chars` has a facet to read
+        // in: one test per marking, and a `chars` refresh walks it, not the
+        // shared set (06 "Incremental behaviour").
+        if f & CHARS_READS != 0
+            && let Some(b) = marks.get_mut(chars_at + byte)
+        {
+            *b |= bit;
         }
     }
     #[inline]
@@ -372,6 +411,13 @@ impl DerivedRegions<'_> {
     #[inline]
     pub fn summary_word(&self, k: usize) -> u64 {
         self.mark_word(0, k)
+    }
+    /// `chars` dirty-summary word `k` ([`CHARS_SET`]): bit `b` set when slot
+    /// `64k + b` may hold a dirty facet [`CHARS_READS`] names (a superset, and
+    /// a subset of [`Self::summary_word`]; 06 "Incremental behaviour").
+    #[inline]
+    pub fn chars_summary_word(&self, k: usize) -> u64 {
+        self.mark_word(self.chars_at, k)
     }
     /// Records that slot `slot`'s `chars` entry changed (06, 09).
     #[inline]
@@ -531,58 +577,12 @@ impl DerivedRegions<'_> {
                 if left & ANY_READ == 0 {
                     self.put_mark(i, false);
                 }
+                if left & CHARS_READS == 0 {
+                    self.put_mark(8 * self.chars_at + i, false);
+                }
             }
         }
         had & f
-    }
-    /// Clears facets `f` on every slot, seats untouched: [`Self::take_slot`]
-    /// for each slot the dirty summary names (a slot outside it holds no
-    /// facet a view reads; 03 "Incremental behaviour").
-    #[inline]
-    pub fn take_slots(&mut self, f: FacetSet) {
-        if f == 0 {
-            return;
-        }
-        let fresh = self.fresh();
-        for k in 0..self.slot_words() {
-            let sw = self.summary_word(k);
-            if sw == 0 {
-                continue;
-            }
-            let (mut m, mut keep) = (sw, sw);
-            // The slots of this word owed to each owed view, written once.
-            let mut owed = [0u64; OWED_VIEWS];
-            while m != 0 {
-                let b = m.trailing_zeros();
-                m &= m - 1;
-                let i = 64 * k + b as usize;
-                let had = self.mask(i);
-                let took = had & f;
-                if took != 0 {
-                    let views = owed.iter_mut().zip(&OWED_READS).zip(&OWED_FRESH);
-                    for ((o, reads), bit) in views {
-                        let owes = took & reads != 0 && fresh & bit == 0;
-                        *o |= u64::from(owes) << b;
-                    }
-                    if let Some(x) = self.dirty.get_mut(8 * i..8 * i + 8) {
-                        x.copy_from_slice(&(had & !f).to_le_bytes());
-                    }
-                }
-                if had & !f & ANY_READ == 0 {
-                    keep &= !(1 << b);
-                }
-            }
-            for (which, &o) in owed.iter().enumerate() {
-                if o != 0 {
-                    let at = self.owed_at(which) / 8;
-                    let w = self.mark_word(at, k);
-                    self.set_mark_word(at, k, w | o);
-                }
-            }
-            if keep != sw {
-                self.set_mark_word(0, k, keep);
-            }
-        }
     }
     /// Clears facets `f` on every slot and seat (a view that rebuilt in full).
     #[inline]
@@ -605,8 +605,12 @@ impl DerivedRegions<'_> {
             }
         }
         for si in 0..hi {
-            if self.mask(si) & ANY_READ == 0 {
+            let left = self.mask(si);
+            if left & ANY_READ == 0 {
                 self.put_mark(si, false);
+            }
+            if left & CHARS_READS == 0 {
+                self.put_mark(8 * self.chars_at + si, false);
             }
         }
     }

@@ -164,6 +164,7 @@ macro_rules! layout {
                     dirty: &mut self.dirty,
                     generations: &mut self.generations,
                     marks: &mut self.slot_marks,
+                    chars_at: DerivedRegions::chars_marks_at(crate::store::$m::S),
                     s: crate::store::$m::S,
                 }
             }
