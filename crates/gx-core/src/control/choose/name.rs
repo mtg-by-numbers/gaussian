@@ -9,14 +9,14 @@
 //! `CHOOSE | idx` codes with no `DONE` (`min = max = 1`): `S` shortlist entries
 //! from `Program::choosable_names()` (cards present in the game, ascending name
 //! id), followed by `U = Program::name_count()` universe entries, one per name
-//! id `0..U` in release table order. Duplicates between the two ranges are
+//! id `1..=U` in release table order (id 0 is the "no name" sentinel and is never offered; CR 201.4). Duplicates between the two ranges are
 //! harmless (two codes, one outcome). Candidates need no bitset and no copy:
 //! the enumerator pushes `0..S + U` lazily as one `Sink::push_range`
 //! run (O(1), however large the universe), so `Sink::nth(i)` stops at entry `i`. With `S + U == 0` the choice is skipped
 //! and the destination register stays 0 (CR 101.3).
 //!
 //! [`answer`] keeps the chosen index in the frame's pick set; [`deliver_picks`]
-//! delivers `choosable_names()[idx]` for `idx < S` and `idx - S` otherwise as a
+//! delivers `choosable_names()[idx]` for `idx < S` and `idx - S + 1` otherwise as a
 //! plain `u32` name id into register `reg` of the destination `Resolve` frame
 //! through `resolve::put_reg` (the same path `choose::flow` uses). A seat that
 //! left before answering delivers nothing and the register stays 0 (CR 800.4a).
@@ -130,7 +130,7 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     } else if let Some(off) = idx.checked_sub(names.len() as u32)
         && off < prog.name_count()
     {
-        off
+        off + 1
     } else {
         return Ok(());
     };

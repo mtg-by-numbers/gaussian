@@ -179,17 +179,17 @@ fn name_choice_scenarios_and_mutants_fail_at_expected_facts() {
         ),
         (
             "scenarios/712/a-double-faced-card-offers-both-face-names.scn",
-            "8 name choices",
+            "7 name choices",
             "Night Prowler",
         ),
         (
             "scenarios/710/a-flip-card-offers-both-names.scn",
-            "8 name choices",
+            "7 name choices",
             "Dusk Monk",
         ),
         (
             "scenarios/716/an-adventure-card-offers-both-names.scn",
-            "8 name choices",
+            "7 name choices",
             "Errand Abroad",
         ),
     ];

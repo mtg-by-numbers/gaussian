@@ -29,7 +29,7 @@ p2 pass
 
 [expect]
 decision p1 choose
-name-choices 10
+name-choices 9
 offered choose "Name Rite"
 offered choose "Left Half"
 offered choose "Right Half"

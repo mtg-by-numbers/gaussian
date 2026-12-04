@@ -461,7 +461,7 @@ pub trait Program {
     fn choosable_names(&self) -> &[u32] {
         &[]
     }
-    /// Number of card names legal to name (CR 201.4): ids `0..name_count` of the release table.
+    /// Number of card names legal to name (CR 201.4): ids `1..=name_count` of the release table (0 is the no-name sentinel).
     fn name_count(&self) -> u32 {
         0
     }

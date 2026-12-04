@@ -186,16 +186,29 @@ fn name_range_option_carries_first_and_count_and_round_trips() {
         assert_eq!(range_act.subject, Named::NameRange { first: s, count: 5 });
         assert_eq!(range_act.value, 5);
 
-        // Round-trip a pick inside the range: name_id = 3 -> CHOOSE | (3 + 3).
+        // Round-trip a pick inside the range: name_id = 3 -> CHOOSE | (S + 3 - 1).
         let picked = range_act
             .subject
             .pick_name_code(3)
-            .expect("name_id 3 is in 0..5");
-        assert_eq!(picked, code(class::CHOOSE, s + 3));
+            .expect("name_id 3 is in 1..=5");
+        assert_eq!(picked, code(class::CHOOSE, s + 2));
         let decoded = o.decode_code(picked);
         assert_eq!(decoded.class, class::CHOOSE);
         assert_eq!(decoded.value, 3);
-        assert_eq!(range_act.subject.pick_name_code(5), None);
+        assert_eq!(
+            range_act.subject.pick_name_code(0),
+            None,
+            "0 is the no-name sentinel"
+        );
+        assert_eq!(
+            range_act
+                .subject
+                .pick_name_code(5)
+                .map(|c| c - code(class::CHOOSE, s)),
+            Some(4),
+            "the last card is nameable"
+        );
+        assert_eq!(range_act.subject.pick_name_code(6), None);
 
         let width = usize::from(OPTION_W);
         let mut buf = vec![0i32; width * o.len()];
@@ -243,8 +256,8 @@ fn name_range_option_carries_first_and_count_and_round_trips() {
         let picked = range_act
             .subject
             .pick_name_code(24_997)
-            .expect("name_id 24_997 is in 0..30_000");
-        assert_eq!(picked, code(class::CHOOSE, s + 24_997));
+            .expect("name_id 24_997 is in 1..=30_000");
+        assert_eq!(picked, code(class::CHOOSE, s + 24_996));
         assert_eq!(o.decode_code(picked).value, 24_997);
 
         let width = usize::from(OPTION_W);
