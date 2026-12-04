@@ -573,3 +573,46 @@ fn a_keyword_grant_changes_who_can_block() {
     );
     assert_eq!(blocks(true), (true, 0, power), "the granted flier cannot");
 }
+
+/// A synthetic row holding `n` statics of one pump part each.
+fn row_with(n: usize, p: i16) -> Row {
+    let part = gx_compile::statics::PartRow {
+        op: Op::ModPt { p, t: p },
+        scope: Scope::default(),
+    };
+    Row {
+        statics: (0..n)
+            .map(|_| gx_compile::statics::StaticRow {
+                parts: vec![part],
+                ..Default::default()
+            })
+            .collect(),
+        ..Row::default()
+    }
+}
+
+/// CR 604.1: a static of a card id past 1,023 loads, ids are dense across
+/// the book, and one read of the flat table gives the part. An off-by-one in
+/// the offset table fails the pump values below.
+#[test]
+fn static_routine_ids_are_dense_and_the_part_table_is_flat() {
+    use gx_bench::real::statics::{BASE, END, Statics};
+    let mut rows = vec![Row::default(); 1_499];
+    rows.push(row_with(1, 3));
+    rows.push(Row::default());
+    rows.push(row_with(2, 5));
+    let s = Statics::of(&rows).expect("a card id past 1,023 loads");
+    let a = s.of_card(1_500);
+    assert_eq!(a.len(), 1);
+    assert!((BASE..END).contains(&a[0].routine));
+    assert_eq!(a[0].routine, BASE);
+    assert!(s.of_card(1_501).is_empty());
+    let b = s.of_card(1_502);
+    assert_eq!((b[0].routine, b[1].routine), (BASE + 1, BASE + 2));
+    let p = s.part(a[0].routine, 0).expect("part 0");
+    assert_eq!((p.p, p.t), (3, 3));
+    assert!(s.part(a[0].routine, 1).is_none());
+    assert_eq!(s.part(b[1].routine, 0).map(|p| p.p), Some(5));
+    assert!(s.part(b[1].routine + 1, 0).is_none());
+    assert!(s.part(BASE - 1, 0).is_none());
+}

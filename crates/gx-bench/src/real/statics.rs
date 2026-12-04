@@ -3,8 +3,9 @@
 //! of [`super::RealBook`].
 //!
 //! Each compiled `gx_compile::statics::StaticRow` is one [`Static`] whose
-//! routine id is [`BASE`]` + card * 8 + i` (above the spell routines, which
-//! are card ids, and below the mana abilities at `0x2800`), and each of its
+//! routine id is [`BASE`]` + n` for the n-th static of the whole book, in card
+//! order then printed order (above the spell routines, which are card ids, and
+//! below the mana abilities at `0x2800`; up to 8,192 statics), and each of its
 //! part rows one [`Part`]: a pump at layer 7c (CR 613.4c), a keyword grant
 //! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
 //! scope mapped onto `ce::part::Filter` field by field.
@@ -17,8 +18,9 @@
 //! skip the work (`Program::has_statics`, `Program::has_static_conds`,
 //! `Program::has_dynamic_static_conds`, `Program::has_unless_rules`).
 //!
-//! Cost: the `Static` lists are built once with the program; a read is two
-//! vector indexes. A card with no static answers an empty slice, which is
+//! Cost: the `Static` lists and one flat table of every part are built once
+//! with the program; `Statics::part` is two reads of the offset table and one
+//! of the part table. A card with no static answers an empty slice, which is
 //! all a program of the proof-of-concept decks ever answers - and such a
 //! program says so once, through `has_statics`, so `ce` never asks per slot.
 //!
@@ -43,8 +45,8 @@ const _: () = assert!(gx_compile::statics::cond::LIFE_AT_LEAST == static_cond::L
 const _: () =
     assert!(gx_compile::statics::cond::UNLESS_OTHER_POWER == static_cond::UNLESS_OTHER_POWER);
 
-/// Routine ids of static abilities: `BASE + card * 8 + i`, above the spell
-/// rows (card ids) and below the mana abilities.
+/// Routine ids of static abilities: `BASE + n` for the n-th static of the
+/// book, above the spell rows (card ids) and below the mana abilities.
 pub const BASE: u16 = 0x0800;
 /// The first routine id past the statics' (the mana abilities').
 pub const END: u16 = 0x2800;
@@ -67,6 +69,11 @@ pub struct Statics {
     any: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
+    /// Every part of every static, in routine order.
+    parts: Vec<Part>,
+    /// Index into `parts` of each static's first part, one entry per static
+    /// plus one (the end).
+    first: Vec<u32>,
 }
 
 /// The `gx-view` part of one compiled part row, and whether it is a
@@ -118,29 +125,37 @@ fn part_of(r: &PartRow) -> Part {
 }
 
 impl Statics {
-    /// The statics of `rows` (card id = index + 1). A card whose routine
-    /// ids would pass [`END`] is an error (at most 1,023 cards have room).
+    /// The statics of `rows` (card id = index + 1). Routine ids are dense in
+    /// book order; more statics than fit below [`END`] is an error.
     pub fn of(rows: &[Row]) -> Result<Self, String> {
         let mut by_card = Vec::with_capacity(rows.len());
         let mut conds = Vec::with_capacity(rows.len());
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
         let mut any = false;
         let mut filters = Vec::new();
+        let mut parts = Vec::new();
+        let mut first = vec![0u32];
         for (k, r) in rows.iter().enumerate() {
             let mut v = Vec::with_capacity(r.statics.len());
             let mut c = Vec::with_capacity(r.statics.len());
-            for (i, s) in r.statics.iter().enumerate() {
-                let routine = (k + 1)
-                    .checked_mul(8)
-                    .and_then(|x| x.checked_add(usize::from(BASE) + i))
-                    .filter(|&x| x < usize::from(END))
-                    .ok_or_else(|| format!("card {} has no room for static routine ids", k + 1))?;
+            for s in r.statics.iter() {
+                let n = first.len() - 1;
+                let routine = usize::from(BASE) + n;
+                if routine >= usize::from(END) {
+                    let total: usize = rows.iter().map(|r| r.statics.len()).sum();
+                    return Err(format!(
+                        "{total} statics leave no room for routine ids below {END:#06x} (card {} is past it)",
+                        k + 1
+                    ));
+                }
                 // Routine ids ascend with (card, i), so the table is sorted.
                 for (k, p) in s.parts.iter().enumerate() {
                     if let Some(f) = p.scope.prog {
                         filters.push((routine as u16, k as u8, f));
                     }
                 }
+                parts.extend(s.parts.iter().map(part_of));
+                first.push(u32::try_from(parts.len()).map_err(|e| e.to_string())?);
                 v.push(Static {
                     routine: routine as u16,
                     parts: u8::try_from(s.parts.len()).map_err(|e| e.to_string())?,
@@ -170,6 +185,8 @@ impl Statics {
             unless_any,
             any,
             filters,
+            parts,
+            first,
         })
     }
 
@@ -248,17 +265,16 @@ impl Statics {
         self.filters.get(i).map(|x| &x.2)
     }
 
-    /// Part `part` of static routine `routine`.
-    pub fn part(&self, rows: &[Row], routine: u16, part: u8) -> Option<Part> {
-        let k = (routine < END)
-            .then(|| routine.checked_sub(BASE))
-            .flatten()?;
-        let row = rows.get(usize::from(k / 8).checked_sub(1)?)?;
-        let p = row
-            .statics
-            .get(usize::from(k % 8))?
-            .parts
-            .get(usize::from(part))?;
-        Some(part_of(p))
+    /// Part `part` of static routine `routine`: one read of the flat table.
+    pub fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        let k = usize::from(routine.checked_sub(BASE)?);
+        let at = *self.first.get(k)? as usize;
+        let end = *self.first.get(k + 1)? as usize;
+        let j = at + usize::from(part);
+        if j < end {
+            self.parts.get(j).copied()
+        } else {
+            None
+        }
     }
 }

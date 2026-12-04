@@ -41,7 +41,7 @@ fn a_counted_size_part_is_a_layer_seven_a_cda() {
     let rows = [row(vec![own(COp::SetPtCount(arg))])];
     let statics = Statics::of(&rows).expect("the rows fit the routine ids");
     let part = statics
-        .part(&rows, statics.of_card(1)[0].routine, 0)
+        .part(statics.of_card(1)[0].routine, 0)
         .expect("part 0 of card 1's static");
     assert_eq!(part.layer, layer::L7A);
     assert_eq!(part.op, Op::SetPtCount);
