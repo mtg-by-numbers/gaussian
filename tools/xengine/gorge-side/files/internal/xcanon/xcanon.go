@@ -31,6 +31,31 @@
 //  4. Attackers and blockers are asked one creature at a time in ascending ref.
 //  5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //  6. Trigger order is one placement per decision.
+//
+// # Arrange, division and unless
+//
+// Three decision kinds are a sequence of small decisions, never one large
+// option list (as a multi-discard is already one decision per card).
+//
+// Arrange (KindArrange, CR 701.22 scry, CR 701.25 surveil) is two phases over
+// the cards one ask offers. Phase one is one decision per card in ascending
+// canonical ref order whose options are the destinations that card may take:
+// ActTop (the card stays on top, in the order phase two gives), ActBottom (the
+// bottom of its owner's library) or ActGraveyard (its owner's graveyard); the
+// card is in A and its owner in Flags. A destination the ask's bounds force is
+// the decision's only option and is elided. Phase two is one decision per
+// position of the cards sent ActTop: ActNextOnTop with the card in A, the first
+// position naming the next card drawn, the last position elided.
+//
+// Division (KindDivision, CR 601.2d, CR 510.1c) is one decision per point of
+// damage: ActAssign with the recipient in B (a target's ref, or a seat ref for
+// a player) and that recipient's owner in Flags, options ascending so the
+// recipients come in canonical ref order. Combat damage has no floor, so its
+// sequence is one pick per point; a total divided among targets gives each
+// target one point first, so its sequence places only the points above it.
+//
+// Unless (KindUnless, CR 118.12) is the two-option election ActPay or
+// ActDecline; the payment a ActPay leads to is the ordinary payment decisions.
 package xcanon
 
 import "sort"
@@ -108,6 +133,20 @@ const (
 	ActNo       uint8 = 0xA1
 	ActPick     uint8 = 0xB0
 	ActDone     uint8 = 0xF0
+	// ActTop is an arranged card that stays on top (Phase two orders it).
+	ActTop uint8 = 0xC0
+	// ActBottom is an arranged card that goes to the bottom of its library.
+	ActBottom uint8 = 0xC1
+	// ActGraveyard is an arranged card that goes to its owner's graveyard.
+	ActGraveyard uint8 = 0xC2
+	// ActNextOnTop is the next card of the kept cards' order (A is the card).
+	ActNextOnTop uint8 = 0xC3
+	// ActAssign is one point of damage to the recipient in B.
+	ActAssign uint8 = 0xC4
+	// ActPay is an unless election: pay the cost.
+	ActPay uint8 = 0xC5
+	// ActDecline is an unless election: decline.
+	ActDecline uint8 = 0xC6
 )
 
 // Canonical decision kinds.
@@ -118,6 +157,9 @@ const (
 	KindBlock    uint8 = 3
 	KindChoose   uint8 = 4
 	KindOrder    uint8 = 5
+	KindArrange  uint8 = 6
+	KindDivision uint8 = 7
+	KindUnless   uint8 = 8
 )
 
 // Canonical turn steps (CR 500 to 514).

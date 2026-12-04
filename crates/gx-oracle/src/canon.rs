@@ -44,9 +44,47 @@
 //! | `DONE` | `0xF0` | — |
 //!
 //! `flags` bits `0..=3` carry `owner_seat + 1` of the object in `a` (or `b`
-//! for `TARGET` and `ATTACK`), and `0` when not an object. Options of a
-//! decision are sorted ascending; the **choice index** is the position in that
-//! sorted list.
+//! for `TARGET`, `ATTACK` and `ASSIGN`), and `0` when not an object. Options of
+//! a decision are sorted ascending; the **choice index** is the position in
+//! that sorted list.
+//!
+//! ## Arrange, division and unless
+//!
+//! Three decision kinds are a sequence of small decisions, never one large
+//! option list -- the way a multi-discard is already one decision per card.
+//!
+//! `ARRANGE` (`kind::ARRANGE`, CR 701.22 scry, CR 701.25 surveil) is two
+//! phases over the cards one ask offers. Phase one is one decision per card
+//! in ascending canonical ref order whose options are the destinations that
+//! card may take: `TOP` (`act::TOP`, the card stays on top, in the order
+//! phase two gives), `BOTTOM` (`act::BOTTOM`, the bottom of its owner's
+//! library) or `GRAVEYARD` (`act::GRAVEYARD`, its owner's graveyard). The
+//! card is in `a` and its owner in `flags`. A destination the ask's bounds
+//! force is the decision's only option and is elided (rule 3), so the last
+//! card that may stay on top is a two-option decision and the last card that
+//! must leave is no decision at all. Phase two is one decision per position
+//! of the cards sent `TOP`: `NEXT_ON_TOP` (`act::NEXT_ON_TOP`, the card in
+//! `a`), the first position naming the next card drawn, the last position
+//! elided. The decode is the phase-one destinations in ref order and then the
+//! phase-two order.
+//!
+//! `DIVISION` (`kind::DIVISION`, CR 601.2d, CR 510.1c) is one decision per
+//! point of damage: `ASSIGN` (`act::ASSIGN`) with the recipient in `b` (a
+//! target's ref, or a seat ref for a player) and that recipient's owner in
+//! `flags`, options ascending so the recipients come in canonical ref order.
+//! A recipient takes the points whose picks name it. Combat damage has no
+//! floor, so its sequence is one pick per point of the damage; a total divided
+//! among targets gives each target one point first (CR 601.2d), so its
+//! sequence places only the points above that floor.
+//!
+//! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY`
+//! (`act::PAY`) or `DECLINE` (`act::DECLINE`). The payment a `PAY` leads
+//! to is the ordinary payment decisions; nothing about it is new here.
+//!
+//! `purpose` (rule 10) for these kinds is the purpose of the decision they
+//! replace: `pack(CAST or ACTIVATE, ...)` for a `DIVISION` that is part of
+//! announcing a cast or an activation (CR 601.2d), and `0` for an `ARRANGE`,
+//! a combat `DIVISION` and an `UNLESS`.
 //!
 //! ## Grain rules (adapters' obligations)
 //!
@@ -92,7 +130,10 @@
 //!     owner_flag)`; for every other decision (priority, mulligan, combat,
 //!     trigger-order decisions -- their triggers may have different sources,
 //!     so no one source's ref describes the decision -- choices made while a
-//!     spell or ability resolves, state-based choices), `0`.
+//!     spell or ability resolves, state-based choices), `0`. An `ARRANGE`,
+//!     `DIVISION` and `UNLESS` decision carries the purpose above (the
+//!     section "Arrange, division and unless"), which is this rule applied to
+//!     the decision it replaces.
 //!
 //! ## Projection (at each sync point)
 //!
@@ -231,6 +272,20 @@ pub mod act {
     pub const NO: u8 = 0xA1;
     pub const PICK: u8 = 0xB0;
     pub const DONE: u8 = 0xF0;
+    /// An arranged card stays on top (see `ARRANGE` above).
+    pub const TOP: u8 = 0xC0;
+    /// An arranged card goes to the bottom of its owner's library.
+    pub const BOTTOM: u8 = 0xC1;
+    /// An arranged card goes to its owner's graveyard.
+    pub const GRAVEYARD: u8 = 0xC2;
+    /// The next card of the kept cards' order (`a` = that card).
+    pub const NEXT_ON_TOP: u8 = 0xC3;
+    /// One point of damage to the recipient in `b`.
+    pub const ASSIGN: u8 = 0xC4;
+    /// An `UNLESS` election: pay the cost.
+    pub const PAY: u8 = 0xC5;
+    /// An `UNLESS` election: decline.
+    pub const DECLINE: u8 = 0xC6;
 }
 
 /// Canonical decision kinds.
@@ -241,6 +296,9 @@ pub mod kind {
     pub const BLOCK: u8 = 3;
     pub const CHOOSE: u8 = 4;
     pub const ORDER: u8 = 5;
+    pub const ARRANGE: u8 = 6;
+    pub const DIVISION: u8 = 7;
+    pub const UNLESS: u8 = 8;
 }
 
 /// Canonical turn steps (matching CR 500–514).

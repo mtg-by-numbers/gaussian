@@ -191,10 +191,16 @@ bits:  63..56    55..40    39..24    23..8     7..0
 
 Adapters enforce six **grain rules** ([`canon.rs:51-62`](../crates/gx-oracle/src/canon.rs#L51-L62)): mana abilities are never listed; payment uses engine auto-pay or the canonical payment rule (`W, U, B, R, G` then generic, from the lowest-ref untapped source producing each); single-option decisions undergo decision elision and are counted in `E`; attackers and blockers are asked one creature at a time in ascending ref; cast choices follow CR 601.2 order (modes, X, targets, division); trigger order is one placement per decision.
 
+Three decision kinds are a **sequence of small decisions**, never one large option list (the module docs of [`canon.rs`](../crates/gx-oracle/src/canon.rs) are the contract; `cargo test -p gx-oracle --test canon_kinds` pins the bytes):
+
+- **`ARRANGE`** (CR 701.22 scry, CR 701.25 surveil) is a destination decision per arranged card in ascending canonical ref order -- `TOP` (`0xC0`, stays on top for the next phase), `BOTTOM` (`0xC1`) or `GRAVEYARD` (`0xC2`), a destination the ask's bounds force being the only option and elided -- and then a `NEXT_ON_TOP` (`0xC3`) decision per position of the cards kept on top, the first position naming the next card drawn and the last elided.
+- **`DIVISION`** (CR 601.2d, CR 510.1c) is one `ASSIGN` (`0xC4`) decision per point of damage, the recipient in `b` (a target's ref, or a seat ref for a player) and its owner in `flags`, the options ascending so the recipients come in canonical ref order. Combat damage has no floor, so its sequence is one pick per point; a total divided among targets gives each target one point first, so its sequence places only the points above that floor.
+- **`UNLESS`** (CR 118.12) is the two-option election `PAY` (`0xC5`) or `DECLINE` (`0xC6`); the payment a `PAY` leads to is the ordinary payment decisions.
+
 At each sync point, `Projection::hash` ([`canon.rs:348-511`](../crates/gx-oracle/src/canon.rs#L348-L511)) hashes little-endian bytes of turn, canonical step (`0..=12`, CR 500–514), active seat, priority seat, per-seat `SeatProjection` (`life`, `lost`, `poison`, `hand_count`, `library_count`, `commander_tax`, `commander_damage` list), sorted `graveyard`, `exile`, and `command` ref lists, sorted `BattlefieldEntry` records (`BattlefieldEntry::BYTE_LEN = 14` bytes each), and top-down `stack` refs with FNV-1a 64. Trace lines (`#`, `D`, `S`, `E`, `X`, `O`, `P`, [`trace.rs:14-25,215-314`](../crates/gx-oracle/src/trace.rs#L14-L25)) use lowercase 16-hex-digit `u64` fields; perf mode folds every `D`, `S`, and `E` line (plus `\n`) into one FNV-1a 64 `rolling` digest ([`canon.rs:287-294`](../crates/gx-oracle/src/canon.rs#L287-L294)). Golden vectors live in [`tools/xengine/parity/golden/`](../tools/xengine/parity/golden/policy.tsv) and are pinned by `cargo test -p gx-oracle --test canon_golden`.
 
 <details>
-<summary>Full numbers: canonical decision, 29 rows</summary>
+<summary>Full numbers: canonical decision, 39 rows</summary>
 
 | Category | Name / tag | Code / range | Layout / meaning | Source |
 |---|---|---|---|---|
@@ -219,7 +225,17 @@ At each sync point, `Projection::hash` ([`canon.rs:348-511`](../crates/gx-oracle
 | Action `act` | `YES` | `0xA0` | no operands | [`canon.rs:172`](../crates/gx-oracle/src/canon.rs#L172) |
 | Action `act` | `NO` | `0xA1` | no operands | [`canon.rs:173`](../crates/gx-oracle/src/canon.rs#L173) |
 | Action `act` | `PICK` | `0xB0` | `a` = card ref | [`canon.rs:174`](../crates/gx-oracle/src/canon.rs#L174) |
+| Action `act` | `TOP` | `0xC0` | `a` = card ref; the `ARRANGE` card stays on top | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `BOTTOM` | `0xC1` | `a` = card ref; the bottom of its owner's library | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `GRAVEYARD` | `0xC2` | `a` = card ref; its owner's graveyard | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `NEXT_ON_TOP` | `0xC3` | `a` = card ref; the next card of the kept cards' order | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `ASSIGN` | `0xC4` | `b` = recipient ref, `flags` its owner; one point of damage | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `PAY` | `0xC5` | no operands; an `UNLESS` election to pay | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
+| Action `act` | `DECLINE` | `0xC6` | no operands; an `UNLESS` election to decline | [`canon.rs:276-288`](../crates/gx-oracle/src/canon.rs#L276-L288) |
 | Action `act` | `DONE` | `0xF0` | no operands | [`canon.rs:175`](../crates/gx-oracle/src/canon.rs#L175) |
+| Decision `kind` | `ARRANGE` | `6` | `TOP` / `BOTTOM` / `GRAVEYARD` per card in ref order, then `NEXT_ON_TOP` per kept position | [`canon.rs:292-303`](../crates/gx-oracle/src/canon.rs#L292-L303) |
+| Decision `kind` | `DIVISION` | `7` | one `ASSIGN` per point of damage, recipients ascending by ref | [`canon.rs:292-303`](../crates/gx-oracle/src/canon.rs#L292-L303) |
+| Decision `kind` | `UNLESS` | `8` | `PAY` or `DECLINE` | [`canon.rs:292-303`](../crates/gx-oracle/src/canon.rs#L292-L303) |
 | Trace line | `#` | header | `# engine=<e> commit=<c> policy=<p> view=<masked\|clairvoyant> start=<sha256> seats=<N>` | [`trace.rs:217-228`](../crates/gx-oracle/src/trace.rs#L217-L228) |
 | Trace line | `D` | decision | TSV: `D`, `g`, `k`, `seat`, `kind`, `purpose`, `n`, `options-hash`, `chosen`, `action` (in rolling digest) | [`trace.rs:233-247`](../crates/gx-oracle/src/trace.rs#L233-L247) |
 | Trace line | `S` | sync point | TSV: `S`, `g`, `k`, `projection-hash` (in rolling digest) | [`trace.rs:252-258`](../crates/gx-oracle/src/trace.rs#L252-L258) |

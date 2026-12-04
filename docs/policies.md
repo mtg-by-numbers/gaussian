@@ -166,7 +166,7 @@ No parity run yet. Once a parity run is published, this section renders four cha
 <details>
 <summary>Full numbers: canonical decision, 7 rows</summary>
 
-| Part | Summary (full 29-row bit table on [State encoding](state-encoding.md#the-canonical-decision-encoding)) |
+| Part | Summary (full 39-row bit table on [State encoding](state-encoding.md#the-canonical-decision-encoding)) |
 |---|---|
 | object ref (`u16`) | `0..=7` seats; `16 + seat*128 + pos` dealt cards; `0x4000 + n` created objects; `0xFFFF` none |
 | action (`u64`) | `act:8 \| a:16 \| b:16 \| x:16 \| flags:8`, sorted ascending; choice index is the sorted position |
