@@ -7,7 +7,7 @@ the record the engine runs. It says what each step decides and where each one re
 How the engine uses the record, and the plan for the refused cards, are in
 [Filters](16-filters.md); this page does not repeat them.
 
-![One filter at five stages](img/21-pipeline.svg)
+![One phrase, five stages: the text ends as one clause and one atom, tested as a masked compare and a power check.](img/21-pipeline.svg)
 
 The values in stages 3 and 4 are what main produces, printed by a throwaway test that
 lowered the stage 2 JSON with `gx_front::lower::filter::filter` and compiled it with
@@ -73,7 +73,7 @@ A pure multi-type union ("creature or artifact") is peeled off a target before
 compile, into the target's type bitmask (`peel_types`). Subtype names are numbered per
 program (`Subtypes`), so the record holds an id, never a name.
 
-![What each stage decides and refuses](img/21-decisions.svg)
+![Each stage refuses what it cannot carry, so the engine never meets a filter that does not fit.](img/21-decisions.svg)
 
 ## 4. The compiled record
 
@@ -82,7 +82,7 @@ byte and three read-sets that `with_reads` fills so the incremental views know w
 changes can alter an answer. It is `Copy` and holds no reference, so a target spec
 carries it inline. The size is the same, 240 B, whether it uses one clause or four.
 
-![The 240-byte record](img/21-record.svg)
+![The record is 240 bytes whatever it holds; this filter fills one of four clauses and one of four atoms.](img/21-record.svg)
 
 To test a candidate, the engine patches each clause's mask from the context, compares the
 candidate's 128-bit signature, and if that matches, checks the atoms tagged for that

@@ -6,7 +6,7 @@ a Room has two doors. This page says what rule each one adds, how the engine rep
 it, which face it shows in each zone, and exactly what is on main today against what is
 only designed.
 
-![Status of each layout family](img/18-status.svg)
+![The engine plays the face rules of eight families, but real cards lower only for Class, Case and Prototype.](img/18-status.svg)
 
 The short answer: the engine already plays the face rules for transform, modal
 double-faced, Adventure, split, flip, Class, Case and Prototype cards, proven on invented
@@ -44,7 +44,7 @@ byte from the cast operand (slot, cast mode, face). A card with several faces li
 cast action per castable face, so the bot sees "cast the creature" and "cast the Adventure"
 as two options.
 
-![Which face is shown, by zone](img/18-face-by-zone.svg)
+![On the stack and battlefield a card is the face it was cast or played as; elsewhere it is its front face or both halves.](img/18-face-by-zone.svg)
 
 - A transformed permanent shows its back face but keeps its **front** face's mana value (CR 712.6d); a copy of it has its own values.
 - A face-down permanent shows a profile instead of any face (CR 708.2); copying it copies the profile.
@@ -72,7 +72,7 @@ today. Probe: 39 of 486 transform and modal cards compile after the two-face ste
 The Adventure card is cast as the creature or as its inset; the inset resolves into
 exile "on an adventure" and the creature may be cast from there later (CR 716.3, 716.3d).
 
-![The life of an Adventure card](img/18-adventure.svg)
+![An Adventure card is cast as its inset, waits in exile, then is cast from exile as the creature.](img/18-adventure.svg)
 
 A split card is cast as one half; off the stack it is both halves at once (CR 709.3,
 709.4). The two layouts share the same listing code, `options(layout)`, which returns up
@@ -93,7 +93,7 @@ Adventure scenarios.
 
 All of these are **designed, not on main**. None has an engine path today.
 
-![A Saga's turn](img/18-saga.svg)
+![A Saga gets a lore counter each precombat main, triggers the chapter it reaches, and goes after its last (designed, not on main).](img/18-saga.svg)
 
 A Saga chapter is a trigger on "lore counters put on this Saga took the count from below N
 to at least N", so one event may fire several chapters. Lore is a plain counter id, so

@@ -5,7 +5,7 @@ page surveys how that exchange looks in gaussian, gorge and three other open int
 decision: every interface difference it has to bridge, what bridges it on main today,
 what is still open and what is planned.
 
-![The shared shape of an engine interface](img/19-shape.svg)
+![Every interface runs one loop: the engine poses a prompt, a client answers, the server checks it, the engine applies it.](img/19-shape.svg)
 
 The three engines differ in the unit of the exchange and in what the client sees of the
 rest of the table, not in the loop. A page on [gaussian's wire](10-wire-protocol-and-clients.md)
@@ -103,7 +103,7 @@ actions naming objects by deal id, a fixed set of decision kinds, and a hash of 
 state at each sync point. One shared policy picks an index. The first line where the traces
 differ is the first difference, and it gets a class.
 
-![Nine interface differences and how the harness bridges them](img/19-bridge.svg)
+![Of nine interface differences, five are bridged on main, two are planned and two are open.](img/19-bridge.svg)
 
 Green is on main, blue is planned, amber is open. Each row is a place the two engines would
 disagree with no harness at all.
@@ -156,7 +156,7 @@ step (CR 511.3), and the commander zone while an ask is pending (CR 903.9a).
 Counted over the first difference in each game, at the newer gorge driver (200 games per
 policy, none excluded). A game with no difference is identical. Tagged `9c41c8e36`.
 
-![First-difference classes by policy](img/19-classes.svg)
+![Sequence differences lead under fixed and random play; under the heuristic, bot-view fields lead with 104 of 200.](img/19-classes.svg)
 
 Three things stand out. Under `canon-heuristic` most first differences are bot-view fields
 (104 of 200), mostly combat state and the command zone, so the heuristic reads a slightly

@@ -6,7 +6,7 @@ measurement behind it (or the lack of one), what is built but off, what is only
 designed, and what was looked at and dropped. For how the search works, read the
 [primer](13-search-primer.md) first; for the memory and payment plans, [page 15](15-search-memory-and-payment.md).
 
-![The search loop, with every knob placed where it acts](img/17-knob-loop.svg)
+![Each search knob sits at the step it changes; most are off by default or only designed.](img/17-knob-loop.svg)
 
 Filled dots are what a default search runs. Hollow dots are built and off. Dotted dots
 are designs that are not on main.
@@ -27,7 +27,7 @@ root, the decision seed and the `Config`. A hosted seat could add a wall cap thr
 `Stop` hook, but on main the hosted seat passes none; the server caps simulations
 instead (64 per decision, 200,000 per game).
 
-![Where one searched decision spends its instructions](img/17-where-it-goes.svg)
+![Walk and apply take 47% of a searched decision and the derive after a redeal 30%; each part has its own fix.](img/17-where-it-goes.svg)
 
 - **`sims = 100`.** gorge's default; its pod bot runs 64, and the server caps at 64. A
   simulation cost about 1.4 M instructions (measured at `acaf4d4fa`). No sweep chose
@@ -94,7 +94,7 @@ fork copy of the 229 KB store is 5%.
 
 ### Progressive widening: built, off
 
-![Candidates a node offers, by its visits](img/17-widening.svg)
+![With widening on, a node starts with two candidates and admits one more each time its visits double from 8.](img/17-widening.svg)
 
 With `prior_top_k = k` a node offers its first k candidates and admits each later one
 once its visits reach `widen_visits << (i - k)`. The default `k = 0` offers all six. The
@@ -175,7 +175,7 @@ not a verdict. The `payment_plans` key is reserved (default 1); the edge is not 
 
 ## 7. Does any of it win?
 
-![Win share against three heuristic seats](img/17-strength.svg)
+![Every committed search arm wins less often than the 0.25 null; only the uncommitted experiment's interval reaches it.](img/17-strength.svg)
 
 Not yet. Every committed arm sits below the null of 0.25, the share a pairing with no
 edge gives. The tree at 100 won 0.019 of 160 games and placed 2.84 (null 2.5); the tree at

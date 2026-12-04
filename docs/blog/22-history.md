@@ -5,7 +5,7 @@ you draw each turn", "if this creature dealt damage this turn". This page answer
 engine keeps those facts, what each costs in bytes, when each is cleared and how a condition
 reads one. It also says which of them exist on main and which are only designed.
 
-![Fact family to storage home, with bytes and clear time](img/22-placement.svg)
+![Each this-turn fact lives where its shape fits, from one byte per seat to a 128-byte history row.](img/22-placement.svg)
 
 There is no single "history" table. The placement rule the owner signed (D-ARCH1) sends each
 fact to a home by its shape: a count per seat goes in the seat's history row, a per-object
@@ -73,7 +73,7 @@ sit in a 16-byte seat facts record. Lands played is a plain byte in the seat rec
 
 ## 5. How a condition reads one
 
-![One condition from card text to the stored count](img/22-read.svg)
+!["The first time you draw this turn" compiles to a read of one counter in the seat's history row.](img/22-read.svg)
 
 Only one condition kind reads history today: `TALLY_NTH`, "the nth time this turn". The
 compiler maps a draw to tally id 2 and a first life gain to id 0, and refuses every other

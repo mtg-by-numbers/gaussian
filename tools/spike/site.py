@@ -99,7 +99,8 @@ def cap_width(svg):
     m = re.search(r'\swidth="([0-9.]+)(?:px)?"', tag) or re.search(r'viewBox="[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)', tag)
     if not m:
         return svg
-    cap = f"max-width:min(100%,{float(m.group(1)):g}px)"
+    w = f"{float(m.group(1)):g}px"
+    cap = f"--w:{w};max-width:min(100%,{w})"
     if ' style="' in tag:
         tag2 = tag.replace(' style="', f' style="{cap};', 1)
     else:
@@ -126,7 +127,9 @@ def render(rel, known, link=None, md=None, text=None):
         src = os.path.normpath(os.path.join(DOCS, base, m.group(2)))
         if not os.path.exists(src):
             return m.group(0)
-        figs.append(f'<figure class="lay">{inline_svg(src)}</figure>')
+        # An article's figure states its message under it: the alt text, one line.
+        cap = f"<figcaption>{html.escape(m.group(1))}</figcaption>" if rel.startswith("blog/") and m.group(1) else ""
+        figs.append(f'<figure class="lay">{inline_svg(src)}{cap}</figure>')
         return f"\n\nFIGBLOCK{len(figs) - 1}\n\n"
     text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+\.svg)\)", fig, text)
     # Folds (docs/README.md rule 2): `<details>` and `<summary>…</summary>` on their own

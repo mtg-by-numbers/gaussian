@@ -7,7 +7,7 @@ how main computes them: the layer walk, timestamps and dependencies, copy effect
 in layer 1, abilities that do not belong to the card, and effects that last "until
 end of turn". Each part ends with what is designed but not on main.
 
-![One object passing through the layers](img/20-layers.svg)
+![Every object passes through the layers in order; layer 3 and player effects are not built yet.](img/20-layers.svg)
 
 The engine keeps one 48-byte entry per object slot and re-walks only the objects
 whose inputs changed. The walk runs the layers in order, layer by layer across all
@@ -33,7 +33,7 @@ already are the profile (708.2), and a copy of it keeps the profile (708.10). **
 built:** layer 3 (text-changing words) and player effects (613.10); a game with an
 effect in either stops with a "not built" error instead of a wrong answer.
 
-![A worked example through the layers](img/20-worked.svg)
+![Six effects and a counter turn a 1/1 flyer into a 2/3 with haste; losing all abilities drops the earlier grant.](img/20-worked.svg)
 
 The example uses a 1/1 flyer and six effects. The copy replaces its printed values,
 so the flying is gone. The "loses all abilities" effect removes everything before it,
@@ -80,7 +80,7 @@ the full graph covers them.
 A copy effect (CR 707.2, 613.2a) makes an object's copiable values those of another
 object as that effect began; later changes to the original do not reach it.
 
-![What a copy takes](img/20-copy.svg)
+![A copy takes the source's values after layer 1, so later changes to the source never reach it.](img/20-copy.svg)
 
 - **What is copied.** The source's value after layer 1: name, cost, types, colours,
   keywords, power, toughness, and which face's abilities it has. Not copied: the zone,
@@ -113,7 +113,7 @@ An effect can give an object an ability that is not on its card (CR 113.10): "en
 creature has 'whenever this attacks, ...'". The object that has it is its source
 (113.10b); layer 6 adds and removes it in timestamp order (613.1f).
 
-![How a granted trigger is attached and stored](img/20-grants.svg)
+![A granted trigger is a layer-6 part naming a routine; the trigger index lists it under the object that has it.](img/20-grants.svg)
 
 - **Attach.** A layer-6 part carries the routine id of the granted trigger. Applying it
   to a member records `(slot, routine)` in a per-walk table, in walk order.
@@ -148,7 +148,7 @@ A spell that says "until end of turn" creates a continuous effect that is not ti
 permanent (CR 611.2). Its affected set can be fixed when it resolves (611.2c), and the
 numbers it uses are fixed too (611.2d).
 
-![A floating effect and when it ends](img/20-floating.svg)
+![A resolving effect writes one 28-byte record, and the engine ends it at the point of the turn the record names.](img/20-floating.svg)
 
 - **Record.** The store holds a 28-byte record per live resolution effect: source,
   timestamp, scope (one object or a locked set), the first of its layer parts, a
