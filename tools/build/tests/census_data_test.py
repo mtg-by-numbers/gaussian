@@ -30,11 +30,26 @@ into tests that derive their own table:
 The grep is a lower bound: a test that reaches a reader through a helper this
 table does not name (`gx-bench`'s `whole_game`, `gx-server`'s session setups) is
 listed by hand and is not detected here.
+
+This is a Bazel test (`//tools/build:census_data_test`), and that was not enough: a
+target runs only when a diff affects it, so #2016 (a new
+`crates/gx-front/tests/copy_of.rs`) and the pull requests before it merged with the
+listing missing, and a `tools/` pull request found it. The `census-data` step of the
+gate's `static` group (`tools/gate.sh`) and `tools/orch/preflight.sh` run this on
+every pull request instead; it takes under a second.
+
+    python3 tools/build/tests/census_data_test.py            # the tree
+    python3 tools/build/tests/census_data_test.py --root D   # a fixture tree
+
+`--root` is how `tools/static/fixtures.sh` proves the check can fail
+(`tools/static/fixtures/census-unlisted`).
 """
 
+import argparse
 import ast
 import pathlib
 import re
+import sys
 import unittest
 
 
@@ -56,6 +71,9 @@ READERS = {
 
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
 CENSUS_DECL = "gx_census("
+
+# `--root DIR`: the tree to read instead of the checkout (a fixture tree).
+ROOT: pathlib.Path | None = None
 
 # The list of `//crates/<name>:test_sources` this check reads (`gx_tests`,
 # tools/build/tests.bzl). A crate gets a line here when it gets a BUILD file.
@@ -156,7 +174,7 @@ def crate_builds(crates_dir: pathlib.Path) -> list[tuple[str, pathlib.Path]]:
 class CensusDataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.root = repo_root()
+        cls.root = ROOT or repo_root()
         cls.crates_dir = cls.root / "crates"
 
     def test_parser_reads_both_lists_of_every_call(self) -> None:
@@ -283,5 +301,17 @@ class CensusDataTest(unittest.TestCase):
         )
 
 
+def main(argv: list[str] | None = None) -> None:
+    """Run the suite: `--root DIR` reads a fixture tree instead of the checkout."""
+    global ROOT
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", help="the tree to read (a fixture); default the checkout")
+    args = parser.parse_args(argv)
+    if args.root:
+        ROOT = pathlib.Path(args.root).resolve()
+    # unittest reads sys.argv: hand it the program name only, so it does not see --root.
+    unittest.main(argv=[sys.argv[0]])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    main()
