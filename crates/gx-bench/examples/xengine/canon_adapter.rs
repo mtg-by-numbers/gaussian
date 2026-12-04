@@ -3,6 +3,8 @@
 
 #[path = "canon_adapter_act.rs"]
 mod act_enc;
+#[path = "canon_arrange.rs"]
+mod arrange;
 #[path = "canon_decisions.rs"]
 mod decisions;
 #[path = "canon_follow.rs"]
@@ -685,6 +687,7 @@ impl<P: Program> CanonSession<'_, P> {
             DecisionKind::TriggerOrder => self.handle_trigger_order(d),
             DecisionKind::Mulligan => self.handle_mulligan(d),
             DecisionKind::Choose if d.topic == Topic::Mana => self.handle_mana_window(d),
+            DecisionKind::Choose if d.topic == Topic::Library => self.handle_library(d),
             DecisionKind::Choose => self.handle_choose(d),
         }
     }
@@ -738,3 +741,7 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_departure_tests.rs"]
 mod departure_tests;
+
+#[cfg(test)]
+#[path = "canon_arrange_tests.rs"]
+mod arrange_tests;
