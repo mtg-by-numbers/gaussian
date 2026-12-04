@@ -23,6 +23,9 @@
 //   - Cast choices come in gorge's own order (modes, X, targets, which is the
 //     CR 601.2 order); a multi-pick ask is one canonical decision per pick,
 //     with a done option once the minimum is met.
+//   - A scry's or surveil's arrange is a pick list too, of the cards that leave
+//     the top (the pile B gaussian's pick names); any other arrange, and a full
+//     ordering, has no canonical form.
 //   - Trigger order is one placement per decision.
 //   - A decision with no canonical form stops the game with an X unencodable
 //     record.

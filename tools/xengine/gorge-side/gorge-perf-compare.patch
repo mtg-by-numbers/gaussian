@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..bfb3aaea3c
+index 0000000000..c5053c6476
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,685 @@
+@@ -0,0 +1,688 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -29,6 +29,9 @@ index 0000000000..bfb3aaea3c
 +//   - Cast choices come in gorge's own order (modes, X, targets, which is the
 +//     CR 601.2 order); a multi-pick ask is one canonical decision per pick,
 +//     with a done option once the minimum is met.
++//   - A scry's or surveil's arrange is a pick list too, of the cards that leave
++//     the top (the pile B gaussian's pick names); any other arrange, and a full
++//     ordering, has no canonical form.
 +//   - Trigger order is one placement per decision.
 +//   - A decision with no canonical form stops the game with an X unencodable
 +//     record.
@@ -691,10 +694,10 @@ index 0000000000..bfb3aaea3c
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..b9044ba9de
+index 0000000000..230988b376
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,885 @@
+@@ -0,0 +1,978 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -756,6 +759,8 @@ index 0000000000..b9044ba9de
 +		})
 +	case decision.KChoose:
 +		c.choosing(d)
++	case decision.KArrange:
++		c.arrange(d)
 +	default:
 +		c.unencodable("%s decision has no canonical form", d.Kind)
 +	}
@@ -1021,6 +1026,97 @@ index 0000000000..b9044ba9de
 +	if !c.stopped {
 +		c.choose(d, chosen...)
 +	}
++}
++
++// arrange poses a scry's or surveil's library-arranging ask (KArrange, pile B
++// "bottom" or "graveyard") as the pick list gaussian poses for the same rule
++// (CR 701.22a, 701.25a): one CHOOSE decision per pick, every card not yet
++// taken as a PICK, plus done once the pile-B minimum is met. A canonical PICK
++// names a card that LEAVES the top -- the pile B gaussian's own pick denotes
++// (its `scenarios/701/scry-bottoms-the-chosen-cards` and
++// `surveil-puts-the-chosen-cards-into-the-graveyard` rows) -- so the gorge
++// answer is the complement: pile A, the cards that stay on top, in the order
++// gorge offered them (no Rest).
++//
++// Gorge's Min/Max bound pile A, so the picks' bounds are the mirror image: at
++// least n-Max must leave and at most n-Min may. `pickList` cannot be reused:
++// its picks ARE the answer and its bounds bound the picks, while here the
++// answer is the complement. A full ordering (Min == Max == n, so pile B is
++// empty: a full reorder) is not a pick list -- its answer is the
++// order of every card -- and neither is any other pile B destination, so both
++// stop unencodable with the kind named. Returns the gorge option indices
++// answered and false once the game stopped.
++func (c *canonGame) arrange(d *decision.Decision) ([]int, bool) {
++	n := len(d.Options)
++	pile := ""
++	for i := range d.Options {
++		kind := d.Options[i].Kind
++		if i == 0 {
++			pile = kind
++		} else if kind != pile {
++			c.unencodable("arrange decision with pile B kinds %q and %q", pile, kind)
++			return nil, false
++		}
++	}
++	if pile != "bottom" && pile != "graveyard" {
++		c.unencodable("arrange decision with pile B %q has no canonical form", pile)
++		return nil, false
++	}
++	if n == 0 {
++		// Nothing to arrange: no decision (CR 701.22b, an empty library).
++		c.choose(d)
++		return nil, !c.stopped
++	}
++	if d.Min >= n {
++		c.unencodable("arrange decision with pile B %q and Min == Max == %d is a full order", pile, n)
++		return nil, false
++	}
++	lo, hi := n-d.Max, n-d.Min
++	if lo < 0 {
++		lo = 0
++	}
++	if hi > n {
++		hi = n
++	}
++	taken := make([]bool, n)
++	picked := 0
++	for picked < hi && !c.stopped {
++		cands := make([]cand, 0, n-picked+1)
++		for i := range d.Options {
++			if taken[i] {
++				continue
++			}
++			o := &d.Options[i]
++			if o.Obj == 0 {
++				c.unencodable("arrange decision: option %d names no card", i)
++				return nil, false
++			}
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(o.Obj), 0, 0, c.ownerFlags(o.Obj)), idx: i})
++		}
++		if picked >= lo {
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
++		}
++		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
++		if !ok {
++			return nil, false
++		}
++		if ch.idx < 0 {
++			break
++		}
++		taken[ch.idx] = true
++		picked++
++	}
++	if c.stopped {
++		return nil, false
++	}
++	keep := make([]int, 0, n-picked)
++	for i := range d.Options {
++		if !taken[i] {
++			keep = append(keep, i)
++		}
++	}
++	c.choose(d, keep...)
++	return keep, true
 +}
 +
 +// triggerOrder places the simultaneous triggers one per decision; the first
@@ -1582,16 +1678,17 @@ index 0000000000..b9044ba9de
 +}
 diff --git a/cmd/enginebench/canon_decide_test.go b/cmd/enginebench/canon_decide_test.go
 new file mode 100644
-index 0000000000..733a647b94
+index 0000000000..b7cb409528
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide_test.go
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,242 @@
 +// Tests for the canonical forms of gorge's "division" and "unless"/"ordinary"
 +// chooses: a hand-built decision stands in for the engine's ask, so no card
 +// corpus or live game is needed.
 +package main
 +
 +import (
++	"strings"
 +	"testing"
 +
 +	"github.com/adams-shaun/gorge/engine/decision"
@@ -1696,6 +1793,135 @@ index 0000000000..733a647b94
 +	}
 +	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNo {
 +		t.Fatalf("chosen = %+v, want NO (ordinary)", u)
++	}
++}
++
++// chose returns the canonical action the policy chose, for a one-decision test.
++func chose(t *testing.T, got parsedCanonDec) xcanon.Unpacked {
++	t.Helper()
++	return xcanon.Unpack(got.action)
++}
++
++// TestArrangePosesPicks feeds gorge's scry/surveil arrange (two cards offered,
++// pile B "graveyard", Min == Max == 1: exactly one card stays on top) and
++// checks the pick list gaussian poses for the same rule. A canonical PICK names
++// the card that LEAVES the top -- pile B, the graveyard here, the set gaussian's
++// own pick denotes (scenarios/701/surveil-puts-the-chosen-cards-into-the-
++// graveyard.scn) -- so the gorge answer is pile A, the UNPICKED card.
++// Min == Max == 1 bounds pile A to one card, so exactly one card leaves: the
++// single canonical decision offers both PICKs and no DONE, and the highest PICK
++// (card 2) leaves, leaving card 1 (gorge option 0) on top.
++func TestArrangePosesPicks(t *testing.T) {
++	c, buf := newTestCanonGame(2)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KArrange, Min: 1, Max: 1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "graveyard", Obj: state.ObjID(1)},
++			{Index: 1, Kind: "graveyard", Obj: state.ObjID(2)},
++		},
++	}
++	keep, ok := c.arrange(d)
++	_ = c.sink.w.Flush()
++	if !ok {
++		t.Fatalf("arrange stopped: %s", c.st.StopDetails)
++	}
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if got.kind != xcanon.KindChoose {
++		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
++	}
++	if len(got.opts) != 2 {
++		t.Fatalf("options = %d, want 2 (one PICK per card, no DONE: Min == Max == 1)", len(got.opts))
++	}
++	for i, o := range got.opts {
++		if u := xcanon.Unpack(o); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, uint8(i)) {
++			t.Fatalf("option %d = %+v, want PICK of dealt card %d", i, u, i)
++		}
++	}
++	if u := chose(t, got); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, 1) {
++		t.Fatalf("chosen = %+v, want the PICK of card 2 (pile B)", u)
++	}
++	// Pile A = the offer the pick did not take: gorge option 0, in offered order.
++	if len(keep) != 1 || keep[0] != 0 {
++		t.Fatalf("native answer = %v, want [0] (the unpicked card stays on top)", keep)
++	}
++}
++
++// TestArrangeDoneKeepsEveryCard feeds a scry-2 shape (Min 0, Max 2, pile B
++// "bottom") and answers DONE: nothing leaves, so every card stays on top in the
++// order gorge offered them and the decision lists the two PICKs and DONE.
++func TestArrangeDoneKeepsEveryCard(t *testing.T) {
++	c, buf := newTestCanonGame(2)
++	c.pol[0] = highestPolicy{} // DONE sorts above every PICK
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KArrange, Min: 0, Max: 2,
++		Options: []decision.Option{
++			{Index: 0, Kind: "bottom", Obj: state.ObjID(1)},
++			{Index: 1, Kind: "bottom", Obj: state.ObjID(2)},
++		},
++	}
++	keep, ok := c.arrange(d)
++	_ = c.sink.w.Flush()
++	if !ok {
++		t.Fatalf("arrange stopped: %s", c.st.StopDetails)
++	}
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if len(got.opts) != 3 {
++		t.Fatalf("options = %d, want 3 (two PICKs and DONE)", len(got.opts))
++	}
++	if u := chose(t, got); u.Act != xcanon.ActDone {
++		t.Fatalf("chosen = %+v, want DONE", u)
++	}
++	if len(keep) != 2 || keep[0] != 0 || keep[1] != 1 {
++		t.Fatalf("native answer = %v, want [0 1] (both cards, offered order)", keep)
++	}
++}
++
++// TestArrangeUnencodableKinds keeps the stop for the arranges a pick list
++// cannot pose: another pile B destination, and a full ordering (Min == Max ==
++// the cards offered), whose answer is the order of every card.
++func TestArrangeUnencodableKinds(t *testing.T) {
++	cases := []struct {
++		name string
++		kind string
++		min  int
++		max  int
++		want string
++	}{
++		{"dig bottom", "dig_bottom", 2, 2, "pile B \"dig_bottom\""},
++		{"hideaway bottom", "hideaway_bottom", 2, 2, "pile B \"hideaway_bottom\""},
++		{"exile", "exile", 1, 1, "pile B \"exile\""},
++		{"hand", "hand", 1, 1, "pile B \"hand\""},
++		{"rearrange", "bottom", 2, 2, "Min == Max == 2 is a full order"},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			c, _ := newTestCanonGame(2)
++			d := &decision.Decision{
++				Player: 0, Kind: decision.KArrange, Min: tc.min, Max: tc.max,
++				Options: []decision.Option{
++					{Index: 0, Kind: tc.kind, Obj: state.ObjID(1)},
++					{Index: 1, Kind: tc.kind, Obj: state.ObjID(2)},
++				},
++			}
++			if _, ok := c.arrange(d); ok || !c.stopped {
++				t.Fatalf("arrange = %v, stopped = %v; want an unencodable stop", ok, c.stopped)
++			}
++			detail := strings.Join(c.st.StopDetails, "; ")
++			if !strings.Contains(detail, tc.want) {
++				t.Fatalf("stop detail = %q, want it to name %q", detail, tc.want)
++			}
++		})
 +	}
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
@@ -6382,10 +6608,10 @@ index aa908e5ee9..25c0f48b01 100644
  	for i := 0; i < b.N; i++ {
 diff --git a/dirac/cmd/dpod/canon.go b/dirac/cmd/dpod/canon.go
 new file mode 100644
-index 0000000000..019c5e30f0
+index 0000000000..bd382e7179
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon.go
-@@ -0,0 +1,609 @@
+@@ -0,0 +1,617 @@
 +// Canonical-policy adapter for dirac/cmd/dpod: plays a shared canonical start
 +// file under canon-fixed, canon-random or canon-heuristic and writes the
 +// canonical trace format (internal/xcanon), matching cmd/enginebench/canon.go.
@@ -6399,6 +6625,9 @@ index 0000000000..019c5e30f0
 +//   - Attackers and blockers are posed one creature at a time in ascending
 +//     canonical ref.
 +//   - Cast choices follow dirac's CR 601.2 order (modes, X, targets).
++//   - A scry's or surveil's arrange is the same pick list cmd/enginebench
++//     poses, of the cards that leave the top; any other arrange, and a full
++//     ordering, has no canonical form.
 +//   - Trigger order is one placement per decision.
 +//   - Any inexpressible decision stops the game with X ... unencodable.
 +//   - A kernel capacity stall stops the game with X ... stall (never a pass).
@@ -6547,6 +6776,10 @@ index 0000000000..019c5e30f0
 +	handObjs     []dirac.Obj
 +	declCached   bool
 +	declFactsErr string
++
++	// arrangeNext is the rest of an arrange's kernel answer (canon_decide.go's
++	// arrange): the kernel re-poses the ask once per kept card.
++	arrangeNext []dirac.Action
 +}
 +
 +func (c *canonGame) emit() { c.sink.line(c.line) }
@@ -6819,6 +7052,7 @@ index 0000000000..019c5e30f0
 +		return
 +	}
 +	c.refs.init(c.deal)
++	c.arrangeNext = c.arrangeNext[:0]
 +	c.ctxSrc = dirac.NoObj
 +	func() {
 +		defer func() {
@@ -6997,10 +7231,10 @@ index 0000000000..019c5e30f0
 +}
 diff --git a/dirac/cmd/dpod/canon_decide.go b/dirac/cmd/dpod/canon_decide.go
 new file mode 100644
-index 0000000000..33b65d75f0
+index 0000000000..0bdd05349d
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_decide.go
-@@ -0,0 +1,659 @@
+@@ -0,0 +1,811 @@
 +// Canonical decision translation for dirac's adapter (canon.go): maps each
 +// dirac.Decision into canonical options under the grain rules and applies the
 +// chosen kernel action.
@@ -7031,6 +7265,16 @@ index 0000000000..33b65d75f0
 +
 +// handle translates and answers the pending kernel decision in c.d.
 +func (c *canonGame) handle() {
++	if len(c.arrangeNext) > 0 {
++		// The kernel re-poses a scry or surveil's arrange ask once per kept card
++		// (canon_decide.go's arrange): the rest of its answer follows here.
++		if c.d.Kind != dirac.DkChoose || c.translator().DKind() != canon.DArrange {
++			c.stop(xcanon.ClassError, "arrange answer left over")
++			return
++		}
++		c.arrangeStep()
++		return
++	}
 +	switch c.d.Kind {
 +	case dirac.DkPriority:
 +		c.priority()
@@ -7295,6 +7539,10 @@ index 0000000000..33b65d75f0
 +		c.divide()
 +		return
 +	}
++	if c.translator().DKind() == canon.DArrange {
++		c.arrange()
++		return
++	}
 +	cands, ok := c.chooseCands()
 +	if !ok {
 +		return
@@ -7305,12 +7553,14 @@ index 0000000000..33b65d75f0
 +}
 +
 +// chooseCands translates the pending DkChoose's options into canonical
-+// candidates (division is answered by divide, before this).
++// candidates (division is answered by divide, and an arrange by arrange, before
++// this).
 +func (c *canonGame) chooseCands() ([]cand, bool) {
 +	n := int(c.d.N)
 +	tr := c.translator()
 +	if tr.DKind() == canon.DArrange {
-+		c.unencodable("arrange decision has no canonical form")
++		// choose() routes an arrange to arrange(); only a direct call lands here.
++		c.unencodable("arrange decision reached the choose candidates")
 +		return nil, false
 +	}
 +	// Mana-colour choices (matching gorge's internal "mana" choose handling)
@@ -7389,6 +7639,142 @@ index 0000000000..33b65d75f0
 +		return nil, false
 +	}
 +	return cands, true
++}
++
++// arrange poses a scry's or surveil's arrange ask (ChArrange, pile B "bottom"
++// or "graveyard") as the pick list cmd/enginebench's arrange poses and
++// gaussian's scry/surveil pick denotes (CR 701.22a, 701.25a): one CHOOSE
++// decision per pick, every card not yet taken as a PICK, plus done once the
++// pile-B minimum is met. A canonical PICK names a card that LEAVES the top
++// (pile B, the graveyard for a surveil); the kernel asks the other way round,
++// each AkChoose keeping the next card on top and Done sending the rest to pile
++// B in library order, so the answer derived from the picks is the kept cards
++// in the order the ask offered them, then Done.
++//
++// The ask itself is the bound: it offers Done while any card is unpicked, so
++// any subset may leave (pick min 0, max every card). A rearrange (a full order
++// over every card) offers no Done and an owner placement
++// ("library_placement") or a dig's rest ("dig_bottom", "top") is another pile
++// B altogether, so all three stop unencodable with the kind named. The kernel
++// re-poses the ask after every kept card: arrangeStep applies the rest of this
++// answer.
++func (c *canonGame) arrange() {
++	ans, ok := c.arrangeAnswers()
++	if !ok {
++		return
++	}
++	c.arrangeNext = append(c.arrangeNext[:0], ans[1:]...)
++	c.apply(ans[0])
++}
++
++// arrangeStep applies the next answer of the arrange arrange() started. The
++// ask must still offer it: a card that left the library in between cannot be
++// answered (the kernel never poses that, so it is a driver bug, not a rule).
++func (c *canonGame) arrangeStep() {
++	if len(c.arrangeNext) == 0 {
++		c.stop(xcanon.ClassError, "arrange answer exhausted")
++		return
++	}
++	a := c.arrangeNext[0]
++	c.arrangeNext = c.arrangeNext[1:]
++	for i := 0; i < int(c.d.N); i++ {
++		if c.d.Options[i] == a {
++			c.apply(a)
++			return
++		}
++	}
++	c.unencodable("the arrange ask no longer offers the answered card")
++}
++
++// arrangeAnswers poses the canonical pick list of the pending arrange and
++// returns the kernel actions that answer it: the kept cards in offered order,
++// then Done when any card leaves.
++func (c *canonGame) arrangeAnswers() ([]dirac.Action, bool) {
++	n := int(c.d.N)
++	if n == 0 {
++		c.unencodable("arrange decision without options")
++		return nil, false
++	}
++	kind := "bottom"
++	switch {
++	case c.s.FeatArrangeGraveyard():
++		kind = "graveyard"
++	case c.s.FeatArrangeDig():
++		c.unencodable("arrange decision with pile B %q has no canonical form", "dig_bottom")
++		return nil, false
++	case c.s.FeatArrangeDigTop():
++		c.unencodable("arrange decision with pile B %q has no canonical form", "top")
++		return nil, false
++	case c.s.FeatArrangePlace():
++		c.unencodable("arrange decision with pile B %q has no canonical form", "library_placement")
++		return nil, false
++	}
++	tr := c.translator()
++	cards := make([]dirac.Action, 0, n)
++	done := dirac.MakeAction(dirac.AkDone, 0, 0, 0)
++	// The ask offers Done while any card is unpicked; a rearrange never does.
++	doneOffered := false
++	for i := 0; i < n; i++ {
++		a := c.d.Options[i]
++		if a.Kind() == dirac.AkDone {
++			doneOffered = true
++			continue
++		}
++		ca := tr.Action(a)
++		if ca.Kind() != canon.ActArrange || ca.Src() == canon.RefNone {
++			c.unencodable("arrange decision with pile B %q: option %d is no card pick", kind, i)
++			return nil, false
++		}
++		cards = append(cards, a)
++	}
++	if !doneOffered {
++		c.unencodable("arrange decision with pile B %q and no done is a full order", kind)
++		return nil, false
++	}
++	if len(cards) == 0 {
++		c.unencodable("arrange decision with pile B %q offers no card", kind)
++		return nil, false
++	}
++	taken := make([]bool, len(cards))
++	picked := 0
++	for picked < len(cards) && !c.stopped {
++		cands := make([]cand, 0, len(cards)-picked+1)
++		for i, a := range cards {
++			if taken[i] {
++				continue
++			}
++			obj := dirac.Obj(a.Source())
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(obj), 0, 0, c.ownerFlags(obj)), act: a})
++		}
++		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), act: done})
++		ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands)
++		if !ok {
++			return nil, false
++		}
++		if ch.act.Kind() == dirac.AkDone {
++			break
++		}
++		for i, a := range cards {
++			if a == ch.act && !taken[i] {
++				taken[i] = true
++				picked++
++				break
++			}
++		}
++	}
++	if c.stopped {
++		return nil, false
++	}
++	ans := make([]dirac.Action, 0, len(cards)+1)
++	for i, a := range cards {
++		if !taken[i] {
++			ans = append(ans, a)
++		}
++	}
++	if picked > 0 {
++		ans = append(ans, done)
++	}
++	return ans, true
 +}
 +
 +// divide poses dirac's single per-attacker damage-division ask (one option per
@@ -7662,10 +8048,10 @@ index 0000000000..33b65d75f0
 +}
 diff --git a/dirac/cmd/dpod/canon_decide_test.go b/dirac/cmd/dpod/canon_decide_test.go
 new file mode 100644
-index 0000000000..a900ab4dd7
+index 0000000000..452c66b8ef
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_decide_test.go
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,252 @@
 +// Tests for the canonical forms of dirac's "division" and "unless"/"ordinary"
 +// chooses: a hand-built decision stands in for the kernel's ask, so no card
 +// corpus or live game is needed.
@@ -7674,6 +8060,7 @@ index 0000000000..a900ab4dd7
 +import (
 +	"bufio"
 +	"bytes"
++	"strings"
 +	"testing"
 +
 +	"github.com/adams-shaun/gorge/dirac"
@@ -7781,6 +8168,140 @@ index 0000000000..a900ab4dd7
 +	}
 +	if u := xcanon.Unpack(cands[1].code); u.Act != xcanon.ActNo {
 +		t.Fatalf("ordinary = %+v, want NO", u)
++	}
++}
++
++// scriptPolicy answers each canonical decision with the next act in acts,
++// taking the first option of that act (PICK of the lowest card, DONE, ...).
++type scriptPolicy struct {
++	acts []uint8
++	n    int
++}
++
++func (p *scriptPolicy) Reset(uint64, uint8) {}
++
++func (p *scriptPolicy) Pick(options []uint64, kind uint8, purpose uint64, cx *xcanon.CanonCtx) uint16 {
++	if p.n >= len(p.acts) {
++		return 0
++	}
++	act := p.acts[p.n]
++	p.n++
++	for i, o := range options {
++		if xcanon.Unpack(o).Act == act {
++			return uint16(i)
++		}
++	}
++	return 0
++}
++
++// newTestDiracArrangeGame is a two-card game whose dealt refs resolve, with the
++// policy scripted by acts.
++func newTestDiracArrangeGame(acts ...uint8) (*canonGame, *bytes.Buffer) {
++	c, buf := newTestDiracCanonGame()
++	c.deal.nDealt = 2
++	c.deal.dealt = []uint16{xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 1)}
++	c.refs.init(c.deal)
++	c.pol[0] = &scriptPolicy{acts: acts}
++	return c, buf
++}
++
++// surveilAsk is the kernel's scry/surveil arrange over two cards: one AkChoose
++// per card still on offer and Done, which sends the rest to pile B.
++func surveilAsk() *dirac.Decision {
++	d := &dirac.Decision{Kind: dirac.DkChoose, Sub: dirac.ChArrange, Player: 0, N: 3}
++	d.Options[0] = dirac.MakeAction(dirac.AkChoose, dirac.TCode(0), 0, 0)
++	d.Options[1] = dirac.MakeAction(dirac.AkChoose, dirac.TCode(1), 0, 0)
++	d.Options[2] = dirac.MakeAction(dirac.AkDone, 0, 0, 0)
++	return d
++}
++
++// TestArrangePosesPicks feeds dirac's scry/surveil arrange (two cards offered,
++// Done among the options: pile B "bottom" here, "graveyard" for a surveil) and
++// checks the pick list gaussian poses for the same rule. A canonical PICK names
++// the card that LEAVES the top -- pile B, the set gaussian's own pick denotes
++// (scenarios/701/surveil-puts-the-chosen-cards-into-the-graveyard.scn) -- and
++// the kernel asks the other way round: each AkChoose keeps a card on top and
++// Done sends the rest to pile B, so the answer derived from one pick is the
++// UNPICKED card kept on top, then Done.
++func TestArrangePosesPicks(t *testing.T) {
++	c, buf := newTestDiracArrangeGame(xcanon.ActPick, xcanon.ActDone)
++	c.d = *surveilAsk()
++	ans, ok := c.arrangeAnswers()
++	_ = c.sink.w.Flush()
++	if !ok {
++		t.Fatalf("arrangeAnswers stopped: %s", c.st.StopDetails)
++	}
++
++	decs := parseDiracDecisionsWithOpts(t, buf.String())
++	if len(decs) != 2 {
++		t.Fatalf("posed %d canonical decisions, want 2 (one per pick):\n%s", len(decs), buf.String())
++	}
++	first := decs[0]
++	if first.kind != xcanon.KindChoose {
++		t.Fatalf("decision kind = %d, want CHOOSE", first.kind)
++	}
++	if len(first.opts) != 3 {
++		t.Fatalf("first options = %d, want 3 (two PICKs and DONE)", len(first.opts))
++	}
++	for i := 0; i < 2; i++ {
++		if u := xcanon.Unpack(first.opts[i]); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, uint8(i)) {
++			t.Fatalf("first option %d = %+v, want PICK of dealt card %d", i, u, i)
++		}
++	}
++	if u := xcanon.Unpack(first.opts[2]); u.Act != xcanon.ActDone {
++		t.Fatalf("first option 2 = %+v, want DONE", u)
++	}
++	if u := xcanon.Unpack(first.action); u.Act != xcanon.ActPick || u.A != xcanon.DealtRef(0, 0) {
++		t.Fatalf("first chosen = %+v, want the PICK of card 1", u)
++	}
++	second := decs[1]
++	if len(second.opts) != 2 {
++		t.Fatalf("second options = %d, want 2 (the remaining PICK and DONE)", len(second.opts))
++	}
++	if u := xcanon.Unpack(second.action); u.Act != xcanon.ActDone {
++		t.Fatalf("second chosen = %+v, want DONE", u)
++	}
++	// Pile A = the cards the picks did not take, in the order the ask offered
++	// them: card 2 stays on top, then Done sends card 1 (pile B) away.
++	if len(ans) != 2 || ans[0].Kind() != dirac.AkChoose || ans[0].Source() != dirac.TCode(1) {
++		t.Fatalf("native answer = %v, want [AkChoose card 1, AkDone]", ans)
++	}
++	if ans[1].Kind() != dirac.AkDone {
++		t.Fatalf("native answer[1] = %v, want Done (card 1 leaves)", ans[1])
++	}
++}
++
++// TestArrangeDoneKeepsEveryCard answers DONE first: no card leaves, so every
++// card stays on top in offered order and no Done follows (nothing is left).
++func TestArrangeDoneKeepsEveryCard(t *testing.T) {
++	c, _ := newTestDiracArrangeGame(xcanon.ActDone)
++	c.d = *surveilAsk()
++	ans, ok := c.arrangeAnswers()
++	if !ok {
++		t.Fatalf("arrangeAnswers stopped: %s", c.st.StopDetails)
++	}
++	if len(ans) != 2 || ans[0].Kind() != dirac.AkChoose || ans[0].Source() != dirac.TCode(0) || ans[1].Source() != dirac.TCode(1) {
++		t.Fatalf("native answer = %v, want [AkChoose card 0, AkChoose card 1]", ans)
++	}
++	if ans[1].Kind() != dirac.AkChoose {
++		t.Fatalf("native answer[1] = %v, want the kept card, never Done", ans[1])
++	}
++}
++
++// TestArrangeFullOrderStops keeps the stop for an arrange that is no pick list:
++// a rearrange orders every card and offers no Done.
++func TestArrangeFullOrderStops(t *testing.T) {
++	c, _ := newTestDiracArrangeGame()
++	d := &dirac.Decision{Kind: dirac.DkChoose, Sub: dirac.ChArrange, Player: 0, N: 2}
++	d.Options[0] = dirac.MakeAction(dirac.AkChoose, dirac.TCode(0), 0, 0)
++	d.Options[1] = dirac.MakeAction(dirac.AkChoose, dirac.TCode(1), 0, 0)
++	c.d = *d
++	if _, ok := c.arrangeAnswers(); ok || !c.stopped {
++		t.Fatalf("arrangeAnswers = %v, stopped = %v; want an unencodable stop", ok, c.stopped)
++	}
++	detail := strings.Join(c.st.StopDetails, "; ")
++	if !strings.Contains(detail, "is a full order") {
++		t.Fatalf("stop detail = %q, want it to name the full order", detail)
 +	}
 +}
 diff --git a/dirac/cmd/dpod/canon_state.go b/dirac/cmd/dpod/canon_state.go

@@ -28,6 +28,16 @@ func (c *canonGame) translator() *canon.Translator {
 
 // handle translates and answers the pending kernel decision in c.d.
 func (c *canonGame) handle() {
+	if len(c.arrangeNext) > 0 {
+		// The kernel re-poses a scry or surveil's arrange ask once per kept card
+		// (canon_decide.go's arrange): the rest of its answer follows here.
+		if c.d.Kind != dirac.DkChoose || c.translator().DKind() != canon.DArrange {
+			c.stop(xcanon.ClassError, "arrange answer left over")
+			return
+		}
+		c.arrangeStep()
+		return
+	}
 	switch c.d.Kind {
 	case dirac.DkPriority:
 		c.priority()
@@ -292,6 +302,10 @@ func (c *canonGame) choose() {
 		c.divide()
 		return
 	}
+	if c.translator().DKind() == canon.DArrange {
+		c.arrange()
+		return
+	}
 	cands, ok := c.chooseCands()
 	if !ok {
 		return
@@ -302,12 +316,14 @@ func (c *canonGame) choose() {
 }
 
 // chooseCands translates the pending DkChoose's options into canonical
-// candidates (division is answered by divide, before this).
+// candidates (division is answered by divide, and an arrange by arrange, before
+// this).
 func (c *canonGame) chooseCands() ([]cand, bool) {
 	n := int(c.d.N)
 	tr := c.translator()
 	if tr.DKind() == canon.DArrange {
-		c.unencodable("arrange decision has no canonical form")
+		// choose() routes an arrange to arrange(); only a direct call lands here.
+		c.unencodable("arrange decision reached the choose candidates")
 		return nil, false
 	}
 	// Mana-colour choices (matching gorge's internal "mana" choose handling)
@@ -386,6 +402,142 @@ func (c *canonGame) chooseCands() ([]cand, bool) {
 		return nil, false
 	}
 	return cands, true
+}
+
+// arrange poses a scry's or surveil's arrange ask (ChArrange, pile B "bottom"
+// or "graveyard") as the pick list cmd/enginebench's arrange poses and
+// gaussian's scry/surveil pick denotes (CR 701.22a, 701.25a): one CHOOSE
+// decision per pick, every card not yet taken as a PICK, plus done once the
+// pile-B minimum is met. A canonical PICK names a card that LEAVES the top
+// (pile B, the graveyard for a surveil); the kernel asks the other way round,
+// each AkChoose keeping the next card on top and Done sending the rest to pile
+// B in library order, so the answer derived from the picks is the kept cards
+// in the order the ask offered them, then Done.
+//
+// The ask itself is the bound: it offers Done while any card is unpicked, so
+// any subset may leave (pick min 0, max every card). A rearrange (a full order
+// over every card) offers no Done and an owner placement
+// ("library_placement") or a dig's rest ("dig_bottom", "top") is another pile
+// B altogether, so all three stop unencodable with the kind named. The kernel
+// re-poses the ask after every kept card: arrangeStep applies the rest of this
+// answer.
+func (c *canonGame) arrange() {
+	ans, ok := c.arrangeAnswers()
+	if !ok {
+		return
+	}
+	c.arrangeNext = append(c.arrangeNext[:0], ans[1:]...)
+	c.apply(ans[0])
+}
+
+// arrangeStep applies the next answer of the arrange arrange() started. The
+// ask must still offer it: a card that left the library in between cannot be
+// answered (the kernel never poses that, so it is a driver bug, not a rule).
+func (c *canonGame) arrangeStep() {
+	if len(c.arrangeNext) == 0 {
+		c.stop(xcanon.ClassError, "arrange answer exhausted")
+		return
+	}
+	a := c.arrangeNext[0]
+	c.arrangeNext = c.arrangeNext[1:]
+	for i := 0; i < int(c.d.N); i++ {
+		if c.d.Options[i] == a {
+			c.apply(a)
+			return
+		}
+	}
+	c.unencodable("the arrange ask no longer offers the answered card")
+}
+
+// arrangeAnswers poses the canonical pick list of the pending arrange and
+// returns the kernel actions that answer it: the kept cards in offered order,
+// then Done when any card leaves.
+func (c *canonGame) arrangeAnswers() ([]dirac.Action, bool) {
+	n := int(c.d.N)
+	if n == 0 {
+		c.unencodable("arrange decision without options")
+		return nil, false
+	}
+	kind := "bottom"
+	switch {
+	case c.s.FeatArrangeGraveyard():
+		kind = "graveyard"
+	case c.s.FeatArrangeDig():
+		c.unencodable("arrange decision with pile B %q has no canonical form", "dig_bottom")
+		return nil, false
+	case c.s.FeatArrangeDigTop():
+		c.unencodable("arrange decision with pile B %q has no canonical form", "top")
+		return nil, false
+	case c.s.FeatArrangePlace():
+		c.unencodable("arrange decision with pile B %q has no canonical form", "library_placement")
+		return nil, false
+	}
+	tr := c.translator()
+	cards := make([]dirac.Action, 0, n)
+	done := dirac.MakeAction(dirac.AkDone, 0, 0, 0)
+	// The ask offers Done while any card is unpicked; a rearrange never does.
+	doneOffered := false
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		if a.Kind() == dirac.AkDone {
+			doneOffered = true
+			continue
+		}
+		ca := tr.Action(a)
+		if ca.Kind() != canon.ActArrange || ca.Src() == canon.RefNone {
+			c.unencodable("arrange decision with pile B %q: option %d is no card pick", kind, i)
+			return nil, false
+		}
+		cards = append(cards, a)
+	}
+	if !doneOffered {
+		c.unencodable("arrange decision with pile B %q and no done is a full order", kind)
+		return nil, false
+	}
+	if len(cards) == 0 {
+		c.unencodable("arrange decision with pile B %q offers no card", kind)
+		return nil, false
+	}
+	taken := make([]bool, len(cards))
+	picked := 0
+	for picked < len(cards) && !c.stopped {
+		cands := make([]cand, 0, len(cards)-picked+1)
+		for i, a := range cards {
+			if taken[i] {
+				continue
+			}
+			obj := dirac.Obj(a.Source())
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(obj), 0, 0, c.ownerFlags(obj)), act: a})
+		}
+		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), act: done})
+		ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands)
+		if !ok {
+			return nil, false
+		}
+		if ch.act.Kind() == dirac.AkDone {
+			break
+		}
+		for i, a := range cards {
+			if a == ch.act && !taken[i] {
+				taken[i] = true
+				picked++
+				break
+			}
+		}
+	}
+	if c.stopped {
+		return nil, false
+	}
+	ans := make([]dirac.Action, 0, len(cards)+1)
+	for i, a := range cards {
+		if !taken[i] {
+			ans = append(ans, a)
+		}
+	}
+	if picked > 0 {
+		ans = append(ans, done)
+	}
+	return ans, true
 }
 
 // divide poses dirac's single per-attacker damage-division ask (one option per
