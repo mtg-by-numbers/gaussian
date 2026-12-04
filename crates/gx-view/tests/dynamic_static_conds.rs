@@ -393,6 +393,29 @@ fn a_commander_gate_follows_the_commander() {
     assert_eq!(w.read(0), (1, (1, 1)), "the commander left");
 }
 
+/// CR 611.3a, 119.1: a life-gated static is decided inside the full walk.
+/// Taps and untaps on its board leave the gate where it was, and a life
+/// change with no slot moving still re-tests it (the tap-only patch of a
+/// full-walk board must not hide a dirty life total).
+#[test]
+fn a_life_gate_holds_across_taps_and_follows_life() {
+    let mut w = World::new();
+    w.create(0, 0, WARDEN);
+    for slot in 1..7 {
+        w.create(0, slot, REGENT);
+    }
+    w.emit(&Event::gain_life(0, 0, 25, 0));
+    assert_eq!(w.read(0), (1, (3, 3)), "25 life");
+    w.turn(1, EventKind::Tap);
+    assert_eq!(w.read(0), (1, (3, 3)), "the gate holds across the tap");
+    w.emit(&Event::lose_life(0, 0, 1, 0));
+    assert_eq!(w.read(0), (1, (1, 1)), "24 life, after a tap");
+    w.turn(1, EventKind::Untap);
+    assert_eq!(w.read(0), (1, (1, 1)), "an untap changes nothing");
+    w.emit(&Event::gain_life(0, 0, 1, 0));
+    assert_eq!(w.read(0), (1, (3, 3)), "25 life again");
+}
+
 /// CR 611.3a, 613.1b, 119.1: a life condition is kept by `ce` and decided
 /// inside the layer walk (`chars::Walk::live`), holding at exactly `n` life
 /// and not one below; a life change alone (no slot moves) re-tests it on a
