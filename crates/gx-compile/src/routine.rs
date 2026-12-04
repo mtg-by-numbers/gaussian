@@ -44,16 +44,23 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod cast_permit;
 mod damage;
 mod discard;
 mod fight;
 mod flow;
+mod hidden;
 mod library;
 mod mana;
 mod modal;
 mod pay;
 mod players;
+mod put_from_hand;
+mod reflexive;
 mod sacrifice;
+mod sacrifice_any;
+mod seam;
+mod shield;
 pub(crate) mod targets;
 
 pub(crate) use guards::{
@@ -576,6 +583,12 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
+        Effect::MayCastThisTurn(_)
+        | Effect::CreateShield(_)
+        | Effect::PlayHidden { .. }
+        | Effect::Reflexive { .. }
+        | Effect::SacrificeAny { .. }
+        | Effect::PutFromHand { .. } => seam::line(e, c, t)?,
     }
     Ok(())
 }

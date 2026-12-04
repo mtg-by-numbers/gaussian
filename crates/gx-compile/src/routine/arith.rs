@@ -73,6 +73,7 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::SourceCard => return Err("compile:object property source card".into()),
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
     };
     let code = match p {
         Prop::Power => prop::POWER,

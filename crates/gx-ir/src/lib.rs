@@ -7,7 +7,7 @@
 /// Version of the `gx-ir` schema. Bump whenever a `gx-ir` type changes shape or
 /// meaning; `gx-front` hashes this constant into its lowering cache key so a
 /// changed IR never reads a stale cache.
-pub const IR_VERSION: u32 = 18;
+pub const IR_VERSION: u32 = 19;
 
 pub mod ability;
 pub mod arith;
@@ -33,6 +33,7 @@ pub mod play;
 pub mod players;
 pub mod rule;
 pub mod scoped;
+pub mod shield;
 pub mod statics;
 pub mod tokens;
 pub mod value;

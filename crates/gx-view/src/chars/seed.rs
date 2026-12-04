@@ -5,7 +5,8 @@
 
 use super::patch::STATUS_ONLY;
 use super::{CeEntry, Op, RLIST, SLOT_INPUTS, ce, flag, layer};
-use crate::derive::{self, Facts, Refresh};
+use crate::ce::part::Part;
+use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::zone;
 
@@ -218,6 +219,10 @@ pub(super) struct Seeded {
     pub all: bool,
     /// R has a member.
     pub nonempty: bool,
+    /// A counted size is live ([`Reach::Battlefield`] from a full-walk
+    /// entry): `seed_walk` gives every battlefield and graveyard slot outside
+    /// R its committed entry, which is what the count reads.
+    pub counted: bool,
     /// Slots dirty in status facets alone ([`STATUS_ONLY`]).
     pub patch: [u16; PATCHES],
     /// How many of `patch`.
@@ -340,19 +345,16 @@ fn dirty_reach(
     over
 }
 
-/// Drops the battlefield slots from the patch list: a counted size's R holds
-/// the whole battlefield segment, so they are walked, not patched (CR 604.3).
+/// Drops the patch of every slot R now walks: R's slots are re-walked from
+/// layer 0, so a status-only change on one of them is not patched. A
+/// battlefield slot R does not walk (no member of any counted scope) keeps
+/// its patch (CR 604.3).
 #[cold]
-fn drop_battlefield_patches(facts: &Facts<'_>, out: &mut Seeded) {
-    let field = gx_state::zone::battlefield(facts.n);
+fn drop_walked_patches(set: &[u32], out: &mut Seeded) {
     let mut kept = 0;
     for k in 0..out.patches {
         let si = out.patch.get(k).copied().unwrap_or(0);
-        let on_field = facts
-            .slots
-            .get(usize::from(si))
-            .is_some_and(|x| x.zone == field);
-        if !on_field {
+        if !derive::has(set, usize::from(si)) {
             if let Some(at) = out.patch.get_mut(kept) {
                 *at = si;
             }
@@ -362,35 +364,105 @@ fn drop_battlefield_patches(facts: &Facts<'_>, out: &mut Seeded) {
     out.patches = kept;
 }
 
-/// Adds what a live counted size reads (CR 604.3, 613.4a) to R: the
-/// battlefield segment, whose walked types, controllers and subtypes
-/// `pt_count` reads, and every full-walk entry's source, the counting object,
-/// which may be in any zone. One pass over the segment and one over the
-/// entries, in place of a walk of every used slot.
+/// What the counted reach reads beside the entries and R's set: the facts,
+/// the program and the committed `chars` entries a scope is tested against.
+#[derive(Clone, Copy)]
+struct ReachRead<'a, 'f> {
+    facts: &'a Facts<'f>,
+    prog: &'a dyn Program,
+    chars: &'a [u8],
+}
+
+/// Adds the whole battlefield segment to R: what a counted size reads when
+/// its reach is not decided before the walk (a dependency among layer-2
+/// control entries, #1622, or a started multi-part effect's fixed set,
+/// 613.6), and what a dependent slot falls back to.
+#[cold]
+fn counted_segment(facts: &Facts<'_>, set: &mut [u32], out: &mut Seeded) {
+    let field = gx_state::zone::battlefield(facts.n);
+    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
+        derive::put(set, usize::from(si), true);
+    }
+    out.nonempty = true;
+    #[cfg(debug_assertions)]
+    super::members::bump_words_visited(set.len());
+}
+
+/// Adds the battlefield slots a full-walk entry's filtered scope reaches
+/// (its members, CR 611.3a) to R: only they can take the counted P/T
+/// (CR 613.4c). A slot outside R has no changed input, so its committed
+/// entry is the one a fresh walk gives it; a slot in R is re-walked and
+/// tested against its new entry by the walk itself. A locked set, a named
+/// object, an attached host and a source-only scope are added by
+/// [`counted_reach`].
+#[cold]
+fn counted_members(rd: ReachRead<'_, '_>, e: &CeEntry, p: &Part, set: &mut [u32], stride: usize) {
+    let (facts, prog, chars) = (rd.facts, rd.prog, rd.chars);
+    let you = if e.record != crate::ce::NO_RECORD {
+        facts
+            .ce
+            .get(e.record as usize)
+            .map_or(0, |r| r.controller())
+    } else {
+        super::entry_at(chars, e.src as u16 as usize).controller()
+    };
+    let pf = (prog.has_part_filters() && e.record == crate::ce::NO_RECORD)
+        .then(|| prog.part_filter(e.routine, e.part))
+        .flatten();
+    let chosen = core::cell::Cell::new(None);
+    let cx = super::scope::Cx {
+        f: facts,
+        prog,
+        words: set.len(),
+        stride,
+        chosen: &chosen,
+    };
+    let field = gx_state::zone::battlefield(facts.n);
+    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
+        let o = usize::from(si);
+        if derive::has(set, o) {
+            continue;
+        }
+        let w = super::entry_at(chars, o);
+        if cx.scope_ok(e, p, pf, you, &w, o) {
+            derive::put(set, o, true);
+        }
+    }
+}
+
+/// Adds what a live counted size reads (CR 604.3, 613.4a) to R: every
+/// full-walk entry's source, the counting object, which may be in any zone,
+/// and the slots its scope reaches (its members), not the whole battlefield.
+/// The rest of the battlefield keeps its committed entry (`seed_walk`), so
+/// `count` reads it without a walk. One pass over the entries, and one over
+/// the segment per filtered scope.
 #[cold]
 fn counted_reach(
-    facts: &Facts<'_>,
+    rd: ReachRead<'_, '_>,
     orders: &[u8],
     ents: &[u8],
     set: &mut [u32],
     stride: usize,
     out: &mut Seeded,
 ) {
+    let facts = rd.facts;
     if !out.nonempty {
         set.fill(0);
     }
     let r_words = set.len();
-    let field = gx_state::zone::battlefield(facts.n);
-    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
-        derive::put(set, usize::from(si), true);
-        out.nonempty = true;
+    // #1622: a dependency among layer-2 control entries is decided over the
+    // battlefield, so that reason for the reach still walks the segment.
+    if ce::special(orders) & ce::head::special::CONTROL_REACHED != 0 {
+        counted_segment(facts, set, out);
     }
     for i in 0..ce::count_raw(orders) {
         let (scope, flags) = ce::scope_flags_at(ents, i);
         if flags & flag::FULL_WALK == 0 {
             continue;
         }
-        derive::put(set, ce::src_at(ents, i) as u16 as usize, true);
+        let src = ce::src_at(ents, i) as u16 as usize;
+        derive::put(set, src, true);
+        out.nonempty = true;
         // The count is the whole battlefield's, so every member is re-walked
         // while it may have moved: a locked set's members (611.2c) and an
         // ObjRef's object keep it in any zone.
@@ -402,12 +474,36 @@ fn counted_reach(
             for (w, &m) in set.iter_mut().zip(lock) {
                 *w |= m;
             }
-        } else if scope != ce_scope::NONE
-            && let Some(o) = facts.resolve(scope)
-        {
-            derive::put(set, o, true);
+            continue;
         }
-        out.nonempty = true;
+        if scope != ce_scope::NONE {
+            if let Some(o) = facts.resolve(scope) {
+                derive::put(set, o, true);
+            }
+            continue;
+        }
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        let Some(p) = ce::part_of(rd.prog, e.routine, e.part) else {
+            counted_segment(facts, set, out);
+            continue;
+        };
+        // A started multi-part effect's members are its fixed set, decided
+        // inside the walk (613.6), not before it.
+        if flags & flag::MULTI != 0 {
+            counted_segment(facts, set, out);
+            continue;
+        }
+        if p.filter.attached {
+            if let Some(h) = facts.slots.get(src).and_then(|x| facts.resolve(x.attached)) {
+                derive::put(set, h, true);
+            }
+            continue;
+        }
+        if p.filter.self_only || p.cda {
+            // The source is already in R.
+            continue;
+        }
+        counted_members(rd, &e, &p, set, stride);
     }
 }
 
@@ -422,6 +518,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let mut out = Seeded {
         all: view_full,
         nonempty: view_full && hi > 0,
+        counted: false,
         patch: [0; PATCHES],
         patches: 0,
         list: [0; RLIST],
@@ -463,9 +560,8 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 || (0..facts.n)
                     .any(|seat| r.parts.dr.dirty_seat(seat) & super::HEADER_INPUTS != 0)
                 || crate::derive::dynamic::dirty(&r.parts.dr, r.parts.ce_orders, facts.n));
-        if counted {
-            drop_battlefield_patches(facts, &mut out);
-        }
+        let has_full_walk = ce::special(r.parts.ce_orders) & ce::head::special::FULL_WALK_ANY != 0;
+        out.counted = counted && has_full_walk;
         // The slots static entries added since the last walk may reach.
         if added {
             for si in ce::delta_slots(r.parts.ce_orders, s) {
@@ -480,7 +576,11 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // counting objects to R.
         if counted {
             counted_reach(
-                r.facts,
+                ReachRead {
+                    facts: r.facts,
+                    prog: r.prog,
+                    chars: r.parts.chars,
+                },
                 r.parts.ce_orders,
                 r.parts.ce_entries,
                 set,
@@ -509,6 +609,9 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         }
         if over || added {
             out.listed = 0;
+        }
+        if counted {
+            drop_walked_patches(set, &mut out);
         }
     }
     out

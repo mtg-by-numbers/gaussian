@@ -567,9 +567,15 @@ cards in the controller's hand instead, and bits 19 and 20 the graveyards
 (702.26b). Either op makes its entry take the full walk, because its value
 depends on other objects (`Op::is_pt_count`): the counted objects are the
 battlefield's and the counting object may be in any zone (604.3), so the seed
-widens R to the battlefield segment and to the entry's own source (and a locked
-set's members, 611.2c), never to every used slot
-([Incremental behaviour](#incremental-behaviour)). A count may also read the
+adds the entry's own source (and a locked set's members, 611.2c), an attached
+part's host or an ObjRef's object, and the battlefield slots the part's scope
+reaches (its members, 611.3a), never every used slot
+([Incremental behaviour](#incremental-behaviour)). The rest of the battlefield
+segment and the graveyard segments keep their committed entry in the walk, so
+`Walk::count`, `count_yards` and `count_over` read them without a walk: a slot
+outside R has no changed input, so its committed entry is what a fresh walk
+would give it. A scope the walk decides itself (a started multi-part effect's
+fixed set, 613.6) still puts the whole segment in R. A count may also read the
 graveyards: bit 19 (`COUNT_YARD`) counts the cards of the graveyards the count's
 players clause names instead of battlefield permanents, its relation read from
 the card's owner (404.1, 604.3), and bit 20 (`COUNT_PLUS_YARD`) counts both
@@ -613,8 +619,9 @@ fresh while its entries are out of date. A program whose statics use one sets
 reruns the build when a slot is dirty in `TAPPED` or the slot inputs, and the pull
 refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic condition
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
-static index into `CeEntry.reserve`, so `chars` widens R to the battlefield and decides
-the condition inside `Walk::live` against layer-4 types and layer-2 control.
+static index into `CeEntry.reserve`, so `chars` walks the entry's members and reads the
+battlefield's committed entries from the walk, and decides the condition inside
+`Walk::live` against layer-4 types and layer-2 control.
 A layer-4 effect gated on the count is a dependent of every layer-4 provider whose trial
 application would make the count hold: it waits for them whatever the timestamps (CR 613.8a),
 the condition is final after layer 4 (CR 611.3a), a loop of such waits falls back to timestamp
@@ -670,6 +677,19 @@ time, so a one-slot change reads one word and one mask. The scan, the walk
 and the commit stop at `derived`'s slot high-water mark (no slot past it is
 ever dirty), and a refresh that only patches status bits commits nothing, so a
 one-slot refresh costs the slots in use, not S.
+
+**A counted size's reach.** A part with `Op::SetPtCount`, `Op::ModPtCount` or a
+`CONTROLS_AT_LEAST` condition reads other objects' walked entries after the walk
+(604.3, 613.4a): the seed adds every full-walk entry's source, its locked set or
+named object, an attached part's host, and the battlefield slots its scope
+reaches (`seed::counted_reach`, testing each committed entry the way the walk's
+`scope_ok` does), so exactly the slots that can take the counted P/T are walked.
+`seed_walk` gives every other battlefield and graveyard slot its committed entry:
+no input changed there, so it is what a fresh walk would give it, and the three
+counters keep reading `walk`. A status-only patch on a battlefield slot the
+scope does not reach is kept. A reach the seed cannot decide before the walk (a
+started multi-part effect's fixed set, 613.6; a dependency among layer-2 control
+entries, see "Header bits") still puts the whole segment in R.
 
 **Layer 2's "you".** A control effect's controller (the "you" of "you
 control enchanted creature", CR 613.1b) is read from its source's walked entry
@@ -811,7 +831,7 @@ never decodes the list.
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
 | `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
-| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is the battlefield segment, the counting sources and their locked members, without scanning the entry list |
+| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is the counting sources, their locked sets and the battlefield slots their scopes reach, without scanning the entry list; `seed_walk` gives the rest of the battlefield and graveyard segments their committed entry, so the count reads them without a walk |
 
 </details>
 
@@ -830,6 +850,7 @@ count in real decks is small and is measured.
 | no write meets `ReadIndex` or `CHAR_INPUTS` (priority pass, mana tap with no tapped-filter effect) | one 64-bit AND |
 | a vanilla creature enters, no effects reach it | R = 1; one walk of 11 layers with no live entries; one test per live entry whose filter could take it; one signature build |
 | a lord enters | R = 1 + its members; one pass over the battlefield segment (one signature test per object) fills its member set, once |
+| a land enters under a counted pump | R = the land + the pump's members; the rest of the battlefield and the graveyards take their committed entry, so the count needs no walk |
 | a creature enters under 3 lords | the creature is tested against the live entries (3 hits); no scan |
 | an anthem with 200 tokens on the battlefield | 200 member bits and 200 entries in R; no cap (D9) |
 | an ability-removing effect starts on a board with lords | R grows through `CHARS_ABILITIES`; at most two passes |

@@ -117,4 +117,13 @@ pub enum Library {
     /// Reveal the cards the [`Library::Search`] with this `into` found
     /// (CR 701.20a).
     RevealFound(u8),
+    /// Look at the top `n`, exile one face down linked to the source under
+    /// `link`, the rest on the bottom in a random order (CR 702.75a, 607.2a,
+    /// 401.4).
+    Hideaway {
+        /// How many cards from the top.
+        n: u8,
+        /// Which link the exiled card is under.
+        link: u8,
+    },
 }

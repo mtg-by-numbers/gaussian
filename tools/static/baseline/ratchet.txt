@@ -8,7 +8,6 @@ complexity:too_many_lines	gx-scenario	crates/gx-scenario/src/dsl.rs	parse
 complexity:too_many_lines	gx-scenario	crates/gx-scenario/src/run.rs	check
 complexity:too_many_lines	gx-state	crates/gx-state/src/event/emit/counters.rs	Regions::fold_counters
 file-length	gx-core	crates/gx-core/src/exec.rs	-
-file-length	gx-state	crates/gx-state/src/journal.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
 machete	gx-infer	crates/gx-infer/Cargo.toml	gx-core
 machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-blob
@@ -69,7 +68,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep_data
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::read_header
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::rollback_kept
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::write_header
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	full_from_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::EMPTY

@@ -9,6 +9,7 @@
 //! | `Scry(You, n)` | `SCRY ctx.controller, #n, ctx.controller`; `SET_OP s0, s0, #0` | 701.22 |
 //! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
 //! | `LookTake`, `RevealUntil`, `RevealFound` | [`look`]'s | 701.20, 401.4 |
+//! | `Hideaway` | [`hidden`]'s (brief M1T-10) | 702.75a |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
 //! just before): the filter operand is a constant offset and the op has no
@@ -29,7 +30,7 @@
 
 mod look;
 
-use super::{Compiled, Text, each_obj, each_seat, filter_ref, player};
+use super::{Compiled, Text, each_obj, each_seat, filter_ref, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -156,6 +157,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::LookTake { .. } => look::take(x, c, t)?,
         Library::RevealUntil { .. } => look::until(x, c, t)?,
         Library::RevealFound(into) => look::found(*into, c, t)?,
+        Library::Hideaway { n, link } => hidden::hideaway(*n, *link, c, t)?,
     }
     Ok(())
 }
