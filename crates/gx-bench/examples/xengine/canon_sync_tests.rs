@@ -681,3 +681,6 @@ fn the_blocker_walk_reaches_the_engines_done() {
 
 #[path = "canon_attackers_tests.rs"]
 mod attackers_tests;
+
+#[path = "canon_ceased_tests.rs"]
+mod ceased_tests;

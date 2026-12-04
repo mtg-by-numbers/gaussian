@@ -231,11 +231,14 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "non-order in TriggerOrder");
                 return Ok(Outcome::Decision(d));
             };
-            let Some((src_obj, owner)) = self.pending_source(row) else {
+            let Some(src_obj) = self.pending_source(row) else {
                 self.stop_with(ExceptionClass::Unencodable, "trigger row out of range");
                 return Ok(Outcome::Decision(d));
             };
-            let Some(src_ref) = self.refs.ref_of_objref(self.g, src_obj) else {
+            // The owner rides with the ref: a source that has left (a token
+            // ceased by 704.5d) answers from the ref table, not its reused
+            // slot (canon grain rule 10).
+            let Some((src_ref, owner)) = self.refs.ref_and_owner_of_objref(self.g, src_obj) else {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
@@ -262,12 +265,10 @@ impl<P: Program> CanonSession<'_, P> {
         self.apply_native(&d, ch.native_idx)
     }
 
-    fn pending_source(&mut self, row: u32) -> Option<(ObjRef, Option<u8>)> {
+    fn pending_source(&mut self, row: u32) -> Option<ObjRef> {
         let r = EmitStore::regions(self.g);
         let p = r.pending.get(row as usize)?;
-        let o = ObjRef::from_u32(p.source);
-        let own = r.slots.get(usize::from(o.slot)).map(|s| s.owner());
-        Some((o, own))
+        Some(ObjRef::from_u32(p.source))
     }
 
     fn purpose_of(&mut self, d: &Decision) -> u64 {
@@ -303,9 +304,9 @@ impl<P: Program> CanonSession<'_, P> {
             _ => None,
         };
         if let Some((a, o)) = act_opt
-            && let Some(r) = self.refs.ref_of_objref(self.g, o)
+            && let Some((r, owner)) = self.refs.ref_and_owner_of_objref(self.g, o)
         {
-            pack(a, r, 0, 0, owner_flag(self.owner_of(o.slot)))
+            pack(a, r, 0, 0, owner_flag(owner))
         } else {
             0
         }

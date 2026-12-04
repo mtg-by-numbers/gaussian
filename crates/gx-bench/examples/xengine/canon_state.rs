@@ -7,8 +7,8 @@ use gx_bench::transition::n4::St;
 use gx_core::control::step::id as stepid;
 use gx_oracle::canon::{
     BattlefieldEntry, CREATED_BASE, MAX_DECK_CARDS, MAX_SEATS, Projection, REF_NONE, ROLLING_INIT,
-    SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, fnv1a64, options_hash, rolling,
-    step as cstep,
+    SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, dealt_seat, fnv1a64,
+    options_hash, rolling, step as cstep,
 };
 use gx_oracle::trace::{
     BotViewRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec,
@@ -54,10 +54,16 @@ impl ChanceSource for CountingRng {
     }
 }
 
-/// Maps store slots to canonical `u16` object refs.
+/// Maps store slots to canonical `u16` object refs, and remembers the owner
+/// seat of every created ref.
+///
+/// A created object that leaves the battlefield is gone (CR 704.5d for a token,
+/// 400.7 for a copy), and its slot is free or reused, so the live slot no
+/// longer answers who owned it; the cached owner does, and a pending trigger
+/// whose source has died still names the right seat (canon grain rule 10).
 pub struct RefTable {
     dealt: Vec<u16>,
-    created: BTreeMap<(u16, u16), u16>,
+    created: BTreeMap<(u16, u16), (u16, u8)>,
     next_created: u16,
 }
 
@@ -74,7 +80,7 @@ impl RefTable {
     /// `0x4000 + n` in ascending `(timestamp, slot)` creation order.
     pub fn sync_created(&mut self, g: &mut St) {
         let r = EmitStore::regions(g);
-        let mut fresh: Vec<(u32, u16, u16)> = Vec::new();
+        let mut fresh: Vec<(u32, u16, u16, u8)> = Vec::new();
         for z in [zone::battlefield(r.n), zone::stack(r.n)] {
             for &slot in zone::segment(r.order, r.zones, r.index, z) {
                 let Some(sl) = r.slots.get(usize::from(slot)) else {
@@ -85,15 +91,16 @@ impl RefTable {
                 }
                 let key = (slot, sl.incarnation);
                 if !self.created.contains_key(&key) {
-                    fresh.push((sl.timestamp, slot, sl.incarnation));
+                    fresh.push((sl.timestamp, slot, sl.incarnation, sl.owner()));
                 }
             }
         }
         fresh.sort_unstable();
-        for (_, slot, inc) in fresh {
+        for (_, slot, inc, owner) in fresh {
             let key = (slot, inc);
             if !self.created.contains_key(&key) && self.next_created < (REF_NONE - CREATED_BASE) {
-                self.created.insert(key, created_ref(self.next_created));
+                self.created
+                    .insert(key, (created_ref(self.next_created), owner));
                 self.next_created += 1;
             }
         }
@@ -108,20 +115,20 @@ impl RefTable {
     }
 
     pub fn ref_of(&mut self, g: &mut St, slot: u16) -> Option<u16> {
-        let (st, card, inc) = {
+        let (st, card, inc, owner) = {
             let r = EmitStore::regions(g);
             let sl = r.slots.get(usize::from(slot))?;
-            (sl.status, sl.card, sl.incarnation)
+            (sl.status, sl.card, sl.incarnation, sl.owner())
         };
         if self.is_dealt_slot(slot, st, card) {
             return Some(self.dealt[usize::from(slot)]);
         }
         let key = (slot, inc);
-        if let Some(&r) = self.created.get(&key) {
+        if let Some(&(r, _)) = self.created.get(&key) {
             return Some(r);
         }
         self.sync_created(g);
-        if let Some(&r) = self.created.get(&key) {
+        if let Some(&(r, _)) = self.created.get(&key) {
             return Some(r);
         }
         if self.next_created >= (REF_NONE - CREATED_BASE) {
@@ -129,24 +136,44 @@ impl RefTable {
         }
         let r = created_ref(self.next_created);
         self.next_created += 1;
-        self.created.insert(key, r);
+        self.created.insert(key, (r, owner));
         Some(r)
     }
 
     pub fn ref_of_objref(&mut self, g: &mut St, obj: ObjRef) -> Option<u16> {
+        self.ref_and_owner_of_objref(g, obj).map(|(r, _)| r)
+    }
+
+    /// The canonical ref of `obj`, with its owner seat when the table knows it:
+    /// the live slot's owner for an object still in the game, the owner cached
+    /// when the ref was assigned for a created object that has since left, and
+    /// the dealt seat (`gx_oracle::canon::dealt_seat`) for a dealt card outside
+    /// the battlefield (canon grain rule 10).
+    pub fn ref_and_owner_of_objref(
+        &mut self,
+        g: &mut St,
+        obj: ObjRef,
+    ) -> Option<(u16, Option<u8>)> {
         if obj == ObjRef::NONE {
             return None;
         }
         if let Some(slot) = resolve(EmitStore::regions(g).slots, obj) {
-            return self.ref_of(g, slot);
+            let r = self.ref_of(g, slot)?;
+            let owner = EmitStore::regions(g)
+                .slots
+                .get(usize::from(slot))
+                .map(|s| s.owner());
+            return Some((r, owner));
         }
-        if let Some(&r) = self.created.get(&(obj.slot, obj.incarnation)) {
-            return Some(r);
+        if let Some(&(r, owner)) = self.created.get(&(obj.slot, obj.incarnation)) {
+            return Some((r, Some(owner)));
         }
-        self.dealt
+        let r = self
+            .dealt
             .get(usize::from(obj.slot))
             .copied()
-            .filter(|&r| r != REF_NONE)
+            .filter(|&r| r != REF_NONE)?;
+        Some((r, dealt_seat(r)))
     }
 }
 
