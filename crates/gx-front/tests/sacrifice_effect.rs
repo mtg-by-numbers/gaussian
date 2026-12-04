@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::card::Card;
+use gx_front::ir::change::Change;
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::json::{Value, parse};
@@ -167,8 +168,22 @@ fn ability_has_sacrifice_one(ab: &Ability) -> bool {
     }
 }
 
+/// A static grants an ability (CR 613.1f) whose body is lowered too, so a
+/// sacrifice inside a granted ability counts as the card's own.
+fn static_has_sacrifice_one(ab: &Ability) -> bool {
+    match ab {
+        Ability::Static(s) => s.changes.iter().any(|c| match c {
+            Change::GrantAbility(g) => ability_has_sacrifice_one(g),
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
 fn card_has_sacrifice_one(card: &Card) -> bool {
-    card.abilities.iter().any(ability_has_sacrifice_one)
+    card.abilities
+        .iter()
+        .any(|a| ability_has_sacrifice_one(a) || static_has_sacrifice_one(a))
 }
 
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain

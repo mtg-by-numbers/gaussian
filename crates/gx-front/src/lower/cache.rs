@@ -69,6 +69,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("filter.rs", include_str!("filter.rs")),
     ("flow.rs", include_str!("flow.rs")),
     ("gift.rs", include_str!("gift.rs")),
+    ("grant.rs", include_str!("grant.rs")),
     ("index.rs", include_str!("index.rs")),
     ("index/scan.rs", include_str!("index/scan.rs")),
     ("lanes.rs", include_str!("lanes.rs")),
