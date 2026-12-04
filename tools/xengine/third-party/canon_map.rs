@@ -261,6 +261,10 @@ pub const POOL_REF: u16 = 0;
 pub struct PaySource {
     pub source: u16,
     pub produces: u8,
+    /// Whether a listed action option names this source (an `AssignMana` option, or a mana ability's
+    /// activation), so the step is paid through that option. False for a bare pool entry, which only stands
+    /// in for the affordability test: there is no action to take for it.
+    pub opt: bool,
 }
 
 /// What is owed: colored symbols in `W, U, B, R, G` order, then generic.
@@ -282,11 +286,14 @@ pub enum Pick {
 }
 
 fn lowest(sources: &[PaySource], used: &[bool], want: impl Fn(&PaySource) -> bool) -> Option<usize> {
-    (0..sources.len()).filter(|&i| !used[i] && want(&sources[i])).min_by_key(|&i| (sources[i].source, i))
+    (0..sources.len())
+        .filter(|&i| !used[i] && want(&sources[i]))
+        .min_by_key(|&i| (sources[i].source, !sources[i].opt, i))
 }
 
 /// The rule's next step: colored symbols first in `W, U, B, R, G` order, then generic; each paid from the
-/// unused source with the lowest ref that produces it (generic: that produces anything).
+/// unused source with the lowest ref that produces it (generic: that produces anything). At one ref the
+/// source an option names is paid through that option, and a bare pool entry is a stand-in only.
 pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
     for c in 0..5 {
         if owed.colored[c] > 0 {

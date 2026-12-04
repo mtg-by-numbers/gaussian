@@ -44,9 +44,10 @@ Test the engine-neutral part on any machine:
 
 Payment rule (`canon.rs`, grain rule 2; `canon_map::next_payment`): colored symbols first in `W, U, B, R, G`
 order, then generic; each paid from the unused source with the lowest ref that produces it (generic: that
-produces anything). A mana-pool entry is paid ahead of any source. A permanent pays once. A hybrid cost is not in
-the rule: `X unencodable`, the cast is not offered. A cast or ability the rule cannot pay is not listed as an
-option (the engine lists unaffordable ones; gaussian does not).
+produces anything). A mana-pool entry is paid ahead of any source, through the `AssignMana` option that names
+it; a bare pool entry exists only for the affordability test and is never a payment step. A permanent pays
+once. A hybrid cost is not in the rule: `X unencodable`, the cast is not offered. A cast or ability the rule
+cannot pay is not listed as an option (the engine lists unaffordable ones; gaussian does not).
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
 keep every hand), blocks, modes, colors, numbers, yes/no, triggers' order, searches, discards, replacement

@@ -238,6 +238,9 @@ impl Policy {
 }
 
 fn mana_ability(game: &Game, o: &ActionOption) -> Option<&'static ActivatedDef> {
+    if o.kind != ActionKind::ActivateAbility {
+        return None;
+    }
     let ability = game.chars(o.source?).abilities().nth(o.index as usize)?;
     match game.cards.ability(ability) {
         AbilityDef::Activated(a) if a.is_mana_ability() => Some(a),

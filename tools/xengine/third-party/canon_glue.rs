@@ -119,7 +119,7 @@ impl Canon {
         let mut opts = Vec::new();
         for (i, n) in game.state.player(me).pool.0.iter().enumerate() {
             for _ in 0..(*n as usize) {
-                srcs.push(PaySource { source: POOL_REF, produces: bit(i) });
+                srcs.push(PaySource { source: POOL_REF, produces: bit(i), opt: false });
                 opts.push(None);
             }
         }
@@ -127,14 +127,14 @@ impl Canon {
             match o.kind {
                 ActionKind::AssignMana => {
                     if let Some(m) = o.mana {
-                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize) });
+                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize), opt: true });
                         opts.push(Some(o));
                     }
                 }
                 ActionKind::ActivateAbility => {
                     if let Some(a) = mana_ability(game, o) {
                         let source = self.r(o.source);
-                        srcs.push(PaySource { source, produces: produces(a) });
+                        srcs.push(PaySource { source, produces: produces(a), opt: true });
                         opts.push(Some(o));
                     }
                 }
@@ -199,7 +199,7 @@ impl Canon {
         for o in options {
             let (k, ability) = match o.kind {
                 ActionKind::PlayLand => (act::PLAY_LAND, 0),
-                ActionKind::CastSpell if mana_ability(game, o).is_none() => (act::CAST, o.index as u16),
+                ActionKind::CastSpell => (act::CAST, o.index as u16),
                 ActionKind::ActivateAbility if mana_ability(game, o).is_none() => (act::ACTIVATE, o.index as u16),
                 ActionKind::ActivateAbility | ActionKind::AssignMana => continue,
                 _ => {
@@ -242,10 +242,14 @@ impl Canon {
         match owed(remaining) {
             Some(ow) => {
                 let (srcs, opts) = self.pool_and_sources(game, me, options);
-                if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()])
-                    && let Some(o) = opts[i]
-                {
-                    return Answer::Act(mana_action(o, sym));
+                if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()]) {
+                    if let Some(o) = opts[i] {
+                        return Answer::Act(mana_action(o, sym));
+                    }
+                    // A bare pool entry carries no action: the rule cannot pay through it, so stop rather
+                    // than give the cast up as unaffordable.
+                    self.sess.exception(ExceptionClass::Error, "payment source has no option");
+                    return Answer::Cancel;
                 }
             }
             None => self.sess.exception(ExceptionClass::Unencodable, "hybrid cost"),
