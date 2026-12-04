@@ -97,10 +97,30 @@ pub(super) struct Row {
     pub(super) repl_defs: Vec<ReplDef>,
     /// The token card id of each exile rider (`Program::repl_token`).
     pub(super) rider_tokens: Vec<u16>,
+    /// Its Saga facts (`program::saga`).
+    pub(super) saga: super::saga::SagaRow,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
 pub(super) struct TriggerWord {
     pub(super) name: &'static str,
     pub(super) on: fn(Mutation) -> (gx_prog::spell::On, u8),
+}
+
+/// A def's routine, with the routine-text mutations applied.
+pub(super) fn row_ops(d: &crate::dsl::Def, mutation: Mutation) -> Result<Vec<Op>, String> {
+    Ok(match (mutation, d.does.as_deref()) {
+        // CR 707.2 broken: the copy is a blank token of no card.
+        (Mutation::CopyValuesLost, Some(t)) => super::routine(Some(
+            &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
+        ))?,
+        // CR 707.10 broken: the copy op does nothing.
+        (Mutation::SpellCopyLost, Some(t)) => super::routine(Some(
+            &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+        ))?,
+        (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
+            super::routine(Some(&super::super::mutant::rules::choose_first(t)))?
+        }
+        (_, text) => super::routine(text.map(|t| super::words::text(t, mutation)).as_deref())?,
+    })
 }

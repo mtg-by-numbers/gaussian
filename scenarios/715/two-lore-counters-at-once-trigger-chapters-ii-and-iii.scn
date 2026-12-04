@@ -1,0 +1,42 @@
+# One event can cross several chapter numbers (CR 715.2b): "when one or more
+# lore counters are put onto this Saga, if its lore count was below N and
+# became at least N". Two lore counters put on a Saga holding one trigger
+# chapters II and III together; resolving both gains 2 + 4 life.
+scenario two-lore-counters-at-once-trigger-chapters-ii-and-iii
+cites 715.2b
+source cr-rule 715.2b
+seats 2
+format duel
+tag layouts saga
+def "Long Chronicle" enchantment subtype Saga cost {2}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET" chapter 4 "GAIN_LIFE ctx.controller, #8; RET"
+
+[setup]
+card p1 battlefield "Long Chronicle" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 2
+
+[expect]
+decision p1 trigger-order
+counter @saga lore 3
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+count p1 stack 0

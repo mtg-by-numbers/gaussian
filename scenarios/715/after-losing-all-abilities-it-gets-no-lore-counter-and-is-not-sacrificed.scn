@@ -1,0 +1,32 @@
+# A Saga's final chapter number is the greatest chapter number among the
+# chapter abilities it has now (CR 715.2d): "a Saga that lost all abilities
+# has none and its number is 0". With no chapter ability it gets no lore
+# counter as p1's precombat main phase begins (CR 715.3c: "each Saga they
+# control that has at least one chapter ability") and is not sacrificed
+# (CR 704.5s: "a Saga permanent with at least one chapter ability") though
+# its three lore counters equal its printed final chapter.
+scenario after-losing-all-abilities-it-gets-no-lore-counter-and-is-not-sacrificed
+cites 715.2d 715.3c 704.5s
+source cr-rule 715.2d
+seats 2
+format duel
+tag layouts saga
+def "Tide Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET"
+def "Silencing Charm" enchantment aura cost {0} target permanent lose-abilities attached
+
+[setup]
+card p1 battlefield "Tide Chronicle" as @saga counter lore 3
+card p1 battlefield "Silencing Charm" attached @saga as @charm
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @saga battlefield
+counter @saga lore 3
+count p1 stack 0

@@ -1,0 +1,45 @@
+# Only a chapter ability that has triggered and not left the stack keeps a
+# Saga from being sacrificed (CR 704.5s): "another triggered ability of the
+# Saga does not hold it". Chapter II resolves and gains life, which triggers
+# the Saga's own "whenever you gain life" ability; with that ability on the
+# stack and no chapter ability left, the Saga at two lore counters is
+# sacrificed at once.
+scenario a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it
+cites 704.5s
+source cr-rule 704.5s
+seats 2
+format duel
+tag layouts saga
+def "Quiet Chronicle" enchantment subtype Saga cost {1}{U} chapter 1 "RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" triggered gain-life "LOSE_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Quiet Chronicle" as @saga counter lore 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+
+[expect]
+counter @saga lore 2
+count p1 stack 1
+zone @saga battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 1
+zone @saga graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+count p1 stack 0

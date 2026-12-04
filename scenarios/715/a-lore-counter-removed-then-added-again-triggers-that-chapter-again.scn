@@ -1,0 +1,40 @@
+# A chapter ability triggers each time the lore count goes from below N to at
+# least N (CR 715.2b): "if its lore count was below N and became at least N".
+# A Saga at two lore counters loses one (no trigger) and gets one back:
+# chapter II triggers again and gains 2 life.
+scenario a-lore-counter-removed-then-added-again-triggers-that-chapter-again
+cites 715.2b
+source cr-rule 715.2b
+seats 2
+format duel
+tag layouts saga
+def "Long Chronicle" enchantment subtype Saga cost {2}{U} chapter 1 "GAIN_LIFE ctx.controller, #1; RET" chapter 2 "GAIN_LIFE ctx.controller, #2; RET" chapter 3 "GAIN_LIFE ctx.controller, #4; RET" chapter 4 "GAIN_LIFE ctx.controller, #8; RET"
+
+[setup]
+card p1 battlefield "Long Chronicle" as @saga counter lore 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REMOVE_COUNTERS @saga lore 1
+
+[expect]
+counter @saga lore 1
+count p1 stack 0
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+
+[expect]
+counter @saga lore 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0

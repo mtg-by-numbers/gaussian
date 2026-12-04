@@ -39,6 +39,7 @@ mod printed;
 mod repl;
 mod routine;
 mod row;
+mod saga;
 mod serve;
 mod serve_spell;
 mod statics;
@@ -58,7 +59,7 @@ use gx_prog::player_rule::PlayerRule;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
-use row::{Row, TriggerWord};
+use row::{Row, TriggerWord, row_ops};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
@@ -115,6 +116,7 @@ ext_program! {
     cr2_tokens,
     cr2_keywords,
     cr2_layouts,
+    saga,
     player_rule,
 }
 
@@ -175,6 +177,7 @@ pub struct ScenarioProgram {
     protection_filters: BTreeMap<usize, Vec<gx_prog::filter::Filter>>,
     repl_defs: bool,                       // `program::repl`
     routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
+    sagas: bool,                           // `program::saga`
 }
 
 impl ScenarioProgram {
@@ -723,28 +726,19 @@ impl Program for ScenarioProgram {
     fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
         repl::routine(self, routine)
     }
+    fn has_sagas(&self) -> bool {
+        self.sagas
+    }
+    fn saga_subtype(&self) -> u16 {
+        saga::subtype(self)
+    }
+    fn final_chapter(&self, card: u16, face: u8) -> u8 {
+        saga::final_chapter(self, card, face)
+    }
+    fn trigger_chapter(&self, card: u16, face: u8, i: u8) -> u8 {
+        saga::trigger_chapter(self, card, face, i)
+    }
 }
 
 #[cfg(test)]
 mod seams;
-
-/// A def's routine, with the routine-text mutations applied.
-fn row_ops(
-    d: &Def,
-    mutation: Mutation,
-) -> Result<Vec<gx_prog::op::d02_ir_program_filters::Op>, String> {
-    Ok(match (mutation, d.does.as_deref()) {
-        // CR 707.2 broken: the copy is a blank token of no card.
-        (Mutation::CopyValuesLost, Some(t)) => routine(Some(
-            &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
-        ))?,
-        // CR 707.10 broken: the copy op does nothing.
-        (Mutation::SpellCopyLost, Some(t)) => routine(Some(
-            &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
-        ))?,
-        (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
-            routine(Some(&mutant::rules::choose_first(t)))?
-        }
-        (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
-    })
-}
