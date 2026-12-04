@@ -16,13 +16,31 @@ const SEAT: usize = offset_of!(CastFrame, seat);
 
 /// What a payment window must not offer for an `Activate` frame: its own
 /// source when the ability has `{T}` (CR 601.2h, 602.5a), and a source whose
-/// mana ability sacrifices it while a chosen cost leg needs it as a
-/// candidate (CR 602.2b, 601.2h): once sacrificed the leg is short and the
+/// mana ability sacrifices or taps it while a chosen or tap cost leg needs it
+/// as a candidate (CR 602.2b, 601.2h): once spent the leg is short and the
 /// activation can only roll back.
 #[derive(Clone, Copy)]
 pub struct Bar {
     pub(super) reserved: Option<u16>,
-    pub(super) lost: Option<[u32; SLOT_WORDS]>,
+    pub(super) lost: Option<Lost>,
+}
+
+/// The sources an activation's cost legs need, as two slot sets back to back:
+/// the first holds those whose mana ability sacrificing them leaves a leg
+/// short, the second those whose `{T}` leaves a tap leg short (CR 602.2b,
+/// 601.2h). A tapped source is still a candidate of a sacrifice or discard leg,
+/// so the two differ.
+pub(super) type Lost = [u32; 2 * SLOT_WORDS];
+
+/// Whether `lost` bars ability `ab` of the permanent in `slot`: a source that
+/// sacrifices itself and sits in the first set, or one with `{T}` in the
+/// second.
+pub(super) fn lost_bars(lost: &Lost, slot: u16, ab: &Ability<'_>) -> bool {
+    let has = |half: usize| {
+        lost.get(half * SLOT_WORDS + usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    };
+    (has(0) && costs::sacrifices_self(ab)) || (ab.tap && has(1))
 }
 
 impl Bar {
@@ -47,12 +65,7 @@ impl Bar {
 
     /// Whether ability `ab` of the permanent in `slot` is barred.
     pub(super) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
-        self.reserved == Some(slot)
-            || self.lost.as_ref().is_some_and(|l| {
-                l.get(usize::from(slot) / 32)
-                    .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-                    && costs::sacrifices_self(ab)
-            })
+        self.reserved == Some(slot) || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))
     }
 }
 

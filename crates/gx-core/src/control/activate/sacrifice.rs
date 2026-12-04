@@ -225,7 +225,9 @@ pub(crate) fn try_first_sacrificing<
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
     let pool = mana::pool(cx.g, seat);
-    let all = [u32::MAX; super::SLOT_WORDS];
+    // Every source's sacrificing abilities, no `{T}` ones.
+    let mut all = [0u32; 2 * super::SLOT_WORDS];
+    all[..super::SLOT_WORDS].fill(u32::MAX);
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
     try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
     let mut cache = SacCache::new(admit, None);

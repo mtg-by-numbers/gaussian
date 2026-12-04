@@ -28,7 +28,7 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> bool {
     let need = l.n.max(1);
     let mut have = 0u16;
-    super::each(cx, l, (seat, slot, false, None), |_| {
+    super::each(cx, l, (seat, slot, false, None, None), |_| {
         have += 1;
         have < need
     });

@@ -339,7 +339,7 @@ impl SlotPot {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
-        lost: Option<&[u32; super::SLOT_WORDS]>,
+        lost: Option<&super::bar::Lost>,
     ) -> Result<(), StepError> {
         let before_approx = cx.env.mana_approx;
         let kind = source_tracked(cx, seat, slot, lost, &mut self.full)?;
@@ -373,7 +373,7 @@ impl SlotPot {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
-        lost: Option<&[u32; super::SLOT_WORDS]>,
+        lost: Option<&super::bar::Lost>,
     ) -> Result<Option<Supply>, StepError> {
         if !self.has_contributed(slot) {
             return Ok(Some(self.full));
@@ -620,7 +620,7 @@ pub(crate) fn try_potential_into_bar<
 pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (skip, lost): ([Option<u16>; 2], Option<&[u32; super::SLOT_WORDS]>),
+    (skip, lost): ([Option<u16>; 2], Option<&super::bar::Lost>),
     s: &mut Supply,
 ) {
     let _ = try_potential_into_without(cx, seat, (skip, lost), s);
@@ -663,7 +663,7 @@ pub(crate) fn try_potential_into_without<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (skip, lost): (S, Option<&[u32; super::SLOT_WORDS]>),
+    (skip, lost): (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);

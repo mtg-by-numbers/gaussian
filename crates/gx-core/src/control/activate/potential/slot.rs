@@ -14,7 +14,8 @@ use gx_view::derive::Buffer;
 use super::alts::Alts;
 use super::branch::unmerge_units;
 use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, free, mana_mask, merge_all};
-use crate::control::activate::{SLOT_WORDS, costs, try_ready};
+use crate::control::activate::bar::{self, Lost};
+use crate::control::activate::{costs, try_ready};
 use crate::mana::{self, ALTS, Supply};
 
 /// The card and face whose abilities the permanent in `slot` has (as
@@ -31,12 +32,10 @@ fn face_of<G: GameStore, D: Buffer + ?Sized>(
 }
 
 /// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
-/// a source a chosen cost leg needs (its other abilities still count).
-pub(super) fn lost_ab(lost: Option<&[u32; SLOT_WORDS]>, slot: u16, ab: &Ability<'_>) -> bool {
-    lost.is_some_and(|l| {
-        l.get(usize::from(slot) / 32)
-            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-    }) && costs::sacrifices_self(ab)
+/// a source a chosen cost leg needs, or a `{T}` of one a tap leg needs (its
+/// other abilities still count).
+pub(super) fn lost_ab(lost: Option<&Lost>, slot: u16, ab: &Ability<'_>) -> bool {
+    lost.is_some_and(|l| bar::lost_bars(l, slot, ab))
 }
 
 /// One source's share of `potential` when the program has flexible
@@ -48,7 +47,7 @@ pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    lost: Option<&[u32; SLOT_WORDS]>,
+    lost: Option<&Lost>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let _ = source_tracked(cx, seat, slot, lost, s)?;
@@ -70,7 +69,7 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     cx: &mut Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
     slot: u16,
-    lost: Option<&[u32; SLOT_WORDS]>,
+    lost: Option<&Lost>,
 ) -> Result<Option<(Ability<'e>, u8, u8, Alts)>, StepError> {
     let prog = cx.env.derive.prog;
     let Some((card, face)) = face_of(cx.g, &*cx.d, prog, slot) else {
@@ -145,7 +144,7 @@ pub(super) fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    lost: Option<&[u32; SLOT_WORDS]>,
+    lost: Option<&Lost>,
 ) -> Result<Option<(u16, u8)>, StepError> {
     let Some((_, _, n, alt)) = scan_source(cx, seat, slot, lost)? else {
         return Ok(None);
@@ -162,7 +161,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    lost: Option<&[u32; SLOT_WORDS]>,
+    lost: Option<&Lost>,
     s: &mut Supply,
 ) -> Result<SourceKind, StepError> {
     let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost)? else {

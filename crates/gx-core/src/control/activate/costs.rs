@@ -64,7 +64,8 @@ const POOL_LEGS: usize = 4;
 /// Who pays: the activator, the source slot, whether the source is
 /// sacrificed as "this" (no candidate for another leg), and a slot to
 /// count as already gone ([`lost`]).
-type Who = (u8, u16, bool, Option<u16>);
+/// The last slot is one a mana ability has tapped: no candidate of a tap leg.
+type Who = (u8, u16, bool, Option<u16>, Option<u16>);
 
 /// Whether the object in `si` may pay leg `l` for `seat` with source
 /// `me`: a permanent it controls (layer 2) for a sacrifice, never the
@@ -74,10 +75,12 @@ type Who = (u8, u16, bool, Option<u16>);
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
-    (seat, me, no_me, gone): Who,
+    (seat, me, no_me, gone, tapped): Who,
     si: usize,
 ) -> bool {
-    if gone.is_some_and(|g| usize::from(g) == si) {
+    if gone.is_some_and(|g| usize::from(g) == si)
+        || (tapped.is_some_and(|t| usize::from(t) == si) && tap::taps(l.kind))
+    {
         return false;
     }
     if (no_me
@@ -309,7 +312,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    payable_without(cx, seat, slot, ab, None)
+    payable_without(cx, seat, slot, ab, (None, None))
 }
 
 /// [`payable`] with the permanent in slot `gone` counted as no candidate:
@@ -319,14 +322,14 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-    gone: Option<u16>,
+    (gone, tapped): (Option<u16>, Option<u16>),
 ) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
     }
     let (mut life, mut picks) = (0i64, 0usize);
     let (mut has_loyalty, mut remove_loyalty, mut once) = (false, 0u32, false);
-    let who = (seat, slot, sacrifices_self(ab), gone);
+    let who = (seat, slot, sacrifices_self(ab), gone, tapped);
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
@@ -358,7 +361,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             leg::TAP_UNTAPPED | leg::TAP_POWER => {
                 // CR 107.5, 601.2h: `{T}` taps the source before the cost
                 // stage, so it is no candidate for the leg it would pay.
-                let w = (who.0, who.1, who.2, who.3.or(ab.tap.then_some(slot)));
+                let w = (who.0, who.1, who.2, who.3.or(ab.tap.then_some(slot)), who.4);
                 if !tap::payable(cx, l, w) {
                     return false;
                 }
@@ -400,22 +403,23 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// The sacrificing mana sources `ab` cannot use: its own source when it
-/// sacrifices it as "this", and the mana sources that `ab`'s chosen legs need as candidates: a
-/// source in the set, once sacrificed by a mana ability paid for `ab`'s
-/// activation, leaves a leg short (CR 602.2b, 601.2h). `None` when there are
-/// none, which is every ability with no chosen leg.
+/// The mana sources `ab` cannot use: its own source when it sacrifices it as
+/// "this", and the mana sources that `ab`'s chosen and tap legs need as
+/// candidates. A source in the first set, once sacrificed by a mana ability
+/// paid for `ab`'s activation, leaves a leg short; one in the second, once
+/// tapped by its `{T}`, leaves a tap leg short (CR 602.2b, 601.2h). `None`
+/// when there are none, which is every ability with no chosen or tap leg.
 pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
-) -> Result<Option<SlotSet>, StepError> {
+) -> Result<Option<super::bar::Lost>, StepError> {
     let mine = sacrifices_self(ab);
     if !mine && !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(None);
     }
-    let mut out = [0u32; super::SLOT_WORDS];
+    let mut out = [0u32; 2 * super::SLOT_WORDS];
     let mut any = false;
     // An activation that sacrifices its source as "this" cannot pay with that
     // source's own sacrificing mana ability (CR 601.2h, 701.21a).
@@ -426,10 +430,17 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !ab.costs.iter().any(|l| needs_candidates(l.kind)) {
         return Ok(any.then_some(out));
     }
+    let tap_leg = ab.costs.iter().any(|l| tap::taps(l.kind));
     let sources = super::try_controlled(cx, seat, true)?;
     for s in super::bits(&sources) {
-        if !payable_without(cx, seat, slot, ab, Some(s)) {
+        if !payable_without(cx, seat, slot, ab, (Some(s), None)) {
             if let Some(w) = out.get_mut(usize::from(s) / 32) {
+                *w |= 1 << (s % 32);
+            }
+            any = true;
+        }
+        if tap_leg && !payable_without(cx, seat, slot, ab, (None, Some(s))) {
+            if let Some(w) = out.get_mut(super::SLOT_WORDS + usize::from(s) / 32) {
                 *w |= 1 << (s % 32);
             }
             any = true;
@@ -722,6 +733,7 @@ fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.read(at + SEAT, 1) as u8,
         src.slot,
         sacrifices_self(ab),
+        None,
         None,
     )
 }
