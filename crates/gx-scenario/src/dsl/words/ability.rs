@@ -41,6 +41,8 @@ pub struct FilterWords {
     pub types: u16,
     /// Supertype bits (02-signature order), all required.
     pub supertypes: u8,
+    /// Colour bits `W U B R G` (02-signature order), all required.
+    pub colour: u8,
     pub wheres: Vec<Where>,
     /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the
     /// zone literal of the signature (`zone_bit`), 0 for the routine's own
@@ -240,6 +242,10 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
         }
         if let Some(i) = SUPERTYPES.iter().position(|s| *s == w) {
             f.supertypes |= 1 << i;
+            continue;
+        }
+        if let Some(i) = ["W", "U", "B", "R", "G"].iter().position(|k| *k == w) {
+            f.colour |= 1 << i;
             continue;
         }
         match w {

@@ -602,7 +602,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             if super::special::any_face_down(cx) {
                 super::special::list_with_lands(cx, h, sink)?;
             } else {
-                super::land::list_empty_stack(cx, h, sink);
+                super::land::list_empty_stack(cx, h, sink)?;
             }
             if has_mana {
                 super::activate::try_list(cx, h, class::MANA, sink)?;

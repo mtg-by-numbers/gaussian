@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{self, Row};
 use gx_front::ir::change::Change;
-use gx_front::ir::filter::{ObjSet, PlayerSet, Zone};
+use gx_front::ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::rule::Rule;
 use gx_front::ir::statics::{Scope as IrScope, StaticAbility};
 use gx_front::lower;
@@ -81,25 +81,59 @@ fn an_unlimited_hand_size_compiles_to_one_rule() {
     );
 }
 
-/// The three rules whose reader is not built yet refuse by their own name,
-/// never serve a row nothing reads (M1L-16b, M1L-16c, M1L-16e).
+/// The rule whose reader is not built yet refuses by its own name, never
+/// serve a row nothing reads (M1L-16e).
 #[test]
 fn a_rule_without_its_reader_refuses_by_name() {
     let refused = |rule: &str| compile(&card(YOU, &[&player_rule(rule)])).expect_err("refused");
     assert_eq!(
-        refused(r#"{"AdditionalLandPlays":{"Exactly":{"kind":"Constant","args":2}}}"#),
-        "engine:extra lands"
-    );
-    assert_eq!(
-        refused(
-            r#"{"SpellTiming":{"spells":{"kind":"CardType","args":"Creature"},"timing":"Flash"}}"#
-        ),
-        "engine:flash for"
-    );
-    assert_eq!(
         refused(r#"{"GrantKeyword":"Hexproof"}"#),
         "engine:player hexproof"
     );
+}
+
+/// CR 305.2: the count rides in `n`.
+#[test]
+fn an_additional_land_compiles_to_its_count() {
+    let r = rules(&card(
+        YOU,
+        &[&player_rule(
+            r#"{"AdditionalLandPlays":{"Exactly":{"kind":"Constant","args":2}}}"#,
+        )],
+    ));
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].kind, kind::EXTRA_LANDS);
+    assert_eq!(r[0].n, 2);
+}
+
+/// Zero more lands is no rule the reader would count.
+#[test]
+fn zero_additional_lands_refuses() {
+    let stat = StaticAbility {
+        scope: IrScope::Players(PlayerSet::One(PlayerRef::You)),
+        changes: vec![Change::Rule(Box::new(Rule::ExtraLands(0)))],
+        cond: None,
+    };
+    let mut out = Vec::new();
+    assert_eq!(
+        gx_compile::player_rule::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
+        "engine:extra lands"
+    );
+}
+
+/// CR 601.3e: the spell filter is the compiled one, tested on a spell's
+/// printed characteristics.
+#[test]
+fn a_flash_grant_compiles_its_filter() {
+    let r = rules(&card(
+        YOU,
+        &[&player_rule(
+            r#"{"SpellTiming":{"spells":{"kind":"CardType","args":"Creature"},"timing":"Flash"}}"#,
+        )],
+    ));
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].kind, kind::FLASH_FOR);
+    assert!(!r[0].filter.is_any(), "the creature filter is compiled");
 }
 
 /// A player rule is not a layer part: the static holds none, so the layer
