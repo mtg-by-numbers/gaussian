@@ -98,6 +98,7 @@ const NEVER_LOGGED: &[&str] = &[
     "ShieldAdd",
     "LibraryRandomBottom",
     "GroupLki",
+    "SourceLki",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

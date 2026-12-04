@@ -413,6 +413,7 @@ const COVERED_HERE: &[&str] = &[
     "PendingLki",
     "TargetLki",
     "GroupLki",
+    "SourceLki",
     "LinkSet",
     "LinkClear",
     "Restart",

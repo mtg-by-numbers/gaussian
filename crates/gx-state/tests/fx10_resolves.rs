@@ -350,6 +350,22 @@ fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
     );
 }
 
+/// `SourceLki` names the stack ability that takes the source's row (`b`) and
+/// a payload word offset (`a`, checked by the fold, CR 113.7a, 608.2h).
+#[test]
+fn source_lki_resolves_for_a_live_stack_ability() {
+    let mut w = World::new();
+    let ab = w.put_stack();
+    let r = row(K::SourceLki).with_b(ab.to_u32());
+    assert!(w.ok(&r, None), "live stack ability");
+    assert!(
+        w.ok(&r.with_a(96), None),
+        "a payload word offset, not a row"
+    );
+    w.cease(ab);
+    assert!(!w.ok(&r, None), "ceased stack ability");
+}
+
 /// Every kind, walked: a row whose operands name a ceased object (and a free
 /// pool row) resolves false for exactly the kinds that name an object or a
 /// pool row, and true for the rest. A new kind has no entry in `NAMING`
@@ -357,7 +373,7 @@ fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 36] = [
+    const NAMING: [K; 37] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -394,6 +410,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::PendingLki,
         K::TargetLki,
         K::GroupLki,
+        K::SourceLki,
     ];
     const LKI_RECORD: [K; 4] = [K::PushAbility, K::TriggerPend, K::DelayedAdd, K::CeAdd];
     let mut w = World::new();

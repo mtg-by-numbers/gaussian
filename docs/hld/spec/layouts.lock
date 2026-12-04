@@ -986,3 +986,4 @@ E event_kind MarkClose 88
 E event_kind SaveLine 90
 E event_kind LibraryRandomBottom 91
 E event_kind GroupLki 92
+E event_kind SourceLki 93

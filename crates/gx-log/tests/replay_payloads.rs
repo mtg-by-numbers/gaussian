@@ -690,3 +690,60 @@ fn group_lki_pending_and_stack_replay_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `SourceLki` (ordinal 93; CR 113.7a, 608.2h) stages a 32-word `Lki` image at
+/// a non-zero payload offset, and its facts word with cause bit 0 (D-ARCH1):
+/// the row replays byte-equal through the `Full` log.
+#[test]
+fn source_lki_replays() {
+    big(source_lki_replays_body);
+}
+
+fn source_lki_replays_body() {
+    use gx_state::event::emit::{TRIG_LKI_WORDS, bytes_to_words, lki_to_bytes, source_lki_cause};
+    use gx_state::facts;
+    use gx_state::journal::Full;
+    use gx_state::store::d01_store_identity_zones::Lki;
+
+    let mut live = n4::Store::EMPTY;
+    live.header.seat_fields[0] = 4;
+    live.create(0, 100, 0, 0, zone::battlefield(4), Pos::Bottom)
+        .unwrap();
+    let src = live.obj(0).unwrap().to_u32();
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let mut em = |live: &mut n4::Store, rec: &mut Record<n4::Store>, ev: Event, p: &[u16]| {
+        emit::<Full, Record<n4::Store>, n4::Store>(live, &mut d, rec, &ev, p).unwrap()
+    };
+    let id = next_batch(&mut live).unwrap();
+    let push = Event::new(EventKind::PushAbility, id)
+        .with_seat(0)
+        .with_a(10)
+        .with_b(src)
+        .with_c(1)
+        .with_flags(1);
+    let ab = em(&mut live, &mut rec, push, &[]).to_u32();
+    let mut buf = [0u16; 3 + TRIG_LKI_WORDS + facts::WORDS];
+    let img = Lki {
+        old: src,
+        from: zone::battlefield(4),
+        to: zone::graveyard(0),
+        ..Lki::ZERO
+    };
+    assert!(bytes_to_words(
+        &lki_to_bytes(&img),
+        &mut buf[3..][..TRIG_LKI_WORDS]
+    ));
+    buf[3 + TRIG_LKI_WORDS..].copy_from_slice(&facts::to_words(1 << 8));
+    let id = next_batch(&mut live).unwrap();
+    let ev = Event::new(EventKind::SourceLki, id)
+        .with_a(3)
+        .with_b(ab)
+        .with_cause(source_lki_cause::FACTS);
+    em(&mut live, &mut rec, ev, &buf);
+
+    assert_eq!(verify(&rec, &live).map(|r| r.events), Ok(2));
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

@@ -1,0 +1,70 @@
+//! `SourceLki` fold (ordinal 93; CR 113.7a, 608.2h; D17): a stack ability
+//! whose source has left its zone takes a reference on the source's `Lki` row,
+//! shared by equal image, and holds row + 1 in `cast_flags` bits 0 to 12.
+//! Activated and triggered abilities alike; `PopStack` releases the reference
+//! and `CopyStack` takes one more (CR 707.10).
+//!
+//! All validation and journal saves happen before the first store write (F4).
+
+use super::lki::lki_ref;
+use super::*;
+use crate::event::push_ability::LKI_MASK;
+
+/// `SourceLki.cause` bits.
+pub mod source_lki_cause {
+    /// The image is followed by the departed source's facts word, 4 u16
+    /// words (D-ARCH1); a payload without it reads as today.
+    pub const FACTS: u8 = 1;
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// `SourceLki` (CR 113.7a, 608.2h): the 32-word image at `ev.a` is the
+    /// departure of stack ability `ev.b`'s source (`old`), which must match
+    /// the ability's `stack_source` (CR 400.7: a new object has no relation
+    /// to the old one). A holder that already has a row writes nothing.
+    pub(in crate::event::emit) fn fold_source_lki(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let bad = EmitError::BadOperand(K::SourceLki);
+        let si = self.live(ev.b)?;
+        let slot = self
+            .slots
+            .get(si)
+            .filter(|s| s.zone == zone::stack(self.n) && s.stack_source != 0)
+            .copied()
+            .ok_or(bad)?;
+        let words = payload.get(ev.a as usize..).ok_or(bad)?;
+        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        let facts = if ev.cause & source_lki_cause::FACTS != 0 {
+            let w = words.get(LKI_WORDS..).ok_or(bad)?;
+            Some(crate::facts::from_words(w).ok_or(bad)?)
+        } else {
+            None
+        };
+        if lki_from_bytes(&img).old != slot.stack_source {
+            return Err(bad);
+        }
+        if slot.cast_flags & LKI_MASK != 0 {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
+        let (row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
+        // `Lki` rows are far below the mask's 8191, but a row that did not fit
+        // is refused rather than truncated (D17).
+        if lki_ref(row as u16) > LKI_MASK {
+            return Err(bad);
+        }
+        // Journal everything first (all or nothing, REVIEW-main F4).
+        let mut spills = Spills::EMPTY;
+        self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
+        self.lki_save(row, fresh, ev.batch)?;
+        self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
+        // Then write.
+        self.lki_hold(row, fresh, &img, 1, facts, &mut spills);
+        if let Some(x) = self.slots.get_mut(si) {
+            x.cast_flags = (x.cast_flags & !LKI_MASK) | (lki_ref(row as u16) & LKI_MASK);
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+}

@@ -194,7 +194,7 @@ fn payload(k: K, out: &mut [u16; 64]) -> usize {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
-        K::TargetLki | K::GroupLki => {
+        K::TargetLki | K::GroupLki | K::SourceLki => {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
@@ -371,6 +371,15 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             w[0] = objs[0] as u16;
             w[1] = (objs[0] >> 16) as u16;
             Event::new(K::GroupLki, 1).with_c(0)
+        }
+        // The stack ability's own source image: `old` is its `stack_source`,
+        // so the fold takes the row (CR 113.7a, 608.2h).
+        K::SourceLki => {
+            let src = g.obj(22).unwrap().to_u32();
+            w[..TRIG_LKI_WORDS].fill(7);
+            w[0] = src as u16;
+            w[1] = (src >> 16) as u16;
+            Event::new(K::SourceLki, 1).with_a(0).with_b(objs[5])
         }
         K::Unattach => Event::new(K::Unattach, 1).with_a(g.obj(21).unwrap().to_u32()),
         K::AddCounters => Event::new(K::AddCounters, 1)
@@ -560,7 +569,7 @@ fn every_fold_writes_only_its_write_set() {
                     &w[..RECORD_WORDS]
                 } else if k == K::TriggerPend {
                     &w[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3]
-                } else if k == K::GroupLki {
+                } else if matches!(k, K::GroupLki | K::SourceLki) {
                     &w[..TRIG_LKI_WORDS]
                 } else {
                     p

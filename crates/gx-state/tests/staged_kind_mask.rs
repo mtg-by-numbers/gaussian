@@ -161,12 +161,35 @@ fn pending(obj: u32) -> Vec<u16> {
     v
 }
 
-/// Ten rounds of 28 rows, every staged kind among them (`Shuffle` from the
+/// Ten rounds of 29 rows, every staged kind among them (`Shuffle` from the
 /// generator and from a payload, `LibraryOrder`, `LibraryRandomBottom`,
 /// `FramePush` with and without a body, `CeAdd`, `ShieldAdd`, `DelayedAdd`,
-/// `TriggerPend`, `PendingLki`, `TargetLki`) and thirteen rows of eleven kinds
-/// that stage nothing.
+/// `TriggerPend`, `PendingLki`, `GroupLki`, `SourceLki`, `TargetLki`) and
+/// thirteen rows of eleven kinds that stage nothing.
 fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
+    // One activated ability on the stack whose source has left: the first
+    // `SourceLki` takes its row, the rest write nothing and stage anyway.
+    let free = g
+        .slots
+        .iter()
+        .position(|s| s.zone == zone::NONE)
+        .expect("a free slot");
+    let src = g.obj(40).expect("obj").to_u32();
+    let pushed = Event::new(K::PushAbility, 0)
+        .with_seat(0)
+        .with_a(free as u32)
+        .with_b(src)
+        .with_c(1)
+        .with_flags(1);
+    let ab = emit::<Full, Rec, St>(g, d, log, &pushed, &[])
+        .expect("emit")
+        .to_u32();
+    let mut slki = [0u16; TRIG_LKI_WORDS];
+    let slki_rec = Lki {
+        old: src,
+        ..Lki::ZERO
+    };
+    assert!(bytes_to_words(&lki_to_bytes(&slki_rec), &mut slki));
     let mut put = |g: &mut St, d: &mut Dv, ev: Event, p: &[u16]| {
         emit::<Full, Rec, St>(g, d, log, &ev, p).expect("emit");
     };
@@ -239,6 +262,12 @@ fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
         };
         assert!(bytes_to_words(&lki_to_bytes(&glki_rec), &mut glki));
         put(g, d, Event::new(K::GroupLki, b).with_a(0).with_c(0), &glki);
+        put(
+            g,
+            d,
+            Event::new(K::SourceLki, b).with_a(0).with_b(ab),
+            &slki,
+        );
         // A `Resolve` frame naming a target (`b`), so a `TargetLki` row has an
         // entry to write: the frame carries no body, and two `FrameSet` rows
         // name the resolving object and its one target LKI entry.
@@ -308,7 +337,7 @@ fn stage_runs_for_exactly_the_staged_kinds() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.rows.len(), 290);
+    assert_eq!(log.rows.len(), 301);
     let mut seen = 0u128;
     for (ev, &staged) in log.rows.iter().zip(&log.staged_row) {
         assert_eq!(staged, stages(ev), "{ev:?}");
@@ -332,13 +361,14 @@ fn a_mixed_stream_records_the_same_bytes() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.staged.len(), 120, "twelve staged rows a round");
+    assert_eq!(log.staged.len(), 130, "thirteen staged rows a round");
     assert_eq!(checksum(&log), STREAM_SUM);
 }
 
 /// [`checksum`] of the stream: on origin/main before the mask it was
 /// `0x8a6f_c4a3_420e_de9c` over 220 rows, and the mask left it there; the
 /// merge added `TargetLki` (`0xd255_e833_02d0_1f01`), adding
-/// `LibraryRandomBottom` moved it to `0x502e_f053_68ff_8837`, and adding
-/// `GroupLki` to `STAGED_KINDS` moves it here.
-const STREAM_SUM: u64 = 0xc675_5468_d443_7c46;
+/// `LibraryRandomBottom` moved it to `0x502e_f053_68ff_8837`, adding
+/// `GroupLki` to `0xc675_5468_d443_7c46`, and adding `SourceLki` (one push
+/// and one row a round) moves it here.
+const STREAM_SUM: u64 = 0x5f20_96b6_b272_b763;
