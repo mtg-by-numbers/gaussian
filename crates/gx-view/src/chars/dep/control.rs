@@ -6,10 +6,13 @@
 //!   has no fixed member set from an earlier layer) changes membership on some
 //!   battlefield permanent when another control entry changes that permanent's
 //!   controller.
+//! - Case C: a control entry gated by `CONTROLS_AT_LEAST` counts the
+//!   permanents its controller controls, so another control entry that moves
+//!   one of them changes whether the gated entry's effect exists (CR 611.3a).
 
-use super::Entry;
+use super::{Entry, MAX, trial};
 use crate::ce::NO_RECORD;
-use crate::ce::part::{Op, Part, Rel};
+use crate::ce::part::{Op, Part, Rel, static_cond};
 use crate::chars::{ChEntry, Walk, effect_controller, set_field, sig, sig_of};
 use crate::derive::{self, DeriveError, seat_bit};
 use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
@@ -136,8 +139,9 @@ fn changes_membership(
 
 /// Whether control entry `y` is a provider of control entry `x` (CR 613.8a):
 /// either `x` reads its source's controller and `y` changes that source's
-/// controller (Case A), or `x` filters by candidate controller and `y` changes
-/// whether some permanent passes `x`'s scope (Case B).
+/// controller (Case A), `x` filters by candidate controller and `y` changes
+/// whether some permanent passes `x`'s scope (Case B), or `x` is gated by a
+/// `CONTROLS_AT_LEAST` condition whose count `y` moves (Case C).
 pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, DeriveError> {
     let (Some(py), Some(px)) = (y.part, x.part) else {
         return Ok(false);
@@ -176,6 +180,23 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
             .is_some_and(|e| e.controller() != seat && differs(e.controller()))
             && reaches(w, &y.ce, &py, src)
         {
+            return Ok(true);
+        }
+    }
+    // Case C: a gated control entry's existence depends on a control change
+    // that moves its condition's count (CR 613.8a, 611.3a). The condition
+    // counts the permanents `x`'s controller controls, which are final once
+    // every layer-2 control effect has applied, so the trial "as if `y`
+    // applied" decides it here.
+    if w.present(&x.ce)
+        && !derive::has(w.started, x.ce.effect as usize)
+        && x.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
+    {
+        let mut copies = [trial::Copy::ZERO; MAX];
+        // The single-effect form of `trial::applies_group`.
+        let n = trial::applies(w, y, &mut copies)?;
+        let over = copies.get(..n).unwrap_or(&[]);
+        if w.cond_holds(&x.ce) != w.cond_holds_over(&x.ce, over) {
             return Ok(true);
         }
     }
