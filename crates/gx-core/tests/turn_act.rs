@@ -431,9 +431,10 @@ fn until_end_of_turn_ends_with_the_damage_in_one_batch() {
 }
 
 /// CR 611.2, 302.6 (W4-16; w5-attach3 "Not done" 3): "until your next turn"
-/// ends as that seat's next turn begins, in a `CeEnd` batch right before its
-/// `TurnBegin`, so a permanent whose control returns is its controller's as
-/// the turn begins; no step of the turn begins in between.
+/// ends as that seat's next turn begins, in a `CeEnd` batch right after its
+/// `TurnBegin` and before any step of the turn: a turn that a replacement
+/// dropped ends no duration, so the end waits for the turn number to move
+/// (CR 614.10, 611.2; #426).
 #[test]
 fn until_your_next_turn_ends_as_it_begins() {
     let _s = serial();
@@ -450,22 +451,15 @@ fn until_your_next_turn_ends_as_it_begins() {
         .iter()
         .position(|e| e.event_kind() == Some(K::CeEnd))
         .expect("CeEnd");
-    let begin = log[at..]
+    let begin = log[..at]
         .iter()
-        .position(|e| e.event_kind() == Some(K::TurnBegin))
-        .map(|i| at + i)
-        .expect("a TurnBegin after");
+        .rposition(|e| e.event_kind() == Some(K::TurnBegin))
+        .expect("a TurnBegin before");
     assert_eq!(log[begin].seat(), s1);
     assert!(
-        log[at..begin]
+        log[begin + 1..at]
             .iter()
             .all(|e| e.event_kind() != Some(K::StepBegin))
-    );
-    assert!(
-        log[..at]
-            .iter()
-            .filter(|e| e.event_kind() == Some(K::TurnBegin))
-            .all(|e| e.seat() != s1)
     );
     assert!(!ce_live(&w.g, 0));
 }
