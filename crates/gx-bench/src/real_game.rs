@@ -77,6 +77,8 @@ pub struct CmdrStats {
     /// environment (lower bound on sources approximated in one listing;
     /// report-only, never a stall).
     pub mana_approx_max: u32,
+    /// What the policy saw the engine roll back this turn.
+    pub memo: Memory,
 }
 
 impl CmdrStats {
@@ -117,6 +119,8 @@ pub struct RealStats {
     /// Decisions by kind: priority, mana window, attackers, blockers,
     /// target, mulligan, trigger order.
     pub by_kind: [u64; 7],
+    /// Casts the policy saw the engine roll back (and then did not pick again that turn).
+    pub abandons: u32,
 }
 
 /// One real-card game: store, `derived`, `Scratch` and the program.
@@ -368,6 +372,9 @@ impl RealWorld {
         }
         let find = |c: u8| codes.iter().position(|&x| class_of(x) == c);
         let at = |i: Option<usize>| i.map_or(0, |i| i as u16);
+        if d.kind == DecisionKind::Priority {
+            self.note_priority(d, codes);
+        }
         if self.policy == Policy::Commander
             && let Some(i) = self.commander_choice(d, codes)
         {
@@ -390,9 +397,10 @@ impl RealWorld {
                         None => 0,
                     }
                 } else if d.seat == active && empty && c == stepid::MAIN2 {
-                    match find(class::CAST) {
+                    match self.cast_pos(codes) {
                         Some(i) => {
                             self.stats.casts += 1;
+                            self.picked_cast(d.seat, codes, i);
                             i as u16
                         }
                         None => 0,
@@ -401,12 +409,16 @@ impl RealWorld {
                     0
                 }
             }
+            DecisionKind::DeclareAttackers if self.declared_before(d.seat) => at(find(class::DONE)),
             DecisionKind::DeclareAttackers => match find(class::ATTACK) {
                 Some(i) => {
                     self.stats.attacks += 1;
                     i as u16
                 }
-                None => at(find(class::DONE)),
+                None => {
+                    self.cmdr.memo.declared = Some((d.seat, self.turn));
+                    at(find(class::DONE))
+                }
             },
             DecisionKind::DeclareBlockers => at(find(class::DONE)),
             DecisionKind::Choose => {
@@ -438,7 +450,7 @@ impl RealWorld {
     /// A mana window: the first mana ability with no mana cost. Paying a
     /// costed one's cost with itself again is legal (CR 605.3a) and never
     /// ends, so it stalls the cast's undo mark; `None` falls through.
-    fn free_mana(&mut self, codes: &[u32]) -> Option<u16> {
+    fn free_mana(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
         let slots = &EmitStore::regions(&mut *self.g).slots;
         let i = codes.iter().position(|&x| match legal::operand::decode(x) {
             legal::operand::Action::Mana { slot, ability } => slots
@@ -448,6 +460,22 @@ impl RealWorld {
                 .is_some_and(|a| a.cost == [0; 8]),
             _ => false,
         })?;
+        // A source with an ability per colour: the first free ability of that
+        // source whose colour the plan still needs, else the first.
+        let legal::operand::Action::Mana { slot: first, .. } = legal::operand::decode(codes[i]) else {
+            return Some(i as u16);
+        };
+        let want = self.plan_colours(d);
+        for (j, &x) in codes.iter().enumerate().skip(i) {
+            if let legal::operand::Action::Mana { slot, ability } = legal::operand::decode(x)
+                && slot == first
+                && let Some(t) = self.yield_ty(slot, ability)
+                && t < 6
+                && want & (1 << t) != 0
+            {
+                return Some(j as u16);
+            }
+        }
         Some(i as u16)
     }
 
@@ -468,7 +496,7 @@ impl RealWorld {
                 return Some(1);
             }
             DecisionKind::Choose if d.topic != Topic::Mana => return Some(0),
-            DecisionKind::Choose => return self.free_mana(codes),
+            DecisionKind::Choose => return self.free_mana(d, codes),
             DecisionKind::Priority => {}
             _ => return None,
         }
@@ -486,14 +514,16 @@ impl RealWorld {
         let cmdr = codes.iter().position(|&x| {
             class_of(x) == class::CAST
                 && matches!(legal::operand::decode(x), legal::operand::Action::Cast { slot, .. }
-                    if gx_core::control::commander::from_command(&mut *self.g, seat, slot))
+                    if gx_core::control::commander::from_command(&mut *self.g, seat, slot)
+                        && !self.cmdr.memo.rolled(self.turn, slot))
         });
         if let Some(i) = cmdr {
+            self.picked_cast(seat, codes, i);
             self.stats.casts += 1;
             self.cmdr.commander_casts += 1;
             return Some(i as u16);
         }
-        if c != stepid::MAIN2 || codes.iter().any(|&x| class_of(x) == class::CAST) {
+        if c != stepid::MAIN2 || self.cast_pos(codes).is_some() {
             return None;
         }
         if self.acts_turn.0 != self.turn {
@@ -517,6 +547,11 @@ impl RealWorld {
 
     /// [`Self::play`] under journal `J` (`Undo` inside a search mark).
     pub fn play_j<J: Journal>(&mut self, d: &Decision) -> Result<Outcome, Error> {
+        if self.policy == Policy::Commander && self.stats.decisions >= MAX_DECISIONS {
+            // A livelock guard: the game stopped making turns; a counted stall.
+            self.cmdr.stalls = self.cmdr.stalls.saturating_add(1);
+            return Ok(Outcome::Over);
+        }
         let active = self.g.header.seat_fields[2];
         if active != self.active {
             self.active = active;
@@ -706,3 +741,5 @@ pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
         Ok(work)
     })
 }
+
+include!("real_game_memory.rs");

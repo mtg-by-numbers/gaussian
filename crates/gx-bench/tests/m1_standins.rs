@@ -137,7 +137,17 @@ fn lists(d: &Data) -> Vec<gx_bench::real_cmdr::link::List> {
 }
 
 fn run_seeds(d: &Data, seeds: &[u64]) -> Result<Vec<SeedRun>, String> {
-    let runs = play(&d.pool, &lists(d), seeds, TURNS)?;
+    run_order(d, &LISTS, seeds)
+}
+
+/// [`run_seeds`] with the four seats' lists in `order` (a permutation of [`LISTS`]).
+fn run_order(d: &Data, order: &[&str; 4], seeds: &[u64]) -> Result<Vec<SeedRun>, String> {
+    let all = lists(d);
+    let seated: Vec<_> = order
+        .iter()
+        .map(|o| all[LISTS.iter().position(|s| s == o).expect("an M1 list")].clone())
+        .collect();
+    let runs = play(&d.pool, &seated, seeds, TURNS)?;
     for r in &runs {
         check_run(r)?;
     }
@@ -212,6 +222,40 @@ seed_tests! {
     m1_standins_seed_6_shard_f: 6,
     m1_standins_seed_7_shard_g: 7,
     m1_standins_seed_8_shard_h: 8,
+}
+
+/// Soak classes (12-04): a fixed policy that re-picks an action the engine
+/// correctly rolled back (CR 601.2h, 734.1) must still end the game, with the
+/// rolled-back cast or attack declaration left alone for the rest of the turn.
+fn order_plays(order: [&str; 4], seed: u64) {
+    let Some(d) = data() else { return skip() };
+    let runs = run_order(d, &order, &[seed]).unwrap_or_else(|e| panic!("{e}"));
+    print_run(&runs[0]);
+}
+
+macro_rules! order_tests {
+    ($($name:ident: $order:expr, $seed:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                order_plays($order, $seed);
+            }
+        )*
+    };
+}
+
+order_tests! {
+    // An escalate spell announced with several modes, too little mana, no ABANDON answer.
+    m1_rollback_escalate_order_001_002_004_005_seed_11: ["001", "002", "004", "005"], 11,
+    // The same class from another seat order, and a game that loops from turn 5.
+    m1_rollback_escalate_order_002_004_005_001_seed_39: ["002", "004", "005", "001"], 39,
+    // A cast the policy re-picked after the engine rolled it back, in one more seat order.
+    m1_rollback_cast_order_004_005_001_002_seed_6: ["004", "005", "001", "002"], 6,
+    // An any-colour source tapped for its first ability, the wrong colour.
+    m1_rollback_any_colour_order_002_004_005_001_seed_26: ["002", "004", "005", "001"], 26,
+    m1_rollback_any_colour_order_005_001_002_004_seed_14: ["005", "001", "002", "004"], 14,
+    // The soak's attack-cost seed; it plays on origin/main too (the engine's own fix is SOAK-B2), a guard.
+    m1_rollback_attack_cost_order_005_001_002_004_seed_32: ["005", "001", "002", "004"], 32,
 }
 
 fn verdict(d: &Data) -> Result<String, String> {
