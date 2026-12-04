@@ -17,7 +17,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 806 | Group title | none | `definition` | none |
 | 806.1 | Players compete as individuals | `gx-prog::format` multiplayer column (Free-for-All) of every row | `table` | follows |
-| 806.2 | Options are fixed before play | `gx-prog::format` row, read once at game start | `table` | follows; gx follows (free-for-all-attacks-two-seats-across-the-table, AttackSingleDefender) |
+| 806.2 | Options are fixed before play | `gx-prog::format` row, read once at game start | `table` | follows; gx follows (free-for-all-attacks-two-seats-across-the-table) |
 | 806.2a | Range of influence usually unused; equal if used | `gx-prog::format`: range of influence never set | `table` | follows |
 | 806.2b | Exactly one of attack left, right or multiple | `gx-prog::format`: attack multiple players | `table` | follows |
 | 806.2c | No deploy creatures | `gx-prog::format`: deploy never set | `table` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
