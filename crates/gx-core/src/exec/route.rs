@@ -109,8 +109,8 @@ impl Exec<'_> {
             }
             // CR 601.3: a this-turn cast permission on one card.
             Opcode::MayCast => self.may_cast_step(g, at)?,
-            // CR 607.2a: the cards an ability's source linked (CORE-2 fills it).
-            Opcode::LinkedSet => self.linked_set_step(at)?,
+            // CR 607.2a: the cards an ability's source linked.
+            Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4 fills it).
             Opcode::CopyValue => self.copy_value_step(at)?,
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,

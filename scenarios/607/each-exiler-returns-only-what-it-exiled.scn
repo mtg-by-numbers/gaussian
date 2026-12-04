@@ -1,0 +1,71 @@
+# An ability that exiles cards and a later ability of the same object that
+# refers to "the cards exiled with this" are linked (CR 607.1, 607.2a): each
+# source object's reader finds only the cards its own ability exiled, while
+# they stay in exile. Two wardens each exile a different creature; one dies,
+# and only the card its own ability exiled comes back.
+scenario each-exiler-returns-only-what-it-exiled
+cites 607.1 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile
+def "Grave Warden" creature 2/2 cost {0} activated {0} "EXILE r0; LINK r0, #0; RET" target creature where opponent-controls triggered dies this "LINKED_SET s0, #0; MOVE_SET s0, #1, #0; RET"
+def "Rubble Chorus" creature 2/2
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Grave Warden" as @warden1
+card p1 battlefield "Grave Warden" as @warden2
+card p2 battlefield "Rubble Chorus" as @chorus1
+card p2 battlefield "Rubble Chorus" as @chorus2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The first warden exiles one of the two creatures.
+[actions]
+p1 activate @warden1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @chorus1
+p1 pass
+p2 pass
+
+[expect]
+zone @warden1 battlefield
+zone @chorus1 exile
+zone @chorus2 battlefield
+
+# The second warden exiles the other one.
+[actions]
+p1 activate @warden2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @chorus2
+p1 pass
+p2 pass
+
+[expect]
+zone @chorus1 exile
+zone @chorus2 exile
+events LinkSet 2
+
+# The first warden dies: its own reader finds the card it exiled, and not the
+# card the other warden exiled.
+[actions]
+p1 op DESTROY @warden1
+p1 pass
+p2 pass
+
+[expect]
+zone @warden1 graveyard
+zone @chorus1 hand
+zone @chorus2 exile

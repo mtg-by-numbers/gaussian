@@ -1,0 +1,83 @@
+# A link is keyed to the source object: a source that leaves and returns is a
+# new object, so its reader finds none of the cards the old object exiled
+# (CR 607.2a, 400.7), and only the cards the new object exiles come back.
+scenario a-returned-exiler-is-a-new-object-with-no-exiles
+cites 607.2a 400.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile
+def "Hollow Warden" artifact cost {0} activated {0} "EXILE r0; LINK r0, #0; RET" target graveyard-card activated {0} "LINKED_SET s0, #0; MOVE_SET s0, #1, #0; RET"
+def "Rubble Chorus" creature 2/2
+def "Flicker Rite" instant cost {0} target permanent does "EXILE r0; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Hollow Warden" as @warden
+card p1 graveyard "Rubble Chorus" as @first
+card p1 graveyard "Rubble Chorus" as @second
+card p1 hand "Flicker Rite" as @flicker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The warden exiles one card from the graveyard.
+[actions]
+p1 activate @warden
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @first
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+events LinkSet 1
+
+# It leaves and returns: a new object, with no exiled cards of its own, so its
+# reader finds nothing and the first card stays in exile.
+[actions]
+p1 cast @flicker target @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @warden battlefield
+new-object @warden
+
+[actions]
+p1 activate @warden ability 1
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+
+# A card the new object exiles is the one its reader returns.
+[actions]
+p1 activate @warden
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @second
+p1 pass
+p2 pass
+
+[expect]
+zone @second exile
+
+[actions]
+p1 activate @warden ability 1
+p1 pass
+p2 pass
+
+[expect]
+zone @first exile
+zone @second hand
