@@ -699,3 +699,6 @@ mod ceased_tests;
 
 #[path = "canon_ls_tests.rs"]
 mod ls_tests;
+
+#[path = "canon_unless_tests.rs"]
+mod unless_tests;
