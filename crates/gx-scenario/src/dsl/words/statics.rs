@@ -59,6 +59,9 @@ pub enum SubOp {
     /// [`Def::granted_triggers`] to the affected object (CR 113.10, 613.1f).
     /// The engine numbers its routine after the card's own triggers.
     GrantTrigger(u8),
+    /// Rules layer: the affected object does not untap during its
+    /// controller's untap step (`cant-untap`; CR 502.3, 613.11).
+    CantUntap,
     /// "You can't lose the game": a `SeatLeaves` row of the can't class,
     /// affected its controller (CR 101.2, 104.3a).
     CantLose,
@@ -87,7 +90,8 @@ pub enum Scope {
 }
 
 /// `static add-subtype|remove-subtype|set-subtype NAME SCOPE` (or `set-pt`,
-/// `pump`, `grant`), optionally followed by `where ...` scope filters.
+/// `pump`, `cant-untap`, `grant`), optionally followed by `where ...` scope
+/// filters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubStatic {
     pub op: SubOp,
@@ -201,7 +205,7 @@ fn player_def(op: SubOp) -> Option<ReplDef> {
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let first = c.word(
-        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, grants-toxic, cant-lose or cant-win-opponents",
+        "add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per, grant, grants-toxic, cant-untap, cant-lose or cant-win-opponents",
     )?;
     if let Some(op) = player_op(first) {
         return Ok(SubStatic {
@@ -241,6 +245,9 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
                 "toxic".to_string(),
             )
         }
+        // CR 502.3, 613.11: a rules-layer part, which applies after the
+        // layers, so a `where power>=3` scope reads the final power.
+        "cant-untap" => (SubOp::CantUntap, String::new()),
         w => return err(line, format!("static {w:?}")),
     };
     let scope =

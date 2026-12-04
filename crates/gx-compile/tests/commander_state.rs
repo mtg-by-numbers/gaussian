@@ -1,7 +1,9 @@
-//! `Filter::Commander` at compile (CR 903.3, 903.3d): the commander filter
-//! becomes one residual atom on the commander marker, in a target spec and on
-//! its own, with the negation flipping the comparison; a battlefield static
-//! scope, whose walk cannot test atoms, still refuses it by name.
+//! `Filter::Commander` at compile (CR 903.3, 903.3d, 611.3a): the commander
+//! filter becomes one residual atom on the commander marker, in a target spec
+//! and on its own, with the negation flipping the comparison; a battlefield
+//! static scope carries it as a program filter the layer walk tests each
+//! refresh, in every shape and order, because the marker is written at setup
+//! and kept across a zone move.
 //!
 //! The card and filter literals are invented samples, never card text.
 
@@ -69,10 +71,11 @@ fn the_commander_filter_alone_and_negated() {
     assert_eq!(atoms_of(&n), [(atom::COMMANDER, cmp::NE, 1)]);
 }
 
-/// The layer walk tests five things and no atom: a static scope over the
-/// commander filter keeps refusing, by the atom's name.
+/// The layer walk tests the whole filter through the program: a static scope
+/// over the commander filter compiles to a program filter that reads the
+/// marker (CR 611.3a, 903.3).
 #[test]
-fn a_battlefield_static_scope_refuses_it_by_name() {
+fn a_battlefield_static_scope_serves_it_as_a_program_filter() {
     let ab = StaticAbility {
         scope: Scope::Objects(ObjSet::Zone {
             zone: Zone::Battlefield,
@@ -85,19 +88,17 @@ fn a_battlefield_static_scope_refuses_it_by_name() {
         }],
         cond: None,
     };
-    assert_eq!(
-        statics::row(&ab, &Subtypes::default(), &mut Vec::new())
-            .err()
-            .as_deref(),
-        Some("engine:static filter commander")
-    );
+    let r = statics::row(&ab, &Subtypes::default(), &mut Vec::new()).expect("compiles");
+    let pf = r.parts[0].scope.prog.expect("a program filter");
+    assert!(pf.reads_commander());
+    assert_eq!(atoms_of(&pf), [(atom::COMMANDER, cmp::EQ, 1)]);
 }
 
-/// Issue #1429 item 30 (CR 903.3, 611.3a): battlefield static scope refusal
-/// for `Filter::Commander` must be order-independent and cannot be bypassed by
-/// `Not` or any preceding non-fast conjunct falling through to `program_scope`.
+/// Issue #1429 item 30 (CR 903.3, 611.3a): the commander atom reaches the
+/// program filter in every shape and order, so no conjunct before it changes
+/// the answer: the walk tests the whole filter either way.
 #[test]
-fn battlefield_static_scope_refuses_commander_in_any_shape_or_order() {
+fn battlefield_static_scope_serves_commander_in_any_shape_or_order() {
     let cases = [
         (
             "owner then commander",
@@ -130,10 +131,9 @@ fn battlefield_static_scope_refuses_commander_in_any_shape_or_order() {
             }],
             cond: None,
         };
-        assert_eq!(
-            statics::row(&ab, &st, &mut Vec::new()).err().as_deref(),
-            Some("engine:static filter commander"),
-            "{name}"
-        );
+        let r = statics::row(&ab, &st, &mut Vec::new())
+            .unwrap_or_else(|e| panic!("{name}: refused {e}"));
+        let pf = r.parts[0].scope.prog.expect("a program filter");
+        assert!(pf.reads_commander(), "{name}");
     }
 }

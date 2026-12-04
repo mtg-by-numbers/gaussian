@@ -58,7 +58,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows; gx unproven |
 | 903.3b | A melded commander is the commander | `gx-state::zone` meld keeps the commander marker's card | `event` | follows; gx unbuilt |
 | 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge keeps the commander marker's card | `event` | follows; gx unbuilt |
-| 903.3d | Controlling or casting "a commander" | `gx-prog::filter::atom::COMMANDER` on the commander marker, read by target legality, the trigger subject filter and `COUNT`; `gx-front::lower::filter` (its `cmdr` hook: "a commander", and the "commander you own" conjunction) and `gx-compile::filter` for card text | `filter` | follows; gx follows (1 scn), a battlefield static scope over the filter still refuses (`engine:static filter commander`) |
+| 903.3d | Controlling or casting "a commander" | `gx-prog::filter::atom::COMMANDER` on the commander marker, read by target legality, the trigger subject filter and `COUNT`; `gx-front::lower::filter` (its `cmdr` hook: "a commander", and the "commander you own" conjunction) and `gx-compile::filter` for card text | `filter` | follows; gx follows (2 scn), a battlefield static scope over the filter is a program filter the layer walk tests (`a-static-reaches-only-commander-creatures`) |
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows; gx unbuilt |
 | 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows; gx follows (1 scn) |
 | 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows; gx unproven |
@@ -116,7 +116,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -130,5 +130,6 @@ xychart-beta
 | Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |
 | 21 combat damage from one commander over three turns: loss; 21 split over two commanders: no loss | 903.10a |
 | Brawl, four seats: life 30, 60-card deck, no commander damage loss | 903.12d, 903.12f, 903.12h |
+| A static scope names only the commander: the marker follows the card out of the command zone and back (`a-static-reaches-only-commander-creatures`) | 903.3, 611.3a |
 
 </details>

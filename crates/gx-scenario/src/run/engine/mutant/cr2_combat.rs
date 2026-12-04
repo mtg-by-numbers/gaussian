@@ -34,8 +34,8 @@ group! {
     /// instead, so only one seat is ever defending (CR 506.2, 506.2a).
     OnlyFirstOpponentDefends,
     /// A rules effect is applied with the layer-2 effects, before layer 4
-    /// has changed what its objects are, not after every other effect
-    /// (CR 613.11).
+    /// has changed what its objects are and before layer 7 has set their
+    /// final power and toughness, not after every other effect (CR 613.11).
     RulesAppliedEarly,
     /// "Attacks each combat if able" is never made a requirement (CR 508.1d).
     MustAttackDropped,
