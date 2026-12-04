@@ -10,20 +10,13 @@ Sources: the merged pull requests, their bodies and handoffs, and the
 
 ## The loop
 
-```mermaid
-flowchart LR
-  PL["plan:<br/>waves, owners"] --> BR["briefs"]
-  BR --> AG["agents in<br/>worktrees"]
-  AG --> HO[("handoffs")]
-  AG --> PR["PR"]
-  PR --> GT{"gate PASS?"}
-  GT -->|no| AG
-  GT -->|yes| AM["auto-merge"]
-  AM --> RV["independent review"]
-  RV --> FF["fix-forward PRs"]
-  FF --> PL
-  PL --> JR[("decision journal")]
-```
+<figure class="strip"><ol>
+<li><b>Plan</b><span>waves and owners, in a decision journal</span></li>
+<li><b>Briefs</b><span>one per agent</span></li>
+<li><b>Agents in worktrees</b><span>each writes a PR and a handoff</span></li>
+<li class="hi"><b>Gate, then auto-merge</b><span>a failed gate goes back to its agent</span></li>
+<li><b>Independent review</b><span>findings return as fix-forward PRs</span></li>
+</ol><figcaption>Every wave runs the same loop; review comes after the merge, and what it finds goes into the next plan.</figcaption></figure>
 
 <details>
 <summary>Full numbers: the loop, 9 rows</summary>
@@ -59,17 +52,6 @@ are of a few kinds:
 | arithmetic | amounts had no sign rule; one op wrapped | negative damage or draws |
 
 ## Fix-forward, not hold
-
-```mermaid
-flowchart TB
-  R["review finds<br/>a blocker"] --> Q{"in an interface<br/>the next wave calls?"}
-  Q -->|yes| S["stop agents on<br/>that interface"]
-  Q -->|no| G["next wave starts"]
-  S --> F["fix agent"]
-  G --> F
-  F --> L["fix lands"]
-  L --> RS["resume held agents"]
-```
 
 Holding every agent for one fix stalls the whole build. A blocker holds only the
 agents that build on the broken interface: when `step` and `apply` lacked a random

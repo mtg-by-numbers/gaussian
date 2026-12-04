@@ -9,29 +9,13 @@ Links to gaussian's docs are pinned to main at
 
 ## The crate graph
 
-```mermaid
-flowchart TB
-  subgraph build[Build time]
-    front[gx-front] --> ir[gx-ir] --> compile[gx-compile] --> prog[("gx-prog<br/>program")]:::store
-  end
-  subgraph core["Core: no_std, no alloc"]
-    state["gx-state<br/>store, events"]:::key --> view["gx-view<br/>views"]:::key --> corec["gx-core<br/>frames, act"]:::key
-    state --> corec
-  end
-  prog --> view & corec
-  subgraph edge[Edge: signed-off allocation]
-    blob[gx-blob] --> oracle[gx-oracle]
-    scen[gx-scenario] --> oracle
-    log[gx-log]
-    search[gx-search]
-    server[gx-server]
-    bench[gx-bench]
-  end
-  state --> blob
-  corec --> scen & log & search & server & bench
-```
+<figure class="strip"><ol>
+<li><b>Build time</b><span>gx-front, gx-ir, gx-compile make gx-prog, the program</span></li>
+<li class="hi"><b>Core: no_std, no alloc</b><span>gx-state store and events, gx-view views, gx-core frames and act</span></li>
+<li><b>Edge: signed-off allocation</b><span>gx-blob, gx-oracle, gx-scenario, gx-log, gx-search, gx-server, gx-bench</span></li>
+</ol><figcaption>Crates fall in three tiers: build time makes the program, a core that never allocates runs it, and edge crates use the core.</figcaption></figure>
 
-Arrows point from a crate to its users. The three core crates form no cycle
+Each tier uses only the tiers before it. The three core crates form no cycle
 ([D3](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-decisions.md)).
 The full graph, with every module, is in
 [00-overview.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/00-overview.md).
@@ -51,20 +35,6 @@ The full graph, with every module, is in
 | Changes when | a card's text or the IR changes | never: the program is read-only |
 
 </details>
-
-```mermaid
-flowchart LR
-  subgraph B["build: allocates"]
-    OT[("Oracle text")] --> FE["front end"] --> IR[("IR")] --> CP["compile, link"]
-  end
-  CP --> PG[("program bytes")]
-  subgraph R["run: no allocation"]
-    ST[("store")] --> STEP["step / apply"]
-    PG --> STEP
-    STEP -->|"emit"| ST
-    STEP --> DEC(["decision"])
-  end
-```
 
 ## One transition
 

@@ -21,18 +21,12 @@ when the cards are compiled and tested many times while the game runs. It is the
 value whether the question is "may this spell target that creature", "does this static
 ability apply to that permanent", or "which cards may this search find".
 
-```mermaid
-%%{init: {'theme':'neutral'}}%%
-flowchart LR
-  T["card text"] --> L["gx-front lowers it<br/>to an IR Filter tree"]
-  L --> C["gx-compile: negation normal form,<br/>disjunctive normal form,<br/>clauses and atoms"]
-  C --> R[("one inline Copy record<br/>240 B, no references")]
-  R --> A["targeting and castability<br/>CR 601.2c, 608.2b"]
-  R --> B["scans: search, choose,<br/>for-each, counts"]
-  R --> S["static scopes in the layer walk<br/>CR 611.3a, 613"]
-  R --> G["trigger subjects<br/>and conditions"]
-  R --> K["costs, blocking,<br/>protection"]
-```
+<figure class="strip"><ol>
+<li><b>Card text</b><span>"another creature you control"</span></li>
+<li><b>IR filter tree</b><span>gx-front lowers the meaning</span></li>
+<li class="hi"><b>One 240 B record</b><span>gx-compile: clauses and atoms, Copy, no references</span></li>
+<li><b>Tested everywhere</b><span>targets, scans, static scopes, triggers, costs and blocks</span></li>
+</ol><figcaption>A filter is compiled once into one small record, and every site that asks "does this object qualify?" tests that same record.</figcaption></figure>
 
 The IR tree is the card's meaning, a small expression over card types, colours, subtypes,
 controller, comparisons and "is the source". The compiler turns it into the record the
@@ -140,14 +134,13 @@ did not converge, because each patch touched the same three places (the record, 
 compiler, and the code that fills the context at about 25 call sites) with a different
 local fix. Grouped by what the engine lacks, nine strings are five missing capabilities.
 
-```mermaid
-%%{init: {'theme':'neutral'}}%%
-xychart-beta
-  title "Filter refusals at 2c8ba9840: 120 cards, five capabilities"
-  x-axis ["Value operands", "Record capacity", "Static scope liveness", "Enchant restriction", "Earlier target"]
-  y-axis "cards" 0 --> 55
-  bar [50, 23, 19, 16, 12]
-```
+<figure class="bars">
+<div class="bar hi"><span>A. Value operands</span><span class="t"><i style="--v:1.000"></i><b>50</b></span></div>
+<div class="bar"><span>B. Record capacity</span><span class="t"><i style="--v:0.460"></i><b>23</b></span></div>
+<div class="bar"><span>C. Static scope liveness</span><span class="t"><i style="--v:0.380"></i><b>19</b></span></div>
+<div class="bar"><span>D. Enchant restriction</span><span class="t"><i style="--v:0.320"></i><b>16</b></span></div>
+<div class="bar"><span>E. Earlier target</span><span class="t"><i style="--v:0.240"></i><b>12</b></span></div>
+<figcaption>Of 120 refused cards, 50 wait on one capability: a right-hand side that is computed, not constant (cards, at 2c8ba9840).</figcaption></figure>
 
 | Capability | Cards | In card-text terms |
 |---|---|---|
@@ -211,32 +204,11 @@ frame and no program table, and the clause test is the path every listing pays. 
 the record in four places and changes where the context is built. Everything below is
 planned; none of it is on main.
 
-```mermaid
-%%{init: {'theme':'neutral'}}%%
-flowchart LR
-  subgraph P1["Phase 1: 38 cards"]
-    F1["FILT-1 record: needs word, patches, subtype sets (23)"]
-    F2["FILT-2 statics: tapped, commander, rules-layer compare (15)"]
-  end
-  subgraph P2["Phase 2: 56 cards"]
-    F3["FILT-3 operands and relations in the record (0)"]
-    F4["FILT-4 one prepared context per scan (0, perf)"]
-    F5["FILT-5 X at targets and costs, castability (16)"]
-    F6["FILT-6 computed reads at targets and blocks (17)"]
-    F7["FILT-7 routine operands from registers (11)"]
-    F8["FILT-8 another target (12)"]
-  end
-  subgraph P3["Phase 3: 20 cards"]
-    F9["FILT-9 enchant restriction (16)"]
-    F10["FILT-10 statics beyond the battlefield (4)"]
-    F11["FILT-11 layout doc (0)"]
-  end
-  F1 --> F3 --> F4
-  F4 --> F5 & F6 & F7 & F8
-  F2 --> F10
-  F1 --> F9
-  F3 --> F11
-```
+<figure class="strip"><ol>
+<li><b>Phase 1: 38 cards</b><span>FILT-1 widens the record; FILT-2 lets static scopes read tapped, commander and final power</span></li>
+<li><b>Phase 2: 56 cards</b><span>FILT-3 operands, FILT-4 one context per scan, then FILT-5 to FILT-8 in parallel</span></li>
+<li><b>Phase 3: 20 cards</b><span>FILT-9 enchant restriction, FILT-10 statics off the battlefield, FILT-11 layout doc</span></li>
+</ol><figcaption>Three planned phases free up to 114 cards; phase 2's four card lanes wait on FILT-3's operands and FILT-4's prepared context.</figcaption></figure>
 
 **Phase 1, 38 cards.** FILT-1 changes the record. A subtype list becomes one atom over a
 24-id pool instead of one clause per subtype (the longest list among the refused cards is
