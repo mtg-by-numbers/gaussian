@@ -1,0 +1,47 @@
+# A permanent says: if a nontoken creature an opponent controls would die,
+# exile it instead and create a 2/2 Zombie token. Three opponents' creatures,
+# a token an opponent controls and the controller's own creature are
+# destroyed at once: each nontoken opposing creature is exiled and its
+# replacement makes one Zombie for the permanent's controller, as part of the
+# same modified event (CR 614.1a, 614.6, 111.1, 111.2); the opponent's token
+# and the controller's own creature die as usual.
+scenario opponents-creatures-are-exiled-instead-and-leave-a-zombie
+cites 614.1a 614.6
+source cr-rule 614.6
+seats 3
+format duel
+tag replace token multiplayer
+def "Gravewarden Lord" creature 2/2 replacement dies-exile-instead "Grave Zombie"
+def "Grave Zombie" creature 2/2 subtype Zombie
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Gravewarden Lord"
+card p1 battlefield "Filler Bear" as @own
+card p2 battlefield "Filler Bear" as @a
+card p2 battlefield "Filler Bear" as @b
+card p2 battlefield "Filler Bear" token as @tok
+card p3 battlefield "Filler Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @b @tok @own @c
+
+[expect]
+stale @a
+stale @b
+stale @c
+count p2 exile 2
+count p3 exile 1
+# The token dies as usual: it reaches the graveyard, then ceases to exist
+# with the next state-based check.
+count p2 graveyard 1
+count p3 graveyard 0
+count p1 graveyard 1
+count p2 battlefield 0
+tokens p1 3 creature
+count p1 battlefield 4

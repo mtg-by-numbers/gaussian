@@ -152,6 +152,11 @@ pub mod routine {
     /// cause `Destroy`) with `Tap`, `ClearDamage`, `RemoveFromCombat` (when
     /// attacking or blocking) and `ShieldUse` (CR 614.8, 701.19; 07 "Shields").
     pub const REGENERATE: u8 = 9;
+    /// Send a battlefield-to-graveyard `ZoneMove` to exile instead, and stage
+    /// the creation of the token `Program::repl_token(source card, arg)` under
+    /// the source's controller, as part of the same modified event
+    /// (CR 614.1a, 614.6, 111.1). `arg` is the source card's rider index.
+    pub const EXILE_RIDER: u8 = 10;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -180,6 +185,9 @@ pub mod filter {
     pub const YOU: u16 = 2;
     /// A player other than the source's controller, or their object.
     pub const OPPONENT: u16 = 3;
+    /// A nontoken creature a player other than the source's controller
+    /// controls (CR 111.1, 205.2, 109.4).
+    pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
 }
 
 /// Qualifier rows (07 "Algorithms": `qual_test`): an entry's `qualifier`

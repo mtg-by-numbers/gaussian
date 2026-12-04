@@ -722,6 +722,9 @@ impl Program for ScenarioProgram {
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         repl::serve(self, card, face)
     }
+    fn repl_token(&self, card: u16, rider: u16) -> u16 {
+        repl::token(self, card, rider)
+    }
     fn has_repl_routines(&self) -> bool {
         !self.routine_repls.is_empty()
     }

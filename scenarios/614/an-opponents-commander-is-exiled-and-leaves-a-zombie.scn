@@ -1,0 +1,41 @@
+# Four seats: p1 controls a permanent that exiles an opponent's nontoken
+# creature that would die and makes a Zombie. p2's commander is destroyed:
+# the exile replacement applies (CR 614.1a, 614.6) and p1 gets the Zombie
+# (CR 111.1); the commander, now in exile, is then offered its return to the command zone
+# (engine rule 903.9a, not cited: its own scenarios prove it), p2 choosing.
+scenario an-opponents-commander-is-exiled-and-leaves-a-zombie
+cites 614.1a 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace token commander
+
+def "Gravewarden Lord" creature 2/2 replacement dies-exile-instead "Grave Zombie"
+def "Grave Zombie" creature 2/2 subtype Zombie
+def "Ash Thane" legendary creature 2/2
+
+[setup]
+card p1 battlefield "Gravewarden Lord"
+commander p2 "Ash Thane" battlefield as @thane
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @thane
+
+[expect]
+tokens p1 1 creature
+count p2 graveyard 0
+zone @thane exile
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+zone @thane command
+tokens p1 1 creature

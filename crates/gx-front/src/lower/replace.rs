@@ -14,6 +14,15 @@
 //!   `GainLife` of `EventAmount + N` to the same player (CR 614.1a). It lowers
 //!   to [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus).
 //!
+//! - "If a nontoken creature an opponent controls would die, instead exile that
+//!   card and create a token": the event is `ZoneChange` battlefield to
+//!   graveyard of exactly `Creature`, `ControlledBy(OpponentsOf You)`,
+//!   `Not(Token)`; the body is `ModifyEvent` `SetDestination` `Exile` then one
+//!   `CreateTokens` for you (CR 614.1a, 614.6, 111.1). It lowers to
+//!   [`Repl::DiesExileInstead`](gx_ir::ability::Repl::DiesExileInstead). A
+//!   destination other than exile, a body without the token or a `from` other
+//!   than the battlefield keeps the refusal.
+//!
 //! Any other shape returns `None`, so the `Replacement` arm keeps its
 //! `Ability::Replacement` refusal.
 //!
@@ -22,7 +31,8 @@
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::effect::Effect;
+use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -39,10 +49,12 @@ pub const KINDS: &[&str] = &[
     "Operation::GainLife",
     "Expr::EventAmount",
     "Expr::Add",
+    "ReplacementEvent::ZoneChange",
+    "EventChange::SetDestination",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/1";
+pub const VERSION: &str = "replace/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -57,6 +69,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let event = x.get("event")?;
     let r = if let Some(damage) = event.get("Damage") {
         prevent_combat_damage(damage, x)?
+    } else if let Some(zone) = event.get("ZoneChange") {
+        dies_exile_instead(zone, x)?
     } else {
         gain_life_plus(event.get("Player")?, x)?
     };
@@ -124,6 +138,46 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
         return None;
     }
     add_constant(field(a, "amount")).map(Repl::GainLifePlus)
+}
+
+/// "If a nontoken creature an opponent controls would die, instead exile it
+/// and create a token" (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
+/// move of exactly that set, replaced by the move to exile and one creation
+/// of a token under you.
+fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
+    if field(zone, "from").str() != Some("Battlefield")
+        || field(zone, "to").str() != Some("Graveyard")
+    {
+        return None;
+    }
+    let objects = filter::filter(field(zone, "objects")).ok()?;
+    let want = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+        Filter::Not(Box::new(Filter::Token)),
+    ]);
+    if objects != want {
+        return None;
+    }
+    let ins = x.get("body")?.get("instructions")?.arr()?;
+    let [dest, make] = ins else {
+        return None;
+    };
+    if change(dest)?.get("SetDestination")?.str() != Some("Exile") {
+        return None;
+    }
+    let op = args(make).get("operation")?;
+    if kind(make) != Some("Effect") {
+        return None;
+    }
+    let made = super::tokens::effects(args(op)).ok()?;
+    let [Effect::CreateTokens(token)] = made.as_slice() else {
+        return None;
+    };
+    (token.who == PlayerRef::You).then(|| Repl::DiesExileInstead {
+        objects,
+        token: token.clone(),
+    })
 }
 
 /// The `EventChange` of a body that is exactly one `Effect` `ModifyEvent`.

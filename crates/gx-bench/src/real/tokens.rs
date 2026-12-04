@@ -69,13 +69,24 @@ impl Table {
     }
 }
 
-/// Appends the token faces of `rows` and links their placeholders; the name
-/// id of each appended row.
-pub fn link(rows: &mut Vec<Row>) -> Result<Vec<u32>, String> {
+/// The linked token faces: the name id of each appended row, and for each
+/// card (by row index) the card id of the token each of its replacement
+/// riders creates (`Program::repl_token`; CR 614.1a, 111.1).
+pub struct Linked {
+    /// The name id of each appended token row.
+    pub names: Vec<u32>,
+    /// Per input row, its riders' token card ids, in rider order.
+    pub riders: Vec<Vec<u16>>,
+}
+
+/// Appends the token faces of `rows` and links their placeholders.
+pub fn link(rows: &mut Vec<Row>) -> Result<Linked, String> {
     let first = rows.len();
     let mut t = Table::default();
+    let mut riders = Vec::with_capacity(first);
     for r in rows.iter_mut() {
         if r.tokens.is_empty() {
+            riders.push(Vec::new());
             continue;
         }
         let tokens = core::mem::take(&mut r.tokens);
@@ -89,8 +100,12 @@ pub fn link(rows: &mut Vec<Row>) -> Result<Vec<u32>, String> {
             let ids = t.ids(faces, first)?;
             patch(&mut tr.ops, &ids)?;
         }
+        riders.push(t.ids(&tokens.repl, first)?);
         r.tokens = tokens;
     }
     rows.extend(t.rows);
-    Ok(t.row_names)
+    Ok(Linked {
+        names: t.row_names,
+        riders,
+    })
 }
