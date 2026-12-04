@@ -23,7 +23,7 @@ The flat strategy over the heuristic walk does not yet beat the heuristic at
 this budget. The tree strategy (SR2B) is the arm the S3 yardstick needs; it
 plugs into the same slot.
 
-## search-tree against heuristic (this branch, tagged 89d0b02a+filter)
+## search-tree against heuristic (this branch, tagged 6934a32a+filter)
 
 One `search-tree-<sims>` seat (SR2B's tree, 48-decision walk) against three
 `heuristic` seats, all four rotations, fixed decks. Two changes sit in these
@@ -33,41 +33,41 @@ activating one keeps priority, so such an edge spent the budget without ever
 reaching the opponents' actions. A point whose list holds only a pass and mana
 abilities is one candidate, which the walk applies instead of searching.
 
-Numbers are tagged `89d0b02a+filter`: measured on 89d0b02a7 with the
+Numbers are tagged `6934a32a+filter`: measured on 6934a32a0 with the
 candidate filter this section describes and nothing else (a lane commits
 nothing; the landing commit is that tree). Reproduce with
 `cargo run --release -p gx-search --example pair`.
 
 | Arm, seeds | Games | Win share (null 0.25) | Mean place (null 2.5) |
 | --- | --- | --- | --- |
-| search-tree-100, 1..10 | 40, 0 capped, 0 stalled | 0.0750 [0.0002, 0.1498], below (89d0b02a+filter) | 2.7500 [2.4074, 3.0926], spans (89d0b02a+filter) |
-| search-tree-100, 11..50 | 160, 0 capped, 0 stalled | 0.0312 [0.0053, 0.0572], below (89d0b02a+filter) | 2.8438 [2.7082, 2.9793], worse (89d0b02a+filter) |
-| search-tree-400, 1..10 | 40, 0 capped, 0 stalled | 0.0500 [-0.0153, 0.1153], below (89d0b02a+filter) | 2.6250 [2.2883, 2.9617], spans (89d0b02a+filter) |
+| search-tree-100, 1..10 | 40, 0 capped, 0 stalled | 0.0750 [0.0002, 0.1498], below (6934a32a+filter) | 2.7500 [2.4074, 3.0926], spans (6934a32a+filter) |
+| search-tree-100, 11..50 | 160, 0 capped, 0 stalled | 0.0312 [0.0053, 0.0572], below (6934a32a+filter) | 2.8438 [2.7082, 2.9793], worse (6934a32a+filter) |
+| search-tree-400, 1..10 | 40, 0 capped, 0 stalled | 0.0500 [-0.0153, 0.1153], below (6934a32a+filter) | 2.6250 [2.2883, 2.9617], spans (6934a32a+filter) |
 
 Cost per search (the harness's tree cost row; the time is the run's wall time
 less a heuristic-only run's over the same seeds, on one core of the dev box:
-107.1 s less 1.7 s over 50,061 searches for the first row, 167.1 s less 0.9 s
+107.1 s less 1.8 s over 50,061 searches for the first row, 154.4 s less 0.9 s
 over 13,429 for the second):
 
 | Arm | Nodes | Decisions walked | Replayed | Time per search |
 | --- | --- | --- | --- | --- |
-| search-tree-100 (seeds 11..50) | 47.9 | 133.7 | 230.0 | about 2.1 ms (89d0b02a+filter) |
-| search-tree-400 (seeds 1..10) | 200.4 | 788.0 | 1657.1 | about 12 ms (89d0b02a+filter) |
+| search-tree-100 (seeds 11..50) | 47.9 | 133.7 | 230.0 | about 2.1 ms (6934a32a+filter) |
+| search-tree-400 (seeds 1..10) | 200.4 | 788.0 | 1657.1 | about 11 ms (6934a32a+filter) |
 
 Fewer nodes per search than the S3 rows because a point that held only a pass
 and a mana ability is no longer searched at all, and no node holds a mana
 edge. PUCT still concentrates: on the tree test's 10 roots at 100 simulations
-the mean top-edge share is 0.855 against a uniform 0.395 (89d0b02a+filter).
+the mean top-edge share is 0.855 against a uniform 0.395 (6934a32a+filter).
 
 The tree still loses to the heuristic at both budgets, though less: over seeds
 11..50 the win share rose from 0.0125 to 0.0312 and the mean place from 2.8937
-to 2.8438 (89d0b02a+filter). The cost row's count of choices that differ from
+to 2.8438 (6934a32a+filter). The cost row's count of choices that differ from
 the heuristic's is 6,071 of 50,061 searches over seeds 11..50, by the base
 code's class and the chosen code's (`legal::class`, high nibble):
 `0x10->0x00` 3,880, `0x30->0x00` 1,029, `0x00->0x40` 480, `0x00->0x30` 259,
 `0x10->0x30` 148, `0x30->0x30` 86, `0x50->0x50` 65, `0x70->0xf0` 41,
 `0xf0->0x70` 38, `0x10->0x40` 22, `0x30->0x40` 13, `0x80->0xf0` 8,
-`0x70->0x70` 2 (89d0b02a+filter). Pass to a mana ability is gone: it was
+`0x70->0x70` 2 (6934a32a+filter). Pass to a mana ability is gone: it was
 37,318 of the S3 counts. The land counts too, and for the same reason as
 before: in 3,880 searches the heuristic played a land and the tree passed
 instead, because the leaf values a card in hand at 2 and a land on the
