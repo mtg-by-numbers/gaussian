@@ -479,6 +479,10 @@ ops! {
     FightEach = 0x8B "FIGHT_EACH" Effect [Set Set None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
         emits [FrameSet MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+    Hideaway = 0x8C "HIDEAWAY" Effect [Set Index None] reads [ZONE] chars []
+        emits [ZoneMove TurnFaceDown LinkSet];
+    Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
+        emits [ZoneMove TurnFaceUp];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];

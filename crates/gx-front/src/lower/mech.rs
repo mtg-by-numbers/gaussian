@@ -36,6 +36,7 @@ use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
 };
 use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::library::Library;
 use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::{Cmp, Value as Num};
@@ -56,7 +57,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 16] = [
+pub const MECHANICS: [&str; 17] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -73,6 +74,7 @@ pub const MECHANICS: [&str; 16] = [
     "Toxic",
     "Multikicker",
     "Exalted",
+    "Hideaway",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -444,8 +446,38 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "Toxic" => toxic(x, &refused),
         // CR 702.83a: exalted.
         "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
+        // CR 702.75a: "When this permanent enters, look at the top N cards
+        // of your library, exile one of them face down, put the rest on the
+        // bottom in a random order." The first link id is 0: the face's own
+        // hideaway pair is the only one it prints.
+        "Hideaway" => hideaway(x, &refused),
         _ => Err(refused()),
     }
+}
+
+/// The `Hideaway` arm of [`mechanic`] (CR 702.75a): a constant 0 to 255, no
+/// cost or filter.
+fn hideaway(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| u8::try_from(v).ok())
+        .ok_or_else(refused)?;
+    Ok(Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Library(Box::new(Library::Hideaway { n, link: 0 }))],
+        },
+    })
 }
 
 /// A parameterless `Ability::Mechanic` that lowers to a bare [`Keyword`]

@@ -24,6 +24,8 @@ mod enter_blocking;
 mod exchange;
 #[path = "game_end.rs"]
 mod game_end;
+#[path = "hideaway.rs"]
+mod hideaway;
 #[path = "query.rs"]
 mod query;
 #[path = "status.rs"]
@@ -94,6 +96,10 @@ impl Exec<'_> {
             // CR 701.14a: each of some tokens fights a different object (`fight`).
             Opcode::CollectNext | Opcode::FightEach => {
                 self.fight_step::<J, L, G>(g, d, log, ins, pc)?;
+            }
+            // CR 702.75a, 607.2a, 305.2, 118.9: hideaway and the hidden card.
+            Opcode::Hideaway | Opcode::Hidden => {
+                self.hideaway_step::<J, L, G>(g, d, log, at)?;
             }
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // The set family's; a random order draws from `chance` (CR 401.4).

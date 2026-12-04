@@ -1,0 +1,81 @@
+# A hideaway link is keyed to the object that exiled the card: when the
+# source leaves and returns it is a new object, with no link to the earlier
+# card (CR 607.2a, 400.7). Its new enters trigger hides a new card, which is
+# the one its activated ability plays.
+scenario hideaway-link-dies-with-the-source
+cites 702.75a 607.2a 400.7
+source cr-rule 607.2a
+seats 2
+format duel
+tag keyword linked
+def "Hollowroot Relic" artifact cost {0} triggered enters this "TAKE_TOP s1, ctx.controller, #4; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; HIDEAWAY s0, #0; MOVE_SET s1, #1024, #0; RET" filter "sorcery in-library" activated {0} "CHOOSE_MAY r2, ctx.controller; JUMP_IF_NOT r2, #3; HIDDEN #0; RET"
+def "Old Verse" sorcery cost {2}{G} does "GAIN_LIFE ctx.controller, #5; RET"
+def "New Verse" sorcery cost {2}{G} does "GAIN_LIFE ctx.controller, #2; RET"
+def "Flicker Rite" instant cost {0} target permanent does "EXILE r0; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; RET"
+
+[setup]
+card p1 hand "Hollowroot Relic" as @relic
+card p1 hand "Flicker Rite" as @flicker
+card p1 library "Old Verse" as @old
+card p1 library "Filler Card" x 3
+card p1 library "New Verse" as @new
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+tape pick 3 0
+tape pick 2 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @old
+
+[actions]
+p1 choose @old
+
+[expect]
+zone @old exile
+face-down @old
+hidden-from @old p2
+zone @relic battlefield
+
+# The source leaves and returns: a new object, whose enters trigger hides the
+# new card @new.
+[actions]
+p1 cast @flicker target @relic
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @new
+
+[actions]
+p1 choose @new
+p1 activate @relic
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+zone @new graveyard
+zone @old exile
