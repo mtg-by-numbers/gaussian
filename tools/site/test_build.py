@@ -202,5 +202,70 @@ class ComplianceTiles(unittest.TestCase):
         self.assertEqual(tiles.count('<a class="stat"'), 4)
 
 
+class BenchAge(unittest.TestCase):
+    """The bench page says how old its numbers are, from the two commits' dates and nothing else."""
+
+    BASELINE = {"commit": "8a75409a3f56c293950dde2d4bb7375db0de6083", "date": "2026-12-01 20:20 UTC"}
+    HEAD = "b" * 40
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, _ = _load_build()
+
+    def _line(self, head_date, head=HEAD):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+        return self.build.bench_freshness(self.BASELINE, head, head_date)
+
+    def test_a_build_on_the_same_day_is_not_stale(self):
+        self.assertEqual(
+            self._line("2026-12-01T09:14:00Z"),
+            '<p class="bench-age">Bench numbers measured at <code>8a75409a3f</code> on 2026-12-01; this site '
+            f'built from <code>{"b" * 10}</code> (2026-12-01), the same day.</p>')
+
+    def test_one_day_later_is_not_stale(self):
+        self.assertEqual(
+            self._line("2026-12-02T00:00:00Z"),
+            '<p class="bench-age">Bench numbers measured at <code>8a75409a3f</code> on 2026-12-01; this site '
+            f'built from <code>{"b" * 10}</code> (2026-12-02), 1 day later.</p>')
+
+    def test_three_days_later_is_stale(self):
+        line = self._line("2026-12-04T07:02:34Z")
+        self.assertIn('class="bench-age stale"', line)
+        self.assertIn("(2026-12-04), 3 days later.</p>", line)
+
+    def test_a_failed_git_names_only_the_baseline(self):
+        self.assertEqual(
+            self._line(None, None),
+            '<p class="bench-age">Bench numbers measured at <code>8a75409a3f</code> on 2026-12-01.</p>')
+
+    def test_the_head_commit_is_none_when_git_fails(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+        for failure in (OSError("no git here"), subprocess.TimeoutExpired("git", 30)):
+            with mock.patch.object(subprocess, "run", side_effect=failure):
+                self.assertIsNone(self.build.bench_head())
+        failed = mock.Mock(returncode=128, stdout="fatal: not a git repository\n")
+        with mock.patch.object(subprocess, "run", return_value=failed):
+            self.assertIsNone(self.build.bench_head())
+
+    def test_the_head_commit_is_the_commit_and_its_date(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+        ok = mock.Mock(returncode=0, stdout=f"{self.HEAD} 2026-12-04T07:02:34Z\n")
+        with mock.patch.object(subprocess, "run", return_value=ok) as run:
+            self.assertEqual(self.build.bench_head(), (self.HEAD, "2026-12-04T07:02:34Z"))
+        self.assertEqual(run.call_args[0][0][-2:], ["-1", "--format=%H %cI"])
+
+    def test_the_line_sits_after_the_first_paragraph_only(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+        body = "<h1 id=\"t\">T</h1>\n<p>The intro.</p>\n<p>The second.</p>\n"
+        out = self.build.with_bench_age(body, self.BASELINE, (self.HEAD, "2026-12-04T10:00:00Z"))
+        self.assertTrue(out.startswith('<h1 id="t">T</h1>\n<p>The intro.</p>\n<p class="bench-age stale">'), out)
+        self.assertLess(out.index("bench-age"), out.index("<p>The second.</p>"))
+
+
 if __name__ == "__main__":
     unittest.main()
