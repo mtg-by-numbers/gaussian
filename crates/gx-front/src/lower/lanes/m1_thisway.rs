@@ -52,7 +52,7 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// A rewrite's answer: a replacement, `None` for no change, or a refusal.
-type Swap<T> = Result<Option<T>, Refusal>;
+pub(super) type Swap<T> = Result<Option<T>, Refusal>;
 
 /// The member a resolved node carries: the moving effect's index.
 const EFFECT: &str = "effect";
@@ -156,7 +156,7 @@ fn refers(v: &Value) -> bool {
 /// spell, a trigger or an activated ability (through a presentation wrapper)
 /// whose body is its own (a modal spell, an intervening if or a filtered
 /// event shift the effect indexes: `None`). `Ok(None)` when nothing changed.
-fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
+pub(super) fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
@@ -191,7 +191,7 @@ fn body_map(a: &Value, f: fn(&[Value]) -> Swap<Vec<Value>>) -> Swap<Value> {
 }
 
 /// `v` (an object) with member `k` set to `new`.
-fn with(v: &Value, k: &str, new: Value) -> Value {
+pub(super) fn with(v: &Value, k: &str, new: Value) -> Value {
     let Value::Obj(m) = v else {
         return v.clone();
     };

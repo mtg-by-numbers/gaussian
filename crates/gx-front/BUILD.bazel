@@ -44,6 +44,7 @@ gx_tests(
     lib = ":gx_front",
     card_data = [
         "activate_reduce",
+        "after_move",
         "anchor_words",
         "cant_be_countered",
         "case_layout",
