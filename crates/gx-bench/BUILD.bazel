@@ -110,6 +110,7 @@ gx_tests(
     census_data = [
         "activation_listing",
         "autopay_real_game",
+        "fork_extent",
         "legal_alias",
         "legality_memo",
         "link",
