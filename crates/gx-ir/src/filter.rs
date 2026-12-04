@@ -261,6 +261,14 @@ pub enum Filter {
     /// The object's controller was dealt combat damage by the ability's
     /// source this turn (CR 120.2a, 510.2).
     DealtDamageToControllerBySource,
+    // CORE-1 (seam CORE)
+    /// A card in exile that an ability of the source linked under `link`
+    /// exiled (CR 607.1, 607.2a): only cards that ability exiled, while they
+    /// stay in exile.
+    ExiledWith {
+        /// The link number (the index the linking ability gave it).
+        link: u8,
+    },
 }
 
 /// A set of objects (CR 109).

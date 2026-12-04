@@ -1305,6 +1305,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove`, `TurnFaceUp` | [702](../rules/702-a-triggered.md) | new |
 | `MAY_CAST` | 0x8E | `obj` card | - | - | `LINK`, `ZONE` | `LinkSet` | [601](../rules/600-601-casting.md) | new |
+| `LINKED_SET` | 0x8F | `set` | `index` link id | - | `LINK`, `ZONE`, `INCARNATION` | none | [607](../rules/607-linked-abilities.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1319,6 +1320,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
 
 </details>
 
@@ -1327,10 +1329,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 15, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 16, 12, 3]
 ```
 
-130 ops, against the 120 target of the vocabulary chart below. Every op that
+132 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

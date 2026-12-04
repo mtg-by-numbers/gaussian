@@ -218,7 +218,7 @@ impl OpGroup {
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
 /// "Planned ops": `IN_SET` 0xA0 and `TALLY` 0xA2 are taken).
-pub const FREE: (u8, u8) = (0xA3, 0xBF);
+pub const FREE: (u8, u8) = (0xA4, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -484,6 +484,7 @@ ops! {
     Hidden = 0x8D "HIDDEN" Effect [Index None None] reads [LINK ZONE CONTROL SEAT_STATUS TURN] chars []
         emits [ZoneMove TurnFaceUp];
     MayCast = 0x8E "MAY_CAST" Effect [Obj None None] reads [LINK ZONE] chars [] emits [LinkSet];
+    LinkedSet = 0x8F "LINKED_SET" Effect [Set Index None] reads [LINK ZONE INCARNATION] chars [] emits [];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];
@@ -503,6 +504,7 @@ ops! {
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
+    CopyValue = 0xA3 "COPY_VALUE" Overflow [Dst Obj None] reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [];
 }
 
 const NO_ROW: u8 = 0xFF;

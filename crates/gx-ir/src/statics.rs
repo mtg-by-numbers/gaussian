@@ -80,7 +80,7 @@ pub struct StaticAbility {
 /// A total order key of one change, consistent with its equality: the
 /// variant, the two amounts (X above every fixed number) and the keyword.
 /// Two changes whose payload has no bits in the key (`PumpExpr`'s values,
-/// `BlockedBy`'s and `FlashFor`'s filters) order alike.
+/// `BlockedBy`'s and `FlashFor`'s filters, `CopyOf`'s object) order alike.
 pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
     let n = |a: Amount| match a {
         Amount::Fixed(n) => i32::from(n),
@@ -107,6 +107,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::FlashFor(_) => (8, 0, 0, None),
         Change::ProhibitGameEnd { win } => (9, i32::from(*win), 0, None),
         Change::MaxBlockers(n) => (10, i32::from(*n), 0, None),
+        // The object reference holds no bits in the key, as the filters above.
+        Change::CopyOf(_) => (11, 0, 0, None),
     }
 }
 

@@ -42,4 +42,8 @@ pub enum Change {
     // M1L-22 (seam M1-IR2)
     /// The objects can't be blocked by more than `n` creatures (CR 509.1b).
     MaxBlockers(u8),
+    // CORE-1 (seam CORE)
+    /// Layer 1a: the affected objects' copiable values become those of the
+    /// named object, taken when the effect begins (CR 707.2, 613.1a, 613.2a).
+    CopyOf(crate::filter::ObjRef),
 }

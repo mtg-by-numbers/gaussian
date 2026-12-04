@@ -129,7 +129,7 @@ pub enum Site {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Lit {
+pub(crate) enum Lit {
     /// `sig & mask == want` over these bits.
     Sig(u128, u128),
     /// A context patch.
@@ -249,6 +249,8 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::DealtDamageToControllerBySource => {
             return Err("engine:damage history filter not built".into());
         }
+        // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
+        Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

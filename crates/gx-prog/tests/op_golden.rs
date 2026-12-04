@@ -123,6 +123,7 @@ const GOLDEN: &str = "\
 0x8C HIDEAWAY
 0x8D HIDDEN
 0x8E MAY_CAST
+0x8F LINKED_SET
 0x90 ADD_TURN
 0x91 ADD_STEP
 0x92 SKIP_NEXT
@@ -137,6 +138,7 @@ const GOLDEN: &str = "\
 0x9B ENTER_BLOCKING
 0xA0 IN_SET
 0xA1 TARGET_SHARE
+0xA3 COPY_VALUE
 ";
 
 #[test]
@@ -178,7 +180,7 @@ fn every_byte_is_an_op_free_or_reserved() {
         assert_eq!(*start, 0xC0 + 8 * i as u8);
         assert!(Opcode::from_u8(*start).is_none());
     }
-    assert_eq!(FREE, (0xA3, 0xBF));
+    assert_eq!(FREE, (0xA4, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

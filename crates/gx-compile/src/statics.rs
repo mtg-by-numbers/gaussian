@@ -276,6 +276,10 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::DealtDamageToControllerBySource => {
             return Err("engine:damage history filter not built".into());
         }
+        // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
+        Filter::ExiledWith { link } => {
+            crate::routine::linked::exiled_with(*link)?;
+        }
     }
     Ok(())
 }
@@ -287,6 +291,7 @@ fn no_part(c: &Change) -> Refusal {
     match c {
         Change::ProhibitGameEnd { .. } => "engine:prohibit game end not built",
         Change::MaxBlockers(_) => "engine:max blockers not built",
+        Change::CopyOf(_) => "engine:copy of not built",
         _ => "engine:player rule scope",
     }
     .to_owned()
@@ -469,6 +474,8 @@ pub fn row(
             Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::MaxBlockers(_) => {
                 return Err(no_part(c));
             }
+            // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
+            Change::CopyOf(o) => crate::layout::copy::copy_of(o)?,
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);
