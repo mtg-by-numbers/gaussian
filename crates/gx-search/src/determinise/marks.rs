@@ -4,7 +4,7 @@
 use super::{Redeal, Refused, St};
 use gx_state::event::EmitStore;
 use gx_state::event::bytes::slot_at;
-use gx_state::journal::{Savepoint, UndoRec, pool, region};
+use gx_state::journal::{CURSOR_BYTES, KEEP_BYTES, UndoRec, pool, region};
 use gx_view::seat_view;
 
 /// The byte ranges of the identity unit inside a slot's 64 bytes.
@@ -16,54 +16,89 @@ const IDENTITY: [(usize, usize); 5] = [
     (slot_at::CMDR, 1),
 ];
 
+/// One record of the section: its header and the prior bytes a rollback
+/// would restore (`None` for keep and `Full` records), and its size; `None`
+/// when the record is not whole inside `rec`, which a rollback refuses as
+/// corrupt (`MarkBuffer::record_size`).
+fn record(rec: &[u8], at: usize) -> Option<(UndoRec, Option<&[u8]>, usize)> {
+    let h = rec.get(at..at.checked_add(UndoRec::SIZE)?)?;
+    let hd = UndoRec {
+        region: h[0],
+        len: h[1],
+        target: u16::from_le_bytes([h[2], h[3]]),
+        offset: u16::from_le_bytes([h[4], h[5]]),
+        event: u16::from_le_bytes([h[6], h[7]]),
+    };
+    let len = usize::from(hd.len);
+    let body = if hd.region == region::KEEP {
+        KEEP_BYTES * len
+    } else {
+        (len + 7) & !7
+    };
+    let size = UndoRec::SIZE + body;
+    if hd.region > region::LAST || at + size > rec.len() {
+        return None;
+    }
+    let p = at + UndoRec::SIZE;
+    let prior = if region::is_data(hd.region) {
+        Some(rec.get(p..p + len)?)
+    } else {
+        None
+    };
+    Some((hd, prior, size))
+}
+
 impl Redeal {
-    /// Walks a copy of the root's undo records (the copy is rolled back to
-    /// its start through a target that only looks) and refuses when a record
+    /// Reads the root's open undo records in place and refuses when a record
     /// saved a byte of the identity unit of a slot hidden from `seat`, or the
-    /// prior value of a linked-ability record whose owner is hidden. An
-    /// unreadable record section is refused too. The mark section itself is
-    /// left alone: a world may roll back a guard savepoint the root holds
-    /// open. No open records is `Ok`.
+    /// prior value of a linked-ability record whose owner is hidden: the
+    /// records a rollback to the section's start would restore. An unreadable
+    /// record section is refused too, as that rollback refuses it. The mark
+    /// section itself is left alone: a world may roll back a guard savepoint
+    /// the root holds open. No open records is `Ok`.
+    ///
+    /// Cost: one forward walk of the records, nothing copied (a rollback
+    /// restores every record whatever the order, so the order of the walk
+    /// does not change the answer).
     pub fn check_marks(&mut self, g: &mut St, seat: u8) -> Result<(), Refused> {
         let r = g.regions();
         if r.mb.head() == 0 || !r.mb.is_open() {
             return Ok(());
         }
         let n = r.n;
-        self.marks.fork_from(&*r.mb);
         let slots = &*r.slots;
         let hidden_slot = |i: usize| slots.get(i).is_some_and(|s| seat_view::hidden(s, seat, n));
-        let mut hit = false;
-        let mut look = |rec: &UndoRec, prior: &[u8]| -> bool {
-            let (off, len) = (usize::from(rec.offset), prior.len());
-            match rec.region {
+        let rec = r.mb.used_bytes().get(CURSOR_BYTES..).unwrap_or(&[]);
+        let mut at = 0;
+        while at < rec.len() {
+            let Some((hd, prior, size)) = record(rec, at) else {
+                return Err(Refused::MarkHoldsHidden);
+            };
+            at += size;
+            let Some(prior) = prior else {
+                continue;
+            };
+            let (off, len) = (usize::from(hd.offset), prior.len());
+            let hit = match hd.region {
                 region::SLOT => {
-                    hit |= hidden_slot(usize::from(rec.target))
+                    hidden_slot(usize::from(hd.target))
                         && IDENTITY
                             .iter()
-                            .any(|&(at, w)| off < at + w && at < off + len);
+                            .any(|&(at, w)| off < at + w && at < off + len)
                 }
-                region::POOLS if rec.target == pool::LINKS => {
+                region::POOLS if hd.target == pool::LINKS => {
                     // owner u32 at 0, link u16 at 4, value u16 at 6.
                     let owner = prior
                         .get(..2)
                         .map_or(0, |b| usize::from(u16::from_le_bytes([b[0], b[1]])));
                     let value = prior.get(6..8).is_some_and(|b| b != [0, 0]);
-                    hit |= value && hidden_slot(owner);
+                    value && hidden_slot(owner)
                 }
-                _ => {}
+                _ => false,
+            };
+            if hit {
+                return Err(Refused::MarkHoldsHidden);
             }
-            true
-        };
-        let sp = Savepoint {
-            head: 0,
-            prev_used: 0,
-            used: 0,
-            marks: 0,
-            bare: false,
-        };
-        if self.marks.rollback_to(sp, &mut look).is_err() || hit {
-            return Err(Refused::MarkHoldsHidden);
         }
         Ok(())
     }
