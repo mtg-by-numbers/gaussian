@@ -1,17 +1,61 @@
-//! `gx-core::exec` `COPY_VALUE` (CR 707.2): seam stub (CORE-1). The CORE-4
-//! lane fills [`Exec::copy_value_step`]; until then the op ends the routine
-//! `Unsupported`.
+//! `gx-core::exec` `COPY_VALUE` (CR 707.2, 608.2h, 707.2b): the copiable
+//! values of an object, as a `CopyVal` in the two registers a layer-1a part
+//! reads (`gx_view::ce::part::copy_val`, 11 "Copy value"). The value is the
+//! object's as the effect begins: a later change to the original does not
+//! reach the copy through it (CR 613.2a).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
-use gx_prog::op::Opcode;
+use gx_prog::op::Arg;
+use gx_view::ce::part::copy_val;
+use gx_view::derive::Buffer;
 
-use super::super::{Exec, ExecError};
+use super::super::{Exec, ExecError, derive_err, live};
 use super::At;
 
 impl Exec<'_> {
-    /// `COPY_VALUE`: not built.
-    pub(super) fn copy_value_step(&mut self, _at: &At<'_, '_>) -> Result<(), ExecError> {
-        Err(ExecError::Unsupported(Opcode::CopyValue))
+    /// `COPY_VALUE a, b` (CR 707.2): registers `a` and `a + 1` get the
+    /// copiable values of object `b`, from `chars` while it is live and from
+    /// its held last-known information once it has left (CR 608.2h, 707.2).
+    /// Neither: `a` is dead, and the effect adds nothing (CR 608.2b).
+    pub(super) fn copy_value_step<G, D>(
+        &mut self,
+        g: &mut G,
+        d: &mut D,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError>
+    where
+        G: gx_state::event::EmitStore + gx_view::derive::Source,
+        D: Buffer,
+    {
+        let (op, pc) = (at.ins.op, at.pc);
+        let b = at.ins.args[1];
+        let a = at.ins.args[0];
+        let Some(src) = self.val(at.routine, b, pc, op)? else {
+            self.kill(a);
+            return Ok(());
+        };
+        let v = if let Some(si) = live(g, src) {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            gx_view::chars::get(&d.view(), si)
+                .map(|e| e.copy)
+                .ok_or(ExecError::Operand { pc, op })?
+        } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
+            e.copy
+        } else {
+            self.kill(a);
+            return Ok(());
+        };
+        let [lo, hi, _] = copy_val::to_regs(v);
+        self.set(a, u32::from(lo as u16));
+        if let Arg::Reg(r) = a
+            && let Some(next) = r.checked_add(1)
+        {
+            self.set(Arg::Reg(next), u32::from(hi as u16));
+        }
+        Ok(())
     }
 }

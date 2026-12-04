@@ -278,6 +278,41 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// The registers a part read from the register file (`from_regs`, CR
+    /// 611.2d) at the effect's first part, or `None` when one of them is dead:
+    /// the op that would have filled it added nothing, so the effect adds
+    /// nothing (CR 608.2b, 707.2).
+    fn part_regs(
+        &self,
+        prog: &dyn gx_view::ce::part::Program,
+        rid: u16,
+        part: u8,
+        bad: ExecError,
+    ) -> Result<Option<[i16; 3]>, ExecError> {
+        for i in 0..8u8 {
+            let Some(p) = prog.part(rid, part.wrapping_add(i)) else {
+                break;
+            };
+            if p.from_regs {
+                let reg = |x: i16| -> Result<Option<i16>, ExecError> {
+                    let r = usize::try_from(x)
+                        .ok()
+                        .filter(|&r| r < usize::from(REGS))
+                        .ok_or(bad)?;
+                    if self.regs.dead & (1 << r) != 0 {
+                        return Ok(None);
+                    }
+                    Ok(self.regs.r.get(r).map(|&v| v as u16 as i16))
+                };
+                return Ok(match (reg(p.p)?, reg(p.t)?) {
+                    (Some(x), Some(y)) => Some([x, y, 0]),
+                    _ => None,
+                });
+            }
+        }
+        Ok(Some([0; 3]))
+    }
+
     /// Runs `ADD_EFFECT` (CR 611.2).
     fn add_effect_step<G: EmitStore + ?Sized>(
         &mut self,
@@ -322,20 +357,9 @@ impl Exec<'_> {
         let rid = self.routine_id(g);
         let prog = self.work.derive.prog;
         let first = prog.part(rid, part).ok_or(bad)?;
-        let mut regs = [0i16; 3];
-        for i in 0..8u8 {
-            let Some(p) = prog.part(rid, part.wrapping_add(i)) else {
-                break;
-            };
-            if p.from_regs {
-                let reg = |x: i16| {
-                    let r = usize::try_from(x).ok().filter(|&r| r < usize::from(REGS));
-                    r.and_then(|r| self.regs.r.get(r)).map(|&v| v as u16 as i16)
-                };
-                regs = [reg(p.p).ok_or(bad)?, reg(p.t).ok_or(bad)?, 0];
-                break;
-            }
-        }
+        let Some(regs) = self.part_regs(prog, rid, part, bad)? else {
+            return Ok(());
+        };
         let src = self
             .ctx
             .slots
