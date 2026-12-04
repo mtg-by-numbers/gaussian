@@ -35,10 +35,12 @@ mod manatrig;
 mod names;
 mod pips;
 mod player_rule;
+mod printed;
 mod repl;
 mod routine;
 mod row;
 mod serve;
+mod serve_spell;
 mod statics;
 mod tokens;
 mod ward;
@@ -396,45 +398,6 @@ impl ScenarioProgram {
         }
     }
 
-    fn spell_row(&self, row: usize) -> Option<Spell<'_>> {
-        let r = self.rows.get(row).filter(|r| r.spell)?;
-        Some(Spell {
-            cost: r.cost,
-            additional: r.additional,
-            targets: &r.targets,
-            timing: r.timing,
-            ops: &r.ops,
-            consts: &r.consts,
-            regs: r.regs,
-            routine: u16::try_from(row + 1).unwrap_or(u16::MAX),
-            modes: r.modes,
-            x: r.x,
-            divide: r.divide,
-            gift: r.gift,
-        })
-    }
-
-    fn ability_row(&self, row: usize, i: usize) -> Option<Ability<'_>> {
-        let a = self.rows.get(row)?.abilities.get(i)?;
-        let routine = ABILITY_ROUTINES + u16::try_from(row * ABILITIES + i).ok()?;
-        Some(Ability {
-            cost: a.cost,
-            tap: a.tap,
-            mana: a.mana,
-            effect: Spell {
-                targets: &a.targets,
-                timing: a.timing,
-                ops: &a.ops,
-                consts: &a.consts,
-                regs: a.regs,
-                routine,
-                ..Spell::EMPTY
-            },
-            costs: &a.legs,
-            zone: a.zone,
-            ..Ability::default()
-        })
-    }
     /// Whether `card` was defined with `ascend` (CR 702.131b).
     pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
         self.at(card).is_some_and(|r| r.ascend)
@@ -658,6 +621,22 @@ impl Program for ScenarioProgram {
     }
     fn has_entries(&self) -> bool {
         self.has.entries
+    }
+    /// The `loyalty N` a planeswalker def prints (CR 306.5b), or 0 under
+    /// `PrintedLoyaltyZero` (CR 306.5a broken).
+    fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
+        if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedLoyaltyZero) {
+            return 0;
+        }
+        printed::loyalty(self, card, face)
+    }
+    /// The `defense N` a battle def prints (CR 310.4b), or 0 under
+    /// `PrintedDefenseZero` (CR 310.4a broken).
+    fn printed_defense(&self, card: u16, face: u8) -> i16 {
+        if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedDefenseZero) {
+            return 0;
+        }
+        printed::defense(self, card, face)
     }
     fn entry(&self, card: u16, face: u8) -> Entry {
         self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)

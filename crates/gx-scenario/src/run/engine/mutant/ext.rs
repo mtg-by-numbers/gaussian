@@ -192,6 +192,7 @@ ext_groups! {
     pb4b::Pb4b,
     pb8::Pb8,
     pb9::Pb9,
+    pb12::Pb12,
 }
 
 #[cfg(test)]

@@ -146,6 +146,8 @@ pub const BASE_EXPECTS: &[&str] = &[
     "damage",
     "power",
     "toughness",
+    "loyalty",
+    "defense",
     "tape-empty",
     "attached",
     "unattached",

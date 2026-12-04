@@ -94,6 +94,12 @@ macro_rules! forward_program {
         fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
             $inner.entry(card, face)
         }
+        fn printed_loyalty(&$s, card: u16, face: u8) -> i16 {
+            $inner.printed_loyalty(card, face)
+        }
+        fn printed_defense(&$s, card: u16, face: u8) -> i16 {
+            $inner.printed_defense(card, face)
+        }
         fn has_entry_grants(&$s) -> bool {
             $inner.has_entry_grants()
         }

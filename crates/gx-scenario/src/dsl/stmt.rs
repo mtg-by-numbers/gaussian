@@ -441,6 +441,8 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "damage" => Expect::Damage(c.handle()?, c.uint("damage")?),
         "power" => Expect::Power(c.handle()?, c.int("power")?),
         "toughness" => Expect::Toughness(c.handle()?, c.int("toughness")?),
+        "loyalty" => Expect::Loyalty(c.handle()?, c.int("loyalty")?),
+        "defense" => Expect::Defense(c.handle()?, c.int("defense")?),
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),

@@ -400,6 +400,8 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Damage(h, _)
                 | Expect::Power(h, _)
                 | Expect::Toughness(h, _)
+                | Expect::Loyalty(h, _)
+                | Expect::Defense(h, _)
                 | Expect::Mode(h, _)
                 | Expect::Share(h, _, _)
                 | Expect::Unattached(h)

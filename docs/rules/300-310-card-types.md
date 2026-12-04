@@ -123,7 +123,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 306.3 | Planeswalker subtypes | `gx-prog::table` | `table` | follows |
 | 306.4 | The old uniqueness rule | none: retired rule, no game effect | `definition` | n/a |
 | 306.5 | Loyalty belongs to planeswalkers | `gx-view::chars` | `view` | follows |
-| 306.5a | Loyalty off the battlefield is the printed number | `gx-view::chars` from the face | `view` | follows |
+| 306.5a | Loyalty off the battlefield is the printed number | `gx-view::chars` `loyalty`: the loyalty counters on the battlefield (CR 306.5c), and elsewhere `Program::printed_loyalty`, the loyalty counters the face enters with (CR 306.5b) | `view` | follows: gx follows (1 scn): a planeswalker card reads 4 in hand and 4 as its counters on the battlefield (`scenarios/306/a-planeswalkers-loyalty-off-the-battlefield-is-printed.scn`) |
 | 306.5b | Intrinsic loyalty-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
 | 306.5c | Loyalty on the battlefield is its loyalty counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 306.5d | Loyalty abilities | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
@@ -164,7 +164,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 310.3 | Battle subtypes | `gx-prog::table` | `table` | follows |
 | 310.4 | Defense belongs to battles | `gx-view::chars` | `view` | follows |
-| 310.4a | Defense off the battlefield is the printed number | `gx-view::chars` from the face | `view` | follows |
+| 310.4a | Defense off the battlefield is the printed number | `gx-view::chars` `defense`: the defense counters on the battlefield (CR 310.4c), and elsewhere `Program::printed_defense`, the defense counters the face enters with (CR 310.4b) | `view` | follows: gx follows (1 scn): a battle card reads 5 in hand and 5 as its counters on the battlefield (`scenarios/310/a-battles-defense-off-the-battlefield-is-printed.scn`) |
 | 310.4b | Intrinsic defense-counter entry | `gx-compile::layout` intrinsic entry replacement on the face | `compile` | follows |
 | 310.4c | Defense on the battlefield is its defense counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 310.5 | Battles can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |

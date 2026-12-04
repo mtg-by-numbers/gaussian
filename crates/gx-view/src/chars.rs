@@ -85,6 +85,7 @@ pub mod ch_flag;
 pub mod sig;
 
 mod base;
+pub use base::{defense, loyalty};
 mod cda;
 pub mod chosen;
 mod cmdr;
