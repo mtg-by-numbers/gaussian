@@ -255,6 +255,21 @@ class ImageFiles(unittest.TestCase):
         self.assertTrue(os.access(os.path.join(ROOT, ENTRY), os.X_OK), f"{ENTRY}: not executable")
         self.assertNotRegex(read(DOCKERFILE), r"(?m)^COPY\s+\.cards", f"{DOCKERFILE}: copies card data")
 
+    def test_the_image_has_what_the_card_fetch_runs(self):
+        # fetch.sh rebuilds the schema file with python3 and tools/cards/schema.py; an image
+        # without them cannot fetch the pinned release.
+        self.assertIn("python3", read("tools/cards/fetch.sh"))
+        find(DOCKERFILE, r"apt-get install .*python3")
+        find(DOCKERFILE, r"^COPY\s+.*tools/cards/schema\.py")
+
+    def test_the_card_release_is_keyed_by_the_pins_tag(self):
+        # The cards volume outlives the image: a release an older image left there must not
+        # stand in for the pinned one (the binary refuses it, Pin("SHA256SUMS")).
+        find(ENTRY, r"ogram\.rs")
+        find(ENTRY, r'store=\$store/\$tag')
+        find(ENTRY, r'"\$root/tools/cards/fetch\.sh"')
+        self.assertNotRegex(read(ENTRY), r'if \[ ! -s "\$release/manifest\.json" \]; then\n\techo "entrypoint: card data missing', f"{ENTRY}: fetches only when no release at all is present")
+
     def test_compose_variables_are_read_by_the_entrypoint(self):
         entry = read(ENTRY)
         for n, t in lines(COMPOSE):

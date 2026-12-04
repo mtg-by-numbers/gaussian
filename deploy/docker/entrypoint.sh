@@ -6,15 +6,22 @@
 set -u
 
 root=/gaussian
-release=$root/.cards/oracle-grammar
 
-if [ ! -s "$release/manifest.json" ]; then
-	echo "entrypoint: card data missing; fetching the pinned release into $root/.cards (first start; one download)" >&2
-	"$root/tools/cards/fetch.sh" >&2 || true
+# The release is keyed by the pin's tag: the cards volume outlives the image, and a
+# release left by an older image (another tag) must never stand in for this one (the
+# binary refuses it: Pin("SHA256SUMS")). fetch.sh is a no-op when the tag's directory
+# is complete, and relinks .cards/oracle-grammar to it either way.
+tag=$(sed -n 's/^pub const TAG: &str = "\(.*\)";/\1/p' "$root/crates/gx-front/src/ogram.rs")
+store=${GX_CARD_DATA:-$root/.cards/store}
+case $store in */"$tag") ;; *) store=$store/$tag ;; esac
+export GX_CARD_DATA=$store
+if [ ! -s "$store/manifest.json" ]; then
+	echo "entrypoint: card release $tag missing; fetching it into $store (one download)" >&2
 fi
+"$root/tools/cards/fetch.sh" >&2 || true
 
 if [ "${1:-}" = gx-web ]; then
-	if [ ! -s "$release/manifest.json" ]; then
+	if [ ! -s "$store/manifest.json" ]; then
 		echo "entrypoint: no card release and no download: starting the invented-card demo table (--demo)" >&2
 		set -- "$@" --demo
 	fi

@@ -58,9 +58,10 @@ RUN cd web \
  && npm run build
 
 FROM ${BASE_IMAGE} AS final
-# curl and ca-certificates: tools/cards/fetch.sh downloads the card release over HTTPS.
+# curl and ca-certificates: tools/cards/fetch.sh downloads the card release over HTTPS;
+# python3: it rebuilds the release's schema file with tools/cards/schema.py (standard library only).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates python3 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 10001 gaussian \
  && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin gaussian \
@@ -74,7 +75,7 @@ COPY NOTICE LICENSE /usr/share/doc/gaussian/
 # which the binary's compiled-in card path passes through.
 COPY crates/gx-front/src/ogram.rs /gaussian/crates/gx-front/src/ogram.rs
 COPY tools/spike/pins.toml /gaussian/tools/spike/pins.toml
-COPY tools/cards/fetch.sh /gaussian/tools/cards/fetch.sh
+COPY tools/cards/fetch.sh tools/cards/schema.py /gaussian/tools/cards/
 COPY deploy/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV HOME=/tmp GX_CARD_DATA=/gaussian/.cards/store GX_CARDDB=/carddb GX_DATA=/data
 USER 10001:10001
