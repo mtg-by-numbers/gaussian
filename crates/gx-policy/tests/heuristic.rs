@@ -63,6 +63,11 @@ fn pw(o: &Object) -> i32 {
     i32::from(o.power)
 }
 
+/// The damage a creature deals: printed power, never below 0 (CR 510.1a).
+fn apw(o: &Object) -> i32 {
+    pw(o).max(0)
+}
+
 fn obj(v: &SeatView<'_>, n: Named) -> Option<Object> {
     match n {
         Named::Object(at) => v.objects().nth(usize::from(at)),
@@ -70,7 +75,14 @@ fn obj(v: &SeatView<'_>, n: Named) -> Option<Object> {
     }
 }
 
+/// The rules' safe attacker (CR 509.1, 510.1a, 704.5g): it deals damage, and
+/// no untapped creature of `t` blocks it and survives or blocks it and kills
+/// it (marked damage on the attacker counts).
 fn safe(v: &SeatView<'_>, a: &Object, t: u8) -> bool {
+    let p = apw(a);
+    if p == 0 {
+        return false;
+    }
     let live = |b: &Object| {
         b.place == Place::Battlefield
             && b.controller == t
@@ -78,7 +90,8 @@ fn safe(v: &SeatView<'_>, a: &Object, t: u8) -> bool {
             && b.status & (status::TAPPED | status::PHASED_OUT) == 0
     };
     let any = |f: &dyn Fn(&Object) -> bool| v.objects().any(|b| live(&b) && f(&b));
-    !any(&|b| b.toughness > a.power) || !any(&|b| b.power >= a.toughness)
+    let left = i32::from(a.toughness).saturating_sub(i32::from(a.damage));
+    !any(&|b| i32::from(b.toughness) > p) || !any(&|b| apw(b) > 0 && apw(b) >= left)
 }
 
 impl Scan {
@@ -216,8 +229,13 @@ impl Scan {
         let go = |t: u8| {
             let declared: i32 = v
                 .objects()
-                .filter(|b| b.controller == 0 && b.status & status::ATTACKING != 0)
-                .map(|b| pw(&b))
+                .filter(|b| {
+                    b.place == Place::Battlefield
+                        && b.controller == 0
+                        && b.types & CREATURE != 0
+                        && b.status & status::ATTACKING != 0
+                })
+                .map(|b| apw(&b))
                 .sum();
             let at: Vec<&Act> = acts
                 .iter()
@@ -225,7 +243,7 @@ impl Scan {
                 .collect();
             let listed: i32 = at
                 .iter()
-                .map(|a| obj(v, a.subject).map_or(0, |b| pw(&b)))
+                .map(|a| obj(v, a.subject).map_or(0, |b| apw(&b)))
                 .sum();
             let lethal = declared + listed >= v.seat_facts(t).life;
             let ok = at

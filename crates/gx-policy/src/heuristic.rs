@@ -4,8 +4,10 @@
 //! Design: `docs/hld/00-overview.md` (module map row `gx-policy`).
 //!
 //! No search and no lookahead past the current decision. It reads only the
-//! seat's [`SeatView`], the [`Pending`] decision and the [`Ctx`]; the one
-//! tie-breaker is [`draw`] under [`tag::TIEBREAK`].
+//! seat's [`SeatView`], the [`Pending`] decision and the [`Ctx`]. A target
+//! choice breaks a tie with [`draw`] under [`tag::TIEBREAK`]; a combat names
+//! the lowest-index seat among those at the lowest life, the same opponent on
+//! every declaration (CR 508.1, 119.1), so it draws nothing.
 //!
 //! # The rules
 //!
@@ -17,7 +19,7 @@
 //! | priority, postcombat main | cast the listed non-instant of the highest mana value | nothing it makes is used in combat, so it waits | 601.2 |
 //! | priority, an opponent's end step, empty stack | cast the listed instant of the highest mana value | instants stay up through the opponents' turns | 601.2, 513.1 |
 //! | priority, anything else | pass | | 117.3d |
-//! | declare attackers | see [`combat::attack`] | a safe attack costs nothing, a lethal one wins | 508.1 |
+//! | declare attackers | see [`combat::attack`] | a safe attack costs nothing, a lethal one wins; one opponent per combat is the lowest-index seat at the lowest life | 508.1 |
 //! | declare blockers | see [`combat::block`] | a block that kills and survives its own attacker is free, a chump goes against the biggest attacker | 509.1 |
 //! | a mana window | done if listed, else abandon if listed, else the first | the engine pays | 601.2g, 601.2h |
 //! | a target | see [`target`] | read from what the list holds | 601.2c |
@@ -27,6 +29,7 @@
 //! more is cast that turn, so a spell that cannot be paid never loops.
 
 mod combat;
+mod rows;
 mod target;
 
 use gx_compile::layout::types::{INSTANT, LAND, SORCERY};

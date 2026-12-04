@@ -127,7 +127,7 @@ The baseline policies live once in `gx-policy` so server seats, drivers and cost
 | `replay` | no | no | no | 16 | Returns answers from a caller-owned slice in order; `0` past the end with `ran_out()`. |
 | `fixed` | yes | no | no | 84 | Wire-bot rules: keep; first land in precombat main; first spell in postcombat main; attack all; never block; topic-blind `Choose` with 16-entry mana-payment memory and abandon-turn guard. |
 | `fixed-commander` | yes | no | no | 84 | `fixed` plus Commander extras: cast from the command zone in main; activate up to 4 non-mana abilities per turn in postcombat main. |
-| `heuristic` | yes | yes | yes | 24 | Keep 2 to 5 lands (mulligan once); play lands; sorceries precombat, non-instants postcombat, instants at opponents' end steps by highest mana value; safe/lethal attacks, profitable/chump blocks, target selection, `tag::TIEBREAK` tie-breaker. |
+| `heuristic` | yes | yes | yes | 24 | Keep 2 to 5 lands (mulligan once); play lands; sorceries precombat, non-instants postcombat, instants at opponents' end steps by highest mana value; safe/lethal attacks at the lowest-index seat tied at the lowest life, profitable/chump blocks, target selection, `tag::TIEBREAK` tie-breaker (targets only). |
 
 ## Canonical decisions
 
