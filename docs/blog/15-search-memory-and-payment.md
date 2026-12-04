@@ -195,9 +195,10 @@ built, then a strength comparison at equal instructions as for the cache.
 
 ## Search settings and their gorge counterparts
 
-Each behaviour below is a field of `gx-search`'s `Config`; a play-runner run file sets
-them in a `[seat.search]` table (`runs/README.md`, "Search settings", holds every key).
-A planned key is reserved there: a run file that sets it off its default is refused.
+Each behaviour below is a field of `gx-search`'s `Config`, set from a `[seat.search]`
+table in a play-runner run file (`runs/README.md`, "Search settings"). A key for a feature
+that is not built is read and refused with `file:line` unless it holds its default, so a
+run never ignores a setting. `policy = "search"` selects the seat that plays the table.
 
 ![The run file's search keys, built and reserved](img/15-run-file.svg)
 
