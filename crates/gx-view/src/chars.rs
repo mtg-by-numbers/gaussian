@@ -98,7 +98,8 @@ pub use copy::{ability_face, copies, face_of, printed_face};
 #[doc(hidden)]
 pub use dep::trial_count;
 pub(crate) use dep::{
-    reads_pt as dep_reads_pt, reads_types as dep_reads_types, writes_pt as dep_writes_pt,
+    reads_colours as dep_reads_colours, reads_pt as dep_reads_pt, reads_types as dep_reads_types,
+    writes_colours as dep_writes_colours, writes_pt as dep_writes_pt,
     writes_types as dep_writes_types,
 };
 mod keyword;

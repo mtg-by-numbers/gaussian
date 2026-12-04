@@ -46,6 +46,10 @@ pub mod special {
     /// of the same sublayer and CDA class writes them (CR 613.8a, 613.4:
     /// `chars` orders layer 7 sublayers by dependency).
     pub const PT_REACHED: u32 = 1 << 18;
+    /// Some layer-5 entry's scope filter reads colours and another layer-5
+    /// entry of the same CDA class writes them (CR 613.8a, 613.1e: `chars`
+    /// orders layer 5 by dependency).
+    pub const COLOUR_REACHED: u32 = 1 << 19;
 }
 /// Byte offset of the per-build dynamic static condition code mask
 /// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian

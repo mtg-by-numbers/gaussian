@@ -393,9 +393,10 @@ flowchart TB
 ```
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
-control effects, layer 4's type and subtype effects, layer 6's ability
-removal vs. unstarted static effects, and layer 7's per-sublayer P/T effects
-in `chars::dep` — see [Approximations](#approximations)). A pair is a candidate only when both or
+control effects, layer 4's type and subtype effects, layer 5's colour effects,
+layer 6's ability removal vs. unstarted static effects, and layer 7's
+per-sublayer P/T effects in `chars::dep` — see
+[Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
 reads, or B removes or rewrites A's ability. The trial applies B to the layer
 input of A's scope and asks whether A's members, text, existence or output
@@ -902,13 +903,16 @@ within one store.
 
 ### Approximations
 
-- **613.8 is built for layers 2, 4, 6 and 7 (CR 613.8, 613.3, 613.7).**
+- **613.8 is built for layers 2, 4, 5, 6 and 7 (CR 613.8, 613.3, 613.7).**
   `chars::dep` orders layer 2's control entries when `CONTROL_REACHED` is set
   (a static control entry waits for a control entry that reaches its source
   and would give it another controller), layer 4's type and subtype entries
   when `TYPES_REACHED` is set (a type- or subtype-filtered entry waits for a
   same-CDA-class entry whose scratch trial application changes its scope
-  membership), layer 6's ability entries when `ABILITY_REACHED` is set (an
+  membership), layer 5's colour entries when `COLOUR_REACHED` is set (a
+  colour-filtered entry waits for a same-CDA-class colour-writing entry whose
+  scratch trial application changes its scope membership, CR 613.8a, 613.1e),
+  layer 6's ability entries when `ABILITY_REACHED` is set (an
   unstarted static entry waits for a same-CDA-class `RemoveAll` entry that
   reaches its source and sets `LOST_ALL` on a scratch copy of that source, CR
   613.8a, 613.6; `RemoveKeywords` is never a provider because `Program`
@@ -920,7 +924,9 @@ within one store.
   `-1/-1` counters still apply after the 7c entry run via `counter_pt`);
   loops fall back to timestamp order (613.8b), and waits are decided again
   after each application (613.8c); more than 32 entries in a run or 32
-  scratch copies in a trial is a capacity stall.
+  scratch copies in a trial is a capacity stall. Layer 1a needs no ordering:
+  a copy part reaches only its own object, so its membership never changes.
+  Layer 3 is not built (`ce::part::layer`).
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares and layer-6
   keyword filters on keyword grants (see [Static scopes](#static-scopes)) —

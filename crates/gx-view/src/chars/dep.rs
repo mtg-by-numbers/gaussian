@@ -12,6 +12,7 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md) ("Dependency order").
 
 mod abilities;
+mod colours;
 mod control;
 mod pt;
 pub(super) mod trial;
@@ -23,6 +24,7 @@ use crate::ce::part::{Part, layer};
 use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
+pub(crate) use colours::{reads as reads_colours, writes as writes_colours};
 pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
@@ -93,6 +95,7 @@ fn abilities_group(
 /// Header bits that gate dependency ordering in `walk_layers`.
 pub(super) const MASK: u32 = ce::head::special::CONTROL_REACHED
     | ce::head::special::TYPES_REACHED
+    | ce::head::special::COLOUR_REACHED
     | ce::head::special::ABILITY_REACHED
     | ce::head::special::PT_REACHED;
 
@@ -102,6 +105,7 @@ pub(super) const MASK: u32 = ce::head::special::CONTROL_REACHED
 pub(super) const fn layers(special: u32) -> u16 {
     ((special & ce::head::special::CONTROL_REACHED != 0) as u16) << layer::L2
         | ((special & ce::head::special::TYPES_REACHED != 0) as u16) << layer::L4
+        | ((special & ce::head::special::COLOUR_REACHED != 0) as u16) << layer::L5
         | ((special & ce::head::special::ABILITY_REACHED != 0) as u16) << layer::L6
         | (((special & ce::head::special::PT_REACHED != 0) as u16) * 0xF) << layer::L7A
 }
@@ -130,6 +134,7 @@ pub(super) fn order(
     let provider: Provider = match l {
         layer::L2 => control_group,
         layer::L4 => types::provides,
+        layer::L5 => colours::provides,
         layer::L6 => abilities_group,
         layer::L7A..=layer::L7D => pt::provides,
         _ => return Err(DeriveError::NotBuilt(ID)),
