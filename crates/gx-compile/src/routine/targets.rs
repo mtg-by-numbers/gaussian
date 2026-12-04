@@ -586,7 +586,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             },
             Effect::BindValue(_, v) => value(v, seen),
             Effect::BecomeMonarch(p) => player_ref(*p, seen),
-            Effect::Sacrifice { players, set, .. } => {
+            Effect::Sacrifice { players, set, .. } | Effect::SacrificeN { players, set, .. } => {
                 player_set(players, seen);
                 obj_set(set, seen);
             }

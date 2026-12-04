@@ -167,3 +167,20 @@ fn event_subject_condition_refuses() {
         "engine:event subject condition not built",
     );
 }
+
+/// `Effect::SacrificeN` (M1L-21b, CR 701.21a): "each player sacrifices two
+/// creatures" refuses by name until its lane builds it.
+#[test]
+fn sacrifice_n_refuses() {
+    let got = refusal(Effect::SacrificeN {
+        players: PlayerSet::All,
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        },
+        count: 2,
+    });
+    assert!(got.is_some(), "a sacrifice of N compiles before its lane");
+    stub(got, "engine:sacrifice n not built");
+}

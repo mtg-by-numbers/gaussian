@@ -426,6 +426,18 @@ pub enum Effect {
     Prepare(ObjSet),
     /// Each permanent of the set becomes unprepared (CR 723.3b).
     Unprepare(ObjSet),
+    // M1L-21 item 2 (seam M1L-21b)
+    /// Each player of `players` sacrifices `count` permanents of `set` they
+    /// control, chosen in APNAP order and sacrificed at once (CR 701.21a,
+    /// 101.4); a player with fewer sacrifices all of them.
+    SacrificeN {
+        /// Which players sacrifice.
+        players: crate::filter::PlayerSet,
+        /// Which permanents they sacrifice.
+        set: crate::filter::ObjSet,
+        /// How many each player sacrifices (2 or more; one is `Sacrifice`).
+        count: u8,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
