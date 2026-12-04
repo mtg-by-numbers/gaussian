@@ -19,7 +19,6 @@
 
 use std::collections::BTreeMap;
 
-use gx_policy::Policy as _;
 use gx_policy::registry::Baseline;
 use gx_view::ce::part::Program;
 
@@ -277,16 +276,10 @@ impl<P: Program> Host<P> {
         if t.decks.iter().any(Option::is_none) {
             return Ok(());
         }
-        // A native seat that does not pay for spells needs the table's
-        // automatic payment: refused here, at table build.
-        for kind in &g.kinds {
-            if let Some(Policy::Native(b)) = Policy::named(kind, 0, 0)
-                && b.info().needs_autopay
-                && !t.autopay
-            {
-                return Err(format!("table: seat kind {kind} needs autopay"));
-            }
-        }
+        // A native seat that does not pay for its spells needs the table's
+        // automatic payment: refused here, at table build, by the same rule
+        // the command line asks.
+        table::check_autopay(&g.kinds, t.autopay)?;
         let seed = (lobby.seed)()?;
         let setup = table::setup(t, seed).ok_or("table: a deck is missing")?;
         let mut s = Session::new((lobby.make)(), lobby.names.clone(), setup.clone())?;

@@ -88,6 +88,7 @@ fn args() -> Result<Args, String> {
             return Err(format!("seat {s}: {why}"));
         }
     }
+    gx_server::table::check_autopay(&a.seats, a.autopay)?;
     Ok(a)
 }
 

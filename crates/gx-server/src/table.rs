@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use gx_policy::Policy as _;
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::deck::{self, Deck, Entry};
 
@@ -147,6 +148,29 @@ pub fn refusal(k: &str) -> Option<&'static str> {
     let k = k.strip_prefix("native-").unwrap_or(k);
     k.starts_with("clairvoyant")
         .then_some("a clairvoyant seat is refused at a live table")
+}
+
+/// Whether a seat kind's policy does not pay for its own spells: a
+/// `native-<name>` seat whose baseline says `Info::needs_autopay`. `fixed`,
+/// `random` and `human` pay their own way.
+pub fn autopay_needed(kind: &str) -> bool {
+    match crate::bot::Policy::named(kind, 0, 0) {
+        Some(crate::bot::Policy::Native(b)) => b.info().needs_autopay,
+        _ => false,
+    }
+}
+
+/// Why a table cannot run without automatic payment, when it cannot: the
+/// first seat whose policy pays for no spell itself is named. The one rule
+/// every door asks: a lobby's table build (`Host::start`) and the command
+/// line (`gx-server --seats ...`) alike.
+pub fn check_autopay(kinds: &[String], autopay: bool) -> Result<(), String> {
+    for (s, kind) in kinds.iter().enumerate() {
+        if !autopay && autopay_needed(kind) {
+            return Err(format!("seat {s}: {kind} needs automatic payment"));
+        }
+    }
+    Ok(())
 }
 
 /// Reads a `create` message: a format row with a four-seat game and four
