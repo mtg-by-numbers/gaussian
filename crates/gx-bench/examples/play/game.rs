@@ -26,10 +26,26 @@ pub struct Table {
     names: Vec<String>,
     facts: Vec<DeckFacts>,
     lowerable: usize,
+    policy: Policy,
+}
+
+/// The engine policy a run's seat names stand for: one name for all four
+/// seats (the bench world plays one policy), `""` the Commander policy.
+pub fn policy_of(seats: &str) -> Result<Policy, String> {
+    let mut names = seats.split(',').filter(|s| !s.is_empty());
+    let first = names.next().unwrap_or("commander");
+    if names.any(|n| n != first) {
+        return Err(format!("seats `{seats}`: the four seats play one policy"));
+    }
+    match first {
+        "commander" => Ok(Policy::Commander),
+        "uniform" => Ok(Policy::Uniform),
+        p => Err(format!("unknown policy `{p}`")),
+    }
 }
 
 /// Links `four` once: the table and its program.
-pub fn link_table(pool: &Pool, four: &[List]) -> Result<(Table, RealBook), String> {
+pub fn link_table(pool: &Pool, four: &[List], policy: Policy) -> Result<(Table, RealBook), String> {
     let l = link::link(pool, four).map_err(|r| {
         format!(
             "link refused: {} cards blocked, {} reasons",
@@ -52,6 +68,7 @@ pub fn link_table(pool: &Pool, four: &[List]) -> Result<(Table, RealBook), Strin
         names: l.names.clone(),
         facts: l.facts.clone(),
         lowerable: l.book.len(),
+        policy,
     };
     Ok((table, l.book))
 }
@@ -182,7 +199,7 @@ impl Table {
             seed,
             commander: true,
             options: Options::DEFAULT,
-            policy: Policy::Commander,
+            policy: self.policy,
             record: true,
         };
         let real = Real {

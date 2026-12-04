@@ -31,6 +31,12 @@ pub enum Policy {
     /// (targets, modes, cards, replacement and state-based offers) and
     /// orders triggers first listed first.
     Commander,
+    /// Uniform over the posed list, the Commander game's setup: each
+    /// answer is `gx-policy`'s `random` draw (`gx_policy::random`) from the
+    /// decision seed of (game seed, seat, the seat's decision ordinal), so a
+    /// game is a function of its seed. No livelock guard: the driver's
+    /// decision cap ends a game that does not.
+    Uniform,
 }
 
 /// Activations per turn the Commander policy makes at most.
@@ -144,6 +150,10 @@ pub struct RealWorld {
     /// The record, when the game is recorded.
     pub reach: Option<Box<Reach>>,
     acts_turn: (u32, u32),
+    /// The game seed, for [`Policy::Uniform`]'s draws.
+    seed: u64,
+    /// Each seat's decision ordinal so far, for [`Policy::Uniform`].
+    ordinals: [u32; N],
 }
 
 fn real_error(m: real::Missing) -> Error {
@@ -219,6 +229,8 @@ impl RealWorld {
             cmdr: CmdrStats { memo: Memory::seeded(s.seed), ..CmdrStats::default() },
             reach,
             acts_turn: (u32::MAX, 0),
+            seed: s.seed,
+            ordinals: [0; N],
         };
         let decks: [&[u16]; N] = core::array::from_fn(|i| s.libraries[i].as_slice());
         let lists: [&[u16]; N] = core::array::from_fn(|i| s.commanders[i].as_slice());
@@ -377,6 +389,9 @@ impl RealWorld {
         if d.kind == DecisionKind::Priority {
             self.note_priority(d, codes);
         }
+        if self.policy == Policy::Uniform {
+            return Ok(self.uniform(d.seat, codes.len()));
+        }
         if self.policy == Policy::Commander
             && let Some(i) = self.commander_choice(d, codes)
         {
@@ -447,6 +462,18 @@ impl RealWorld {
             }
             DecisionKind::TriggerOrder => 0,
         })
+    }
+
+    /// [`Policy::Uniform`]'s answer for `seat` over `n` listed codes: the
+    /// `random` draw of `gx_policy::draw` from the seat's next decision seed.
+    fn uniform(&mut self, seat: u8, n: usize) -> u16 {
+        use gx_policy::seed::{child, decision_seed, tag};
+        let k = usize::from(seat) % N;
+        let ordinal = self.ordinals[k];
+        self.ordinals[k] = ordinal.wrapping_add(1);
+        let h = child(decision_seed(self.seed, seat, u64::from(ordinal)), tag::RANDOM);
+        let bound = u64::try_from(n).unwrap_or(u64::MAX).min(u64::from(u32::MAX));
+        (((h >> 32) * bound) >> 32) as u16
     }
 
     /// A mana window: the first mana ability with no mana cost. Paying a
@@ -704,45 +731,6 @@ pub struct CmdrRun {
     pub drew_empty: u8,
     /// Seats that left the game (13-seat-header `left`).
     pub left: u8,
-}
-
-/// Plays the Commander game at `seed` for up to `turns` turns.
-/// `Ok(None)` when the release is absent.
-pub fn real_cmdr_play(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
-    let Some(start) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
-        return Ok(None);
-    };
-    real_cmdr_play_world(start, turns).map(Some)
-}
-
-/// `real_cmdr_game`: one policy step of the four-seat Commander game of
-/// [`crate::real_cmdr::load_fixed`]'s decks per unit (seed 3, recorded); a
-/// game that ends, or reaches [`BENCH_TURNS`], restarts from its first
-/// decision. Skips (zero work) when the release is absent.
-pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
-    let Some((mut w, first, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
-        eprintln!("real_cmdr_game: SKIP: {}", gx_front::ogram::ABSENT);
-        return Ok(Run::default());
-    };
-    let Some((mut snap, _, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
-        return Ok(Run::default());
-    };
-    snap.copy_from(&w);
-    let mut d = first;
-    armed(|| {
-        let mut work = 0u64;
-        for _ in 0..n {
-            match w.play_j::<Full>(&d)? {
-                Outcome::Decision(next) if w.stats.turns <= BENCH_TURNS => d = next,
-                _ => {
-                    w.copy_from(&snap);
-                    d = first;
-                }
-            }
-            work += 1;
-        }
-        Ok(work)
-    })
 }
 
 include!("real_game_memory.rs");

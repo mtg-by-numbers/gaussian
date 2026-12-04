@@ -251,3 +251,46 @@ fn resume_restores_canonical_order_across_orders() {
     assert_eq!(a.iter().filter(|&&c| c == b'\n').count(), 24);
     assert!(a == b, "a resumed file differs from a fresh run");
 }
+
+/// The smoke suite with every seat on `uniform`, a short cap and no loop
+/// expectation (a uniform game need not end).
+fn uniform_text() -> String {
+    SMOKE
+        .replace("policy = \"commander\"", "policy = \"uniform\"")
+        .replace("cap = 20000", "cap = 3000")
+        .replace("loops = 0\n", "")
+}
+
+#[test]
+fn uniform_policy_plays_the_same_at_any_worker_count() {
+    let rf = with(
+        &uniform_text(),
+        &scratch("uniform.jsonl"),
+        "[1, 4]",
+        "[\"0123\"]",
+    );
+    let Some(d) = run(&rf, &opts(4, false)) else {
+        return;
+    };
+    assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
+    assert_eq!(d.rows.len(), 4);
+    assert!(
+        d.rows
+            .iter()
+            .all(|r| r.seats == "uniform,uniform,uniform,uniform")
+    );
+}
+
+#[test]
+fn seats_of_two_policies_are_refused() {
+    let ok = "[run]\nname = \"t\"\ndecks = [\"001\", \"002\", \"004\", \"005\"]\nlists = \"ids\"\nstandins = true\nseeds = [1, 1]\nout = \"o.jsonl\"\n\n[[seat]]\npolicy = \"uniform\"\n[[seat]]\npolicy = \"commander\"\n[[seat]]\npolicy = \"commander\"\n[[seat]]\npolicy = \"commander\"\n";
+    let rf = with(ok, &scratch("mixed.jsonl"), "[1, 1]", "\"cyclic\"");
+    match execute(&rf, &opts(1, false), &ids) {
+        Err(Fail { code: 3, .. }) => {}
+        Err(Fail { code, msg }) => {
+            assert_eq!(code, 2, "{msg}");
+            assert!(msg.contains("one policy"), "{msg}");
+        }
+        Ok(d) => panic!("mixed seats played: {}", d.summary),
+    }
+}

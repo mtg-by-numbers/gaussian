@@ -31,9 +31,11 @@ pub use trace::reapply;
 
 use runner::{Item, Shared, play_items};
 
-/// The policies a `[[seat]]` may name. One today: the Commander policy that
-/// `gx-bench --decks --play` plays. Others register here by name.
-pub const POLICIES: &[&str] = &["commander"];
+/// The policies a `[[seat]]` may name: the Commander policy that
+/// `gx-bench --decks --play` plays, and `uniform` (uniform over the posed
+/// list). The four seats name one. Others register here by name
+/// (`game::policy_of` maps a name to the engine's policy).
+pub const POLICIES: &[&str] = &["commander", "uniform"];
 
 /// Items replayed for `same_at_workers`.
 const SAME_ITEMS: usize = 40;
@@ -164,6 +166,7 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
         .map(|s| s.policy.as_str())
         .collect::<Vec<_>>()
         .join(",");
+    game::policy_of(&seats).map_err(|m| Fail { code: 2, msg: m })?;
     let sh = Shared {
         prep: &prep,
         orders: &orders,

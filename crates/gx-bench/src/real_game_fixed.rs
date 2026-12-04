@@ -69,6 +69,8 @@ impl RealWorld {
             cmdr: CmdrStats::default(),
             reach: None,
             acts_turn: (u32::MAX, 0),
+            seed: 0,
+            ordinals: [0; N],
         }
     }
 
@@ -93,6 +95,8 @@ impl RealWorld {
         self.stats.commanders = commanders.iter().filter(|c| !c.is_empty()).count() as u32;
         self.cmdr = CmdrStats { memo: Memory::seeded(seed), ..CmdrStats::default() };
         self.acts_turn = (u32::MAX, 0);
+        self.seed = seed;
+        self.ordinals = [0; N];
         // The reset game is unrecorded (`NoJournal`); a kept `Reach` would
         // run it under `Full` and add to the previous game's counts.
         self.reach = None;
@@ -207,4 +211,43 @@ pub fn real_cmdr_play_fixed(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Er
         return Ok(None);
     };
     real_cmdr_play_world(start, turns).map(Some)
+}
+
+/// Plays the Commander game at `seed` for up to `turns` turns.
+/// `Ok(None)` when the release is absent.
+pub fn real_cmdr_play(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
+    let Some(start) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
+        return Ok(None);
+    };
+    real_cmdr_play_world(start, turns).map(Some)
+}
+
+/// `real_cmdr_game`: one policy step of the four-seat Commander game of
+/// [`crate::real_cmdr::load_fixed`]'s decks per unit (seed 3, recorded); a
+/// game that ends, or reaches [`BENCH_TURNS`], restarts from its first
+/// decision. Skips (zero work) when the release is absent.
+pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
+    let Some((mut w, first, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
+        eprintln!("real_cmdr_game: SKIP: {}", gx_front::ogram::ABSENT);
+        return Ok(Run::default());
+    };
+    let Some((mut snap, _, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
+        return Ok(Run::default());
+    };
+    snap.copy_from(&w);
+    let mut d = first;
+    armed(|| {
+        let mut work = 0u64;
+        for _ in 0..n {
+            match w.play_j::<Full>(&d)? {
+                Outcome::Decision(next) if w.stats.turns <= BENCH_TURNS => d = next,
+                _ => {
+                    w.copy_from(&snap);
+                    d = first;
+                }
+            }
+            work += 1;
+        }
+        Ok(work)
+    })
 }

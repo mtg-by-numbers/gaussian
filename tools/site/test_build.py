@@ -303,3 +303,39 @@ class BenchAge(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CoreScaling(unittest.TestCase):
+    """The bench page takes its core-scaling section from the hand-measured report at build time."""
+
+    REPORT = ("# Report\n\nIntro.\n\n<!-- core-scaling:begin -->\n## Does it scale across cores?\n\n"
+              "![Speed-up](img/s.svg) [the table](#full) [methods](../bench/methods.md) "
+              "[site](https://example.org/a)\n<!-- core-scaling:end -->\n\nRest.\n")
+    PAGE = "# How fast\n\nIntro.\n\n## Not like for like\n\n- a\n\n---\n\n*Provenance.*\n"
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, _ = _load_build()
+
+    def setUp(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+
+    def test_the_section_sits_before_not_like_for_like_with_links_rewritten(self):
+        out = self.build.with_core_scaling(self.PAGE, self.REPORT)
+        self.assertLess(out.index("## Does it scale across cores?"), out.index("## Not like for like"))
+        self.assertIn("![Speed-up](../reports/img/s.svg)", out)
+        self.assertIn("[the table](../reports/scaling-32.md#full)", out)
+        self.assertIn("[methods](../bench/methods.md)", out)
+        self.assertIn("[site](https://example.org/a)", out)
+        self.assertNotIn("Rest.", out)
+
+    def test_without_the_heading_it_goes_before_the_provenance_rule(self):
+        page = "# How fast\n\nIntro.\n\n---\n\n*Provenance.*\n"
+        out = self.build.with_core_scaling(page, self.REPORT)
+        self.assertLess(out.index("## Does it scale across cores?"), out.index("*Provenance.*"))
+
+    def test_a_report_without_markers_leaves_the_page_alone(self):
+        self.assertEqual(self.build.with_core_scaling(self.PAGE, "# Report\n\nNo section.\n"), self.PAGE)
+        self.assertEqual(self.build.with_core_scaling(self.PAGE, None), self.PAGE)
