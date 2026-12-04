@@ -4,9 +4,10 @@ use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{MAX_SEATS, StartGame};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line};
+use gx_prog::filter::Filter;
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, FlexPip, Spell, Timing};
+use gx_prog::spell::{Ability, FlexPip, Leg, Spell, Timing, leg};
 use gx_state::event::{EmitStore, Event, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -57,6 +58,15 @@ const CARD_BRANCH: u16 = 15;
 /// An instant costing `{G}{G}`: two units, so a source the plan over-counts
 /// would try to pay alone and roll back.
 const CARD_GG: u16 = 16;
+
+/// A land whose one `{T}` ability adds one green mana and sacrifices the source
+/// (CR 605.1a, 701.21a).
+const CARD_SAC: u16 = 17;
+const SAC_SELF: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
@@ -200,7 +210,7 @@ impl Program for EdgeBook {
                 mana_value: 4,
                 ..Face::default()
             },
-            CARD_GLADE | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR | CARD_SPLIT
+            CARD_GLADE | CARD_SAC | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR | CARD_SPLIT
             | CARD_BRANCH => Face {
                 types: types::LAND,
                 name,
@@ -276,6 +286,18 @@ impl Program for EdgeBook {
                     ops: &self.add_ops,
                     consts: &self.green_const,
                     routine: 0x4200 + 2 * card,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_SAC, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                costs: &SAC_SELF,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.green_const,
+                    routine: 0x4200 + 2 * CARD_SAC,
                     ..Spell::EMPTY
                 },
                 ..Ability::default()
