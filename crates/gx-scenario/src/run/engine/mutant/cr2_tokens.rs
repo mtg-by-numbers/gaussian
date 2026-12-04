@@ -53,6 +53,10 @@ group! {
     /// A face-down permanent that leaves the battlefield is not revealed:
     /// only its controller knows what it was (CR 708.9).
     LeavingStaysHidden,
+    /// The turn-face-up special action is offered only at sorcery timing, in
+    /// a main phase with nothing on the stack, instead of any time its
+    /// controller has priority (CR 708.7, 116.2b).
+    TurnUpOnlyMainPhase,
     /// A token is no legal target of a spell that targets creatures: the
     /// cast naming one is not made (CR 111.6).
     TokenNotAffected,
@@ -180,6 +184,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),
     (M::LeavingStaysHidden, &["708.9"]),
+    (M::TurnUpOnlyMainPhase, &["708.7"]),
     (M::TokenNotAffected, &["111.6"]),
     (M::CopyStaysCard, &["111.13"]),
     (M::CantEnterStillCreatesToken, &["111.5"]),
@@ -241,7 +246,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MutagenCounterLost, "gx-prog::table"),
     (M::LanderEntersUntapped, "gx-prog::table"),
     (M::LanderAtSorcerySpeed, "gx-prog::table"),
+    (M::TurnUpOnlyMainPhase, "gx-core::control::special"),
 ];
+
+/// The main-phase steps of the turn plan (`02` step order: untap, upkeep,
+/// draw, main1, begin-combat, ...).
+const MAIN1: u8 = 3;
+const MAIN2: u8 = 9;
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.
 fn spawn_token<G: Layout>(g: &mut Game<G>, card: u16, face: u8, owner: u8) -> Result<(), Refusal> {
@@ -309,6 +320,26 @@ impl super::hooks::Hooks for M {
         }
     }
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
+        if self == M::TurnUpOnlyMainPhase {
+            // CR 708.7 broken: the special action is answered only in a main
+            // phase with an empty stack, so a turn-up with a spell on the
+            // stack or outside a main phase does nothing.
+            let [Arg::Handle(_), Arg::Word(w)] = a.args.as_slice() else {
+                return None;
+            };
+            if a.verb != Verb::Play || w != "up" {
+                return None;
+            }
+            let (main, busy) = {
+                let r = g.g.regions();
+                let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+                (
+                    matches!(r.turn_plan.cursor, MAIN1 | MAIN2),
+                    !stack.is_empty(),
+                )
+            };
+            return (busy || !main).then_some(0);
+        }
         if self == M::ManifestIgnoresCantEnter {
             let n = g.g.regions().slots.len();
             for si in 0..n {

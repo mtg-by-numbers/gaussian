@@ -1,0 +1,59 @@
+# A choice made for the original as it entered is not a copiable value: the
+# token copy of the permanent enters as a new object and its controller makes
+# that choice again (CR 707.6). The original chose Goblin; the copy's own
+# choice is Merfolk, and the original keeps its own.
+scenario a-copy-makes-its-own-entering-choice
+cites 707.6
+source cr-rule 707.6
+seats 2
+format duel
+tag copy choice
+def "Mimic Drifter" creature 1/1 cost {0} enters-choose-type static add-chosen-type self
+def "Cinder Recruit" creature 2/2 subtype Goblin
+def "Tide Recruit" creature 2/2 subtype Merfolk
+def "Mirror Rite" sorcery cost {U} target creature does "CREATE_TOKEN_COPY r1, r0, ctx.controller; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Mimic Drifter" as @orig
+card p1 hand "Mirror Rite" as @mirror
+mana p1 {U}
+await-copy @twin @orig
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @orig
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @orig battlefield
+chosen-type @orig Goblin
+
+[actions]
+p1 cast @mirror target @orig
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Merfolk
+
+[expect]
+tokens p1 1 creature
+chosen-type @twin Merfolk
+chosen-type @orig Goblin
+subtype @twin Merfolk
+not-subtype @twin Goblin

@@ -1,9 +1,10 @@
-//! `gx-scenario::run::engine::mutant::copies`: the mutations of copies (CR 707.2, 707.10).
-//! A fixture, never a game.
+//! `gx-scenario::run::engine::mutant::copies`: the mutations of copies (CR 707.1,
+//! 707.2, 707.6, 707.10). A fixture, never a game.
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
-use gx_state::event::EventKind;
+use gx_state::event::{Event, EventKind};
+use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::TrigMark;
 use gx_state::zone::{self, status};
 
@@ -21,6 +22,12 @@ group! {
     /// A token copy tracks later changes to its original's copiable values
     /// instead of keeping the snapshot taken when it was copied (CR 707.2b).
     CopyTracksOriginal,
+    /// A token copy also takes the +1/+1 counters on the permanent it copies,
+    /// so its values are no longer the copiable ones it copied (CR 707.1).
+    CopyTakesCounters,
+    /// A token copy keeps the creature type its original chose as it entered
+    /// instead of making that choice again for itself (CR 707.6).
+    CopyKeepsChoice,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -30,6 +37,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCopyLost, &["707.10", "707.10c"]),
     (M::CopyFreesStateMark, &["603.8"]),
     (M::CopyTracksOriginal, &["707.2b"]),
+    (M::CopyTakesCounters, &["707.1"]),
+    (M::CopyKeepsChoice, &["707.6"]),
 ];
 
 impl<G: Layout> Game<G> {
@@ -37,7 +46,81 @@ impl<G: Layout> Game<G> {
         match self.mutation {
             Mutation::CopyFreesStateMark => self.copy_frees_state_mark(b),
             Mutation::CopyTracksOriginal => self.copy_tracks_original(b),
+            Mutation::CopyTakesCounters => self.copy_takes_counters(),
+            Mutation::CopyKeepsChoice => self.copy_keeps_choice(),
             _ => {}
+        }
+    }
+
+    /// The battlefield token copies this group's fixtures read, each with the
+    /// non-token permanent of the card it copies: `(token slot, token as
+    /// `ObjRef::to_u32`, original slot)`.
+    fn token_copy_pairs(&mut self) -> Vec<(usize, u32, usize)> {
+        let r = self.g.regions();
+        let bf = zone::battlefield(r.n);
+        let orig: Vec<(u16, usize)> = r
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(j, s)| {
+                !zone::bit(r.free, *j) && s.zone == bf && s.status & status::TOKEN == 0
+            })
+            .map(|(j, s)| (s.card, j))
+            .collect();
+        let mut out = Vec::new();
+        for (i, tok) in r.slots.iter().enumerate() {
+            if zone::bit(r.free, i) || tok.zone != bf || tok.status & status::TOKEN == 0 {
+                continue;
+            }
+            if let Some(&(_, j)) = orig.iter().find(|&&(card, _)| card == tok.card) {
+                let o = ObjRef {
+                    slot: i as u16,
+                    incarnation: tok.incarnation,
+                };
+                out.push((i, o.to_u32(), j));
+            }
+        }
+        out
+    }
+
+    /// [`Mutation::CopyKeepsChoice`] (CR 707.6): a token copy is given the
+    /// creature type the permanent with its card chose as it entered, so the
+    /// copy reads the original's choice instead of its own.
+    fn copy_keeps_choice(&mut self) {
+        for (_, o, j) in self.token_copy_pairs() {
+            let Some(ty) = gx_core::chosen::chosen_type(&mut *self.g, j) else {
+                continue;
+            };
+            let ev = Event::new(EventKind::LinkSet, 0)
+                .with_a(o)
+                .with_b(u32::from(gx_core::chosen::CHOSEN_TYPE_LINK) | u32::from(ty) << 16);
+            let _ = self.emit(ev);
+        }
+    }
+
+    /// [`Mutation::CopyTakesCounters`] (CR 707.1): a token copy is given the
+    /// +1/+1 counters the permanent with its card carries, so the token reads
+    /// the original's counters as well as the copied values.
+    fn copy_takes_counters(&mut self) {
+        use gx_view::sba_cand::counter::{PLUS_ONE, counters_in};
+        let adds: Vec<(u32, u32)> = {
+            let pairs = self.token_copy_pairs();
+            let r = self.g.regions();
+            pairs
+                .iter()
+                .filter_map(|&(i, o, j)| {
+                    let tok = r.slots.get(i)?;
+                    let have = counters_in(r.counter_spill, tok, PLUS_ONE);
+                    let want = counters_in(r.counter_spill, r.slots.get(j)?, PLUS_ONE);
+                    (want > have).then_some((o, want - have))
+                })
+                .collect()
+        };
+        for (o, n) in adds {
+            let ev = Event::new(EventKind::AddCounters, 0)
+                .with_a(o)
+                .with_c(u32::from(PLUS_ONE) | n << 8);
+            let _ = self.emit(ev);
         }
     }
 
