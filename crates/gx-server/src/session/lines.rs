@@ -14,7 +14,9 @@ use crate::view;
 
 impl<P: Program> Session<P> {
     /// Writes this transition's messages: each seat's visible events, then
-    /// the decision to its answering seat or the result to every seat.
+    /// the decision to its answering seat or the result to every seat. A
+    /// muted seat ([`Session::mute`]) is written nothing while the game
+    /// runs; `over` reaches every seat, muted or not.
     pub(super) fn publish(&mut self) {
         let rows = core::mem::take(&mut self.log.rows);
         self.log.base += rows.len() as u64;
@@ -22,14 +24,19 @@ impl<P: Program> Session<P> {
         let rolled = core::mem::take(&mut self.log.rolled_back);
         self.seq += 1;
         for s in 0..N as u8 {
+            if self.quiet(s) {
+                continue;
+            }
             if let Some(line) = self.update(s, &rows, rolled) {
                 self.push(s, line);
             }
         }
         match self.state.clone() {
             State::Posed(p) => {
-                let line = self.decision_line(&p);
-                self.push(p.decision.answerer, line);
+                if !self.quiet(p.decision.answerer) {
+                    let line = self.decision_line(&p);
+                    self.push(p.decision.answerer, line);
+                }
             }
             State::Over | State::Halt(_) => {
                 let line = self.over_line();

@@ -21,23 +21,35 @@ use gx_view::derive::Buffer;
 use super::{Answer, N, Session, State};
 
 impl<P: Program> Session<P> {
+    /// Whether seat `seat` reads no wire line (a native seat the host muted,
+    /// [`Session::mute`]): `publish` builds it no `update` and no `decision`,
+    /// and so does not advance what it was sent of each card.
+    pub(super) fn quiet(&self, seat: u8) -> bool {
+        self.muted & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) != 0
+    }
+
     /// The answer of native policy `policy` for seat `seat`, when the
     /// posed decision is that seat's; `None` otherwise. Nothing changes in
     /// the session: apply the answer with [`Session::answer`].
     pub fn native_choose(&mut self, seat: u8, policy: &mut Baseline) -> Option<Answer> {
-        let State::Posed(p) = &self.state else {
+        let State::Posed(p) = &mut self.state else {
             return None;
         };
         let d = p.decision;
         if d.answerer != seat {
             return None;
         }
-        let codes = p.codes.clone();
+        let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
+        // The option list is the session's and the policy answers over its
+        // own store: lend the codes to the call and take them back, so no
+        // decision's list is copied. Nothing returns early while they are
+        // out (the `?` above is before the take).
+        let codes = core::mem::take(&mut p.codes);
         let pulled = policy.info().needs_chars && self.pull_chars();
         let cx = Ctx {
             seed: self.setup.seed,
             seat,
-            ordinal: self.ordinals.get(usize::from(seat) % N).copied()?,
+            ordinal,
             turn: EmitStore::regions(&mut *self.g).turn_plan.turn_no,
         };
         let chars = pulled.then(|| self.d.view());
@@ -50,10 +62,13 @@ impl<P: Program> Session<P> {
             &cx,
             self.prog.choosable_names(),
         );
-        let id = codes.get(usize::from(i)).or(codes.first())?;
+        let id = codes.get(usize::from(i)).or(codes.first()).copied();
+        if let State::Posed(p) = &mut self.state {
+            p.codes = codes;
+        }
         Some(Answer {
             tag: d.tag,
-            ids: vec![*id],
+            ids: vec![id?],
         })
     }
 }
