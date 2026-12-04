@@ -130,7 +130,9 @@ class Cli(unittest.TestCase):
 class GateScript(unittest.TestCase):
     """tools/gate.sh with GATE_STEPS_FILE: the group runner, its verdict lines and its deadline."""
 
-    def gate(self, steps, *args, wait=30, term_after=None):
+    def gate(self, steps, *args, wait=30, term_after=None, term_when=()):
+        """Run the gate on stand-in steps; TERM it `term_after` seconds in, or once every path in
+        `term_when` exists (the steps that create them are running), so the deadline hits a known state."""
         with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
             stub, out = os.path.join(d, "steps.sh"), os.path.join(d, "out")
             open(stub, "w").write(steps)
@@ -139,6 +141,14 @@ class GateScript(unittest.TestCase):
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if term_after:
                 time.sleep(term_after)
+                p.send_signal(signal.SIGTERM)
+            if term_when:
+                end = time.time() + wait
+                while not all(os.path.exists(m) for m in term_when):
+                    if time.time() > end or p.poll() is not None:
+                        p.kill()
+                        self.fail(f"the steps never started: {term_when}")
+                    time.sleep(0.05)
                 p.send_signal(signal.SIGTERM)
             text, _ = p.communicate(timeout=wait)
             written = open(out).read() if os.path.exists(out) else ""
@@ -184,6 +194,62 @@ class GateScript(unittest.TestCase):
                                cwd=ROOT, env=env, capture_output=True, text=True, timeout=40)
         self.assertEqual(p.returncode, 124)
         self.assertIn("gate: TIMEOUT static deadline (in step sleeper)", p.stdout)
+
+    def test_lanes_run_together_and_print_lane_by_lane(self):
+        steps = ("la() { step a1 bash -c 'sleep 1; echo A1'; step a2 bash -c 'echo A2'; }\n"
+                 "lb() { step b1 bash -c 'sleep 1; echo B1'; }\n"
+                 "group_static() { lanes la lb; step after true; }\n")
+        t0 = time.time()
+        rc, text, out = self.gate(steps, "--group", "static")
+        self.assertLess(time.time() - t0, 6)
+        self.assertEqual((rc, out), (0, "verdict=PASS\n"))
+        order = [text.index(x) for x in ("==== lane la", "A1", "A2", "== a2: rc=0", "==== lane lb", "B1", "== b1: rc=0",
+                                         "== after: rc=0")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(text.strip().splitlines()[-1], "gate: PASS")
+
+    def test_lanes_run_in_parallel(self):
+        steps = "".join(f"l{i}() {{ step s{i} sleep 2; }}\n" for i in range(4)) + "group_lint() { lanes l0 l1 l2 l3; }\n"
+        t0 = time.time()
+        rc, text, _ = self.gate(steps, "--group", "lint")
+        self.assertEqual(rc, 0, text)
+        self.assertLess(time.time() - t0, 6)
+
+    def test_a_failed_step_ends_its_lane_and_fails_the_gate_after_all_lanes(self):
+        steps = ("la() { step ok1 true; step bad1 false; step never1 true; }\n"
+                 "lb() { step slow2 bash -c 'sleep 1; echo SLOW2'; step bad2 false; }\n"
+                 "group_lint() { lanes la lb; step never3 true; }\n")
+        rc, text, out = self.gate(steps, "--group", "lint")
+        self.assertEqual((rc, text.strip().splitlines()[-1], out), (1, "gate: FAIL bad1", "verdict=FAIL bad1\n"))
+        self.assertNotIn("never1", text)
+        self.assertNotIn("never3", text)
+        self.assertIn("SLOW2", text)
+        self.assertIn("== bad2: rc=1", text)
+
+    def test_a_timed_out_step_in_a_lane_goes_on(self):
+        steps = ("la() { step slow bash -c 'exit 124'; step after true; }\n"
+                 "lb() { step other true; }\n"
+                 "group_static() { lanes la lb; }\n")
+        rc, text, out = self.gate(steps, "--group", "static")
+        self.assertEqual((rc, text.strip().splitlines()[-1], out), (1, "gate: TIMEOUT slow", "verdict=TIMEOUT slow\n"))
+        self.assertIn("== after: rc=0", text)
+
+    def test_term_in_lanes_stops_them_and_names_the_running_steps(self):
+        marks = tempfile.mkdtemp(dir=os.path.join(ROOT, ".spike"))
+        self.addCleanup(shutil.rmtree, marks, True)
+        m1, m2 = os.path.join(marks, "sleeper"), os.path.join(marks, "napper")
+        steps = (f"la() {{ step quick true; step sleeper bash -c 'touch {m1}; exec sleep 60'; step never true; }}\n"
+                 f"lb() {{ step napper bash -c 'touch {m2}; exec sleep 60'; }}\n"
+                 "lc() { step done true; }\n"
+                 "group_lint() { lanes la lb lc; }\n")
+        t0 = time.time()
+        rc, text, out = self.gate(steps, "--group", "lint", term_when=(m1, m2))
+        self.assertEqual(rc, 124)
+        self.assertLess(time.time() - t0, 20)
+        self.assertEqual(text.strip().splitlines()[-1], "gate: TIMEOUT lint deadline (in step sleeper,napper)")
+        self.assertIn("==== lane lc", text)
+        self.assertNotIn("== never", text)
+        self.assertEqual(out, "verdict=TIMEOUT lint deadline (in step sleeper,napper)\n")
 
     def test_pr_mode_is_visible_to_steps(self):
         rc, text, _ = self.gate('group_static() { step mode bash -c \'echo mode=$GATE_MODE\'; }\n', "--group", "static", "--pr", "--base", "x")

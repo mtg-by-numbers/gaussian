@@ -6,7 +6,9 @@
     python3 tools/ci/shard.py bench-all J/B                   every baseline row of shard J, comma-separated
 
 `test`: a crate with a `tests/` directory or a BUILD.bazel is weighed by its count of `tests/*.rs`
-files, sorted heaviest first (name breaks ties) and dealt round-robin over K shards. Shards 2..K
+files plus the seconds its slow tests ran in recorded merge-group shards (tools/ci/shard-cost.json),
+sorted heaviest first (name breaks ties) and dealt heaviest first to the lightest shard so far (the
+lowest number breaks ties). Shards 2..K
 print `//crates/<dir>/...` for their crates. Shard 1 prints `//...` and then `-//crates/<dir>/...`
 for every crate dealt elsewhere, so what lies outside `crates/` is always in shard 1 and the union
 is `//...` by construction. K=1 prints `//...` alone.
@@ -14,7 +16,9 @@ is `//...` by construction. K=1 prints `//...` alone.
 `--only FILE` keeps only the crates named in the patterns scope.py printed (`//...` means all): a
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
 
-`bench`: the gated rows in the order tools/bench/regress.py reads them, dealt round-robin.
+`bench`: the gated rows in the order tools/bench/regress.py reads them, each weighed by its recorded
+Callgrind seconds (shard-cost.json; 1 when not listed) and dealt the same way, in regress.py's order
+within a shard. The rows of one shard run in parallel, so the heaviest row is best alone.
 
 `bench-all`: every row of the baseline's results (the pins workflow measures them all, to rewrite the
 baseline), dealt the same way, with any gated row the baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last.
@@ -28,6 +32,17 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+COST = os.path.join(HERE, "shard-cost.json")
+
+
+def load_cost(path=COST):
+    """{"test": {crate name: seconds}, "bench": {row: seconds}} from the recorded cost file; empty when absent."""
+    try:
+        with open(path) as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        return {"test": {}, "bench": {}}
+    return {"test": dict(doc.get("test") or {}), "bench": dict(doc.get("bench") or {})}
 
 
 def parse_spec(spec):
@@ -41,8 +56,10 @@ def parse_spec(spec):
     return i, k
 
 
-def crate_weights(root=ROOT):
-    """[(directory, weight)]: each crates/* with a tests/ directory or a BUILD.bazel, weighed by tests/*.rs."""
+def crate_weights(root=ROOT, seconds=None):
+    """[(directory, weight)]: each crates/* with a tests/ directory or a BUILD.bazel, weighed by tests/*.rs
+    plus `seconds` (crate name -> recorded seconds of its slow tests)."""
+    seconds = seconds or {}
     out = []
     base = os.path.join(root, "crates")
     for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
@@ -53,16 +70,19 @@ def crate_weights(root=ROOT):
         n = 0
         if os.path.isdir(tests):
             n = sum(1 for f in os.listdir(tests) if f.endswith(".rs") and os.path.isfile(os.path.join(tests, f)))
-        out.append(("crates/" + name, n))
+        out.append(("crates/" + name, n + seconds.get(name, 0)))
     return out
 
 
 def deal(weights, k):
-    """[[dirs of shard 1], [dirs of shard 2], ...]: heaviest first, name breaks ties, round-robin."""
+    """[[dirs of shard 1], [dirs of shard 2], ...]: heaviest first (name breaks ties), each to the
+    lightest shard so far (the lowest number breaks ties)."""
     order = sorted(weights, key=lambda w: (-w[1], w[0]))
-    shards = [[] for _ in range(k)]
-    for idx, (d, _) in enumerate(order):
-        shards[idx % k].append(d)
+    shards, load = [[] for _ in range(k)], [0] * k
+    for d, w in order:
+        i = min(range(k), key=lambda j: (load[j], j))
+        shards[i].append(d)
+        load[i] += w
     return [sorted(s) for s in shards]
 
 
@@ -86,7 +106,14 @@ def bench_rows(j, b):
     import regress  # noqa: E402  (tools/bench)
     with open(regress.BASELINE) as fh:
         rows = regress.gate_config(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))[2]
-    return deal_rows(rows, j, b)
+    return deal_rows_by_cost(rows, j, b, load_cost()["bench"])
+
+
+def deal_rows_by_cost(rows, j, b, seconds):
+    """Rows of shard `j` of `b`, dealt by cost (`seconds`, 1 when not listed), in `rows` order."""
+    order = {r: n for n, r in enumerate(rows)}
+    mine = set(deal([(r, seconds.get(r, 1)) for r in rows], b)[j - 1])
+    return sorted(mine, key=order.get)
 
 
 def all_rows(doc, extra=()):
@@ -152,7 +179,7 @@ def main(argv=None):
         if a.only:
             with open(a.only) as fh:
                 only = {ln.strip() for ln in fh if ln.strip()}
-        for ln in test_patterns(crate_weights(a.root), i, k, only):
+        for ln in test_patterns(crate_weights(a.root, load_cost()["test"]), i, k, only):
             print(ln)
     elif a.group == "bench-all":
         print(",".join(bench_all_rows(i, k)))
