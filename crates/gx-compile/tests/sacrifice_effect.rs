@@ -1,6 +1,7 @@
 //! Compiling `Effect::Sacrifice` (CR 701.21a, 101.4):
 //! - `one`, `PlayerSet::All`: `LOAD rK, #255`, `CHOOSE_OBJ r0, #f, rK`, `MOVE_SET s0, #3, #2`;
 //! - `one`, `PlayerSet::One(p)`: `CHOOSE_OBJ r0, #f, <seat>`, `MOVE_SET s0, #3, #2`;
+//! - a `one` sacrifice after a line that names `s0` uses the next free set register;
 //! - not `one`, `PlayerSet::All`: `FOR_EACH_OBJ` loop of `MOVE r, #3, #2` in one batch.
 
 gx_alloc::install!();
@@ -11,7 +12,6 @@ use gx_ir::effect::{Body, Effect, Mana, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
-use gx_ir::value::Value;
 
 fn creatures_on_battlefield() -> ObjSet {
     ObjSet::Zone {
@@ -187,24 +187,45 @@ fn refused_sacrifice_shapes_report_named_reasons() {
         compile_err(&in_batch).as_deref(),
         Some("engine:sacrifice choice in a batch")
     );
+}
 
-    let beside_set = Body {
+/// CR 608.2c, 701.21a: two sacrifices in one routine ("each player
+/// sacrifices a creature, then each player sacrifices a land") each take
+/// their own set register, so the second never reads the first's picks.
+#[test]
+fn a_second_sacrifice_takes_the_next_set_register() {
+    let lands = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Land)]),
+    };
+    let body = Body {
         targets: Vec::new(),
         effects: vec![
-            Effect::Library(Box::new(Library::Scry(PlayerRef::You, Value::Fixed(1)))),
             Effect::Sacrifice {
                 players: PlayerSet::All,
                 set: creatures_on_battlefield(),
                 one: true,
             },
+            Effect::Sacrifice {
+                players: PlayerSet::All,
+                set: lands,
+                one: true,
+            },
         ],
     };
-    assert_eq!(
-        compile_err(&beside_set).as_deref(),
-        Some("engine:sacrifice beside a set register")
+    assert_ops(
+        &body,
+        "LOAD r0, #255\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2\n\
+         LOAD r1, #255\nCHOOSE_OBJ r1, #10, r1\nMOVE_SET s1, #3, #2",
+        2,
     );
+}
 
-    let beside_search = Body {
+/// A search writes `s0` (CR 701.23): the sacrifice after it takes `s1`.
+#[test]
+fn a_sacrifice_after_a_search_takes_another_set_register() {
+    let body = Body {
         targets: Vec::new(),
         effects: vec![
             Effect::Library(Box::new(Library::Search {
@@ -222,8 +243,6 @@ fn refused_sacrifice_shapes_report_named_reasons() {
             },
         ],
     };
-    assert_eq!(
-        compile_err(&beside_search).as_deref(),
-        Some("engine:sacrifice beside a set register")
-    );
+    let c = routine::compile(&body, &Subtypes::default()).expect("compiles");
+    assert_eq!(c.regs >> 4, 2, "s0 for the search, s1 for the picks");
 }

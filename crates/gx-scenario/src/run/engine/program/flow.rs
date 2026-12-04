@@ -36,11 +36,14 @@ use gx_view::ce::part::zone_bit;
 const TEST: &str = "r7";
 const COUNT: &str = "r6";
 
-/// The counted filter of `w`, on the battlefield.
+/// The counted filter of `w`, on the battlefield, or in its own zone
+/// (`in-hand`) for a `that-player` count.
 fn filter(w: &CountWords, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
     let ws: Vec<&Where> = w.filter.wheres.iter().collect();
     let zone = if m.cr61_count_any_zone() {
         0
+    } else if w.kind == cond::EVENT_COUNT && w.filter.zone != 0 {
+        w.filter.zone
     } else {
         zone_bit::BATTLEFIELD
     };
@@ -65,6 +68,16 @@ fn measure(w: &CountWords, k: usize) -> Vec<String> {
     match w.kind {
         cond::LIFE => vec![format!("GET {COUNT}, ctx.controller, #{}", prop::LIFE)],
         cond::EVENT_LIFE => vec![format!("GET {COUNT}, ctx.event_a, #{}", prop::LIFE)],
+        // The objects at `k` the event's seat owns: a loop from line 1 to
+        // its `NEXT` at line 5 adding 1 for each (CR 108.3).
+        cond::EVENT_COUNT => vec![
+            format!("LOAD {COUNT}, #0"),
+            format!("FOR_EACH_OBJ r5, #{k}, #6"),
+            format!("GET r4, r5, #{}", prop::OWNER),
+            "EQ r4, r4, ctx.event_a".into(),
+            format!("ADD {COUNT}, {COUNT}, r4"),
+            "NEXT #1".into(),
+        ],
         // A loop from line 1 to its `NEXT` at line 4: it sits first in the
         // routine (an intervening "if" wraps everything else).
         cond::SUM_POWER_AT_LEAST => vec![
@@ -173,6 +186,15 @@ fn compile(
             cur = wrap(&head, &cur, &[])?;
         }
         if m != Mutation::InterveningOnResolveOnly {
+            // At the event the seat is the filter's "you": the count of
+            // `that-player` keeps only what it owns (CR 603.4).
+            let fl = if w.kind == cond::EVENT_COUNT {
+                let mut own = w.clone();
+                own.filter.wheres.push(Where::YouOwn);
+                filter(&own, ids, m)?
+            } else {
+                fl
+            };
             at_event = Cond {
                 kind: m.intervening_kind(w.kind),
                 filter: fl,

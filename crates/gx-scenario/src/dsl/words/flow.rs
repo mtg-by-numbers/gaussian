@@ -37,7 +37,8 @@ fn cmp_code(w: &str) -> Option<u8> {
 pub struct CountWords {
     /// What is compared, a `gx_prog::spell::cond` kind: `COUNT` (the
     /// filter's objects), `SUM_POWER_AT_LEAST` (their total power), `LIFE`
-    /// or `EVENT_LIFE` (a life total; no filter).
+    /// or `EVENT_LIFE` (a life total; no filter), `EVENT_COUNT` (the
+    /// filter's objects the event's seat owns).
     pub kind: u8,
     pub filter: FilterWords,
     /// A `gx_prog::filter::cmp` code.
@@ -81,14 +82,17 @@ impl FlowWords {
 
 /// `count "FILTER" CMP N`, after the word that names it; with `measures`
 /// (an intervening "if", CR 603.4) also `power "FILTER" CMP N` (the
-/// objects' total power, CR 208.1) and `life you|that-player CMP N` (the
-/// controller's or the event's seat's life total, CR 119.1).
+/// objects' total power, CR 208.1), `life you|that-player CMP N` (the
+/// controller's or the event's seat's life total, CR 119.1) and
+/// `that-player "FILTER" CMP N` (the objects passing the filter that the
+/// event's seat owns, "if that player has two or fewer cards in hand").
 fn count_words(c: &mut Cur<'_>, measures: bool) -> Result<CountWords, Problem> {
     use gx_prog::spell::cond;
     let line = c.line;
     let (kind, filter) = match c.word("count")? {
         "count" => (cond::COUNT, None),
         "power" if measures => (cond::SUM_POWER_AT_LEAST, None),
+        "that-player" if measures => (cond::EVENT_COUNT, None),
         "life" if measures => match c.word("you or that-player")? {
             "you" => (cond::LIFE, Some(FilterWords::default())),
             "that-player" => (cond::EVENT_LIFE, Some(FilterWords::default())),
@@ -163,6 +167,6 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "intervening",
         parse: intervening_word,
-        help: "intervening count|power \"FILTER\" CMP N, or intervening life you|that-player CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
+        help: "intervening count|power|that-player \"FILTER\" CMP N, or intervening life you|that-player CMP N: the trigger's intervening if, at the event and on resolution (CR 603.4)",
     },
 ];

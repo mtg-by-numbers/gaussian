@@ -588,6 +588,10 @@ pub mod cond {
     /// 102.3, 800.4a), compared with the value: "unless you have two or more
     /// opponents".
     pub const OPPONENTS: u8 = 16;
+    /// Like [`COUNT`], with the seat the event names ("that player"; a step
+    /// names the active seat) as the filter's "you" (CR 603.4): "if that
+    /// player has two or fewer cards in hand".
+    pub const EVENT_COUNT: u8 = 17;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
