@@ -104,7 +104,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntilPhaseNeverReturns, &["610.4"]),
     (M::UntilPhaseInAtUntap, &["610.4a"]),
     (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
-    (M::UnearthOpIgnored, &["702.84a"]),
+    (M::UnearthOpIgnored, &["702.84", "702.84a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the

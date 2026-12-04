@@ -9,6 +9,7 @@
 //! (`scenarios/multiplayer.txt`) and the run results. Output: one row per id, a
 //! TSV report and one ticket per id that does not `follow`.
 
+pub mod suggest;
 mod unobservable;
 
 pub use unobservable::Unobservable;

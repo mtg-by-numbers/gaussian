@@ -3,7 +3,7 @@
 # pays {1} and never {U}; tapped artifacts, opponents' artifacts, and
 # nonartifact creatures are not offered.
 scenario improvise-taps-artifacts-for-generic
-cites 702.126a
+cites 702.126 702.126a 702.126b
 source cr-rule 702.126a
 seats 4
 format commander

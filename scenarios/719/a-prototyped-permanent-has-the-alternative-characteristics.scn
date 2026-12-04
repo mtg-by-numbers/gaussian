@@ -2,7 +2,7 @@
 # it becomes has only the prototype's power, toughness, mana cost and colour
 # (719.3b); in the graveyard the card has its normal characteristics (719.4).
 scenario a-prototyped-permanent-has-the-alternative-characteristics
-cites 719.3 719.3b 719.4 702.160a
+cites 719.3 719.3b 719.4 702.160 702.160a
 source cr-rule 719.3b
 seats 2
 format duel

@@ -8,6 +8,8 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --tickets .spike/tickets
 //! cargo run -p gx-scenario --bin gx-ledger -- --affected crates/gx-core/src/control/sba.rs
 //! cargo run -p gx-scenario --bin gx-ledger -- --run-only
+//! cargo run --release -p gx-scenario --bin gx-ledger -- --suggest-cites
+//! cargo run --release -p gx-scenario --bin gx-ledger -- --titles
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
@@ -16,6 +18,18 @@
 //!
 //! `--files PATH...` runs only the named repo-relative scenario files on the real engine
 //! and prints one tab-separated verdict line per file; it is the red-first proof's runner.
+//! `--mutant NAME --files PATH...` runs them on that wrong engine instead: a `fail` with
+//! cause `expectation` is the kill a mutant row needs.
+//!
+//! `--suggest-cites` runs the normal derivation without writing the TSV and prints, to
+//! stdout, one sorted `scenario<TAB>id<TAB>mutant` line wherever a mutant whose row names
+//! an id (rule-wide or claim-scoped) fails a passing scenario on an expectation, the
+//! scenario does not cite the id, and the id is not `follows`, `n/a` or `deferred`.
+//! `--titles` does the same derivation and prints, in CR order, one
+//! `id<TAB>subrules<TAB>scenarios` line per uncited bare title that is open while every
+//! subrule follows, is `n/a` or is `deferred` (at least one follows): the titles a
+//! scenario could close. Both print the usual summary to stderr, and reject every other
+//! mode flag.
 //!
 //! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem
 //! (`--files` exits 0 whatever the verdicts are, and 2 on a usage error, missing file
@@ -25,7 +39,9 @@
 
 gx_alloc::install!();
 
+use gx_scenario::ledger::suggest;
 use gx_scenario::{dsl, ledger, run};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -36,7 +52,10 @@ struct Args {
     tickets: Option<PathBuf>,
     affected: Vec<String>,
     files: Vec<String>,
+    mutant: Option<String>,
     run_only: bool,
+    suggest_cites: bool,
+    titles: bool,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -77,17 +96,42 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 }
             }
             "--run-only" => a.run_only = true,
+            "--suggest-cites" => a.suggest_cites = true,
+            "--titles" => a.titles = true,
+            "--mutant" => {
+                a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
     if a.affected.iter().any(|x| x == "--files") {
         return Err("--files cannot be combined with --affected".into());
     }
+    for (on, mode) in [(a.suggest_cites, "--suggest-cites"), (a.titles, "--titles")] {
+        if !on {
+            continue;
+        }
+        if files_seen || a.mutant.is_some() {
+            return Err(format!(
+                "{mode} cannot be combined with --files or --mutant"
+            ));
+        }
+        if a.run_only {
+            return Err(format!("{mode} cannot be combined with --run-only"));
+        }
+        if a.suggest_cites && a.titles {
+            return Err("--suggest-cites cannot be combined with --titles".into());
+        }
+        reject_mode_flags(mode, &a, affected_seen)?;
+    }
     if a.run_only && files_seen {
         return Err("--run-only cannot be combined with --files".into());
     }
     if a.run_only {
         reject_mode_flags("--run-only", &a, affected_seen)?;
+    }
+    if a.mutant.is_some() && !files_seen {
+        return Err("--mutant needs --files".into());
     }
     if files_seen {
         reject_mode_flags("--files", &a, affected_seen)?;
@@ -161,7 +205,12 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 
 /// Runs only the named repo-relative scenario files on the real engine,
 /// printing one tab-separated verdict line per file to stdout.
-fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
+fn run_files(
+    root: &Path,
+    pin: &ledger::Pin,
+    files: &[String],
+    mutation: run::engine::Mutation,
+) -> ExitCode {
     let mut paths = Vec::with_capacity(files.len());
     for rel in files {
         let full = root.join(rel);
@@ -173,7 +222,7 @@ fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
     }
     for (rel, full) in paths {
         let (res, cause) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run::run_file_traced(root, &full, pin, &mut run::CoreEngine::new())
+            run::run_file_traced(root, &full, pin, &mut run::CoreEngine::mutant(mutation))
         })) {
             Ok(pair) => pair,
             Err(payload) => (
@@ -193,6 +242,35 @@ fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
         println!("{}", run::verdict_line(&res, cause));
     }
     ExitCode::SUCCESS
+}
+
+/// Prints the `--suggest-cites` lines: mutant rows with an id worth citing,
+/// run on every passing scenario that leaves such an id uncited.
+fn suggest_cites(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], rows: &[ledger::Row]) {
+    let wanted: BTreeSet<String> = rows
+        .iter()
+        .filter(|r| {
+            !matches!(
+                r.status,
+                ledger::Status::Follows | ledger::Status::NA | ledger::Status::Deferred
+            )
+        })
+        .map(|r| r.id.clone())
+        .collect();
+    let mut mutants: Vec<(run::engine::Mutation, &[&str])> = run::engine::Mutation::all()
+        .chain(run::engine::Mutation::scoped().map(|(m, ids, _)| (m, ids)))
+        .collect();
+    mutants.retain(|(_, ids)| ids.iter().any(|id| wanted.contains(*id)));
+    let found = suggest::suggest_cites(results, &mutants, &wanted, |m, r| {
+        let path = root.join(&r.path);
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run::run_file_traced(root, &path, pin, &mut run::CoreEngine::mutant(m)).1
+        }))
+        .unwrap_or(Some(run::Failure::Panic))
+    });
+    for s in found {
+        println!("{}", s.line());
+    }
 }
 
 fn main() -> ExitCode {
@@ -219,7 +297,15 @@ fn main() -> ExitCode {
         eprintln!("rule map: {p}");
     }
     if !args.files.is_empty() {
-        return run_files(&root, &inputs.pin, &args.files);
+        let mutation = match args.mutant.as_deref().map(run::engine::Mutation::by_name) {
+            None => run::engine::Mutation::None,
+            Some(Some(m)) => m,
+            Some(None) => {
+                eprintln!("gx-ledger: no mutant row names {:?}", args.mutant);
+                return ExitCode::from(2);
+            }
+        };
+        return run_files(&root, &inputs.pin, &args.files, mutation);
     }
     // `--affected` reads citations only: the dry engine runs nothing, so the
     // selection costs no engine run (16 "Affected scenarios"; REVIEW-228 F7).
@@ -266,6 +352,17 @@ fn main() -> ExitCode {
         &inputs.unobservable,
         &proved,
     );
+    if args.suggest_cites || args.titles {
+        eprintln!("{} scenarios; {}", results.len(), ledger::summary(&rows));
+        if args.titles {
+            for t in suggest::titles(&inputs.pin, &rows) {
+                println!("{}", t.line());
+            }
+        } else {
+            suggest_cites(&root, &inputs.pin, &results, &rows);
+        }
+        return status(bad);
+    }
     let out = args.out.unwrap_or_else(|| root.join(".spike/ledger.tsv"));
     if let Err(e) = write(&out, args.tickets.as_deref(), &rows) {
         eprintln!("gx-ledger: {e}");
@@ -317,5 +414,48 @@ mod tests {
         assert!(parse_args(&s(&["--files", "a.scn", "--tickets", "dir"])).is_err());
         assert!(parse_args(&s(&["--tickets", "dir", "--files", "a.scn"])).is_err());
         assert!(parse_args(&s(&["--files", "a.scn", "--run-only"])).is_err());
+    }
+
+    #[test]
+    fn parse_suggest_modes_and_reject_conflicts() {
+        assert!(
+            parse_args(&s(&["--suggest-cites"]))
+                .expect("alone")
+                .suggest_cites
+        );
+        assert!(parse_args(&s(&["--titles"])).expect("alone").titles);
+        for mode in ["--suggest-cites", "--titles"] {
+            for other in [
+                &["--run-only"][..],
+                &["--out", "o.tsv"],
+                &["--tickets", "d"],
+                &["--affected", "a.rs"],
+                &["--mutant", "X"],
+                &["--files", "a.scn"],
+            ] {
+                let mut v = vec![mode];
+                v.extend_from_slice(other);
+                assert!(parse_args(&s(&v)).is_err(), "{v:?}");
+                if other[0] == "--affected" {
+                    continue; // --affected takes every later argument as a path
+                }
+                let mut w = other.to_vec();
+                w.push(mode);
+                assert!(parse_args(&s(&w)).is_err(), "{w:?}");
+            }
+        }
+        assert!(parse_args(&s(&["--suggest-cites", "--titles"])).is_err());
+        assert!(parse_args(&s(&["--titles", "--suggest-cites"])).is_err());
+    }
+
+    #[test]
+    fn parse_mutant_needs_files() {
+        let a =
+            parse_args(&s(&["--mutant", "X", "--files", "a.scn"])).expect("--mutant with --files");
+        assert_eq!(a.mutant.as_deref(), Some("X"));
+        assert_eq!(a.files, s(&["a.scn"]));
+        assert!(parse_args(&s(&["--mutant", "X"])).is_err());
+        assert!(parse_args(&s(&["--mutant"])).is_err());
+        assert!(parse_args(&s(&["--mutant", "X", "--run-only"])).is_err());
     }
 }

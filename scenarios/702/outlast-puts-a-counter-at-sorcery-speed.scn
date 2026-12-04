@@ -3,7 +3,7 @@
 # or during an opponent's turn; in your main phase on an empty stack it taps
 # the creature and puts a +1/+1 counter on it (CR 702.107a).
 scenario outlast-puts-a-counter-at-sorcery-speed
-cites 702.107a
+cites 702.107 702.107a
 source cr-rule 702.107a
 seats 2
 format duel

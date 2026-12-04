@@ -16,7 +16,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 700 | Group title | none | `definition` | none |
 | 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id | `event` | follows |
-| 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier; how many modes a spell chooses is `Program::mode_pick` | `front` | follows; gx follows (1 scn) |
+| 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier; how many modes a spell chooses is `Program::mode_pick` | `front` | follows; gx follows (1 scn); gx partial; open subrules: 700.2b, 700.2c, 700.2e, 700.2f, 700.2h, 700.2i; 700.2 itself follows (choose-two-modes) |
 | 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b), listing only modes whose targets exist (`cast::modes`); several modes asked one at a time (`cast::modes::several`) and run in printed order (`gx-compile::routine::modal`) | `frame` | partial: zero-mode repeatable charm; gx follows (1 scn) |
 | 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger::targets` mode stage (`MODE_PC`; the chosen mode word rides the ability's `choices` run and `Opcode::Mode` reads it, CR 700.2c targets only) | `frame` | follows |
 | 700.2c | Targets only for the chosen modes | `gx-core::control::cast::modes` the union of the chosen modes' ranges of the target list (`modes::pick`), read by the target stage, the recheck and a copy (`Program::mode_targets`) | `frame` | follows |
@@ -31,7 +31,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700.3b | A pile is not an object | `gx-core::control::choose` pile as a register mask | `decision` | follows |
 | 700.3c | Piled objects stay in their zone | `gx-core::control::choose` no zone event | `decision` | follows |
 | 700.3d | A pile may be empty | `gx-core::control::choose` partition legality | `check` | partial: one-card set forced into pile A |
-| 700.4 | "Dies" means battlefield to graveyard | `gx-compile::filter` zone-move kind (`scenarios/700/dies-means-battlefield-to-graveyard-only.scn` covers the rule and its exile and mill negatives) | `compile` | follows; gx unproven: no mutant breaks the trigger's event word yet |
+| 700.4 | "Dies" means battlefield to graveyard | `gx-compile::filter` zone-move kind (`scenarios/700/dies-means-battlefield-to-graveyard-only.scn` covers the rule and its exile and mill negatives) | `compile` | follows; gx follows (dies-means-battlefield-to-graveyard-only) |
 | 700.5 | Devotion counts coloured mana symbols | `gx-compile::routine` devotion value op | `compile` | follows |
 | 700.5a | Effects that modify devotion | `gx-core::exec` devotion op reads `ce` modifiers | `op` | partial: modifier absent |
 | 700.6 | "Historic" | `gx-compile::filter` signature bits | `compile` | follows |

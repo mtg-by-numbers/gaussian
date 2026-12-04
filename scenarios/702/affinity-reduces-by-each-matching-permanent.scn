@@ -2,7 +2,7 @@
 # matching permanent its caster controls, and multiple instances are cumulative
 # (CR 702.41a, 702.41b).
 scenario affinity-reduces-by-each-matching-permanent
-cites 702.41a 702.41b
+cites 702.41 702.41a 702.41b
 source cr-rule 702.41a
 seats 4
 format commander

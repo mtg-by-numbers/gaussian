@@ -24,7 +24,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 109.4a | A mana ability's controller, as if on the stack | `gx-core::control::activate` mana path | `frame` | follows |
 | 109.4b | A triggered ability waiting to go on the stack | `gx-core::control::trigger` pending record `controller` | `frame` | follows |
 | 109.4c | An emblem's controller | `gx-state::store` slot `controller` set by `ZoneMove{cause Create}` into the command zone | `table` | follows |
-| 109.4d-109.4g | Planes, vanguards, schemes, conspiracies: controlled by their owner or the planar controller | `gx-state::store` slot `controller` for command-zone cards | `table` | follows |
+| 109.4d-109.4g | Planes, vanguards, schemes, conspiracies: controlled by their owner or the planar controller | `gx-state::store` slot `controller` for command-zone cards | `table` | follows; gx n/a: 109.4g in `scenarios/variant-only.txt` (D-PB2) |
 | 109.5 | "You" means the controller, or the owner when there is none | `gx-compile::filter` `ctx.controller` operand with owner fallback; `gx-core::control::choose::object` binds `FilterCx.controller` to `ctx.controller` | `compile` | follows |
 | 110 | Group title | none | `definition` | none |
 | 110.1 | A permanent is a card or token on the battlefield | `gx-state::store` zone `BATTLEFIELD` | `table` | follows |

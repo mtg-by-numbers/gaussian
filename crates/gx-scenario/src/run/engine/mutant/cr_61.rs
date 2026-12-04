@@ -22,6 +22,9 @@ group! {
     UpkeepReadAsDraw,
     /// "When this enters" listens to a permanent dying (CR 603.6).
     EnterReadAsDie,
+    /// "Dies" listens to a permanent leaving the battlefield for any zone, so
+    /// an exiled creature "dies" too (CR 700.4).
+    DiesReadAsLeave,
     /// A static ability works in every zone, so its effect outlives its
     /// source's leaving the battlefield (CR 611.3, 611.3b, 604.7).
     StaticWorksEverywhere,
@@ -51,6 +54,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TriggersNeverMatch, &["603.1"]),
     (M::UpkeepReadAsDraw, &["603.2b"]),
     (M::EnterReadAsDie, &["603.6"]),
+    (M::DiesReadAsLeave, &["700.4"]),
     (M::StaticWorksEverywhere, &["611.3", "611.3b", "604.7"]),
     (M::CountsEveryZone, &["609.2"]),
     (M::ResolvesOnFirstPass, &["608.1"]),
@@ -68,6 +72,7 @@ impl Mutation {
             (Self::TriggersNeverMatch | Self::NothingTriggers, _) => On::Step(0xFF),
             (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
             (Self::EnterReadAsDie, On::Enter) => On::Die,
+            (Self::DiesReadAsLeave, On::Die) => On::Leave,
             // CR 603.2: the wrong event, for a compiled row as for the damage
             // words and death-watch stubs `rules::TriggerEventMisread` reads.
             (Self::TriggerEventMisread, On::Enter) => On::Die,

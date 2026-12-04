@@ -299,6 +299,7 @@ groups! {
     stack_exits::StackExits + HOMES + SCOPED + PLAN,
     aftermath::Aftermath + SCOPED + PLAN,
     fuse::Fuse + SCOPED,
+    rules_lists::RulesLists + HOMES + SCOPED + PLAN,
 }
 
 mod ext;

@@ -274,6 +274,63 @@ fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
 }
 
 /// The wrong card tables of the lane's mutant group.
+/// The cost-reduction and tap-pay arms of [`mutants`] (affinity, per-counter
+/// and per-power reductions, convoke and improvise, gift-only targets).
+fn reduction_mutants(m: M, row: &mut Row) {
+    match m {
+        // CR 702.41a broken: affinity reduces the cost by nothing.
+        M::AffinityCountsNothing => {
+            row.casting.retain(|c| !c.per_type());
+        }
+        // CR 702.41b broken: instances of affinity are not cumulative, only
+        // the first one reduces the cost.
+        M::AffinityFirstOnly => {
+            let mut seen = false;
+            row.casting
+                .retain(|c| !c.per_type() || !std::mem::replace(&mut seen, true));
+        }
+        // CR 702.41a, 205.3 broken: affinity for a subtype counts every
+        // permanent its caster controls regardless of subtype.
+        M::AffinitySubtypeCountsAll => {
+            for c in row
+                .casting
+                .iter_mut()
+                .filter(|c| c.per_type() && c.subtype != 0)
+            {
+                c.per_types = u16::MAX;
+                c.subtype = 0;
+            }
+        }
+        // CR 601.2f broken: a per-counter cost reduction applies once instead
+        // of once for each matching counter on its source permanent.
+        M::PerCounterOnce => {
+            for c in row.cost_mods.iter_mut().filter(|c| c.per_counter != 0) {
+                c.per_counter = 0;
+            }
+        }
+        // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
+        M::PowerReductionCountsNothing => {
+            row.casting.retain(|c| !c.per_power());
+        }
+        // CR 702.51a, 702.126a broken: convoke and improvise tap-pay records are dropped.
+        M::ConvokeIgnored => {
+            row.casting.retain(|c| !c.tap_pay());
+        }
+        // CR 702.51b, 702.126b broken: convoke and improvise are read as a
+        // cost reduction applied while the total is determined (the generic
+        // part is gone), not a payment made after it is locked.
+        M::ConvokeAsReduction => {
+            if row.casting.iter().any(|c| c.tap_pay()) {
+                row.cost[GENERIC] = 0;
+            }
+        }
+        // CR 702.174m broken: a gift-only target is chosen whether or not
+        // the gift was promised.
+        M::GiftOnlyAlwaysChosen => row.targets.iter_mut().for_each(|t| t.gift_only = false),
+        _ => {}
+    }
+}
+
 fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
     match m {
         // CR 107.4d broken: {0} is one generic mana.
@@ -317,37 +374,16 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             row.cost_mods.clear();
             row.casting.retain(|c| !c.reduces());
         }
-        // CR 702.41a broken: affinity reduces the cost by nothing.
-        M::AffinityCountsNothing => {
-            row.casting.retain(|c| !c.per_type());
-        }
-        // CR 702.41a, 205.3 broken: affinity for a subtype counts every
-        // permanent its caster controls regardless of subtype.
-        M::AffinitySubtypeCountsAll => {
-            for c in row
-                .casting
-                .iter_mut()
-                .filter(|c| c.per_type() && c.subtype != 0)
-            {
-                c.per_types = u16::MAX;
-                c.subtype = 0;
-            }
-        }
-        // CR 601.2f broken: a per-counter cost reduction applies once instead
-        // of once for each matching counter on its source permanent.
-        M::PerCounterOnce => {
-            for c in row.cost_mods.iter_mut().filter(|c| c.per_counter != 0) {
-                c.per_counter = 0;
-            }
-        }
-        // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
-        M::PowerReductionCountsNothing => {
-            row.casting.retain(|c| !c.per_power());
-        }
-        // CR 702.51a, 702.126a broken: convoke and improvise tap-pay records are dropped.
-        M::ConvokeIgnored => {
-            row.casting.retain(|c| !c.tap_pay());
-        }
+        M::AffinityCountsNothing
+        | M::AffinityFirstOnly
+        | M::AffinitySubtypeCountsAll
+        | M::PerCounterOnce
+        | M::PowerReductionCountsNothing
+        | M::ConvokeIgnored
+        | M::ConvokeAsReduction
+        | M::GiftOnlyAlwaysChosen => reduction_mutants(m, row),
+        // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
+        // the group's `text` hook).
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {
             c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
@@ -395,6 +431,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
         | M::GiftForgottenOnLeaving
+        | M::HideawayIgnored
         | M::SacrificeRecordsPower
         | M::SacrificeAsXNeverSelf => {}
     }

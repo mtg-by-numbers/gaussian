@@ -205,6 +205,7 @@ ext_groups! {
     adventures::Adventures,
     stack_exits::StackExits,
     aftermath::Aftermath,
+    rules_lists::RulesLists,
 }
 
 #[cfg(test)]

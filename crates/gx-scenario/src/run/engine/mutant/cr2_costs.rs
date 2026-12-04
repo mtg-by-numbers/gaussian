@@ -64,6 +64,8 @@ group! {
     YardCastIgnoresCondition,
     /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
     AffinityCountsNothing,
+    /// Only the first instance of affinity reduces the cost (CR 702.41b).
+    AffinityFirstOnly,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
     PowerReductionCountsNothing,
     /// An "if it was kicked" intervening trigger condition is ignored (CR 702.33d, 603.4).
@@ -108,6 +110,15 @@ group! {
     /// The gift answer writes no `Designate`: the promise is never recorded
     /// (CR 702.174a, 702.174j broken).
     GiftNeverPromised,
+    /// A gift-only target is chosen whether or not the gift was promised
+    /// (CR 702.174m, 601.2c).
+    GiftOnlyAlwaysChosen,
+    /// Convoke and improvise are read as a cost reduction applied while the
+    /// total cost is determined, not a payment after it (CR 702.51b, 702.126b).
+    ConvokeAsReduction,
+    /// The `HIDEAWAY` op is never run: nothing is exiled face down or linked
+    /// (CR 702.75).
+    HideawayIgnored,
     /// The gift-promised condition reads only a live source: a departed
     /// source's kept word is forgotten (CR 702.174b broken).
     GiftForgottenOnLeaving,
@@ -146,11 +157,15 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
-    (M::FlashbackStaysInGraveyard, &["702.34a"]),
-    (M::AffinityCountsNothing, &["702.41a"]),
+    (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
+    (M::AffinityCountsNothing, &["702.41", "702.41a"]),
+    (M::AffinityFirstOnly, &["702.41b"]),
     (M::ModesRunFirstOnly, &["700.2a"]),
-    (M::SurchargeFree, &["702.120a"]),
-    (M::ConvokeIgnored, &["702.51a", "702.126a"]),
+    (M::SurchargeFree, &["702.120", "702.120a"]),
+    (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
+    (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
+    (M::GiftOnlyAlwaysChosen, &["702.174m"]),
+    (M::HideawayIgnored, &["702.75"]),
     (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
     (M::GiftNeverPromised, &["702.174a", "702.174j"]),
@@ -247,6 +262,20 @@ pub const HOMES: &[(M, &str)] = &[(M::ActivatedSourceLkiDropped, "gx-state::stor
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
+        if self == M::HideawayIgnored && t.contains("HIDEAWAY ") {
+            return Some(
+                t.split(';')
+                    .map(|op| {
+                        if op.trim_start().starts_with("HIDEAWAY ") {
+                            " LOAD r7, #0"
+                        } else {
+                            op
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";"),
+            );
+        }
         if self == M::AltCostAdded {
             return super::cr2_objects::clear_cast_free(t);
         }

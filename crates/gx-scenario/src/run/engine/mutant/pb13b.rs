@@ -42,7 +42,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EntrySizeAfterEntry,
-        &["208.2b"],
+        &["208.2b", "614.12a"],
         &["an-entry-size-choice-sets-the-base-size"],
     ),
 ];

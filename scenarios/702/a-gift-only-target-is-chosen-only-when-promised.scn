@@ -43,6 +43,7 @@ p1 cast @plain gift none target p2
 
 [expect]
 not-gift-promised @plain
+decision p1 priority main1
 
 [actions]
 p1 pass

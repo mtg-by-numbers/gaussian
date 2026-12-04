@@ -28,6 +28,7 @@ p2 pass
 
 [expect]
 decision p1 choose
+zone @small stack
 offered choose 0
 offered choose 1
 not-offered choose done

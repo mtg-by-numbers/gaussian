@@ -258,6 +258,7 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
                 r.cost = other_cost;
                 p.rows[first].cost = whole;
             }
+            (M::PrototypeAsNormal, 7) => r.layout = 0,
             (M::PrototypeStackWhole, 7) => {
                 let whole = r.face.mana_value;
                 p.rows[first].face.mana_value = whole;
