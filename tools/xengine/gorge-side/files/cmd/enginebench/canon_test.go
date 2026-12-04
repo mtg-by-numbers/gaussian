@@ -1605,3 +1605,78 @@ func TestARecoveredPanicIsItsOwnClass(t *testing.T) {
 		t.Fatalf("StopDetails = %q, want one panic stop detail", c.st.StopDetails)
 	}
 }
+
+// TestPriorityCannotOfferAnXCastTheEngineDidNotPose characterises a gap no file
+// in this repository can close: for an {X} spell gorge's planner emits no
+// payment plan, so the engine poses no "cast" option and never asks for X. The
+// driver answers with a native option index, so it cannot invent the cast the
+// engine did not offer -- gaussian offers it at X = 0, which is the right answer
+// (CR 107.1b: X = 0 is a legal choice; CR 601.2f: the cost is then the non-X
+// part). The home of the fix is the gorge engine's planner
+// (engine/rules/potential_plan.go) and dirac's kernel, not this driver, so the
+// test asserts the gap instead of a fix: a priority decision with no cast
+// option and no PaymentAction poses no ActCast, and the X encoding the driver
+// would use is already exact ("x" choose -> ActNumber).
+func TestPriorityCannotOfferAnXCastTheEngineDidNotPose(t *testing.T) {
+	c, buf := newTestCanonGame(2)
+	c.pol[0] = highestPolicy{}
+	d := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KPriority,
+		Min:    1,
+		Max:    1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "pass"},
+			// The {X}{U}{U} instant is in no option and in no PaymentAction: the
+			// engine never posed it, so there is nothing for the driver to answer.
+			// The land in hand is posed, so the decision has two options and its
+			// canonical list is written.
+			{Index: 1, Kind: "play_land", Obj: 2},
+		},
+	}
+	c.priority(d)
+	_ = c.sink.w.Flush()
+	if c.canon != 1 {
+		t.Fatalf("posed %d canonical decisions, want 1; trace:\n%s", c.canon, buf.String())
+	}
+	for _, line := range strings.Split(buf.String(), "\n") {
+		if !strings.HasPrefix(line, "O\t") {
+			continue
+		}
+		for _, hexOpt := range strings.Split(strings.Split(line, "\t")[3], ",") {
+			v, err := strconv.ParseUint(hexOpt, 16, 64)
+			if err != nil {
+				t.Fatalf("option %q: %v", hexOpt, err)
+			}
+			if u := xcanon.Unpack(v); u.Act == xcanon.ActCast {
+				t.Fatalf("posed a CAST the engine did not offer: %+v; trace:\n%s", u, buf.String())
+			}
+		}
+	}
+
+	// The encoding is not the gap: an "x" choose maps to ActNumber with the
+	// chosen value in x, exactly as gaussian's NUMBER does.
+	c2, buf2 := newTestCanonGame(2)
+	c2.pol[0] = highestPolicy{}
+	c2.choosing(&decision.Decision{
+		Seq: 2, Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "x", Amount: 0},
+			{Index: 1, Kind: "x", Amount: 2},
+		},
+	})
+	_ = c2.sink.w.Flush()
+	decs := parseCanonDecisionsWithOpts(t, buf2.String())
+	if len(decs) != 1 || len(decs[0].opts) != 2 {
+		t.Fatalf("x choose posed %d decisions; want 1 with 2 options:\n%s", len(decs), buf2.String())
+	}
+	for i, o := range decs[0].opts {
+		if u := xcanon.Unpack(o); u.Act != xcanon.ActNumber {
+			t.Fatalf("option %d = %+v, want NUMBER", i, u)
+		}
+	}
+	if u := chose(t, decs[0]); u.Act != xcanon.ActNumber || u.X != 2 {
+		t.Fatalf("chosen = %+v, want NUMBER 2", u)
+	}
+}
