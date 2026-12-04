@@ -26,6 +26,8 @@ pub use rows::Row;
 pub use runfile::RunFile;
 #[allow(unused_imports)]
 pub use soak::{SoakDone, soak};
+#[allow(unused_imports)]
+pub use trace::reapply;
 
 use runner::{Item, Shared, play_items};
 
