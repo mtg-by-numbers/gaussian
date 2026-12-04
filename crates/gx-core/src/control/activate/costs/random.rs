@@ -7,12 +7,12 @@
 //! replacements and look-back triggers see it as they see a chosen discard.
 //! The frame's `part` byte counts the cards discarded so far in bits 4 to 7,
 //! as a chosen leg's does. No decision is posed: nobody chooses the card.
-//! A hand short of `n` cards cannot pay (CR 602.2b): the listing tests it
-//! ([`payable`]), and the cost stage fails the activation if it is short.
+//! A hand short of the cost's discards, chosen and random summed, cannot pay
+//! (CR 602.2b): the listing tests it ([`payable`]), and the cost stage fails the activation if it is short.
 //!
 //! Cost: only an ability with the leg reaches this module.
 
-use gx_prog::spell::Leg;
+use gx_prog::spell::{Leg, leg};
 use gx_state::event::{Event, Purpose, SourceFlag};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
@@ -28,13 +28,24 @@ fn hand<G: GameStore>(g: &mut G, seat: u8) -> &[u16] {
     zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)))
 }
 
-/// Whether `seat`'s hand holds the leg's `n` cards (CR 602.2b).
+/// Whether `seat`'s hand holds every card the cost's discard legs take, the
+/// chosen and the random together (CR 601.2h, 118.3, 602.2b): a cost is
+/// payable only if all of it is, so the legs' counts are summed against the
+/// one hand. A cost with no random leg is tested by its chosen legs alone.
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    l: &Leg,
+    legs: &[Leg],
 ) -> bool {
-    hand(cx.g, seat).len() >= usize::from(l.n)
+    if !legs.iter().any(|l| l.kind == leg::DISCARD_RANDOM) {
+        return true;
+    }
+    let want: usize = legs
+        .iter()
+        .filter(|l| matches!(l.kind, leg::DISCARD | leg::DISCARD_RANDOM))
+        .map(|l| usize::from(l.n))
+        .sum();
+    hand(cx.g, seat).len() >= want
 }
 
 /// A random index below `n` through the env's source, as the game's other

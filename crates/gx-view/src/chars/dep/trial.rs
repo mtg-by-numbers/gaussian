@@ -125,7 +125,10 @@ pub(super) fn applies(
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     w.members(&y.ce, &py, fixed, mem);
     let ctl = effect_controller(w.f, w.walk, &y.ce);
-    let pt_delta = py.op.is_pt_count().then(|| w.pt_count_delta(&py, ctl));
+    let pt_delta = py
+        .op
+        .is_pt_count()
+        .then(|| w.pt_count_delta(&py, ctl, &y.ce));
     let regs = (y.ce.record != NO_RECORD)
         .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
         .flatten();
@@ -160,7 +163,10 @@ fn apply_group_part(
     n: &mut usize,
 ) -> Result<(), DeriveError> {
     let ctl = effect_controller(w.f, w.walk, &y.ce);
-    let pt_delta = py.op.is_pt_count().then(|| w.pt_count_delta(py, ctl));
+    let pt_delta = py
+        .op
+        .is_pt_count()
+        .then(|| w.pt_count_delta(py, ctl, &y.ce));
     let regs = (y.ce.record != NO_RECORD)
         .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
         .flatten();

@@ -18,8 +18,9 @@ pub use no_program::NoProgram;
 
 mod op;
 pub use op::{
-    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, COUNT_YARDS, Filter,
-    Op, Part, Rel, Static,
+    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
+    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TYPES_NOT_SHIFT,
+    COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Filter, Op, Part, Rel, Static,
 };
 
 pub mod layer;
@@ -281,6 +282,13 @@ pub trait Program {
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         let _ = (routine, part);
         None
+    }
+    /// Whether any counted P/T part counts untapped objects
+    /// ([`COUNT_UNTAPPED`](crate::ce::part::COUNT_UNTAPPED); computed when the
+    /// program is built). False keeps a tap-only refresh on the status patch,
+    /// since no count can follow it (CR 110.5, 604.3).
+    fn has_count_status(&self) -> bool {
+        false
     }
     /// Target index bounds per mode of modal spell `routine` (CR 700.2a,
     /// 601.2c); empty when not modal.

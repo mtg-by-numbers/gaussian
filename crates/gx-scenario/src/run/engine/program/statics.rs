@@ -97,6 +97,23 @@ fn part_shape(
             layer::L7C,
             Op::ModPtCount,
             match m {
+                // CR 611.3a, 109.2: the set's "other" and "other than the
+                // host" are dropped.
+                Mutation::CountOtherIgnored => {
+                    arg & !(gx_view::ce::part::COUNT_OTHER_SOURCE
+                        | gx_view::ce::part::COUNT_OTHER_ATTACHED)
+                }
+                // CR 110.5: the set's "untapped" is dropped.
+                Mutation::CountUntappedIgnored => arg & !gx_view::ce::part::COUNT_UNTAPPED,
+                // CR 301.5f, 402.1: the hand read is the controller's, not
+                // its host's controller's.
+                Mutation::CountHandHostIgnored => arg & !gx_view::ce::part::COUNT_HAND_HOST,
+                // CR 702, 205.2: the set's keyword and negated card types
+                // are dropped.
+                Mutation::CountFilterIgnored => {
+                    arg & !((0x3Fu64 << gx_view::ce::part::COUNT_KEYWORD_SHIFT)
+                        | (0xFFFFu64 << gx_view::ce::part::COUNT_TYPES_NOT_SHIFT))
+                }
                 Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
                 // CR 903.3c: two partner commanders' mana values are added
                 // instead of the greatest being read.

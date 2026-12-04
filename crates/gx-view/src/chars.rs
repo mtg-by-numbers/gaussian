@@ -314,7 +314,7 @@ impl Walk<'_, '_> {
         }
         let ctl = effect_controller(self.f, self.walk, e);
         if p.op.is_pt_count() {
-            self.apply_mod_pt_count(&p, mem, ctl);
+            self.apply_mod_pt_count(&p, mem, ctl, e);
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         }

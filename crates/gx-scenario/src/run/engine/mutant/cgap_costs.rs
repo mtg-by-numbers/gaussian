@@ -21,6 +21,9 @@ group! {
     /// A cost's discard at random is a discard the activator chooses (CR
     /// 701.9b broken).
     RandomDiscardChosen,
+    /// A chosen discard leg is not counted with a random one against the hand:
+    /// each leg is tested alone (CR 601.2h, 118.3, 602.2b broken).
+    DiscardLegsSeparate,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -45,6 +48,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::RandomDiscardChosen,
     &["701.9b"],
     &["a-discard-at-random-cost-poses-no-choice"],
+), (
+    M::DiscardLegsSeparate,
+    &["602.2b"],
+    &["a-chosen-and-random-discard-legs-need-the-sum-in-hand"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -88,5 +95,28 @@ mod tests {
             ps[0].msg,
             "expected Offered(false, Choose, [Int(0)]), engine has offered true"
         );
+    }
+
+    /// CR 601.2h: a chosen discard leg not counted with the random one
+    /// offers an ability the hand is one card short of paying.
+    #[test]
+    fn separate_discard_legs_offer_a_cost_the_hand_cannot_pay() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root
+            .join("scenarios/602/a-chosen-and-random-discard-legs-need-the-sum-in-hand.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{good:?}");
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &path,
+            &pin,
+            &mut run::CoreEngine::mutant(Mutation::DiscardLegsSeparate),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(ps[0].line, 34, "{ps:?}");
     }
 }

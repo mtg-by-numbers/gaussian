@@ -3,17 +3,15 @@
 //!
 //! "Proliferate" makes the player choose any number of permanents and players
 //! with counters, then give each chosen one another counter of each kind it
-//! already has. The routine runs it in the three phases the scenario's
-//! hand-written routine (`gx-scenario::run::engine::program::cr2_keywords`)
-//! uses, which stays for its mutants:
+//! already has. The routine runs it in two phases (the scenario's hand-written
+//! routine, `gx-scenario::run::engine::program::cr2_keywords`, mirrors it and
+//! keeps the mutants):
 //!
-//! 1. `SET_OP s0, s0, #0`; `FOR_EACH_OBJ rO, #f, #end` over every battlefield
-//!    permanent: count its object counters (`COUNT_COUNTERS` over each kind),
-//!    skip one with none, ask `CHOOSE_MAY` and `SET_ADD s0, rO, #0`.
-//! 2. `FOR_EACH_SEAT rO, #all, #end` over every live seat: count its seat
-//!    counters, skip one with none, ask `CHOOSE_MAY`, and add its `2^seat`
-//!    bit to the mask in `rM`.
-//! 3. One `BATCH_OPEN` .. `BATCH_CLOSE` (CR 701.34a: every chosen one at
+//! 1. `SET_OP s0, s0, #0`; `CHOOSE_OBJS rM, #f, who`: one choice of any number
+//!    of the battlefield permanents (of any controller) and live seats that
+//!    hold a counter. The permanents land in `s0`, the seats as a `2^seat`
+//!    mask in `rM`.
+//! 2. One `BATCH_OPEN` .. `BATCH_CLOSE` (CR 701.34a: every chosen one at
 //!    once): `FOR_EACH_IN` over `s0` and `FOR_EACH_SEAT` over the mask, adding
 //!    one counter of each kind already present with `ADD_COUNTERS`.
 //!
@@ -78,16 +76,6 @@ fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
     fill(t, tail, format!("JUMP_IF_NOT r{tmp}, #{end}"));
 }
 
-/// The `COUNT_COUNTERS` sum of kinds `kinds` on operand `obj` into `acc`,
-/// using `n` as the scratch register.
-fn count(t: &mut Text<'_>, acc: u8, n: u8, obj: &str, kinds: &[u8]) {
-    t.lines.push(format!("LOAD r{acc}, #0"));
-    for &id in kinds {
-        t.lines.push(format!("COUNT_COUNTERS r{n}, {obj}, #{id}"));
-        t.lines.push(format!("ADD r{acc}, r{acc}, r{n}"));
-    }
-}
-
 /// The per-kind `ADD_COUNTERS` for a chosen object or seat in `obj`, using `n`
 /// as the scratch register: one counter of each kind already present.
 fn add_present(t: &mut Text<'_>, n: u8, obj: &str, kinds: &[u8]) {
@@ -107,56 +95,21 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     let who = player(p, t)?;
     let f = filter_ref(c, &Filter::Any, t.st)?;
-    // r0 walks objects and seats, r1 counts a counter sum, r2 is the scratch
-    // of one kind, r3 the yes/no choice, r4/r5 the seat mask and its power of
-    // two, r6 the power-of-two scratch.
+    // `o` walks objects and seats, `n` is the scratch of one kind, `mask` the
+    // chosen seats, `p2` and `tmp` the power-of-two scratch.
     let o = t.reg()?;
-    let cnt = t.reg()?;
     let n = t.reg()?;
-    let may = t.reg()?;
     let mask = t.reg()?;
     let p2 = t.reg()?;
     let tmp = t.reg()?;
     debug_assert!(t.next <= REGS as u8, "proliferate registers");
 
-    // Phase 1: the permanents with counters, chosen into `s0`.
+    // Phase 1: one choice of the permanents and seats with counters; the
+    // permanents go into `s0`, the seats into the `2^seat` mask.
     t.lines.push("SET_OP s0, s0, #0".into());
-    let head = t.pc();
-    t.lines.push(String::new());
-    count(t, cnt, n, &format!("r{o}"), OBJ);
-    let no_obj = here(t);
-    t.lines.push(format!("CHOOSE_MAY r{may}, {who}"));
-    let no = here(t);
-    t.lines.push(format!("SET_ADD s0, r{o}, #0"));
-    let next = t.pc();
-    fill(t, no_obj, format!("JUMP_IF_NOT r{cnt}, #{next}"));
-    fill(t, no, format!("JUMP_IF_NOT r{may}, #{next}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    fill(t, head, format!("FOR_EACH_OBJ r{o}, {f}, #{end}"));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, {who}"));
 
-    // Phase 2: the seats with counters, chosen into the `2^seat` mask.
-    t.lines.push(format!("LOAD r{mask}, #0"));
-    let head = t.pc();
-    t.lines.push(String::new());
-    count(t, cnt, n, &format!("r{o}"), SEAT);
-    let no_seat = here(t);
-    t.lines.push(format!("CHOOSE_MAY r{may}, {who}"));
-    let no = here(t);
-    pow2(t, p2, o, tmp);
-    t.lines.push(format!("ADD r{mask}, r{mask}, r{p2}"));
-    let next = t.pc();
-    fill(t, no_seat, format!("JUMP_IF_NOT r{cnt}, #{next}"));
-    fill(t, no, format!("JUMP_IF_NOT r{may}, #{next}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    fill(
-        t,
-        head,
-        format!("FOR_EACH_SEAT r{o}, #{}, #{end}", seats::ALL),
-    );
-
-    // Phase 3: every chosen one at once (CR 701.34a).
+    // Phase 2: every chosen one at once (CR 701.34a).
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());

@@ -3,9 +3,8 @@
 # (CR 701.34, 701.34a). Permanents and players without counters are skipped;
 # unchosen ones are unchanged.
 #
-# The engine routine asks one yes/no decision per counter-holding permanent
-# (in slot order) and then per counter-holding player (in turn order), then
-# applies every addition in one batch.
+# The engine routine poses one choice over every counter-holding permanent
+# (of any controller) and player, then applies every addition in one batch.
 scenario proliferate-adds-one-of-each-kind-to-the-chosen
 cites 701.34 701.34a
 source cr-rule 701.34a
@@ -45,13 +44,13 @@ p4 pass
 decision p1 choose
 
 [actions]
-# Permanents with counters in slot order (@a, @b, @c, @d; @e has none and is skipped):
-p1 choose yes
-p1 choose yes
-p1 choose no
-p1 choose yes
-# Players with counters in turn order (p2; p1, p3, p4 have none and are skipped):
-p1 choose yes
+# One choice lists @a, @b, @c, @d (another seat's permanent) and p2; @e has no
+# counter and p1, p3, p4 have none. Pick @a, @b, @d and p2, not @c.
+p1 choose @a
+p1 choose @b
+p1 choose @d
+p1 choose p2
+p1 choose done
 
 [expect]
 counter @a +1/+1 4

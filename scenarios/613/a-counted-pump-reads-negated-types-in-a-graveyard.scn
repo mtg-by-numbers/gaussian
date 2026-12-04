@@ -1,0 +1,56 @@
+# "This creature gets +1/+1 for each noncreature, nonland card in your
+# graveyard" counts the cards that have neither of the two types (CR 613.4c,
+# 205.2): a creature card and a land card in the graveyard count for nothing,
+# a card that leaves the graveyard takes its point with it, and another seat's
+# graveyard is not its controller's (CR 604.3, 611.3a).
+scenario a-counted-pump-reads-negated-types-in-a-graveyard
+cites 613.4c 205.2
+source cr-rule 613.4c
+seats 4
+format duel
+tag layers count
+def "Ash Reader" creature 3/3 static pump-per card yours in-graveyards without creature without land self
+def "Moss Stalker" creature 2/2
+def "Quiet Meadow" land
+def "Twin Sigil" instant cost {0}
+def "Hollow Crown" artifact
+def "Long Vow" enchantment
+
+[setup]
+card p1 battlefield "Ash Reader" as @reader counter +1/+1 1
+card p1 graveyard "Moss Stalker" as @creature
+card p1 graveyard "Quiet Meadow" as @land
+card p1 graveyard "Twin Sigil" as @instant
+card p1 graveyard "Hollow Crown" as @artifact
+card p1 graveyard "Long Vow" as @vow
+card p2 graveyard "Twin Sigil" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three of p1's five graveyard cards have neither type; p2's card is not p1's.
+# A 3/3 with one +1/+1 counter is 4/4.
+[expect]
+power @reader 7
+toughness @reader 7
+
+[actions]
+p1 op MOVE @instant exile
+
+[expect]
+count p1 graveyard 4
+power @reader 6
+toughness @reader 6
+
+[actions]
+p1 op MOVE @creature battlefield
+
+# The creature card leaves the graveyard, where it counted for nothing: the
+# point the count holds is unchanged.
+[expect]
+power @reader 6
+toughness @reader 6
+power @creature 2

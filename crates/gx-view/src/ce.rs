@@ -574,7 +574,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u8), Der
     if b.n >= 2 && r.prog.has_part_filters() && delta::colour_reached(r.prog, b.out, b.n) {
         special |= head::special::COLOUR_REACHED;
     }
-    if r.prog.has_part_filters() && delta::status_scoped(r.prog, b.out, b.n) {
+    if delta::status_scoped(r.prog, b.out, b.n) {
         special |= head::special::STATUS_SCOPE;
     }
     Ok((b.n, special, b.dyn_codes))

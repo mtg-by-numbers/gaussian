@@ -456,6 +456,11 @@ impl Program for ScenarioProgram {
     fn has_part_filters(&self) -> bool {
         !self.part_filters.is_empty()
     }
+    fn has_count_status(&self) -> bool {
+        self.parts
+            .values()
+            .any(|p| p.op.is_pt_count() && p.arg & gx_view::ce::part::COUNT_UNTAPPED != 0)
+    }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         (part == 0)
             .then(|| self.part_filters.get(&routine))

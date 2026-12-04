@@ -57,6 +57,15 @@ fn from_hand<G: EmitStore>(g: &mut G, at: usize) -> bool {
 pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
+    // A mixed choice (`CHOOSE_OBJS`) offers the marked permanents of every
+    // controller (CR 701.34a).
+    if super::mixed::is(g, at) {
+        let r = g.regions();
+        return marked
+            && r.slots.get(i).is_some_and(|sl| {
+                sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
+            });
+    }
     if from_hand(g, at) {
         return marked
             && g.regions()
@@ -189,6 +198,12 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     if kind != FrameKind::Resolve {
         return Err(StepError::Unbuilt(kind));
+    }
+    // A mixed choice (`CHOOSE_OBJS`) keeps its permanents in set register 0
+    // and delivers its seats as a mask into `reg`.
+    if super::mixed::is(cx.g, at) {
+        crate::control::resolve::put_set(cx, dest, super::mixed::SET_REG, Some(at + SET))?;
+        return super::mixed::deliver_seats(cx, at, dest, reg);
     }
     crate::control::resolve::put_set(cx, dest, reg, Some(at + SET))
 }

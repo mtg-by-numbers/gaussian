@@ -1,0 +1,144 @@
+//! `gx-core::control::choose::mixed`: the seat half of a mixed `OBJECT`
+//! choice ([`super::MIXED`]), the choice `CHOOSE_OBJS` poses (CR 701.34a:
+//! "any number of permanents and/or players").
+//!
+//! The frame is the `OBJECT` kind's with the [`MIXED`](super::MIXED) bit in
+//! its choice byte. Its permanent candidates are marked as for `CHOOSE_OBJ`
+//! ([`super::object::begin`]) but kept only when they hold a counter, and
+//! [`super::object::member`] offers them to the chooser whoever controls them.
+//! Its seat candidates are the live seats holding a seat counter (poison, rad,
+//! energy; CR 122.1), kept in [`TAIL`] bytes after the frame's two slot
+//! bitsets: one byte of candidate seats and one of picked seats, so no
+//! allocation is made. A seat is posed as `CHOOSE | seat` (below
+//! `OBJECT_BASE`, so ahead of every object in the canonical order); a
+//! permanent as `CHOOSE | OBJECT_BASE + slot`, as for every object choice.
+//!
+//! [`deliver_seats`] hands the picked seats, as a mask of `1 << seat`, to a
+//! register of the destination `Resolve` frame; the permanents go to set
+//! register 0 ([`SET_REG`]) as an `OBJECT` choice's picks do.
+//!
+//! Cost: one counter test per slot and seat when the choice is posed.
+
+use gx_prog::filter as pf;
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone;
+
+use super::{CKIND, MIXED, PICKED, SET, byte, has, set_bytes};
+use crate::control::{Ctx, GameStore, StepError};
+use crate::legal::{Sink, class, code};
+
+/// Bytes a mixed frame keeps after its two slot bitsets: candidate seats,
+/// picked seats, and padding to 8.
+pub(super) const TAIL: usize = 8;
+
+/// The set register a mixed choice delivers its permanents to.
+pub const SET_REG: u8 = 0;
+
+/// The most seats a mask byte holds.
+const SEATS: usize = 8;
+
+/// Byte offset of the seat bytes of the frame at `at`.
+fn tail<G: EmitStore>(g: &mut G, at: usize) -> usize {
+    at + SET + 2 * set_bytes(g.regions().slots.len())
+}
+
+/// Whether the frame at `at` is a mixed choice.
+pub(super) fn is<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    byte(g, at + CKIND) & MIXED != 0
+}
+
+/// Whether seat `s` is a candidate of the mixed frame at `at` not yet picked.
+fn seat_open<G: EmitStore>(g: &mut G, at: usize, s: usize) -> bool {
+    let t = tail(g, at);
+    byte(g, t) >> s & 1 != 0 && byte(g, t + 1) >> s & 1 == 0
+}
+
+/// Whether the mixed frame at `at` has a seat left to pick.
+pub(super) fn seat_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    is(g, at) && (0..SEATS).any(|s| seat_open(g, at, s))
+}
+
+/// Lists `CHOOSE | seat` for every open seat of a mixed frame, ascending;
+/// `false` once the sink is full. A frame that is not mixed lists nothing.
+pub(super) fn list<G: EmitStore>(g: &mut G, at: usize, sink: &mut Sink) -> bool {
+    if !is(g, at) {
+        return true;
+    }
+    (0..SEATS)
+        .filter(|&s| seat_open(g, at, s))
+        .all(|s| sink.push(code(class::CHOOSE, s as u32)))
+}
+
+/// Picks seat `s` of the mixed frame at `at`.
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    s: u32,
+) -> Result<(), StepError> {
+    let s = s as usize;
+    if s >= SEATS || !seat_open(cx.g, at, s) {
+        return Err(StepError::OutOfRange);
+    }
+    let t = tail(cx.g, at) + 1;
+    let b = byte(cx.g, t);
+    cx.set(t, 1, u64::from(b | 1 << s))?;
+    let picked = byte(cx.g, at + PICKED);
+    cx.set(at + PICKED, 1, u64::from(picked.saturating_add(1)))
+}
+
+/// Whether the slot holds a counter (CR 122.1: never an ability).
+fn has_counter(s: &Slot) -> bool {
+    s.stack_source == 0 && (s.counters_0 | s.counters_1 | s.counters_2 != 0 || s.spill != zone::END)
+}
+
+/// Marks the candidates of the mixed frame `at`: the battlefield permanents
+/// that pass `f` and hold a counter, and the live seats that hold a seat
+/// counter.
+pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    f: &pf::Filter,
+    src: (u32, i16),
+    ctl: u8,
+) -> Result<(), StepError> {
+    super::object::begin(cx, at, seat, f, src, ctl, false)?;
+    let at = usize::from(at);
+    let s = cx.g.regions().slots.len();
+    let base = at + SET + set_bytes(s);
+    for i in 0..s {
+        let b = byte(cx.g, base + i / 8);
+        if b >> (i % 8) & 1 != 0 && !cx.g.regions().slots.get(i).is_some_and(has_counter) {
+            cx.set(base + i / 8, 1, u64::from(b & !(1 << (i % 8))))?;
+        }
+    }
+    let live = cx.live_mask();
+    let mut mask = 0u8;
+    for k in 0..cx.seats().min(SEATS) {
+        let held =
+            cx.g.regions()
+                .seats
+                .get(k)
+                .is_some_and(|c| c.poison | c.rad | c.energy != 0);
+        mask |= u8::from(held && has(live, k as u8)) << k;
+    }
+    let t = tail(cx.g, at);
+    cx.set(t, 1, u64::from(mask))
+}
+
+/// Hands the picked seats of the frame at `at`, as a mask of `1 << seat` of
+/// the seats still in the game, to register `reg` of the `Resolve` frame
+/// `dest`.
+pub(super) fn deliver_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    dest: u16,
+    reg: u8,
+) -> Result<(), StepError> {
+    let t = tail(cx.g, at);
+    let picked = byte(cx.g, t + 1) & cx.live_mask();
+    crate::control::resolve::put_reg(cx, dest, reg, u32::from(picked))
+}

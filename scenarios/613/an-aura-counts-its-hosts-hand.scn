@@ -1,0 +1,56 @@
+# "Enchanted creature gets +1/+1 for each card in its controller's hand"
+# counts the hand of the creature it is attached to, not the Aura's
+# controller's (CR 613.4c, 301.5f, 303.4m, 402.1): the host's controller is
+# the one whose hand is read, and a draw adds a point at once (CR 611.3a).
+scenario an-aura-counts-its-hosts-hand
+cites 613.4c 301.5f 402.1 611.3a
+source cr-rule 613.4c
+seats 4
+format duel
+tag layers count attach
+def "Kept Counsel" enchantment aura cost {0} target creature static pump-per host-hand attached
+def "Quiet Student" creature 1/1
+
+[setup]
+card p2 battlefield "Quiet Student" as @host counter +1/+1 1
+card p1 hand "Kept Counsel" as @aura
+card p1 hand "Filler Card" x 4
+card p2 hand "Filler Card" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The host's controller holds two cards; the Aura's controller holds the Aura
+# and four others and counts for nothing. A 1/1 host with one +1/+1 counter is
+# 2/2.
+[expect]
+attached @aura @host
+power @host 4
+toughness @host 4
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+count p2 hand 3
+power @host 5
+toughness @host 5
+
+[actions]
+p1 op DRAW p1 3
+
+# A bigger hand for the Aura's own controller changes nothing.
+[expect]
+count p1 hand 7
+power @host 5
+toughness @host 5

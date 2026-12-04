@@ -358,6 +358,9 @@ impl Program for NonDefault {
     fn has_part_filters(&self) -> bool {
         true
     }
+    fn has_count_status(&self) -> bool {
+        true
+    }
     fn mode_targets(&self, _: u16) -> &[u8] {
         &[0, 1]
     }
@@ -492,6 +495,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_flex_pips());
     assert!(p.has_cost_mods());
     assert!(p.has_part_filters());
+    assert!(p.has_count_status());
     assert_eq!(p.mode_targets(1), &[0, 1]);
     assert_eq!(p.mode_pick(1), SAMPLE_PICK);
     assert!(p.has_hand_abilities());

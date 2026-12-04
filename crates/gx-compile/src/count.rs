@@ -12,19 +12,26 @@
 //! | 19 | `COUNT_YARD`: cards in graveyards, not battlefield permanents (CR 404.1) |
 //! | 20 | `COUNT_PLUS_YARD`: battlefield permanents and graveyard cards (CR 107.1a) |
 //! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in the command zone or on the battlefield (CR 202.3, 903.3) |
+//! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
+//! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
+//! | 25 | `COUNT_OTHER_ATTACHED`: the count excludes the object the source is attached to (CR 301.5f, 303.4m) |
+//! | 26..32 | a keyword bit index + 1 the counted objects must have (0 none, CR 702) |
 //! | 32..48 | a subtype id (0 none, CR 205.3) |
+//! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
 //!
 //! The relation is the counted object's controller's relation to the effect's
 //! controller on the battlefield (CR 109.5), and its owner's when the count
 //! reads graveyards (CR 604.3). A count of any other shape is `None`, and each
 //! caller keeps its own refusal kind (`engine:cda count`, `engine:static
-//! amount`).
+//! amount`). The "other" bits compare a slot, so the walk reads them against
+//! the entry's own source and host, not against the counted set.
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Subtypes, type_bit};
+use crate::layout::keyword_bit;
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 
 /// Bit 18: count the cards in the ability controller's hand
@@ -50,14 +57,50 @@ pub const REL_YOU: u64 = 1 << 16;
 /// Bits 16..18: the counted objects are an opponent's.
 pub const REL_OPPONENT: u64 = 2 << 16;
 
+/// Bits 16..18 under [`COUNT_HAND`]: whose hand is counted. 0 is the effect
+/// controller's, as every hand count before it was; this bit is the hand of
+/// the controller of the object the source is attached to (CR 301.5f, 303.4m,
+/// "the number of cards in its controller's hand"). The bits carry no other
+/// meaning under [`COUNT_HAND`].
+pub const COUNT_HAND_HOST: u64 = 1 << 16;
+
+/// Bit 23: the counted objects are untapped (CR 110.5, "each untapped
+/// permanent your opponents control").
+pub const COUNT_UNTAPPED: u64 = 1 << 23;
+
+/// Bit 24: the count excludes the effect's source ("each other creature";
+/// CR 611.3a, 109.2).
+pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
+
+/// Bit 25: the count excludes the object the source is attached to
+/// ("each other creature you control" on an Aura; CR 301.5f, 303.4m).
+pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
+
+/// Bits 26..32: a keyword bit index + 1 the counted objects must have, 0
+/// none (CR 702, "each creature you control with flying").
+pub const COUNT_KEYWORD_SHIFT: u32 = 26;
+
+/// Bits 48..64: card types the counted object must have none of, 0 none
+/// (CR 205.2, "each noncreature, nonland card").
+pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;
+
+/// The `COUNT_OTHER_*` code of a count that excludes the object the source is
+/// attached to, in [`ZoneCount::other`].
+const OTHER_ATTACHED: u8 = 2;
+
 const ATOM: &str = "engine:cda count";
 
 /// One counted zone, as it is read: which zone, and the types, relation and
-/// subtype a count of it matches.
-#[derive(Clone, Copy)]
+/// subtype a count of it matches, plus the tests past them.
+#[derive(Clone, Copy, Default)]
 struct ZoneCount {
-    zone: Zone,
+    zone: Option<Zone>,
     types: u16,
+    not_types: u16,
+    keyword: u8,
+    untapped: bool,
+    /// 0 none, 1 the source, 2 the object the source is attached to.
+    other: u8,
     rel: u64,
     subtype: u16,
 }
@@ -176,10 +219,16 @@ fn single(set: &ObjSet, st: &Subtypes) -> Option<u64> {
     };
     if *zone == Zone::Hand {
         // CR 402.1: the cards in the ability controller's hand, counted by
-        // the zone's length, so no card type or subtype is read.
-        return (matches!(players, Some(PlayerSet::One(PlayerRef::You)))
-            && matches!(filter, Filter::Any | Filter::Card))
-        .then_some(COUNT_HAND);
+        // the zone's length, so no card type or subtype is read. An Aura
+        // counts its host's controller's hand (CR 301.5f, 303.4m).
+        let whose = match players {
+            Some(PlayerSet::One(PlayerRef::You)) => 0,
+            Some(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))) => {
+                COUNT_HAND_HOST
+            }
+            _ => return None,
+        };
+        return (matches!(filter, Filter::Any | Filter::Card)).then_some(COUNT_HAND | whose);
     }
     zone_of(set, st).map(pack)
 }
@@ -194,25 +243,21 @@ fn zone_of(set: &ObjSet, st: &Subtypes) -> Option<ZoneCount> {
     else {
         return None;
     };
-    let (mut types, mut subtype) = (0u16, 0u16);
-    let mut rel = 0u64;
-    walk(filter, &mut types, &mut rel, &mut subtype, st).ok()?;
+    let mut c = ZoneCount::default();
+    walk(filter, &mut c, st).ok()?;
     match zone {
         // CR 611.3a: a battlefield count is the battlefield's, and its "you
         // control" or "an opponent controls" clause is its relation.
         Zone::Battlefield if players.is_none() => Some(ZoneCount {
-            zone: *zone,
-            types,
-            rel,
-            subtype,
+            zone: Some(*zone),
+            ..c
         }),
         // CR 404.1, 604.3: a graveyard count reads the graveyards it names,
         // and theirs is an owner relation, never a control clause.
-        Zone::Graveyard if rel == 0 => Some(ZoneCount {
-            zone: *zone,
-            types,
+        Zone::Graveyard if c.rel == 0 => Some(ZoneCount {
+            zone: Some(*zone),
             rel: owner_rel(players)?,
-            subtype,
+            ..c
         }),
         _ => None,
     }
@@ -221,20 +266,21 @@ fn zone_of(set: &ObjSet, st: &Subtypes) -> Option<ZoneCount> {
 /// The one quality of [`sum`]'s two arms, as a `COUNT_PLUS_YARD` count.
 fn sum(a: ZoneCount, b: ZoneCount) -> Option<u64> {
     let (field, yard) = match (a.zone, b.zone) {
-        (Zone::Battlefield, Zone::Graveyard) => (a, b),
-        (Zone::Graveyard, Zone::Battlefield) => (b, a),
+        (Some(Zone::Battlefield), Some(Zone::Graveyard)) => (a, b),
+        (Some(Zone::Graveyard), Some(Zone::Battlefield)) => (b, a),
         _ => return None,
     };
     // The walk reads one type mask, one subtype and one relation for both
-    // zones, so the two arms must name the same.
-    (field.types == yard.types && field.subtype == yard.subtype && field.rel == yard.rel).then(
-        || {
-            pack(ZoneCount {
-                zone: Zone::Battlefield,
-                ..field
-            }) | COUNT_PLUS_YARD
-        },
-    )
+    // zones, so the two arms must name the same; the tests past them are
+    // about one object's characteristics in either zone.
+    let same = field.types == yard.types
+        && field.subtype == yard.subtype
+        && field.rel == yard.rel
+        && field.not_types == yard.not_types
+        && field.keyword == yard.keyword
+        && field.untapped == yard.untapped
+        && field.other == yard.other;
+    same.then(|| pack(field) | COUNT_PLUS_YARD)
 }
 
 /// The relation bits of a graveyard set's players clause (CR 102.3, 404.1).
@@ -249,46 +295,63 @@ fn owner_rel(players: &Option<PlayerSet>) -> Option<u64> {
 
 /// One zone count packed into the `arg`.
 fn pack(c: ZoneCount) -> u64 {
-    let yard = if c.zone == Zone::Graveyard {
+    let yard = if c.zone == Some(Zone::Graveyard) {
         COUNT_YARD
     } else {
         0
     };
-    u64::from(c.types) | c.rel | (u64::from(c.subtype) << 32) | yard
+    let other = match c.other {
+        1 => COUNT_OTHER_SOURCE,
+        OTHER_ATTACHED => COUNT_OTHER_ATTACHED,
+        _ => 0,
+    };
+    u64::from(c.types)
+        | c.rel
+        | (u64::from(c.subtype) << 32)
+        | (u64::from(c.keyword) << COUNT_KEYWORD_SHIFT)
+        | (u64::from(c.not_types) << COUNT_TYPES_NOT_SHIFT)
+        | other
+        | if c.untapped { COUNT_UNTAPPED } else { 0 }
+        | yard
 }
 
-/// Folds one conjunct of a counted set's filter into the type mask, the
-/// relation and the subtype id. `Permanent`, `Card` and `Any` carry no bit
-/// (the set's zone says what the object is, CR 404.1); anything else the walk
-/// cannot test refuses the count.
-fn walk(
-    f: &Filter,
-    types: &mut u16,
-    rel: &mut u64,
-    subtype: &mut u16,
-    st: &Subtypes,
-) -> Result<(), Refusal> {
+/// Folds one conjunct of a counted set's filter into the type masks, the
+/// relation, the subtype id and the tests past them. `Permanent`, `Card` and
+/// `Any` carry no bit (the set's zone says what the object is, CR 404.1);
+/// anything else the walk cannot test refuses the count.
+fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
     match f {
         Filter::Any | Filter::Permanent => Ok(()),
         // "Card" names a kind, not a card type: the set's zone says whether
         // the counted objects are cards or permanents (CR 404.1).
         Filter::Card => Ok(()),
-        Filter::AllOf(v) => v.iter().try_for_each(|x| walk(x, types, rel, subtype, st)),
-        Filter::AnyOf(v) => any_of(v, types),
+        Filter::AllOf(v) => v.iter().try_for_each(|x| walk(x, c, st)),
+        Filter::AnyOf(v) => any_of(v, &mut c.types),
         Filter::Type(t) => {
             let bit = 1u16 << type_bit(*t);
-            if *types != 0 && *types != bit {
+            if c.types != 0 && c.types != bit {
                 return Err(ATOM.into());
             }
-            *types = bit;
+            c.types = bit;
             Ok(())
         }
         Filter::Subtype(name) => {
             let id = st.id(name)?;
-            if *subtype != 0 && *subtype != id {
+            if c.subtype != 0 && c.subtype != id {
                 return Err(ATOM.into());
             }
-            *subtype = id;
+            c.subtype = id;
+            Ok(())
+        }
+        Filter::Keyword(k) => {
+            // The `arg` carries one keyword index (+1, 0 none): a count of
+            // objects with two keywords is not one it can hold (CR 702).
+            let bits = keyword_bit(k.clone());
+            let index = u8::try_from(bits.trailing_zeros() + 1).unwrap_or(0);
+            if bits == 0 || (c.keyword != 0 && c.keyword != index) {
+                return Err(ATOM.into());
+            }
+            c.keyword = index;
             Ok(())
         }
         Filter::Controller(r) => {
@@ -297,12 +360,37 @@ fn walk(
                 Relation::Opponent => REL_OPPONENT,
                 Relation::TargetPlayer(_) => return Err("engine:target player not built".into()),
             };
-            if *rel != 0 && *rel != code {
+            if c.rel != 0 && c.rel != code {
                 return Err(ATOM.into());
             }
-            *rel = code;
+            c.rel = code;
             Ok(())
         }
+        // "Noncreature, nonland": CR 205.2, a mask of types the counted
+        // object must have none of, one word each.
+        Filter::Not(b) => match &**b {
+            Filter::Type(t) => {
+                c.not_types |= 1u16 << type_bit(*t);
+                Ok(())
+            }
+            // "Untapped": CR 110.5, the status bit's negation.
+            Filter::Tapped => {
+                c.untapped = true;
+                Ok(())
+            }
+            // "Each other creature": the count skips the effect's source
+            // (CR 611.3a, 109.2), or the object its source is attached to
+            // (CR 301.5f, 303.4m).
+            Filter::SameObject(ObjRef::Source) => {
+                c.other = 1;
+                Ok(())
+            }
+            Filter::SameObject(ObjRef::AttachedToSource) => {
+                c.other = OTHER_ATTACHED;
+                Ok(())
+            }
+            _ => Err(ATOM.into()),
+        },
         _ => Err(ATOM.into()),
     }
 }

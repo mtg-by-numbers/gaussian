@@ -99,6 +99,9 @@ group! {
     /// Proliferate adds counters to unchosen counter-holding permanents and
     /// players too (CR 701.34a).
     ProliferateUnchosenToo,
+    /// Proliferate adds counters to the chosen permanents but never to a
+    /// chosen player (CR 701.34a).
+    ProliferateSkipsPlayers,
     /// Bolster puts its counters on the creature with the greatest toughness
     /// instead of the least (CR 701.39, 701.39a).
     BolsterWrongCreature,
@@ -189,6 +192,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ProliferateSkipsPlayers,
+        &["701.34a"],
+        &["proliferate-chooses-any-number-at-once"],
+    ),
     (
         M::AmassAlwaysCreates,
         &["701.47a"],

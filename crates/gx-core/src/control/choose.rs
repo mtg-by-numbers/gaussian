@@ -66,6 +66,7 @@ mod damage;
 mod flow;
 pub mod kind;
 pub(crate) mod library;
+pub(crate) mod mixed;
 mod modal;
 pub mod name;
 pub(crate) mod object;
@@ -162,6 +163,10 @@ pub const ALL_SEATS: u32 = 255;
 /// `ckind` bit: every live seat chooses, in APNAP order.
 pub const APNAP: u8 = 0x80;
 
+/// `ckind` bit on an `OBJECT` choice: the candidates are permanents of any
+/// controller and seats, `CHOOSE_OBJS` (`choose/mixed.rs`, CR 701.34a).
+pub const MIXED: u8 = 0x20;
+
 /// `ckind` bit: this single chooser's choice has passed to a `PLAYER` frame
 /// above it (CR 800.4g, `choose/player.rs`). The bit is cleared when that
 /// frame hands its pick over; a frame that keeps it with no seat left to
@@ -220,7 +225,9 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
-    if spec.seat as usize >= cx.seats() || spec.kind & !(0x0f | kind::HAND_ZONE | APNAP) != 0 {
+    if spec.seat as usize >= cx.seats()
+        || spec.kind & !(0x0f | kind::HAND_ZONE | APNAP | MIXED) != 0
+    {
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];
@@ -248,6 +255,11 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let sz = size(s)
         + if framed(spec.kind & 0x0f) {
             set_bytes(s)
+        } else {
+            0
+        }
+        + if spec.kind & MIXED != 0 {
+            mixed::TAIL
         } else {
             0
         };
@@ -358,7 +370,7 @@ fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -
         return true;
     }
     if framed(k) {
-        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i));
+        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
     }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
@@ -642,6 +654,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = if x != 0 { bit << 8 } else { 0 };
         cx.set(at + SET, 2, (w | bit | yes) as u64)?;
     } else {
+        if mixed::is(cx.g, at) && arg_of(action) < OBJECT_BASE {
+            return mixed::answer(cx, at, arg_of(action));
+        }
         let x = arg_of(action)
             .checked_sub(slot_base(k))
             .ok_or(StepError::OutOfRange)? as usize;
@@ -703,6 +718,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     }
     let base = slot_base(k);
+    if !mixed::list(g, at, sink) {
+        return Ok(());
+    }
     if framed(k) {
         for i in 0..slots(g) {
             if open_marked(g, &v, at, k, seat, i)

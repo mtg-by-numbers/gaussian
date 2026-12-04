@@ -1240,6 +1240,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_NUMBER` | 0x34 | `dst` | `val` most | `obj` chooser | `CONTROL` | `ChoiceMade` | [107](../rules/107-108-numbers-cards.md) | new |
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
 | `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
+| `CHOOSE_OBJS` | 0x37 | `dst` seat mask | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL`, `SEAT_STATUS`, `COUNTERS`, `SEAT_COUNTERS` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
 | `MOVE` | 0x40 | `obj` | `zone` | `cause` | `ZONE`, `ORDER`, `CHARS_BASE` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
@@ -1331,10 +1332,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 9, 24, 12, 13, 16, 12, 4]
+  bar [13, 16, 15, 10, 24, 12, 13, 16, 12, 4]
 ```
 
-134 ops, against the 120 target of the vocabulary chart below. Every op that
+135 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1405,13 +1406,12 @@ codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
 new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 <details>
-<summary>Full numbers: planned ops, 7 rows</summary>
+<summary>Full numbers: planned ops, 6 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
 | `FOR_EACH_MASK` | 0x0D | `dst` seat | `val` seat mask | `pc` exit | `SEAT_STATUS`, `TURN` | none | [02](#set-registers) | new |
 | `SET_FILTER` | 0x2F | `set` written | `set` source, or `#all` for every object | `filter` | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
-| `CHOOSE_OBJS` | 0x37 | `set` written | `filter` | `val` bounds word: min, max, source set, chooser register | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
 | `CHANGE_TARGETS` | 0x39 | `obj` stack object | `index` mode | `obj` chooser, or the fixed new target | `STACK`, `ZONE`, `CONTROL` | `ChoiceMade`, `StackWord` (planned) | [115](../rules/115-targets.md) | new |
 | `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |

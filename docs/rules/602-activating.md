@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 12 rows</summary>
+<summary>Full numbers: scenarios, 13 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -81,6 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | A cost that exiles a creature you control: you choose it, it is exiled as the cost is paid | 602.2b, 406.2 |
 | A cost that returns the source itself to its owner's hand: it leaves as the cost is paid, and the ability then resolves on its last-known information | 602.2b, 400.3, 608.2h |
 | A cost that exiles the source itself: it is exiled as the cost is paid, before the ability resolves | 602.2b, 406.2 |
+| A cost that discards a chosen card and a card at random: both come from one hand, so a hand one card short of the sum is not offered | 602.2b, 601.2h, 701.9b |
 | "{T}, remove a page counter: draw" is offered only with the counter, and paying removes it | 602.2b |
 | "Activate only once each turn" on a permanent that changes control: still once | 602.5b |
 | Two permanents each granting the same restricted ability to one creature: each tallies separately | 602.5c |

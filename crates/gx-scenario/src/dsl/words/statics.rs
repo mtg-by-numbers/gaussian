@@ -22,6 +22,19 @@ pub(super) const COUNT_PLUS_YARD: u64 = gx_view::ce::part::COUNT_PLUS_YARD;
 /// The greatest mana value among the controller's commanders (`commanders`;
 /// CR 202.3, 613.4c, 903.3).
 pub(super) const COUNT_CMDR_MV: u64 = gx_view::ce::part::COUNT_CMDR_MV;
+/// The counted objects are untapped (CR 110.5).
+pub(super) const COUNT_UNTAPPED: u64 = gx_view::ce::part::COUNT_UNTAPPED;
+/// The count skips the effect's source (CR 611.3a, 109.2).
+pub(super) const COUNT_OTHER_SOURCE: u64 = gx_view::ce::part::COUNT_OTHER_SOURCE;
+/// The count skips the object the source is attached to (CR 301.5f, 303.4m).
+pub(super) const COUNT_OTHER_ATTACHED: u64 = gx_view::ce::part::COUNT_OTHER_ATTACHED;
+/// Bits 26..32: a keyword bit index + 1 the counted objects must have.
+pub(super) const COUNT_KEYWORD_SHIFT: u32 = gx_view::ce::part::COUNT_KEYWORD_SHIFT;
+/// Bits 48..64: card types the counted object must have none of (CR 205.2).
+pub(super) const COUNT_TYPES_NOT_SHIFT: u32 = gx_view::ce::part::COUNT_TYPES_NOT_SHIFT;
+/// `host-hand`: the hand of the controller of the object its source is
+/// attached to (CR 301.5f, 303.4m), under [`COUNT_HAND`].
+pub(super) const COUNT_HAND_HOST: u64 = gx_view::ce::part::COUNT_HAND_HOST;
 /// See [`COUNT_HAND`].
 const REL_SHIFT: u32 = 16;
 
@@ -122,17 +135,19 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 
 /// The count a `pump-per` or `cda-pt-count` word names (CR 604.3, 613.4a): a
 /// card type, `hand` or `commanders`, an optional `yours` or `opponents`
-/// relation, and an optional `in-graveyards` (the graveyards alone) or
-/// `plus-graveyards` (the battlefield and the graveyards). The `arg`
-/// `gx_view::ce::part` reads. `commanders` is the greatest mana value among
-/// the controller's commanders in the command zone and on the battlefield
-/// (CR 202.3, 903.3) and takes no relation or graveyard word.
+/// relation, an optional `in-graveyards` (the graveyards alone) or
+/// `plus-graveyards` (the battlefield and the graveyards), and any of `other`
+/// (the source is not counted), `other-attached` (its host is not), `untapped`,
+/// `with KEYWORD` (CR 702) and `without TYPE` (CR 205.2, a type it must not
+/// have). The `arg` `gx_view::ce::part` reads. `commanders` is the greatest
+/// mana value among the controller's commanders in the command zone and on
+/// the battlefield (CR 202.3, 903.3) and takes no relation or graveyard word.
 pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Problem> {
     let line = c.line;
     let w = c.word(if commanders {
-        "a card type, hand or commanders"
+        "a card type, permanent, card, hand, host-hand or commanders"
     } else {
-        "a card type or hand"
+        "a card type, permanent, card, hand or host-hand"
     })?;
     if w == "commanders" {
         if !commanders {
@@ -140,8 +155,14 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
         }
         return Ok(COUNT_CMDR_MV);
     }
-    let mut arg = if w == "hand" {
+    let mut arg = if w == "host-hand" {
+        COUNT_HAND | COUNT_HAND_HOST
+    } else if w == "hand" {
         COUNT_HAND
+    } else if w == "permanent" || w == "card" {
+        // "each permanent" or "each card": any card type, narrowed by the
+        // words after it; the zone word says which kind the objects are.
+        0
     } else {
         let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
             return err(line, format!("counted {w:?}"));
@@ -168,7 +189,43 @@ pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Proble
         }
         _ => {}
     }
-    Ok(arg)
+    // The tests past the type mask (CR 110.5, 611.3a, 702, 205.2), any order.
+    loop {
+        match c.peek_word() {
+            Some("other") => {
+                c.i += 1;
+                arg |= COUNT_OTHER_SOURCE;
+            }
+            Some("other-attached") => {
+                c.i += 1;
+                arg |= COUNT_OTHER_ATTACHED;
+            }
+            Some("untapped") => {
+                c.i += 1;
+                arg |= COUNT_UNTAPPED;
+            }
+            // "with flying": one keyword bit, the index + 1 (CR 702).
+            Some("with") => {
+                c.i += 1;
+                let k = c.word("a keyword name (first-strike)")?;
+                let Some(bits) = super::face::keyword(k) else {
+                    return err(line, format!("counted with {k:?}"));
+                };
+                arg |= u64::from(bits.trailing_zeros() + 1) << COUNT_KEYWORD_SHIFT;
+            }
+            // "without land": a card type the counted object must not have
+            // (CR 205.2, "each nonland permanent").
+            Some("without") => {
+                c.i += 1;
+                let t = c.word("a card type")?;
+                let Some(i) = crate::dsl::TYPES.iter().position(|x| *x == t) else {
+                    return err(line, format!("counted without {t:?}"));
+                };
+                arg |= 1u64 << (u32::try_from(i).unwrap_or(0) + COUNT_TYPES_NOT_SHIFT);
+            }
+            _ => return Ok(arg),
+        }
+    }
 }
 
 /// The two player prohibitions a `static` word may name (CR 101.2, 104.3a,

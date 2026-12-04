@@ -1,7 +1,7 @@
-//! Proliferate compiles from the card data (CR 701.34a): one `CHOOSE_MAY`
-//! per walk (the permanents, then the seats), and every `ADD_COUNTERS` inside
-//! the routine's one `BATCH_OPEN` .. `BATCH_CLOSE`, so every chosen permanent
-//! and player gets its counters at once.
+//! Proliferate compiles from the card data (CR 701.34a): one `CHOOSE_OBJS`
+//! (the permanents and players with a counter, chosen at once), and every
+//! `ADD_COUNTERS` inside the routine's one `BATCH_OPEN` .. `BATCH_CLOSE`, so
+//! every chosen permanent and player gets its counters at once.
 
 gx_alloc::install!();
 
@@ -53,16 +53,17 @@ fn ops() -> Vec<Opcode> {
         .collect()
 }
 
-/// CR 701.34a: two may-choose walks (permanents, then players), and the
-/// counters are added in one batch.
+/// CR 701.34a: one choice over the permanents and players, and the counters
+/// are added in one batch.
 #[test]
-fn proliferate_compiles_two_walks_into_one_batch() {
+fn proliferate_compiles_one_choice_into_one_batch() {
     let ops = ops();
     assert_eq!(
-        ops.iter().filter(|&&o| o == Opcode::ChooseMay).count(),
-        2,
-        "one decision per walk: {ops:?}"
+        ops.iter().filter(|&&o| o == Opcode::ChooseObjs).count(),
+        1,
+        "one decision for the whole set: {ops:?}"
     );
+    assert!(!ops.contains(&Opcode::ChooseMay), "no per-candidate ask");
     assert_eq!(
         ops.iter().filter(|&&o| o == Opcode::BatchOpen).count(),
         1,
@@ -73,22 +74,21 @@ fn proliferate_compiles_two_walks_into_one_batch() {
         1,
         "one batch: {ops:?}"
     );
-    // The permanent walk, the seat walk and the batch's two loops.
-    assert!(ops.contains(&Opcode::ForEachObj), "ops {ops:?}");
+    // The batch's two loops: the chosen permanents, then the chosen seats.
+    assert!(ops.contains(&Opcode::ForEachIn), "ops {ops:?}");
     assert_eq!(
         ops.iter().filter(|&&o| o == Opcode::ForEachSeat).count(),
-        2,
-        "one seat walk to choose and one in the batch: {ops:?}"
+        1,
+        "one seat walk, in the batch: {ops:?}"
     );
-    assert!(ops.contains(&Opcode::ForEachIn), "ops {ops:?}");
-    // Every add is inside the batch; every may-choose is outside it.
+    // Every add is inside the batch; the choice is outside it.
     let mut depth = 0i32;
     for op in &ops {
         match op {
             Opcode::BatchOpen => depth += 1,
             Opcode::BatchClose => depth -= 1,
             Opcode::AddCounters => assert_eq!(depth, 1, "ADD_COUNTERS outside the batch"),
-            Opcode::ChooseMay => assert_eq!(depth, 0, "CHOOSE_MAY inside the batch"),
+            Opcode::ChooseObjs => assert_eq!(depth, 0, "CHOOSE_OBJS inside the batch"),
             _ => {}
         }
     }

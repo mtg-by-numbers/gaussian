@@ -599,8 +599,18 @@ count on both sides, `Change::PumpExpr`). The count is `n` in `arg`: low 16 bits
 types the counted objects must have (0 any, any of its bits), bits 16 to 17 the relation (0 any,
 1 you, 2 an opponent; the counted object's controller, or its owner when the count reads
 graveyards), bits 32 to 47 a subtype id (0 none), bit 18 (`COUNT_HAND`) counts the
-cards in the controller's hand instead, and bits 19 and 20 the graveyards
-(`COUNT_YARD`, `COUNT_PLUS_YARD`). Phased-out permanents are not counted
+cards in the controller's hand instead (its bits 16 to 17 then name whose hand: the
+effect controller's, or with `COUNT_HAND_HOST` the controller of the object its source is
+attached to, 301.5f, 303.4m), and bits 19 and 20 the graveyards
+(`COUNT_YARD`, `COUNT_PLUS_YARD`). Bits 23 to 31 and 48 to 63 are the tests a counted set
+makes past its type mask, relation and subtype: bit 23 `COUNT_UNTAPPED` the counted objects
+must be untapped (110.5), bit 24 `COUNT_OTHER_SOURCE` or bit 25 `COUNT_OTHER_ATTACHED` one
+object is skipped ("each other creature", 611.3a, 109.2; "other than the enchanted
+creature", 301.5f, 303.4m), bits 26 to 31 a keyword bit index + 1 the counted objects must
+have (702, "each creature you control with flying"), and bits 48 to 63 card types they must
+have none of (205.2, "each noncreature, nonland card"). A count of untapped objects reads a
+status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
+board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
 depends on other objects (`Op::is_pt_count`): the counted objects are the
 battlefield's and the counting object may be in any zone (604.3), so the seed

@@ -134,3 +134,27 @@ fn choose_object_options_are_the_permanents_they_name() {
     );
     assert_eq!(seen[1].2, 1, "owned by an opponent");
 }
+
+/// A mixed choice (`CHOOSE_OBJS`, CR 701.34a) lists a seat as its number next
+/// to the objects; the option names the seat, as the viewer numbers it.
+#[test]
+fn a_seat_in_an_object_choice_is_named_as_a_seat() {
+    let mut w = World::new();
+    let at = w.pose_object_choose();
+    let topic = topic_of(FrameKind::Choose, 0, ck::OBJECT);
+    let codes = [code(class::CHOOSE, 1)];
+    let d = Decision {
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Choose,
+        topic,
+        frame: at,
+        count: 1,
+        tag: 0,
+    };
+    let p = Pending::of(&d, &codes);
+    let v = w.view(0);
+    let o = v.options(&p).expect("seat 0 answers");
+    let a = o.iter().next().expect("one option");
+    assert_eq!(a.subject, Named::Seat(1));
+}
