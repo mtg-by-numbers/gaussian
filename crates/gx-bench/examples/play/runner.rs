@@ -13,7 +13,7 @@ use gx_bench::real::RealBook;
 use gx_bench::real_cmdr::link::List;
 
 use super::decks::Prepared;
-use super::game::{Extras, Played, Table, link_table};
+use super::game::{Extras, Played, Table, link_table, policy_of};
 use super::rows::Row;
 use super::trace::Trace;
 
@@ -55,7 +55,7 @@ fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
         .iter()
         .map(|&k| sh.prep.lists[usize::from(k)].clone())
         .collect();
-    let (table, book) = link_table(&sh.prep.pool, &four)?;
+    let (table, book) = link_table(&sh.prep.pool, &four, policy_of(sh.seats)?)?;
     Ok(Linked {
         order,
         table,
