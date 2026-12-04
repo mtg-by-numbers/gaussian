@@ -194,7 +194,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyStaysCard, &["111.13"]),
     (M::CantEnterStillCreatesToken, &["111.5"]),
     (M::SpellCopyTokenCreates, &["111.5", "304.4", "307.4"]),
-    (M::SpellTypesUnread, &["400.4a", "304.4", "307.4"]),
+    (M::SpellTypesUnread, &["400.4", "400.4a", "304.4", "307.4"]),
     (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
     (M::SpellTurnsFaceUp, &["701.40g"]),

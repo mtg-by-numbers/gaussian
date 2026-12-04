@@ -1,7 +1,7 @@
 # To play a card is to play it as a land or to cast it as a spell, whichever
 # is appropriate: one verb plays the land and casts the spell.
 scenario play-a-card-as-a-land-or-a-spell
-cites 701.18b 701.18a
+cites 701.18 701.18b 701.18a
 source cr-rule 701.18b
 seats 2
 format duel

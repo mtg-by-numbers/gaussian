@@ -3,7 +3,7 @@
 # creating a token copy of it creates no token, whereas a creature card
 # copied or moved the same way enters.
 scenario a-sorcery-cannot-enter-the-battlefield
-cites 307.4 400.4a
+cites 307.4 400.4 400.4a
 source cr-rule 307.4
 seats 2
 format duel

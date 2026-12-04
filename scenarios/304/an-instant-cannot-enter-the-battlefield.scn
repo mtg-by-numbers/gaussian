@@ -3,7 +3,7 @@
 # creating a token copy of it creates no token, whereas a creature card
 # copied or moved the same way enters.
 scenario an-instant-cannot-enter-the-battlefield
-cites 304.4 400.4a
+cites 304.4 400.4 400.4a
 source cr-rule 304.4
 seats 2
 format duel

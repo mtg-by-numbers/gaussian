@@ -53,3 +53,129 @@
 510.1e the total assignment cannot be illegal: the damage `Choose` in `gx-core::control::combat::assign` offers only amounts within `bounds`, so nothing is ever reversed; drop this line if those bounds widen
 605.3c a mana ability resolves at once (605.3a), so there is no window in which it could be activated again before it resolves
 806.2c the deploy creatures option is not used in free-for-all, and gaussian has no such option
+
+# Definitions (owner D-RB1, 12-04): the CR text defines a term or classifies; the
+# rules that use it carry the behaviour, and a mutant that breaks them breaks those,
+# not this sentence.
+101.1 the general principle that card text overrides the rules; each override is its own rule with its own scenarios
+105.5 definition of a colour pair; no effect gaussian lowers names one
+106.2 definition: mana symbols represent mana and costs
+107.1 definition: the game uses integers only; the arithmetic rules 107.1a and 107.1b carry the behaviour
+109.1 definition of an object
+109.3 definition: the list of an object's characteristics
+110.1 definition of a permanent
+113.1a definition of an ability as a characteristic
+113.1c definition: an activated or triggered ability on the stack is an object
+113.2b definition: additional and alternative costs are abilities of the card
+113.3d definition of a static ability
+117.2 definition: other abilities and actions happen without priority; 117.2a-117.2d carry the behaviour
+117.2b definition: static abilities apply continuously
+117.2e definition: resolving objects may ask for choices or mana abilities
+207.1 definition of the text box
+301.3 definition of the artifact subtype syntax
+303.3 definition of the enchantment subtype syntax
+305.5 definition of the land subtype syntax
+306.3 definition of the planeswalker subtype syntax
+308.2 definition: kindred subtypes are creature types
+309.1 definition of the dungeon card type
+310.3 definition of the battle subtype syntax
+400.1 definition of the zones
+402.1 definition of the hand
+403.1 definition of the battlefield
+403.3 definition: every battlefield object is a permanent
+406.1 definition of exile
+601.1a definition of playing a card: playing a land or casting a spell
+609.5 definition: a tie is resolved by the card's own text
+609.6 definition: replacement and prevention effects are continuous effects
+610.1 definition of a one-shot effect
+701.1 definition of keyword actions
+702.1 definition of keyword abilities
+800.2 descriptive: options and variants may be combined
+
+# Cross-references and pointers (owner D-RB1): the CR text points at the rule that
+# carries the behaviour.
+701.40h a pointer to the face-down rules in 708
+701.58h a pointer to the face-down rules in 708
+702.5b a cross-reference to the Aura targeting and attachment rules (303.4, 115)
+702.6b a cross-reference to the attachment rules (301.5, 701.3)
+702.37g a cross-reference to the turn-face-up special action (708.7, 116.2b)
+702.67b a cross-reference to the attachment rules (301.6, 701.3)
+702.87b a cross-reference to the leveler card frame (711)
+702.87c a cross-reference to the leveler card frame (711)
+702.184b a cross-reference to the station card frame and symbols
+
+# Oracle errata and old wording (owner D-RB1): the CR text records how older printings
+# read; gaussian reads Oracle text only.
+108.1 Oracle wording governs: the card data is the Oracle text, so no printed wording reaches the engine
+205.3f obsolete and retroactive subtypes: the card data already carries the Oracle subtypes
+206.3 old set-symbol checks were errata'd to name lists
+206.3a an errata'd set-origin name list; no Oracle text reads it
+206.3b an errata'd set-origin name list; no Oracle text reads it
+206.3c an errata'd set-origin name list; no Oracle text reads it
+308.3 tribal was renamed kindred in Oracle; the card data already says kindred
+403.5 old wording: "in play" means the battlefield; Oracle text says battlefield
+406.8 old wording: "removed from the game" means exiled; Oracle text says exile
+701.7c errata note on older token wording; no game behaviour
+701.18c errata note on older play wording; no game behaviour
+701.18d errata note on older play wording; no game behaviour
+701.18e errata note on older play wording; no game behaviour
+701.47d errata note on older amass wording; no game behaviour
+702.30b errata note on older echo wording; no game behaviour
+702.75b errata note on older hideaway wording; no game behaviour
+
+# Italic and table text (owner D-RB1): text with no game function, or vocabulary the
+# card table holds.
+207.2 italic text has no game function
+207.2a reminder text has no game function
+207.2c ability words have no rules meaning
+207.2d flavour words have no rules meaning
+205.3g subtype vocabulary: a list the card table holds, no behaviour
+205.3h subtype vocabulary: a list the card table holds, no behaviour
+205.3i subtype vocabulary: a list the card table holds, no behaviour
+205.3j subtype vocabulary: a list the card table holds, no behaviour
+205.3k subtype vocabulary: a list the card table holds, no behaviour
+205.3m subtype vocabulary: a list the card table holds; its special cases are their own rules
+205.3p dungeon subtype vocabulary: a list the card table holds, no behaviour
+205.3q battle subtype vocabulary: a list the card table holds, no behaviour
+
+# Redundant instances (owner D-RB1), as above: a second instance builds the same face.
+702.5c redundant instances: no face prints enchant twice, and the enchant restriction is one filter
+702.51d redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.66c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.88c redundant instances: keyword bits are OR'd, one copy and two build the same face
+
+# List headers (owner D-RB1): the CR text introduces a list; each listed item is its
+# own rule.
+703.4 the header of the turn-based action list; each action is its own subrule
+704.5 the header of the state-based action list; each action is its own subrule
+704.6 the header of the variant state-based action list; each action is its own subrule
+500.12 no game events happen between steps, phases or turns: a statement of absence, which the step rules carry
+
+# Physical cards (owner D-RB1): rules about cardboard, piles and sleeves; gaussian
+# objects are slots with ids.
+108.2a the physical size of a card
+406.4 physical piles of face-down exiled cards; exile holds slots with ids
+406.5 physical piles of exiled cards that may return; exile holds slots with ids
+708.6 face-down objects must be distinguishable: every slot has its own id
+710.3 physical clarity of a flipped card: the flip state is a status bit
+712.1 definition of a double-faced card and its kinds
+712.4 who may see both faces of a physical card: the views carry what each seat may see
+712.5 a physical double-faced card in a hidden zone must look like any card: the views carry what each seat may see
+712.14 a physical card exiled face down stays hidden: the views carry what each seat may see
+713.3 who may see both sides of a physical meld card: the views carry what each seat may see
+713.4 a physical meld card in a hidden zone must look like any card: the views carry what each seat may see
+706.1b an agreed alternate randomizing method: gaussian's method is its seeded stream, fixed for every game
+800.5 seating by agreement: a scenario's tape and a game's setup fix the seats
+
+# Shortcuts and multiplayer choices the engine poses itself (owner D-RB1): gaussian
+# asks every choice one decision at a time, so no shortcut is proposed, accepted or
+# shortened, and nothing can break one.
+733.1 the engine poses each choice; no player proposes a shortcut
+733.2 shortcut negotiation: the engine has no shortcut protocol
+733.2a shortcut negotiation: the engine has no shortcut protocol
+733.2b shortcut negotiation: the engine has no shortcut protocol
+733.2c shortcut negotiation: the engine has no shortcut protocol
+733.3 shortcut negotiation: the engine has no shortcut protocol
+733.5 no shortcut exists to be broken; each loop iteration is its own decision
+507.1 choosing a defending player applies only when the opponents do not all defend; in free-for-all every opponent may be attacked
+508.7d option-less multiplayer: free-for-all pods attack several players, so no single defender is chosen
