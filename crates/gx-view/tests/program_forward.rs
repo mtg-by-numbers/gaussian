@@ -490,10 +490,10 @@ impl Program for NonDefault {
         true
     }
     fn trigger_band(&self, _: u16, _: u8, _: u8) -> u32 {
-        0x0403_0B
+        0x04_030B
     }
     fn ability_band(&self, _: u16) -> u32 {
-        0xFF01_0B
+        0xFF_010B
     }
     fn has_prepare(&self) -> bool {
         true
@@ -582,8 +582,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_rooms());
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert!(p.has_bands());
-    assert_eq!(p.trigger_band(1, 0, 0), 0x0403_0B);
-    assert_eq!(p.ability_band(1), 0xFF01_0B);
+    assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
+    assert_eq!(p.ability_band(1), 0xFF_010B);
     assert!(p.has_prepare());
     assert!(p.enters_prepared(1, 0));
     assert!(p.has_mutate());
