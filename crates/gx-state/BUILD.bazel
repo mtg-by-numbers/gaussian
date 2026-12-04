@@ -24,5 +24,10 @@ gx_tests(
         # tests/store_worst_cases.rs reads the byte ledger from doc 01.
         "//:store_ledger_doc",
     ],
+    # tests/wipe/mod.rs is the worst-case setup both reading tests share.
+    extra_srcs = {
+        "lki_wipe_journal": ["tests/wipe/mod.rs"],
+        "store_worst_cases": ["tests/wipe/mod.rs"],
+    },
     lib = ":gx_state",
 )
