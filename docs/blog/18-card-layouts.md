@@ -93,42 +93,22 @@ Adventure scenarios.
 
 All of these are **designed, not on main**. None has an engine path today.
 
-```mermaid
-flowchart LR
-  A["Precombat main begins"] --> B["Lore counter put<br/>(turn-based, no stack)"]
-  B --> C{"Count crossed<br/>chapter N?"}
-  C -- yes --> D["Chapter N ability<br/>goes on the stack"]
-  C -- no --> E["Wait"]
-  D --> F{"Lore at least<br/>final chapter, none on stack?"}
-  E --> F
-  F -- yes --> G["Sacrificed (state-based)"]
-```
+![A Saga's turn](img/18-saga.svg)
 
-**Saga** (CR 715, group 715 in the 2026-11-06 rules). Each chapter is a trigger on "lore
-counters put on this Saga that took the count from below N to at least N", so one event
-may fire several chapters. A Saga enters with a lore counter, gets another as its
-controller's precombat main begins (703.4f), and is sacrificed once its count reaches the
-last chapter with no chapter ability still on the stack (704.5s). Lore is a plain counter
-id, so adding and removing needs no engine change. Probe: 26 of 194 Saga cards would
-compile after the layout and chapter steps; the other 168 meet other families' refusals.
+A Saga chapter is a trigger on "lore counters put on this Saga took the count from below N
+to at least N", so one event may fire several chapters. Lore is a plain counter id, so
+adding and removing needs no engine change.
 
-**Counter bands** (Station CR 722, leveler CR 711): one mechanism. An object has a band's
-abilities and base power and toughness while one counter kind on it is in a range. The
-design puts the band in the characteristics walk (base P/T in layer 7b, type addition in
-layer 4). Probe: 43 Station and 21 leveler cards.
+| Mechanic | CR | Design | Probe |
+|---|---|---|---|
+| Saga | 715, 703.4f, 704.5s | Chapters as triggers; lore counter at precombat main; sacrifice after the last chapter | 26 of 194 |
+| Station, leveler | 722, 711 | A band: abilities and base P/T while one counter kind is in a range (layer 7b, layer 4) | 43 and 21 |
+| Room | 709.5 | Door state in two unused designation bits; the shown row is derived, so copies work | 21 |
+| Prepare | 723 | A prepared permanent has an exile copy of its spell half that its controller may cast | 35 |
+| Mutate | 702.140, 731 | One object plus a pile of components: top sets characteristics, all supply abilities; the store has the pile record, nothing writes it | 27 |
 
-**Rooms** (CR 709.5): two doors, each locked or unlocked. The design keeps the door state
-in two existing designation bits (nothing writes them yet) and derives the shown row from
-them, so copies of a Room work: `[locked, left, right, both]`. The unlock cause is refused
-in the fold today. Probe: 21 cards.
-
-**Prepare** (CR 723): a prepared permanent has a copy of its spell half in exile that its
-controller may cast, which unprepares it. Probe: 35 cards.
-
-**Mutate** (CR 702.140, 731): a merged permanent is one object plus a **pile** of
-components; characteristics follow the top component, abilities all of them. The store has
-the pile record, and nothing writes a pile. Probe: 27 cards. This is the largest engine
-piece of the family.
+Probe counts are upper bounds. The 168 other Saga cards meet other families' refusals.
+Mutate is the largest engine piece of the family.
 
 ## 6. What is on main, and what is not
 
