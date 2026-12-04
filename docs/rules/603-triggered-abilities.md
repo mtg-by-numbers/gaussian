@@ -17,15 +17,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 603 | Group title | none | `definition` | none |
 | 603.1 | Trigger condition and effect; "when", "whenever", "at" | `gx-front::ogram` to `gx-ir::ability` trigger | `front` | follows |
-| 603.1a | Target or condition limits written after the effect | `gx-compile::filter` folded into the trigger's filters | `compile` | unknown: not audited |
-| 603.1b | Several trigger conditions; "all" or "each" references | `gx-compile::routine` one entry per condition, shared routine | `compile` | unknown: not found |
+| 603.1a | Target or condition limits written after the effect | `gx-compile::filter` folded into the trigger's filters | `compile` | follows (code read; no scenario): `gx-compile::filter` folds trailing limits into the trigger filter |
+| 603.1b | Several trigger conditions; "all" or "each" references | `gx-compile::routine` one entry per condition, shared routine | `compile` | follows (code read; no scenario): `gx-compile::routine` one entry per condition sharing a routine |
 | 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe and player subject (`trigger::player`, `SUBJECT_SEAT`, `control::resolve`); damage grouped by recipient triggers once per recipient of a batch with the summed amount as `ctx.event_n` (`trigger::dmgtrig`, `this::PER_RECIPIENT`); a trigger with no batch word reads an event group of one member (single-event group read, `gx-compile::layout`); `gx-front::lower::filter::set` lowers `One(EventSubject)` — the object the trigger fired for — to that same one-member event group, `gx-front::lower::arith` lowers its power, toughness or mana value (`CurrentOrLastKnown`) to the total over it, and `obj_ref` still refuses the bare reference where one object is wanted (`ControllerOf`, `ObjectMatches`); `gx-front::lower::players` lowers the event's player to `PlayerRef::EventSubject`, which `gx-compile::routine` reads as `ctx.event_a` in a trigger body and refuses outside one; `trigger::player` fills it from the event's own seat for a player event and from the object's controller at the event for an object event (`chars`, CR 603.10a), while a batch row names no player and is refused at compile time; "the Nth time each turn you draw or gain life" is `EventSpec::FirstEachTurn`/`EventSpec::NthEachTurn` lowered by `gx-front::lower::ability::event` to `TriggerEvent::NthEachTurn`, the inner event's row plus a `cond::TALLY_NTH` trigger-time count of the seat's `history` tally (`gx-compile::layout`, `spell::tally_nth`, read as `GET_TALLY` reads it) — one per drawn card (CR 121.2) or the points of the first gain (CR 119.9) | `index` | partial: a silent per-line fire cap |
 | 603.2a | Triggers ignore casting timing | `gx-core::trigger` probe has no timing gate | `index` | follows |
 | 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
 | 603.2c | Once per occurrence; "one or more" event batches fire once; "whenever A or B" is one ability per alternative, refused when one occurrence could match two (`shape:any of overlap`) | `gx-core::trigger` event-batch flag and event-batch id; `gx-front::lower::anyof` split and overlap check | `index` | follows |
 | 603.2d | An ability that triggers additional times | `gx-core::trigger` repeat count from `ce` | `index` | follows |
 | 603.2e | "Becomes" triggers fire only on the change | `gx-state::event` status-change events only on a real change | `event` | follows |
-| 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | unknown: no gate found |
+| 603.2f | Hidden objects do not trigger unless revealed | `gx-core::trigger` probe skips entries whose source was never public | `check` | follows (code read; no scenario): trigger probe only indexes battlefield sources not phased out or face down (`gx-core::trigger::siege`) |
 | 603.2g | Prevented or replaced events do not trigger | `gx-core::trigger` probes run on written events only; an occurrence of 0 damage matches no damage row (`trigger::dmgtrig`) | `index` | follows |
 | 603.2h | "Do this only once each turn" | `gx-core::trigger` `last_turn` stamp, kept in the store ([D1](../hld/00-decisions.md)) | `index` | partial: reserved at queue |
 | 603.3 | Put on the stack the next time a player would get priority | `gx-core::control::trigger` | `frame` | follows |
@@ -40,16 +40,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.6b | Characteristic effects apply as it enters | `gx-view::chars` refreshed before the after-write probe | `view` | follows |
 | 603.6c | Leaves-the-battlefield triggers | `gx-view::trig_index` look-back flag | `index` | follows |
 | 603.6d | "Enters with" and "as enters" are static, not triggers | `gx-compile::keyword` to replacement entries | `compile` | follows |
-| 603.6e | Aura triggers on the enchanted permanent leaving | `gx-view::trig_index` look-back entry with the attached-to filter | `index` | unknown |
+| 603.6e | Aura triggers on the enchanted permanent leaving | `gx-view::trig_index` look-back entry with the attached-to filter | `index` | follows: scenario `attached-to-trigger-subject-filter` (Aura dies-from-attached) via `gx-view::trig_index` attached filter |
 | 603.7 | Delayed triggered abilities | `gx-core::exec` `DELAY` op | `op` | follows |
 | 603.7a | Created during resolution only | `gx-core::exec` `DELAY` op legal only in routines that resolve | `op` | follows |
 | 603.7b | Triggers once unless it has a stated duration | `gx-view::trig_index` once flag | `index` | follows |
 | 603.7c | Still affects the object across characteristic changes | `gx-state::store` ObjRef incarnation | `table` | partial: new-object check on some bodies |
 | 603.7d | A spell's delayed trigger: source the spell, its controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
 | 603.7e | An ability's delayed trigger: same source and controller | `gx-core::exec` `DELAY` copies source and controller | `op` | follows |
-| 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified |
-| 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | unknown: not audited |
-| 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | unknown: not traced |
+| 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | not-impl: DELAY is made only by resolving abilities, not by a static's replacement |
+| 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | not-impl: no delayed trigger created by a static allowing an action |
+| 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | follows: `gx-core::exec::delay` DELAY; scenario `an-ability-creates-a-delayed-trigger-for-its-controller` |
 | 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket; `on_stack` flag kept in the store ([D1](../hld/00-decisions.md)); `PopStack` of an ability copy leaves the mark set | `index` | follows: `scenarios/603/a-state-trigger-waits-once-on-the-stack.scn`, `scenarios/603/a-copy-of-a-state-trigger-does-not-free-the-original.scn`, `gx-core/tests/trigger_fixes.rs` |
 | 603.9 | Triggers on a player losing the game | `gx-view::trig_index` player-loses bucket | `index` | follows |
 | 603.10 | Normally the state after the event is checked | `gx-core::trigger` after-write probe | `index` | follows |
@@ -60,9 +60,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.10e | Spell-countered triggers look back | `gx-core::trigger` look-back probe | `index` | not-impl: no countered mode |
 | 603.10f | Player-loses triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
 | 603.10g | Planeswalking-away triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
-| 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` linked-ability id shared by the pair | `compile` | unknown: not audited |
+| 603.11 | A static ability linked to triggered abilities | `gx-compile::routine` linked-ability id shared by the pair | `compile` | follows (code read; no scenario): linked statics read through `gx-core::control::resolve::linked` |
 | 603.12 | Reflexive triggered abilities | `gx-core::exec` `REFLEX` op appends to the pending area | `op` | partial: granted bodies inline |
-| 603.12a | A reflexive trigger fires once per resolution | `gx-core::exec` `REFLEX` op guarded per resolution | `op` | unknown: not traced |
+| 603.12a | A reflexive trigger fires once per resolution | `gx-core::exec` `REFLEX` op guarded per resolution | `op` | follows: scenario `a-reflexive-trigger-triggers-once-per-event`; `gx-core::exec::delay` REFLEX |
 
 ## How the reference engines do it
 

@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 713.8b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: fixed order |
 | 713.8c | Effects that find the new object find both cards | `gx-state::zone` move returns every new ObjRef | `event` | deviates: follows only one |
 | 713.8d | Replacements on the melded permanent's move apply to all | `gx-core::replace` once for the pile | `index` | follows |
-| 713.8e | It counts as one object moving | `gx-core::trigger` event batch counts the pile once | `index` | unknown: not located |
+| 713.8e | It counts as one object moving | `gx-core::trigger` event batch counts the pile once | `index` | not-impl: meld not built; no pile event exists |
 | 713.9 | Name choices may name the combined back face | `gx-core::control::choose` name choice offers the melded row's name | `decision` | follows |
 | 714 | Group title | none | `definition` | none |
 | 714.1, 714.2, 714.2a-714.2c | Substitute cards and what they show; the write-in style now stands for any double-faced or meld card | none: a physical stand-in; the object is the card | `definition` | n/a: physical |

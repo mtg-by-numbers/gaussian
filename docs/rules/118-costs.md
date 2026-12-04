@@ -78,16 +78,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.9b | Alternative costs are usually optional | `gx-core::control::cast` stage 1 choice | `decision` | follows |
 | 118.9c | Alternative costs do not change the mana cost | `gx-view::chars` | `view` | follows |
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
-| 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
-| 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement; `gx-core::control::cast::convoke` lowers the locked `PLAN` pip when a tap replacement drops or skips the convoke tap, inline (`answer`) or after a CR 616.1 choice (`resumed`) | `index` | unknown: not reached |
-| 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`) |
+| 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | follows (code read; no scenario): each cost is paid in its own cast or activate frame (`gx-core::control::cast::costs`, `control::activate::costs`); a resolution pays no other cost |
+| 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement; `gx-core::control::cast::convoke` lowers the locked `PLAN` pip when a tap replacement drops or skips the convoke tap, inline (`answer`) or after a CR 616.1 choice (`resumed`) | `index` | follows: a payment changed by a replacement still pays (`gx-core::control::cast::convoke`); crate test `convoke_replaced_tap` |
+| 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | follows: resolution-time payments (`gx-core::exec::pay`, `control::choose::pay`); scenarios `ward-pay-life-counters-unless-paid`, `ward-counters-unpaid-opponent-spell`; test `w11_pay` `an_unpayable_cost_is_not_asked` |
 | 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
-| 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |
+| 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | not-impl: no "may search; if you do" lowering checks the choice to search (`gx-front::lower::library` lowers the search alone) |
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-core::cost` pip split | `op` | follows |
 | 118.13a | Split chosen while casting or activating | `gx-core::control::cast` stage 1 (601.2b) | `decision` | follows |
 | 118.13b | Split chosen at payment for resolution costs | `PAY_COST` in `Resolve` | `decision` | follows |
 | 118.13c | Split chosen for special-action costs | `gx-core::legal` special action frame | `decision` | follows |
-| 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | unknown: not reached |
+| 118.14 | "Mana of any type can be spent" | `gx-core::mana` accept mask widened to all six | `check` | not-impl: no "mana of any type can be spent" permission (`gx-core::control::admit` reads restriction classes only) |
 
 ## How the reference engines do it
 

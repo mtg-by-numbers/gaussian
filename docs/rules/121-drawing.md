@@ -49,21 +49,21 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 121 | Group title | none | `definition` | none |
 | 121.1 | Drawing moves the top library card to hand; the draw step draw | `gx-state::event` `Draw` | `event` | follows |
 | 121.2 | Cards are drawn one at a time | `gx-core::exec` `DRAW` op loop | `op` | follows |
-| 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | unknown: not reached |
-| 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | unknown: not reached |
+| 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | not-impl: draw replacements apply per single draw (`gx-core::exec::seat_ops::draw`); none reads the instruction's count |
+| 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | not-impl: no "can't draw more than one each turn" effect is lowered |
 | 121.2c | Several players draw: active player first, then turn order | `gx-core::exec` `DRAW` seat order, `FOR_EACH_SEAT` from the active seat | `op` | follows |
-| 121.2d | Shared team turns draw order | `gx-core::control::step` team draw order; plan: [15](../hld/15-everything-in.md) | `deferred` | unknown: not reached |
-| 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | unknown: not reached |
-| 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached |
+| 121.2d | Shared team turns draw order | `gx-core::control::step` team draw order; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a: no shared team turns |
+| 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | follows: an optional draw is offered on an empty library; scenarios `an-optional-draw-may-be-declined`, `an-optional-draw-op-is-offered-on-an-empty-library` |
+| 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | follows: another seat's choice; scenarios `another-seat-may-be-offered-an-empty-draw`, `a-seat-chooses-whether-another-seat-draws` |
 | 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `SEAT_STATUS` drew from empty | `check` | follows |
 | 121.5 | Library-to-hand without "draw" is not a draw | `gx-prog::op` `MOVE` (emits `ZoneMove`) versus `DRAW` (emits `Draw`); triggers in `gx-core::trigger::program` | `event` | follows |
-| 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` | `index` | unknown: not reached |
-| 121.6a | A draw replacement applies even with an empty library | `gx-core::replace` probed before the empty test | `index` | unknown: not reached |
-| 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec` `DRAW` loop runs the replacement routine to the end | `op` | unknown: not reached |
-| 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec` `DRAW` result register empty when replaced | `op` | unknown: not reached |
-| 121.7 | Replacements whose result includes draws | `gx-core::replace` replacement routine calls `DRAW` | `index` | unknown: not reached |
-| 121.8 | A card drawn during casting stays face down until the cast ends | `gx-core::control::cast` hides cards drawn while a `Cast` frame is open | `frame` | unknown: not reached |
-| 121.9 | Option to reveal as drawn: the player may look first | `gx-core::control::choose` reveal choice after the `Draw` is visible to its seat | `decision` | unknown: `REVEAL` has no fold route (#858) and no register holds the drawn card |
+| 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` | `index` | follows: a draw replacement (`gx-core::replace`); scenarios `draw-two-replaces-a-draw`, `draw-step-draw-is-replaced` |
+| 121.6a | A draw replacement applies even with an empty library | `gx-core::replace` probed before the empty test | `index` | follows (code read; no scenario): `DRAW` stages a `Draw` event with no card on an empty library, so a replacement still sees it (`gx-core::exec::seat_ops::draw`) |
+| 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec` `DRAW` loop runs the replacement routine to the end | `op` | follows: each draw is its own batch, so a replacement finishes before the next draw (`gx-core::exec::seat_ops::draw`); scenarios `draw-two-replaces-a-draw`, `several-draws-are-drawn-one-at-a-time` |
+| 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec` `DRAW` result register empty when replaced | `op` | not-impl: no effect that acts on a drawn card is lowered |
+| 121.7 | Replacements whose result includes draws | `gx-core::replace` replacement routine calls `DRAW` | `index` | follows: a replacement's draws happen one at a time; scenario `draw-two-replaces-a-draw` |
+| 121.8 | A card drawn during casting stays face down until the cast ends | `gx-core::control::cast` hides cards drawn while a `Cast` frame is open | `frame` | not-impl: a card drawn mid-cast is not kept face down |
+| 121.9 | Option to reveal as drawn: the player may look first | `gx-core::control::choose` reveal choice after the `Draw` is visible to its seat | `decision` | not-impl: `REVEAL` has no fold route (#858) and no register holds the drawn card |
 
 ## How the reference engines do it
 

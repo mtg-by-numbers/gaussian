@@ -54,9 +54,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 116.2 | The list of special actions | `gx-core::legal` | `decision` | follows |
 | 116.2a | Playing a land; land-play count and timing | `gx-core::legal` land row with `cast_cand` timing and a `TALLY` land count | `decision` | follows |
 | 116.2b | Turning a face-down creature face up | `gx-core::control::special` `turn_face_up` (manifest, cloak, morph and disguise alike) and the `TurnFaceUp` event | `compile` | partial: manifest and cloak paths never reached |
-| 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | unknown: not reached |
-| 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | unknown: not reached |
-| 116.2e | The one card that may be discarded at instant speed | `gx-compile::keyword` card-specific special action | `compile` | unknown: not reached |
+| 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | not-impl: no special action ends an effect or stops a delayed trigger (`gx-core::control::special` lists land plays and turning face up only) |
+| 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | not-impl: no special action ignores a static ability (`gx-core::control::special`) |
+| 116.2e | The one card that may be discarded at instant speed | `gx-compile::keyword` card-specific special action | `compile` | not-impl: no discard-at-instant-speed special action (`gx-core::control::special`) |
 | 116.2f | Exiling a suspend card from hand | `gx-compile::keyword` suspend | `compile` | follows |
 | 116.2g | Putting a chosen companion into hand for {3} | `gx-compile::keyword` companion, `ZoneMove` from outside the game | `compile` | not-impl |
 | 116.2h | Foretelling a card from hand | `gx-compile::keyword` foretell | `compile` | follows |

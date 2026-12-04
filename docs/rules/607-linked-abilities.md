@@ -57,27 +57,27 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 607 | Group title | none | `definition` | none |
 | 607.1 | Two printed abilities where one acts and the other refers to it | `gx-compile::layout` linked-ability ids; `gx-state::store` linked-ability records | `compile` | partial: links per object, not per pair |
-| 607.1a | A granted ability printed inside the granting ability counts as printed | `gx-compile::layout` linked-ability id spans the granted ability | `compile` | unknown: not audited |
-| 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` linked-ability id shared across faces | `compile` | unknown: not audited |
-| 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited |
-| 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | unknown: not audited |
+| 607.1a | A granted ability printed inside the granting ability counts as printed | `gx-compile::layout` linked-ability id spans the granted ability | `compile` | n/a: definition of what counts as printed for linking |
+| 607.1b | Both faces of a nonmodal double-faced object count | `gx-compile::layout` linked-ability id shared across faces | `compile` | n/a: definition covering both faces of a double-faced object |
+| 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | n/a: definition allowing an ability to link to itself |
+| 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | n/a: definition of links across a permanent and its token or emblem |
 | 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4); lowered by `gx-front::lower::enter` (the entry choice, `Entry::choose`, and the `Chosen` filter leaf), `gx-front::lower::cda` (`ChosenType`) and `gx-front::lower::mana` (`Chosen` mana), compiled by `gx-compile::enter`, `filter`, `cda` (tests `chosen_value`; a grant over the chosen type refuses `engine:entry grant chosen`) | `table` | n/a |
 | 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record | `table` | follows |
-| 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | unknown: not audited |
-| 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | unknown: not audited |
+| 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | follows (code read; no scenario): `LINK` op records exiled cards for the later reference |
+| 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | follows (code read; no scenario): `LINK` records objects put onto the battlefield for later reference |
 | 607.2d | "Choose a value" and the ability that refers to it | linked-ability record value | `table` | partial: one value per object |
 | 607.2e | Noted information and the ability that refers to it | linked-ability record value | `table` | partial: one value per object |
 | 607.2f | A choice between words and the ability that uses it | linked-ability record value | `table` | partial: one value per object |
 | 607.2g | A cost paid on entering and the ability that refers to it | linked-ability record value set by the entering replacement | `table` | partial: one value per object |
-| 607.2h | A static and triggered abilities in one paragraph | `gx-compile::layout` one linked-ability id per paragraph | `compile` | unknown: not audited |
+| 607.2h | A static and triggered abilities in one paragraph | `gx-compile::layout` one linked-ability id per paragraph | `compile` | follows (code read; no scenario): linked statics and triggers share one link row in `gx-core::control::resolve::linked` |
 | 607.2i | An additional cost and the ability that refers to it | linked-ability record set at `Cast` stage 8 | `table` | follows |
 | 607.2j | A variable additional cost and the ability that refers to it | linked-ability record amount set at `Cast` stage 8 | `table` | follows |
-| 607.2k | Champion's two abilities | `gx-compile::keyword` expands champion with one linked-ability id | `compile` | unknown: not audited |
+| 607.2k | Champion's two abilities | `gx-compile::keyword` expands champion with one linked-ability id | `compile` | not-impl: no Champion keyword linking found |
 | 607.2m | Anchor words link to the choosing ability | linked-ability record value | `table` | partial: one value per object |
-| 607.2n | Cards exiled before the game, referred to later | exile set written by `control::game` at start | `table` | unknown: not audited |
+| 607.2n | Cards exiled before the game, referred to later | exile set written by `control::game` at start | `table` | not-impl: no link to cards exiled before the game |
 | 607.2p | A choice for a characteristic-defining ability | linked-ability record value read by `gx-view::chars` | `view` | partial: one value per object |
-| 607.2q | Cards exiled while paying a cast cost, referred to later | exile set written at `Cast` stage 7 | `table` | unknown: not audited |
-| 607.3 | "The exiled card" with several exiled | the reading op takes the set; a single-object reference reads its only member | `op` | unknown: not traced |
+| 607.2q | Cards exiled while paying a cast cost, referred to later | exile set written at `Cast` stage 7 | `table` | not-impl: no link from cards exiled while paying a cast cost |
+| 607.3 | "The exiled card" with several exiled | the reading op takes the set; a single-object reference reads its only member | `op` | follows (code read; no scenario): resolve linked reads all linked objects, not only the first |
 | 607.4 | One ability in several pairs | `gx-compile::layout` an ability may carry several linked-ability ids | `compile` | follows |
 | 607.5 | Pairs acquired together stay linked to each other | linked-ability instance id = the granting effect's id | `table` | partial: acquired pairs share printed slots |
 | 607.5a | A gained ability whose partner was not gained refers to nothing | no record for that instance: reads undefined | `table` | deviates: a copy keeps its earlier chosen colour |

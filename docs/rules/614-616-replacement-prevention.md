@@ -32,24 +32,24 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.9 | Redirecting damage to another recipient | `gx-compile::routine` instead routine with a new recipient | `compile` | follows |
 | 614.10 | Skipping an event, step, phase or turn | `gx-core::control::step` begin proposals; skip routine | `frame` | partial: combat phases only |
 | 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | follows: a step queued after a skipped step never runs |
-| 614.10b | "Skip, then do X" is one replacement | `gx-compile::routine` instead routine | `compile` | unknown: not audited |
+| 614.10b | "Skip, then do X" is one replacement | `gx-compile::routine` instead routine | `compile` | follows: scenario `skip-step-gain-instead` (one replacement skips each step and gains life) |
 | 614.11 | Draw replacements apply with an empty library | `gx-state::event` `Draw` proposed regardless of library size | `event` | follows |
-| 614.11a | A replaced draw within a sequence completes before the next | `gx-core::exec` draw loop, one proposal per draw | `op` | unknown: not audited |
-| 614.11b | Draw plus an action on that card when the draw is replaced | `gx-compile::routine` the action names the drawn card register | `compile` | unknown: not audited |
+| 614.11a | A replaced draw within a sequence completes before the next | `gx-core::exec` draw loop, one proposal per draw | `op` | follows (code read; no scenario): `gx-core::exec` draw loop proposes one draw at a time; `draw-two-replaces-a-draw` covers replacement of one draw only |
+| 614.11b | Draw plus an action on that card when the draw is replaced | `gx-compile::routine` the action names the drawn card register | `compile` | partial: draw replaced is handled, but a following action on 'that card' when the draw is replaced is untested and unverified |
 | 614.12 | Entering replacements see the permanent as it would exist; a redirected entry drops its own counter rows (122.6) | `gx-core::replace` ETB projection, `replace::entering::attach_holds` | `index` | follows |
 | 614.12a | Choices for entering replacements are made before entering | `gx-core::control::replace`'s entry stage (`Replace` frame at `step` `ENTRY`) poses a `Choose` of kind `TYPE` or `COLOUR` above itself before phase 1, so nothing of the batch is written until the controller-to-be answers; one batch making several such entries asks them in APNAP order (`gx-core::replace::apnap_order`, which counts a pending mark as a question the batch will ask, CR 101.4); the mark row is freed by the turn sweep once its object is gone (CR 400.7) (`gx-core::control::choose::chosen`, `gx-core::chosen`; tests `entry_choice`, `entry_choice_sweep_apnap`) | `decision` | follows |
-| 614.12b | Combined costs of several entering choices must be payable | `gx-core::control::replace` joint legality of the choice | `check` | unknown |
-| 614.12c | Enter with a chosen anchor-word ability | `gx-compile::keyword` linked choice stored on the object | `compile` | unknown |
-| 614.13 | Entering replacements may move other objects | `gx-core::control::replace` instead routine | `frame` | unknown: not reached |
-| 614.13a | Choosing a number of objects while applying; nothing already entering or leaving a zone in the same event may be chosen (widened at the 2026-11-06 pin from objects entering to objects entering or leaving any zone; the old no-second-move subrule is gone) | `gx-core::control::choose` candidates exclude every ObjRef in the event's move set | `decision` | unknown: not reached |
-| 614.13b | A library card that is entering is not milled or exiled | `gx-core::control::replace` excludes the moving ObjRef | `check` | unknown: not reached |
-| 614.14 | Exiling replacement linked to "the exiled cards" | `gx-compile::routine` linked-ability id written on the exiled objects | `compile` | unknown |
+| 614.12b | Combined costs of several entering choices must be payable | `gx-core::control::replace` joint legality of the choice | `check` | not-impl: no joint payability check for several entering choices found in `gx-core::control::replace` |
+| 614.12c | Enter with a chosen anchor-word ability | `gx-compile::keyword` linked choice stored on the object | `compile` | not-impl: no anchor-word choice stored on the entering object found |
+| 614.13 | Entering replacements may move other objects | `gx-core::control::replace` instead routine | `frame` | not-impl: entering replacements only modify the entering object; none move other objects |
+| 614.13a | Choosing a number of objects while applying; nothing already entering or leaving a zone in the same event may be chosen (widened at the 2026-11-06 pin from objects entering to objects entering or leaving any zone; the old no-second-move subrule is gone) | `gx-core::control::choose` candidates exclude every ObjRef in the event's move set | `decision` | not-impl: no choosing of objects while applying an entering replacement |
+| 614.13b | A library card that is entering is not milled or exiled | `gx-core::control::replace` excludes the moving ObjRef | `check` | not-impl: no entering-library-card exclusion for mill or exile effects |
+| 614.14 | Exiling replacement linked to "the exiled cards" | `gx-compile::routine` linked-ability id written on the exiled objects | `compile` | not-impl: no linked 'the exiled cards' record written by exiling replacements found |
 | 614.15 | Self-replacement effects are part of the effect | `gx-compile::routine` inline branch before the proposal | `compile` | follows |
 | 614.16 | Token and counter replacements also apply to replacement output | `gx-core::control::replace` child events probe the index | `index` | follows |
 | 614.17 | "Can't" effects are not replacements but work alike | `gx-view::repl_index` entries of replacement class can't | `index` | follows |
 | 614.17a | "Can't" must exist before the event | `gx-core::replace` probe | `index` | follows |
-| 614.17b | No paying a cost that includes an event that can't happen | `gx-core::cost` probes the can't replacement class before payment | `check` | unknown |
-| 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | unknown |
+| 614.17b | No paying a cost that includes an event that can't happen | `gx-core::cost` probes the can't replacement class before payment | `check` | partial: tap and life-payment costs check a `can't` replacement (`gx-core::control::activate::costs`); other event costs (sacrifice, discard, exile) do not |
+| 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | follows: scenario `cant-gain-life` (the can't class ends the replacement frame) |
 | 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
 | 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a static replacement's definition comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`; a real card's combat-damage prevention lowered by `gx-front::lower::replace` and compiled by `gx-compile::replace`), and one a resolution creates from `Program::repl_routine` keyed by the row's `rider`, staged by the `SHIELD` op (D-M1S-3; scenario word `replacement-routine`). A shield row's duration (`gx-state::event::emit::shield_dur`, read through `emit::dur`) names the point that ends it, `gx-core::control::leave::Ends`: cleanup's end-of-turn (514.2), the controller's next turn (611.2b), the combat phase's end (511.3), or static, which no clock ends | `index` | follows |
@@ -72,10 +72,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 616.1a | Self-replacement first | `gx-compile::routine` inline branch | `compile` | follows |
 | 616.1b | Then control-on-entering effects | `gx-view::repl_index` replacement class control | `index` | not-impl: never read |
 | 616.1c | Then copy-on-entering effects | `gx-view::repl_index` replacement class copy | `index` | not-impl: copy layer dropped |
-| 616.1d | Then back-face-up entering effects | `gx-view::repl_index` replacement class back face | `index` | unknown: not reached |
+| 616.1d | Then back-face-up entering effects | `gx-view::repl_index` replacement class back face | `index` | not-impl: `repl_index::class::BACK_FACE` is defined but no entry is assigned it; never read |
 | 616.1e | Then any applicable effect | `gx-core::control::replace` Choose over replacement class other | `decision` | follows |
 | 616.1f | Repeat over effects not yet applied | `gx-core::control::replace` re-probe with the applied set | `frame` | follows |
-| 616.1g | An effect on a contained event waits for the outer one | `gx-core::control::replace` nested frame pushed after the outer choice | `frame` | unknown |
+| 616.1g | An effect on a contained event waits for the outer one | `gx-core::control::replace` nested frame pushed after the outer choice | `frame` | follows (code read; no scenario): `gx-core::replace` re-probes with the applied set; related scenario `a-modified-event-meets-a-new-replacement` |
 | 616.2 | Effects that become applicable after a modification | `gx-core::control::replace` re-probe | `frame` | follows |
 
 ## How the reference engines do it

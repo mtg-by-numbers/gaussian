@@ -60,8 +60,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.5a | Equipped creature | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::exec::attach` and `gx-compile::keyword` equip row; `gx-core::control::sba` (704.5n) for illegal attachments | `check` | partial: an illegal attach moves, then the SBA unattaches |
 | 301.5c | An Equipment creature cannot equip (unless reconfigure); an illegal one becomes unattached | `gx-core::exec` attach check; `gx-core::control::sba` | `check` | partial: Equipment creature not detached |
-| 301.5d | Equipment controller is separate from the creature's | `gx-state::store` `CONTROLLER` per object | `table` | unknown: not reached |
-| 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | unknown |
+| 301.5d | Equipment controller is separate from the creature's | `gx-state::store` `CONTROLLER` per object | `table` | follows (code read; no scenario): `gx-state::store` `CONTROLLER` is per object, attaching never writes it |
+| 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | follows (code read; no scenario): `gx-core::exec` ATTACH_TO checks legality; a plain move enters unattached |
 | 301.5f | "Equipped creature" means whatever creature it is attached to | `gx-compile::filter` atom attached-to; a non-Equipment source on a creature host (`scenarios/301/a-static-attached-to-follows-a-non-equipment.scn`) | `filter` | follows |
 | 301.6 | Fortification attaches only to a land | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.7 | Vehicles and crew | `gx-compile::keyword` crew row (702.122) | `compile` | follows |
@@ -87,10 +87,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4b | Enchanted object or player | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 303.4c | An illegally attached Aura goes to the graveyard | `gx-core::control::sba` (704.5m) | `check` | follows |
 | 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-core::control::sba` (704.5m) | `check` | not-impl |
-| 303.4e | Aura controller is separate from the enchanted object's | `gx-state::store` `CONTROLLER` | `table` | unknown |
+| 303.4e | Aura controller is separate from the enchanted object's | `gx-state::store` `CONTROLLER` | `table` | follows: `CONTROLLER` per object; crate tests `gx-core/tests/fx8_leave.rs`, `departure_walks.rs` cite it |
 | 303.4f | An Aura entering without being cast: its controller chooses what it enchants | `gx-core::control::choose` as the Aura enters (not a target) | `decision` | follows |
 | 303.4g | No legal object to enchant: the Aura stays where it is | `gx-core::exec` move op refuses the move | `op` | follows |
-| 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec` move op | `op` | unknown |
+| 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec` move op | `op` | follows: only an Aura spell or token enters attached; Equipment enters unattached (scenario `an-equipment-enters-unattached-and-equips-at-sorcery-speed`) |
 | 303.4i | An Aura put onto the battlefield attached illegally stays put | `gx-core::exec` move op | `op` | follows |
 | 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | follows |
 | 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |

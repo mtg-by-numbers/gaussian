@@ -51,20 +51,20 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 706.1a | "N-sided die" and "dN" | `gx-ir::value` die kind | `front` | follows |
 | 706.1b | An agreed alternate method is allowed | `gx-state::rng` the seeded stream is the method | `op` | follows |
 | 706.2 | The natural result and modified result | `gx-state::event` `Chance` (die) carries both | `event` | follows |
-| 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | unknown |
-| 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | unknown |
+| 706.2a | Optional modifiers and their costs | `gx-core::control::replace` optional entry with a cost | `decision` | not-impl: no optional die-result modifier entries with costs found |
+| 706.2b | The roller orders several modifiers | `gx-core::control::replace` decider is the roller | `decision` | not-impl: no ordering of several die modifiers by the roller |
 | 706.3 | Results tables | `gx-compile::routine` branch on the final result | `compile` | partial: results tables only |
 | 706.3a | Striations and their ranges | `gx-compile::routine` range table | `compile` | partial |
 | 706.3b | The roll, its modifiers and the table are one ability | `gx-compile::routine` one routine | `compile` | partial |
 | 706.3c | "Roll again" uses the same kind and number of dice | `gx-compile::routine` loop back to `ROLL` | `compile` | partial |
 | 706.4 | Rolls with no results table | `gx-compile::routine` result register read by the routine | `compile` | follows |
-| 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | unknown |
+| 706.5 | Celebr-8000: two dice with an added effect on a match | `gx-compile::routine` card-specific branch | `compile` | not-impl: no two-dice match effect |
 | 706.6 | An ignored roll never happened | `gx-core::control::replace` instead routine drops `Chance` (die) | `frame` | partial: drops results |
 | 706.7 | Planechase: the planar die | `gx-core::exec` `ROLL` planar kind, a `Chance` (planar) event ([15](../hld/15-everything-in.md)) | `deferred` | n/a |
-| 706.8 | Storing die results on a permanent | `gx-state::store` `HISTORY` (stored dice) on the object | `table` | unknown |
-| 706.8a | What storing means | `gx-state::event` `Act` (die stored) | `event` | unknown |
-| 706.8b | Rerolling stored results | `gx-state::event` `Chance` (reroll) | `event` | unknown |
-| 706.8c | Linked abilities that refer to stored results | `gx-compile::routine` linked-ability id | `compile` | unknown |
+| 706.8 | Storing die results on a permanent | `gx-state::store` `HISTORY` (stored dice) on the object | `table` | not-impl: no stored die results on a permanent |
+| 706.8a | What storing means | `gx-state::event` `Act` (die stored) | `event` | not-impl: storing die results not built |
+| 706.8b | Rerolling stored results | `gx-state::event` `Chance` (reroll) | `event` | not-impl: `Chance` Reroll kind exists, but rerolling stored results does not |
+| 706.8c | Linked abilities that refer to stored results | `gx-compile::routine` linked-ability id | `compile` | not-impl: no linked abilities referring to stored die results |
 
 ## How the reference engines do it
 
