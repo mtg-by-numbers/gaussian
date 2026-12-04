@@ -43,8 +43,10 @@ gx_census(
 gx_tests(
     lib = ":gx_front",
     card_data = [
+        "case_layout",
         "census",
         "census_out",
+        "copy_of",
         "ir_version",
         "lower_index",
         "readings",
@@ -59,7 +61,9 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "case_layout",
         "census_out",
+        "copy_of",
         "ir_version",
         "lower_index",
         "w10_anyof",
