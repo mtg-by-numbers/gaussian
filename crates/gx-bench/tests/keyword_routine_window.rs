@@ -1,3 +1,4 @@
+// card-data: none (id arithmetic over the program's window constants; no card data)
 //! The built-in keyword triggered ability codes and the program's routine ids
 //! share one u16 key space: a keyword code inside a routine window makes a
 //! card's own trigger resolve as that keyword's counter (CR 608.2c) and its

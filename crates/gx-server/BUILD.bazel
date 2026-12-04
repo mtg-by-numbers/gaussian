@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE")
+load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -35,6 +35,15 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# The shared census (D-AP12): the session tests load the release through
+# `real::{program,commander,bench_game,cmdr_game}`, which read `gx-bench`'s
+# lowered table and verdicts caches.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl); the session tests play the
 # real Commander decks of gx-bench through the pinned release.
 gx_tests(
@@ -56,6 +65,23 @@ gx_tests(
         "policy_native",
         "record",
         "restricted_mana_owed",
+        "session",
+        "soak",
+        "tcp_game",
+        "w11_deal",
+        "wire_golden",
+    ],
+    # The tests that lower the release through `gx_server::real`'s loaders; the
+    # rest build their cards by hand.
+    census_data = [
+        "chain",
+        "fx_session",
+        "limits",
+        "lobby",
+        "lobby_cmdr",
+        "lobby_create",
+        "policy_native",
+        "record",
         "session",
         "soak",
         "tcp_game",

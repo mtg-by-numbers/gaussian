@@ -1,3 +1,4 @@
+// card-data: none (invented rows only; no card release)
 //! The real-card program serves compiled static conditions (D-M2, CR 110.5,
 //! 611.3a, 903.3, 119.1, 508.1c): `Program::has_static_conds`,
 //! `static_cond`, `static_cond_arg`, `has_dynamic_static_conds` and
