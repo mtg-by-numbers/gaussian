@@ -10,6 +10,11 @@
 The old pages (results, compare, search-sim, scaling, audit) are redirects written by the site build
 (tools/site/build.py MOVED).
 
+The bot's baselines are kept in docs/bench/history.json (one entry per published baseline, the rows it
+measured): `main` appends the baseline it renders and writes the file, so the history grows on every
+re-measure without anyone editing JSON by hand; `check` refuses a file that does not end at the baseline
+being published.
+
   python3 tools/bench/page.py            # rewrite the page
   python3 tools/bench/page.py --check    # exit 1 if the page and the JSON disagree
 
@@ -34,6 +39,7 @@ BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
 PAGE = os.path.join(ROOT, "docs", "bench", "README.md")
 METHODS = os.path.join(ROOT, "docs", "bench", "methods.md")
 REFERENCE = os.path.join(ROOT, "docs", "hld", "spec", "bench-reference.json")
+HISTORY = os.path.join(ROOT, "docs", "bench", "history.json")
 SEARCH_SIM = os.path.join(ROOT, "docs", "hld", "spec", "bench-search-sim.json")
 SCALING = os.path.join(ROOT, "docs", "hld", "spec", "bench-scaling.json")
 IMG = os.path.join(ROOT, "docs", "bench", "img")
@@ -1060,7 +1066,9 @@ def render_speed(doc, ref, sim, scaling):
     out += glance["charts"]["One real game, same decks"] + [""]
     out += method("How it is measured: the same game on three engines", [
         glance["why"]["One real game, same decks"][:1].upper() + glance["why"]["One real game, same decks"][1:] + "."])
-    # 4. scaling
+    # 4. how the number has moved from baseline to baseline
+    out += speed_sections.history_section(speed_sections.history(doc, ref, HISTORY, load), image)
+    # 5. scaling
     if scaling:
         pf = scaling_page.fit_of(scaling, "gaussian", "perms", "pass")
         dpf = scaling_page.fit_of(scaling, "dirac", "perms", "pass")
@@ -1145,6 +1153,9 @@ def provenance(ctx):
     numbers re-make with the refresh command; a reference engine's name its own command only where
     `bench-reference.json` marks the row reproducible from the pinned public source."""
     doc, row, field, path = ctx["doc"], ctx["row"] or {}, ctx["field"], ctx["path"]
+    if ctx["file"].endswith("history.json"):
+        # docs/bench/history.json: one entry per baseline, its own commit and build, Callgrind Ir per unit
+        return "callgrind", row.get("commit"), row.get("build"), manifest.REFRESH
     engine = row.get("engine") or next((x for x in path if x in ("dirac", "gorge", "gaussian")), None) \
         or ("dirac" if path[:1] == ("pod",) else "gaussian")
     if ctx["file"].endswith("bench-reference.json") and path[:1] == ("history",):
@@ -1208,12 +1219,33 @@ def build(doc, entries=None):
     return out
 
 
+def history_text(doc):
+    """docs/bench/history.json's text: the bot's baselines, oldest first, with the baseline being
+    rendered appended (speed_sections.history). Sorted keys and one space of indent, so it diffs entry by
+    entry and a second run writes the same bytes."""
+    hist = speed_sections.history(doc, load(REFERENCE), HISTORY, load)
+    return json.dumps({"_about": speed_sections.HISTORY_ABOUT, "baselines": hist},
+                      indent=1, sort_keys=True) + "\n"
+
+
 def check():
     """None when the pages, charts and manifest rows match the JSON and every number on the docs pages is
     a manifest value (manifest.check), else the problem."""
     if not os.path.exists(BASELINE):
         return None
     doc = load(BASELINE)
+    if not os.path.exists(HISTORY):
+        return "docs/bench/history.json lacks the baseline's commit: run tools/bench/page.py"
+    with open(HISTORY, encoding="utf-8") as f:
+        have = f.read()
+    try:
+        last = (json.loads(have).get("baselines") or [{}])[-1].get("commit")
+    except ValueError:
+        last = None
+    if last != doc.get("commit"):
+        return "docs/bench/history.json lacks the baseline's commit: run tools/bench/page.py"
+    if have != history_text(doc):
+        return "docs/bench/history.json disagrees with the bench JSON: run tools/bench/page.py"
     entries = {}
     want = build(doc, entries)
     for path, text in want.items():
@@ -1255,6 +1287,9 @@ def main():
         return 1 if problems else 0
     doc = load(BASELINE)
     os.makedirs(IMG, exist_ok=True)
+    hist_text = history_text(doc)
+    with open(HISTORY, "w", encoding="utf-8") as f:
+        f.write(hist_text)
     entries = {}
     want = build(doc, entries)
     for name in os.listdir(IMG):
@@ -1266,6 +1301,8 @@ def main():
         if path.endswith(".md"):
             print(f"bench page: wrote {os.path.relpath(path, ROOT)}")
     manifest.update(entries)
+    print(f"bench page: wrote {os.path.relpath(HISTORY, ROOT)} "
+          f"({len(json.loads(hist_text)['baselines'])} baselines)")
     print(f"bench page: wrote {manifest.rel(manifest.PATH)} ({sum(len(e['rows']) for e in entries.values())} rows)")
     return 0
 

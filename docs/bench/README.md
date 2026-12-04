@@ -99,6 +99,26 @@ All three play the identical 23-turn game (the same lands, casts, attackers, com
 
 </details>
 
+## How has it moved?
+
+The bot re-measures against the committed baseline and publishes the result as the next one; each baseline keeps the rows it measured. The rows charted here are the gated ones, the same rows the merge queue watches for a regression, each as a share of the first release-profile baseline below. A dash in the fold is a row that baseline did not measure.
+
+![Gated rows over the bot's baselines, first release baseline = 100: search_mark@4 100 to 70.2; trigger_wipe@4 100 to 93.8; replace_choice@4 100 to 58.5; fork@4 100 to 100.3; blob@4 100 to 100.0; transition@8 100 to 99.5; legal@8 100 to 91.1; search_mark@8 100 to 64.6; derive_dirty1@8 100 to 74.6](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
+
+Change against the previous baseline, `cc0b55d`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
+
+![Moved since the previous baseline (`cc0b55d`): replace_choice@4 -41.5%, search_mark@8 -35.4%, search_mark@4 -29.8%, derive_dirty1@8 -25.4%, legal@8 -8.9%, trigger_wipe@4 -6.2%](img/moved-since-the-previous-baseline.svg)
+
+<details>
+<summary>Full numbers: every baseline</summary>
+
+| Commit | Date | `search_mark@4` | `trigger_wipe@4` | `replace_choice@4` | `fork@4` | `blob@4` | `transition@8` | `legal@8` | `search_mark@8` | `derive_dirty1@8` | `real_cmdr_game@4` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `cc0b55dbb8` | 2026-11-29 | 34,500.6 | 829,233.2 | 50,078.0 | 73,989.0 | 2,959,177.0 | 8,718.6 | 3,108.0 | 43,663.8 | 4,468.0 | – |
+| `8a75409a3f` | 2026-12-01 20:20 UTC | 24,222.9 | 778,061.2 | 29,272.3 | 74,217.0 | 2,959,077.0 | 8,678.0 | 2,832.0 | 28,227.4 | 3,335.0 | 24,995.2 |
+
+</details>
+
 ## How does cost grow with the board?
 
 **A pass on gaussian grows by 529.8 instructions per added permanent, dirac's by 27.1: on today's code the gap widens with the board.** The growth is bookkeeping that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.
