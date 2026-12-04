@@ -12,7 +12,7 @@ use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
 use crate::dsl::{Activated, Def, LegWord, Triggered};
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Cond, Leg, On, Pips, Target, Timing, mana_bit, seat, tally, this};
+use gx_prog::spell::{Cond, Leg, On, Pips, Target, Timing, leg, mana_bit, seat, tally, this};
 use gx_view::ce::part::zone_bit;
 
 /// One triggered ability of a row: event, player relation, object
@@ -323,12 +323,25 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             mutation,
             Mutation::LoyaltyCostDropped | Mutation::LoyaltyRestrictionsDropped
         );
+    // CR 107.4e, 107.4f, 602.2b: each hybrid or Phyrexian symbol is a leg
+    // the activator announces, in printed order, before the other legs.
+    let (fixed, flex) = super::pips::split_flex(&a.cost)?;
+    let mut legs: Vec<Leg> = flex
+        .iter()
+        .filter(|_| mutation != Mutation::FlexSymbolDropped)
+        .map(|f| Leg {
+            kind: leg::FLEX_PIP,
+            n: f.pack(),
+            filter: Filter::ANY,
+        })
+        .collect();
+    legs.extend(words::legs(a, ids, mutation)?);
     Ok(AbilityRow {
         cost: pips(
             if mutation == Mutation::ActivationCostDropped {
                 ""
             } else {
-                &a.cost
+                &fixed
             },
             false,
         )?,
@@ -337,7 +350,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,
-        legs: words::legs(a, ids, mutation)?,
+        legs,
         zone: 0,
         targets,
         timing: if (a.sorcery

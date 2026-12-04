@@ -6,7 +6,7 @@
 //! This is the compiled program's view for `gx-core::control::cast` and
 //! `::resolve`, handed out by `gx_view::derive::Program::spell`. Pip order is
 //! the pip vector's (05-pip-vector.toml): W, U, B, R, G, C, S, generic.
-//! Two-colour hybrid pips are not carried yet (left in the w4-cast handoff).
+//! Hybrid and Phyrexian pips ride a side-list ([`FlexPip`]).
 
 use crate::filter::Filter;
 use crate::op::d02_ir_program_filters::Op;
@@ -724,4 +724,10 @@ pub mod leg {
     /// permanents that pass the filter and share one name (CR 602.5b,
     /// 201.2). Unused until M1R-7.
     pub const REQUIRES_SAME_NAME: u8 = 20;
+    /// One hybrid or Phyrexian symbol of the mana cost (CR 107.4e, 107.4f),
+    /// `n` its [`super::FlexPip::pack`]: the activator announces how it pays
+    /// it before the total is locked (CR 602.2b, 601.2b, 601.2f, 118.13);
+    /// a mana option joins the total, the life option is paid in the cost
+    /// stage (CR 119.4). The legs keep the symbols' printed order.
+    pub const FLEX_PIP: u8 = 21;
 }

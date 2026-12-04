@@ -14,6 +14,7 @@ pub mod combat;
 pub mod costmod;
 pub mod enter;
 pub mod filter;
+pub mod flex_leg;
 pub mod format;
 pub mod op;
 pub mod player_rule;

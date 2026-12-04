@@ -278,6 +278,7 @@ groups! {
     core_copy::CoreCopy + HOMES + SCOPED + PLAN,
     core_trig::CoreTrig + HOMES + SCOPED + PLAN,
     core_value::CoreValue + HOMES + SCOPED + PLAN,
+    cgap_costs::CgapCosts + HOMES + SCOPED + PLAN,
 }
 
 mod ext;
