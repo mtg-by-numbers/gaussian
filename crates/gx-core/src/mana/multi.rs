@@ -242,25 +242,38 @@ fn choice_pays(
     }
 }
 
-/// Necessary condition of payability: for every demand group (a type, `{S}`,
-/// generic), the admitted units that could pay one of its pips, counting each
-/// bucket at its best alternative for the group, cover the group's pips. It
-/// over-counts (a unit may serve several groups), so a `false` is exact and a
-/// `true` leaves the search to decide (CR 601.2g, 106.6).
+/// Necessary condition of payability: for every non-empty SET of demand groups
+/// (a type, `{S}`, generic), the admitted units that could pay at least one of
+/// the set's pips, counting each bucket at its best alternative for the set,
+/// cover the set's pips. It over-counts (a unit may serve several groups, and
+/// a bucket's best alternative is counted once per set, not split), so a
+/// `false` is exact and a `true` leaves the search to decide (CR 601.2g,
+/// 106.6). The singletons are the per-group check; the larger sets catch two
+/// groups that only one bucket can pay, which the per-group check lets through
+/// (#1615).
 fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
     use super::{GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
     let flex_n = usize::from(s.flex.len).min(super::FLEX);
     let nb = usize::from(s.multi.len).min(MULTI);
-    (0..GROUPS).all(|g| {
-        let need = u32::from(pips.get(pip_of(g)).copied().unwrap_or(0));
-        if need == 0 {
-            return true;
+    for set in 1u32..(1u32 << GROUPS) {
+        let mut need = 0u32;
+        for g in 0..GROUPS {
+            if (set >> g) & 1 != 0 {
+                need = need.saturating_add(u32::from(pips.get(pip_of(g)).copied().unwrap_or(0)));
+            }
         }
+        if need == 0 {
+            continue;
+        }
+        // Whether a unit of `key` and type `mask` pays at least one group of
+        // the set: the cells, flex entries and alternatives this counts.
+        let serves =
+            |key: u16, mask: u8| (0..GROUPS).any(|g| (set >> g) & 1 != 0 && accepts(g, key, mask));
         let mut have = 0u32;
         for &c in &s.cells {
             let k = mana::key_of(c);
-            if admits(admit, k) && accepts(g, k, type_mask(k)) {
-                have += u32::from(mana::count(c));
+            if admits(admit, k) && serves(k, type_mask(k)) {
+                have = have.saturating_add(u32::from(mana::count(c)));
             }
         }
         for i in 0..flex_n {
@@ -272,8 +285,8 @@ fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
                 continue;
             };
             let m = m & TYPE_BITS;
-            if m != 0 && admits(admit, k) && accepts(g, k, m) {
-                have += u32::from(n);
+            if m != 0 && admits(admit, k) && serves(k, m) {
+                have = have.saturating_add(u32::from(n));
             }
         }
         for b in 0..nb {
@@ -283,14 +296,17 @@ fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
                 .filter_map(|j| {
                     let k = *s.multi.alt_key.get(b)?.get(j)?;
                     let a = *s.multi.alt_amt.get(b)?.get(j)?;
-                    (admits(admit, k) && accepts(g, k, type_mask(k))).then_some(u32::from(a))
+                    (admits(admit, k) && serves(k, type_mask(k))).then_some(u32::from(a))
                 })
                 .max()
                 .unwrap_or(0);
             have = have.saturating_add(cnt.saturating_mul(best));
         }
-        have >= need
-    })
+        if have < need {
+            return false;
+        }
+    }
+    true
 }
 
 /// Exact payment test for a supply that holds multi-unit alternative buckets
@@ -363,5 +379,22 @@ mod tests {
         );
         pips[3] = 3;
         assert!(!within_bounds(&s, &pips, 0), "three exceed the best yield");
+    }
+
+    /// #1615: two types that only one bucket can pay (it yields U or R, never both) are refused.
+    #[test]
+    fn the_bound_refuses_types_that_share_one_bucket() {
+        let mut s = Supply::of([0; mana::CELLS]);
+        assert!(s.multi.push(&[key(1), key(3)], &[2, 2]));
+        s.cells[0] = mana::word(key(5), 2);
+        let mut pips: Pips = [0; 8];
+        pips[1] = 2;
+        pips[3] = 2;
+        assert!(
+            !within_bounds(&s, &pips, 0),
+            "one source yields U or R, not both"
+        );
+        pips[3] = 0;
+        assert!(within_bounds(&s, &pips, 0), "U alone is coverable");
     }
 }
