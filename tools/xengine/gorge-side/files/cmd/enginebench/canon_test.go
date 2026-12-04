@@ -1680,3 +1680,104 @@ func TestPriorityCannotOfferAnXCastTheEngineDidNotPose(t *testing.T) {
 		t.Fatalf("chosen = %+v, want NUMBER 2", u)
 	}
 }
+
+// TestPayMinPlanAscendingRef covers the -pay-min planner a posed CR 601.2g
+// window answers from: of the offered mana options, the plan takes the fewest
+// sources and then the ascending ref order (canonical payment rule 2), so two
+// one-pip sources that both pay a single pip resolve to the lower ref.
+func TestPayMinPlanAscendingRef(t *testing.T) {
+	// The flag the announce-then-pay branch is gated on, on the run options a
+	// caller builds before any game starts.
+	opts := canonRunOpts{payMin: true}
+	if !opts.payMin {
+		t.Fatal("canonRunOpts.payMin = false, want true")
+	}
+	c, _ := newTestCanonGame(4)
+	red := [6]int64{0, 0, 0, 1, 0, 0}
+	cands := []payCand{
+		{idx: 0, ref: 3, obj: 3, ability: 0, sym: "R", prod: red},
+		{idx: 1, ref: 1, obj: 1, ability: 0, sym: "R", prod: red},
+	}
+	one := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}}
+	steps, ok := c.payMinPlan(cands, one, [6]int64{})
+	if !ok {
+		t.Fatal("payMinPlan found no paying subset for one red pip")
+	}
+	if len(steps) != 1 || steps[0].ref != 1 {
+		t.Fatalf("payMinPlan = %+v, want the ascending-ref source (ref 1) alone", steps)
+	}
+	two := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 2, 0, 0}}
+	steps, ok = c.payMinPlan(cands, two, [6]int64{})
+	if !ok || len(steps) != 2 || steps[0].ref != 1 || steps[1].ref != 3 {
+		t.Fatalf("payMinPlan for two red pips = %+v (ok=%v), want refs 1 then 3", steps, ok)
+	}
+}
+
+// TestLSScriptLogRowAndFooter pins the answer-script log contract: one L row
+// per posed canonical decision (n, option hash, the submitted code, the status
+// and the leader's row) and a C footer whose status counts sum to the posed
+// decisions, with no leader row left unreached.
+func TestLSScriptLogRowAndFooter(t *testing.T) {
+	dir := t.TempDir()
+	scriptPath := filepath.Join(dir, "leader.trace")
+	logPath := filepath.Join(dir, "ls.tsv")
+	opts := []uint64{0x10, 0x20}
+	var b []byte
+	b = xcanon.AppendDecision(b, xcanon.DecisionRec{
+		Game: 0, K: 0, Seat: 0, Kind: xcanon.KindPriority,
+		N: uint16(len(opts)), OptionsHash: xcanon.OptionsHash(opts),
+		Chosen: 1, Action: opts[1],
+	})
+	b = append(b, '\n')
+	if err := os.WriteFile(scriptPath, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openLSScript(scriptPath, logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.override(0, 0, xcanon.KindPriority, 0, opts, 0); got != 1 {
+		t.Fatalf("override with a matching leader row = %d, want the leader's 1", got)
+	}
+	if got := s.override(0, 1, xcanon.KindPriority, 0, opts, 0); got != 0 {
+		t.Fatalf("override with no leader row = %d, want the follower's own 0", got)
+	}
+	s.close()
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	footer := map[string]int{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		f := strings.Split(line, "\t")
+		switch f[0] {
+		case "L":
+			if len(f) != 11 {
+				t.Fatalf("L row has %d fields, want 11: %q", len(f), line)
+			}
+			rows = append(rows, line)
+		case "C":
+			n, err := strconv.Atoi(f[2])
+			if err != nil {
+				t.Fatalf("C footer %q: %v", line, err)
+			}
+			footer[f[1]] = n
+		}
+	}
+	if len(rows) != 2 {
+		t.Fatalf("log has %d L rows, want 2:\n%s", len(rows), data)
+	}
+	if f := strings.Split(rows[0], "\t"); f[9] != "match" || f[7] != "0000000000000001" || f[8] != "32" {
+		t.Fatalf("first L row = %q, want status match with submitted index 1 and action 0x20", rows[0])
+	}
+	if f := strings.Split(rows[1], "\t"); f[9] != "no-row" {
+		t.Fatalf("second L row = %q, want status no-row", rows[1])
+	}
+	if sum := footer["match"] + footer["options"] + footer["missing-code"] + footer["no-row"]; sum != 2 {
+		t.Fatalf("C footer %v sums to %d, want the 2 posed decisions", footer, sum)
+	}
+	if footer["leader-extra"] != 0 {
+		t.Fatalf("C footer leader-extra = %d, want 0 when every leader row is reached", footer["leader-extra"])
+	}
+}

@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..f7ebecbff1
+index 0000000000..cc8f29a371
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,785 @@
+@@ -0,0 +1,815 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -80,6 +80,14 @@ index 0000000000..f7ebecbff1
 +	// is made from its M records (canon_payfollow.go). Empty means no
 +	// follower, and the run pays its own way as a leader does.
 +	payFollow string
++	// script is the leader trace (D records) whose answers this run submits,
++	// decision by decision (-script; lockstep.go). Empty means no lockstep.
++	script string
++	// lslog is the per-decision lockstep log (-lslog; lockstep.go).
++	lslog string
++	// payMin forces the canonical-minimum payment through the announce
++	// window (-pay-min; paymin.go).
++	payMin bool
 +}
 +
 +// canonStats summarizes a canonical run.
@@ -104,8 +112,11 @@ index 0000000000..f7ebecbff1
 +	// PayOfferDiff counts the windows whose leader OFFERED a different source
 +	// set than this side does (XPAY5, report-only; canon_offer.go).
 +	PayOfferDiff int
-+	Errors       int
-+	StopDetails  []string `json:",omitempty"`
++	// PayMinFallbacks counts the CR 601.2g windows the -pay-min driver could
++	// not plan and answered with auto-fill (paymin.go).
++	PayMinFallbacks int
++	Errors          int
++	StopDetails     []string `json:",omitempty"`
 +}
 +
 +// canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -167,6 +178,13 @@ index 0000000000..f7ebecbff1
 +	view        xcanon.BotView
 +	proj        canonProjector
 +	bfObjs      []bfObj
++
++	// Answer script and forced-minimum payment state (lockstep.go, paymin.go).
++	ls              *lsScript
++	payMin          bool // -pay-min: pay through the announce window to the canonical minimum
++	payCard         state.ObjID
++	payPlan         []payStep
++	payMinFallbacks int
 +
 +	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 +	// read from the log or buffered when it is false. payMark is the payment
@@ -439,6 +457,9 @@ index 0000000000..f7ebecbff1
 +		cx := c.ctx(d.Player)
 +		chosen = c.pol[d.Player].Pick(c.optsBuf, kind, purpose, &cx)
 +	}
++	if c.ls != nil {
++		chosen = c.ls.override(c.game, c.k, kind, purpose, c.optsBuf, chosen)
++	}
 +	if int(chosen) >= len(cands) {
 +		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 +		return cand{}, false
@@ -541,6 +562,9 @@ index 0000000000..f7ebecbff1
 +		c.choose(d, pick)
 +		return true
 +	case d.ManaPayment != nil || d.PaymentFallback != nil:
++		if c.payMin && announcedWindow(d) {
++			return c.payMinWindow(d)
++		}
 +		for i := range d.Options {
 +			if d.Options[i].Kind == decision.OptAutoFill {
 +				c.payBeginWindow(d)
@@ -706,6 +730,11 @@ index 0000000000..f7ebecbff1
 +			return err
 +		}
 +	}
++	lss, err := openLSScript(o.script, o.lslog)
++	if err != nil {
++		return err
++	}
++	defer lss.close()
 +	sink := &canonSink{}
 +	var out *os.File
 +	if o.trace != "" {
@@ -736,6 +765,7 @@ index 0000000000..f7ebecbff1
 +			deal: deals[g], game: sg.Game, seed: sg.Seed,
 +			facts: o.facts, heuristic: heuristic,
 +			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
++			ls: lss, payMin: o.payMin,
 +		}
 +		if script != nil {
 +			c.follow = newPayFollow(script)
@@ -791,10 +821,10 @@ index 0000000000..f7ebecbff1
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..dac1265521
+index 0000000000..1e261dcfd9
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,1209 @@
+@@ -0,0 +1,1217 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -1700,6 +1730,14 @@ index 0000000000..dac1265521
 +		if ch.aux >= 0 {
 +			pa := &d.PaymentActions[ch.aux]
 +			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
++			if c.payMin {
++				// announce-then-pay: the engine poses the CR 601.2g window and
++				// payMinWindow answers it with the canonical-minimum set.
++				c.payPlan = nil
++				c.submit(d, decision.Intent{Seq: d.Seq, Player: d.Player,
++					Announce: &decision.AnnounceSelection{ActionID: pa.ID}})
++				return
++			}
 +			if c.followOn() {
 +				// A follower cannot submit a plan gorge did not offer, so it
 +				// begins the cast with no payment witness and pays in the CR
@@ -5684,10 +5722,10 @@ index 0000000000..425ad0ccda
 +}
 diff --git a/cmd/enginebench/canon_test.go b/cmd/enginebench/canon_test.go
 new file mode 100644
-index 0000000000..c42159a348
+index 0000000000..abf6647983
 --- /dev/null
 +++ b/cmd/enginebench/canon_test.go
-@@ -0,0 +1,1682 @@
+@@ -0,0 +1,1783 @@
 +// Tests for the canonical-policy row of cmd/enginebench: canonical start
 +// lines load, and a short game from a two-line start plays to its end twice
 +// with byte-equal traces.
@@ -7368,6 +7406,107 @@ index 0000000000..c42159a348
 +	}
 +	if u := chose(t, decs[0]); u.Act != xcanon.ActNumber || u.X != 2 {
 +		t.Fatalf("chosen = %+v, want NUMBER 2", u)
++	}
++}
++
++// TestPayMinPlanAscendingRef covers the -pay-min planner a posed CR 601.2g
++// window answers from: of the offered mana options, the plan takes the fewest
++// sources and then the ascending ref order (canonical payment rule 2), so two
++// one-pip sources that both pay a single pip resolve to the lower ref.
++func TestPayMinPlanAscendingRef(t *testing.T) {
++	// The flag the announce-then-pay branch is gated on, on the run options a
++	// caller builds before any game starts.
++	opts := canonRunOpts{payMin: true}
++	if !opts.payMin {
++		t.Fatal("canonRunOpts.payMin = false, want true")
++	}
++	c, _ := newTestCanonGame(4)
++	red := [6]int64{0, 0, 0, 1, 0, 0}
++	cands := []payCand{
++		{idx: 0, ref: 3, obj: 3, ability: 0, sym: "R", prod: red},
++		{idx: 1, ref: 1, obj: 1, ability: 0, sym: "R", prod: red},
++	}
++	one := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}}
++	steps, ok := c.payMinPlan(cands, one, [6]int64{})
++	if !ok {
++		t.Fatal("payMinPlan found no paying subset for one red pip")
++	}
++	if len(steps) != 1 || steps[0].ref != 1 {
++		t.Fatalf("payMinPlan = %+v, want the ascending-ref source (ref 1) alone", steps)
++	}
++	two := decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 2, 0, 0}}
++	steps, ok = c.payMinPlan(cands, two, [6]int64{})
++	if !ok || len(steps) != 2 || steps[0].ref != 1 || steps[1].ref != 3 {
++		t.Fatalf("payMinPlan for two red pips = %+v (ok=%v), want refs 1 then 3", steps, ok)
++	}
++}
++
++// TestLSScriptLogRowAndFooter pins the answer-script log contract: one L row
++// per posed canonical decision (n, option hash, the submitted code, the status
++// and the leader's row) and a C footer whose status counts sum to the posed
++// decisions, with no leader row left unreached.
++func TestLSScriptLogRowAndFooter(t *testing.T) {
++	dir := t.TempDir()
++	scriptPath := filepath.Join(dir, "leader.trace")
++	logPath := filepath.Join(dir, "ls.tsv")
++	opts := []uint64{0x10, 0x20}
++	var b []byte
++	b = xcanon.AppendDecision(b, xcanon.DecisionRec{
++		Game: 0, K: 0, Seat: 0, Kind: xcanon.KindPriority,
++		N: uint16(len(opts)), OptionsHash: xcanon.OptionsHash(opts),
++		Chosen: 1, Action: opts[1],
++	})
++	b = append(b, '\n')
++	if err := os.WriteFile(scriptPath, b, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	s, err := openLSScript(scriptPath, logPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := s.override(0, 0, xcanon.KindPriority, 0, opts, 0); got != 1 {
++		t.Fatalf("override with a matching leader row = %d, want the leader's 1", got)
++	}
++	if got := s.override(0, 1, xcanon.KindPriority, 0, opts, 0); got != 0 {
++		t.Fatalf("override with no leader row = %d, want the follower's own 0", got)
++	}
++	s.close()
++	data, err := os.ReadFile(logPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var rows []string
++	footer := map[string]int{}
++	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
++		f := strings.Split(line, "\t")
++		switch f[0] {
++		case "L":
++			if len(f) != 11 {
++				t.Fatalf("L row has %d fields, want 11: %q", len(f), line)
++			}
++			rows = append(rows, line)
++		case "C":
++			n, err := strconv.Atoi(f[2])
++			if err != nil {
++				t.Fatalf("C footer %q: %v", line, err)
++			}
++			footer[f[1]] = n
++		}
++	}
++	if len(rows) != 2 {
++		t.Fatalf("log has %d L rows, want 2:\n%s", len(rows), data)
++	}
++	if f := strings.Split(rows[0], "\t"); f[9] != "match" || f[7] != "0000000000000001" || f[8] != "32" {
++		t.Fatalf("first L row = %q, want status match with submitted index 1 and action 0x20", rows[0])
++	}
++	if f := strings.Split(rows[1], "\t"); f[9] != "no-row" {
++		t.Fatalf("second L row = %q, want status no-row", rows[1])
++	}
++	if sum := footer["match"] + footer["options"] + footer["missing-code"] + footer["no-row"]; sum != 2 {
++		t.Fatalf("C footer %v sums to %d, want the 2 posed decisions", footer, sum)
++	}
++	if footer["leader-extra"] != 0 {
++		t.Fatalf("C footer leader-extra = %d, want 0 when every leader row is reached", footer["leader-extra"])
 +	}
 +}
 diff --git a/cmd/enginebench/canon_view.go b/cmd/enginebench/canon_view.go
@@ -9702,8 +9841,230 @@ index 0000000000..24ca5e791b
 +	}
 +	t.Logf("pair-common 2-seat fixed 2 games:\n%s", strings.TrimSpace(string(b1)))
 +}
+diff --git a/cmd/enginebench/lockstep.go b/cmd/enginebench/lockstep.go
+new file mode 100644
+index 0000000000..3b0af13083
+--- /dev/null
++++ b/cmd/enginebench/lockstep.go
+@@ -0,0 +1,216 @@
++// Answer-script lockstep driver support (-script and -lslog; D13).
++//
++// A leader engine plays the deal normally and writes its canonical trace. The
++// D records of that trace are the script: for every canonical decision k of
++// game g, the leader's option count, option hash and chosen canonical action
++// code. This file lets a follower engine consume that script decision by
++// decision at the same time:
++//
++//   - at every posed canonical decision the follower compares its own option
++//     set (count and FNV-1a option hash) with the leader's k-th, which is the
++//     per-decision option-set comparison lockstep needs;
++//   - when the sets match it submits the leader's exact answer, by canonical
++//     action code, so both engines play one line past any benign encoding
++//     difference instead of diverging forever at the first one;
++//   - when they differ it records the class and still submits the leader's
++//     answer where that code exists on its side, so deeper differences keep
++//     surfacing instead of stopping at the first.
++//
++// Alignment is by k, the canonical posed-decision ordinal, exactly as in the
++// traces: a one-option decision is elided by both engines and does not advance
++// k, so an elision never consumes a script row. The two engines elide
++// different numbers of internal decisions, which is why k cannot be derived
++// from native steps.
++//
++// The public-state comparison stays in the traces: both engines write the same
++// S/B/E records, so a projection or bot-view difference at k is a state
++// difference found by the same first-difference walk.
++//
++// This is a driver, not an engine: it changes what answer is submitted, never
++// what the engine offers.
++package main
++
++import (
++	"bufio"
++	"fmt"
++	"os"
++	"sort"
++	"strconv"
++	"strings"
++
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// lsRow is one leader decision from a script file.
++type lsRow struct {
++	game    uint32
++	k       uint32
++	kind    uint8
++	purpose uint64
++	n       uint16
++	hash    uint64
++	code    uint64
++}
++
++// lsStatus names what happened at one follower decision.
++const (
++	lsMatch       = "match"        // option sets equal, the leader's answer submitted
++	lsOptions     = "options"      // same k, a different option set
++	lsMissingCode = "missing-code" // same option set, the leader's action code absent here
++	lsNoRow       = "no-row"       // the follower posed a decision the leader did not
++	lsLeaderExtra = "leader-extra" // counted at exit: leader rows no follower decision reached
++	lsElided      = "elided"       // one option: neither side advances k
++)
++
++// lsScript is a leader answer script plus the per-decision log.
++type lsScript struct {
++	byGame map[uint32]map[uint32]*lsRow
++	used   map[uint32]map[uint32]bool
++	w      *bufio.Writer
++	first  map[uint32]bool
++	counts map[string]int
++}
++
++// openLSScript reads a leader trace (or a bare D-record file) and opens the log.
++func openLSScript(scriptPath, logPath string) (*lsScript, error) {
++	s := &lsScript{
++		byGame: map[uint32]map[uint32]*lsRow{}, used: map[uint32]map[uint32]bool{},
++		first: map[uint32]bool{}, counts: map[string]int{},
++	}
++	if scriptPath != "" {
++		f, err := os.Open(scriptPath)
++		if err != nil {
++			return nil, err
++		}
++		defer f.Close()
++		sc := bufio.NewScanner(f)
++		sc.Buffer(make([]byte, 1<<20), 1<<20)
++		for sc.Scan() {
++			line := sc.Text()
++			if !strings.HasPrefix(line, "D\t") {
++				continue
++			}
++			p := strings.Split(line, "\t")
++			if len(p) < 10 {
++				return nil, fmt.Errorf("script line has %d fields: %q", len(p), line)
++			}
++			g, err1 := strconv.ParseUint(p[1], 10, 32)
++			k, err2 := strconv.ParseUint(p[2], 10, 32)
++			kind, err3 := strconv.ParseUint(p[4], 10, 8)
++			purpose, err4 := strconv.ParseUint(p[5], 16, 64)
++			n, err5 := strconv.ParseUint(p[6], 10, 16)
++			hash, err6 := strconv.ParseUint(p[7], 16, 64)
++			code, err7 := strconv.ParseUint(p[9], 16, 64)
++			if e := firstErr(err1, err2, err3, err4, err5, err6, err7); e != nil {
++				return nil, fmt.Errorf("script line %q: %v", line, e)
++			}
++			r := &lsRow{game: uint32(g), k: uint32(k), kind: uint8(kind), purpose: purpose,
++				n: uint16(n), hash: hash, code: code}
++			if s.byGame[r.game] == nil {
++				s.byGame[r.game] = map[uint32]*lsRow{}
++				s.used[r.game] = map[uint32]bool{}
++			}
++			s.byGame[r.game][r.k] = r
++		}
++		if err := sc.Err(); err != nil {
++			return nil, err
++		}
++	}
++	if logPath != "" {
++		f, err := os.Create(logPath)
++		if err != nil {
++			return nil, err
++		}
++		s.w = bufio.NewWriterSize(f, 1<<20)
++	}
++	return s, nil
++}
++
++func firstErr(errs ...error) error {
++	for _, e := range errs {
++		if e != nil {
++			return e
++		}
++	}
++	return nil
++}
++
++// close flushes the log and writes the per-class counts, including the leader
++// decisions no follower decision ever reached (leader-extra).
++func (s *lsScript) close() {
++	if s.w == nil {
++		return
++	}
++	games := make([]int, 0, len(s.byGame))
++	for g := range s.byGame {
++		games = append(games, int(g))
++	}
++	sort.Ints(games)
++	for _, gi := range games {
++		g := uint32(gi)
++		for k := range s.byGame[g] {
++			if !s.used[g][k] {
++				s.counts[lsLeaderExtra]++
++			}
++		}
++	}
++	s.counts[lsElided] -= 0
++	keys := make([]string, 0, len(s.counts))
++	for k := range s.counts {
++		keys = append(keys, k)
++	}
++	sort.Strings(keys)
++	for _, k := range keys {
++		fmt.Fprintf(s.w, "C\t%s\t%d\n", k, s.counts[k])
++	}
++	s.w.Flush()
++}
++
++func (s *lsScript) log(format string, a ...any) {
++	if s.w != nil {
++		fmt.Fprintf(s.w, format+"\n", a...)
++	}
++}
++
++// codeIndex returns the index of code in opts, or -1.
++func codeIndex(opts []uint64, code uint64) int {
++	for i, o := range opts {
++		if o == code {
++			return i
++		}
++	}
++	return -1
++}
++
++// override returns the answer the follower submits: the leader's, by canonical
++// code, where it exists; otherwise the follower's own policy answer.
++func (s *lsScript) override(game, k uint32, kind uint8, purpose uint64, opts []uint64, pol uint16) uint16 {
++	h := xcanon.OptionsHash(opts)
++	n := uint16(len(opts))
++	row, ok := s.byGame[game][k]
++	status, note := lsNoRow, ""
++	out := pol
++	if ok {
++		s.used[game][k] = true
++		note = fmt.Sprintf("lead-n=%d lead-hash=%016x lead-code=%016x", row.n, row.hash, row.code)
++		status = lsMatch
++		if row.n != n || row.hash != h {
++			status = lsOptions
++		}
++		if j := codeIndex(opts, row.code); j >= 0 {
++			out = uint16(j)
++		} else if status == lsMatch {
++			status = lsMissingCode
++			note += " leader-code-absent"
++		} else {
++			note += " leader-code-absent"
++		}
++	}
++	s.counts[status]++
++	if !s.first[game] && (status == lsOptions || status == lsMissingCode || status == lsNoRow) {
++		s.first[game] = true
++	}
++	s.log("L\t%d\t%d\t%d\t%016x\t%d\t%016x\t%016x\t%d\t%s\t%s",
++		game, k, kind, purpose, n, h, uint64(out), opts[out], status, note)
++	return out
++}
 diff --git a/cmd/enginebench/main.go b/cmd/enginebench/main.go
-index 7fcf87b9e4..2c9302cb2d 100644
+index 7fcf87b9e4..8101bb9ede 100644
 --- a/cmd/enginebench/main.go
 +++ b/cmd/enginebench/main.go
 @@ -67,6 +67,12 @@ type result struct {
@@ -9719,7 +10080,7 @@ index 7fcf87b9e4..2c9302cb2d 100644
  	Games     int     `json:"games,omitempty"`
  	Turns     int     `json:"turns,omitempty"`
  	Decisions int     `json:"decisions,omitempty"`
-@@ -96,13 +102,24 @@ type result struct {
+@@ -96,13 +102,27 @@ type result struct {
  }
  
  func main() {
@@ -9744,12 +10105,15 @@ index 7fcf87b9e4..2c9302cb2d 100644
 +	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 +	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
 +	payFollow := flag.String("pay-follow", "", "canon row: pay every mana window from the M records of this leader trace (the run follows), through gorge's announce-then-pay window; the header carries pay=follow")
++	scriptPath := flag.String("script", "", "canon row: leader trace (or D-record file) whose answers this engine submits, decision by decision (answer-script lockstep)")
++	lslogPath := flag.String("lslog", "", "canon row: write the per-decision lockstep comparison log here")
++	payMin := flag.Bool("pay-min", false, "canon row: force the canonical-minimum payment through the announce-then-pay window (measurement only; see paymin.go)")
 +	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 +	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
  	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
  	autopay := flag.Bool("autopay", false, "bot row: the auto-pay bot (EnableAutoPayMana) instead of manual taps; random row: draw over the auto-pay candidates (plans, no mana taps), recorded as row random-autopay")
  	paidManaCensus := flag.Bool("paid-mana-census", true, "the paid-cost mana census (default on); =false sets rules.Config.DisablePaidManaCensus for every game")
-@@ -116,6 +133,76 @@ func main() {
+@@ -116,6 +136,80 @@ func main() {
  	walkstats := flag.Bool("walkstats", false, "random/bot rows: also print the priority legal-walk reuse table to stderr")
  	quietstats := flag.Bool("quietstats", false, "print the quiet-seat proof counters at exit (needs -ldflags \"-X github.com/adams-shaun/gorge/engine/rules.quietStatsFlag=1\")")
  	flag.Parse()
@@ -9823,10 +10187,14 @@ index 7fcf87b9e4..2c9302cb2d 100644
 +		fmt.Fprintln(os.Stderr, "enginebench: -pay-follow needs -policy canon-fixed, canon-random or canon-heuristic")
 +		os.Exit(2)
 +	}
++	if (*scriptPath != "" || *lslogPath != "" || *payMin) && !canonPolicy {
++		fmt.Fprintln(os.Stderr, "enginebench: -script, -lslog and -pay-min need -policy canon-fixed, canon-random or canon-heuristic")
++		os.Exit(2)
++	}
  	walkStatsFlag = *walkstats
  	quietStatsFlag = *quietstats
  	setupQuietStats()
-@@ -154,9 +241,13 @@ func main() {
+@@ -154,9 +248,13 @@ func main() {
  
  	r := result{Label: *label, Row: *row, Pair: *pair, Rep: *rep, Unix: time.Now().Unix(), Load1: load1(), Procs: runtime.GOMAXPROCS(0), provenance: readProvenance()}
  	err := func() error {
@@ -9843,7 +10211,7 @@ index 7fcf87b9e4..2c9302cb2d 100644
  		}
  		reg, err := openCorpus(*cardsDir, names)
  		if err != nil {
-@@ -173,12 +264,61 @@ func main() {
+@@ -173,12 +271,64 @@ func main() {
  		r.HeapObjects = int64(ms.HeapObjects)
  		r.Corpus = corpusMode
  		startProfiles()
@@ -9901,10 +10269,332 @@ index 7fcf87b9e4..2c9302cb2d 100644
 +				verbose:   *traceVerbose,
 +				pay:       *payTrace,
 +				payFollow: *payFollow,
++				script:    *scriptPath,
++				lslog:     *lslogPath,
++				payMin:    *payMin,
 +			})
  		case "clone":
  			return runClone(&r, w, *seed, *copies, false)
  		case "step":
+diff --git a/cmd/enginebench/paymin.go b/cmd/enginebench/paymin.go
+new file mode 100644
+index 0000000000..f15cddb57b
+--- /dev/null
++++ b/cmd/enginebench/paymin.go
+@@ -0,0 +1,313 @@
++// Forced canonical-minimum payment (xpar-1204c).
++//
++// Gaussian pays a cast through its own mana window one `Action::Mana` at a
++// time and chooses the set the canonical payment rule names (Grain Rule 2:
++// fewest battlefield creature sources, then fewest sources, then the ascending
++// list of their canonical refs). Gorge's PaymentAction offers the plan its own
++// Rank chose and refuses any plan it did not offer, so a driver that answers a
++// cast through `Payment` can only ever take gorge's plan: every payment then
++// differs from gaussian's and the `payment` class (projection
++// `battlefield.tapped`) is the first difference in most games, hiding whatever
++// lies behind it.
++//
++// The announce-then-pay path (CR 601.2g) does not have that restriction:
++// `Intent.Announce` begins the cast with no payment witness and the engine then
++// poses a mana window whose options are one per (source, ability, colour). This
++// file drives that window to the same canonical-minimum set gaussian picks, so
++// both engines tap the same sources and the first difference moves past
++// payment. It is a measurement-only driver, not an engine change and not the
++// follow-the-leader payment contract: no plan is copied from the other engine,
++// both sides compute the same rule from their own board.
++package main
++
++import (
++	"fmt"
++	"os"
++	"sort"
++	"strings"
++
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// payStep is one activation of the canonical-minimum plan, named by identity
++// (not by option index) so it survives the window being re-posed.
++type payStep struct {
++	obj     state.ObjID
++	ref     uint16
++	ability int
++	sym     string
++}
++
++// payCand is one offered mana option with the mana it makes, probed on a clone.
++type payCand struct {
++	idx      int
++	ref      uint16
++	obj      state.ObjID
++	ability  int
++	sym      string
++	creature bool
++	prod     [6]int64
++}
++
++// announcedWindow reports whether d is the CR 601.2g window (it offers per
++// source/ability mana options) rather than the legacy auto-fill window.
++func announcedWindow(d *decision.Decision) bool {
++	if d.ManaPayment == nil {
++		return false
++	}
++	for i := range d.Options {
++		if d.Options[i].Kind == "mana" {
++			return true
++		}
++	}
++	return false
++}
++
++// probeProduction makes a clone, activates the option on it and returns the
++// mana the activation added to the payer's pool. Cloning is the only way for a
++// driver to read an ability's production without re-implementing the corpus.
++func (c *canonGame) probeProduction(d *decision.Decision, optIndex int) ([6]int64, bool) {
++	var out [6]int64
++	ce := c.e.Clone()
++	cd := ce.Pending()
++	if cd == nil || cd.Seq != d.Seq || optIndex >= len(cd.Options) {
++		return out, false
++	}
++	before := ce.G.Players[d.Player].Pool
++	if err := ce.Submit(decision.Intent{Seq: cd.Seq, Player: cd.Player, Choices: []int{optIndex}}); err != nil {
++		return out, false
++	}
++	after := ce.G.Players[d.Player].Pool
++	for i := 0; i < 6; i++ {
++		if v := int64(after[i]) - int64(before[i]); v > 0 {
++			out[i] = v
++		}
++	}
++	return out, true
++}
++
++// payCands collects the window's mana options and probes each one's production.
++func (c *canonGame) payCands(d *decision.Decision) []payCand {
++	out := make([]payCand, 0, len(d.Options))
++	type abKey struct {
++		obj state.ObjID
++		ab  int
++	}
++	// One probe per (source, ability): a colour-choice ability offers one option
++	// per colour that differ only in the pip, so a single-pip production is
++	// reused per colour instead of cloning once per option.
++	probed := map[abKey][6]int64{}
++	single := map[abKey]bool{}
++	for i := range d.Options {
++		o := &d.Options[i]
++		if o.Kind != "mana" {
++			continue
++		}
++		k := abKey{obj: o.Obj, ab: o.Ability}
++		prod, ok := probed[k]
++		if !ok {
++			var good bool
++			if prod, good = c.probeProduction(d, i); !good {
++				continue
++			}
++			probed[k] = prod
++			tot := int64(0)
++			for _, v := range prod {
++				tot += v
++			}
++			single[k] = tot == 1
++		} else if single[k] && o.ManaSymbol != "" && len(o.ManaSymbol) == 1 &&
++			strings.Contains("WUBRGC", o.ManaSymbol) {
++			var p [6]int64
++			p[strings.IndexByte("WUBRGC", o.ManaSymbol[0])] = 1
++			prod = p
++		}
++		out = append(out, payCand{
++			idx: i, ref: c.ref(o.Obj), obj: o.Obj, ability: o.Ability, sym: o.ManaSymbol,
++			creature: c.isBattlefieldCreature(o.Obj), prod: prod,
++		})
++	}
++	sort.SliceStable(out, func(i, j int) bool {
++		if out[i].creature != out[j].creature {
++			return !out[i].creature
++		}
++		if out[i].ref != out[j].ref {
++			return out[i].ref < out[j].ref
++		}
++		return out[i].ability < out[j].ability
++	})
++	return out
++}
++
++// payMinPlan runs the canonical payment rule over the window's options: fewest
++// creature sources, then fewest sources, then the ascending list of refs. It
++// returns the chosen activations in ascending ref order.
++func (c *canonGame) payMinPlan(cands []payCand, cost decision.PaymentCost, floatPool [6]int64) ([]payStep, bool) {
++	n := len(cands)
++	var best []payStep
++	var bestRank planRank
++	found := false
++	// Remaining-production prune and a node budget: a random seat can leave
++	// twenty untapped sources, and an exhaustive search over them is not worth
++	// the wall clock (the harness's own planner caps its search the same way).
++	remCol := make([][6]int64, n+1)
++	remTot := make([]int64, n+1)
++	for i := n - 1; i >= 0; i-- {
++		for col := 0; col < 6; col++ {
++			remCol[i][col] = remCol[i+1][col] + cands[i].prod[col]
++		}
++		var t int64
++		for col := 0; col < 6; col++ {
++			t += cands[i].prod[col]
++		}
++		remTot[i] = remTot[i+1] + t
++	}
++	costTot := int64(cost.Generic)
++	for col := 0; col < 6; col++ {
++		costTot += int64(cost.Mana[col])
++	}
++	nodes := 20000
++	picked := make([]int, 0, n)
++	used := map[state.ObjID]bool{}
++	var dfs func(i int, pool [6]int64, creatures int)
++	dfs = func(i int, pool [6]int64, creatures int) {
++		if canPayCost(cost, pool) {
++			steps := make([]payStep, 0, len(picked))
++			refs := make([]uint16, 0, len(picked))
++			for _, pi := range picked {
++				steps = append(steps, payStep{obj: cands[pi].obj, ref: cands[pi].ref,
++					ability: cands[pi].ability, sym: cands[pi].sym})
++				refs = append(refs, cands[pi].ref)
++			}
++			sort.Slice(steps, func(a, b int) bool { return steps[a].ref < steps[b].ref })
++			sort.Slice(refs, func(a, b int) bool { return refs[a] < refs[b] })
++			r := planRank{creatures: creatures, sources: len(picked), refs: refs}
++			if !found || lessPlanRank(r, bestRank) {
++				best, bestRank, found = steps, r, true
++			}
++			return
++		}
++		if i >= n || nodes <= 0 {
++			return
++		}
++		var ptot int64
++		for col := 0; col < 6; col++ {
++			if pool[col]+remCol[i][col] < int64(cost.Mana[col]) {
++				return
++			}
++			ptot += pool[col]
++		}
++		if ptot+remTot[i] < costTot {
++			return
++		}
++		nodes--
++		// prune: a set that already has more creature sources, or as many
++		// sources as the best, can only tie or lose under the canonical rank.
++		if found && (creatures > bestRank.creatures ||
++			(creatures == bestRank.creatures && len(picked) >= bestRank.sources)) {
++			return
++		}
++		s := &cands[i]
++		if !used[s.obj] {
++			used[s.obj] = true
++			picked = append(picked, i)
++			np := pool
++			next := creatures
++			if s.creature {
++				next++
++			}
++			for col := 0; col < 6; col++ {
++				np[col] += s.prod[col]
++			}
++			dfs(i+1, np, next)
++			picked = picked[:len(picked)-1]
++			used[s.obj] = false
++		}
++		dfs(i+1, pool, creatures)
++	}
++	dfs(0, floatPool, 0)
++	return best, found
++}
++
++// payMinDebug reports whether the pay-min window trace is on.
++func payMinDebug() bool { return os.Getenv("GORGE_PAYMIN_DEBUG") != "" }
++
++// payMinWindow answers one CR 601.2g window with the next step of the plan,
++// computing the plan at the window's first pose.
++func (c *canonGame) payMinWindow(d *decision.Decision) bool {
++	if d.ManaPayment.Card != c.payCard || c.payPlan == nil {
++		c.payCard = d.ManaPayment.Card
++		var floatPool [6]int64
++		for i := 0; i < 6; i++ {
++			if v := c.e.G.Players[d.Player].Pool[i]; v > 0 {
++				floatPool[i] = int64(v)
++			}
++		}
++		cands := c.payCands(d)
++		steps, ok := c.payMinPlan(cands, d.ManaPayment.Cost, floatPool)
++		if !ok || len(steps) == 0 {
++			c.payMinFallbacks++
++			c.payPlan = nil
++			return c.autoFill(d)
++		}
++		c.payPlan = steps
++		if payMinDebug() {
++			fmt.Fprintf(os.Stderr, "paymin g=%d k=%d seat=%d card=0x%04x cost=%d/%v pool=%v n=%d\n",
++				c.game, c.k, d.Player, c.ref(d.ManaPayment.Card), d.ManaPayment.Cost.Generic,
++				d.ManaPayment.Cost.Mana, floatPool, len(cands))
++			for _, cd := range cands {
++				fmt.Fprintf(os.Stderr, "  cand ref=0x%04x ab=%d sym=%q cre=%v prod=%v\n",
++					cd.ref, cd.ability, cd.sym, cd.creature, cd.prod)
++			}
++			for _, st := range steps {
++				fmt.Fprintf(os.Stderr, "  step ref=0x%04x ab=%d sym=%q\n", st.ref, st.ability, st.sym)
++			}
++		}
++	}
++	// Answer the next planned step the window still offers. The window narrows
++	// as the owed total shrinks (CR 106.6: mana this payment cannot spend is
++	// not offered), so a later step can leave the list before its turn; take
++	// the first remaining step that is still offered rather than abandoning
++	// the plan over a re-posed window.
++	for j := range c.payPlan {
++		want := c.payPlan[j]
++		for i := range d.Options {
++			o := &d.Options[i]
++			if o.Kind == "mana" && o.Obj == want.obj && o.Ability == want.ability && o.ManaSymbol == want.sym {
++				c.payPlan = append(c.payPlan[:j:j], c.payPlan[j+1:]...)
++				return c.choose(d, i)
++			}
++		}
++	}
++	c.payMinFallbacks++
++	c.payPlan = nil
++	if payMinDebug() {
++		fmt.Fprintf(os.Stderr, "paymin fallback g=%d k=%d card=0x%04x owed=%d/%v opts=%d\n",
++			c.game, c.k, c.ref(d.ManaPayment.Card), d.ManaPayment.Owed.Generic,
++			d.ManaPayment.Owed.Mana, len(d.Options))
++	}
++	return c.autoFill(d)
++}
++
++// autoFill answers the window the way the driver did before -pay-min.
++func (c *canonGame) autoFill(d *decision.Decision) bool {
++	for i := range d.Options {
++		if d.Options[i].Kind == decision.OptAutoFill {
++			c.choose(d, i)
++			return true
++		}
++	}
++	if c.payMin {
++		// no auto-fill option: take the first mana option and re-plan
++		for i := range d.Options {
++			if d.Options[i].Kind == "mana" {
++				c.choose(d, i)
++				return true
++			}
++		}
++	}
++	c.stop(xcanon.ClassUnencodable, "payment window without an auto-fill option")
++	return true
++}
 diff --git a/dirac/benchedh_test.go b/dirac/benchedh_test.go
 index aa908e5ee9..25c0f48b01 100644
 --- a/dirac/benchedh_test.go

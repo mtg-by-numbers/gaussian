@@ -118,6 +118,9 @@ func main() {
 	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
 	payFollow := flag.String("pay-follow", "", "canon row: pay every mana window from the M records of this leader trace (the run follows), through gorge's announce-then-pay window; the header carries pay=follow")
+	scriptPath := flag.String("script", "", "canon row: leader trace (or D-record file) whose answers this engine submits, decision by decision (answer-script lockstep)")
+	lslogPath := flag.String("lslog", "", "canon row: write the per-decision lockstep comparison log here")
+	payMin := flag.Bool("pay-min", false, "canon row: force the canonical-minimum payment through the announce-then-pay window (measurement only; see paymin.go)")
 	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
 	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
@@ -201,6 +204,10 @@ func main() {
 	}
 	if *payFollow != "" && !canonPolicy {
 		fmt.Fprintln(os.Stderr, "enginebench: -pay-follow needs -policy canon-fixed, canon-random or canon-heuristic")
+		os.Exit(2)
+	}
+	if (*scriptPath != "" || *lslogPath != "" || *payMin) && !canonPolicy {
+		fmt.Fprintln(os.Stderr, "enginebench: -script, -lslog and -pay-min need -policy canon-fixed, canon-random or canon-heuristic")
 		os.Exit(2)
 	}
 	walkStatsFlag = *walkstats
@@ -318,6 +325,9 @@ func main() {
 				verbose:   *traceVerbose,
 				pay:       *payTrace,
 				payFollow: *payFollow,
+				script:    *scriptPath,
+				lslog:     *lslogPath,
+				payMin:    *payMin,
 			})
 		case "clone":
 			return runClone(&r, w, *seed, *copies, false)
