@@ -1,0 +1,70 @@
+//! `gx-core::trigger::subject`: which object an event names (08 "Observe":
+//! `subject(E)`; CR 603.2, 400.7, 122.1a, 508.3f, 509.3g).
+
+use gx_state::event::EmitStore;
+use gx_state::event::emit::act_kind;
+use gx_state::event::{Event, EventKind as K};
+use gx_state::store::ObjRef;
+
+/// The object a row names (`a` of a zone move, a tap, an attack or block
+/// declaration, a spell becoming cast (`CastCommitted`, CR 601.2i), a face
+/// change, or an attach/unattach): as it was (phase 2) or the object now in
+/// the same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
+/// player event.
+pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
+    if !names_object(ev) {
+        return 0;
+    }
+    if back {
+        return ev.a;
+    }
+    let slot = ev.a as u16;
+    g.regions().slots.get(slot as usize).map_or(0, |s| {
+        ObjRef {
+            slot,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
+    })
+}
+
+/// The object an event names, from the row alone (CR 603.2): the object that
+/// moved, was tapped, attacked, blocked, became cast, changed face, or
+/// attached/unattached; `DamageDealt`'s recipient when it is an object, not a
+/// player (CR 120.3). `0` for an event that names a player or no player.
+pub(super) fn event_object(ev: &Event) -> u32 {
+    match ev.event_kind() {
+        Some(K::DamageDealt) if ev.b >= crate::exec::SEAT_LIMIT => ev.b,
+        _ if names_object(ev) => ev.a,
+        _ => 0,
+    }
+}
+
+/// Whether an event's row names an object in `a`.
+#[inline]
+fn names_object(ev: &Event) -> bool {
+    // CR 122.1a: counters on an object name it in `a`; counters on a seat
+    // name the seat, not an object.
+    if ev.event_kind() == Some(K::AddCounters) {
+        return ev.a != 0;
+    }
+    // CR 508.3f, 509.3g: the declaration of blockers names the attacker it
+    // counts `a`; the other `Act` actions are seat-only (CR 701.54d, 701.62b).
+    if ev.event_kind() == Some(K::Act) {
+        return ev.cause == act_kind::BLOCKERS_DECLARED && ev.a != 0;
+    }
+    matches!(
+        ev.event_kind(),
+        Some(
+            K::ZoneMove
+                | K::Tap
+                | K::DeclareAttacker
+                | K::DeclareBlocker
+                | K::CastCommitted
+                | K::SetFace
+                | K::TurnFaceUp
+                | K::Unattach
+                | K::Attach
+        )
+    )
+}

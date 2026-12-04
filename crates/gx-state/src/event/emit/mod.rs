@@ -108,6 +108,12 @@ pub mod act_kind {
     pub const MANIFEST_DREAD: u8 = 1;
     /// The Ring tempted a player (CR 701.54d).
     pub const RING_TEMPTS: u8 = 2;
+    /// Every blocker is declared (CR 509.1, 509.3e, 509.3g): one `Act` per
+    /// live attacking row, `a` the attacker's `ObjRef`, `c` the number of
+    /// creatures blocking it, `seat` the active seat, and `flags` bit 0 set
+    /// when the row is marked blocked (CR 509.1h), so 508.3f's "isn't
+    /// blocked" reads `c` 0 with that bit clear.
+    pub const BLOCKERS_DECLARED: u8 = 3;
 }
 
 // ---------------------------------------------------------------- errors

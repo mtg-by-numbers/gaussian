@@ -1,0 +1,67 @@
+# "Whenever a creature becomes blocked by two or more creatures" counts the
+# blockers at the declaration (CR 509.3e): the Grim Brute is blocked by two
+# Watch Oxen and its trigger fires once, while the Filler Bear blocked by one
+# does not fire at all. The count is the attack's blocker count, not the number
+# of declarations: a per-blocker row would read one at each declaration. Four
+# seats.
+scenario blocked-by-two-or-more-counts-at-the-declaration
+cites 509.3e
+source cr-rule 509.3e
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Grim Brute" creature 3/3 triggered blockers-declared this "GAIN_LIFE ctx.controller, #1; RET" intervening event-n ge 2
+def "Filler Bear" creature 2/2
+def "Watch Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Watch Ox" as @ox1
+card p2 battlefield "Watch Ox" as @ox2
+card p2 battlefield "Watch Ox" as @ox3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+life p1 40
+
+[actions]
+p2 block @ox1 @brute
+p2 block @ox2 @brute
+p2 block @ox3 @bear
+
+[expect]
+blocking @ox1
+blocking @ox2
+blocking @ox3
+blocked @brute
+blocked @bear
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+events TriggerPend 1

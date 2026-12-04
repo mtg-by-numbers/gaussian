@@ -1,0 +1,77 @@
+# "Whenever a creature attacks and isn't blocked" waits for the declaration of
+# blockers, and a creature that was put onto the attack by an effect (so it
+# never "attacked", CR 508.4) is among the attackers the declaration point
+# reports (CR 509.3g): the Brush Bear entered attacking p2 during the declare
+# attackers step and no blocker was declared for it, so its own trigger fires
+# once the blockers are declared. Nothing fires at the declare attackers step's
+# priority. Four seats.
+scenario an-attacker-entered-attacking-and-unblocked-triggers
+cites 509.3g
+source cr-rule 509.3g
+seats 4
+format commander
+tag combat trigger multiplayer attack
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 2/2 triggered unblocked this "GAIN_LIFE ctx.controller, #1; RET"
+def "Muster Horn" artifact activated {T} "LOAD r1, #1; ENTER_ATTACKING r0, r1; RET" target creature
+def "Gate Guard" creature 2/3
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear tapped
+card p1 battlefield "Muster Horn" as @horn
+card p2 battlefield "Gate Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 activate @horn target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The Bear is attacking but has not "attacked" (CR 508.4): no trigger yet.
+[expect]
+attacking @hound
+attacking @bear
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+life p1 40
+
+# The Hound is blocked and the Bear is not: the entered attacker's trigger
+# fires at the declaration, and it is the only one.
+[actions]
+p2 block @guard @hound
+
+[expect]
+blocking @guard
+blocked @hound
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+events TriggerPend 1

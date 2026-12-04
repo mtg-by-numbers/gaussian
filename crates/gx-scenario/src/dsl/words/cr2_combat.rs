@@ -413,6 +413,8 @@ pub const TRIGGERS: &[&str] = &[
     "you-attack",
     "you-are-attacked",
     "you-attack-a-player",
+    "unblocked",
+    "blockers-declared",
 ];
 
 /// The `combat` lane's check after the whole `def` line.

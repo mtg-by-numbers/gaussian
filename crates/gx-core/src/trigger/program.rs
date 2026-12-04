@@ -37,6 +37,22 @@ use gx_view::derive::{Buffer, Program, Source};
 const ENTERED_ATTACKER: u8 = 1;
 const ENTERED_BLOCKER: u8 = 2;
 
+/// The `BLOCKERS_DECLARED` `Act`'s flags bit 0: the attacker's combat row is
+/// marked blocked (CR 509.1h), even when nothing blocks it any more.
+const BLOCKED_MARK: u8 = 1;
+
+/// Whether a `BLOCKERS_DECLARED` row accepts this attacker's row (CR 508.3f,
+/// 509.3e, 509.3g). "Attacks and isn't blocked" wants a row nothing blocked
+/// (`c` 0) and no blocked mark (509.1h: a blocked attacker whose blockers all
+/// left is not unblocked); the count word takes every attacking row.
+fn declared_ok(t: &gx_prog::spell::Trigger<'_>, at: &Seen<'_>) -> bool {
+    match t.on {
+        gx_prog::spell::On::Unblocked => at.ev.c() == 0 && at.ev.flags() & BLOCKED_MARK == 0,
+        gx_prog::spell::On::BlockersDeclared => true,
+        _ => false,
+    }
+}
+
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
 fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
     match rel {
@@ -134,6 +150,14 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
         Some(K::SetFace) if t.on == gx_prog::spell::On::ClassLevel => return false,
+        // CR 508.3f, 509.3e, 509.3g: the declaration of blockers names each
+        // attacker it counts, so these rows fall through to the object path
+        // (subject, `this` relation, filter).
+        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => {
+            if !declared_ok(t, at) {
+                return false;
+            }
+        }
         // CR 701.62b ("whenever a player manifests dread") and CR 701.54d
         // ("whenever the Ring tempts you").
         Some(K::Act) => {

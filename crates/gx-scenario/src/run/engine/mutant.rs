@@ -282,6 +282,7 @@ groups! {
     cgap_costs::CgapCosts + HOMES + SCOPED + PLAN,
     pb1::Pb1 + HOMES + SCOPED + PLAN,
     pb2::Pb2 + HOMES + SCOPED + PLAN,
+    pb3a::Pb3a + HOMES + SCOPED + PLAN,
     pb4b::Pb4b + HOMES + SCOPED + PLAN,
     pb8::Pb8 + HOMES + SCOPED + PLAN,
     pb9::Pb9 + HOMES + SCOPED + PLAN,

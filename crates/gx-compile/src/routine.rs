@@ -603,6 +603,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::Damage
         | On::ManifestDread
         | On::RingTempts
+        | On::Unblocked
+        | On::BlockersDeclared
         | On::ClassLevel => false,
     }
 }

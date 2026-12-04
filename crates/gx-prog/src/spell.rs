@@ -373,6 +373,14 @@ pub enum On {
     /// This Class's level becomes the row's minimum level (CR 717.2a): a
     /// `SetFace` of change `CLASS_LEVEL` on the source. Appended.
     ClassLevel,
+    /// A creature attacks and isn't blocked (CR 508.3f, 509.3g): an `Act`
+    /// event of action `BLOCKERS_DECLARED` whose `c` is 0 and whose flags bit
+    /// 0 is clear, at the declaration of blockers. Appended.
+    Unblocked,
+    /// A creature becomes blocked by a number of creatures (CR 509.3e): an
+    /// `Act` event of action `BLOCKERS_DECLARED`, the count in its `c` (see
+    /// [`cond::EVENT_N`]). Appended.
+    BlockersDeclared,
 }
 
 impl On {
@@ -564,6 +572,10 @@ pub mod cond {
     /// The source's word choice as it entered is `value` (CR 607.2m, 614.12b,
     /// 607.2f), tested when the event occurs and never at resolution (CR 603.4).
     pub const CHOSEN_WORD: u8 = 18;
+    /// The event's own count (`c`) compares by `cmp` with `value` (CR 509.3e: the
+    /// number of creatures blocking the attacker), tested when the event occurs;
+    /// at resolution the count rides in `ctx.event_n`.
+    pub const EVENT_N: u8 = 19;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
