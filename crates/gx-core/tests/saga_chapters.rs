@@ -55,7 +55,7 @@ fn precombat_main_adds_lore_to_the_active_seats_sagas_only() {
     w.quiet_lore(mine, 1);
     w.quiet_lore(theirs, 1);
     let armed = gx_alloc::check::arm();
-    let d = w.to_step(3);
+    let d = w.play_to(3);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.lore(mine), 2, "703.4f: one counter on mine");
     assert_eq!(w.lore(theirs), 1, "none on another seat's Saga");
@@ -74,7 +74,7 @@ fn a_saga_that_lost_all_abilities_gets_no_lore() {
     let blank = w.create_bf(THREE, me);
     w.quiet_lore(blank, 1);
     w.lose_all_abilities(me, blank);
-    let _ = w.to_step(3);
+    let _ = w.play_to(3);
     assert_eq!(w.lore(blank), 1);
     assert_eq!(w.stack_len(), 0);
 }
@@ -85,7 +85,7 @@ fn a_saga_without_chapters_gets_no_lore() {
     let mut w = W::new(5);
     let me = w.active();
     let bare = w.create_bf(BARE, me);
-    let _ = w.to_step(3);
+    let _ = w.play_to(3);
     assert_eq!(w.lore(bare), 0);
 }
 

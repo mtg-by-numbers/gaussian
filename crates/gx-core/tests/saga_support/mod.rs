@@ -336,7 +336,7 @@ impl W {
 
     /// Plays on (every seat passes) to the first priority decision at step
     /// `cursor` of the turn, and returns it.
-    pub fn to_step(&mut self, cursor: u8) -> Decision {
+    pub fn play_to(&mut self, cursor: u8) -> Decision {
         let o = self.step();
         let Outcome::Decision(d) = self.until(o, |w, d| {
             d.kind == DecisionKind::Priority && w.g.turn_plan.cursor == cursor

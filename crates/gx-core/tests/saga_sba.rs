@@ -17,7 +17,7 @@ fn final_chapter_with_nothing_pending_is_sacrificed() {
     let saga = w.create_bf(THREE, me);
     w.quiet_lore(saga, 3);
     let armed = gx_alloc::check::arm();
-    let _ = w.to_step(2);
+    let _ = w.play_to(2);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.zone_of(saga), zone::graveyard(usize::from(me)));
     assert!(w.moved_by(saga, Cause::Sacrifice), "701.21a: a sacrifice");
@@ -58,7 +58,7 @@ fn a_non_chapter_trigger_does_not_hold_the_saga() {
     w.quiet_lore(saga, 3);
     w.act_events(&[gain_row(me, 1)]);
     assert_eq!(w.pending_routines(), vec![EXTRA_RT]);
-    let _ = w.to_step(2);
+    let _ = w.play_to(2);
     assert_eq!(w.zone_of(saga), zone::graveyard(usize::from(me)));
 }
 
@@ -69,10 +69,10 @@ fn below_the_final_chapter_the_saga_stays() {
     let me = w.active();
     let saga = w.create_bf(FOUR, me);
     w.quiet_lore(saga, 3);
-    let _ = w.to_step(2);
+    let _ = w.play_to(2);
     assert!(w.on_battlefield(saga));
     w.quiet_lore(saga, 1);
-    let _ = w.to_step(3);
+    let _ = w.play_to(3);
     assert_eq!(w.zone_of(saga), zone::graveyard(usize::from(me)));
 }
 
@@ -83,7 +83,7 @@ fn a_saga_without_chapters_stays_with_lore_counters() {
     let me = w.active();
     let bare = w.create_bf(BARE, me);
     w.quiet_lore(bare, 5);
-    let _ = w.to_step(2);
+    let _ = w.play_to(2);
     assert!(w.on_battlefield(bare));
 }
 
@@ -96,6 +96,6 @@ fn a_saga_that_lost_all_abilities_stays() {
     let saga = w.create_bf(THREE, me);
     w.quiet_lore(saga, 3);
     w.lose_all_abilities(me, saga);
-    let _ = w.to_step(2);
+    let _ = w.play_to(2);
     assert!(w.on_battlefield(saga));
 }
