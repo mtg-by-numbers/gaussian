@@ -184,7 +184,7 @@ ordinal = 16
 name = "ControlChange"
 group = "status"
 writes = ["CONTROLLER", "CONTROL_SINCE", "TIMESTAMP", "COMBAT"]
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "" }, { operand = "b", width = 32, means = "ce record" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "" }, { operand = "b", width = 32, means = "ce record" }, { operand = "flags", width = 4, means = "1 = as the turn begins (611.2b): the permanent has been its new controller's since the turn began, so it is not summoning sick (302.6)" }]
 names = "exchange control (701.12); `ChangeControl`"
 
 [[kind]]

@@ -60,7 +60,7 @@ mod staged;
 pub use staged::{STAGED_KINDS, staged_len};
 mod target_lki;
 mod triggers;
-pub use attach::{attached_to, chain_of};
+pub use attach::{attached_to, chain_of, control_flag};
 pub use cast::{mana, stack_word};
 pub use ce::{
     ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
