@@ -29,6 +29,10 @@ pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> 
         .collect()
 }
 
+/// The registers a doubling's per-object routine loads the object's power and
+/// toughness into, for its `ModPt` part to read (CR 611.2d, 701.10d).
+const DOUBLE_REGS: (i16, i16) = (2, 3);
+
 fn part(e: &SubEffect, m: Mutation) -> Part {
     let (layer, op, arg, p, t) = match (e.control, e.op) {
         (true, _) => (
@@ -45,7 +49,12 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
         (_, SubOp::Double) if m == Mutation::Cr2Layers(M::DoubleAddsTwo) => {
             (layer::L7C, Op::ModPt, 0, 2, 2)
         }
-        (_, SubOp::Double) => (layer::L7C, Op::Double, 0, 0, 0),
+        // CR 701.10d, 611.2c: the doubling gives each object +X/+Y, fixed as
+        // the effect begins; the routine reads them into `r2`/`r3` per object.
+        (_, SubOp::Double) if m == Mutation::Cr2Layers(M::DoubleReadsLive) => {
+            (layer::L7C, Op::Double, 0, 0, 0)
+        }
+        (_, SubOp::Double) => (layer::L7C, Op::ModPt, 0, DOUBLE_REGS.0, DOUBLE_REGS.1),
         (_, SubOp::Grant(k)) => (layer::L6, Op::AddKeywords, k, 0, 0),
         _ => (layer::L7C, Op::ModPt, 0, 0, 0),
     };
@@ -63,7 +72,11 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
         arg,
         p,
         t,
-        from_regs: false,
+        from_regs: e.op == SubOp::Double
+            && !matches!(
+                m,
+                Mutation::Cr2Layers(M::DoubleAddsTwo | M::DoubleReadsLive)
+            ),
         cda: false,
         filter,
     }
@@ -84,6 +97,18 @@ pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
     } else {
         dur::END_OF_TURN
     };
+    if first.op == SubOp::Double {
+        // CR 701.10d, 611.2c: one effect per object of the set, each fixed at
+        // the object's power and toughness as the doubling begins.
+        let (p, t) = (
+            gx_prog::filter::prop::POWER,
+            gx_prog::filter::prop::TOUGHNESS,
+        );
+        return Some(format!(
+            "FOR_EACH_OBJ r1, #0, #5; GET r2, r1, #{p}; GET r3, r1, #{t}; \
+             ADD_EFFECT #0, r1, #{dur}; NEXT #0; RET"
+        ));
+    }
     Some(match first.scope {
         EffectScope::Target => format!("ADD_EFFECT #0, r0, #{dur}; RET"),
         EffectScope::EachYours | EffectScope::Each => format!(

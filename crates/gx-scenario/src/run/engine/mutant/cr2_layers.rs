@@ -75,6 +75,11 @@ group! {
     /// instead of doubling the size the earlier effects made (CR 613.4c,
     /// 613.8b).
     DoubleAddsTwo,
+    /// An effect that doubles a creature's power and toughness multiplies the
+    /// layers' running value instead of giving the +X/+Y fixed as it begins,
+    /// so the P/T counters are added after the doubling and a bonus follows
+    /// what leaves later (CR 701.10d, 611.2c).
+    DoubleReadsLive,
     /// A counted P/T part reads the battlefield only: a count of graveyard
     /// cards counts nothing (CR 107.1a, 613.4c).
     CountSkipsYards,
@@ -128,6 +133,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DoubleAddsTwo,
         &["613.4c", "613.8b"],
         &["a-double-reads-what-earlier-effects-made"],
+    ),
+    (
+        M::DoubleReadsLive,
+        &["701.10d", "611.2c"],
+        &[
+            "doubling-a-creature-with-a-counter-reads-its-full-size",
+            "a-doubling-bonus-is-fixed-when-it-resolves",
+        ],
     ),
     (
         M::CdaCountDropped,

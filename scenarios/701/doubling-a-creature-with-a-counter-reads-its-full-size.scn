@@ -1,0 +1,35 @@
+# To double a creature's power and toughness is to give it +X/+Y, X and Y
+# its power and toughness as the effect begins (CR 701.10d). A 2/2 with a
+# +1/+1 counter is 3/3, so the doubling gives it +3/+3 and it is 6/6, not the
+# 5/5 a live multiply over the layers' result would leave once the counter is
+# added afterward (CR 613.4c).
+scenario doubling-a-creature-with-a-counter-reads-its-full-size
+cites 701.10d 613.4c
+source cr-rule 701.10d
+seats 2
+format duel
+tag layer pump
+def "Wild Surge" sorcery cost {1} double-size 1 "creature you-control"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound counter +1/+1 1
+card p1 hand "Wild Surge" as @surge
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @hound 3
+toughness @hound 3
+
+[actions]
+p1 cast @surge
+p1 pass
+p2 pass
+
+[expect]
+power @hound 6
+toughness @hound 6
