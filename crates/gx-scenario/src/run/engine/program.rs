@@ -162,6 +162,8 @@ pub struct ScenarioProgram {
     choosable: Vec<u32>,     // `program::names`
     name_universe: u32,      // `program::names`
     mutation: Mutation,
+    /// `protection-from` filters by row (`Program::protection_filters`).
+    protection_filters: BTreeMap<usize, Vec<gx_prog::filter::Filter>>,
     repl_defs: bool,                       // `program::repl`
     routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
 }
@@ -577,6 +579,11 @@ impl Program for ScenarioProgram {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
             .map_or((0, 0), |r| r.hexproof_from)
+    }
+    fn protection_filters(&self, card: u16, face: u8) -> &[gx_prog::filter::Filter] {
+        self.face_row(card, face)
+            .and_then(|r| self.protection_filters.get(&r))
+            .map_or(&[], Vec::as_slice)
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))

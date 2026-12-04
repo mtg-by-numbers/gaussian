@@ -406,10 +406,37 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !super::rule::blockable(cx, a, b, &mine.bearers, active) || !evasion_allows(a, b) {
         return false;
     }
+    if a.protection & gx_view::chars::PROTECTION_FILTERED != 0 && filter_protected(cx, a, b) {
+        return false;
+    }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (the program has no
     // landwalk face, no attacker of `seat` has landwalk, or the defending seat
     // controls no basic land type; 10 "Landwalk").
     !(a.any(kw::LANDWALK) && mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands))
+}
+
+/// CR 702.16f: whether attacker `a` has protection from blocker `b` by a
+/// printed quality filter (a subtype, card type or mana value; CR 702.16a).
+#[cold]
+#[inline(never)]
+fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    b: &Unit,
+) -> bool {
+    use gx_view::derive::Buffer as _;
+    let v = cx.d.view();
+    let (Some(ae), Some(be)) = (
+        gx_view::chars::get(&v, usize::from(a.obj.slot)),
+        gx_view::chars::get(&v, usize::from(b.obj.slot)),
+    ) else {
+        return false;
+    };
+    let fx = gx_prog::filter::FilterCx {
+        controller: a.controller,
+        ..Default::default()
+    };
+    gx_view::chars::protected_from(cx.env.derive.prog, &ae, &be, b.obj.to_u32(), &fx)
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,

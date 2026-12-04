@@ -1,0 +1,120 @@
+# Protection from a creature subtype (CR 702.16a): the knight cannot be
+# targeted by a Goblin's ability or enchanted by a Goblin Aura, a Goblin cannot
+# block it, and a Goblin's damage to it is prevented; an Elf does none of
+# that. A Goblin that died still counts as one for its dies trigger's targets.
+scenario protection-from-a-creature-type
+cites 702.16a 702.16b 702.16c 702.16e 702.16f
+source cr-rule 702.16a
+seats 4
+format commander
+tag keyword target combat attach
+def "Ward Knight" creature 2/2 protection-from "subtype Goblin"
+def "Red Goblin" creature 2/2 subtype Goblin activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Plain Elf" creature 2/2 subtype Elf activated {0} "GAIN_LIFE ctx.controller, #1; RET" target creature
+def "Doomed Goblin" creature 1/1 subtype Goblin triggered dies this "ADD_COUNTERS r0, #1, #1; RET" target creature
+def "Goblin Veil" enchantment aura subtype Goblin cost {0} target creature static pump +1/+1 attached
+
+[setup]
+card p1 battlefield "Ward Knight" as @knight
+card p1 battlefield "Red Goblin" as @goblin_a
+card p1 battlefield "Plain Elf" as @elf_a
+card p2 battlefield "Red Goblin" as @goblin
+card p2 battlefield "Plain Elf" as @elf
+card p1 battlefield "Doomed Goblin" as @doomed
+card p1 hand "Goblin Veil" as @veil
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+subtype @veil Goblin
+
+# A Goblin's ability cannot target the knight; an Elf's can (CR 702.16b).
+[actions]
+p1 activate @goblin_a
+
+[expect]
+not-offered target @knight
+offered target @elf
+
+[actions]
+p1 choose target @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @elf_a
+
+[expect]
+offered target @knight
+
+[actions]
+p1 choose target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# A Goblin's damage to the knight is prevented, an Elf's is not (CR 702.16e).
+[actions]
+p1 op DEAL_DAMAGE @goblin @knight 2
+
+[expect]
+damage @knight 0
+
+[actions]
+p1 op DEAL_DAMAGE @elf @knight 1
+
+[expect]
+damage @knight 1
+
+# A Goblin Aura cannot enchant the knight (CR 702.16c).
+[actions]
+p1 cast @veil
+
+[expect]
+not-offered target @knight
+offered target @elf
+
+[actions]
+p1 choose target @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# A Goblin that died still has its subtype for its dies trigger's targets (CR 702.16b, 608.2h).
+[actions]
+p1 op DESTROY @doomed
+p1 pass
+
+[expect]
+zone @doomed graveyard
+decision p1 choose
+not-offered target @knight
+offered target @elf
+
+[actions]
+p1 choose target @elf
+p1 pass-to p1 begin-combat
+
+# A Goblin cannot block the knight; an Elf can (CR 702.16f).
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @knight p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @goblin @knight
+offered block @elf @knight

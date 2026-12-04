@@ -110,6 +110,8 @@ mod members;
 pub use members::words_visited;
 use members::{counter_pt_pass, seed_walk};
 mod patch;
+mod protect;
+pub use protect::{face_entry, protected_from};
 mod rules;
 pub use rules::cant_untap;
 mod scope;
@@ -119,7 +121,9 @@ use base::base;
 pub use cmdr::{commander_of, is_commander};
 pub use colour::colour_byte;
 use keyword::keyword_counters_pass;
-pub use keyword::{PROTECTION_ARG, PROTECTION_EVERYTHING, WARD_ARG, has, kw, protection};
+pub use keyword::{
+    PROTECTION_ARG, PROTECTION_EVERYTHING, PROTECTION_FILTERED, WARD_ARG, has, kw, protection,
+};
 use patch::{diff, patch_status};
 use seed::seed;
 use sig::{field, of as sig_of, set_field};

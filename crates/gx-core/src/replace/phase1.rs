@@ -42,7 +42,7 @@ where
         let ch = dv.view();
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
         // CR 702.16e: protection prevents the damage before any entry.
-        if protection::prevents(g, &ch, &ev) {
+        if protection::prevents(g, pcx.prog, &ch, &ev) {
             rows.remove(cursor);
             rows.result |= result::PREVENTED;
             chosen = None;

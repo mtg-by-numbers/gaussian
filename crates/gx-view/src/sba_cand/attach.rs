@@ -18,8 +18,6 @@ const BATTLE: u16 = 1 << 1;
 const ENCHANTMENT: u16 = 1 << 5;
 /// Land.
 const LAND: u16 = 1 << 8;
-/// The colours byte's W U B R G bits (02-signature).
-const COLOURS: u8 = 0x1f;
 
 /// The bit an illegal attachment of kind `kind` sets: an Aura goes to the
 /// graveyard (704.5m); Equipment and Fortifications become unattached
@@ -73,7 +71,7 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host_fits_face(&face, e, &he) {
+    if host_fits_face(prog, &face, e, &he) {
         0
     } else {
         illegal(kind)
@@ -86,13 +84,17 @@ pub(super) fn bits(
 /// land (301.6), and never to a permanent with protection from one of its
 /// colours (702.16c, 702.16d). A non-attachment fits nothing.
 fn host_fits_face(
+    prog: &dyn Program,
     f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
     let ht = chars::types(he);
-    let hp = chars::protection(he);
-    let protected = hp & chars::PROTECTION_EVERYTHING != 0 || hp & chars::colours(e) & COLOURS != 0;
+    let cx = gx_prog::filter::FilterCx {
+        controller: he.controller(),
+        ..Default::default()
+    };
+    let protected = chars::protected_from(prog, he, e, 0, &cx);
     let fits = match f.attach {
         attach::AURA => {
             ht & if f.enchant == 0 {
@@ -118,5 +120,5 @@ pub fn host_fits(
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
-    host_fits_face(&chars::face_of(prog, e.copy), e, he)
+    host_fits_face(prog, &chars::face_of(prog, e.copy), e, he)
 }

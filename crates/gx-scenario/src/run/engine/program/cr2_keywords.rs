@@ -355,5 +355,36 @@ pub(super) fn link(
         p.effects
             .insert((u16::try_from(i + 1).unwrap_or(u16::MAX), 0), part);
     }
+    link_protection(p, defs, ids, w)
+}
+
+/// Compiles every def's `protection-from "FILTER"` words (CR 702.16a): the
+/// filters `Program::protection_filters` serves, matched in any zone, and
+/// the face's `PROTECTION_FILTERED` bit (left clear under
+/// `ProtectionFiltersIgnored`, so the filters are never read).
+fn link_protection(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+    w: Option<M>,
+) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        if d.face.protection_filters.is_empty() {
+            continue;
+        }
+        let fs = d
+            .face
+            .protection_filters
+            .iter()
+            .map(|f| words::words_filter(f, 0, ids, Mutation::None))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| (i, e))?;
+        p.protection_filters.insert(i, fs);
+        if w != Some(M::ProtectionFiltersIgnored)
+            && let Some(r) = p.rows.get_mut(i)
+        {
+            r.face.protection |= gx_view::chars::PROTECTION_FILTERED;
+        }
+    }
     Ok(())
 }
