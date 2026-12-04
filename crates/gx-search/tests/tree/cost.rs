@@ -105,9 +105,10 @@ fn a_hundred_simulations_of_every_root_fit_the_budget() {
             o.raw_keyed,
             o.failures()
         );
-        assert_eq!(
-            o.sims, cfg.sims,
-            "root {i} ({}): not the whole budget",
+        assert!(o.sims <= cfg.sims, "root {i} ({}): {o:?}", r.label);
+        assert!(
+            o.sims == cfg.sims || o.stopped_early,
+            "root {i} ({}): neither the whole budget nor the gap stop: {o:?}",
             r.label
         );
         assert_eq!(o.scored + o.failures(), o.sims, "root {i}: {o:?}");

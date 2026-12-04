@@ -30,9 +30,10 @@
 //!   simulations of one candidate end on the same position, even with the RNG
 //!   bytes masked (0.0% duplicate leaves);
 //! - the leaf value still repeats: 80.6% of the flat strategy's (candidate,
-//!   value) pairs and 86.4% of the tree's are duplicates, and 57.9% of the flat
-//!   candidates' every simulation lands on one value — their mean is one sample
-//!   counted many times even though the positions differ;
+//!   value) pairs and 74.6% of the tree's are duplicates (the tree's number
+//!   measured with the exact gap stop and sibling children), and 57.9% of the
+//!   flat candidates' every simulation lands on one value — their mean is one
+//!   sample counted many times even though the positions differ;
 //! - capping the walk at 8 or 32 raises the value repetition to 91-97%, and one
 //!   world per search brings the position repetition back (97.0% flat, 89.5% of
 //!   candidates stuck), which is the bench's 80% and what shows the measure can

@@ -322,6 +322,8 @@ fn search_settings_reach_the_search_config() {
             walk_cap: 48,
             candidates: 4,
             cpuct: 163_840,
+            stop_early: true,
+            diverge_siblings: true,
         },
     };
     assert!(rf.seats.iter().all(|s| s.search == Some(want)));
@@ -330,6 +332,40 @@ fn search_settings_reach_the_search_config() {
         "search[strategy=flat;sims=16;worlds=4;max_steps=48;limit=4;cpuct_q16=163840]"
     );
     assert!(!rf.run.game.autopay);
+}
+
+#[test]
+fn search_gap_stop_off_is_labelled() {
+    use gx_search::sim::Config;
+    use play::search::{Search, Strategy};
+    let t = "\n[seat.search]\nstop_early = false\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let want = Search {
+        strategy: Strategy::Tree,
+        config: Config {
+            stop_early: false,
+            ..Config::DEFAULT
+        },
+    };
+    assert_eq!(rf.seats[0].search, Some(want));
+    assert_eq!(rf.seats[0].label(), "search[stop_early=false]");
+}
+
+#[test]
+fn search_diverge_siblings_off_is_labelled() {
+    use gx_search::sim::Config;
+    use play::search::{Search, Strategy};
+    let t = "\n[seat.search]\ndiverge_siblings = false\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    let want = Search {
+        strategy: Strategy::Tree,
+        config: Config {
+            diverge_siblings: false,
+            ..Config::DEFAULT
+        },
+    };
+    assert_eq!(rf.seats[0].search, Some(want));
+    assert_eq!(rf.seats[0].label(), "search[diverge_siblings=false]");
 }
 
 #[test]

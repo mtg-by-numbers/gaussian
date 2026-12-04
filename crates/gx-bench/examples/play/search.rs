@@ -31,6 +31,8 @@ pub struct RawSearch {
     max_steps: Option<u32>,
     limit: Option<u8>,
     cpuct: Option<f64>,
+    stop_early: Option<bool>,
+    diverge_siblings: Option<bool>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -132,6 +134,8 @@ impl RawSearch {
                 walk_cap,
                 candidates,
                 cpuct,
+                stop_early: self.stop_early.unwrap_or(d.stop_early),
+                diverge_siblings: self.diverge_siblings.unwrap_or(d.diverge_siblings),
             },
         })
     }
@@ -157,6 +161,12 @@ pub fn label(policy: &str, s: &Search) -> String {
         if v != dv {
             parts.push(format!("{k}={v}"));
         }
+    }
+    if !c.stop_early {
+        parts.push("stop_early=false".into());
+    }
+    if !c.diverge_siblings {
+        parts.push("diverge_siblings=false".into());
     }
     if parts.is_empty() {
         policy.to_owned()

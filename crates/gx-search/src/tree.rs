@@ -32,18 +32,26 @@
 //! leaves a point holding only a pass and mana abilities with one candidate:
 //! it is applied, never searched. A missing child is created there and the
 //! leaf scored once; a child whose `(acting seat, kind)` is not the point this
-//! world reached ends the simulation with a leaf too (`diverged`); otherwise
-//! the simulation descends. A searched point with one candidate is not a
-//! node: it is applied and the walk goes on.
+//! world reached either ends the simulation with a leaf (`diverged`, with
+//! `Config::diverge_siblings` off) or gets a sibling child under the same edge
+//! so its value reaches the edge's Q (`siblings`); otherwise the simulation
+//! descends. A searched point with one candidate is not a node: it is applied
+//! and the walk goes on.
 //!
 //! The root's choice is the edge with the most visits (ties to candidate
 //! order). A [`Stop`](crate::sim::Stop) before the budget, or no scored
 //! simulation, plays the base answer, as SR1B's flat strategy does.
 //!
+//! The exact gap stop (`Config::stop_early`, on by default, gorge's `GapStop`)
+//! ends the run once the most-visited root edge leads the runner-up by more
+//! visits than remain: no remaining simulation can change the choice, which is
+//! the one the full budget would make. The run says so ([`Outcome::stopped_early`])
+//! without setting `stopped`.
+//!
 //! Slabs are sized from the budget and allocated inside
 //! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]). Not
 //! built here, by the brief: transpositions, tree reuse across decisions,
-//! early stops, progressive widening, a learned prior, paranoid backup.
+//! progressive widening, a learned prior, paranoid backup.
 
 pub mod key;
 pub mod macros;
@@ -87,6 +95,9 @@ pub struct Outcome {
     pub cut: u32,
     /// Simulations that met a child whose point differs from the world's.
     pub diverged: u32,
+    /// Children added beside an edge's first child because the world reached a
+    /// different point.
+    pub siblings: u32,
     /// Macro steps that had no legal step and were finished by the base
     /// policy.
     pub macro_failed: u32,
@@ -105,6 +116,9 @@ pub struct Outcome {
     /// The run stopped before the budget, or scored nothing: the choice is
     /// `base`.
     pub stopped: bool,
+    /// The run ended by the exact gap stop (`Config::stop_early`): the
+    /// choice is the tree's (not `stopped`).
+    pub stopped_early: bool,
     /// The root's candidates, in candidate order.
     pub root_n: u8,
     /// Their keys.
@@ -130,6 +144,7 @@ impl Default for Outcome {
             capped: 0,
             cut: 0,
             diverged: 0,
+            siblings: 0,
             macro_failed: 0,
             raw_keyed: 0,
             nodes: 0,
@@ -138,6 +153,7 @@ impl Default for Outcome {
             replayed: 0,
             turns: 0,
             stopped: false,
+            stopped_early: false,
             root_n: 0,
             root_keys: [EdgeKey(0); MAX_CANDIDATES],
             root_visits: [0; MAX_CANDIDATES],

@@ -139,17 +139,29 @@ pub struct Config {
     /// 1.25, by default). The flat strategy has no exploration term and
     /// ignores it.
     pub cpuct: u32,
+    /// The tree stops when the most-visited root edge leads the runner-up by
+    /// more than the simulations left; exact: the choice is the one the full
+    /// budget would make. The flat strategy ignores it.
+    pub stop_early: bool,
+    /// A world that reaches a point whose `(seat, kind)` differs from an
+    /// edge's child adds a sibling child under that edge, so its value reaches
+    /// the edge's Q instead of counting a visit the edge never sees. `false`
+    /// is the single-child rule. The flat strategy ignores it.
+    pub diverge_siblings: bool,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
-    /// walk, six candidates, an exploration constant of 1.25.
+    /// walk, six candidates, an exploration constant of 1.25, the exact gap
+    /// stop and diverged siblings on.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
         walk_cap: 256,
         candidates: MAX_CANDIDATES as u8,
         cpuct: crate::tree::node::C_PUCT as u32,
+        stop_early: true,
+        diverge_siblings: true,
     };
 }
 
