@@ -11,25 +11,12 @@ Sources: [16-scenarios.md](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c
 
 ## Scenarios are data
 
-```mermaid
-flowchart TD
-  subgraph sources[sources]
-    EX["CR example"]
-    RU["ruling"]
-    IM["corpus import"]
-    FZ["fuzz repro"]
-  end
-  EX & RU & IM & FZ --> W["write .scn file"]
-  W --> P{"parses and<br/>checks?"}
-  P -->|no| W
-  P -->|yes| R["run on engine"]
-  R --> O{outcome}
-  O -->|"pass, fail, dry"| L[("ledger row")]
-  L --> ST{"follows?"}
-  ST -->|no| T["ticket"]
-  ST -->|yes| G["gate keeps it"]
-  T --> W
-```
+<figure class="strip"><ol>
+<li><b>A rule source</b><span>CR example, ruling, corpus import or fuzz repro</span></li>
+<li><b>A .scn file</b><span>must parse and check before it runs</span></li>
+<li><b>Run on the engine</b><span>pass, fail or dry</span></li>
+<li class="hi"><b>A ledger row</b><span>follows: the gate keeps it; otherwise a ticket</span></li>
+</ol><figcaption>A scenario is a data file: written from a rule source, run on the engine, recorded as one ledger row.</figcaption></figure>
 
 <details>
 <summary>Full numbers: scenarios are data, 6 rows</summary>
@@ -51,19 +38,6 @@ reach the rule every time; a random game may never get there.
 
 ## The ledger and its status rule
 
-```mermaid
-flowchart LR
-  ID[("CR id")] --> S{"a passing<br/>scenario cites it?"}
-  S -->|no| NI["not-impl"]
-  S -->|yes| F{"any citing<br/>scenario fails?"}
-  F -->|yes| NI
-  F -->|no| M{"multiplayer-<br/>sensitive?"}
-  M -->|no| FO["follows"]
-  M -->|yes| Q{"four-seat pass?"}
-  Q -->|yes| FO
-  Q -->|no| NI
-```
-
 | Status | Meaning |
 |---|---|
 | `follows` | at least one passing scenario cites it, none fails, and a four-seat pass exists if multiplayer-sensitive |
@@ -72,26 +46,10 @@ flowchart LR
 | `n/a` | a definition, not a behaviour |
 | `dry` (an outcome) | the engine did not execute it; never counts as a pass |
 
-```mermaid
-xychart-beta
-  title "CR ids by ledger status at the first run"
-  x-axis ["not-impl", "deferred", "n/a", "follows"]
-  y-axis "CR ids" 0 --> 3000
-  bar [2762, 331, 218, 0]
-```
-
 The first ledger run (#206, dry engine) covered 3,311 ids: 2,762 `not-impl`,
 331 `deferred`, 218 `n/a`, 0 `follows`. Source: the gx-scenario agent's handoff.
 
 ## `follows` over time
-
-```mermaid
-xychart-beta
-  title "Ledger follows on main, by PR"
-  x-axis ["#206", "#219", "#229"]
-  y-axis "CR ids" 0 --> 16
-  line [0, 3, 13]
-```
 
 | PR | Merged (UTC) | `follows` | Added |
 |---|---|---:|---|
@@ -108,17 +66,6 @@ same scenarios re-run unchanged now that frames do.
 ## Mutation checks
 
 A passing scenario must prove its rule, so a broken engine must fail it.
-
-```mermaid
-flowchart LR
-  E["engine"] --> M1["mutant: life on<br/>wrong seat"]
-  E --> M2["mutant: move keeps<br/>old object"]
-  E --> M3["mutant: draw<br/>from bottom"]
-  M1 & M2 & M3 --> R["run citing<br/>scenarios"]
-  R --> C{"every one fails?"}
-  C -->|no| BAD[["scenario proves nothing"]]
-  C -->|yes| OK["claim stands"]
-```
 
 The three mutants are the ones #228 adds; a corpus test asserts that every passing
 scenario citing the broken rule fails on it. It also fixes reviewer findings that
@@ -140,22 +87,14 @@ The report tier's mutation run copies the source tree to build it, and that copy
 on disk, never into `/tmp` (RAM on the CI hosts). The script sweeps copies a cancelled run left behind
 at the start of each run and removes its own on exit or SIGTERM.
 
-```mermaid
-flowchart LR
-  V["violation"] --> B{"in baseline?"}
-  B -->|no| F[["gate fails"]]
-  B -->|yes| OK["passes"]
-  BL[("baseline line")] --> G{"code still has it?"}
-  G -->|no| SR["stale, remove me"]
-```
-
-```mermaid
-xychart-beta
-  title "Ratchet baseline at the pin, by check"
-  x-axis ["indexing_slicing", "machete", "too_many_lines", "cognitive", "file-length", "too_many_args"]
-  y-axis "items" 0 --> 140
-  bar [129, 21, 6, 4, 4, 1]
-```
+<figure class="bars">
+<div class="bar hi"><span>indexing_slicing</span><span class="t"><i style="--v:1.000"></i><b>129</b></span></div>
+<div class="bar"><span>machete</span><span class="t"><i style="--v:0.163"></i><b>21</b></span></div>
+<div class="bar"><span>too_many_lines</span><span class="t"><i style="--v:0.047"></i><b>6</b></span></div>
+<div class="bar"><span>cognitive</span><span class="t"><i style="--v:0.031"></i><b>4</b></span></div>
+<div class="bar"><span>file-length</span><span class="t"><i style="--v:0.031"></i><b>4</b></span></div>
+<div class="bar"><span>too_many_args</span><span class="t"><i style="--v:0.008"></i><b>1</b></span></div>
+<figcaption>129 of the baseline's 165 items are one lint, indexing_slicing; no PR may add a line.</figcaption></figure>
 
 Counts are lines of [`tools/static/baseline/ratchet.txt`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/tools/static/baseline/ratchet.txt)
 at the pin, 165 items. The baseline admitted the debt of code written before the

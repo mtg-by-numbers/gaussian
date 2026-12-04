@@ -14,31 +14,12 @@ Sources: [17](../hld/17-wire-protocol.md) (the design), the crate
 
 ## The pieces
 
-```mermaid
-flowchart LR
-  subgraph clients[Clients]
-    TP["gx-play"]
-    BT["bot thread"]
-  end
-  subgraph srv[gx-server]
-    NET["net"] --> HOST["host"]
-    HOST --> SES["session"]
-    SES --> POSE["posed"]
-    SES --> VIEW["view"]
-    HOST --> WIRE["wire"]
-    VIEW --> JSON["json"]
-  end
-  subgraph core[Engine]
-    ENG["gx-core apply"]
-    LEG["legal enumerate"]
-    ST[("store")]
-  end
-  TP --> NET
-  BT --> HOST
-  SES --> ENG
-  POSE --> LEG
-  VIEW --> ST
-```
+<figure class="strip"><ol>
+<li><b>Clients</b><span>gx-play over the network, or a bot thread</span></li>
+<li><b>Host</b><span>net, wire: reads a line, finds the seat's session</span></li>
+<li class="hi"><b>Session</b><span>checks the answer, poses options, filters the view</span></li>
+<li><b>Engine</b><span>gx-core apply, legal enumerate, the store</span></li>
+</ol><figcaption>An answer passes from a client through the host to its session, the only piece that touches the engine.</figcaption></figure>
 
 <details>
 <summary>Full table: the pieces, 11 rows</summary>
@@ -113,25 +94,8 @@ only as an index the server found in its own list.
 
 ## Threading and waiting
 
-```mermaid
-flowchart TB
-  subgraph threads[Threads]
-    L["listener"]
-    RD["reader per connection"]
-    WR["writer per connection"]
-    BOT["thread per bot"]
-    MAIN["main: wait for end"]
-  end
-  LOCK[("one host lock")]
-  CV{{"one condvar"}}
-  RD --> LOCK
-  BOT --> LOCK
-  WR --> LOCK
-  RD -->|"notify all"| CV
-  CV -->|wake| WR
-  CV -->|wake| BOT
-  CV -->|wake| MAIN
-```
+Readers, writers and bot threads share one host lock. A reader that has applied an answer
+notifies one condvar, which wakes the writers, the bots and the main thread.
 
 <details>
 <summary>Full table: threading and waiting, 7 rows</summary>
@@ -176,7 +140,7 @@ changes engine state. The same engine, stepped by a search with no server, pays
 none of this.
 
 <!-- gen:answer_chart -->
-![One answer, four seats: the engine's decision against the per-answer copy, Callgrind Ir](img/11-answer.svg)
+![Per answer, the server's copy of the store costs more than the engine's own decision (four seats, Callgrind Ir).](img/11-answer.svg)
 <!-- /gen:answer_chart -->
 
 <!-- gen:answer -->

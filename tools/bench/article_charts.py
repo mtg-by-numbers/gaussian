@@ -160,8 +160,8 @@ def build():
         "The live-bytes fork skips the mark buffer past its head, the control stack above its used mark and views "
         "not built yet ([14](../hld/14-speed-alloc.md#live-fork)). dirac copies one flat state; gorge walks a pointer "
         "graph and allocates.", "",
-        "![Copy one mid-game state](img/09-copy.svg)", "",
-        "![Bytes one copy of a game holds](img/09-bytes.svg)", "",
+        "![Copying a mid-game state: dirac's flat state is cheapest, gorge's pointer graph dearest, gaussian between.](img/09-copy.svg)", "",
+        "![A gaussian copy holds more bytes than dirac's flat state and far fewer than gorge allocates.](img/09-bytes.svg)", "",
         "| Engine | What is copied | Callgrind `Ir` | Hardware counter | Allocations |", "|---|---|---:|---:|---:|",
         f"| gaussian | live bytes of store + `derived` ({n(gbytes)} B whole) | {n(cg[('fork', 4)])} | "
         f"{n(pf[('fork', 4)])} | 0 |",
@@ -480,7 +480,7 @@ def build():
         [("engine decision (real_game)", {"gaussian": rgx}), ("store copy (fork)", {"gaussian": fkx})], ["gaussian"],
         log=False)
     blocks11 = {
-        "answer_chart": ["![One answer, four seats: the engine's decision against the per-answer copy, Callgrind Ir]"
+        "answer_chart": ["![Per answer, the server's copy of the store costs more than the engine's own decision (four seats, Callgrind Ir).]"
                          "(img/11-answer.svg)"],
         "answer": [
             f"An estimate from two measured rows: `real_game` ({n(rgx)} instructions per posed decision of a real game, "

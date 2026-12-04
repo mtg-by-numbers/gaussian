@@ -13,20 +13,13 @@ the front-end crates exist as stubs, and the front end is planned for wave 6
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  OT[("Oracle text")] --> OG["oracle-grammar"]
-  OG -->|readings| FR["gx-front"]
-  OG -->|refusal| RF[("refusals.tsv")]
-  FR -->|refusal| RF
-  FR --> IR[("gx-ir card")]
-  IR --> CP["gx-compile"]
-  CP --> CD[("card definition")]
-  CD --> LK["link"]
-  KT[("keyword templates")] --> LK
-  NT[("name table")] --> LK
-  LK --> PG[("gx-prog program")]
-```
+<figure class="strip"><ol>
+<li><b>Oracle text</b><span>the card as printed</span></li>
+<li><b>oracle-grammar</b><span>every reading of it</span></li>
+<li><b>gx-front</b><span>one gx-ir card</span></li>
+<li><b>gx-compile</b><span>a card definition</span></li>
+<li class="hi"><b>link</b><span>with keyword templates and the name table: the program</span></li>
+</ol><figcaption>Oracle text becomes program bytes in four steps; the grammar or the front end may refuse a card into refusals.tsv instead.</figcaption></figure>
 
 <details>
 <summary>Full numbers: the pipeline, 6 rows</summary>
@@ -60,13 +53,13 @@ own `gx-ir` rather than reading it directly.
 | Who absorbs a schema change | every reader | one module, `gx-front::ogram` |
 | One-shot effect kinds | 164 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
 
-```mermaid
-xychart-beta
-  title "One-shot effect kinds per front end"
-  x-axis ["gorge APICode", "oracle-ir", "Forge ApiType", "phase.rs Effect", "gaussian ops"]
-  y-axis "kinds" 0 --> 250
-  bar [84, 164, 204, 239, 109]
-```
+<figure class="bars">
+<div class="bar"><span>gorge APICode</span><span class="t"><i style="--v:0.351"></i><b>84</b></span></div>
+<div class="bar"><span>oracle-ir</span><span class="t"><i style="--v:0.686"></i><b>164</b></span></div>
+<div class="bar"><span>Forge ApiType</span><span class="t"><i style="--v:0.854"></i><b>204</b></span></div>
+<div class="bar"><span>phase.rs Effect</span><span class="t"><i style="--v:1.000"></i><b>239</b></span></div>
+<div class="bar hi"><span>gaussian ops</span><span class="t"><i style="--v:0.456"></i><b>109</b></span></div>
+<figcaption>gaussian lowers every one-shot effect to 109 ops, a smaller vocabulary than any front end it reads except gorge's.</figcaption></figure>
 
 Counts are enum variants at the pins listed in 02's
 [reference section](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it);
@@ -74,14 +67,6 @@ gaussian's bar is the built catalogue, against a target of 120. A smaller
 vocabulary is the point: scenarios and `verify` must be able to cover every op.
 
 ## Pinned face releases
-
-```mermaid
-flowchart LR
-  UP["oracle-grammar<br/>release tag"] --> FR[("face release:<br/>faces, outcomes,<br/>manifest")]
-  FR --> H{"hash and schema<br/>match the pin?"}
-  H -->|no| BF[["build fails"]]
-  H -->|yes| OG["gx-front::ogram"]
-```
 
 gaussian reads a pinned **face release**, `faces-oracle-<snapshot>-s<schema>-g<version>`,
 plus its frozen JSON schema, and never builds the grammar in its own tree.
@@ -94,17 +79,6 @@ Release tags are immutable and carry asset hashes
 oracle-grammar returns every distinct reading of a card and never ranks them
 ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/SPEC.md#L65)).
 gaussian lowers all of them and lets the IR decide which differences matter.
-
-```mermaid
-flowchart TB
-  R[("readings")] --> L["lower each<br/>to gx-ir"]
-  L --> D["drop equal<br/>gx-ir cards"]
-  D --> N{"how many left?"}
-  N -->|one| OK[("published IR")]
-  N -->|several| S{"entry in<br/>readings.toml?"}
-  S -->|"yes, with cite"| OK
-  S -->|no| RF[["refuse: ambiguous"]]
-```
 
 Two readings that differ only in printing collapse to one `gx-ir` card. Readings
 that still differ need a reviewed entry in `front/readings.toml`, and the entry
@@ -133,20 +107,6 @@ The card is invented for this article.
 
 > **Fenmoor Lantern-Keeper** {2}{U}, Creature — Spirit, 2/2.
 > Flying. Whenever another creature you control dies, you may draw a card.
-
-```mermaid
-sequenceDiagram
-  participant OG as oracle-grammar
-  participant FE as gx-front
-  participant CP as gx-compile
-  participant LK as link
-  participant EX as gx-core
-  OG->>FE: one reading
-  FE->>CP: gx-ir card
-  CP->>LK: card definition
-  LK->>EX: program bytes
-  EX->>EX: trigger on Die
-```
 
 <details>
 <summary>Full numbers: one invented card, every stage, 11 rows</summary>
@@ -188,14 +148,6 @@ The routine uses catalogue ops: `CHOOSE_MAY` 0x31, `JUMP_IF_NOT` 0x04, `DRAW` 0x
 | **total** | | | **272** |
 
 </details>
-
-```mermaid
-xychart-beta
-  title "Program bytes: invented card vs 02's typical card"
-  x-axis ["Lantern-Keeper", "typical card"]
-  y-axis "bytes" 0 --> 700
-  bar [272, 620]
-```
 
 Record sizes are 02's layouts ([Data](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#data));
 the typical card (one face, two abilities, two filters, three routines of 12 ops)

@@ -30,14 +30,13 @@ are given under both ([copies count differently](../bench/methods.md#copies-coun
 
 ## 1. What a search needs from a rules engine
 
-```mermaid
-flowchart LR
-  R{"root"} -->|"make child"| C[("child")]
-  C -->|"root action"| A["apply one action"]
-  A --> RO["rollout: D decisions"]
-  RO --> L(["leaf"])
-  L -->|"drop child"| R
-```
+<figure class="strip"><ol>
+<li><b>Root</b><span>the position the search starts from</span></li>
+<li><b>Make a child</b><span>a position it may change</span></li>
+<li><b>Apply one action</b><span>the root action being tried</span></li>
+<li><b>Roll out</b><span>D more decisions</span></li>
+<li class="hi"><b>Leaf</b><span>score it, drop the child, back to the root</span></li>
+</ol><figcaption>One search sim leaves the root, plays a short line and comes back; how cheaply it comes back is what this page measures.</figcaption></figure>
 
 The terms (search sim, root, child, rollout, leaf, common decision, redeal, runout, decision
 elision) are the [glossary](../glossary.md#speed-and-allocation)'s; the
@@ -55,23 +54,6 @@ The engine owes the search four things, and each has a price:
 <!-- /gen:needs -->
 
 ## 2. Three ways to come back to the root
-
-```mermaid
-flowchart TB
-  subgraph copy[Copy]
-    C1[("root")] -->|"memcpy"| C2[("child")]
-    C2 --> C3["play line"] --> C4["drop child"]
-  end
-  subgraph undo[Undo]
-    U1[("root")] -->|"open mark"| U2["play line"]
-    U2 -->|"journal writes"| U3[("mark buffer")]
-    U3 -->|"roll back"| U1
-  end
-  subgraph replay[Play out and replay]
-    P1[("checkpoint")] -->|"replay actions"| P2[("position")]
-    P2 --> P3["play line"] --> P4["discard"]
-  end
-```
 
 <details>
 <summary>Full table: three ways to come back to the root, 7 rows</summary>
@@ -93,9 +75,9 @@ flowchart TB
 <!-- gen:copy -->
 gaussian's fork copies two buffers: the store (128,960 B at four seats) and `derived`, the views (99,816 B); `Scratch` is per thread and never copied ([01](../hld/01-store-identity-zones.md)). The live-bytes fork skips the mark buffer past its head, the control stack above its used mark and views not built yet ([14](../hld/14-speed-alloc.md#live-fork)). dirac copies one flat state; gorge walks a pointer graph and allocates.
 
-![Copy one mid-game state](img/09-copy.svg)
+![Copying a mid-game state: dirac's flat state is cheapest, gorge's pointer graph dearest, gaussian between.](img/09-copy.svg)
 
-![Bytes one copy of a game holds](img/09-bytes.svg)
+![A gaussian copy holds more bytes than dirac's flat state and far fewer than gorge allocates.](img/09-bytes.svg)
 
 | Engine | What is copied | Callgrind `Ir` | Hardware counter | Allocations |
 |---|---|---:|---:|---:|
@@ -113,18 +95,7 @@ bytes it overwrites (an `UndoRec`: 8-byte header plus prior bytes); rollback cop
 back and sets the restored facets dirty, so `derived` refreshes what the line changed
 ([03](../hld/03-events-journal.md)).
 
-```mermaid
-flowchart LR
-  M["open mark"] --> E["emit event"]
-  E -->|"prior bytes"| B[("mark buffer")]
-  B --> F{"buffer full?"}
-  F -->|yes| S[["capacity stall"]]
-  F -->|no| E
-  E --> RB["roll back"]
-  RB -->|"restore, set dirty"| D[("derived refresh")]
-```
-
-![Undo per event under one mark](img/09-undo.svg)
+![The more events one mark covers, the less undo costs per event.](img/09-undo.svg)
 
 <!-- gen:undo -->
 <details>
@@ -167,15 +138,6 @@ No restore at all: re-derive the position from a checkpoint by replaying the dec
 since it. gaussian's checkpoint is the state blob, and a position sent over a wire is
 "blob plus the actions and random results that follow" ([12](../hld/12-state-blob.md)).
 
-```mermaid
-flowchart LR
-  B[("blob k")] -->|"decode"| S[("store")]
-  S -->|"apply actions"| P[("position")]
-  P -->|"hash"| H{"hashes agree?"}
-  H -->|yes| OK(["verified"])
-  H -->|no| DV["name first event"]
-```
-
 <!-- gen:replay -->
 | Replay quantity | Value | Source |
 |---|---:|---|
@@ -204,9 +166,9 @@ Measured on the [search sim](../bench/methods.md#search-sim): 21 roots of the re
 By Callgrind, mark is cheaper up to about D = 11, fork beyond (linear between the measured depths). By the hardware counter, fork is cheaper at every measured depth, D = 0 included. Per rollout decision from D = 0 to 32, mark costs 21,740 (Callgrind) and 21,060 (hardware) against fork's 15,284 and 14,770: the journal tax under a mark grows with the line, while the fork's copy is paid once. The counters disagree on the fixed part because a fork is a block copy that Callgrind counts word by word and the processor about once; neither is wall time.
 <!-- /gen:crossover -->
 
-![One search sim by rollout depth, Callgrind](img/09-depth.svg)
+![Under Callgrind, an undo mark is cheaper for short rollouts and a fork for long ones.](img/09-depth.svg)
 
-![One search sim by rollout depth, hardware counter](img/09-depth-perf.svg)
+![Under the hardware counter, a fork is cheaper than an undo mark at every measured depth.](img/09-depth-perf.svg)
 
 <!-- gen:wins -->
 <details>
@@ -229,17 +191,6 @@ By Callgrind, mark is cheaper up to about D = 11, fork beyond (linear between th
 Magic hides hands and libraries. A search for a seat may not read them, so before it plays a
 line it samples a world consistent with what that seat knows, searches it, and repeats over
 many samples.
-
-```mermaid
-flowchart LR
-  R[("root")] --> K["read known masks"]
-  K --> H["hidden slots for seat"]
-  H --> P["sample a permutation"]
-  P --> W["write card, face"]
-  W --> D[("CHARS_BASE dirty")]
-  D --> S["search this world"]
-  S -->|"next sample"| R
-```
 
 Each slot carries a known mask, the seats that know its card in a hidden zone or face down
 ([01](../hld/01-store-identity-zones.md)). A redeal for seat d collects the hidden slots whose
@@ -279,7 +230,7 @@ the same policy on three engines, with identical lands, casts, attackers and com
 turn by turn. Whole-game totals compare across engines; per-decision figures divide by every
 decision, posed or elided.
 
-![One game of real cards](img/09-game.svg)
+![One game of real cards: gorge costs an order of magnitude more than gaussian and dirac.](img/09-game.svg)
 
 <!-- gen:runout -->
 | Engine | Posed decisions | Elided | Per game, Callgrind | Per decision (posed + elided) | Allocations per decision |
@@ -297,7 +248,7 @@ Decision elision means an engine does not pose a decision with only one option; 
 A "decision" also means different things per engine:
 <!-- /gen:elision -->
 
-![Decisions in that one game](img/09-decisions.svg)
+![The same game poses different numbers of decisions on each engine, because each splits payment, attacks and land plays its own way.](img/09-decisions.svg)
 
 | Engine | Mana payment | Attackers | Land play |
 |---|---|---|---|
@@ -313,15 +264,6 @@ gaussian's 1,053 by kind: priority 917, mana 65, attackers 48, blockers 17, targ
 
 A self-play learner makes its training positions by playing games with a search at each
 move. To first order:
-
-```mermaid
-flowchart LR
-  G["games per hour"] --> M["searched moves"]
-  M --> S["sims per move"]
-  S --> C["cost per sim"]
-  C --> R["restore cost"]
-  C --> T["decision cost x D"]
-```
 
 instructions per game = searched moves x sims per move x cost per sim + the game itself.
 The cost per sim is measured (the search sim at D = 8); the rest are stated choices.
@@ -357,7 +299,7 @@ The cost per sim is measured (the search sim at D = 8); the rest are stated choi
 Estimates over measured inputs: cost per sim is the search-sim bench at D = 8; the game itself is `real_game` times posed decisions on gaussian and the measured whole game on dirac; gorge has no search-sim run and is left out. Every engine is charged the same searched moves, counted in the same common decisions.
 <!-- /gen:budget -->
 
-![Estimated self-play games per core-hour](img/09-budget.svg)
+![Estimated: the search is nearly all of a self-play game's cost, so the cost of one sim sets games per core-hour.](img/09-budget.svg)
 
 <!-- gen:budget_text -->
 The search is 99.5% of gaussian's game at this budget; the game itself is the rest. Per sim, gaussian by mark is 1.8 times dirac under Callgrind; on the hardware counter gaussian's cheaper child (fork) is 1.5 times dirac. The levers, by how much each moves the budget:
@@ -382,7 +324,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 </details>
 <!-- /gen:levers -->
 
-![gaussian per unit over its baselines](img/09-history.svg)
+![gaussian's cost per unit has fallen since its first baselines (Callgrind, log scale).](img/09-history.svg)
 
 ## 6. What gaussian chose, what it costs, what is open
 
@@ -403,7 +345,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 </details>
 <!-- /gen:stands -->
 
-![Try one move and come back](img/09-try.svg)
+![To try one move and come back, gaussian's undo mark is the cheapest; a gorge copy costs the most.](img/09-try.svg)
 
 ### To be measured
 

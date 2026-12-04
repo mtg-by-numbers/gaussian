@@ -19,21 +19,6 @@ protocol), [04](../hld/04-control-stack.md) (decisions, the legal list, action c
 
 ## The shape
 
-```mermaid
-flowchart LR
-  subgraph client[Client]
-    R["render view"] --> I["read input"]
-  end
-  subgraph server[gx-server]
-    CHK{"answer listed?"} -->|yes| ENG["engine applies"]
-    CHK -->|no| REF["refused"]
-    ENG --> FIL["filter per seat"]
-  end
-  I -->|"answer: tag, ids"| CHK
-  FIL -->|"update, decision"| R
-  REF -->|refused| R
-```
-
 The client holds no rules. Everything that needs rules (what may be done, what
 it does, who may see it) runs on the server, against the one store.
 
@@ -144,18 +129,6 @@ listed it for.
 
 ## Why a list of options, not a rules library in the client
 
-```mermaid
-flowchart TB
-  subgraph thick["Client computes legality"]
-    T1["rules in client"] --> T2["server re-checks anyway"]
-    T2 --> T3["two rules engines"]
-  end
-  subgraph thin["Server lists options"]
-    N1["server enumerates once"] --> N2["client picks an id"]
-    N2 --> N3["one rules engine"]
-  end
-```
-
 | Choice | Chosen | Alternative | Why |
 |---|---|---|---|
 | who computes legality | the server, once per decision (`legal::enumerate` in [`posed::pose`](../../crates/gx-server/src/posed.rs)) | the client, and the server re-checks | a server must check anyway, so a second rules engine in the client is cost with no trust gained; it can only disagree |
@@ -170,15 +143,11 @@ around them changes.
 
 ## What each seat is told, and never told
 
-```mermaid
-flowchart TB
-  S["object in an event"] --> K{"known holds seat?"}
-  K -- no --> H["slot only"]
-  K -- yes --> F{"face down?"}
-  F -- no --> V["slot and card"]
-  F -- yes --> C{"seat controls it?"}
-  C -- yes --> V
-  C -- no --> H
+```text
+a seat is told an object's card when:
+    the object's known mask holds the seat, and
+    the object is face up, or the seat controls it
+otherwise it is told the slot only
 ```
 
 | Told | Never told |
@@ -201,15 +170,8 @@ needs, so a client that lost its state recovers from one message.
 
 ## Setup plus answers is the whole game
 
-```mermaid
-flowchart LR
-  SU[("setup:<br/>decks, seed")] --> RP["re-run engine"]
-  AN[("answers<br/>in order")] --> RP
-  RP --> RE["replay"]
-  RP --> BUG["bug report"]
-  RP --> REC["crash recovery"]
-  RP --> SP["spectator catch-up"]
-```
+Re-running the engine on the setup and the answers, in order, gives a replay, a bug
+report, crash recovery and a spectator's catch-up.
 
 The engine draws every random result from the store's generator, seeded by the
 setup ([03](../hld/03-events-journal.md)), and the session folds every event of
