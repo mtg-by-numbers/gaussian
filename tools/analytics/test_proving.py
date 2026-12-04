@@ -134,6 +134,37 @@ class SurvivorsFormats(unittest.TestCase):
         self.assertEqual(got2["by_file"], [("crates/gx-core/src/act.rs", 2, None)])
 
 
+class UnknownSweeps(unittest.TestCase):
+    """A sweep that failed or tested nothing leaves an empty TSV; it is no result."""
+
+    def read(self, summary, tsv="file\tline\toperator\tshard\n"):
+        tmp = make_scratch()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, p.SURVIVORS_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(tsv)
+        with open(os.path.join(os.path.dirname(path), p.SUMMARY_NAME), "w", encoding="utf-8") as fh:
+            fh.write(summary)
+        return tmp
+
+    def test_baseline_failed_and_zero_tested_are_not_a_clean_sweep(self):
+        for status, words in (("baseline-failed", "baseline failed"), ("none-tested", "no mutants tested")):
+            tmp = self.read(f"status={status}\ntried=0\nsurvived=0\n")
+            md = p.generate(tmp)[os.path.join(tmp, p.PAGE_REL)]
+            self.assertNotIn("No production mutant survived", md)
+            self.assertNotIn("0 / 0", md)
+            self.assertIn(f"has no result: {words}", md)
+            self.assertIn('<span class="stat-v">unknown</span>', md)
+
+    def test_clean_sweep_propagates_tried(self):
+        tmp = self.read("status=ok\ntried=30\nsurvived=0\n")
+        got = p.read_survivors(os.path.join(tmp, p.SURVIVORS_REL))
+        self.assertEqual((got["tried"], got["survived"]), (30, 0))
+        md = p.generate(tmp)[os.path.join(tmp, p.PAGE_REL)]
+        self.assertIn("No production mutant survived the latest sweep (30 tried).", md)
+
+
 class CheckAndAppend(unittest.TestCase):
     def test_check_missing_fresh_and_stale(self):
         tmp = make_scratch()
