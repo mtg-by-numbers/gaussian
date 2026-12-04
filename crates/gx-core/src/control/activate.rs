@@ -260,6 +260,11 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !identity::identity_ok(cx.g, seat, ab.identity) {
         return Ok(false);
     }
+    // CR 602.2b, 601.2g: a cost the listing's cached full potential cannot
+    // pay is ruled out before its target search (see `afford::ruled_out_cached`).
+    if afford::ruled_out_cached(cx.env.restricted_mana, ab, af) {
+        return Ok(false);
+    }
     // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
         && !targets::ready(cx, seat, slot, ab)
