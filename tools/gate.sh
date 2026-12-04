@@ -392,7 +392,7 @@ group_static() {
 	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" ${GX_RED_FIRST_TIER:+"--strict"}
 	step pins-tests python3 -m unittest tools/ci/test_pins.py
 	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
-	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
+	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py tools/ci/test_workflows.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
 	# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 	step static-tools tools/static/tools.sh gate
