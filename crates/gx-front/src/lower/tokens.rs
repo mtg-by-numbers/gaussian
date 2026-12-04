@@ -254,21 +254,27 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         _ => return Err("engine:investigate count".into()),
     };
     let clue = clue_face();
-    let makes: Vec<Effect> = (0..n)
-        .map(|_| {
-            Effect::CreateTokens(Box::new(CreateTokens {
-                count: Num::Fixed(1),
-                who,
-                face: clue.clone(),
-            }))
-        })
-        .collect();
+    let one = || {
+        Effect::CreateTokens(Box::new(CreateTokens {
+            count: Num::Fixed(1),
+            who,
+            face: clue.clone(),
+        }))
+    };
+    let makes: Vec<Effect> = (0..n).map(|_| one()).collect();
     Ok(match seats {
-        Some(seats) => vec![Effect::ForEachPlayer(Box::new(ForEach {
-            binding: SYNTHETIC_BINDING,
-            seats,
-            body: makes,
-        }))],
+        // CR 101.4: the players choose in APNAP order, then each step's
+        // actions happen simultaneously, so a seat set gets one batched
+        // seat loop per step (CR 701.16a makes the steps sequential).
+        Some(seats) => (0..n)
+            .map(|_| {
+                Effect::ForEachPlayer(Box::new(ForEach {
+                    binding: SYNTHETIC_BINDING,
+                    seats,
+                    body: vec![one()],
+                }))
+            })
+            .collect(),
         None => makes,
     })
 }

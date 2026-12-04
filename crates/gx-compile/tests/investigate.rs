@@ -123,23 +123,43 @@ fn investigate_multiple_times_and_each_player_lowers_and_compiles() {
     let card = lower::lower(&f).expect("multi-player investigate lowers");
     let row =
         layout::compile(&card, &Subtypes::default()).expect("multi-player investigate compiles");
-    let ops: Vec<Opcode> = row
-        .ops
-        .iter()
-        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
-        .collect();
-    assert!(
-        !ops.contains(&Opcode::BatchOpen) && !ops.contains(&Opcode::BatchClose),
-        "CR 701.16a: Investigate must not wrap Clue creations in a batch, got {ops:?}"
-    );
-    assert_eq!(
-        ops.iter().filter(|&&op| op == Opcode::CreateToken).count(),
-        2
-    );
-    let placeholders: Vec<Arg> = row
+    let ins: Vec<Instr> = row
         .ops
         .iter()
         .filter_map(|&op| Instr::decode(op).ok())
+        .collect();
+    let ops: Vec<Opcode> = ins.iter().map(|i| i.op).collect();
+    let count = |op: Opcode| ops.iter().filter(|&&x| x == op).count();
+    assert_eq!(
+        count(Opcode::ForEachSeat),
+        2,
+        "one seat loop per investigate step"
+    );
+    assert_eq!(count(Opcode::CreateToken), 2);
+    assert_eq!(count(Opcode::BatchOpen), 2);
+    assert_eq!(count(Opcode::BatchClose), 2);
+    // The batch wraps the loop, not the other way around: every BATCH_OPEN is
+    // followed by its FOR_EACH_SEAT and its BATCH_CLOSE follows that loop's
+    // NEXT (CR 101.4).
+    for (i, op) in ops.iter().enumerate() {
+        if *op != Opcode::BatchOpen {
+            continue;
+        }
+        let head = i + 1;
+        assert_eq!(
+            ops[head],
+            Opcode::ForEachSeat,
+            "BATCH_OPEN must wrap the loop"
+        );
+        let Some(Arg::Imm(end)) = ins[head].args.get(2).copied() else {
+            panic!("FOR_EACH_SEAT end is not an immediate");
+        };
+        let end = usize::from(end);
+        assert_eq!(ops[end - 1], Opcode::Next, "the loop ends at NEXT");
+        assert_eq!(ops[end], Opcode::BatchClose, "BATCH_CLOSE follows the loop");
+    }
+    let placeholders: Vec<Arg> = ins
+        .iter()
         .filter(|i| i.op == Opcode::CreateToken)
         .map(|i| i.args[1])
         .collect();
