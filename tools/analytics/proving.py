@@ -42,6 +42,17 @@ WINDOW_DAYS = 7
 SURVIVED_WORDS = {"missed", "survived", "survivor"}
 TRIED_WORDS = SURVIVED_WORDS | {"caught", "killed", "timeout", "timedout", "timed-out"}
 
+# The kind of a red-first row. A skip row records why the check did not run; a row
+# recorded before that reason was kept has no kind and is counted as `unknown`.
+MEASURED = "measured"
+NO_SCENARIO = "no-scenario"
+SCENARIO_ONLY = "scenario-only"
+OTHER_SKIP = "other-skip"
+UNKNOWN = "unknown"
+KINDS = (MEASURED, NO_SCENARIO, SCENARIO_ONLY, OTHER_SKIP, UNKNOWN)
+NO_SCENARIO_REASON = "no new or changed scenario"
+SCENARIO_ONLY_REASON = "no production change"
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -106,6 +117,23 @@ def small_or_fold(summary, head, rows):
 # ---------------------------------------------------------------- strength.json
 
 
+def row_kind(reason, total):
+    """The kind of a red-first row: its skip reason, else its scenario counts.
+
+    A skip row records why the check did not run (`tools/ci/redfirst.py`), so its kind
+    is read from that reason. A row recorded before the reason was kept has none: it is
+    `unknown` unless it carries scenario counts, and never guessed from a verdict.
+    """
+    if isinstance(reason, str) and reason.strip():
+        text = reason.strip()
+        if text.startswith(NO_SCENARIO_REASON):
+            return NO_SCENARIO
+        if text.startswith(SCENARIO_ONLY_REASON):
+            return SCENARIO_ONLY
+        return OTHER_SKIP
+    return MEASURED if total > 0 else UNKNOWN
+
+
 def normalize_row(raw, commit=None, date=None, pr=None):
     """Normalize a redfirst.py JSON record or strength.json row into canonical form."""
     if not isinstance(raw, dict):
@@ -132,7 +160,10 @@ def normalize_row(raw, commit=None, date=None, pr=None):
             verdict = "unrevertable"
         else:
             verdict = "none-red"
-    return {
+    kind = raw.get("kind")
+    if kind not in KINDS:
+        kind = row_kind(raw.get("skip"), total)
+    row = {
         "commit": sha,
         "date": dt,
         "pr": pr_num,
@@ -141,7 +172,13 @@ def normalize_row(raw, commit=None, date=None, pr=None):
         "vacuous": vacuous,
         "unrevertable": unrevertable,
         "verdict": str(verdict),
+        "kind": kind,
     }
+    # Additive counts a newer redfirst.py may carry; they are reported, never divided by.
+    for extra in ("vacuous_partial", "absent_partial"):
+        if isinstance(counts.get(extra), (int, str)):
+            row[extra] = int(counts.get(extra) or 0)
+    return row
 
 
 def order_rows(rows):
@@ -225,7 +262,14 @@ def recent_rows(rows, days=WINDOW_DAYS):
 
 
 def compute_rates(rows):
-    """Aggregate red-first, vacuous and happy-path-only rates over behaviour-changing rows."""
+    """Aggregate red-first, vacuous, happy-path-only and unmeasured rates.
+
+    `measured` is red + absent + vacuous: the scenarios the base engine actually ran.
+    Every share but the unmeasured one divides by it, so a scenario the check could not
+    run (`unrevertable`) never dilutes a rate. `unrevertable_rate` divides by every
+    recorded scenario instead. Partial counts (from a newer `redfirst.py`) sit in their
+    own keys and in no rate's numerator.
+    """
     bm = [r for r in rows if is_behaviour_change(r)]
     if not bm:
         return None
@@ -236,18 +280,26 @@ def compute_rates(rows):
     vacuous = sum(r["vacuous"] for r in bm)
     unrevertable = sum(r["unrevertable"] for r in bm)
     total = red + absent + vacuous + unrevertable
-    return {
+    measured = red + absent + vacuous
+    rates = {
         "merges": merges,
         "red_merges": red_merges,
         "red": red,
         "absent": absent,
         "vacuous": vacuous,
         "unrevertable": unrevertable,
+        "measured": measured,
         "total": total,
         "red_first_rate": 100.0 * red_merges / merges,
-        "vacuous_rate": 100.0 * vacuous / total if total else None,
-        "happy_path_rate": 100.0 * absent / total if total else None,
+        "vacuous_rate": 100.0 * vacuous / measured if measured else None,
+        "happy_path_rate": 100.0 * absent / measured if measured else None,
+        "red_scenario_rate": 100.0 * red / measured if measured else None,
+        "unrevertable_rate": 100.0 * unrevertable / total if total else None,
     }
+    for extra in ("vacuous_partial", "absent_partial"):
+        if any(extra in r for r in bm):
+            rates[extra] = sum(r.get(extra, 0) for r in bm)
+    return rates
 
 
 def weekly_series(rows):
@@ -504,7 +556,7 @@ def empty_chart(title, unit, note):
 def render_trend_svg(strength):
     title = "Weekly proof strength rates"
     unit = "percent"
-    note = "red-first: merges with a red scenario; vacuous and happy-path-only: share of new scenarios"
+    note = "red-first: merges with a red scenario; vacuous and happy-path-only: share of measured scenarios"
     rows = (strength or {}).get("rows") or []
     labels, series = weekly_series(rows)
     if not labels:
@@ -516,14 +568,15 @@ def render_trend_svg(strength):
 
 
 def tiles(inputs):
-    """Six stat tiles in .stats.cols3 markup; any missing input renders 'no data yet'."""
+    """Eight stat tiles in .stats.cols3 markup; any missing input renders 'no data yet'."""
     strength = inputs["strength"]
     survivors = inputs["survivors"]
     mutants = inputs["mutants"]
     scenarios = inputs["scenarios"]
 
     all_rows = (strength or {}).get("rows") or []
-    win_rates = compute_rates(recent_rows(all_rows))
+    win = recent_rows(all_rows)
+    win_rates = compute_rates(win)
     all_rates = compute_rates(all_rows)
 
     if win_rates:
@@ -535,23 +588,62 @@ def tiles(inputs):
             else "behaviour-changing merges"
         )
         vac_val = pct(win_rates["vacuous_rate"])
-        vac_unit = f"{win_rates['vacuous']:,} of {win_rates['total']:,} new scenarios, last {WINDOW_DAYS} days"
+        vac_unit = (
+            f"{win_rates['vacuous']:,} of {win_rates['measured']:,} measured scenarios, "
+            f"last {WINDOW_DAYS} days"
+        )
         vac_cap = (
-            f"all time: {pct(all_rates['vacuous_rate'])} ({all_rates['vacuous']:,} of {all_rates['total']:,})"
-            if all_rates and all_rates["total"] != win_rates["total"]
+            f"all time: {pct(all_rates['vacuous_rate'])} "
+            f"({all_rates['vacuous']:,} of {all_rates['measured']:,})"
+            if all_rates and all_rates["measured"] != win_rates["measured"]
             else "pass without the change"
         )
         hp_val = pct(win_rates["happy_path_rate"])
-        hp_unit = f"{win_rates['absent']:,} of {win_rates['total']:,} new scenarios, last {WINDOW_DAYS} days"
+        hp_unit = (
+            f"{win_rates['absent']:,} of {win_rates['measured']:,} measured scenarios, "
+            f"last {WINDOW_DAYS} days"
+        )
         hp_cap = (
-            f"all time: {pct(all_rates['happy_path_rate'])} ({all_rates['absent']:,} of {all_rates['total']:,})"
-            if all_rates and all_rates["total"] != win_rates["total"]
+            f"all time: {pct(all_rates['happy_path_rate'])} "
+            f"({all_rates['absent']:,} of {all_rates['measured']:,})"
+            if all_rates and all_rates["measured"] != win_rates["measured"]
             else "fail only because base cannot run them"
+        )
+        unrev_val = pct(win_rates["unrevertable_rate"])
+        unrev_unit = (
+            f"{win_rates['unrevertable']:,} of {win_rates['total']:,} recorded scenarios, "
+            f"last {WINDOW_DAYS} days"
+        )
+        unrev_cap = (
+            f"all time: {pct(all_rates['unrevertable_rate'])} "
+            f"({all_rates['unrevertable']:,} of {all_rates['total']:,})"
+            if all_rates and all_rates["total"] != win_rates["total"]
+            else "the base engine did not build"
         )
     else:
         rf_val, rf_unit, rf_cap = NO_DATA, f"last {WINDOW_DAYS} days", "waiting on strength.json"
-        vac_val, vac_unit, vac_cap = NO_DATA, "new scenarios", "pass without the change"
-        hp_val, hp_unit, hp_cap = NO_DATA, "new scenarios", "fail only because base cannot run them"
+        vac_val, vac_unit, vac_cap = NO_DATA, "measured scenarios", "pass without the change"
+        hp_val, hp_unit, hp_cap = NO_DATA, "measured scenarios", "fail only because base cannot run them"
+        unrev_val, unrev_unit = NO_DATA, "recorded scenarios"
+        unrev_cap = "the base engine did not build"
+
+    # A merge that changed production with no scenario to check it: a named skip row,
+    # never the rows recorded before the reason was kept (those stay unknown).
+    no_scn = sum(1 for r in win if r.get("kind") == NO_SCENARIO)
+    unknown = sum(1 for r in win if r.get("kind") == UNKNOWN)
+    all_no_scn = sum(1 for r in all_rows if r.get("kind") == NO_SCENARIO)
+    if win:
+        noscn_val = num(no_scn)
+        noscn_unit = (
+            f"of {len(win):,} recorded merges ({unknown:,} unknown), last {WINDOW_DAYS} days"
+        )
+        noscn_cap = (
+            f"all time: {all_no_scn:,} of {len(all_rows):,} merges"
+            if all_no_scn != no_scn or len(all_rows) != len(win)
+            else "merges with no scenario to check"
+        )
+    else:
+        noscn_val, noscn_unit, noscn_cap = NO_DATA, "recorded merges", "merges with no scenario to check"
 
     if survivors is not None and survivors.get("status") in UNKNOWN_SWEEP:
         pm_val, pm_unit = "unknown", "latest sweep"
@@ -602,6 +694,8 @@ def tiles(inputs):
         ("Red-first rate", rf_val, rf_unit, rf_cap, "the-red-first-proof"),
         ("Vacuous rate", vac_val, vac_unit, vac_cap, "the-red-first-proof"),
         ("Happy-path-only rate", hp_val, hp_unit, hp_cap, "the-red-first-proof"),
+        ("Unmeasured (unrevertable)", unrev_val, unrev_unit, unrev_cap, "the-red-first-proof"),
+        ("Production changes with no scenario", noscn_val, noscn_unit, noscn_cap, "the-red-first-proof"),
         ("Production mutants", pm_val, pm_unit, pm_cap, "the-production-sweep"),
         ("Scoped mutant rows", sc_val, sc_unit, sc_cap, "claim-scoped-mutants"),
         ("Scenarios in corpus", cor_val, cor_unit, cor_cap, "what-proven-means-today"),
@@ -637,8 +731,9 @@ def merge_table(rows):
             str(r["vacuous"]),
             str(r["unrevertable"]),
             r["verdict"],
+            r.get("kind") or UNKNOWN,
         ])
-    head = ["Date", "Commit", "PR", "Red", "Absent", "Vacuous", "Unrevertable", "Verdict"]
+    head = ["Date", "Commit", "PR", "Red", "Absent", "Vacuous", "Unrevertable", "Verdict", "Kind"]
     return small_or_fold("Full numbers: per-merge red-first results", head, table)
 
 
@@ -746,7 +841,11 @@ def render_page(inputs):
         "| `unrevertable` | `gx-ledger` failed to build | production and harness changed a shared interface |",
         "",
         "A merge counts as red-first when at least one of its new scenarios is `red`. Vacuous rate is the share",
-        "of new scenarios that pass on base; happy-path-only rate is the share that land in `absent`.",
+        "of measured scenarios that pass on base; happy-path-only rate is the share that land in `absent`; the",
+        "unmeasured rate is the share of recorded scenarios classed `unrevertable`. A merge's `kind` says why its",
+        "scenarios were or were not measured: `measured`, `no-scenario` (production changed with no scenario to",
+        "check it), `scenario-only` (a scenario with no production change), `other-skip`, and `unknown` for a row",
+        "recorded before the skip reason was kept.",
         "",
         "## Claim-scoped mutants",
         "",
