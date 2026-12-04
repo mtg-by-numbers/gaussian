@@ -145,7 +145,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AbilityDependencyIgnored,
         &["613.8a"],
-        &["a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps"],
+        &[
+            "a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps",
+            "ward-respects-layer-six-timestamps-and-removal",
+        ],
     ),
     (
         M::PtDependencyIgnored,

@@ -311,10 +311,17 @@ later layers (613.6).
 
 A granted keyword that carries a value (ward's cost, toxic's N) is never stored
 in a `ChEntry` field: the grant's value lives in the `AddKeywords` part's `arg`,
-and the reader replays the layer-6 entries in walk order at the event that needs
-the total, as ward and toxic do (`gx-core::trigger::keyword`, 702.21a,
-702.164a-b). A `RemoveAll` or a `RemoveKeywords` in that replay clears the
-running total, and a later grant applies after it (613.1f, 613.7).
+and the reader traces the layer walk at the event that needs the total, as ward
+and toxic do (`chars::layer6_trace`, `gx-core::trigger::layer6`, 702.21a,
+702.164a-b). `layer6_trace` runs the same from-zero walk a refresh runs over
+the caller's scratch and reports every layer-6 entry it applies, in order, with
+whether the target was in that entry's member set at that moment; it commits
+nothing. So a filter reads the characteristics the walk held there (a layer-7c
+pump changes nothing), a started multi-part effect applies to the set it fixed
+in its first layer (613.6), and a dependency applies before the effect that
+depends on it (613.8a) -- a replay of the final entry would get all three
+wrong. A `RemoveAll` or a `RemoveKeywords` in the trace clears the running
+total, and a later grant applies after it (613.1f, 613.7).
 
 #### Started is per effect (613.6)
 
