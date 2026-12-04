@@ -1,8 +1,12 @@
 // The `statics_dirty1` bench at one layout, included by `transition.rs` after
 // `scale.rs` (`St`, `Dv`, `N`, `Scratch`, `PER_SEAT`, `Event`, `K`, `emit`,
-// `armed`, `Error`, `Run` in scope).
+// `armed`, `Error`, `Run` in scope). Its measured step changes the host's
+// power and toughness with a +1/+1 counter, so the pull walks the layers
+// (anthem, lord, attached pump, layer 7c counters) instead of taking the
+// status-only path a Tap or Untap takes (CR 613.4c, 122.1a).
 
 use crate::statics_prog::{ANTHEM, LORD, PUMP, StaticsBook, VANILLA};
+use gx_view::sba_cand::counter::PLUS_ONE;
 
 /// A world over [`StaticsBook`]: store, `derived`, `Scratch` and program.
 pub struct StaticsWorld {
@@ -137,25 +141,42 @@ pub fn world() -> Result<StaticsBoard, Error> {
     })
 }
 
-/// `statics_dirty1`: one Tap or Untap dirties the host slot under an anthem,
-/// a lord and an attached pump, then `chars` is pulled.
+/// One measured step: add one +1/+1 counter to the host when `i` is even,
+/// remove one when it is odd, then pull `chars`. The counter changes the
+/// host's power and toughness, so the pull walks the layers (anthem, lord,
+/// attached pump and layer 7c's counters) instead of taking the status-only
+/// path (CR 613.4c, 122.1a).
+pub fn statics_dirty1_step(b: &mut StaticsBoard, i: u64) -> Result<(), Error> {
+    let kind = if i.is_multiple_of(2) {
+        K::AddCounters
+    } else {
+        K::RemoveCounters
+    };
+    let one_plus_one = u32::from(PLUS_ONE) | 1 << 8;
+    emit::<NoJournal, (), St>(
+        &mut b.w.g,
+        &mut b.w.d,
+        &mut (),
+        &Event::new(kind, 0)
+            .with_a(b.host.to_u32())
+            .with_c(one_plus_one),
+        &[],
+    )
+    .map_err(Error::of("emit"))?;
+    gx_view::chars::pull(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x)
+        .map_err(Error::of("pull"))?;
+    Ok(())
+}
+
+/// `statics_dirty1`: one +1/+1 counter on and off the host dirties its
+/// `COUNTERS` facet under an anthem, a lord and an attached pump, so every
+/// pull re-runs the layer walk, then `chars` is pulled.
 pub fn statics_dirty1(n: u64) -> Result<Run, Error> {
     let mut b = world()?;
-    let host = b.host.to_u32();
     armed(|| {
         let work = 0u64;
         for i in 0..n {
-            let kind = if i % 2 == 0 { K::Tap } else { K::Untap };
-            emit::<NoJournal, (), St>(
-                &mut b.w.g,
-                &mut b.w.d,
-                &mut (),
-                &Event::new(kind, 0).with_a(host),
-                &[],
-            )
-            .map_err(Error::of("emit"))?;
-            gx_view::chars::pull(&*b.w.g, &mut *b.w.d, &b.w.book, &mut *b.w.x)
-                .map_err(Error::of("pull"))?;
+            statics_dirty1_step(&mut b, i)?;
         }
         Ok(work)
     })
