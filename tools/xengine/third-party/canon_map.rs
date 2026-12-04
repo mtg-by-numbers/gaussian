@@ -207,9 +207,22 @@ pub fn records_of(codes: &[u64]) -> Vec<OptRec> {
     codes.iter().map(|&c| OptRec::decode(c)).collect()
 }
 
-/// The `purpose` word of a decision: the asking act and its source ref.
+/// The `purpose` word of a decision: the asking act, its source ref and its owner flag.
+///
+/// Grain rule 10: a decision asked while a cast or activation is in progress is
+/// `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)`, a trigger-placement decision is
+/// `pack(ORDER, the trigger's source ref, 0, 0, owner_flag)`, and every other decision is `0` (priority,
+/// combat declarations, and choices made while a spell or ability resolves).
+pub fn purpose_of(asking: u8, source: u16, owner: Option<u8>) -> u64 {
+    match asking {
+        act::CAST | act::ACTIVATE | act::ORDER => pack(asking, source, 0, 0, owner_flag(owner)),
+        _ => 0,
+    }
+}
+
+/// The `purpose` word of a decision with no owner flag.
 pub fn purpose(asking: u8, source: u16) -> u64 {
-    pack(asking, source, 0, 0, 0)
+    purpose_of(asking, source, None)
 }
 
 /// Whether a decision with `n` options is answered without being posed (decision elision).
@@ -218,12 +231,16 @@ pub fn elides(n: usize) -> bool {
 }
 
 /// Attack declaration of one creature: an `ATTACK` per defender (ascending as listed), then `NO_ATTACK`.
-pub fn attack_recs(creature: u16, owner: Option<u8>, defenders: &[(u16, Option<u8>)]) -> Vec<OptRec> {
+///
+/// An `ATTACK` carries the defender's owner flag (in `b`); `NO_ATTACK` carries none, so its flags word is
+/// `0` (`parity/golden/policy.tsv`). `_owner` is the attacking creature's owner, which the contract packs
+/// nowhere in a declaration.
+pub fn attack_recs(creature: u16, _owner: Option<u8>, defenders: &[(u16, Option<u8>)]) -> Vec<OptRec> {
     let mut v: Vec<OptRec> = defenders
         .iter()
         .map(|&(d, o)| OptRec { kind: act::ATTACK, source: creature, target: d, owner: o, ..OptRec::default() })
         .collect();
-    v.push(OptRec { kind: act::NO_ATTACK, source: creature, owner, ..OptRec::default() });
+    v.push(OptRec { kind: act::NO_ATTACK, source: creature, ..OptRec::default() });
     v
 }
 
@@ -235,6 +252,17 @@ pub fn block_recs(blocker: u16, owner: Option<u8>, attackers: &[(u16, Option<u8>
         .collect();
     v.push(OptRec { kind: act::NO_BLOCK, source: blocker, owner, ..OptRec::default() });
     v
+}
+
+/// The canonical `ACTIVATE` ordinal of the ability at printed `index`: the number of activated, non-mana
+/// abilities printed before it. `kinds` is one entry per printed ability, `true` for one the contract lists
+/// as an option. `None` when the ability at `index` is not one (a static, triggered or mana ability), or
+/// when `index` is past the end: the engine's index counts every ability, the contract only these.
+pub fn ability_ordinal(kinds: &[bool], index: usize) -> Option<u16> {
+    if !*kinds.get(index)? {
+        return None;
+    }
+    u16::try_from(kinds[..index].iter().filter(|&&k| k).count()).ok()
 }
 
 /// Creatures in the order they are asked: ascending ref (`(ref, index into the caller's list)`).
@@ -256,10 +284,11 @@ pub const COLORLESS: u8 = 1 << 5;
 /// Ref a mana pool entry is paid from: ahead of every source (it is already made).
 pub const POOL_REF: u16 = 0;
 
-/// A source of mana, as a plain record: its ref and the colors one tap can make (one mana per tap).
+/// A source of mana, as a plain record: its ref and what one tap can make (one mana per tap).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaySource {
     pub source: u16,
+    /// Bits for the five colors, plus `COLORLESS` when a tap makes `{C}`.
     pub produces: u8,
     /// Whether a listed action option names this source (an `AssignMana` option, or a mana ability's
     /// activation), so the step is paid through that option. False for a bare pool entry, which only stands
@@ -267,17 +296,18 @@ pub struct PaySource {
     pub opt: bool,
 }
 
-/// What is owed: colored symbols in `W, U, B, R, G` order, then generic.
+/// What is owed: colored symbols in `W, U, B, R, G` order, then `{C}` symbols, then generic.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
     pub colored: [u8; 5],
+    pub colorless: u8,
     pub generic: u32,
 }
 
 /// One step of the rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
-    /// Pay `sources[index]`; `Some(color)` toward a colored symbol, `None` toward generic.
+    /// Pay `sources[index]`; `Some(color)` toward a colored symbol, `None` toward `{C}` or generic.
     Source(usize, Option<usize>),
     /// Nothing is owed.
     Done,
@@ -291,9 +321,9 @@ fn lowest(sources: &[PaySource], used: &[bool], want: impl Fn(&PaySource) -> boo
         .min_by_key(|&i| (sources[i].source, !sources[i].opt, i))
 }
 
-/// The rule's next step: colored symbols first in `W, U, B, R, G` order, then generic; each paid from the
-/// unused source with the lowest ref that produces it (generic: that produces anything). At one ref the
-/// source an option names is paid through that option, and a bare pool entry is a stand-in only.
+/// The rule's next step: colored symbols first in `W, U, B, R, G` order, then `{C}`, then generic; each paid
+/// from the unused source with the lowest ref that produces it (generic: that produces anything). At one ref
+/// the source an option names is paid through that option, and a bare pool entry is a stand-in only.
 pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
     for c in 0..5 {
         if owed.colored[c] > 0 {
@@ -302,6 +332,12 @@ pub fn next_payment(owed: &Owed, sources: &[PaySource], used: &[bool]) -> Pick {
                 None => Pick::Short,
             };
         }
+    }
+    if owed.colorless > 0 {
+        return match lowest(sources, used, |s| s.produces & COLORLESS != 0) {
+            Some(i) => Pick::Source(i, None),
+            None => Pick::Short,
+        };
     }
     if owed.generic > 0 {
         return match lowest(sources, used, |s| s.produces != 0) {
@@ -323,8 +359,10 @@ pub fn plan_payment(owed: &Owed, sources: &[PaySource]) -> Option<Vec<(usize, Op
             Pick::Done => return Some(steps),
             Pick::Short => return None,
             Pick::Source(i, sym) => {
+                // `None` is the symbol next_payment found first: `{C}` before generic.
                 match sym {
                     Some(c) => owed.colored[c] -= 1,
+                    None if owed.colorless > 0 => owed.colorless -= 1,
                     None => owed.generic -= 1,
                 }
                 let r = sources[i].source;

@@ -188,8 +188,11 @@ struct Policy {
     live: Vec<(ObjectId, u32)>,
     land_turn: [u32; 2],
     acts: [(u32, u32); 2],
-    /// The spell or ability being paid for, and the casts given up this turn (never tried again then).
+    /// The spell or ability being paid for, the act that posed it (`CAST` or `ACTIVATE`) and the casts given
+    /// up this turn (never tried again then).
     paying: Option<ObjectId>,
+    /// The `act` byte of the priority option that set `paying`: a target choice's purpose carries it.
+    paying_act: u8,
     given_up: Vec<(u32, ObjectId)>,
     /// The seat that goes first, when a start line says so.
     first: Option<u8>,
@@ -203,6 +206,7 @@ impl Policy {
             land_turn: [u32::MAX; 2],
             acts: [(u32::MAX, 0); 2],
             paying: None,
+            paying_act: canon::act::CAST,
             given_up: Vec::new(),
             first: None,
         };
@@ -582,17 +586,16 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>) -> Result
             None => decide(&game, policy, &request, &mut st),
         };
         if let Err(Rejected(why)) = game.answer(request.id, request.player, answer) {
-            // A refused answer: a pass where one is allowed, else the game stops here as a stall.
-            let fallback = matches!(request.kind, RequestKind::Priority { .. })
-                && game.answer(request.id, request.player, Answer::Pass).is_ok();
-            if !fallback {
-                eprintln!("xengine: seed {seed}: answer refused: {why}");
-                st.stalled = true;
-                if let Some(c) = canon.as_mut() {
-                    c.sess.exception(trace::ExceptionClass::Error, "answer refused");
-                }
-                break;
+            // A refused answer is a trace that would lie about the game: the `D` record is already written,
+            // so an answer substituted for it (a `Pass`, a dropped attacker) misreports the game. Report the
+            // engine's reason as `X` and stop instead.
+            eprintln!("xengine: seed {seed}: answer refused: {why}");
+            st.stalled = true;
+            if let Some(c) = canon.as_mut() {
+                let detail = format!("answer refused: {why}").replace(['\t', '\n', '\r'], " ");
+                c.sess.exception(trace::ExceptionClass::Error, &detail);
             }
+            break;
         }
         st.decisions += 1;
     }

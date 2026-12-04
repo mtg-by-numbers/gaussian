@@ -15,7 +15,10 @@ mod canon_map;
 #[path = "../../../crates/gx-oracle/src/trace.rs"]
 mod trace;
 
-use canon::{CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, act, created_ref, dealt_ref, kind, seat_ref, step};
+use canon::{
+    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, act, created_ref, dealt_ref, kind, owner_flag, pack, seat_ref,
+    step, unpack,
+};
 use canon_map::*;
 
 const POLICY_GOLDEN: &str = include_str!("../parity/golden/policy.tsv");
@@ -144,6 +147,59 @@ fn per_creature_declarations() {
     assert_eq!(b[pick].kind, act::NO_BLOCK);
 }
 
+/// The contract's declaration codes, as `parity/golden/policy.tsv` writes them: an `ATTACK` carries only the
+/// defender's owner flag (`7000950119000003`, `7000950000000000` against a seat), a `NO_ATTACK` carries none
+/// (`7100950000000000`), and a `NO_BLOCK` carries the blocker's (`8101130000000003`).
+#[test]
+fn declaration_flags_match_the_contract() {
+    let creature = dealt_ref(1, 5);
+    let a = attack_recs(creature, Some(1), &[(seat_ref(0), None)]);
+    assert_eq!(a[0].encode(), 0x7000_9500_0000_0000);
+    assert_eq!(a[0].owner, None, "an ATTACK on a seat carries no flag");
+    let no = attack_recs(7, Some(2), &[(3, None)]).pop().expect("a NO_ATTACK record");
+    assert_eq!(no.owner, None, "NO_ATTACK packs no owner flag: {no:?}");
+    assert_eq!(unpack(no.encode()).flags, 0, "NO_ATTACK flags word: {no:?}");
+    assert_eq!(OptRec::decode(no.encode()).owner, None);
+    let no = attack_recs(creature, Some(1), &[]).pop().expect("a NO_ATTACK record");
+    assert_eq!(no.encode(), 0x7100_9500_0000_0000, "the golden NO_ATTACK code");
+    // An ATTACK on an object carries that object's owner, in `b`.
+    let obj = attack_recs(creature, Some(1), &[(dealt_ref(2, 9), Some(2))]);
+    assert_eq!(obj[0].encode(), 0x7000_9501_1900_0003, "the golden ATTACK-on-an-object code");
+    let b = block_recs(dealt_ref(2, 3), Some(2), &[(creature, Some(1))]);
+    assert_eq!(b.last().map(OptRec::encode), Some(0x8101_1300_0000_0003), "the golden NO_BLOCK code");
+}
+
+/// Grain rule 10: an attack's purpose is `0`; a cast or activation in progress carries its own act, its
+/// source ref and its owner flag (`pack(CAST, ref, 0, 0, owner_flag)`).
+#[test]
+fn purpose_words_match_the_contract() {
+    assert_eq!(purpose_of(act::ATTACK, 7, None), 0, "an attack declaration has no purpose");
+    assert_eq!(purpose_of(act::CAST, 7, Some(1)), pack(act::CAST, 7, 0, 0, 2));
+    assert_eq!(purpose_of(act::ACTIVATE, 9, Some(0)), pack(act::ACTIVATE, 9, 0, 0, owner_flag(Some(0))));
+    assert_eq!(purpose_of(act::ORDER, 9, Some(2)), pack(act::ORDER, 9, 0, 0, owner_flag(Some(2))));
+    // An in-progress cast whose owner is unknown still names the act and the ref, with flags 0.
+    assert_eq!(purpose_of(act::CAST, 7, None), pack(act::CAST, 7, 0, 0, 0));
+    // Every decision that is not a cast or activation in progress is 0 (combat, priority, resolution).
+    for asking in [act::PASS, act::PLAY_LAND, act::NO_BLOCK, act::TARGET, act::DONE] {
+        assert_eq!(purpose_of(asking, 7, Some(1)), 0, "act {asking:#04x} has no purpose");
+    }
+}
+
+/// The `ACTIVATE` ordinal counts only the object's activated, non-mana abilities (the contract's
+/// "ability ordinal in printed order, never a mana ability").
+#[test]
+fn activate_ordinal_counts_activated_non_mana_abilities() {
+    // static, activated, activated, triggered-or-mana: the engine's index 2 is the second true.
+    let kinds = [false, true, true, false];
+    assert_eq!(ability_ordinal(&kinds, 0), None);
+    assert_eq!(ability_ordinal(&kinds, 1), Some(0));
+    assert_eq!(ability_ordinal(&kinds, 2), Some(1), "the second activated ability is ordinal 1");
+    assert_eq!(ability_ordinal(&kinds, 3), None);
+    assert_eq!(ability_ordinal(&kinds, 4), None, "past the end is None");
+    assert_eq!(ability_ordinal(&[], 0), None);
+    assert_eq!(ability_ordinal(&[true, false, true], 2), Some(1));
+}
+
 fn src(source: u16, produces: &[usize]) -> PaySource {
     PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)), opt: false }
 }
@@ -157,7 +213,7 @@ const G: usize = 4;
 fn payment_colored_first() {
     // {1}{G}: the green symbol goes first, to the lowest ref that makes green, then generic to the lowest left.
     let sources = [src(30, &[G]), src(20, &[W]), src(25, &[G]), src(10, &[R])];
-    let owed = Owed { colored: [0, 0, 0, 0, 1], generic: 1 };
+    let owed = Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() };
     let plan = plan_payment(&owed, &sources).unwrap();
     assert_eq!(plan, [(2, Some(G)), (3, None)]);
 }
@@ -165,7 +221,7 @@ fn payment_colored_first() {
 #[test]
 fn payment_lowest_ref_wins() {
     let sources = [src(50, &[R]), src(40, &[R]), src(60, &[R])];
-    let owed = Owed { colored: [0, 0, 0, 2, 0], generic: 0 };
+    let owed = Owed { colored: [0, 0, 0, 2, 0], generic: 0, ..Owed::default() };
     let plan = plan_payment(&owed, &sources).unwrap();
     assert_eq!(plan, [(1, Some(R)), (0, Some(R))]);
     // Generic spends the lowest ref among every source, whatever it makes.
@@ -178,14 +234,14 @@ fn payment_lowest_ref_wins() {
 fn payment_source_making_two_colors() {
     // A two-color source is lowest and serves the first color owed in W, U, B, R, G order; then it is used.
     let sources = [src(20, &[W, U]), src(30, &[W]), src(40, &[U])];
-    let owed = Owed { colored: [1, 1, 0, 0, 0], generic: 0 };
+    let owed = Owed { colored: [1, 1, 0, 0, 0], generic: 0, ..Owed::default() };
     assert_eq!(plan_payment(&owed, &sources).unwrap(), [(0, Some(W)), (2, Some(U))]);
     // Two sources of one permanent pay once.
     let twin = [src(20, &[W]), src(20, &[U]), src(30, &[U])];
     assert_eq!(plan_payment(&owed, &twin).unwrap(), [(0, Some(W)), (2, Some(U))]);
     // A pool entry is paid ahead of every source and several entries each pay.
     let pool = [src(20, &[G]), src(POOL_REF, &[G]), src(POOL_REF, &[G])];
-    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 0 };
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 0, ..Owed::default() };
     assert_eq!(plan_payment(&owed, &pool).unwrap(), [(1, Some(G)), (2, Some(G))]);
 }
 
@@ -195,7 +251,7 @@ fn payment_names_the_option_not_a_raw_entry() {
     // made through the option, whichever index it sits at, so a bare pool entry stands in only for affordability.
     let raw = PaySource { source: POOL_REF, produces: color_bit(W), opt: false };
     let named = PaySource { source: POOL_REF, produces: color_bit(W), opt: true };
-    let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 0 };
+    let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 0, ..Owed::default() };
     let sources = [raw, named];
     assert_eq!(next_payment(&owed, &sources, &[false, false]), Pick::Source(1, Some(W)));
     assert_eq!(plan_payment(&owed, &sources), Some(vec![(1, Some(W))]));
@@ -209,12 +265,12 @@ fn payment_names_the_option_not_a_raw_entry() {
 fn payment_unpayable() {
     let sources = [src(20, &[W]), src(30, &[U])];
     // A color nothing makes.
-    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 1, 0], generic: 0 }, &sources), None);
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 1, 0], generic: 0, ..Owed::default() }, &sources), None);
     // More generic than sources.
     assert_eq!(plan_payment(&Owed { generic: 3, ..Owed::default() }, &sources), None);
     // The rule is greedy: a dual source spent on the first color leaves none for the second.
     let dual = [src(10, &[W, U])];
-    assert_eq!(plan_payment(&Owed { colored: [1, 1, 0, 0, 0], generic: 0 }, &dual), None);
+    assert_eq!(plan_payment(&Owed { colored: [1, 1, 0, 0, 0], generic: 0, ..Owed::default() }, &dual), None);
     // Nothing owed pays with nothing.
     assert_eq!(plan_payment(&Owed::default(), &[]), Some(vec![]));
     assert_eq!(next_payment(&Owed::default(), &sources, &[false, false]), Pick::Done);
@@ -224,8 +280,28 @@ fn payment_unpayable() {
 #[test]
 fn payment_colorless_source_pays_generic_only() {
     let sources = [PaySource { source: 5, produces: COLORLESS, opt: false }, src(9, &[G])];
-    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1 }, &sources).unwrap(), [(1, Some(G)), (0, None)]);
-    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 2], generic: 0 }, &sources), None);
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &sources).unwrap(), [(1, Some(G)), (0, None)]);
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 2], generic: 0, ..Owed::default() }, &sources), None);
+}
+
+/// A `{C}` symbol in the cost is a sixth symbol, owed after the five colors and before generic, and only
+/// a source that makes colorless mana pays it.
+#[test]
+fn payment_colorless_symbol() {
+    let sources = [PaySource { source: 9, produces: COLORLESS, opt: true }];
+    let owed = Owed { colorless: 1, ..Owed::default() };
+    assert_eq!(next_payment(&owed, &sources, &[false]), Pick::Source(0, None));
+    assert_eq!(plan_payment(&owed, &sources), Some(vec![(0, None)]));
+    // A source that makes only a color cannot pay it.
+    assert_eq!(plan_payment(&owed, &[src(9, &[G])]), None);
+    // {C}{1}: colorless first, then generic from the lowest ref that produces anything.
+    let two = [PaySource { source: 9, produces: COLORLESS, opt: true }, src(4, &[W])];
+    let owed = Owed { colorless: 1, generic: 1, ..Owed::default() };
+    assert_eq!(plan_payment(&owed, &two), Some(vec![(0, None), (1, None)]));
+    // The five colors still come first: a green symbol is paid before a colorless one.
+    let both = [PaySource { source: 3, produces: COLORLESS, opt: true }, src(5, &[G])];
+    let owed = Owed { colored: [0, 0, 0, 0, 1], colorless: 1, generic: 0 };
+    assert_eq!(plan_payment(&owed, &both), Some(vec![(1, Some(G)), (0, None)]));
 }
 
 /// Every golden `policy.tsv` row, through `canon_map`: options decoded to records, sorted back to the same
