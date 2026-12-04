@@ -43,6 +43,20 @@ const CARD_TIDE: u16 = 11;
 /// An instant costing `{1}` with one hybrid `{R/G}` pip: the announce a
 /// follower settles from the leader's locked cost (CR 601.2b, 107.4e).
 const CARD_HYBRID: u16 = 12;
+/// An instant costing `{2}{G}{G}`: four units, one more than the three plain
+/// `{G}` sources on its board add, so a source whose branched yield the plan
+/// reads pays the last one (CR 601.2g, 605.3a).
+const CARD_BIG: u16 = 13;
+/// A land whose one mana ability branches between a red and a green arm: the
+/// plan cannot name the unit without deciding the branch, so this source is the
+/// greedy payment's (CR 605.3a, 106.1).
+const CARD_SPLIT: u16 = 14;
+/// A land with one ability adding two green units in one arm and one in the
+/// other: the plan may count the arm both guarantee and no more (CR 605.3a).
+const CARD_BRANCH: u16 = 15;
+/// An instant costing `{G}{G}`: two units, so a source the plan over-counts
+/// would try to pay alone and roll back.
+const CARD_GG: u16 = 16;
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
@@ -55,6 +69,11 @@ const COND_ROUTINE: u16 = 0x4300;
 const fn cond_routine(t: u8) -> u16 {
     COND_ROUTINE + t as u16
 }
+
+/// The split land's one ability routine.
+const SPLIT_ROUTINE: u16 = 0x4310;
+/// The branch land's one ability routine.
+const BRANCH_ROUTINE: u16 = 0x4311;
 
 struct EdgeBook {
     ret_ops: Vec<Op>,
@@ -69,6 +88,13 @@ struct EdgeBook {
     pair_const: [u32; 1],
     /// Per type `t`: one unit at `2 * t`, two at `2 * t + 1`.
     cond_consts: [u32; 2 * unit::TYPES],
+    /// The split land's arms: `k0` red, `k1` green.
+    split_ops: Vec<Op>,
+    split_consts: [u32; 2],
+    /// The branch land's arms: `k0` two green, `k1` one, and the predicate is
+    /// constant false, so the one-unit arm is the one that runs.
+    branch_ops: Vec<Op>,
+    branch_consts: [u32; 2],
 }
 
 impl EdgeBook {
@@ -98,6 +124,23 @@ impl EdgeBook {
             cond_consts[2 * t] = unit::word(unit::key(0, t as u8, unit::GENERIC), 1);
             cond_consts[2 * t + 1] = unit::word(unit::key(0, t as u8, unit::GENERIC), 2);
         }
+        // One ability, two arms of different types: whichever arm runs, the
+        // unit's colour is the branch's to decide, so no plan can name it. The
+        // predicate is constant true, so this land adds its red arm.
+        let mut split_ops = vec![Op::ZERO; 8];
+        let sn = gx_prog::op::assemble(
+            "LOAD r1, #1\nLE r2, r1, #2\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nRET",
+            &mut split_ops,
+        )
+        .expect("split mana");
+        split_ops.truncate(sn);
+        let mut branch_ops = vec![Op::ZERO; 8];
+        let bn = gx_prog::op::assemble(
+            "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nRET",
+            &mut branch_ops,
+        )
+        .expect("branch mana");
+        branch_ops.truncate(bn);
         Self {
             ret_ops,
             hybrid: [FlexPip::hybrid(3, 4)],
@@ -108,6 +151,10 @@ impl EdgeBook {
             blue_const: [BLUE_1],
             pair_const: [GREEN_2],
             cond_consts,
+            split_ops,
+            split_consts: [RED_1, GREEN_1],
+            branch_ops,
+            branch_consts: [GREEN_2, GREEN_1],
         }
     }
 }
@@ -146,7 +193,15 @@ impl Program for EdgeBook {
                 mana_value: 1,
                 ..Face::default()
             },
-            CARD_GLADE | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR => Face {
+            CARD_BIG => Face {
+                types: types::INSTANT,
+                colours: 1 << 4,
+                name,
+                mana_value: 4,
+                ..Face::default()
+            },
+            CARD_GLADE | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR | CARD_SPLIT
+            | CARD_BRANCH => Face {
                 types: types::LAND,
                 name,
                 ..Face::default()
@@ -188,6 +243,20 @@ impl Program for EdgeBook {
                 timing: Timing::Instant,
                 ops: &self.ret_ops,
                 routine: CARD_HYBRID,
+                ..Spell::EMPTY
+            }),
+            CARD_BIG => Some(Spell {
+                cost: [0, 0, 0, 0, 2, 0, 0, 2],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_BIG,
+                ..Spell::EMPTY
+            }),
+            CARD_GG => Some(Spell {
+                cost: [0, 0, 0, 0, 2, 0, 0, 0],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_GG,
                 ..Spell::EMPTY
             }),
             _ => None,
@@ -278,11 +347,39 @@ impl Program for EdgeBook {
                 },
                 ..Ability::default()
             }),
+            (CARD_SPLIT, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.split_ops,
+                    consts: &self.split_consts,
+                    routine: SPLIT_ROUTINE,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_BRANCH, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.branch_ops,
+                    consts: &self.branch_consts,
+                    routine: BRANCH_ROUTINE,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
             _ => None,
         }
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        if routine == SPLIT_ROUTINE {
+            return self.ability(CARD_SPLIT, 0, 0);
+        }
+        if routine == BRANCH_ROUTINE {
+            return self.ability(CARD_BRANCH, 0, 0);
+        }
         if let Some(rel) = routine.checked_sub(COND_ROUTINE) {
             return Some(self.ability(CARD_COND, 0, rel as u8)?);
         }
@@ -552,103 +649,8 @@ fn run_edge(
     )
 }
 
-#[test]
-fn ref_order_beats_slot_order_on_land_tie() {
-    // Higher slot (305) is created first -> lower canonical ref; lower slot (300)
-    // is created second -> higher canonical ref. Canonical ties break by ref.
-    let res = run_edge(
-        CARD_G_BOLT,
-        &[(305, CARD_GLADE), (300, CARD_GLADE)],
-        false,
-        false,
-        false,
-    );
-    assert!(
-        res.slots[0] > res.slots[1],
-        "first land must have higher slot"
-    );
-    assert!(res.refs[0] < res.refs[1], "first land must have lower ref");
-    assert!(
-        res.tapped[0] && !res.tapped[1],
-        "expected lower-ref (higher-slot) land tapped, got tapped={:?} slots={:?} refs={:?}",
-        res.tapped,
-        res.slots,
-        res.refs
-    );
-}
-
-#[test]
-fn flexible_dual_land_and_zero_alloc_mana_window() {
-    let res = run_edge(
-        CARD_RG_BOLT,
-        &[(300, CARD_DORK), (301, CARD_DUAL), (302, CARD_GLADE)],
-        false,
-        false,
-        true,
-    );
-    assert!(!res.stopped);
-    assert!(
-        !res.tapped[0] && res.tapped[1] && res.tapped[2],
-        "expected dual + land tapped and creature untapped, got {:?}",
-        res.tapped
-    );
-    assert_eq!(
-        res.allocs, 0,
-        "planned mana window must perform zero heap allocations"
-    );
-}
-
-#[test]
-fn tap_reserve_bar_excludes_source_from_mana_plan() {
-    // CARD_RELIC has lower ref than CARD_GLADE and can tap for {G}, but its own
-    // `{1}, {T}` activation reserves it via `Bar`, so CARD_GLADE pays `{1}` and
-    // CARD_RELIC pays `{T}`.
-    let res = run_edge(
-        CARD_FILLER,
-        &[(300, CARD_RELIC), (301, CARD_GLADE)],
-        true,
-        false,
-        false,
-    );
-    assert!(!res.stopped);
-    assert!(res.refs[0] < res.refs[1]);
-    assert!(
-        res.tapped[0] && res.tapped[1],
-        "expected relic ({{T}} cost) and glade ({{1}} mana) both tapped, got {:?}",
-        res.tapped
-    );
-}
-
-#[test]
-fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
-    let board: Vec<(u32, u16)> = (0..25u32).map(|k| (300 + k, CARD_GLADE)).collect();
-    let res = run_edge(CARD_G_BOLT, &board, false, true, false);
-    assert!(
-        !res.stopped,
-        "mana plan cap fallback must be a note, not a stop"
-    );
-    assert_eq!(
-        res.tapped.iter().filter(|&&t| t).count(),
-        1,
-        "expected exactly one land tapped via fallback"
-    );
-    assert!(
-        res.tapped[0],
-        "expected lowest-ref land tapped via fallback"
-    );
-    let has_note = res.trace.lines().any(|line| {
-        matches!(
-            parse_line(line),
-            Ok(Record::Exception(e))
-                if e.class == ExceptionClass::Unencodable && e.detail == "mana plan fallback: cands"
-        )
-    });
-    assert!(
-        has_note,
-        "expected unencodable fallback note in trace:\n{}",
-        res.trace
-    );
-}
+#[path = "canon_mana_window_tests.rs"]
+mod window;
 
 #[path = "canon_mana_rollback_tests.rs"]
 mod rollback;

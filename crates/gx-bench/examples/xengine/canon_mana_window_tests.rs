@@ -1,0 +1,169 @@
+//! The mana-window shapes the canonical plan pays: which source it takes among
+//! the offered codes, what each one is worth, and the two refusals it reports.
+//! The harness and the test book live in `canon_mana_tests.rs`.
+
+use super::*;
+
+#[test]
+fn ref_order_beats_slot_order_on_land_tie() {
+    // Higher slot (305) is created first -> lower canonical ref; lower slot (300)
+    // is created second -> higher canonical ref. Canonical ties break by ref.
+    let res = run_edge(
+        CARD_G_BOLT,
+        &[(305, CARD_GLADE), (300, CARD_GLADE)],
+        false,
+        false,
+        false,
+    );
+    assert!(
+        res.slots[0] > res.slots[1],
+        "first land must have higher slot"
+    );
+    assert!(res.refs[0] < res.refs[1], "first land must have lower ref");
+    assert!(
+        res.tapped[0] && !res.tapped[1],
+        "expected lower-ref (higher-slot) land tapped, got tapped={:?} slots={:?} refs={:?}",
+        res.tapped,
+        res.slots,
+        res.refs
+    );
+}
+
+#[test]
+fn flexible_dual_land_and_zero_alloc_mana_window() {
+    let res = run_edge(
+        CARD_RG_BOLT,
+        &[(300, CARD_DORK), (301, CARD_DUAL), (302, CARD_GLADE)],
+        false,
+        false,
+        true,
+    );
+    assert!(!res.stopped);
+    assert!(
+        !res.tapped[0] && res.tapped[1] && res.tapped[2],
+        "expected dual + land tapped and creature untapped, got {:?}",
+        res.tapped
+    );
+    assert_eq!(
+        res.allocs, 0,
+        "planned mana window must perform zero heap allocations"
+    );
+}
+
+#[test]
+fn a_branched_source_pays_a_wider_locked_cost_without_a_fallback() {
+    // `{2}{G}{G}` needs four units; three `{G}` lands, a `{G}` creature and the
+    // five-ability conditional land are on the board. Each of the conditional
+    // land's abilities settles its amount in a branch, so the plan must take
+    // the unit both arms guarantee (CR 605.3a) or it cannot see the fourth
+    // unit at all, falls back to the greedy payment and taps the creature the
+    // canonical set leaves alone (CR 601.2g: fewest creature sources).
+    let res = run_edge(
+        CARD_BIG,
+        &[
+            (300, CARD_DORK),
+            (301, CARD_GLADE),
+            (302, CARD_GLADE),
+            (303, CARD_GLADE),
+            (304, CARD_COND),
+        ],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        !res.tapped[0],
+        "the canonical set prefers non-creature sources, so the creature stays untapped: {:?}",
+        res.tapped
+    );
+    assert!(
+        res.tapped[1] && res.tapped[2] && res.tapped[3] && res.tapped[4],
+        "expected the three {{G}} lands and the conditional land tapped, got {:?}",
+        res.tapped
+    );
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn a_branched_source_counts_the_unit_both_arms_guarantee() {
+    // `{G}{G}` from one `{G}` land and one land whose single ability adds two
+    // green units in one arm and one in the other. The plan may count the unit
+    // both arms add and no more (CR 605.3a): summing the ability's words would
+    // claim three, so it would try to pay with that source alone, the payment
+    // would come up a unit short and the window would take the greedy path.
+    let res = run_edge(
+        CARD_GG,
+        &[(300, CARD_BRANCH), (301, CARD_GLADE)],
+        false,
+        true,
+        false,
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert!(
+        res.tapped[0] && res.tapped[1],
+        "expected both lands tapped, got {:?}",
+        res.tapped
+    );
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "the plan pays this window, so it notes no fallback:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn tap_reserve_bar_excludes_source_from_mana_plan() {
+    // CARD_RELIC has lower ref than CARD_GLADE and can tap for {G}, but its own
+    // `{1}, {T}` activation reserves it via `Bar`, so CARD_GLADE pays `{1}` and
+    // CARD_RELIC pays `{T}`.
+    let res = run_edge(
+        CARD_FILLER,
+        &[(300, CARD_RELIC), (301, CARD_GLADE)],
+        true,
+        false,
+        false,
+    );
+    assert!(!res.stopped);
+    assert!(res.refs[0] < res.refs[1]);
+    assert!(
+        res.tapped[0] && res.tapped[1],
+        "expected relic ({{T}} cost) and glade ({{1}} mana) both tapped, got {:?}",
+        res.tapped
+    );
+}
+
+#[test]
+fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
+    let board: Vec<(u32, u16)> = (0..25u32).map(|k| (300 + k, CARD_GLADE)).collect();
+    let res = run_edge(CARD_G_BOLT, &board, false, true, false);
+    assert!(
+        !res.stopped,
+        "mana plan cap fallback must be a note, not a stop"
+    );
+    assert_eq!(
+        res.tapped.iter().filter(|&&t| t).count(),
+        1,
+        "expected exactly one land tapped via fallback"
+    );
+    assert!(
+        res.tapped[0],
+        "expected lowest-ref land tapped via fallback"
+    );
+    let has_note = res.trace.lines().any(|line| {
+        matches!(
+            parse_line(line),
+            Ok(Record::Exception(e))
+                if e.class == ExceptionClass::Unencodable && e.detail == "mana plan fallback: cands"
+        )
+    });
+    assert!(
+        has_note,
+        "expected unencodable fallback note in trace:\n{}",
+        res.trace
+    );
+}
