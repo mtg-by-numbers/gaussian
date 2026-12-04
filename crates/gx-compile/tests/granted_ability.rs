@@ -49,6 +49,7 @@ fn an_effect_grant_refuses_by_name() {
                 players: Players::All,
             }],
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![grant()],
                 on: Recipient::Target(0),
             })],
