@@ -1,0 +1,47 @@
+# "Slivers can't be blocked by creatures with power 2 or less" (CR 509.1b,
+# 109.5): a static over a battlefield set with no "you control" compiles to
+# one combat check over every creature whose `who` is the set. It covers an
+# attacker another player controls: the third seat's static stops the first
+# seat's small creature from blocking the second seat's Sliver, and leaves
+# the attacker outside the set alone. Four seats.
+scenario a-static-over-every-controllers-creatures-forbids-blockers
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat
+def "Hive Herald" creature 1/1 subtype Sliver cant-be-blocked-by "creature power<=2" all who "creature subtype Sliver"
+def "Field Sliver" creature 3/3 subtype Sliver
+def "Field Hound" creature 3/3
+def "Plain Bear" creature 2/2
+
+[setup]
+card p3 battlefield "Hive Herald" as @herald
+card p2 battlefield "Field Sliver" as @sliver
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Plain Bear" as @small
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @sliver p1
+p2 attack @hound p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+not-offered block @small @sliver
+offered block @small @hound
+
+[actions]
+p1 block done

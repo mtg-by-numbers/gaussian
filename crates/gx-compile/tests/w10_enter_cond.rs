@@ -161,3 +161,29 @@ fn tapped_beats_a_condition_and_two_conditions_refuse() {
     assert_eq!(e.conds, [Cond::NONE; 2]);
     row(&entry(C::Not(Box::new(two))), &st, &mut r).unwrap_err();
 }
+
+/// CR 614.1c, 102.2, 102.3: "enters tapped unless you have two or more
+/// opponents" is `Not` of a count of the controller's opponents: one
+/// opponents test, the comparison inverted (fewer than two).
+#[test]
+fn unless_two_or_more_opponents_is_an_opponents_test() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    let st = Subtypes::default();
+    let opps = Value::Expr(Box::new(Expr::Players(PlayerSet::Opponents(
+        PlayerRef::You,
+    ))));
+    let two = C::Compare(opps.clone(), Cmp::Ge, Value::Fixed(2));
+    let r = rows(C::Not(Box::new(two)), &st).unwrap();
+    let [x, y] = r.tapped_if.expect("a condition");
+    assert_eq!((x.kind, x.cmp, x.value), (cond::OPPONENTS, cmp::LT, 2));
+    assert_eq!(y, Cond::NONE);
+    assert_eq!(r.entry().flags & flags::TAPPED_IF, flags::TAPPED_IF);
+    // The number on the left reads the same.
+    let swapped = C::Compare(Value::Fixed(2), Cmp::Le, opps);
+    let [z, _] = rows(C::Not(Box::new(swapped)), &st)
+        .unwrap()
+        .tapped_if
+        .expect("a condition");
+    assert_eq!(z, x);
+}

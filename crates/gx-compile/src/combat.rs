@@ -10,11 +10,15 @@
 //!
 //! A `Change::BlockedBy` is the same kind of check ("the objects can't be
 //! blocked by objects that pass the filter", CR 509.1b): its `by` is the
-//! printed filter and its `who` narrows the scope's attackers. Two scopes
-//! serve: the static's own source (`SelfOnly`, `who` every attacker), and a
-//! battlefield set of "you control" and at most one card type or subtype
-//! (`YourCreatures`, `who` that set). Any other scope refuses as
-//! `engine:blocked by scope`, and a game-state condition as
+//! printed filter and its `who` narrows the scope's attackers. Four scopes
+//! serve: the static's own source (`SelfOnly`, `who` every attacker), the
+//! object it is attached to ("enchanted creature", "equipped creature":
+//! `Attached`, CR 301.5f, 303.4m), a battlefield set of "you control" and at
+//! most one card type or subtype (`YourCreatures`, `who` that set), and any
+//! other battlefield set whose filter reads only the object itself
+//! (`AllCreatures`, `who` that set, its "you" the source's controller,
+//! CR 109.5). A set whose filter names another object or a chosen value
+//! refuses as `engine:blocked by scope`, and a game-state condition as
 //! `engine:blocked by condition` (a check carries no layer condition).
 //!
 //! A tax's game-state condition ("as long as this is untapped", "as long as
@@ -126,9 +130,40 @@ fn you_control_set(f: &IrFilter) -> bool {
     control
 }
 
+/// Whether `f` reads only the object it tests and the source's controller
+/// ("Slivers", "Serpents you control"): the `who` of an [`CheckScope::AllCreatures`]
+/// check is tested with no source object and no chosen value, so a filter
+/// that names another object, a chosen type or colour, a link or a
+/// non-constant amount refuses.
+fn self_read(f: &IrFilter) -> bool {
+    use gx_ir::value::Value;
+    match f {
+        IrFilter::AllOf(v) | IrFilter::AnyOf(v) => v.iter().all(self_read),
+        IrFilter::Not(x) => self_read(x),
+        IrFilter::Zone(z) => *z == Zone::Battlefield,
+        IrFilter::Compare(_, _, Value::Fixed(_)) => true,
+        IrFilter::Any
+        | IrFilter::Type(_)
+        | IrFilter::Subtype(_)
+        | IrFilter::Supertype(_)
+        | IrFilter::Colour(_)
+        | IrFilter::Colourless
+        | IrFilter::Multicoloured
+        | IrFilter::Controller(_)
+        | IrFilter::Owner(_)
+        | IrFilter::Tapped
+        | IrFilter::Attacking
+        | IrFilter::Token
+        | IrFilter::Permanent
+        | IrFilter::Keyword(_)
+        | IrFilter::Commander => true,
+        _ => false,
+    }
+}
+
 /// The check a `Change::BlockedBy` `by` over the static scope `sc` compiles
-/// to (CR 509.1b): the source itself, or a set of "your" creatures, which the
-/// check's `who` names.
+/// to (CR 509.1b): the source itself, the object it is attached to, or a
+/// battlefield set, which the check's `who` names.
 pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = match sc {
         IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)) => {
@@ -140,6 +175,15 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
             filter,
         }) if you_control_set(filter) => (
             CheckScope::YourCreatures,
+            crate::filter::compile(filter, Site::Other, st)?,
+        ),
+        IrScope::Attached => (CheckScope::Attached, Filter::ANY),
+        IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if self_read(filter) => (
+            CheckScope::AllCreatures,
             crate::filter::compile(filter, Site::Other, st)?,
         ),
         _ => return Err("engine:blocked by scope".to_owned()),

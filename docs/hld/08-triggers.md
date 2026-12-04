@@ -271,7 +271,7 @@ apart.
 "if", or its event's own condition, as a `gx_prog::spell::Cond`:
 
 <details>
-<summary>Full numbers: condition kinds, 7 rows</summary>
+<summary>Full numbers: condition kinds, 8 rows</summary>
 
 | kind | holds when |
 |---|---|
@@ -282,6 +282,7 @@ apart.
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
 | `TALLY_NTH` | the controller's this-turn tally whose id its filter slot carries, counted after the event, equals its value: the cards drawn this turn (CR 121.2, one per card, so the card that makes the count fires it) or the life gained this turn (CR 119.9, its points, so `1` — "the first time" — holds when the tally is the gain's own amount); "the Nth time each turn", built by `spell::tally_nth` |
+| `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
 
 </details>
 

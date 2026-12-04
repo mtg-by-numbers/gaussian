@@ -203,7 +203,7 @@ pub struct Exec<'w> {
 type Val = Option<u32>;
 
 /// The game's seat count: the header's `n_seats` when set, else the layout's N.
-fn seats<G: EmitStore + ?Sized>(g: &mut G) -> usize {
+pub(crate) fn seats<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     let r = g.regions();
     let n = r.header.seat_fields[0] as usize;
     if (1..=r.n).contains(&n) { n } else { r.n }

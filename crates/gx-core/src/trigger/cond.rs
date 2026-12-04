@@ -8,7 +8,8 @@
 //! filter (its zone literal names the battlefield for "you control N or
 //! more X") on their `chars` entries, phased-out permanents excepted (CR
 //! 702.26b), and compares the count with the row's value. A
-//! [`cond::SOURCE`] tests the source's own entry. The filter reads the
+//! [`cond::SOURCE`] tests the source's own entry, and a [`cond::OPPONENTS`]
+//! counts the controller's opponents still in the game. The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
 //! "another" are the ability's.
 //!
@@ -119,6 +120,16 @@ fn tally<G: EmitStore + ?Sized>(
     n
 }
 
+/// The number of `ctl`'s opponents still in the game: every other seat whose
+/// bit the header's left-the-game mask does not hold (CR 102.2, 102.3,
+/// 800.4a).
+fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
+    let n = crate::exec::seats(g).min(8) as u8;
+    (0..n)
+        .filter(|&s| s != ctl && !crate::exec::each::left(g, s))
+        .count() as i32
+}
+
 /// Whether a life condition holds (CR 119.1, 603.4): the controller's life
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
@@ -210,6 +221,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
+        cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         // CR 603.2: "the Nth time this turn", counted after the event's own
         // fold. A draw is one card (121.2), so the tally is the count; life
         // gained is the event's points (119.9), so a first gain (n = 1) holds

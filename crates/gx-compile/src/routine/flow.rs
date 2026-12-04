@@ -436,6 +436,9 @@ enum Fold {
     /// The total power of the set's battlefield objects compared with a
     /// number (CR 208.1).
     Power(ObjSet, Cmp, i32),
+    /// The number of the controller's opponents still in the game, compared
+    /// with a number (CR 102.2, 102.3).
+    Opponents(Cmp, i32),
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -448,6 +451,7 @@ fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::You) => Fold::Life(false, op, n),
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
+        Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
         _ => return None,
     })
 }
@@ -496,9 +500,10 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
     Err(format!("engine:intervening if {name}"))
 }
 
-/// `k` folded into one row test: a count compared with a fixed number
-/// (either side), a source test, and `Not`, `All`, `Any` of source tests
-/// or `Not` of a count; anything else refuses by its kind.
+/// `k` folded into one row test: a count of objects or of the controller's
+/// opponents compared with a fixed number (either side), a source test, and
+/// `Not`, `All`, `Any` of source tests or `Not` of a count; anything else
+/// refuses by its kind.
 fn fold(k: &C) -> Result<Fold, Refusal> {
     Ok(match k {
         C::Compare(Value::Count(s), op, Value::Fixed(n)) => Fold::Count((**s).clone(), *op, *n),
@@ -521,6 +526,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::GiftPromised => Fold::Gift,
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
+            Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
@@ -531,7 +537,13 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
                 return match fold(one) {
-                    Ok(Fold::Kicked(_) | Fold::Gift | Fold::Life(..) | Fold::Power(..))
+                    Ok(
+                        Fold::Kicked(_)
+                        | Fold::Gift
+                        | Fold::Life(..)
+                        | Fold::Power(..)
+                        | Fold::Opponents(..),
+                    )
                     | Err(_) => refuse(k),
                     ok => ok,
                 };
@@ -634,6 +646,12 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
             filter: gx_prog::filter::Filter::ANY,
             cmp: code(op),
             value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+        },
+        Fold::Opponents(op, n) => Cond {
+            kind: cond::OPPONENTS,
+            cmp: code(op),
+            value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+            ..Cond::NONE
         },
         Fold::Power(s, op, n) => {
             let (f, excluded) = set_filter(&s)?;
