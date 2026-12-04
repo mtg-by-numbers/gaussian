@@ -87,6 +87,7 @@ pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, tail as set_tail};
 pub use shields::{SHIELD_WORDS, shield_flag, shield_from_words, shield_to_words};
+pub use triggers::target::LKI_REFS;
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, MAX_TAG_WORDS, MODE_TAG,
     NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SUBJECT_SEAT, TAG_BITS, ability_group,

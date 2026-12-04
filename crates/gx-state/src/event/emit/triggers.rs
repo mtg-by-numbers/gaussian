@@ -104,45 +104,20 @@ pub mod target {
     /// [`crate::event::emit::triggers::lki`]) at `16 x id`, and the pool
     /// header's 8 bytes at offset 0, under `region::LKI` (D-ARCH1).
     pub const LKI_SPILL: u16 = 2;
+    /// The `refs` byte of one LKI row, under `region::LKI` (offset =
+    /// `row x 64 + REFS_AT`): a hold or a release that leaves holders changes
+    /// nothing else in the row, so it journals only this byte (#391, D17).
+    pub const LKI_REFS: u16 = 3;
 }
 
-// ---------------------------------------------------------------- bytes
+/// The byte of a row that holds `refs`, which [`lki_to_bytes`] writes at the
+/// same position: `old` 4 B, `new_ref` 4 B, `from`, `to`, `bits_owner`, then
+/// `refs`.
+pub(super) const REFS_AT: usize = core::mem::offset_of!(Lki, refs);
 
-struct W<'a> {
-    b: &'a mut [u8],
-    at: usize,
-}
-impl W<'_> {
-    fn put(&mut self, x: &[u8]) {
-        if let Some(d) = self.b.get_mut(self.at..self.at + x.len()) {
-            d.copy_from_slice(x);
-        }
-        self.at += x.len();
-    }
-}
-struct R<'a> {
-    b: &'a [u8],
-    at: usize,
-}
-impl R<'_> {
-    fn n<const K: usize>(&mut self) -> [u8; K] {
-        let mut o = [0u8; K];
-        if let Some(s) = self.b.get(self.at..self.at + K) {
-            o.copy_from_slice(s);
-        }
-        self.at += K;
-        o
-    }
-    fn u8(&mut self) -> u8 {
-        self.n::<1>()[0]
-    }
-    fn u16(&mut self) -> u16 {
-        u16::from_le_bytes(self.n())
-    }
-    fn u32(&mut self) -> u32 {
-        u32::from_le_bytes(self.n())
-    }
-}
+#[cfg(test)]
+#[path = "triggers/refs_tests.rs"]
+mod refs_tests;
 
 /// A pending record as its 24 spec bytes.
 pub fn pending_to_bytes(p: &Pending) -> [u8; Pending::SIZE] {
@@ -381,12 +356,14 @@ fn full(need: u32) -> EmitError {
     })
 }
 
+mod bytes;
 mod group;
 mod group_lki;
 mod lki;
 mod restore;
 mod spill;
 mod sweep;
+use bytes::{R, W};
 pub(in crate::event::emit) use group::LkiDeltas;
 pub use group::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, MAX_TAG_WORDS, MODE_TAG, TAG_BITS, ability_group,

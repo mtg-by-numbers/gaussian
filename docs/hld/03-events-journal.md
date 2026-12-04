@@ -173,7 +173,7 @@ store header's `batch_next` counter.
 
 | Field | Codes |
 |---|---|
-| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order), facts 14 (a slot's facts word, or with `target` bit 15 a seat's facts record) |
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4 (target 0 a row at `64 x row`, 1 free words, 2 spill entries at `16 x id`, 3 the `refs` byte of a row at `64 x row + 11`), pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order), facts 14 (a slot's facts word, or with `target` bit 15 a seat's facts record) |
 | `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
