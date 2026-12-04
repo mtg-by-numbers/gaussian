@@ -47,6 +47,8 @@ use crate::facts::CardFacts;
 
 mod board;
 mod full;
+#[cfg(test)]
+mod lazy_tests;
 mod library;
 mod object;
 mod options;
@@ -377,8 +379,8 @@ pub struct SeatView<'a> {
     zl: [Listed; LISTED],
     nz: usize,
     /// `offs[i]`: the list position of zone `i`'s first object;
-    /// `offs[nz]`: the object count. Built once by [`SeatView::new`].
-    offs: [u16; LISTED + 1],
+    /// `offs[nz]`: the object count. Built on first read by `offs()`.
+    offs: core::cell::OnceCell<[u16; LISTED + 1]>,
 }
 
 /// Seat `s` relative to `seat` among `k` seats: 0 the viewer, then turn order.
@@ -394,8 +396,8 @@ fn abs_of(seat: u8, r: u8, k: usize) -> u8 {
 }
 
 impl<'a> SeatView<'a> {
-    /// Seat `seat`'s view of `b`. Builds the zone offset table: one zone
-    /// header read per listed zone.
+    /// Seat `seat`'s view of `b`. Reads no zone header: the zone offset
+    /// table is built on the first read of a position or the count.
     pub fn new(b: Board<'a>, seat: u8) -> Self {
         let n = b.n;
         let k = b.seats();
@@ -422,28 +424,17 @@ impl<'a> SeatView<'a> {
             zone: zone::hand(usize::from(seat)),
         });
         let mut zl = [NO_ZONE; LISTED];
-        let mut offs = [0u16; LISTED + 1];
         let mut nz = 0;
-        let mut total = 0u16;
-        for ((dst, off), l) in zl
-            .iter_mut()
-            .zip(offs.iter_mut())
-            .zip(shared.chain(graves).chain(hand))
-        {
+        for (dst, l) in zl.iter_mut().zip(shared.chain(graves).chain(hand)) {
             *dst = l;
-            *off = total;
-            total = total.saturating_add(b.zone(l.zone).len() as u16);
             nz += 1;
-        }
-        if let Some(o) = offs.get_mut(nz) {
-            *o = total;
         }
         SeatView {
             b,
             seat,
             zl,
             nz,
-            offs,
+            offs: core::cell::OnceCell::new(),
         }
     }
 
@@ -550,7 +541,7 @@ impl<'a> SeatView<'a> {
 
     /// The number of listed objects (the offset table's last entry).
     pub fn object_count(&self) -> usize {
-        usize::from(self.offs.get(self.nz).copied().unwrap_or(0))
+        usize::from(self.offs().get(self.nz).copied().unwrap_or(0))
     }
 
     /// The position of slot `slot` in the list, if listed: its zone's
@@ -560,7 +551,7 @@ impl<'a> SeatView<'a> {
         let z = self.b.slots.get(usize::from(slot))?.zone;
         let i = self.zones().position(|l| l.zone == z)?;
         let k = self.b.zone(z).iter().position(|&s| s == slot)?;
-        Some(self.offs.get(i)?.saturating_add(k as u16))
+        Some(self.offs().get(i)?.saturating_add(k as u16))
     }
 
     /// The listed objects, in list order.
