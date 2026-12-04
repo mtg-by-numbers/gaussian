@@ -61,7 +61,10 @@ pub mod name;
 pub(crate) mod object;
 pub mod option;
 mod pay;
+mod round;
 pub(crate) mod set;
+
+pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
 /// `$k`, or gives `$other` for a kind no family owns (`HAND`, `PERMANENT`,
@@ -378,7 +381,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
-    let live = round_mask(cx, at);
+    let live = round::round_mask(cx, at);
     pull_chars(cx)?;
     let left = if ck & 0x0f == kind::NAME {
         name::total(cx.env.derive.prog) > 0
@@ -389,7 +392,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 101.3: a seat of an each-player discard whose hand holds no more
     // cards than it owes discards them all, with no choice to pose.
     let picked = if ck & APNAP != 0 && ck & 0x0f == kind::HAND && has(live, seat) && left {
-        take_all(cx, at, seat, picked, max)?
+        round::take_all(cx, at, seat, picked, max)?
     } else {
         picked
     };
@@ -417,74 +420,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // (CR 514.1, 101.4; D4, W4-2).
     step::propose(cx, f.at, n)?;
     Ok(Flow::Continue)
-}
-
-/// The seats that choose in the frame at `at`: the live seats, less the
-/// seat an each-opponent discard excludes (its `reg` is `2 + seat`; `reg` 1
-/// is every player, 0 a single chooser).
-fn round_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-) -> u8 {
-    let live = cx.live_mask();
-    let (ck, reg) = (byte(cx.g, at + CKIND), byte(cx.g, at + REG));
-    match reg.checked_sub(2) {
-        Some(skip) if ck & APNAP != 0 && ck & 0x0f == kind::HAND && skip < 8 => {
-            live & !(1u8 << skip)
-        }
-        _ => live,
-    }
-}
-
-/// Picks every open candidate of `seat` at once when no more are owed than
-/// it holds; returns the seat's pick count after.
-fn take_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-    seat: u8,
-    picked: u8,
-    max: u8,
-) -> Result<u8, StepError> {
-    let owed = usize::from(max.saturating_sub(picked));
-    let mut held = 0;
-    {
-        let v = cx.d.view();
-        for i in 0..slots(cx.g) {
-            if open(cx.g, &v, at, kind::HAND, seat, i) {
-                held += 1;
-            }
-        }
-    }
-    if held == 0 || held > owed {
-        return Ok(picked);
-    }
-    for i in 0..slots(cx.g) {
-        let take = {
-            let v = cx.d.view();
-            open(cx.g, &v, at, kind::HAND, seat, i)
-        };
-        if take {
-            let b = cx.read(at + SET + i / 8, 1) | 1 << (i % 8);
-            cx.set(at + SET + i / 8, 1, b)?;
-        }
-    }
-    cx.set(at + PICKED, 1, u64::from(max))?;
-    Ok(max)
-}
-
-/// Whether moving from `seat` to `next` passes the round's first seat. Every
-/// seat is taken modulo `n`, so no operand under- or overflows (F8).
-pub fn apnap_done(start: u8, seat: u8, next: u8, n: usize) -> bool {
-    let n = n.max(1);
-    let st = start as usize % n;
-    let rel = |s: u8| (s as usize % n + n - st) % n;
-    next == seat || rel(next) <= rel(seat)
-}
-
-/// The seat whose hand is zone `z`, if it is a hand of the game's seats.
-fn hand_seat(z: u8, n: usize) -> Option<u8> {
-    let s = (z as usize).checked_sub(1)? / 3;
-    (s < n && zone::hand(s) == z).then_some(s as u8)
 }
 
 /// Delivers every collected pick at once: object picks, in ascending slot
@@ -523,7 +458,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
-        let live = round_mask(cx, at);
+        let live = round::round_mask(cx, at);
         for s in priority::apnap(start, asked, n) {
             if !has(live, s) {
                 continue;
@@ -535,7 +470,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     let mut rows = 0;
-    let live = round_mask(cx, at);
+    let live = round::round_mask(cx, at);
     pull_chars(cx)?;
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
@@ -549,7 +484,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // pick whose card left its zone since (a seat that conceded:
             // CR 800.4a) has no seat and is dropped.
             let seat = match k {
-                kind::HAND => hand_seat(s.zone, n),
+                kind::HAND => round::hand_seat(s.zone, n),
                 _ if s.zone == zone::battlefield(n) => chars::get(&v, i).map(|e| e.controller()),
                 _ => None,
             };
