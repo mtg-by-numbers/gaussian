@@ -35,6 +35,37 @@ pub const fn order_head(count: u8, bottom: bool) -> u16 {
     count as u16 | if bottom { ORDER_BOTTOM } else { 0 }
 }
 
+/// A position in the library segment no slot has.
+const NOT_IN: u16 = u16::MAX;
+
+/// A bitset over slot ids below [`MAX_SHUFFLE`], on the stack.
+struct SlotBits([u64; MAX_SHUFFLE / 64]);
+
+impl SlotBits {
+    const fn new() -> Self {
+        Self([0; MAX_SHUFFLE / 64])
+    }
+
+    /// Adds `slot`; false when it was present or is out of range.
+    fn insert(&mut self, slot: u16) -> bool {
+        let i = usize::from(slot);
+        match self.0.get_mut(i / 64) {
+            Some(w) if *w & (1 << (i % 64)) == 0 => {
+                *w |= 1 << (i % 64);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn has(&self, slot: u16) -> bool {
+        let i = usize::from(slot);
+        self.0
+            .get(i / 64)
+            .is_some_and(|w| *w & (1 << (i % 64)) != 0)
+    }
+}
+
 /// Whether `words` lists any slot id more than once.
 fn has_dups(words: &[u16]) -> bool {
     words
@@ -69,14 +100,23 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ region::ORDER }>(slot, 0, &rec, batch)
     }
 
+    /// Validates a `LibraryRandomBottom` payload in `O(K + L)`: no slot id
+    /// listed twice, each in `seg` (its position there in `pos`) and none at
+    /// its last incarnation. Sets `moved` to the listed ids.
     fn check_random_bottom_words(
         &self,
-        seg: &[u16],
+        pos: &[u16; MAX_SHUFFLE],
         words: &[u16],
+        moved: &mut SlotBits,
         bad: EmitError,
     ) -> Result<(), EmitError> {
         for &slot in words {
-            if !seg.contains(&slot) {
+            if !moved.insert(slot) {
+                return Err(bad);
+            }
+        }
+        for &slot in words {
+            if pos.get(usize::from(slot)).is_none_or(|&p| p == NOT_IN) {
                 return Err(bad);
             }
             let sl = self.slots.get(usize::from(slot)).ok_or(bad)?;
@@ -166,6 +206,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// `LibraryRandomBottom` (CR 401.4, 401.5, 400.7): see the module doc.
+    #[inline(never)]
     pub(super) fn fold_library_random_bottom(
         &mut self,
         ev: &Event,
@@ -190,23 +231,58 @@ impl<B: MarkOps> Regions<'_, B> {
             .and_then(|x| x.checked_add(count))
             .ok_or(bad)?;
         let words = payload.get(at + 1..end).ok_or(bad)?;
-        if has_dups(words) {
-            return Err(bad);
+        let seg = self.order.get(start..start + len).ok_or(bad)?;
+        // Position of each library slot in `seg`, so membership and the
+        // journalled positions need no scan (O(K + L), not O(K * L)).
+        let mut pos = [NOT_IN; MAX_SHUFFLE];
+        for (i, &sl) in seg.iter().enumerate() {
+            if let Some(p) = pos.get_mut(usize::from(sl)) {
+                *p = i as u16;
+            }
         }
+        let mut moved = SlotBits::new();
+        self.check_random_bottom_words(&pos, words, &mut moved, bad)?;
+        // The listed cards leave in listed order for the bottom; the rest
+        // keep their relative order above them.
         let mut work = [0u16; MAX_SHUFFLE];
-        let seg = work.get_mut(..len).ok_or(bad)?;
-        seg.copy_from_slice(self.order.get(start..start + len).ok_or(bad)?);
-        self.check_random_bottom_words(seg, words, bad)?;
-        for &slot in words {
-            let q = seg.iter().position(|&x| x == slot).ok_or(bad)?;
-            self.save_order_move(h, slot, q, len - 1, ev.batch)?;
-            if let Some(t) = seg.get_mut(q..) {
-                t.rotate_left(1);
+        let mut n = 0;
+        for &sl in seg {
+            if !moved.has(sl)
+                && let Some(w) = work.get_mut(n)
+            {
+                *w = sl;
+                n += 1;
+            }
+        }
+        for &sl in words {
+            if let Some(w) = work.get_mut(n) {
+                *w = sl;
+                n += 1;
+            }
+        }
+        if self.mb.is_open() {
+            // Each card's position when its turn comes: its place in `seg`
+            // less the listed cards already sent to the bottom ahead of it,
+            // counted by a Fenwick tree over `seg` positions.
+            let mut tree = [0u16; MAX_SHUFFLE + 1];
+            for &slot in words {
+                let p = usize::from(pos.get(usize::from(slot)).copied().ok_or(bad)?);
+                let (mut ahead, mut i) = (0usize, p);
+                while i > 0 {
+                    ahead += usize::from(tree.get(i).copied().ok_or(bad)?);
+                    i &= i - 1;
+                }
+                i = p + 1;
+                while let Some(t) = tree.get_mut(i) {
+                    *t += 1;
+                    i += i.isolate_lowest_one();
+                }
+                self.save_order_move(h, slot, p - ahead, len - 1, ev.batch)?;
             }
         }
         self.save_random_bottom_slots(words, ev.batch)?;
-        if let Some(dst) = self.order.get_mut(start..start + len) {
-            dst.copy_from_slice(seg);
+        if let (Some(dst), Some(src)) = (self.order.get_mut(start..start + len), work.get(..len)) {
+            dst.copy_from_slice(src);
         }
         for &slot in words {
             if let Some(sl) = self.slots.get_mut(usize::from(slot)) {
