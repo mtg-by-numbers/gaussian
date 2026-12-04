@@ -1,0 +1,54 @@
+# A seat with rad counters mills one card for each rad counter at the
+# beginning of its precombat main phase, then loses 1 life and removes a rad
+# counter for each nonland card milled that way (CR 122.1i). Another seat's rad
+# counters do nothing on this seat's turn.
+scenario rad-counters-mill-at-the-precombat-main
+cites 122.1i
+source cr-rule 122.1i
+seats 4
+format duel
+tag counters mill
+def "Field Hound" creature 2/2
+def "Filler Land" land
+
+[setup]
+rad p1 2
+rad p2 3
+card p1 library "Field Hound" as @drawn
+card p1 library "Filler Land" as @milled-land
+card p1 library "Field Hound" as @milled-hound
+card p1 library "Filler Land" x 3
+card p2 library "Filler Land" x 5
+card p3 library "Filler Land" x 5
+card p4 library "Filler Land" x 5
+turn p4 end
+priority p4
+
+# At the precombat main phase the ability is on the stack: nothing has been
+# milled, no life is lost and no counter is removed yet.
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+count p1 graveyard 0
+count p1 library 5
+rad p1 2
+life p1 20
+
+# It resolves: two cards are milled, one of them a nonland, so 1 life is lost
+# and one rad counter is removed. The other seats are untouched.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+count p1 library 3
+rad p1 1
+life p1 19
+rad p2 3
+count p2 graveyard 0
+count p3 graveyard 0
+count p4 graveyard 0

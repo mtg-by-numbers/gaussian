@@ -43,6 +43,13 @@ pub const STEAL_MASK: u16 = 0xFFF8;
 /// then discard a card." From the engine mark registry.
 pub use crate::marks::routine::RING_ATTACK_LOOT;
 
+/// The rad counters' inherent triggered ability (CR 122.1i): pended at the
+/// beginning of a seat's precombat main phase when it holds rad counters
+/// ([`rad_precombat_main`]), and resolved from the store rather than from a
+/// stub table (its effect mills, then reads what it milled:
+/// `gx_core::control::rad`). From the engine mark registry.
+pub use crate::marks::routine::RAD_MILL;
+
 /// Ring level 4 (CR 701.54c): "Whenever your Ring-bearer deals combat damage
 /// to a player, each opponent loses 3 life." From the engine mark registry.
 pub use crate::marks::routine::RING_DAMAGE_LOSE3;
@@ -71,6 +78,7 @@ pub const fn is_inherent(ability: u16) -> bool {
         MONARCH_DRAW
             | RING_ATTACK_LOOT
             | RING_DAMAGE_LOSE3
+            | RAD_MILL
             | RING_BLOCKED_SAC
             | RING_EOC_SAC
             | UNEARTH_EXILE
@@ -186,6 +194,61 @@ pub fn monarch_end_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let batch = next_batch(g)?;
     pend_inherent::<J, L, G>(g, d, log, seat, 0, MONARCH_DRAW, batch)?;
     Ok(true)
+}
+
+/// The beginning of `seat`'s precombat main phase (CR 122.1i, 505.1a): a
+/// seat with rad counters has an inherent triggered ability that mills one
+/// card per rad counter, then loses 1 life and removes a rad counter for each
+/// nonland card milled that way (CR 122.1i, 729.1). Sourceless and controlled by the seat whose
+/// phase it is (CR 729.1, an exception to CR 113.8); its amount is the rad
+/// counters the seat held when it triggered. One `TriggerPend` in a batch of
+/// its own; nothing when it holds none.
+pub fn rad_precombat_main<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    seat: u8,
+) -> Result<bool, TrigError> {
+    let rad = g
+        .regions()
+        .seats
+        .get(usize::from(seat))
+        .map_or(0, |s| s.rad);
+    if rad == 0 {
+        return Ok(false);
+    }
+    let batch = next_batch(g)?;
+    pend_inherent_amount::<J, L, G>(g, d, log, seat, rad, batch)?;
+    Ok(true)
+}
+
+/// [`pend_inherent`] with an `amount` (the rad ability's rad counters, 08
+/// "Event words": the ability object keeps it in `counters_1`).
+fn pend_inherent_amount<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    controller: u8,
+    amount: u16,
+    batch: u16,
+) -> Result<(), TrigError> {
+    let p = Pending {
+        source: 0,
+        subject: 0,
+        ability: RAD_MILL,
+        amount,
+        batch,
+        source_lki: NO_LKI,
+        subject_lki: NO_LKI,
+        controller,
+        flags: 0,
+        group_at: 0,
+        reserve: 0,
+    };
+    let mut w = [0u16; TRIG_RECORD_WORDS];
+    bytes_to_words(&pending_to_bytes(&p), &mut w);
+    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
+    Ok(())
 }
 
 /// O(1) pre-gate for Ring combat trigger checks: true when both the `ce` and

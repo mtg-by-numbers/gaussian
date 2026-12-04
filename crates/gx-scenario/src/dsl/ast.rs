@@ -18,6 +18,8 @@ pub enum Arg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setup {
     Life(Seat, i64),
+    /// `rad SEAT N`: the seat's rad counters (CR 122.1i), as a starting fact.
+    Rad(Seat, u32),
     /// `card SEAT ZONE "Name" [xN] [as @h] {flag}`. Library cards are listed top first.
     Card {
         owner: Seat,
@@ -199,6 +201,8 @@ pub enum Expect {
     Offered(bool, Verb, Vec<Arg>),
     /// `poison SEAT N`: the seat's poison counters (CR 122.1f, 120.3b).
     Poison(Seat, u32),
+    /// `rad SEAT N`: the seat's rad counters (CR 122.1i).
+    Rad(Seat, u32),
     /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
     /// commander this game, its damage-matrix cell (CR 903.10a).
     CmdDamage(Seat, String, u32),

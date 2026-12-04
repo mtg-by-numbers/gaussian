@@ -251,7 +251,11 @@ compiled: each is one ability code registered in `gx_core::marks::routine`
 and re-exported by `gx_core::trigger::keyword` - `EXALTED_PUMP` `0x7F34`,
 `FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00` with the mana cost packed
 into its low byte, and `WARD_LIFE_BASE` `0x7D00` with the life amount
-there. `marks` is the one place an inherent routine id is written as a
+there. The designations' inherent triggers (the monarch's end-step draw and
+its combat-damage steal, the initiative's steal) and the rad counters' mill
+(CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
+them, and the rad one resolves from the store (`gx-core::control::rad`)
+because its effect reads what it milled, which no stub table can. `marks` is the one place an inherent routine id is written as a
 number (D-ARCH1), and no two of its ids or blocks overlap. Those codes live in the engine's own region,
 `ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
 real-card program's four windows all end below it - spells are card ids,

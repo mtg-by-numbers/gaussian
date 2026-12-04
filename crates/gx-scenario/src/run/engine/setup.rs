@@ -146,6 +146,7 @@ impl<G: Layout> Game<G> {
         for st in &sc.setup {
             let r = match &st.item {
                 Setup::Life(s, n) => int32(*n, "life").map(|v| self.set_life(s.0 as usize, v)),
+                Setup::Rad(s, n) => self.seat_counters(*s, gx_state::event::counter::RAD, *n),
                 Setup::Card {
                     owner,
                     zone: z,
@@ -191,6 +192,24 @@ impl<G: Layout> Game<G> {
             self.touched(None, None, facet::TURN | facet::CONTROL);
         }
         Ok(())
+    }
+
+    /// `rad SEAT N`: `n` counters of seat-counter kind `id` on that seat, as
+    /// one `AddCounters` (CR 122.1i; the seat is the event's seat, 03).
+    pub(super) fn seat_counters(
+        &mut self,
+        s: crate::dsl::Seat,
+        id: u8,
+        n: u32,
+    ) -> Result<(), Refusal> {
+        if n == 0 {
+            return Ok(());
+        }
+        let n = u16::try_from(n).map_err(|_| refused(format!("counter {id} past 65535")))?;
+        let ev = Event::new(EventKind::AddCounters, 0)
+            .with_seat(s.0)
+            .with_c(u32::from(id) | u32::from(n) << 8);
+        self.emit(ev).map(|_| ())
     }
 
     /// A starting life total: a write, not a gain or loss (CR 103.4, 119.1),

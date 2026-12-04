@@ -33,6 +33,7 @@ pub mod commander;
 mod pay;
 pub(crate) mod phasing;
 pub mod priority;
+pub mod rad;
 pub mod step;
 pub mod turn;
 pub(crate) mod turn_end;
