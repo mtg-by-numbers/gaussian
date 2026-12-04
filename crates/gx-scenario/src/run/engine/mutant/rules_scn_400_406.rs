@@ -24,6 +24,9 @@ group! {
     /// A departing seat's `SeatLeaves` row is written but its objects stay
     /// (CR 405.6h broken).
     LeaverObjectsStay,
+    /// A zone-wide action stops one card short: the last card a graveyard
+    /// lost to exile is put back (CR 400.12 broken).
+    ZoneActionSkipsLastCard,
     /// A concession is taken only on the conceding seat's own turn (CR 405.6g
     /// broken).
     ConcedeOnlyOnOwnTurn,
@@ -59,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-seat-that-leaves-takes-its-objects-with-it"],
     ),
     (
+        M::ZoneActionSkipsLastCard,
+        &["400.12"],
+        &["an-action-on-a-zone-acts-on-every-card-in-it"],
+    ),
+    (
         M::ConcedeOnlyOnOwnTurn,
         &["405.6g"],
         &["a-seat-concedes-while-another-seat-holds-priority"],
@@ -76,14 +84,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SideboardJoinsTheGame, "gx-state::zone"),
     (M::PermanentForgetsItsKicks, "gx-state::zone"),
     (M::LeaverObjectsStay, "gx-core::control::game"),
+    (M::ZoneActionSkipsLastCard, "gx-core::exec"),
     (M::ConcedeOnlyOnOwnTurn, "gx-core::control::game"),
     (M::ConcedeLeavesAtNextCheck, "gx-core::control::game"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): the `after` and `dealt` hooks only, and no snapshot.
-pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::ext(false, false, false)
+pub(super) const fn plan(m: M) -> super::HookPlan {
+    super::HookPlan::ext(matches!(m, M::ZoneActionSkipsLastCard), false, false)
 }
 
 /// One card of each seat's library, the last, put into exile at the deal.
@@ -176,7 +185,7 @@ impl Hooks for M {
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
-        _b: &super::Before,
+        b: &super::Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
@@ -188,6 +197,27 @@ impl Hooks for M {
                     if s.zone == bf && s.cast_flags & gx_prog::casting::kick::MASK != 0 {
                         g.write_slot(si, |sl| sl.cast_flags &= !gx_prog::casting::kick::MASK);
                     }
+                }
+            }
+            M::ZoneActionSkipsLastCard => {
+                let n = g.n();
+                let exiled: Vec<(usize, usize)> = b
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(si, old)| {
+                        let now = g.g.regions().slots.get(si)?;
+                        let yard = (0..n).find(|&k| old.zone == zone::graveyard(k))?;
+                        (now.zone == zone::exile(n)).then_some((si, yard))
+                    })
+                    .collect();
+                if let Some(&(si, yard)) = exiled.last() {
+                    g.move_slot_dirty(
+                        si,
+                        zone::exile(n),
+                        zone::graveyard(yard),
+                        zone::Pos::Top,
+                    )?;
                 }
             }
             _ => {}
