@@ -18,9 +18,11 @@ gx_alloc::install!();
 use core::mem::offset_of;
 
 use gx_compile::layout::types::INSTANT;
+use gx_core::control::choose::name::NAME_MAX;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, frame_at,
+    step,
 };
 use gx_core::legal::{self, Sink, class, code};
 use gx_log::replay::{Record, verify_into};
@@ -456,4 +458,80 @@ fn release_scale_universe_answers_lazily_without_alloc() {
     };
     assert_eq!(may.kind, DecisionKind::Choose);
     assert_eq!(w.resolve_reg(0), 24_998);
+}
+
+/// CR 201.4: the declared limit of a `NAME` list is 65,534 entries
+/// (`Decision.count` is a u16 and `u16::MAX` means no list). A universe that
+/// fills it exactly is posed whole and its last name is deliverable.
+#[test]
+fn universe_at_the_declared_limit_poses_and_delivers_the_last_name() {
+    let routine = "\
+        CHOOSE_VALUE r0, #0, ctx.controller\n\
+        CHOOSE_MAY r1, ctx.controller\n\
+        RET";
+    let s = 3u32;
+    let u = NAME_MAX - s;
+    let mut w = World::start(Book::new(routine, &[10, 20, 30], u), 59, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let mut picks = Vec::new();
+    let ch = w.cast_and_resolve(spell, &mut picks);
+    assert_eq!(ch.kind, DecisionKind::Choose);
+    assert_eq!(u32::from(ch.count), 65_534);
+    assert_eq!(NAME_MAX, 65_534);
+
+    // The last index names the last id of the table, `U`.
+    let Outcome::Decision(may) = w.apply_armed(&ch, 65_533) else {
+        panic!("expected CHOOSE_MAY after CHOOSE_VALUE");
+    };
+    assert_eq!(may.kind, DecisionKind::Choose);
+    assert_eq!(w.resolve_reg(0), u);
+}
+
+/// One name past the limit, and a universe past the 24-bit operand, both stall
+/// loudly at the pose: `Err(Stall)` counted in `env.stalls`, with `need` the
+/// exact size (never a capped one).
+#[test]
+fn universe_past_the_declared_limit_stalls_with_its_exact_size() {
+    for (u, need) in [(NAME_MAX - 3 + 1, 65_535u32), (0x0100_0000, 0x0100_0003)] {
+        let routine = "CHOOSE_VALUE r0, #0, ctx.controller\nRET";
+        let mut w = World::start(Book::new(routine, &[10, 20, 30], u), 61, NoLog);
+        let spell = w.create_in_hand(CARD_SPELL, 0);
+        let mut picks = Vec::new();
+        let (d, cast_idx) = w.until_castable(spell, &mut picks);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        let mut o = apply::<J, NoLog, St, StoreRng>(
+            &mut w.g, &mut w.d, &mut w.log, &mut env, d.tag, cast_idx,
+        );
+        let mut err = None;
+        for _ in 0..20 {
+            match o {
+                Ok(Outcome::Decision(cur)) => {
+                    let pass = {
+                        let legal = &env.legal[..cur.count as usize];
+                        legal.iter().position(|&c| c == code(class::PASS, 0))
+                    };
+                    let Some(pass) = pass else { break };
+                    o = apply::<J, NoLog, St, StoreRng>(
+                        &mut w.g,
+                        &mut w.d,
+                        &mut w.log,
+                        &mut env,
+                        cur.tag,
+                        pass as u16,
+                    );
+                }
+                Ok(other) => panic!("unexpected outcome: {other:?}"),
+                Err(e) => {
+                    err = Some(e);
+                    break;
+                }
+            }
+        }
+        match err {
+            Some(StepError::Stall(c)) => assert_eq!(c.need, need),
+            other => panic!("expected a capacity stall, got {other:?}"),
+        }
+        assert_eq!(env.stalls, 1, "the stall is counted");
+    }
 }

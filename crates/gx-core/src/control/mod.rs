@@ -705,13 +705,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ask: Ask,
 ) -> Result<(), StepError> {
     let n = legal::try_fill(cx, top, ask.kind)?;
-    let count = u16::try_from(n).map_err(|_| {
-        stall(CapacityExceeded {
-            what: gx_state::journal::Capacity::Record,
-            need: n,
-            free: u16::MAX as u32,
-        })
-    })?;
+    let count = errmap::list_count(n)?;
     let (a, b) = set_decision(ask.seat, ask.answerer, ask.kind as u8, 0, top.at, count);
     cx.emit_with(&Event::new(K::SetDecision, 0).with_a(a).with_b(b), &[])?;
     let generation = control_generation(cx.d);

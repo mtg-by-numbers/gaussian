@@ -57,7 +57,7 @@ mod flow;
 pub mod kind;
 pub(crate) mod library;
 mod modal;
-pub(crate) mod name;
+pub mod name;
 pub(crate) mod object;
 mod pay;
 pub(crate) mod set;

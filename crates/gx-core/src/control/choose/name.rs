@@ -63,14 +63,23 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Err(StepError::Unbuilt(d.kind))
 }
 
+/// The most entries a `NAME` list can have: `Decision.count` is a u16 and
+/// `u16::MAX` means no list (`legal::set_tag`). Past it the pose is a counted
+/// capacity stall (`control::pose`); the universe is never cut (CR 201.4).
+/// The release guard is `gx-bench`'s `name_universe` test.
+pub const NAME_MAX: u32 = u16::MAX as u32 - 1;
+
+/// The shortlist is distinct names of cards in the game: at most the slots.
+const _: () = assert!((gx_state::store::n8::S as u32) < NAME_MAX);
+
 /// Total legal actions for a `NAME` choice: `S = choosable_names().len()`
-/// shortlist entries followed by `U = name_count()` table entries (capped to
-/// the 24-bit action operand).
+/// shortlist entries followed by `U = name_count()` table entries, exact and
+/// never truncated. A total past [`NAME_MAX`] stalls the pose.
 #[cold]
 #[inline(never)]
 pub(crate) fn total(prog: &dyn gx_view::ce::part::Program) -> u32 {
     let s = u32::try_from(prog.choosable_names().len()).unwrap_or(u32::MAX);
-    s.saturating_add(prog.name_count()).min(0x00ff_ffff)
+    s.saturating_add(prog.name_count())
 }
 
 /// The legal list of a `NAME` frame: `S + U` ascending `CHOOSE | idx` codes
