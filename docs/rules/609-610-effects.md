@@ -47,29 +47,29 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 609.1 | An effect is what a spell or ability does | `gx-compile::routine` | `definition` | follows |
 | 609.2 | Effects apply to permanents unless stated | `gx-compile::filter` default zone battlefield | `compile` | follows |
 | 609.3 | Do as much as possible | `gx-core::exec` ops skip impossible operands (`exec::discard` discards `min(n, hand)` without a choice when `n >= hand`) | `op` | follows |
-| 609.4 | "As though" effects | `gx-core::legal` and `gx-core::mana` permission bits | `check` | unknown: not audited |
-| 609.4a | Two "as though" conditions for the same thing | `gx-core::legal` either permission suffices | `check` | unknown: not audited |
-| 609.4b | Spending mana "as though it were any type" | `gx-core::mana` accept mask widened per unit or per payment | `check` | unknown: not audited |
+| 609.4 | "As though" effects | `gx-core::legal` and `gx-core::mana` permission bits | `check` | partial: as-though for flash and cast-from-zone only (`gx-front::lower::casting`, `control::cast::flash`) |
+| 609.4a | Two "as though" conditions for the same thing | `gx-core::legal` either permission suffices | `check` | partial: separate as-though grants are each honoured; no combined check for one thing |
+| 609.4b | Spending mana "as though it were any type" | `gx-core::mana` accept mask widened per unit or per payment | `check` | not-impl: no spend-mana-as-though-any-type found in `gx-core::mana` or `cost` |
 | 609.5 | Ties are resolved by the card's own text | `gx-compile::routine` tie operand | `compile` | n/a |
 | 609.6 | Replacement and prevention effects are continuous effects | `gx-core::replace` | `index` | n/a |
-| 609.7 | Effects that apply to damage from a source | `gx-core::replace` source filter | `index` | unknown |
-| 609.7a | Choosing a source of damage | `gx-core::control::choose` source choice filter | `decision` | unknown |
+| 609.7 | Effects that apply to damage from a source | `gx-core::replace` source filter | `index` | partial: prevention shields fixed to sources (scenarios in `615`); not source-keyed effects generally |
+| 609.7a | Choosing a source of damage | `gx-core::control::choose` source choice filter | `decision` | not-impl: no choose-a-source-of-damage decision found |
 | 609.7b | Resolved-effect source properties fixed at resolution | `gx-core::replace` source set captured at creation | `index` | follows |
-| 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | unknown |
+| 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | not-impl: no continuously read source properties for source-keyed effects found |
 | 610 | Group title | none | `definition` | none |
 | 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | n/a |
-| 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | unknown: deferred to 603.7 |
+| 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | follows: `gx-core::exec::delay` DELAY; scenario `an-ability-creates-a-delayed-trigger-for-its-controller` |
 | 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | follows |
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` checks source live before moving | `op` | follows |
 | 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
-| 610.3c | Returns under its owner's control | `gx-core::exec` delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
+| 610.3c | Returns under its owner's control | `gx-core::exec` delayed return `ZoneMove` controller = owner | `event` | follows: scenario `exile-until-source-leaves-returns-the-card`; returns under owner's control |
 | 610.3d | Several returns after simultaneous events happen together | one zone-move event batch | `event` | partial: moves ordered within the event batch |
-| 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | unknown |
-| 610.4a | Not phased in by the untap step | `gx-core::control::phasing::untap` and `gx-core::exec::status::phase_with_attached` skip live `Delayed` `PHASE_UNTIL` records for hosts and attachments; early `PHASE_IN` cancels live `PHASE_UNTIL` delayed records via `DelayedEnd` | `check` | unknown |
-| 610.4b | Event already happened (spell or activated ability) | `gx-core::exec` checks source live before phasing out | `op` | unknown |
-| 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
-| 610.4d | Several phase-ins together | one event batch | `event` | unknown |
-| 610.5 | Statics granting abilities to spells as cast | `control::cast` stage 8 "as cast" effects | `frame` | unknown |
+| 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | follows: scenario `phase-out-until-source-leaves-skips-untap-and-returns` |
+| 610.4a | Not phased in by the untap step | `gx-core::control::phasing::untap` and `gx-core::exec::status::phase_with_attached` skip live `Delayed` `PHASE_UNTIL` records for hosts and attachments; early `PHASE_IN` cancels live `PHASE_UNTIL` delayed records via `DelayedEnd` | `check` | follows: `gx-core::control::phasing`; scenarios `phase-in-cancels-until-and-skips-indirect-attachments`, `an-until-phased-aura-stays-out-when-its-host-phases-in` |
+| 610.4b | Event already happened (spell or activated ability) | `gx-core::exec` checks source live before phasing out | `op` | follows: scenario `phase-out-until-leaves-does-nothing-if-source-already-left` |
+| 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | follows (code read; no scenario): until-record check shared with 610.4b in `cr2_delayed::until` |
+| 610.4d | Several phase-ins together | one event batch | `event` | follows (code read; no scenario): phase-ins run as one batch in `gx-core::control::phasing` |
+| 610.5 | Statics granting abilities to spells as cast | `control::cast` stage 8 "as cast" effects | `frame` | not-impl: no static granting abilities to spells as they are cast |
 
 ## How the reference engines do it
 

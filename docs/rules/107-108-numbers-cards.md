@@ -20,7 +20,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 107 | Group title | none | `definition` | none |
 | 107.1-107.1c | Integers only; no negatives in choices; "any number"; a computed number (`Expr`: product, sum, difference, quotient rounded as stated, greatest or total of a characteristic, count of players, life total) is integer arithmetic, a quotient rounds down unless the text says up (107.1a) and a negative result in an amount is 0 (107.1b) | `gx-state::store` integer fields; `gx-core::control::choose` number decisions bounded at 0; `gx-ir::arith`, `gx-front::lower::arith`, `gx-compile::routine::arith` (`MUL`, `ADD`, `SUB` then `MAX #0`, `DIV`, `DIV_UP`) | `table` | follows |
-| 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand; a division the routine cannot take (divisor 0) gives 0 by the guard `gx-compile::routine::arith` emits (`EQ`, `JUMP_IF`), never a `DivideByZero` stall; an empty set's greatest or total is 0 | `op` | unknown: not reached |
+| 107.2 | A number that can't be determined is 0 | `gx-core::exec` value ops yield 0 on an unresolvable operand; a division the routine cannot take (divisor 0) gives 0 by the guard `gx-compile::routine::arith` emits (`EQ`, `JUMP_IF`), never a `DivideByZero` stall; an empty set's greatest or total is 0 | `op` | follows: `gx-core::exec` gives 0 for a gone object's counters and a division by 0; crate test `w10_arith` |
 | 107.3-107.3e | X: announced while casting or activating, in costs and special-action costs | `gx-core::control::cast`, `control::activate` X decision (601.2b) | `frame` | follows |
 | 107.3f | X defined by the text | `gx-compile::routine` value expression | `compile` | follows |
 | 107.3g | X is 0 for a card not on the stack | `gx-view::chars` mana value | `view` | follows |
@@ -37,7 +37,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.8-107.8b | Level symbols | `gx-compile::keyword` level-up statics | `compile` | unknown: not in pools |
 | 107.9-107.10 | Tombstone and type icons (no rules meaning) | none | `definition` | unknown |
 | 107.11-107.12 | Planeswalker and chaos die faces | `gx-state::rng` planar die | `op` | unknown |
-| 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | unknown |
+| 107.13 | Colour indicator | `gx-prog::card` face colour | `table` | partial: the engine colours a face by its indicator (scenario `a-colour-indicator-gives-its-colour`, mutant `IndicatorIgnored`); the card front end refuses a printed indicator `ColorIndicator` (`gx-front::lower` `characteristics`) |
 | 107.14 | Energy symbol | `gx-state::store` seat energy count; `gx-core::cost` | `table` | follows |
 | 107.15-107.15b | Saga chapter symbols | `gx-compile::keyword` chapter triggers | `compile` | follows |
 | 107.16-107.16a | Class level bars | `gx-compile::keyword` level abilities | `compile` | follows |

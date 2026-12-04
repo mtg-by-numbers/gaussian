@@ -70,9 +70,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.4f | Alternative names of adventurer, omen and preparation cards may be named (omen and preparation added at the 2026-11-06 pin) | `gx-prog::table` name entry per face | `table` | follows |
 | 201.4g | Choosing an interchangeable name names its whole class | `gx-core::control::choose` returns the alias class id | `decision` | not-impl |
 | 201.5 | Self-reference by name means this object | `gx-front::ogram` binds the name to the IR self reference | `front` | follows: self-reference by name = this object |
-| 201.5a | A granted ability naming its granter's source names that source | `gx-front::ogram` binds to the granting source; `gx-compile::keyword` template parameter | `front` | unknown: not settled |
-| 201.5b | An ability gained by another object: the name means the new object | `gx-compile::routine` self reference is the ability's holder at run time | `compile` | unknown: not settled |
-| 201.5c | A shortened name is the full name | `gx-front::ogram` binding | `front` | unknown: not settled |
+| 201.5a | A granted ability naming its granter's source names that source | `gx-front::ogram` binds to the granting source; `gx-compile::keyword` template parameter | `front` | n/a: naming rule; the front end binds a granted ability's own-name reference to its source at lowering |
+| 201.5b | An ability gained by another object: the name means the new object | `gx-compile::routine` self reference is the ability's holder at run time | `compile` | n/a: naming rule; own-name references are bound to the object at lowering, no runtime name lookup |
+| 201.5c | A shortened name is the full name | `gx-front::ogram` binding | `front` | n/a: shortened-name normalisation is a card-text parsing concern in `gx-front` |
 | 201.6 | A secondary title bar has no game effect | none: printed-card detail, no game effect | `definition` | follows: flavour name has no game effect |
 | 202 | Group title | none | `definition` | none |
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
@@ -139,14 +139,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 207.2d | Flavour words | `gx-front::ogram` drops the word | `front` | n/a |
 | 207.3 | Decorative icons | none: printed-card detail, no game effect | `definition` | n/a |
 | 207.4 | The chaos symbol marks a chaos ability | `gx-front::ogram` reads it as the chaos trigger event (CR 311.7) | `front` | n/a |
-| 207.5 | Circling symbols (Cryptic Spires) | `gx-core::control::game` pregame colour choice stored on the card | `decision` | unknown: Cryptic Spires circle |
+| 207.5 | Circling symbols (Cryptic Spires) | `gx-core::control::game` pregame colour choice stored on the card | `decision` | not-impl: no circled-symbol state or pregame colour choice found in `gx-core::control::game` |
 | 208 | Group title | none | `definition` | none |
 | 208.1 | Power and toughness numbers | `gx-prog::card` face P/T | `table` | follows |
 | 208.2 | A star in P/T | `gx-prog::card` star flags | `table` | follows: star P/T via CDA |
 | 208.2a | A CDA sets the star | `gx-view::chars` layer 7a | `view` | follows |
 | 208.2b | A replacement sets P/T as it enters | `gx-core::replace` entering replacement | `index` | follows |
 | 208.3 | Noncreature permanents have no P/T; off the battlefield a noncreature has P/T only if printed outside its abilities (the abilities clause added at the 2026-11-06 pin) | `gx-view::chars` P/T only when creature | `view` | follows (a noncreature reads no P/T, 208.3a still applies its effects; a power-sum cost reduction counts 0 for a noncreature: `scenarios/601/reduce-by-power-counts-no-noncreature.scn`; a Vehicle that has not been crewed reads no size and is no attacker: `scenarios/208/a-vehicle-without-a-crew-is-no-creature.scn`) |
-| 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | unknown |
+| 208.3a | P/T effects on a noncreature apply once it becomes a creature | `gx-view::ce` record kept; `chars` applies it when the creature bit is set | `view` | follows: scenario `a-noncreature-has-no-size-until-it-is-a-creature` (`gx-view::chars` layer 7) |
 | 208.4 | Base power and toughness | `gx-view::chars` base P/T after layer 7b | `view` | follows |
 | 208.4a | Setting base P/T | `gx-view::ce` layer 7b | `view` | follows |
 | 208.4b | Checking base P/T | residual op `BASE_PT` | `filter` | follows |

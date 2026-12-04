@@ -80,12 +80,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx unproven |
 | 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows; gx follows (1 scn) |
 | 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first; gx follows (1 scn) |
-| 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | unknown: not located; gx unbuilt |
+| 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | not-impl: merged or melded commanders not built |
 | 903.10 | Commander win and loss rules | none | `definition` | follows; gx unbuilt |
 | 903.10a | 21 combat damage from one commander: loss | `gx-core::control::sba` reads `CMDR_DAMAGE` (704.6c) | `check` | follows; gx follows (1 scn) |
 | 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard; gx unproven |
 | 903.11a | A card brought in must match name and identity rules | `gx-core::control::choose` filter on identity and name | `check` | not-impl: no check; gx unbuilt |
-| 903.12 | Brawl option title | none | `definition` | none |
+| 903.12 | Brawl option title | none | `definition` | n/a: group title |
 | 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
 | 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unbuilt |
 | 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | not-impl: no Brawl; gx follows (1 scn) |

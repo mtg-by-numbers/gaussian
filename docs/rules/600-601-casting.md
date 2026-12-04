@@ -41,18 +41,18 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.2i | "As cast" effects apply; the spell becomes cast | `control::cast` stage 8, `CastCommitted` event | `event` | follows |
 | 601.3 | Casting needs permission and no prohibition; a static ability of a card in a graveyard may grant one there (CR 113.6) | `gx-front::lower::yard_cast` lowers the card's own static to `gx-ir::casting::Casting::FromGraveyardWhileControl` and `gx-compile::casting` writes the record's `yard_subtype`; `gx-view::cast_cand` permission and prohibition bits; `gx-core::control::cast::origin::yard` offers and `holds` the permission a graveyard card's static grants, at the card's own mana cost, while its controller controls a permanent of the subtype it names (CR 604.1) | `view` | partial: two registration routes |
 | 601.3a | Look-ahead past a prohibition through proposal choices | `gx-view::cast_cand` per-option feasibility | `view` | follows |
-| 601.3b | Look-ahead for "as though it had flash" with qualities | `gx-view::cast_cand` timing per option | `view` | unknown |
+| 601.3b | Look-ahead for "as though it had flash" with qualities | `gx-view::cast_cand` timing per option | `view` | partial: `gx-core::control::cast::flash` tests the printed face only, not per-option qualities |
 | 601.3c | Flash only with an alternative or additional cost | `gx-view::cast_cand` timing tied to the cost plan | `view` | follows |
-| 601.3d | Flash only when conditions are met | `gx-view::cast_cand` condition filter | `filter` | unknown |
+| 601.3d | Flash only when conditions are met | `gx-view::cast_cand` condition filter | `filter` | partial: flash grants filter on the printed face; extra "only if" conditions are not evaluated |
 | 601.3e | Alternative characteristics decide castability | `gx-view::cast_cand` reads the face or alternative from `chars`; a "you may cast ... as though they had flash" static lowers (`gx-front::lower::player_rule`) to `gx-ir::change::Change::FlashFor`, compiles (`gx-compile::player_rule`) to the face's `FLASH_FOR` row, and `gx-core::control::cast`'s timing test reads it when the sorcery timing would forbid the cast | `view`, `compile` | partial: the printed face's characteristics only, so an alternative (a morph, a prototype) is not read; the flash permission of `scenarios/601/cast-creature-spells-as-though-they-had-flash.scn` follows |
-| 601.3f | Casting from face-down exiled cards | `gx-view::cast_cand` with `seat_view` look permission | `view` | unknown |
+| 601.3f | Casting from face-down exiled cards | `gx-view::cast_cand` with `seat_view` look permission | `view` | not-impl: no cast permission found that reads a face-down exiled card |
 | 601.4 | Proposal options gated by earlier choices | `control::cast` stage 1 option order | `decision` | follows |
 | 601.5 | Target and division options gated by earlier choices | `control::cast` stages 2 and 3 | `decision` | partial: target-bound costs deferred |
 | 601.6 | Permission lost after the proposal: illegal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |
 | 601.6a | Conditional flash keeps working once begun | `control::cast` frame flag `as_flash` | `frame` | follows |
 | 601.7 | An opponent makes a casting choice | `gx-core::control::choose` chooser register | `decision` | follows |
 | 601.7a | The caster picks which opponent chooses | `control::choose` | `decision` | follows |
-| 601.7b | Caster and another player act at once: caster first | `control::choose` order | `decision` | unknown |
+| 601.7b | Caster and another player act at once: caster first | `control::choose` order | `decision` | follows (code read; no scenario): the engine asks one decision at a time, caster first |
 | 601.8 | Cost changes do not reach spells already on the stack | `gx-core::cost` total locked in each frame | `check` | follows |
 
 ## How the reference engines do it
