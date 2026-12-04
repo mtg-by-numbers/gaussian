@@ -229,6 +229,8 @@ fn parts(
                 // no home either (a layer part is per object, CR 509.1b).
                 Change::BlockedBy(_) => return Err("engine:blocked by effect".to_owned()),
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
+                // A granted ability has no routine to serve yet (GT2 lifts it).
+                Change::GrantAbility(_) => return Err("engine:granted ability".to_owned()),
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(o) => EffectPart {
                     op: crate::layout::copy::copy_of(o)?,

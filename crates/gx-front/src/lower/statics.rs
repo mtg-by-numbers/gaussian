@@ -55,13 +55,14 @@ use std::cell::RefCell;
 /// refused by name everywhere. `Expr::StartingLife` is read only as the
 /// `Add` base of a `Compare` test ([`starting_bonus`]); it is never a number
 /// expression in the IR (CR 119.1, 103.4).
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 13] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
     "EffectSubjects::Objects",
     "Change::Pump",
     "Change::GrantKeyword",
+    "Change::GrantAbility",
     "Change::SetController",
     "Condition::ObjectMatches",
     "Condition::Controls",
@@ -232,6 +233,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             grantable(k).map(Change::GrantKeyword)
         }
+        Some("GrantAbility") => super::grant::change(a),
         // Layer 2 (CR 613.1b): the static's controller controls the object.
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
