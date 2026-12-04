@@ -173,6 +173,14 @@ impl Evidence {
         put("repro.toml", b.repro.as_bytes())?;
         put("meta.json", b.meta.as_bytes())?;
         put("events.log", &b.trace.events_log())?;
+        if !b.trace.blob.is_empty() {
+            put("state.blob", &b.trace.blob)?;
+        }
+        let note = match super::trace::refold(&b.trace.events_log()) {
+            Ok(m) => m,
+            Err(e) => format!("unchecked {e}\n"),
+        };
+        put("replay.txt", note.as_bytes())?;
         let last = (!b.whole_trace).then_some(2000);
         put("decisions.tsv", b.trace.tsv(last).as_bytes())?;
         if let Some(p) = &b.trace.panic {

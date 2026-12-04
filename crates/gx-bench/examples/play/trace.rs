@@ -16,6 +16,8 @@ pub struct DecLine {
     pub kind: u8,
     pub topic: u8,
     pub count: u16,
+    /// The code the policy answered with; `u32::MAX` while unanswered (a panic).
+    pub chosen: u32,
     /// The per-decision key mixed into the game hash (no history in it).
     pub key: u64,
     /// The running game hash after this decision was mixed in.
@@ -41,6 +43,8 @@ pub struct Trace {
     pub first_row: u64,
     /// The chain hash over every row of the game.
     pub chain: u64,
+    /// The store at the end of the game, as the state blob encodes it.
+    pub blob: Vec<u8>,
     pub panic: Option<PanicInfo>,
 }
 
@@ -53,9 +57,17 @@ impl Trace {
             kind: d.kind as u8,
             topic: d.topic as u8,
             count: d.count,
+            chosen: u32::MAX,
             key,
             hash,
         });
+    }
+
+    /// Records the code the last pushed decision was answered with.
+    pub fn answered(&mut self, code: u32) {
+        if let Some(l) = self.lines.last_mut() {
+            l.chosen = code;
+        }
     }
 
     /// The shortest repeating window at the end of the game, by the rule of
@@ -81,10 +93,15 @@ impl Trace {
     /// `decisions.tsv`: all lines when `last` is `None`, else the last `last`.
     pub fn tsv(&self, last: Option<usize>) -> String {
         let from = last.map_or(0, |l| self.lines.len().saturating_sub(l));
-        let mut o = String::from("index\tturn\tseat\tkind\ttopic\toptions\thash_after\n");
+        let mut o = String::from("index\tturn\tseat\tkind\ttopic\toptions\tchosen\thash_after\n");
         for l in &self.lines[from..] {
+            let c = if l.chosen == u32::MAX {
+                "-".to_owned()
+            } else {
+                l.chosen.to_string()
+            };
             o += &format!(
-                "{}\t{}\t{}\t{}\t{}\t{}\t{:016x}\n",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{c}\t{:016x}\n",
                 l.idx, l.turn, l.seat, l.kind, l.topic, l.count, l.hash
             );
         }
@@ -119,6 +136,41 @@ impl Trace {
             o.extend_from_slice(r);
         }
         o
+    }
+}
+
+/// Refolds the chain hash over the rows of an `events.log` and compares it
+/// with the header's: `Ok` names the match. A log whose ring wrapped lost its
+/// first rows and cannot refold from the seed; that is `Err` with the reason.
+/// (The rows alone cannot re-apply to a store: a shuffle's order and a
+/// frame body travel beside them, which this journal does not keep.)
+pub fn refold(log: &[u8]) -> Result<String, String> {
+    let word = |i: usize| -> Option<u64> {
+        Some(u64::from_le_bytes(
+            log.get(8 * i..8 * i + 8)?.try_into().ok()?,
+        ))
+    };
+    let (Some(chain), Some(first), Some(n)) = (word(0), word(1), word(2)) else {
+        return Err("short header".to_owned());
+    };
+    if first != 0 {
+        return Err(format!("wrapped: the first {first} rows are gone"));
+    }
+    let rows = log.get(24..).unwrap_or(&[]);
+    if rows.len() as u64 != n * 16 {
+        return Err(format!("{} row bytes for {n} rows", rows.len()));
+    }
+    let h = rows
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .fold(gx_log::log::SEED, gx_log::log::step);
+    if h == chain {
+        Ok(format!("match {chain:016x} over {n} rows\n"))
+    } else {
+        Err(format!(
+            "differ: log says {chain:016x}, rows refold to {h:016x}"
+        ))
     }
 }
 

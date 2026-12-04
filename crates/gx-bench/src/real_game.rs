@@ -121,6 +121,8 @@ pub struct RealStats {
     pub by_kind: [u64; 7],
     /// Casts the policy saw the engine roll back (and then did not pick again that turn).
     pub abandons: u32,
+    /// The code the policy answered its last decision with (`u32::MAX`: none or unlisted).
+    pub chosen: u32,
 }
 
 /// One real-card game: store, `derived`, `Scratch` and the program.
@@ -561,6 +563,7 @@ impl RealWorld {
         // round is no turn).
         self.stats.turns = EmitStore::regions(&mut *self.g).turn_plan.turn_no;
         let i = self.choose(d)?;
+        self.stats.chosen = self.code_at(d, i);
         let c0 = self.cursor();
         let before = self.life();
         let o = self.apply::<J>(d, i).map_err(Error::of("apply"))?;

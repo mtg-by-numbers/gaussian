@@ -6,9 +6,11 @@ use gx_bench::real::{Real, RealBook};
 use gx_bench::real_cmdr::SPELLS;
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::transition::n4::{Policy, RealWorld, Seating};
+use gx_blob::StoreCodec;
 use gx_core::control::{Outcome, game::Options};
 use gx_prog::card::DeckFacts;
 use gx_state::journal::Full;
+use gx_state::store::n4::Store;
 
 use super::trace::{Trace, quiet, take_panic};
 
@@ -140,6 +142,9 @@ fn drive(
         let armed = gx_alloc::check::arm();
         let r = w.play_j::<Full>(&d);
         st.allocs = st.allocs.saturating_add(armed.disarm());
+        if let Some(t) = x.trace.as_deref_mut() {
+            t.answered(w.stats.chosen);
+        }
         match r {
             Ok(Outcome::Decision(next)) => d = next,
             Ok(Outcome::Over) => {
@@ -224,6 +229,11 @@ impl Table {
                 t.rows = r.ring.rows().copied().collect();
                 t.first_row = r.ring.oldest();
                 t.chain = r.ring.hash();
+            }
+            let mut buf = vec![0u8; <Store as StoreCodec>::BYTES];
+            if let Ok(n) = w.store().encode(&mut buf) {
+                buf.truncate(n);
+                t.blob = buf;
             }
             if caught {
                 t.panic = take_panic();
