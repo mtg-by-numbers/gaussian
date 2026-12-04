@@ -1,15 +1,15 @@
 # Four seats: a sorcery makes each opponent draw a card, then its caster draws
 # a card for each card drawn this way. One opponent has no library, so that
 # seat draws nothing: the caster draws for the two cards that arrived, the
-# difference the hands show, never the three draws planned (CR 121.1, 121.4,
-# 608.2c).
+# difference the hands show, never the three draws planned: the count is read
+# when the second draw applies (CR 608.2h; drawing, 121.1 and 121.4).
 #
 # The routine is what `gx-compile` emits for Draw(opponents, 1) then
 # Draw(you, Performed(0)): the cards in every hand are counted before and after
 # the opponents' draws and the difference is the second draw's count.
 scenario a-draw-for-each-card-drawn-this-way
-cites 121.1 608.2c
-source cr-rule 121.1
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag multiplayer draw

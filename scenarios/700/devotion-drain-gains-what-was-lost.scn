@@ -5,15 +5,15 @@
 # black symbol); an opponent's {B}{B} permanent is not the caster's. Three
 # opponents lose 3 each and the caster gains 9. Then one opponent concedes and
 # the sorcery is cast again: two opponents lose 3 each and the caster gains 6,
-# the difference the life totals show, never the amount planned (CR 700.5,
-# 608.2c, 119.3).
+# the difference the life totals show, never the amount planned: the amount is read
+# when the gain applies (CR 700.5, 608.2h).
 #
 # The routine is what `gx-compile` emits for LoseLife(opponents, Devotion(B))
 # then GainLife(you, Performed(0)): every seat's life summed before and after
 # the loss, GET's property 13 reading the black symbols of each permanent the
 # caster controls (the colour mask rides the operand's high byte: 4 << 8 | 13).
 scenario devotion-drain-gains-what-was-lost
-cites 700.5 608.2c 119.3
+cites 700.5 608.2h
 source cr-rule 700.5
 seats 4
 format commander

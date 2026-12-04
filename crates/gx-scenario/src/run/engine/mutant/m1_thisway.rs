@@ -40,12 +40,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PerformedReadsPlanned,
-        &["608.2c", "119.3"],
+        &["608.2h"],
         &["devotion-drain-gains-what-was-lost"],
     ),
     (
         M::DrawReadsPlanned,
-        &["121.1", "608.2c"],
+        &["608.2h"],
         &["a-draw-for-each-card-drawn-this-way"],
     ),
 ];
