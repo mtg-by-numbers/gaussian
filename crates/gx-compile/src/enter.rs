@@ -4,7 +4,10 @@
 //! Every `Ability::Enter` of a face folds into one [`Rows`]: tapped, and up
 //! to two counter kinds, each a fixed amount or the X its spell was cast
 //! with (CR 107.3m). Two entries of one kind and amount form add up; a
-//! third counter kind refuses `engine:enter counters`.
+//! third counter kind refuses `engine:enter counters`. An entry that chooses
+//! a creature type or a colour (CR 614.1c, 205.3m, 105.1) sets one of the two
+//! choice flags; a face that chooses two different things refuses
+//! `engine:enter choices`.
 //!
 //! An entry that is tapped when a condition holds ("enters tapped unless you
 //! control ...", CR 614.1c) folds its condition into one
@@ -18,7 +21,7 @@
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::routine::{counter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::enter::{Entry, Grant as IrGrant};
+use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
@@ -42,6 +45,10 @@ pub struct Rows {
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; at most two per face).
     pub grants: Vec<Grant>,
+    /// Its controller chooses a creature type or a colour as it enters
+    /// (CR 614.1c, 614.12): [`gx_prog::enter::flags::CHOOSE_TYPE`] or
+    /// `CHOOSE_COLOUR`; at most one choice per face.
+    pub choose: Option<Choose>,
 }
 
 impl Rows {
@@ -66,6 +73,11 @@ impl Rows {
                 f |= bit;
             }
         }
+        match self.choose {
+            Some(Choose::CreatureType) => f |= flags::CHOOSE_TYPE,
+            Some(Choose::Colour) => f |= flags::CHOOSE_COLOUR,
+            None => {}
+        }
         gx_prog::enter::Entry {
             flags: f,
             counters: [(i0, n0), (i1, n1)],
@@ -77,6 +89,12 @@ impl Rows {
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
+    if let Some(c) = e.choose {
+        if rows.choose.is_some_and(|x| x != c) {
+            return Err("engine:enter choices".into());
+        }
+        rows.choose = Some(c);
+    }
     if let Some(c) = &e.tapped_if {
         let k = tests(c, st)?;
         if rows.tapped_if.is_some_and(|x| x != k) {
@@ -148,6 +166,11 @@ fn collect_grant_atoms(
                 *subtype = st.id(s)?;
             }
             Filter::Controller(Relation::You) => *you = true,
+            // The grant's program record names a subtype id, not the
+            // granter's choice: refused until it can carry one.
+            Filter::ChosenType | Filter::ChosenColour => {
+                return Err("engine:entry grant chosen".into());
+            }
             _ => return Err("engine:entry grant".into()),
         }
     }

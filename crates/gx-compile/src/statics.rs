@@ -115,6 +115,9 @@ pub enum Op {
     SetToughness(i16),
     /// Layer 4: adds these subtype ids, 16 bits each (CR 613.1d, 205.3m).
     AddSubtypes(u64),
+    /// Layer 4: adds the creature type its source chose as it entered (CR
+    /// 607.2, 613.1d, 205.3m).
+    AddChosenType,
     /// Layer 4: the creature types become these ids, 16 bits each; the
     /// other subtypes stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
@@ -262,6 +265,8 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Keyword(_) => return Err(atom("keyword")),
         Filter::Spell => return Err(atom("spell")),
         Filter::Commander => return Err(atom("commander")),
+        // The program filter reads the source's choice (CR 607.2).
+        Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
     }
     Ok(())
 }

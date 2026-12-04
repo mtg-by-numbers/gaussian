@@ -222,6 +222,12 @@ pub enum Filter {
     Spell,
     /// The object is a commander (CR 903.3); a token or copy never is.
     Commander,
+    /// The object has the creature type its source's controller chose as it
+    /// entered (CR 607.2, 205.3m).
+    ChosenType,
+    /// The object is the colour its source's controller chose as it entered
+    /// (CR 607.2, 105.1).
+    ChosenColour,
 }
 
 /// A set of objects (CR 109).

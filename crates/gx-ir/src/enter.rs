@@ -28,6 +28,17 @@ pub struct Grant {
     pub amount: Value,
 }
 
+/// A choice its controller makes as it enters (CR 614.1c, 614.12); the
+/// abilities that read "the chosen type" or "the chosen colour" read it
+/// (CR 607.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Choose {
+    /// A creature type (CR 205.3m).
+    CreatureType,
+    /// A colour (CR 105.1).
+    Colour,
+}
+
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -43,4 +54,7 @@ pub struct Entry {
     /// Replacements on how other objects its controller puts onto the
     /// battlefield enter with counters (CR 614.1c, 614.12).
     pub grants: Vec<Grant>,
+    /// The choice it makes as it enters; `None` when it makes none
+    /// (CR 614.1c, 614.12).
+    pub choose: Option<Choose>,
 }

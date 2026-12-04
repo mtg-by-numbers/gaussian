@@ -94,6 +94,8 @@ fn part_of(r: &PartRow) -> Part {
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v, false),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0, false),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
+        // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
+        COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0, false),
         // CR 604.3, 613.4a: a counted base size is a CDA, layer 7a.
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
         // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
