@@ -59,6 +59,7 @@ mod put_from_hand;
 mod reflexive;
 mod sacrifice;
 mod sacrifice_any;
+mod seam;
 mod shield;
 pub(crate) mod targets;
 
@@ -582,16 +583,12 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
-        Effect::MayCastThisTurn(o) => cast_permit::line(*o, c, t)?,
-        Effect::CreateShield(x) => shield::line(x, c, t)?,
-        Effect::PlayHidden { link } => hidden::line(*link, c, t)?,
-        Effect::Reflexive { after, body } => reflexive::line(*after, body, c, t)?,
-        Effect::SacrificeAny { players, set } => sacrifice_any::line(*players, set, c, t)?,
-        Effect::PutFromHand {
-            filter,
-            upto,
-            tapped,
-        } => put_from_hand::line(filter, *upto, *tapped, c, t)?,
+        Effect::MayCastThisTurn(_)
+        | Effect::CreateShield(_)
+        | Effect::PlayHidden { .. }
+        | Effect::Reflexive { .. }
+        | Effect::SacrificeAny { .. }
+        | Effect::PutFromHand { .. } => seam::line(e, c, t)?,
     }
     Ok(())
 }

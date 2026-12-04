@@ -101,6 +101,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ),
     ("routine/seats.rs", include_str!("routine/seats.rs")),
     ("routine/shield.rs", include_str!("routine/shield.rs")),
+    ("routine/seam.rs", include_str!("routine/seam.rs")),
     ("routine/targets.rs", include_str!("routine/targets.rs")),
     ("routine/tokens.rs", include_str!("routine/tokens.rs")),
     ("rule.rs", include_str!("rule.rs")),
