@@ -151,18 +151,22 @@ images in it ([21](21-web-client.md)).
 ### Publishing
 
 `.github/workflows/image.yml` is its own workflow, never a required check, and the `gate` job
-does not wait for it. A pull request that touches the image's inputs builds the image without
-pushing. A push to `main`, or a manual run on `main`, builds and pushes `ghcr.io/<owner>/<repo>`
-tagged `main`, the short commit and `latest`. Actions are pinned by commit sha and the job runs
+does not wait for it. A version tag `v*` builds and pushes `ghcr.io/<owner>/<repo>` tagged with
+the version, the short commit and `latest`. A pull request that changes the image's own files
+(`deploy/docker/`, `.dockerignore`, the workflow) builds it without pushing; such a change on
+`main`, or a manual run on `main`, pushes it tagged `main` and the short commit. Ordinary code
+changes do not build it. Actions are pinned by commit sha and the job runs
 on a GitHub-hosted runner (the gate's own runners carry no Docker); the build cache lives in the registry under `buildcache`.
 
 ```mermaid
 flowchart LR
-  PR["pull request<br/>touching inputs"] --> B["build, no push"]
-  M["push to main"] --> P["build and push"]
-  D["manual run on main"] --> P
+  PR["pull request<br/>changing image files"] --> B["build, no push"]
+  V["version tag v*"] --> R["build and push"]
+  M["image files changed on main,<br/>or a manual run"] --> P["build and push"]
   B --> X[("cache in registry")]:::store
-  P --> T[("tags: main, sha, latest")]:::store
+  R --> RT[("tags: version, sha, latest")]:::store
+  P --> T[("tags: main, sha")]:::store
+  R --> X
   P --> X
   G["gate job"]:::key -.->|"never waits"| B
 ```
@@ -185,7 +189,7 @@ settings; until then `docker compose up` cannot pull it without a login, and
 | `.dockerignore` | keeps `.git`, `.cards`, `target` and local state out of the build context |
 | `deploy/client/overlay/`, `deploy/client/replaced.sha256` | the client's facelift and the checksums of the files it replaces |
 | `tools/web/client.sh` | the same client assembly outside Docker, and the client's own checks |
-| `.github/workflows/image.yml` | build on pull request, build and push on main |
+| `.github/workflows/image.yml` | build and push on a version tag; build on changes to the image's own files |
 | `tools/docker/test_image.py` | the consistency check below |
 | `docs/hld/20-container-image.md` | this page |
 

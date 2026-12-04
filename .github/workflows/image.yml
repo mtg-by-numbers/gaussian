@@ -1,17 +1,17 @@
 # The demo container image (deploy/docker, docs/hld/20-container-image.md).
 #
-# Built once a night from main (pushed to ghcr.io/<owner>/<repo> tagged main,
-# the short commit and latest), on a manual run, and when a pull request or a
-# push to main changes the image's own files (deploy/docker, .dockerignore, this
-# workflow), so the Dockerfile stays proven. Ordinary code changes no longer
-# build it per pull request or per merge (owner 12-04). It is never a required
+# Built and pushed to ghcr.io/<owner>/<repo> when a version tag `v*` is pushed
+# (tagged with the version, the short commit and latest), or on a manual run
+# from main. A pull request or a push to main that changes the image's own files
+# (deploy/docker, .dockerignore, this workflow) builds it too, so the Dockerfile
+# stays proven; on main that build is pushed as `main`. Ordinary code changes no
+# longer build it per pull request or per merge (owner 12-04). It is never a required
 # check: the `gate` job does not wait for it and a failure here blocks no merge.
 name: image
 
 on:
-  schedule:
-    - cron: '17 9 * * *'
   push:
+    tags: ['v*']
     branches: [main]
     paths:
       - deploy/docker/**
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      PUSH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,7 +51,11 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           {
             echo "image=$image"
-            echo "tags=$image:main,$image:${GITHUB_SHA::7},$image:latest"
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "tags=$image:$GITHUB_REF_NAME,$image:${GITHUB_SHA::7},$image:latest"
+            else
+              echo "tags=$image:main,$image:${GITHUB_SHA::7}"
+            fi
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: log in to ghcr.io
