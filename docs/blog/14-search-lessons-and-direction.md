@@ -13,17 +13,13 @@ gorge's own four-seat Commander acceptance game (four precon decks, game seed 1)
 one gorge search seat and the heuristic bot at the other three, and summed the search's
 own counters over every searched decision but the mulligan.
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">At 64 simulations</span><span class="stat-v">2.99</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div><div class="stat"><span class="stat-q">At 100 simulations</span><span class="stat-v">3.33</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div><div class="stat"><span class="stat-q">At 400 simulations</span><span class="stat-v">4.17</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div></div>
+Mean leaf depth, in tree edges below the root: 2.99 at 64 simulations, 3.33 at 100 and 4.17
+at 400 (measured, gorge, four seats).
 
 At 400 simulations the mean leaf is about four tree edges down, as the primer guessed,
 and close to its toy model's 4.4. But between two edges the base policy answers every
 decision the tree does not own, so the same leaf is 44 engine decisions and most of a
 turn later.
-
-<figure class="bars">
-<div class="bar hi"><span>opponents in the tree</span><span class="t"><i style="--v:0.276"></i><b>27.9</b></span></div>
-<div class="bar"><span>base policy plays opponents</span><span class="t"><i style="--v:1.000"></i><b>101.1</b></span></div>
-<figcaption>Engine steps per simulation at 100 sims: with opponents in the tree a simulation is 3.6 times cheaper (measured, gorge, four seats).</figcaption></figure>
 
 With the base policy playing the opponents, each tree edge is one of the searching seat's
 own decisions and whole opponent turns run between them: 101 engine steps per simulation

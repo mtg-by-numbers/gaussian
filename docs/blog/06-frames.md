@@ -37,18 +37,25 @@ Sizes are multiples of 8, so inline `ObjRef`, u32 and u64 fields stay aligned.
 Header fields from [`04-frame-header.toml`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/layouts/04-frame-header.toml);
 `below` links to the frame underneath.
 
-<figure class="bars">
-<div class="bar hi"><span>Priority</span><span class="t"><i style="--v:0.200"></i><b>16 B</b></span></div>
-<div class="bar"><span>Turn</span><span class="t"><i style="--v:0.200"></i><b>16 B</b></span></div>
-<div class="bar"><span>Step</span><span class="t"><i style="--v:0.200"></i><b>16 B</b></span></div>
-<div class="bar"><span>Choose</span><span class="t"><i style="--v:0.300"></i><b>24 B</b></span></div>
-<div class="bar"><span>CombatDmg</span><span class="t"><i style="--v:0.300"></i><b>24 B</b></span></div>
-<div class="bar"><span>Attackers</span><span class="t"><i style="--v:0.400"></i><b>32 B</b></span></div>
-<div class="bar"><span>Resolve</span><span class="t"><i style="--v:0.600"></i><b>48 B</b></span></div>
-<div class="bar"><span>Cast</span><span class="t"><i style="--v:0.800"></i><b>64 B</b></span></div>
-<div class="bar"><span>Game</span><span class="t"><i style="--v:1.000"></i><b>80 B</b></span></div>
-<div class="bar"><span>TrigOrder</span><span class="t"><i style="--v:1.000"></i><b>80 B</b></span></div>
-<figcaption>The Priority frame every decision passes through is 16 bytes; no fixed frame but Sba is over 80 (bytes at four seats).</figcaption></figure>
+Every fixed frame is 16 to 80 bytes at four seats.
+
+<details>
+<summary>Full numbers: frame bytes at four seats, 10 rows</summary>
+
+| Frame | Bytes |
+|---|---:|
+| `Priority` | 16 |
+| `Turn` | 16 |
+| `Step` | 16 |
+| `Choose` | 24 |
+| `CombatDmg` | 24 |
+| `Attackers` | 32 |
+| `Resolve` | 48 |
+| `Cast` | 64 |
+| `Game` | 80 |
+| `TrigOrder` | 80 |
+
+</details>
 
 | Frame | Payload | 4 seats | Poses decisions |
 |---|---|---:|---|
@@ -59,7 +66,7 @@ Header fields from [`04-frame-header.toml`](https://github.com/mtg-by-numbers/ga
 | `Choose` | choice kind, seat, min, max, filter, destination frame and register | 24 | yes |
 
 Source: 04's frame table ([Data](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/04-control-stack.md#data)).
-`Sba` (1,496 B) and `Replace` are left off the chart; they would flatten it. A 16-byte
+`Sba` (1,496 B) and `Replace` are far larger. A 16-byte
 `Priority` frame and a 1,496-byte `Sba` frame share one buffer with no slack.
 
 ## The frame state machine
@@ -68,7 +75,7 @@ Source: 04's frame table ([Data](https://github.com/mtg-by-numbers/gaussian/blob
 <li><b>Game</b><span>until mulligans are done</span></li>
 <li><b>Turn</b><span>the next turn-plan entry</span></li>
 <li><b>Step</b><span>its begin actions</span></li>
-<li class="hi"><b>Sba, TriggerOrder</b><span>repeat until neither acts</span></li>
+<li class="hi"><b>Sba, triggers</b><span>Sba and TriggerOrder repeat until neither acts</span></li>
 <li><b>Priority</b><span>cast, resolve, or all pass</span></li>
 </ol><figcaption>Frames nest game, turn and step; before every priority, state-based actions and trigger ordering repeat until neither acts.</figcaption></figure>
 

@@ -73,7 +73,13 @@ sit in a 16-byte seat facts record. Lands played is a plain byte in the seat rec
 
 ## 5. How a condition reads one
 
-!["The first time you draw this turn" compiles to a read of one counter in the seat's history row.](img/22-read.svg)
+<figure class="strip"><ol>
+<li><b>Card text</b><span>"the first time you draw each turn"</span></li>
+<li><b>Compile</b><span>layout/nth.rs picks DRAWS = id 2</span></li>
+<li><b>Program row</b><span>Cond TALLY_NTH, id in the filter slot</span></li>
+<li class="hi"><b>Match</b><span>trigger/cond.rs: history[seat][id] equals the value</span></li>
+<li><b>Store</b><span>the seat's history row, u16 x 64; the draw's move event adds 1</span></li>
+</ol><figcaption>"The first time you draw this turn" compiles to a read of one counter in the seat's history row.</figcaption></figure>
 
 Only one condition kind reads history today: `TALLY_NTH`, "the nth time this turn". The
 compiler maps a draw to tally id 2 and a first life gain to id 0, and refuses every other

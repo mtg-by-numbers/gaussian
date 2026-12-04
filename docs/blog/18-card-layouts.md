@@ -93,8 +93,6 @@ Adventure scenarios.
 
 All of these are **designed, not on main**. None has an engine path today.
 
-![A Saga gets a lore counter each precombat main, triggers the chapter it reaches, and goes after its last (designed, not on main).](img/18-saga.svg)
-
 A Saga chapter is a trigger on "lore counters put on this Saga took the count from below N
 to at least N", so one event may fire several chapters. Lore is a plain counter id, so
 adding and removing needs no engine change.

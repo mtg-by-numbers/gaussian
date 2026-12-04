@@ -48,8 +48,6 @@ engine's loop-detection fingerprint, a hash of the whole state, hidden cards inc
 [`loops.rs:133-177`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-core/src/control/loops.rs#L133-L177)):
 33 roots of the fixed four-seat Commander game, 16 rollouts each.
 
-![Counting only new actions, 1 to 3% of rollout positions are met again; nothing repeats within one rollout.](img/15-revisit.svg)
-
 - **Within one rollout nothing repeats** (0 of 4,752 lookups 8 deep, 0 of 17,320 at 32).
 - **The 80% "as run" rate is the bench, not the search.** A root with fewer than 16
   actions replays action `j mod n`, from the same root, in the same fixed world, under
@@ -57,8 +55,6 @@ engine's loop-detection fingerprint, a hash of the whole state, hidden cards inc
   actions leaves 1 to 3%.
 - **The fingerprint is dear** (measured at c02cc6e23): 76 k to 135 k instructions, 2.4x to 4.2x a 32.3 k
   rollout decision, about the cost of the whole fork.
-
-![One full-state fingerprint costs 2.4 to 4.2 times a rollout decision, about as much as the whole fork.](img/15-fingerprint-cost.svg)
 
 What it does not show: these are fixed-policy rollout positions, not tree nodes of a
 search that concentrates on its best lines; the key held every hidden card, so redealt
@@ -161,7 +157,9 @@ worlds once every pair has played (`flat::world_for`), rather than cache a copy'
 (still a sample with no information) or vary only the policy seed (it changes only tie
 draws).
 
-![Held worlds used to replay the same pair as new evidence; rotating to fresh worlds once every pair has played ends the copies.](img/15-rotation.svg)
+Before: with `K = 2` and three candidates, six sims fill every pair and the seventh replays
+(candidate a, world 1), a copy counted as new evidence. Now: once every pair has played, the
+next sims move to the next `K` worlds.
 
 ## Edge keys for objects that look alike
 
@@ -173,7 +171,10 @@ attachment, and the other's action is never searched. The fix planned folds a 16
 digest of public state into the key's unused bits 8 to 23: identical copies still
 merge, different ones split, and every world of a root gives the same digest.
 
-![Today two same-card creatures share one key, so one is never searched; a public-state digest in the key splits them.](img/15-edge-key.svg)
+| Two same-card creatures, one with a counter | Edge keys |
+|---|---|
+| today | one key `K`: the second creature's action is never searched |
+| planned | `K + digest 1` and `K + digest 2`: a 16-bit public-state digest in bits 8 to 23 |
 
 ## Payment as a search option
 
@@ -184,7 +185,11 @@ merge, different ones split, and every world of a root gives the same digest.
 <li><b>A surplus empties</b><span>at the end of the step (CR 500.4)</span></li>
 </ol><figcaption>A payment plan is one edge: tap its sources first, and the cast's own payment finds the mana already in the pool.</figcaption></figure>
 
-![A plan is a set of sources, so tap orders merge into one edge, as do plans that leave the same public state; different leftovers stay two edges.](img/15-payment-collapse.svg)
+| Plans | Edges |
+|---|---|
+| tap A then B, or tap B then A | one: a plan is the set {A, B}, never a tap order |
+| pay with basic land 1, or with basic land 2 | one: the same signature, one land tapped and one left |
+| pay with a mana creature, or with a land | two: different signatures never transpose |
 
 - **A plan is a set of sources, never a tap order**, with the ability chosen for a source
   that can make more than one colour. It is one macro edge, as a declaration is.

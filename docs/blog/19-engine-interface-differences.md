@@ -5,7 +5,13 @@ page surveys how that exchange looks in gaussian, gorge and three other open int
 decision: every interface difference it has to bridge, what bridges it on main today,
 what is still open and what is planned.
 
-![Every interface runs one loop: the engine poses a prompt, a client answers, the server checks it, the engine applies it.](img/19-shape.svg)
+<figure class="strip"><ol>
+<li><b>Engine stops</b><span>lists what is legal</span></li>
+<li><b>Prompt</b><span>options with ids or codes</span></li>
+<li class="hi"><b>Answer</b><span>a client or bot picks an id, an index, a list</span></li>
+<li><b>Server check</b><span>seat, prompt, legal</span></li>
+<li><b>Engine applies</b><span>rules, one store</span></li>
+</ol><figcaption>Every interface runs one loop: the engine poses a prompt, one seat answers, the server checks it, the engine applies it.</figcaption></figure>
 
 The three engines differ in the unit of the exchange and in what the client sees of the
 rest of the table, not in the loop. A page on [gaussian's wire](10-wire-protocol-and-clients.md)
