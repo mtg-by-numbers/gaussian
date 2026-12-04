@@ -345,6 +345,9 @@ fn run(a: &Args, argv: &[String]) -> Result<(), String> {
         side(place),
         path.display()
     );
+    if let Some(cost) = search_arm::report() {
+        println!("{cost}");
+    }
     if a.self_check.is_some() {
         self_check(&rows, a, win_share, place)?;
     }
