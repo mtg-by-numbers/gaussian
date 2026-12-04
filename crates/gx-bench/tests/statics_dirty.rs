@@ -79,3 +79,39 @@ fn statics_dirty1_world_applies_anthem_lord_and_attached_pump() {
         "lord part excludes itself with filter.other"
     );
 }
+
+/// One measured step adds (even `i`) or removes (odd `i`) one +1/+1 counter
+/// on the host: the pull walks the layers again, so the host's power and
+/// toughness follow the counter after the anthem, lord and attached pump
+/// (#1401 item 33; CR 613.4c, 122.1a).
+#[test]
+fn statics_dirty1_step_recomputes_the_layer_walk() {
+    let mut b = n4::world().expect("build statics_dirty1 world");
+    let slot = usize::from(b.host.slot);
+
+    #[cfg(debug_assertions)]
+    let before = chars::words_visited();
+    n4::statics_dirty1_step(&mut b, 0).expect("step 0");
+    #[cfg(debug_assertions)]
+    let visited = chars::words_visited() - before;
+    #[cfg(debug_assertions)]
+    assert!(
+        visited > 0,
+        "step 0 must walk layer 7c again, visited {visited} slot-set words"
+    );
+
+    let host = chars::get(&Buffer::view(&*b.w.d), slot).expect("host chars");
+    assert_eq!(
+        (host.power, host.toughness),
+        (7, 6),
+        "step 0's +1/+1 counter: base 2/2 + anthem 1/1 + lord 1/0 + pump 2/2 + counter 1/1"
+    );
+
+    n4::statics_dirty1_step(&mut b, 1).expect("step 1");
+    let host = chars::get(&Buffer::view(&*b.w.d), slot).expect("host chars");
+    assert_eq!(
+        (host.power, host.toughness),
+        (6, 5),
+        "step 1 removes the counter: base 2/2 + anthem 1/1 + lord 1/0 + pump 2/2"
+    );
+}
