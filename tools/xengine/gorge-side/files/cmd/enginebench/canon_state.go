@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -106,6 +107,95 @@ type canonDeal struct {
 	nDealt   int
 	// dealt[id-1] is the ref of deck object id.
 	dealt []uint16
+	// created numbers the objects created during play; see syncCreated.
+	created createdRefs
+	// scan is syncCreated's reusable buffer of the created ids it walks.
+	scan []state.ObjID
+	// g is the game the created refs are minted against: canon.go stores it
+	// once the engine exists, and project re-affirms it.
+	g *state.Game
+}
+
+// createdRefs maps an engine object id to the canonical ref of the created
+// object it is, minted in canonical creation order (0x4000+n), never by the
+// engine's object id.
+type createdRefs struct {
+	refs map[state.ObjID]uint16
+	next uint16
+}
+
+// createdZones is every zone whose membership list can hold a created object.
+// The stack is walked separately: its list is the game's, not a seat's.
+var createdZones = [...]state.Zone{
+	state.ZLibrary, state.ZHand, state.ZBattlefield, state.ZGraveyard,
+	state.ZExile, state.ZCommand, state.ZSideboard, state.ZPlanarDeck,
+}
+
+// syncCreated mints a ref for every created object the projection walks that
+// has none yet, in ascending engine object id: gorge allocates ids in creation
+// order, which is the canonical order within one sync point.
+//
+// The set is the projection's own walk over the zones' MEMBERSHIP LISTS, not
+// the Zone field of every slot g.Objs holds. Gorge parks records that are not
+// canonically visible and never joins them to a zone list -- a resolved
+// ability keeps Zone = exile (events/apply_zone.go's CR 608.2m ceasedAbility),
+// and a token or copy that has left the battlefield keeps its zone the same
+// way -- so the Zone field alone over-counts them. Minting for every non-ceased
+// slot measured dirac~gorge canon-fixed identical down from 4/10 to 3/10, with
+// the two engines' ref sets interleaved.
+//
+// It runs after every answered decision, not only at a canonical sync point:
+// dirac mints in refTracker.sync, which runs after every kernel step, so an
+// ability that is pushed and resolved between two sync points takes a ref on
+// the dirac side and must take one here too. Syncing only at the sync point
+// leaves those abilities to be minted later, out of creation order.
+func (d *canonDeal) syncCreated() {
+	if d.g == nil {
+		return
+	}
+	g := d.g
+	d.scan = d.scan[:0]
+	for _, z := range createdZones {
+		for p := range g.Players {
+			for _, id := range g.Zone(z, state.PlayerID(p)) {
+				if id <= state.ObjID(d.nDealt) {
+					continue // the deal's own cards have dealt refs
+				}
+				if z == state.ZBattlefield || zoneCard(g.Obj(id)) {
+					d.scan = append(d.scan, id)
+				}
+			}
+		}
+	}
+	for _, id := range g.Stack {
+		if id > state.ObjID(d.nDealt) {
+			d.scan = append(d.scan, id)
+		}
+	}
+	slices.Sort(d.scan)
+	for _, id := range d.scan {
+		if _, seen := d.created.refs[id]; !seen {
+			d.created.mint(id)
+		}
+	}
+}
+
+// mint returns id's created ref, minting the next one when it has none. Past
+// the u16 range a created object has no ref.
+func (c *createdRefs) mint(id state.ObjID) (uint16, bool) {
+	if r, ok := c.refs[id]; ok {
+		return r, true
+	}
+	if c.next >= xcanon.RefNone-xcanon.CreatedBase {
+		return xcanon.RefNone, false
+	}
+	if c.refs == nil {
+		c.refs = make(map[state.ObjID]uint16)
+	}
+	r := xcanon.CreatedRef(c.next)
+	c.next++
+	c.refs[id] = r
+	return r, true
 }
 
 // resolveDeal turns a start line into the engine config and ref tables.
@@ -201,6 +291,11 @@ func (d *canonDeal) checkDealt(g *state.Game) error {
 
 // ref is the canonical ref of object id. ok is false when the object has no
 // ref (an invalid/out-of-range id or a created object past the u16 range).
+//
+// A created object's ref is a map lookup on the hot path. A miss syncs every
+// created object the projection walks first, so the numbering stays creation
+// order when a decision asks about an object between two sync points, and then
+// mints the asked-for id itself if the walk does not list it.
 func (d *canonDeal) ref(id state.ObjID) (uint16, bool) {
 	if id == 0 {
 		return xcanon.RefNone, true
@@ -221,11 +316,14 @@ func (d *canonDeal) ref(id state.ObjID) (uint16, bool) {
 		}
 		return d.dealt[idx-1], true
 	}
-	n := idx - d.nDealt - 1
-	if n > int(xcanon.RefNone-xcanon.CreatedBase)-1 {
-		return xcanon.RefNone, false
+	if r, ok := d.created.refs[id]; ok {
+		return r, true
 	}
-	return xcanon.CreatedRef(uint16(n)), true
+	d.syncCreated()
+	if r, ok := d.created.refs[id]; ok {
+		return r, true
+	}
+	return d.created.mint(id)
 }
 
 // canonStep maps a gorge step to the canonical step numbering. Gorge has no
@@ -291,12 +389,17 @@ func (d *canonDeal) zoneRefs(g *state.Game, z state.Zone) []uint16 {
 	return d.zoneRefsInto(nil, g, z)
 }
 
+// zoneCard is the card predicate every zone listing shares: a token or copy
+// waiting for state-based actions to remove it is no card (CR 704.5d,
+// CR 111.7). It never reads Card, so a cardless record is safe to ask.
+func zoneCard(o *state.Object) bool { return o != nil && !o.IsToken && !o.IsCopy }
+
 // zoneRefsInto is zoneRefs appending into out.
 func (d *canonDeal) zoneRefsInto(out []uint16, g *state.Game, z state.Zone) []uint16 {
 	out = out[:0]
 	for p := range g.Players {
 		for _, id := range g.Zone(z, state.PlayerID(p)) {
-			if o := g.Obj(id); o == nil || o.IsToken || o.IsCopy {
+			if !zoneCard(g.Obj(id)) {
 				continue
 			}
 			if r, ok := d.ref(id); ok {
@@ -339,6 +442,10 @@ func growU16(buf []uint16, n int) []uint16 {
 // the command zone (the tax is two mana per cast); commander_damage[q] is the
 // combat damage the seat has taken from seat q's commanders.
 func (pr *canonProjector) project(d *canonDeal, g *state.Game) xcanon.Projection {
+	// Every ref this projection writes is minted against this game first, so a
+	// decision below reads the numbering the projection itself uses.
+	d.g = g
+	d.syncCreated()
 	n := len(g.Players)
 	if cap(pr.seats) < n {
 		pr.seats = make([]xcanon.SeatProjection, n)

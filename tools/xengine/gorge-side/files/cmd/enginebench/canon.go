@@ -453,6 +453,9 @@ func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 		return false
 	}
 	c.native++
+	// Mint created refs at every decision point, the granularity dirac's own
+	// refTracker.sync runs at (canon_state.go's syncCreated).
+	c.deal.syncCreated()
 	return true
 }
 
@@ -518,6 +521,7 @@ func (c *canonGame) play(pool *bench.SparePool) {
 			}
 		}()
 		c.e.Advance()
+		c.deal.g = c.e.G
 		if err := c.deal.checkDealt(c.e.G); err != nil {
 			c.stop(xcanon.ClassError, "start: "+err.Error())
 			return
