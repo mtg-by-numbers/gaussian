@@ -13,7 +13,8 @@ order between them go in milestone order), and a parked wave starts no earlier t
 date. Every date it prints is an estimate.
 
   python3 tools/site/waves.py             print the section (Markdown)
-  python3 tools/site/waves.py --out FILE  write it to FILE (the pages workflow, then build.py reads it)
+  python3 tools/site/waves.py --out FILE  write it to FILE (the pages workflow, then build.py reads it),
+                                          and the roadmap's live facts beside it (roadmap-live.json)
 
 Offline (no token, no network) the section is a short note and the exit code is still 0.
 """
@@ -56,9 +57,9 @@ def get(path, tok, params=None):
         return json.load(r)
 
 
-def pages(path, tok, params):
+def pages(path, tok, params, max_pages=20):
     out, n = [], 1
-    while n <= 20:
+    while n <= max_pages:
         got = get(path, tok, {**params, "per_page": 100, "page": n})
         out += got
         if len(got) < 100:
@@ -67,12 +68,23 @@ def pages(path, tok, params):
     return out
 
 
+_ITEMS = {}
+
+
+def items(tok, repo=REPO):
+    """Every issue and pull request of the issues endpoint (state all), read once per run: the Waves
+    section and the roadmap's live rows (tools/site/roadmap_live.py) share it."""
+    if (tok, repo) not in _ITEMS:
+        _ITEMS[(tok, repo)] = pages(f"/repos/{repo}/issues", tok, {"state": "all"}, 60)
+    return _ITEMS[(tok, repo)]
+
+
 def fetch(tok, repo=REPO, now=None):
     """(milestones, issues, merged_prs_in_window); raises on any failure."""
     now = now or dt.datetime.now(dt.timezone.utc)
     since = (now - dt.timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%d")
     ms = pages(f"/repos/{repo}/milestones", tok, {"state": "all"})
-    issues = [i for i in pages(f"/repos/{repo}/issues", tok, {"state": "all"}) if "pull_request" not in i]
+    issues = [i for i in items(tok, repo) if "pull_request" not in i]
     prs = get("/search/issues", tok, {"q": f"repo:{repo} is:pr is:merged merged:>={since}", "per_page": 1})
     return ms, issues, int(prs.get("total_count", 0))
 
@@ -311,11 +323,29 @@ def section(now=None, tok=None, fetcher=fetch, repo=REPO):
         return UNAVAILABLE + "\n"
 
 
+def live_facts(out, tok=None, fetcher=None):
+    """Beside the --out file, the roadmap's live facts (tools/site/roadmap_live.py), so the build step,
+    which has no token, draws each linked row's state. On any failure the file is not written and the
+    build draws the roadmap as committed. Never raises."""
+    import roadmap_live
+    try:
+        tok = token() if tok is None else tok
+        facts = fetcher(tok) if fetcher else roadmap_live.fetch(tok, issue_items=items(tok))
+        with open(os.path.join(os.path.dirname(os.path.abspath(out)), roadmap_live.FACTS_NAME), "w", encoding="utf-8") as f:
+            json.dump(facts, f, separators=(",", ":"))
+        return True
+    except Exception as e:  # noqa: BLE001  (a page build must never fail on the network)
+        sys.stderr.write(f"waves: roadmap facts: {type(e).__name__}: {e}\n")
+        return False
+
+
 def main(argv):
     text = section()
     if "--out" in argv:
-        with open(argv[argv.index("--out") + 1], "w", encoding="utf-8") as f:
+        out = argv[argv.index("--out") + 1]
+        with open(out, "w", encoding="utf-8") as f:
             f.write(text)
+        live_facts(out)
     else:
         sys.stdout.write(text)
     return 0

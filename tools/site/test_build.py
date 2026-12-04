@@ -160,6 +160,37 @@ class SiteBuildCheck(unittest.TestCase):
             with mock.patch.dict(os.environ, {"WAVES_FILE": wf}):
                 self.assertEqual(self.build.waves_text(offline=True), "Custom waves\n")
 
+    def test_live_roadmap_draws_linked_rows_from_the_waves_facts(self):
+        """Online, the roadmap page draws each linked row's state from the facts the waves step wrote,
+        with no edit to docs/roadmap.json; offline it draws the committed chart and table."""
+        self._require_markdown()
+        import json
+        import roadmap_live
+        with open(self.build.ROADMAP, encoding="utf-8") as fh:
+            rows = [r for s in json.load(fh)["sections"] for r in s["rows"]]
+        r = next(r for r in rows if r.get("links", {}).keys() == {"issues"} and r["state"] != "done")
+        facts = {"issues": {str(n): {"state": "closed", "labels": [], "milestone": None} for n in r["links"]["issues"]},
+                 "pulls": []}
+        with tempfile.TemporaryDirectory(dir=SPIKE) as d:
+            wf = os.path.join(d, "waves.md")
+            with open(wf, "w", encoding="utf-8") as fh:
+                fh.write("W\n")
+            with open(os.path.join(d, roadmap_live.FACTS_NAME), "w", encoding="utf-8") as fh:
+                json.dump(facts, fh)
+            with mock.patch.dict(os.environ, {"WAVES_FILE": wf}), \
+                    mock.patch.object(roadmap_live, "head_time", return_value="2026-12-30T12:00"):
+                live = self.build.Site(offline=False).render("roadmap.md")
+            with mock.patch.dict(os.environ, {"WAVES_FILE": wf}), \
+                    mock.patch.object(roadmap_live, "facts_for_build", side_effect=AssertionError("offline reads no facts")):
+                offline = self.build.Site(offline=True).render("roadmap.md")
+        name = re.escape(r["name"])
+        self.assertRegex(live, name + r"</td>\s*<td[^>]*>done</td>")
+        self.assertIn("planned (not linked)", live)
+        self.assertIn("we are here · Dec 30 12:00", live)
+        self.assertNotIn("ROADMAPLIVESVG", live)
+        self.assertNotIn("(not linked)", offline)
+        self.assertNotRegex(offline, name + r"</td>\s*<td[^>]*>done</td>")
+
     def test_cli_check_passes_repo_without_writing_site(self):
         self._require_markdown()
         env = dict(os.environ)
