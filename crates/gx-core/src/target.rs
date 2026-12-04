@@ -179,6 +179,13 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if prot & ((colours & 0x1f) | chars::PROTECTION_EVERYTHING) != 0 {
             return Ok(false);
         }
+        // CR 702.16a: protection from a subtype, card type or mana value.
+        if prot & chars::PROTECTION_FILTERED != 0
+            && let Some(entry) = e
+            && filter_protection_blocks(cx, &entry, lc, q)?
+        {
+            return Ok(false);
+        }
         // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
@@ -338,6 +345,60 @@ fn source_colours_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             .get(si)
             .map_or((0, 0), |s| (s.card, s.face));
     cx.env.derive.prog.face(card, face).colours & 0x1f
+}
+
+/// Whether `prot`'s protection from a printed quality filter (CR 702.16a)
+/// forbids targeting by `q`, read as a stack object, an ability's source or
+/// a card about to be cast ([`source_entry`]); `ctl` is the protected
+/// permanent's controller.
+#[inline(never)]
+fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prot: &gx_state::store::d06_layers::ChEntry,
+    ctl: u8,
+    q: u32,
+) -> Result<bool, StepError> {
+    let Some((src, obj)) = source_entry(cx, q)? else {
+        return Ok(false);
+    };
+    let fx = FilterCx {
+        controller: ctl,
+        ..FilterCx::default()
+    };
+    Ok(chars::protected_from(
+        cx.env.derive.prog,
+        prot,
+        &src,
+        obj,
+        &fx,
+    ))
+}
+
+/// The `chars` entry and object of targeting object `o`, as [`source_types`]
+/// finds its types: an ability's source live or from last known information
+/// (CR 113.7a, 608.2h), else its own entry, else its printed face.
+fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> Result<Option<(gx_state::store::d06_layers::ChEntry, u32)>, StepError> {
+    let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
+        return Ok(None);
+    };
+    let s = cx.g.regions().slots.get(si as usize).copied();
+    if let Some(obj) = s.filter(|x| x.stack_source != 0) {
+        let src = obj.stack_source;
+        if let Some(ssi) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
+            cx.pull(ViewId::Chars)?;
+            return Ok(chars::get(&cx.d.view(), ssi as usize).map(|e| (e, src)));
+        }
+        return Ok(crate::act::ability_source_lki(cx.g, si as usize, src).map(|e| (e, src)));
+    }
+    cx.pull(ViewId::Chars)?;
+    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
+        return Ok(Some((e, o)));
+    }
+    let prog = cx.env.derive.prog;
+    Ok(s.map(|x| (chars::face_entry(prog, x.card, x.face), o)))
 }
 
 /// Whether `entry`'s "hexproof from [quality]" (CR 702.11d) blocks targeting

@@ -10,22 +10,27 @@
 //!
 //! Cost: one `chars` read of the damaged permanent per `DamageDealt` row
 //! probe (a byte compare: zero protection costs nothing more); the
-//! source's colours are read only when that byte is set. A game with no
+//! source is read only when that byte is set. A game with no
 //! protection reads one zero byte per damage row.
 
+use gx_prog::filter::FilterCx;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
+use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::View;
 
-/// The colours byte's W U B R G bits (02-signature).
-const COLOURS: u8 = 0x1f;
-
 /// Whether protection prevents all of `ev` (CR 702.16e): a `DamageDealt`
-/// to a live permanent protected from one of its source's colours, reading
-/// last known information held by the resolving stack ability when the
-/// source has left its zone (CR 113.7a, 608.2h).
-pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> bool {
+/// to a live permanent protected from its source (a colour, a quality a
+/// printed filter names, or everything: CR 702.16a, 702.16j), reading last
+/// known information held by the resolving stack ability when the source has
+/// left its zone (CR 113.7a, 608.2h).
+pub(super) fn prevents<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    ev: &Event,
+) -> bool {
     if ev.event_kind() != Some(K::DamageDealt) || ev.b < crate::exec::SEAT_LIMIT {
         return false;
     }
@@ -39,16 +44,10 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Eve
     let Some(to) = to else {
         return false;
     };
-    let raw = chars::get(ch, usize::from(to)).map_or(0, |e| chars::protection(&e));
-    // CR 702.16j: protection from everything prevents all damage from any source.
-    if raw & chars::PROTECTION_EVERYTHING != 0 {
-        return true;
-    }
-    let p = raw & COLOURS;
-    if p == 0 {
+    let Some(prot) = chars::get(ch, usize::from(to)).filter(|e| chars::protection(e) != 0) else {
         return false;
-    }
-    src_slot
+    };
+    let source = src_slot
         .and_then(|s| chars::get(ch, usize::from(s)))
         .or_else(|| {
             // CR 608.2h, 702.16e: a source that has left reads its last known
@@ -56,6 +55,14 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Eve
             (ev.a != 0)
                 .then(|| crate::act::held_lki(g, None, ev.a))
                 .flatten()
-        })
-        .is_some_and(|e| chars::colours(&e) & p != 0)
+        });
+    let cx = FilterCx {
+        controller: prot.controller(),
+        ..FilterCx::default()
+    };
+    match source {
+        Some(s) => chars::protected_from(prog, &prot, &s, ev.a, &cx),
+        // No source image: only protection from everything (CR 702.16j) holds.
+        None => chars::protection(&prot) & chars::PROTECTION_EVERYTHING != 0,
+    }
 }

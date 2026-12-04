@@ -14,6 +14,9 @@ pub struct FaceWords {
     pub colours: u8,
     /// `protection C...` or `protection everything` (CR 702.16a, 702.16j).
     pub protection: u8,
+    /// `protection-from "FILTER"`: protection from what the filter matches
+    /// (a subtype, card type or mana value; CR 702.16a), one per word.
+    pub protection_filters: Vec<super::ability::FilterWords>,
     /// `landwalk TYPE`: landwalk for that basic land type (CR 702.14a),
     /// Plains, Island, Swamp, Mountain, Forest at bits 0 to 4.
     pub landwalk: u8,
@@ -80,6 +83,13 @@ fn protection(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     } else {
         d.face.protection |= colour_words(c, "protection")?;
     }
+    d.face.keywords |= keyword("protection").unwrap_or(0);
+    Ok(())
+}
+
+fn protection_from(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let f = super::ability::filter_words(c.line, &c.string("protection filter words")?)?;
+    d.face.protection_filters.push(f);
     d.face.keywords |= keyword("protection").unwrap_or(0);
     Ok(())
 }
@@ -171,6 +181,11 @@ pub const WORDS: &[Word] = &[
         name: "colour",
         parse: colour,
         help: "colour C...: its colours (CR 105.1)",
+    },
+    Word {
+        name: "protection-from",
+        parse: protection_from,
+        help: "protection-from \"FILTER\": protection from a subtype, card type or mana value (CR 702.16a)",
     },
     Word {
         name: "protection",

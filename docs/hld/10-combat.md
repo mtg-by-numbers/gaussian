@@ -244,6 +244,13 @@ contract in [IR, program and filters](02-ir-program-filters.md): flying's
 test on the flying and reach bits. The solver reads signatures from `chars`
 in `derived`; it caches nothing there.
 
+Protection from a quality (CR 702.16f) is the same pair test: the attacker's
+protection byte holds colours and everything inline, and bit 6
+(`PROTECTION_FILTERED`) adds the printed filters `Program::protection_filters`
+serves, read by `gx_view::chars::protected_from` against the blocker's entry
+on a cold path, so a block pays one bit test while the bit is clear.
+Targeting, damage prevention and attachment call the same helper.
+
 **Requirement maximum (CR 508.1d, 509.1c).**
 
 ```mermaid

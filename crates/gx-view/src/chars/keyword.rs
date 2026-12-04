@@ -30,6 +30,10 @@ pub const WARD_ARG: u32 = 56;
 /// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
 pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
 
+/// Bit 6 of `protection: u8`: the face also has protection from what
+/// `Program::protection_filters` matches (CR 702.16a).
+pub const PROTECTION_FILTERED: u8 = 1 << 6;
+
 /// The colours entry `e` has protection from (CR 702.16a): its protection
 /// byte while it has the keyword.
 pub fn protection(e: &ChEntry) -> u8 {

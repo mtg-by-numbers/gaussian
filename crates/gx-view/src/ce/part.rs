@@ -384,8 +384,7 @@ pub trait Program {
     /// face)` to function (CR 717.2a): one of [`level_src`], `0` or `1` for
     /// always active, `N >= 2` for active only while the level is at least
     /// `N`. `0` by default.
-    fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8 {
-        let _ = (card, face, source, i);
+    fn record_min_level(&self, _card: u16, _face: u8, _source: u8, _i: u8) -> u8 {
         0
     }
     /// Whether subtype `id` is a creature type for changeling and
@@ -405,21 +404,22 @@ pub trait Program {
         &[]
     }
     /// Printed ward mana cost of `(card, face)` (CR 702.21a); all zero if none.
-    fn ward_cost(&self, card: u16, face: u8) -> gx_prog::spell::Pips {
-        let _ = (card, face);
+    fn ward_cost(&self, _card: u16, _face: u8) -> gx_prog::spell::Pips {
         [0; 8]
     }
     /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
     /// (1 to 15), or `0` when the face has no life ward. The ward code's low
     /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
-    fn ward_life(&self, card: u16, face: u8) -> u8 {
-        let _ = (card, face);
+    fn ward_life(&self, _card: u16, _face: u8) -> u8 {
         0
     }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
-    fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
-        let _ = (card, face);
+    fn hexproof_from(&self, _card: u16, _face: u8) -> (u8, u16) {
         (0, 0)
+    }
+    /// Printed "protection from" filters of `(card, face)` (CR 702.16a).
+    fn protection_filters(&self, _card: u16, _face: u8) -> &[gx_prog::filter::Filter] {
+        &[]
     }
     /// Whether the triggered ability whose effect routine is `routine` is a
     /// "one or more" batch trigger (CR 603.2c): fires once per event batch and
@@ -700,6 +700,9 @@ macro_rules! forward_program {
         }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
+        }
+        fn protection_filters(&$s, card: u16, face: u8) -> &[gx_prog::filter::Filter] {
+            $inner.protection_filters(card, face)
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)

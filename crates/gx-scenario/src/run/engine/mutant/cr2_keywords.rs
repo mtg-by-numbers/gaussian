@@ -127,6 +127,9 @@ group! {
     /// A "ward - pay N life" code carries no life: the ward is paid for
     /// nothing (CR 702.21a, 119.4).
     WardLifeFree,
+    /// A face's protection from a quality its filters name is never read: the
+    /// `PROTECTION_FILTERED` bit stays clear (CR 702.16a).
+    ProtectionFiltersIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -192,6 +195,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::WardLifeFree,
         &["702.21a", "119.4"],
         &["ward-pay-life-counters-unless-paid"],
+    ),
+    (
+        M::ProtectionFiltersIgnored,
+        &["702.16a"],
+        &["protection-from-a-creature-type"],
     ),
 ];
 
