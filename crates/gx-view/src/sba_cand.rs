@@ -416,6 +416,10 @@ fn retest_changed(
     (lay, prog, mut act, live): (Layout, &dyn Program, ActPut<'_, '_>, &mut u32),
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
+    // A slot can only have been in a group while the LEGEND summary bit says
+    // the set is non-empty, so a game with no group pays nothing for (b):
+    // one load of the word the caller already read.
+    let grouped = *live & (1 << obj::LEGEND) != 0;
     let has_roles = prog.role_subtype() != 0;
     let mut role_hosts = None;
     for k in 0..dr.slot_words() {
@@ -441,6 +445,11 @@ fn retest_changed(
             let si = 64 * k + bit as usize;
             m &= m - 1;
             let b = obj_bits(f, v, prog, si);
+            // A re-tested slot may join a group (its key is `Some` now) or
+            // leave one (its bit was set): either changes who is a member,
+            // and only a rebuild can move the set (09 "Refresh"). A slot
+            // that was alone and is no legend now changes nobody's.
+            legend |= legend_key(f, v, si).is_some() | (grouped && was_in_group(sc, lay, si));
             put_slot(sc, lay, si, b, *live);
             *live |= b;
             if a & (1 << bit) != 0 {
@@ -457,7 +466,6 @@ fn retest_changed(
             if has_roles {
                 tested += role::retest_siblings(f, sc, v, (lay, prog), si, live, &mut role_hosts);
             }
-            legend |= legend_key(f, v, si).is_some();
             dr.take_slot(si, take);
             tested += 1;
         }
@@ -533,9 +541,7 @@ fn refresh_objects(
             tested +=
                 battle::retest_departed(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live);
         }
-        // A legendary permanent at the last refresh has a group (09).
-        let had = r.parts.sba_cand.get(legend_at + 3).is_some_and(|&c| c != 0);
-        (tested, now || had)
+        (tested, now || seat_left_dirty)
     };
     let sc = &mut *r.parts.sba_cand;
     let ret = lay.obj(obj::COMMANDER_RETURN);

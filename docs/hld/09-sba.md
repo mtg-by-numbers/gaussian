@@ -199,6 +199,7 @@ for chk in SBA checks whose read_set meets dirty(slot):
   summary bit chk = obj_check[chk] != 0
 legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
   move its count between groups; summary bit set when any group count >= 2
+  rebuilt only when a changed slot is legendary now or was in a group of two or more
 ```
 
 **Pass** (`Sba` frame, cost O(candidates)):
@@ -395,9 +396,9 @@ slot whose dirty bit `chars` took while `sba_cand` was stale
 A changed slot clears its bit in all 24 sets and sets the checks it meets now.
 The 704.6d set is rebuilt from the graveyard and exile segments (it costs a seat
 test when no return is pending). Legend groups are rebuilt only when a changed
-slot is legendary now or the group table is not empty, which covers "was
-legendary": a slot that was a legendary permanent at the last refresh has a
-group.
+slot is legendary now or was in a group of two or more, and when a seat has
+left: a slot that was alone in its group and is no legend now changes no other
+slot's membership, and the keys of the slots not re-tested did not move.
 
 The summary word ORs the built sets a word at a time. A tap or a card moving
 from a library to a hand changes no `chars` field and no check, so it re-tests
