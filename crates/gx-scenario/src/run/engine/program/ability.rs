@@ -162,7 +162,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let (on, mut seat) = trigger_on(&t.on, mutation)?;
     // CR 122.6, 122.6a: "whenever you put counters" hears only the counters
     // that player put, which the entry names on the row it stages.
-    if t.on == "counters-put" {
+    if t.on == "counters-put" || t.on == "tapped-for-mana" {
         seat = match t.by.as_deref() {
             Some("you") => seat::YOU,
             Some("opponent") => seat::OPPONENT,

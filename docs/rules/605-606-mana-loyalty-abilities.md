@@ -85,7 +85,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.3b | No stack; resolves at once | `control::activate` `no_stack` runs the routine inline; a mana ability has no stack object, so `ctx.x` reads the activation frame's cost plan `x`, where a cost that sacrifices a permanent for its power records it (`costs::power_x`, CR 400.7j) | `frame` | follows |
 | 605.3c | Not again until it has resolved | `control::activate` active bit on the ability instance | `check` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
 | 605.4 | Triggered mana abilities follow trigger rules with exceptions | `gx-core::trigger` mana-trigger bit | `index` | follows |
-| 605.4a | Triggered mana ability resolves at once after its event | `gx-core::control::activate::mana_trigger` runs the row's routine inside the activating `Activate` frame, before the payment it serves continues, and the `Tap` event never pends it (`crates/gx-core/src/trigger/program.rs`) | `index` | follows: the tap-for-mana shape; a replacement on the mana it adds needs a frame this at-once path has no state for and stalls counted rather than dropping a unit |
+| 605.4a | Triggered mana ability resolves at once after its event | `gx-core::control::activate::mana_trigger` runs each hearing row's routine (`hears`, shared with the mana potential) inside the activating `Activate` frame, before the payment it serves continues, and the `Tap` event never pends it (`crates/gx-core/src/trigger/program.rs`) | `index` | follows: the tap-for-mana shape; a replacement on the mana it adds needs a frame this at-once path has no state for and stalls counted rather than dropping a unit |
 | 605.5 | Other abilities and spells are not mana abilities; an ability that adds mana but moves a library card is one of them | `gx-compile::routine` bit cleared, and a trigger whose routine adds mana is compiled as an ordinary trigger rather than refused (`crates/gx-compile/tests/trigger_adds_mana.rs`, `crates/gx-bench/tests/real_trigger_mana.rs`, M1R-1) | `compile` | follows |
 | 605.5a | An ability with a target is not a mana ability | `gx-compile::routine` targets clear the bit; a triggered ability that adds mana without a target is no mana ability either, so it compiles as an ordinary trigger (`crates/gx-compile/tests/trigger_adds_mana.rs`, cited here for contrast, M1R-1) | `compile` | follows |
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
@@ -113,6 +113,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Scenario | Proves |
 |---|---|
 | An artifact's "whenever you tap a permanent for {C}, add an additional {C}": the extra {C} arrives at once, with nothing on the stack, and a tap for {G} or an opponent's tap adds nothing | 605.1b, 605.4a |
+| Two such permanents each add their {C} for one tap (`two-tapped-for-mana-triggers-each-add-mana`) | 603.2, 605.4a |
 | The same artifact in a payment: one {C} land alone pays a {2} spell, its tap adding two mana before the payment continues | 605.1b, 605.4a |
 | A mana ability with a target is put on the stack | 605.5a |
 | An invented artifact whose mana ability sacrifices another creature adds mana equal to its power: the value the cost takes rides the activation frame, and the mana arrives before anyone gets priority | 400.7j, 605.3b |

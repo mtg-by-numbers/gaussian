@@ -20,10 +20,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::trig_index::{self, filter as pfilter};
 
-/// The most "tapped for mana" rows one potential walk counts (CR 106.12a):
-/// a seat with more is counted under the first eight, which only under-states
-/// the supply (never offers a payment that cannot be made).
-const MAX_FOR_MANA: usize = 8;
+use crate::control::activate::mana_trigger::{MAX_FOR_MANA, hears};
+use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::TrigEntry;
 
 /// One "tapped for mana" row of `seat`, as the potential counts it: the mana
 /// type it hears and adds one unit of (CR 106.12a, 605.4a; the compiler only
@@ -31,6 +30,7 @@ const MAX_FOR_MANA: usize = 8;
 #[derive(Clone, Copy)]
 struct ForMana {
     ty: u8,
+    entry: TrigEntry,
 }
 
 /// One unit of the mana type `ty`, unrestricted and able to pay generic pips
@@ -46,7 +46,10 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<([ForMana; MAX_FOR_MANA], usize), StepError> {
-    let mut rows = [ForMana { ty: 0 }; MAX_FOR_MANA];
+    let mut rows = [ForMana {
+        ty: 0,
+        entry: TrigEntry::ZERO,
+    }; MAX_FOR_MANA];
     let mut n = 0;
     let prog = cx.env.derive.prog;
     if !prog.has_mana_trigger() {
@@ -85,7 +88,10 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let Some(slot) = rows.get_mut(n) else {
             break;
         };
-        *slot = ForMana { ty: e.qualifier };
+        *slot = ForMana {
+            ty: e.qualifier,
+            entry: e,
+        };
         n += 1;
     }
     Ok((rows, n))
@@ -151,8 +157,18 @@ pub(super) fn bonus<
                     made |= 1 << unit::ty(unit::key_of(w));
                 }
             }
+            let Some(src) = cx.g.regions().slots.get(usize::from(slot)).map(|s| ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            }) else {
+                break;
+            };
+            let prog = cx.env.derive.prog;
             for row in rows.get(..n).unwrap_or(&[]) {
-                if made & (1 << row.ty) != 0 {
+                // The runtime's own test (CR 106.12a): seat, subject, type.
+                if made & (1 << row.ty) != 0
+                    && hears(cx.g, &*cx.d, prog, &row.entry, seat, src, 1 << row.ty).is_some()
+                {
                     mana::merge(&mut gain, unit_word(row.ty));
                 }
             }

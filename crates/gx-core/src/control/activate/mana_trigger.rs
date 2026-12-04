@@ -17,6 +17,9 @@
 //! relation and tapper relation are the program row's own; the intervening
 //! "if" a triggered mana ability may not have is refused at compile time.
 //!
+//! Every row that hears the tap runs, in index order (CR 603.2); the potential
+//! counts the same rows through [`hears`].
+//!
 //! Cost: nothing unless the program has such a row (`Program::has_mana_trigger`),
 //! then one `trig_index` pull and one `Tap`-bucket scan per mana ability
 //! activation.
@@ -28,6 +31,7 @@ use gx_state::event::{EmitStore, EventKind as K, bucket};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::ZoneClass;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, ViewId, Work as Walk};
@@ -86,12 +90,25 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     cx.pull(ViewId::TrigIndex)?;
     cx.pull(ViewId::Chars)?;
-    let Some((routine, ctl, source)) = first_match(cx, seat, src, produced)? else {
-        return Ok(());
-    };
-    // The row's routine, at once and with no stack (CR 605.4a): its
-    // controller is the trigger's, and the tapper rides `ctx.event_a`
-    // (D-M5), as in `control::resolve`.
+    let mut heard = [(0u16, 0u8, 0u32); MAX_FOR_MANA];
+    let n = hearing(cx, seat, src, produced, &mut heard)?;
+    // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
+    for &(routine, ctl, source) in heard.get(..n).unwrap_or(&[]) {
+        run_row(cx, seat, routine, ctl, source)?;
+    }
+    Ok(())
+}
+
+/// The row's routine, at once and with no stack (CR 605.4a): its controller
+/// is the trigger's, and the tapper rides `ctx.event_a` (D-M5), as in
+/// `control::resolve`.
+fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    routine: u16,
+    ctl: u8,
+    source: u32,
+) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let Some(t) = prog.trigger_by_routine(routine) else {
         return Ok(());
@@ -130,50 +147,73 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
 }
 
-/// The first row that hears this activation: `(routine, controller, source)`
-/// (CR 106.12a). Rows are visited in index order, which is slot then
-/// ability order (canonical order).
-fn first_match<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The rows that hear this activation, into `out` in index order (slot then
+/// ability order, canonical): `(routine, controller, source)` each (CR 106.12a).
+/// Returns how many; rows past [`MAX_FOR_MANA`] are not run.
+fn hearing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     produced: u8,
-) -> Result<Option<(u16, u8, u32)>, StepError> {
+    out: &mut [(u16, u8, u32); MAX_FOR_MANA],
+) -> Result<usize, StepError> {
     let prog = cx.env.derive.prog;
     let g = &mut *cx.g;
     let d = &*cx.d;
     let idx = trig_index::read(d).map_err(crate::control::derive_error)?;
     if idx.kinds() & K::Tap.mask() == 0 {
-        return Ok(None);
+        return Ok(0);
     }
     let set = idx.bucket(bucket::id(K::Tap, ZoneClass::Enter));
+    let mut n = 0;
     for i in bits(&set) {
         let e = idx.entry(i);
-        if e.subject_filter & pfilter::PROGRAM == 0 {
-            continue;
-        }
-        let ty = u32::from(e.qualifier);
-        if ty >= unit::TYPES as u32 || produced & (1 << ty) == 0 {
-            continue;
-        }
-        let Some(t) = prog.trigger_by_routine(e.ability) else {
+        let Some(h) = hears(g, d, prog, &e, seat, src, produced) else {
             continue;
         };
-        if t.on != On::Tapped || t.this & this::FOR_MANA == 0 {
-            continue;
-        }
-        let Some(ctl) = controller_of(g, d, e.source) else {
-            continue;
+        let Some(slot) = out.get_mut(n) else {
+            break;
         };
-        if !seat_ok(t.seat, seat, ctl) {
-            continue;
-        }
-        if !subject_ok(g, d, prog, &t, e.source, src, ctl) {
-            continue;
-        }
-        return Ok(Some((e.ability, ctl, e.source)));
+        *slot = h;
+        n += 1;
     }
-    Ok(None)
+    Ok(n)
+}
+
+/// The most "tapped for mana" rows one activation or one potential walk
+/// handles (CR 106.12a); a seat with more is under-counted, never over-.
+pub(crate) const MAX_FOR_MANA: usize = 8;
+
+/// Whether the `Tap`-bucket entry `e` hears `seat` tapping `src` for the mana types
+/// `produced` (CR 106.12a): `(routine, controller, source)`. The one test the
+/// runtime hook and the mana potential share, so a listing counts exactly the
+/// rows that will run.
+pub(crate) fn hears<G: EmitStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    seat: u8,
+    src: ObjRef,
+    produced: u8,
+) -> Option<(u16, u8, u32)> {
+    let (ability, entry_source) = (e.ability, e.source);
+    if e.subject_filter & pfilter::PROGRAM == 0 {
+        return None;
+    }
+    let ty = u32::from(e.qualifier);
+    if ty >= unit::TYPES as u32 || produced & (1 << ty) == 0 {
+        return None;
+    }
+    let t = prog.trigger_by_routine(ability)?;
+    if t.on != On::Tapped || t.this & this::FOR_MANA == 0 {
+        return None;
+    }
+    let ctl = controller_of(g, d, entry_source)?;
+    if !seat_ok(t.seat, seat, ctl) || !subject_ok(g, d, prog, &t, entry_source, src, ctl) {
+        return None;
+    }
+    Some((ability, ctl, entry_source))
 }
 
 /// An E-bit set's indices, ascending, one step per set bit.

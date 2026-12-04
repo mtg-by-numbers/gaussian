@@ -20,6 +20,9 @@ group! {
     /// stack instead of resolving as its triggering activation is under way
     /// (CR 605.1b, 605.4a broken).
     ForManaTriggerUsesStack,
+    /// A tap is heard by the first "tapped for mana" row only: a second one
+    /// adds nothing (CR 106.12a, 603.2, 605.4a broken).
+    ForManaFirstRowOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -31,12 +34,17 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ForManaFirstRowOnly,
+    &["605.4a"],
+    &["two-tapped-for-mana-triggers-each-add-mana"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::PotentialMissesForManaTrigger, "control::activate::potential"),
     (M::ForManaTriggerUsesStack, "control::activate::mana_trigger"),
+    (M::ForManaFirstRowOnly, "control::activate::mana_trigger"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engine: both change what
