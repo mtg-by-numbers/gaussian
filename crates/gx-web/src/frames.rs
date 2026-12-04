@@ -9,6 +9,7 @@
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
 use gx_front::json::Value;
+use gx_server::view;
 use gx_view::ce::part::Program;
 
 use crate::ask::Pending;
@@ -229,7 +230,7 @@ pub fn event_body<P: Program>(t: &Table<P>, e: &Value, o: Option<&Obj>) -> Optio
     Some(w.finish())
 }
 
-/// The reference `SeatInfo` list.
+/// The reference `SeatInfo` list: no seat of a watching table is a person.
 pub fn seat_infos<P: Program>(t: &Table<P>) -> String {
     let mut w = W::new();
     w.arr();
@@ -245,11 +246,24 @@ pub fn seat_infos<P: Program>(t: &Table<P>) -> String {
                 },
             )
             .str("colour", "");
-        w.bool("human", s == usize::from(t.config().human));
+        w.bool(
+            "human",
+            !t.config().watches() && s == usize::from(t.config().human),
+        );
         w.end_obj();
     }
     w.end_arr();
     w.finish()
+}
+
+/// The viewpoint's reference name when it is no seat: `public` ([`view::PUBLIC`]),
+/// `omniscient` ([`view::ALL`]), else `seat` (a person's table).
+fn spectator<P: Program>(t: &Table<P>) -> &'static str {
+    match t.config().human {
+        view::PUBLIC => "public",
+        view::ALL => "omniscient",
+        _ => "seat",
+    }
 }
 
 /// The reference `TableInfo`.
@@ -258,7 +272,7 @@ pub fn table_info<P: Program>(t: &Table<P>) -> String {
     let mut w = W::new();
     w.obj();
     w.str("id", &c.id).str("name", "gaussian four-seat table");
-    w.int("seats", 4).str("spectator", "seat");
+    w.int("seats", 4).str("spectator", spectator(t));
     w.str("state", if t.over() { "idle" } else { "live" });
     w.int("match", MATCH).bool("perpetual", false);
     let format = if t.commander() {
@@ -319,7 +333,7 @@ pub fn primer<P: Program>(t: &Table<P>) -> String {
     let seats = seat_infos(t);
     let mut w = W::new();
     w.obj().raw("seats", &seats).int("seed", public_seed(t));
-    w.str("spectator", "seat")
+    w.str("spectator", spectator(t))
         .str("bot_policy", &c.policy)
         .end_obj();
     let start = sse("match_start", 0, &c.id, 0, &w.finish());
