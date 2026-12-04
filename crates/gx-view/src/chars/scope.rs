@@ -13,7 +13,7 @@
 //! most four clause compares; a subtype atom adds one program lookup).
 
 use super::{ChEntry, Walk, effect_controller, field, has_subtype, r_slots, sig, sig_of};
-use crate::ce::part::{COUNT_HAND, Op, Part, Rel, zone_bit};
+use crate::ce::part::{COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit};
 use crate::derive;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
@@ -223,6 +223,44 @@ impl Walk<'_, '_> {
         n
     }
 
+    /// Counts the cards in graveyards matching `types_any` (0 any, any of its
+    /// bits, CR 205.2a), owner relation `rel` (0 any, 1 `ctl`'s, 2 another
+    /// seat's) and `subtype` (0 none) (CR 604.3, 613.4a). Only the graveyard
+    /// segments are walked. A card its owner no longer has in the game is not
+    /// counted, whatever the segment still holds (CR 800.4a).
+    pub(super) fn count_yards(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
+        let mut n = 0i32;
+        for seat in 0..self.f.n {
+            let gy = zone::graveyard(seat);
+            for &si in zone::segment(self.f.order, self.f.zones, self.f.index, gy) {
+                let si = usize::from(si);
+                let Some(slot) = self.f.slots.get(si) else {
+                    continue;
+                };
+                let owner = slot.owner();
+                let ok = match rel {
+                    1 => owner == ctl,
+                    2 => owner != ctl,
+                    _ => true,
+                };
+                if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
+                    continue;
+                }
+                let Some(w) = self.walk.get(si) else {
+                    continue;
+                };
+                let s = sig_of(w);
+                if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
+                    continue;
+                }
+                if subtype == 0 || has_subtype(self.prog, w, subtype) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
     /// Whether seat `ctl` controls a commander it owns in the current layer
     /// walk (CR 611.3a, 613.1b, 903.3, 702.26b): a phased-in battlefield slot
     /// whose walked controller and owner are `ctl`, with a commander marker
@@ -295,11 +333,14 @@ impl Walk<'_, '_> {
 
     /// Counts the objects a counted P/T part (`Op::ModPtCount` or
     /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
-    /// (its zone segment's length); else the non-phased battlefield permanents
-    /// of the battlefield segment matching `p.arg`'s low-16-bit card types
-    /// (0 any), bits 16..18 controller relation (0 any, 1 you, 2 opponent),
-    /// and bits 32..48 subtype id (0 none). Only the counted zone is walked,
-    /// not every used slot (06 "Incremental behaviour").
+    /// (its zone segment's length); else the objects `p.arg` names — the
+    /// non-phased battlefield permanents of the battlefield segment, the cards
+    /// of the graveyard segments, or both ([`COUNT_YARD`], [`COUNT_PLUS_YARD`])
+    /// — matching `p.arg`'s low-16-bit card types (0 any), bits 16..18
+    /// relation (0 any, 1 you, 2 opponent; the controller's for a permanent,
+    /// the owner's for a card), and bits 32..48 subtype id (0 none). Only the
+    /// counted zones are walked, not every used slot (06 "Incremental
+    /// behaviour").
     fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
         if p.arg & COUNT_HAND != 0 {
             let hand = zone::hand(usize::from(ctl));
@@ -310,7 +351,15 @@ impl Walk<'_, '_> {
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
         let subtype = (p.arg >> 32) as u16;
-        self.count(types_any, rel, ctl, subtype)
+        let mut n = if p.arg & COUNT_YARD != 0 {
+            0
+        } else {
+            self.count(types_any, rel, ctl, subtype)
+        };
+        if p.arg & COUNT_YARDS != 0 {
+            n += self.count_yards(types_any, rel, ctl, subtype);
+        }
+        n
     }
 
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or

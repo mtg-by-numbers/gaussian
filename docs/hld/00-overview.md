@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 96 rows</summary>
+<summary>Full numbers: module map, 97 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -84,6 +84,7 @@ not listed here does not exist.
 | | `cda` | type, colour, size and ability changes (CR 604.3, 613.1d, 613.1e, 613.1f, 613.4a, 613.4b) as layer parts | `compile` |
 | | `cmdr` | a commander's colour identity in program rows (CR 903.4, 903.4f) | `compile` |
 | | `costred` | static abilities that change what spells cost (CR 601.2f, 118.7) as the face's cost modifier rows (`gx_prog::costmod::CostMod`) | `compile` |
+| | `count` | the `arg` of a counted P/T part (CR 604.3, 613.4a, 613.4c, 107.1a): the card types, relation, zone bits and subtype a counted size or pump reads | `compile` |
 | | `cycling` | abilities that work from a zone other than the battlefield (CR 702.29) as the face's ability rows | `compile` |
 | | `discard` | discarding as a trigger event (CR 701.9, 603.2) as the face's trigger rows | `compile` |
 | | `dmgtrig` | damage as a trigger event (CR 603.2, 120.1, 510.2) as the face's trigger rows | `compile` |

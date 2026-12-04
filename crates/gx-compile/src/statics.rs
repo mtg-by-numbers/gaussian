@@ -2,20 +2,22 @@
 //!
 //! [`row`] compiles one `gx-ir` static ability into one [`StaticRow`]: one
 //! [`PartRow`] per change, in printed order. A pump is a layer-7c part
-//! (CR 613.4c), a keyword grant a layer-6 part (CR 613.1f) and a control
-//! change on the attached object a layer-2 part (CR 613.1b). The scope
-//! becomes the five tests the layer walk's filter has today (`gx-view`
-//! `ce::part::Filter`): the source only, the object it is attached to
-//! (CR 301.5f, 303.4m), card types (one of), the controller relation and
-//! "other". A program maps a row onto `ce::part::Part` (this crate has no
-//! `gx-view` edge; `gx-bench::real::statics` does it).
+//! (CR 613.4c), one of a fixed amount or of a count the walk takes
+//! ([`Op::ModPtCount`], CR 107.1a), a keyword grant a layer-6 part
+//! (CR 613.1f) and a control change on the attached object a layer-2 part
+//! (CR 613.1b). The scope becomes the five tests the layer walk's filter has
+//! today (`gx-view` `ce::part::Filter`): the source only, the object it is
+//! attached to (CR 301.5f, 303.4m), card types (one of), the controller
+//! relation and "other". A program maps a row onto `ce::part::Part` (this
+//! crate has no `gx-view` edge; `gx-bench::real::statics` does it).
 //!
 //! What the walk cannot test refuses the card, one kind per filter atom
 //! (`engine:static filter <atom>`: subtype, colour, compare, tapped and the
 //! rest), so the census counts what each next engine step would unlock.
-//! An amount of X refuses as `engine:static amount`, a control change over a
-//! set or the source as `engine:static control scope`, and a ninth static on
-//! a face as `engine:static count` (routine ids leave room for eight).
+//! An amount of X, or a computed amount that is not one count on both sides,
+//! refuses as `engine:static amount`, a control change over a set or the
+//! source as `engine:static control scope`, and a ninth static on a face as
+//! `engine:static count` (routine ids leave room for eight).
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -117,12 +119,17 @@ pub enum Op {
     /// other subtypes stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
     /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): base
-    /// power and toughness each become `n`, the count `arg` names: low 16
-    /// bits card types (0 any), bits 16..18 controller relation (0 any, 1
-    /// you, 2 opponent), bit 18 (`COUNT_HAND`) counts the cards in the
-    /// controller's hand instead, bits 32..48 a subtype id the counted
-    /// permanents must have (0 none).
+    /// power and toughness each become `n`, the count `arg` names
+    /// ([`crate::count`]): low 16 bits card types (0 any), bits 16..18 the
+    /// relation (0 any, 1 you, 2 opponent), bit 18 (`COUNT_HAND`) counts the
+    /// cards in the controller's hand instead, bit 19 (`COUNT_YARD`) the cards
+    /// in graveyards, bit 20 (`COUNT_PLUS_YARD`) both the battlefield and the
+    /// graveyards, bits 32..48 a subtype id the counted objects must have
+    /// (0 none).
     SetPtCount(u64),
+    /// Layer 7c: power and toughness each change by `n`, the count `arg`
+    /// names (read as [`Op::SetPtCount`]'s; CR 613.4c, 107.1a).
+    ModPtCount(u64),
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
     Double,
@@ -317,17 +324,9 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
     })
 }
 
-/// Compiles one static ability. The program's subtype ids number a scope's
-/// program filter (06 "Static scopes"). A combat tax appends its check to
-/// `combat` (`crate::combat`) instead of a layer part.
-pub fn row(
-    s: &StaticAbility,
-    st: &Subtypes,
-    combat: &mut Vec<gx_prog::combat::Check>,
-) -> Result<StaticRow, Refusal> {
-    let sc = scope(&s.scope, st)?;
-    // A keyword grant is layer 6 and a keyword filter reads layer 6: the
-    // dependency order (CR 613.8a) is not built, so the pair refuses.
+/// A keyword grant is layer 6 and a keyword filter reads layer 6: the
+/// dependency order (CR 613.8a) is not built, so the pair refuses.
+fn keyword_filter_pair(s: &StaticAbility, sc: &Scope) -> Result<(), Refusal> {
     let grants = s
         .changes
         .iter()
@@ -340,20 +339,61 @@ pub fn row(
     {
         return Err(atom("keyword"));
     }
-    // A check carries a game-state condition on its own flags, read at the
-    // declaration (CR 604.3, 611.3a): "while this is untapped" and "while
-    // this is attacking" are the two the engine serves, and any other
-    // condition would be charged always.
+    Ok(())
+}
+
+/// The combat checks' flags for a static's condition. A check carries a
+/// game-state condition on its own flags, read at the declaration (CR 604.3,
+/// 611.3a): "while this is untapped" and "while this is attacking" are the two
+/// the engine serves, and any other condition would be charged always.
+fn tax_flags(s: &StaticAbility) -> Result<u8, Refusal> {
     let taxed = |c: &Change| matches!(c, Change::Rule(x) if crate::combat::is_tax(x));
-    let mut tax_flags = 0u8;
-    if s.changes.iter().any(taxed) {
-        tax_flags = match s.cond {
-            None => 0,
-            Some(StaticCond::SourceUntapped) => gx_prog::combat::flags::SOURCE_UNTAPPED,
-            Some(StaticCond::SourceAttacking) => gx_prog::combat::flags::SOURCE_ATTACKING,
-            Some(_) => return Err("engine:combat tax condition".to_owned()),
-        };
+    if !s.changes.iter().any(taxed) {
+        return Ok(0);
     }
+    Ok(match s.cond {
+        None => 0,
+        Some(StaticCond::SourceUntapped) => gx_prog::combat::flags::SOURCE_UNTAPPED,
+        Some(StaticCond::SourceAttacking) => gx_prog::combat::flags::SOURCE_ATTACKING,
+        Some(_) => return Err("engine:combat tax condition".to_owned()),
+    })
+}
+
+/// The condition code and argument of a static ([`StaticRow::cond`]).
+fn cond_arg(
+    c: Option<StaticCond>,
+    no_parts: bool,
+    tax_flags: u8,
+) -> Result<(u8, (u16, u8)), Refusal> {
+    Ok(match c {
+        None => (cond::NONE, (0, 0)),
+        Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
+        Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
+        // A tax reads "while this is untapped" and "while this is attacking"
+        // off its checks' flags, never off the layer walk; a static that
+        // would need one there refuses.
+        Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
+        Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
+        Some(StaticCond::SourceAttacking) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
+        Some(StaticCond::SourceAttacking) => return Err("engine:static cond".to_owned()),
+        Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
+        Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
+        Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
+        Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
+    })
+}
+
+/// Compiles one static ability. The program's subtype ids number a scope's
+/// program filter (06 "Static scopes"). A combat tax appends its check to
+/// `combat` (`crate::combat`) instead of a layer part.
+pub fn row(
+    s: &StaticAbility,
+    st: &Subtypes,
+    combat: &mut Vec<gx_prog::combat::Check>,
+) -> Result<StaticRow, Refusal> {
+    let sc = scope(&s.scope, st)?;
+    keyword_filter_pair(s, &sc)?;
+    let tax_flags = tax_flags(s)?;
     let mut parts = Vec::new();
     for c in &s.changes {
         let op = match *c {
@@ -377,7 +417,13 @@ pub fn row(
             Change::Control => {
                 return Err("engine:static control scope".to_owned());
             }
-            Change::Pump { .. } | Change::PumpExpr { .. } => {
+            Change::PumpExpr {
+                ref power,
+                ref toughness,
+            } => crate::count::pump(power, toughness, st)
+                .map(Op::ModPtCount)
+                .ok_or_else(|| "engine:static amount".to_owned())?,
+            Change::Pump { .. } => {
                 return Err("engine:static amount".to_owned());
             }
             Change::Double => Op::Double,
@@ -408,26 +454,7 @@ pub fn row(
         };
         parts.push(PartRow { op, scope: sc });
     }
-    let (cond, arg) = match s.cond {
-        None => (cond::NONE, (0, 0)),
-        Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
-        Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
-        // A tax reads "while this is untapped" and "while this is attacking"
-        // off its checks' flags, never off the layer walk; a static that
-        // would need one there refuses.
-        Some(StaticCond::SourceUntapped) if parts.is_empty() && tax_flags != 0 => {
-            (cond::NONE, (0, 0))
-        }
-        Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
-        Some(StaticCond::SourceAttacking) if parts.is_empty() && tax_flags != 0 => {
-            (cond::NONE, (0, 0))
-        }
-        Some(StaticCond::SourceAttacking) => return Err("engine:static cond".to_owned()),
-        Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
-        Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
-        Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
-        Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
-    };
+    let (cond, arg) = cond_arg(s.cond, parts.is_empty(), tax_flags)?;
     let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     Ok(StaticRow {
         parts,

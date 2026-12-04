@@ -537,19 +537,32 @@ when the printed size is a count; any other counted size there refuses
 (208.2a). The engine reads a counted size as a pair of walk ops that multiply a `(p, t)`
 pair by a count of the effect controller's permanents or hand: `Op::SetPtCount` sets
 power and toughness at layer 7a (a counted CDA, 604.3, 613.4a), `Op::ModPtCount`
-adds them at 7c ("gets +1/+0 for each ..."). The count is `n` in `arg`: low 16 bits the card
-types the counted permanents must have (0 any), bits 16 to 17 the controller relation (0 any, 1 you,
-2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
-cards in the controller's hand instead. Phased-out permanents are not counted
+adds them at 7c ("gets +1/+1 for each ...", 613.4c, 107.1a; a static pump of one
+count on both sides, `Change::PumpExpr`). The count is `n` in `arg`: low 16 bits the card
+types the counted objects must have (0 any, any of its bits), bits 16 to 17 the relation (0 any,
+1 you, 2 an opponent; the counted object's controller, or its owner when the count reads
+graveyards), bits 32 to 47 a subtype id (0 none), bit 18 (`COUNT_HAND`) counts the
+cards in the controller's hand instead, and bits 19 and 20 the graveyards
+(`COUNT_YARD`, `COUNT_PLUS_YARD`). Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
 depends on other objects (`Op::is_pt_count`): the counted objects are the
 battlefield's and the counting object may be in any zone (604.3), so the seed
 widens R to the battlefield segment and to the entry's own source (and a locked
 set's members, 611.2c), never to every used slot
-([Incremental behaviour](#incremental-behaviour)). The compile side (`gx-compile::cda::part`) lowers
-every non-CDA static change through the same mapping as resolved effects (`effect_op`), lowers a
-counted-size CDA to `Op::SetPtCount` (the card types, the relation and the subtype packed from the
-counted set, or `COUNT_HAND` for a hand), and refuses the remaining CDA shapes by part
+([Incremental behaviour](#incremental-behaviour)). A count may also read the
+graveyards: bit 19 (`COUNT_YARD`) counts the cards of the graveyards the count's
+players clause names instead of battlefield permanents, its relation read from
+the card's owner (404.1, 604.3), and bit 20 (`COUNT_PLUS_YARD`) counts both
+zones under the same card types and subtype (107.1a); only a part with one of
+those bits walks the graveyard segments, and a card its owner no longer has in
+the game counts nothing (800.4a). The type mask matches an object with any of
+its bits (205.2a), so "artifact and/or enchantment" is one count. The
+compile side (`gx-compile::cda::part`) lowers every non-CDA static change
+through the same mapping as resolved effects (`effect_op`), and lowers a
+counted-size CDA to `Op::SetPtCount` through `gx-compile::count` (the card
+types, the relation and the subtype packed from the counted set; `COUNT_HAND`
+for a hand; `COUNT_PLUS_YARD` for a battlefield count added to a graveyard
+count of one quality), and refuses the remaining CDA shapes by part
 (`engine:cda types`, `engine:cda creature types`, `engine:cda colours`, `engine:cda size`,
 `engine:cda count` for a count of any other shape, `engine:cda abilities`).
 

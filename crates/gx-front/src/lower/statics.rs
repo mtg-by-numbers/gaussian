@@ -32,11 +32,13 @@ use super::filter::{card_type, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::CardType;
+use gx_ir::filter::{CardType, ObjSet};
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use gx_ir::value::Value as Num;
 use std::cell::RefCell;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
@@ -115,8 +117,9 @@ pub(super) fn scope(affected: &Value) -> Result<Scope, Refusal> {
     }
 }
 
-/// A pump amount: a constant (CR 613.4c); a count or product refuses by
-/// its expression kind.
+/// A pump amount: a constant (CR 613.4c); a count or a product of one lowers
+/// through [`counted_pump`] when it is a counted pump's, else refuses by its
+/// expression kind.
 fn amount(v: &Value) -> Result<Amount, Refusal> {
     match kind(v) {
         Some("Constant") => args(v)
@@ -125,6 +128,46 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
             .map(Amount::Fixed)
             .ok_or_else(|| shape("pump amount")),
         other => Err(format!("Expr::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// A pump whose two sides are the very same count (CR 613.4c, 107.1a): "gets
+/// +1/+1 for each ..." lowers to a counted pump, `Change::PumpExpr` of that
+/// count on both sides. `None` for any other pair, which keeps its own
+/// refusal: a static part carries no multiplier past the count itself, so only
+/// a bare `CountObjects` or a count times the constant 1 lowers.
+fn counted_pump(power: &Value, toughness: &Value) -> Option<Result<Change, Refusal>> {
+    if power != toughness {
+        return None;
+    }
+    let set = count_of(power)?;
+    Some(Ok(Change::PumpExpr {
+        power: Num::Count(Box::new(set.clone())),
+        toughness: Num::Count(Box::new(set)),
+    }))
+}
+
+/// The set a counted pump's side counts, when it is a bare count or a count
+/// times the constant 1.
+fn count_of(v: &Value) -> Option<ObjSet> {
+    counting(super::filter::number(v).ok()?)
+}
+
+/// The set bare number `n` counts, or `None` for any other number.
+fn counting(n: Num) -> Option<ObjSet> {
+    match n {
+        Num::Count(set) => Some(*set),
+        Num::Expr(e) => match *e {
+            Expr::Mul(a, b) => match (a, b) {
+                (Num::Fixed(1), one) | (one, Num::Fixed(1)) => match one {
+                    Num::Count(set) => Some(*set),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -151,6 +194,11 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             // A doubling pump reads each affected object's own size, not a
             // number the static carries (CR 613.4c, 613.8b).
             if let Some(c) = super::effects::pump_of_affected(p, t) {
+                return c;
+            }
+            // A pump of one count on both sides is the same count per object
+            // (CR 613.4c).
+            if let Some(c) = counted_pump(p, t) {
                 return c;
             }
             Ok(Change::Pump {

@@ -434,8 +434,12 @@ from 1 in the order the scenario first names them, one table per scenario, as
 the compiler numbers a program's. `subtype @h NAME` and `not-subtype @h NAME`
 read the live permanent's subtypes after layer 4. `static pump +P/+T SCOPE`
 gives a static ability one layer-7c part (613.4c) and `static grant KEYWORD
-SCOPE` one layer-6 part (613.1f). The scope is the source (`this`, `self`),
-the object it is attached to (`attached`, 301.5f, 303.4m), or creatures: its
+SCOPE` one layer-6 part (613.1f). `static pump-per WHAT [yours|opponents]
+[in-graveyards|plus-graveyards] SCOPE` gives +1/+1 per object a count names
+(613.4c, 107.1a): a card type on the battlefield, or with `in-graveyards` the
+cards of every graveyard, or with `plus-graveyards` both — the words
+`cda-pt-count` (a counted size, 604.3a) takes as well. The scope is the
+source (`this`, `self`), the object it is attached to (`attached`, 301.5f, 303.4m), or creatures: its
 controller's (`yours`, `your-creatures`), its controller's but itself
 (`others-yours`), an opponent's (`opponents`), every one (`all`,
 `creatures`) or every one but itself (`other-creatures`).

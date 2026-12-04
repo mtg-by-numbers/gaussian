@@ -1,0 +1,83 @@
+# A counted P/T part can read cards in graveyards (CR 613.4c, 107.1a). A
+# static pump of "one creature card in your opponents' graveyards" counts the
+# cards in every opponent's graveyard and none in its controller's, and a card
+# leaving a graveyard takes a point off (611.3a); layer 7c adds it to the size
+# the counter and the base already made. A counted size that is the number of
+# creatures on the battlefield plus the number of creature cards in all
+# graveyards reads both zones at once (613.4a), so a graveyard card that
+# becomes a battlefield creature leaves the sum where it was.
+scenario a-pump-counts-cards-in-opponents-graveyards
+cites 613.4c 613.4a 611.3a
+source cr-rule 613.4c
+seats 4
+format duel
+tag layer pump
+def "Grave Wight" creature 1/1 static pump-per creature opponents in-graveyards self
+def "Grave Avatar" creature 0/0 cda-pt-count creature plus-graveyards
+def "Shambler" creature 2/2
+
+[setup]
+card p1 battlefield "Grave Wight" as @wight counter +1/+1 1
+card p2 graveyard "Shambler" as @a
+card p2 graveyard "Shambler" as @b
+card p3 graveyard "Shambler" as @c
+card p1 graveyard "Shambler" as @own
+card p1 hand "Grave Avatar" as @avatar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 611.3a, 613.4c: a 1/1 with a +1/+1 counter is 2/2, and two creature cards
+# in p2's graveyard and one in p3's are three opponents' cards; p1's own
+# graveyard card is not one.
+[expect]
+power @wight 5
+toughness @wight 5
+
+[actions]
+p2 op MOVE @a exile
+
+# A card left p2's graveyard: two opponents' cards remain.
+[expect]
+count p2 graveyard 1
+power @wight 4
+toughness @wight 4
+
+[actions]
+p1 op MOVE @avatar battlefield
+
+# CR 613.4a, 107.1a: two creatures on the battlefield (the Wight and the
+# Avatar) plus three creature cards in the graveyards.
+[expect]
+new-object @avatar
+power @avatar 5
+toughness @avatar 5
+power @wight 4
+toughness @wight 4
+
+[actions]
+p1 op ADD_COUNTERS @avatar +1/+1 1
+
+# CR 613.4a before 613.4c: the counted size is set in layer 7a and the counter
+# adds its point in 7c.
+[expect]
+counter @avatar +1/+1 1
+power @avatar 6
+toughness @avatar 6
+
+[actions]
+p3 op MOVE @c battlefield
+
+# The graveyard card became a battlefield creature: three creatures plus two
+# graveyard cards keep the sum at five, while one of the Wight's two
+# opponents' graveyard cards is gone.
+[expect]
+counter @avatar +1/+1 1
+power @avatar 6
+toughness @avatar 6
+power @wight 3
+toughness @wight 3
+count p1 graveyard 1

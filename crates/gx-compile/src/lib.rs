@@ -10,6 +10,7 @@ pub mod class;
 pub mod cmdr;
 pub mod combat;
 pub mod costred;
+pub mod count;
 pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
@@ -41,6 +42,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("cmdr.rs", include_str!("cmdr.rs")),
     ("combat.rs", include_str!("combat.rs")),
     ("costred.rs", include_str!("costred.rs")),
+    ("count.rs", include_str!("count.rs")),
     ("cycling.rs", include_str!("cycling.rs")),
     ("discard.rs", include_str!("discard.rs")),
     ("dmgtrig.rs", include_str!("dmgtrig.rs")),

@@ -89,6 +89,8 @@ fn part_of(r: &PartRow) -> Part {
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0, false),
         // CR 604.3, 613.4a: a counted base size is a CDA, layer 7a.
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1, true),
+        // CR 613.4c, 107.1a: a pump of one count on both sides (D-M2).
+        COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1, false),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
     };

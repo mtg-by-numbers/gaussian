@@ -69,6 +69,9 @@ group! {
     /// instead of doubling the size the earlier effects made (CR 613.4c,
     /// 613.8b).
     DoubleAddsTwo,
+    /// A counted P/T part reads the battlefield only: a count of graveyard
+    /// cards counts nothing (CR 107.1a, 613.4c).
+    CountSkipsYards,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -102,6 +105,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CountSkipsYards,
+        &["613.4c"],
+        &["a-pump-counts-cards-in-opponents-graveyards"],
+    ),
     (
         M::DoubleAddsTwo,
         &["613.4c", "613.8b"],

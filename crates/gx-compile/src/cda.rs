@@ -4,9 +4,10 @@
 //! ([`part`], `x.cda == false`) both lower onto [`crate::statics::Op`]
 //! through the shared mapping `op_of`. A characteristic-defining part
 //! (`x.cda == true`, CR 604.3) lowers through [`part`] when it is a counted
-//! size ([`Op::SetPtCount`], CR 604.3a); the other characteristic-defining
-//! parts keep their named refusals to size each remaining CDA piece in the
-//! census:
+//! size ([`Op::SetPtCount`], CR 604.3a), counted over the battlefield, the
+//! ability controller's hand, or the battlefield plus every graveyard
+//! ([`crate::count`], CR 107.1a); the other characteristic-defining parts
+//! keep their named refusals to size each remaining CDA piece in the census:
 //!
 //! | Change | Static (`!cda`) | CDA (`cda`) refusal | Layer |
 //! |---|---|---|---|
@@ -21,20 +22,14 @@
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::statics::{Op, PartRow, Scope};
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
-use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Colour};
 use gx_ir::value::Value;
 use gx_prog::filter::ALL_CREATURE_TYPES;
 
-/// The `arg` bit of a counted size that counts the cards in the ability
-/// controller's hand instead of battlefield permanents (`gx_view::ce::part::COUNT_HAND`).
-pub const COUNT_HAND: u64 = 1 << 18;
-
-/// The `arg` bits 16..18 of a counted size: the controller relation of the
-/// counted permanents (0 any, 1 you, 2 an opponent).
-pub const REL_YOU: u64 = 1 << 16;
-
-/// See [`REL_YOU`].
-pub const REL_OPPONENT: u64 = 2 << 16;
+/// The bits of a counted size's `arg` ([`crate::count`]): a hand size and the
+/// counted permanents' relation. Named here because this module's callers and
+/// tests read them beside the size it lowers.
+pub use crate::count::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, REL_OPPONENT, REL_YOU};
 
 fn type_mask(v: &[CardType]) -> u16 {
     v.iter().fold(0, |m, t| m | 1u16 << type_bit(*t))
@@ -144,81 +139,11 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
 }
 
 /// The `arg` of a counted size ([`Op::SetPtCount`]): the card types, the
-/// controller relation and the subtype of the permanents a battlefield count
-/// reads, or [`COUNT_HAND`] for a count of the ability controller's hand.
-/// `None` for a count of any other shape (`engine:cda count`).
+/// relation and the subtype of the objects the count reads, or
+/// [`COUNT_HAND`] for a count of the ability controller's hand, or
+/// [`COUNT_PLUS_YARD`] for a battlefield count plus a graveyard count of one
+/// quality (CR 107.1a). `None` for a count of any other shape
+/// (`engine:cda count`), a graveyard count alone included.
 fn count_arg(v: &Value, st: &Subtypes) -> Option<u64> {
-    let Value::Count(set) = v else {
-        return None;
-    };
-    let ObjSet::Zone {
-        zone,
-        players,
-        filter,
-    } = &**set
-    else {
-        return None;
-    };
-    match zone {
-        Zone::Battlefield if players.is_none() => {
-            let mut types = 0u16;
-            let mut rel = 0u64;
-            let mut subtype = 0u16;
-            walk(filter, &mut types, &mut rel, &mut subtype, st).ok()?;
-            Some(u64::from(types) | rel | (u64::from(subtype) << 32))
-        }
-        // CR 402.1: the cards in the ability controller's hand.
-        Zone::Hand
-            if matches!(players, Some(PlayerSet::One(PlayerRef::You)))
-                && matches!(filter, Filter::Any | Filter::Card) =>
-        {
-            Some(COUNT_HAND)
-        }
-        _ => None,
-    }
-}
-
-/// Folds one conjunct of a counted battlefield set's filter into the type
-/// mask, the controller relation and the subtype id. `Permanent` and `Any`
-/// carry no bit; anything else the engine cannot test refuses the count.
-fn walk(
-    f: &Filter,
-    types: &mut u16,
-    rel: &mut u64,
-    subtype: &mut u16,
-    st: &Subtypes,
-) -> Result<(), Refusal> {
-    const ATOM: &str = "engine:cda count";
-    match f {
-        Filter::Any | Filter::Permanent => Ok(()),
-        Filter::AllOf(v) => v.iter().try_for_each(|x| walk(x, types, rel, subtype, st)),
-        Filter::Type(t) => {
-            let bit = 1u16 << type_bit(*t);
-            if *types != 0 && *types != bit {
-                return Err(ATOM.into());
-            }
-            *types = bit;
-            Ok(())
-        }
-        Filter::Subtype(name) => {
-            let id = st.id(name)?;
-            if *subtype != 0 && *subtype != id {
-                return Err(ATOM.into());
-            }
-            *subtype = id;
-            Ok(())
-        }
-        Filter::Controller(r) => {
-            let code = match r {
-                Relation::You => REL_YOU,
-                Relation::Opponent => REL_OPPONENT,
-            };
-            if *rel != 0 && *rel != code {
-                return Err(ATOM.into());
-            }
-            *rel = code;
-            Ok(())
-        }
-        _ => Err(ATOM.into()),
-    }
+    crate::count::size_arg(v, st)
 }

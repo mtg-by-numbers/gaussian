@@ -6,6 +6,17 @@ use super::Word;
 use super::ability::where_word;
 use crate::dsl::{Cur, Def, Problem, Where, err};
 
+/// The `arg` bits of a counted P/T part the scenario words name, as
+/// `gx_view::ce::part` reads them: bit 18 a hand size, bit 19 the graveyards
+/// alone, bit 20 the battlefield and the graveyards, bits 16..18 the relation.
+pub(super) const COUNT_HAND: u64 = gx_view::ce::part::COUNT_HAND;
+/// See [`COUNT_HAND`].
+pub(super) const COUNT_YARD: u64 = gx_view::ce::part::COUNT_YARD;
+/// See [`COUNT_HAND`].
+pub(super) const COUNT_PLUS_YARD: u64 = gx_view::ce::part::COUNT_PLUS_YARD;
+/// See [`COUNT_HAND`].
+const REL_SHIFT: u32 = 16;
+
 /// A def's subtypes and static abilities.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct StaticWords {
@@ -29,8 +40,9 @@ pub enum SubOp {
     AddChosenType,
     SetPt(i16, i16),
     Pump(i16, i16),
-    /// Layer-7c dynamic pump `(p, t)` per battlefield permanent matching `(types_any, rel)`.
-    PumpPer(i16, i16, u16, u8),
+    /// Layer-7c dynamic pump `(p, t)` per object the packed count `arg` names
+    /// (`pump-per`; CR 613.4c, 107.1a).
+    PumpPer(i16, i16, u64),
     /// Layer 7c: each affected object's power and toughness double what the
     /// earlier effects made them (`double-size`, CR 613.4c, 613.8b).
     Double,
@@ -86,10 +98,48 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
     }
 }
 
+/// The count a `pump-per` or `cda-pt-count` word names (CR 604.3, 613.4a): a
+/// card type or `hand`, an optional `yours` or `opponents` relation, and an
+/// optional `in-graveyards` (the graveyards alone) or `plus-graveyards` (the
+/// battlefield and the graveyards). The `arg` `gx_view::ce::part` reads.
+pub(super) fn count_arg(c: &mut Cur<'_>) -> Result<u64, Problem> {
+    let line = c.line;
+    let w = c.word("a card type or hand")?;
+    let mut arg = if w == "hand" {
+        COUNT_HAND
+    } else {
+        let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+            return err(line, format!("counted {w:?}"));
+        };
+        1u64 << i
+    };
+    let rel = match c.peek_word() {
+        Some("yours") => 1,
+        Some("opponents") => 2,
+        _ => 0,
+    };
+    if rel != 0 {
+        c.i += 1;
+        arg |= rel << REL_SHIFT;
+    }
+    match c.peek_word() {
+        Some("in-graveyards") => {
+            c.i += 1;
+            arg |= COUNT_YARD;
+        }
+        Some("plus-graveyards") => {
+            c.i += 1;
+            arg |= COUNT_PLUS_YARD;
+        }
+        _ => {}
+    }
+    Ok(arg)
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
     let (op, name) = match c
-        .word("add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump or grant")?
+        .word("add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump, pump-per or grant")?
     {
         "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
         "add-chosen-type" => (SubOp::AddChosenType, String::new()),
@@ -97,6 +147,8 @@ fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
         "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
         "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
         "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
+        // CR 613.4c, 107.1a: "this gets +1/+1 for each ..." of a count.
+        "pump-per" => (SubOp::PumpPer(1, 1, count_arg(c)?), String::new()),
         "grant" => {
             let k = c.word("a keyword name (first-strike)")?;
             let Some(bit) = super::face::keyword(k) else {

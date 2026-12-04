@@ -63,6 +63,17 @@ fn layer_filter(scope: LayerScope) -> Filter {
     }
 }
 
+/// A counted part's `arg` as the mutation reads it: `CountSkipsYards` reads
+/// the battlefield alone, so a count's graveyard bits are clear (CR 107.1a,
+/// 613.4a).
+fn counted(arg: u64, m: Mutation) -> u64 {
+    if m == Mutation::CountSkipsYards {
+        arg & !gx_view::ce::part::COUNT_YARDS
+    } else {
+        arg
+    }
+}
+
 /// The part a layer word is, as the mutation reads it; `None` when it is
 /// dropped.
 fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
@@ -93,7 +104,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             } else {
                 layer::L7A
             };
-            (lay, Op::SetPtCount, arg, 1, 1)
+            (lay, Op::SetPtCount, counted(arg, m), 1, 1)
         }
         LayerOp::Switch => {
             let lay = if w == Some(M::SwitchEarly) {

@@ -49,14 +49,19 @@ pub enum Op {
     SetPower,
     /// Layer 7b: base toughness becomes `t` (CR 613.4b).
     SetToughness,
-    /// Layer 7c: P/T change by `p*n, t*n` for battlefield objects matching `arg` (low 16: types, 16..18: `Rel`).
+    /// Layer 7c: P/T change by `p*n, t*n` for the objects matching `arg` (see
+    /// [`Op::SetPtCount`] for its bits; CR 613.4c).
     ModPtCount,
     /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): power
     /// and toughness become `p*n` and `t*n`, where `n` is counted as `arg`
-    /// says: low 16 bits card types (0 any), bits 16..18 controller relation
-    /// (0 any, 1 you, 2 opponent), bit 18 [`COUNT_HAND`]: `n` is instead the
-    /// number of cards in the effect controller's hand, bits 32..48 a subtype
-    /// id the counted permanents must have (0 none).
+    /// says: low 16 bits card types (0 any, matching any of its bits, CR
+    /// 205.2a), bits 16..18 the relation (0 any, 1 you, 2 opponent) of the
+    /// counted object's controller, or of its owner when the count reads
+    /// graveyards (CR 604.3), bit 18 [`COUNT_HAND`]: `n` is instead the
+    /// number of cards in the effect controller's hand, bit 19 [`COUNT_YARD`]:
+    /// the counted cards are in graveyards, bit 20 [`COUNT_PLUS_YARD`]: both
+    /// battlefield permanents and graveyard cards, bits 32..48 a subtype id
+    /// the counted objects must have (0 none).
     SetPtCount,
     /// Layer 4: add the creature type the source chose as it entered to each
     /// member (`arg` unused; CR 613.1d, 205.3, 607.2). The source's mark is
@@ -68,9 +73,22 @@ pub enum Op {
     Double,
 }
 
-/// Bit 18 of [`Op::SetPtCount`]'s `arg`: count cards in the effect
-/// controller's hand instead of battlefield permanents.
+/// Bit 18 of a count `arg` ([`Op::SetPtCount`], [`Op::ModPtCount`]): count
+/// cards in the effect controller's hand instead of battlefield permanents.
 pub const COUNT_HAND: u64 = 1 << 18;
+
+/// Bit 19 of a count `arg`: count cards in graveyards instead of battlefield
+/// permanents (CR 604.3, 613.4a). The relation bits 16..18 are then the
+/// counted card's owner's relation to the effect's controller, and only the
+/// graveyard segments are walked.
+pub const COUNT_YARD: u64 = 1 << 19;
+
+/// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
+/// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).
+pub const COUNT_PLUS_YARD: u64 = 1 << 20;
+
+/// The bits of a count `arg` that send the walk to graveyards.
+pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 
 impl Op {
     /// Whether this op computes P/T from a dynamic count (`ModPtCount` or
