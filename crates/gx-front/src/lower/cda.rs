@@ -48,7 +48,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/5";
+pub const VERSION: &str = "cda/6";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -206,7 +206,20 @@ fn size_value(x: &Value) -> Option<&Value> {
     }
     let a = args(c);
     let (p, t) = (a.get("power")?, a.get("toughness")?);
-    (p == t && kind(p) == Some("CountObjects")).then_some(p)
+    (p == t && counts(p)).then_some(p)
+}
+
+/// Whether `v` is one `CountObjects` or the `Add` of two (CR 107.1a): "the
+/// number of X you control plus the number of X cards in graveyards".
+fn counts(v: &Value) -> bool {
+    match kind(v) {
+        Some("CountObjects") => true,
+        Some("Add") => matches!(
+            args(v).arr(),
+            Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
+        ),
+        _ => false,
+    }
 }
 
 /// One counted size as the CDA's ability: `Value::Count` for a set, or

@@ -109,7 +109,7 @@ pub struct Limits {
 
 /// A replacement or prevention effect on the battlefield that is not how a
 /// permanent enters (CR 614.1, 614.1a, 615.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Repl {
     /// "Prevent all combat damage that would be dealt to this permanent":
     /// combat damage only, recipient the source, the whole amount (CR 615.1,
@@ -118,6 +118,16 @@ pub enum Repl {
     /// "If you would gain life, you gain that much plus `n` instead": the
     /// event's amount plus `n`, to the same player (CR 614.1a).
     GainLifePlus(u8),
+    /// "If an object passing `objects` would be put into a graveyard from the
+    /// battlefield, exile it instead and its controller-of-this creates
+    /// `token`": the destination becomes exile and the creation is part of
+    /// the same modified event (CR 614.1a, 614.6, 111.1), not a trigger.
+    DiesExileInstead {
+        /// The objects it applies to.
+        objects: Filter,
+        /// The token made as the object is exiled.
+        token: Box<crate::tokens::CreateTokens>,
+    },
 }
 
 /// One ability of a face.

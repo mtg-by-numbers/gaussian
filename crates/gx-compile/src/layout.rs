@@ -40,7 +40,7 @@ use colours::ability_colours;
 mod keyword;
 pub use keyword::keyword_bit;
 mod paid;
-mod parts;
+pub(crate) mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
 /// Card type bits, 02-signature order.
 pub mod types;
@@ -298,9 +298,12 @@ fn ability_row(
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if mana
-        && crate::walk::all(&body.effects)
-            .iter()
-            .any(|e| matches!(e, gx_ir::effect::Effect::May(_)))
+        && crate::walk::all(&body.effects).iter().any(|e| {
+            matches!(
+                e,
+                gx_ir::effect::Effect::May(_) | gx_ir::effect::Effect::ChooseOne(_)
+            )
+        })
     {
         return Err("engine:may in a mana ability".into());
     }
@@ -517,7 +520,7 @@ fn abilities<'a>(
                 ea.push(e);
             }
             Ability::Prototype { .. } => {}
-            Ability::Replacement(r) => crate::replace::row(*r, &mut row.repl)?,
+            Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
             // "Can't be countered" (CR 101.2) is lowered by no family yet: its
             // `COUNTER` reader lands with M1L-16d, so the ability refuses.
             Ability::CantBeCountered => return Err("engine:cant be countered".into()),

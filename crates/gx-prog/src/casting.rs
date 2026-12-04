@@ -10,7 +10,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::spell::Pips;
+use crate::spell::{Leg, Pips};
 
 /// Bits of [`Casting::flags`].
 pub mod flag {
@@ -44,6 +44,10 @@ pub mod flag {
     /// is set in [`super::Casting::pips`] (used as a 0/1 mask: W U B R G C S
     /// generic order) (CR 702.51a, 702.126a).
     pub const TAP_PAY: u16 = 256;
+    /// [`super::Casting::pips`] is the mana part of an alternative cost the
+    /// caster may pay instead of the printed one, with [`super::Casting::alt`]
+    /// the rest (CR 601.2b, 118.9).
+    pub const ALTERNATIVE: u16 = 512;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -73,12 +77,13 @@ pub mod kick {
 pub const MAX_PER_FACE: usize = 3;
 
 /// One casting record of a face.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Casting {
     /// [`flag`] bits; 0 for none.
     pub flags: u16,
     /// The cost of the permission, in [`Pips`] order (W, U, B, R, G, C,
-    /// `{S}`, generic), unless [`flag::PRINTED`].
+    /// `{S}`, generic), unless [`flag::PRINTED`]; for [`flag::ALTERNATIVE`]
+    /// the mana part of the alternative cost.
     pub pips: Pips,
     /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`],
     /// [`flag::PER_POWER`], or [`flag::TAP_PAY`] is set.
@@ -90,6 +95,16 @@ pub struct Casting {
     /// its owner controls a permanent with the program subtype id
     /// `yard_subtype - 1` (CR 601.3, 113.6); 0 for none.
     pub yard_subtype: u16,
+    /// The alternative cost's non-mana parts, `kind` from `spell::leg`
+    /// (`TAP_UNTAPPED`), `n` the count, `filter` the set (CR 601.2b, 118.9);
+    /// kind 0 when the record is no alternative cost.
+    pub alt: Leg,
+}
+
+impl Default for Casting {
+    fn default() -> Self {
+        Self::NONE
+    }
 }
 
 impl Casting {
@@ -100,6 +115,11 @@ impl Casting {
         per_types: 0,
         subtype: 0,
         yard_subtype: 0,
+        alt: Leg {
+            kind: 0,
+            n: 0,
+            filter: crate::filter::Filter::ANY,
+        },
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
@@ -155,6 +175,13 @@ impl Casting {
     /// paying pips in [`Self::pips`] (CR 702.51a convoke, 702.126a improvise).
     pub const fn tap_pay(&self) -> bool {
         self.flags & flag::TAP_PAY != 0
+    }
+
+    /// Whether this record is an alternative cost the caster may pay instead
+    /// of the printed one (CR 601.2b, 118.9): [`Self::pips`] is its mana part
+    /// and [`Self::alt`] its remaining parts.
+    pub const fn alternative(&self) -> bool {
+        self.flags & flag::ALTERNATIVE != 0
     }
 
     /// The cost this record names for a card whose mana cost is `printed`

@@ -122,7 +122,7 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 }
 
 /// One cost part past mana and `{T}` as an engine leg (CR 118.3).
-pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use spell::leg;
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     Ok(match part {
@@ -399,6 +399,11 @@ fn walk_kicked_targets(
                 }
             }
             Effect::May(v) => walk_kicked_targets(v, in_kicked, kicked, uncond),
+            Effect::ChooseOne(arms) => {
+                for v in arms.iter() {
+                    walk_kicked_targets(v, in_kicked, kicked, uncond);
+                }
+            }
             Effect::ForEachPlayer(x) => walk_kicked_targets(&x.body, in_kicked, kicked, uncond),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {
@@ -456,6 +461,11 @@ fn walk_gift_targets(list: &[gx_ir::effect::Effect], in_gift: bool, outside: &mu
                 walk_gift_targets(otherwise, in_gift, outside);
             }
             Effect::May(v) => walk_gift_targets(v, in_gift, outside),
+            Effect::ChooseOne(arms) => {
+                for v in arms.iter() {
+                    walk_gift_targets(v, in_gift, outside);
+                }
+            }
             Effect::ForEachPlayer(x) => walk_gift_targets(&x.body, in_gift, outside),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {

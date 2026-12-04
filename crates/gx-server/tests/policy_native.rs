@@ -141,6 +141,18 @@ fn wire_game<P: gx_view::ce::part::Program>(what: &str, s: &mut Session<P>, mut 
 
 /// Plays `s` to the end with native seats: no wire line is read.
 fn native_game<P: gx_view::ce::part::Program>(what: &str, s: &mut Session<P>, name: &str) {
+    native_game_quiet(what, s, name, None);
+}
+
+/// [`native_game`], and when `quiet` is a seat it also asserts that no line
+/// ever waits for that seat (a native seat reads none, so the session builds
+/// none): checked after `Session::new` and after every transition.
+fn native_game_quiet<P: gx_view::ce::part::Program>(
+    what: &str,
+    s: &mut Session<P>,
+    name: &str,
+    quiet: Option<u8>,
+) {
     let seed = s.setup().seed;
     let mut pols: [Baseline; N] = core::array::from_fn(|i| {
         let mut b = registry::baseline(name).expect("registered");
@@ -151,6 +163,12 @@ fn native_game<P: gx_view::ce::part::Program>(what: &str, s: &mut Session<P>, na
         let Some(seat) = s.posed().map(|p| p.decision.answerer) else {
             return;
         };
+        if let Some(q) = quiet {
+            // The `over` lines of a finished game are queued for every seat
+            // (one clone, and the line a bot loop ends on), so only the
+            // transitions of a running game are checked.
+            assert_eq!(s.waiting(q), 0, "{what}: seat {q} reads no wire line");
+        }
         let a = s
             .native_choose(seat, &mut pols[usize::from(seat)])
             .unwrap_or_else(|| panic!("{what}: no native answer for seat {seat}"));
@@ -159,6 +177,28 @@ fn native_game<P: gx_view::ce::part::Program>(what: &str, s: &mut Session<P>, na
         }
     }
     panic!("{what}: no end in {LIMIT} decisions");
+}
+
+/// A native seat never reads a wire line, so a muted native seat is sent
+/// none: seat 1 of a `native-fixed` table has no line waiting after any
+/// transition (nobody takes them), and the game is the wire-fixed game.
+#[test]
+fn a_native_seat_is_written_no_lines() {
+    let mut w = table_of(1, 3, false);
+    wire_game(
+        "wire fixed",
+        &mut w,
+        core::array::from_fn(|_| Policy::fixed()),
+    );
+    let want = finish("wire", &w);
+    let mut n = table_of(1, 3, false);
+    n.mute(1);
+    // The lines `Session::new` queued before the seat was muted are dropped
+    // once, as `Host::start` drops them; from here nobody takes any.
+    n.take_out(1);
+    native_game_quiet("muted native", &mut n, "fixed", Some(1));
+    let got = finish("muted native", &n);
+    row("native muted at seat 1", 3, &want, &got);
 }
 
 fn invented_setup(seed: u64, autopay: bool) -> Setup {

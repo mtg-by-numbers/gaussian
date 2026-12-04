@@ -370,6 +370,7 @@ impl<P: Program> Host<P> {
         g.table = None;
         g.session = Some(s);
         Self::seat_bots(&mut self.bots, k, g, seed);
+        Self::mute_native(g);
         // A joined seat is sent its view and decision once; the first
         // lines the session queued are dropped for every seat.
         if let Some(s) = g.session.as_mut() {
@@ -388,6 +389,20 @@ impl<P: Program> Host<P> {
         for (s, kind) in g.kinds.iter().enumerate() {
             if let Some(p) = Policy::named(kind, seed, s as u8) {
                 bots.push((k, s as u8, p));
+            }
+        }
+    }
+
+    /// Silences every native seat of `g`: a native bot reads no wire line,
+    /// so the session builds it none ([`Session::mute`]). One helper for
+    /// both the table ([`Host::start`]) and a resume from the record.
+    fn mute_native(g: &mut Game<P>) {
+        let Some(s) = g.session.as_mut() else {
+            return;
+        };
+        for (seat, kind) in g.kinds.iter().enumerate() {
+            if kind.starts_with("native-") {
+                s.mute(seat as u8);
             }
         }
     }
@@ -425,8 +440,9 @@ impl<P: Program> Host<P> {
         let mut g = Self::game(id, kinds, tokens);
         g.session = Some(s);
         let k = self.insert(g);
-        if let Some(g) = self.games.get(&k) {
+        if let Some(g) = self.games.get_mut(&k) {
             Self::seat_bots(&mut self.bots, k, g, seed);
+            Self::mute_native(g);
         }
         Ok(k)
     }

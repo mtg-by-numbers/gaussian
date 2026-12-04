@@ -246,6 +246,18 @@ pub enum Effect {
         /// How much.
         amount: Value,
     },
+    /// The controller chooses one of two instruction lists on resolution and
+    /// does it (CR 608.2d): "choose one: A or B" inside a resolving ability.
+    ChooseOne(Box<[Vec<Effect>; 2]>),
+    /// Each object of `fighters` fights a different object of `others` (CR
+    /// 701.14a): paired in set order, each of a pair deals damage equal to its
+    /// power to the other at once; a fighter or other left over does not fight.
+    FightEach {
+        /// The fighters: the tokens an earlier instruction created.
+        fighters: ObjSet,
+        /// The objects they fight.
+        others: ObjSet,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

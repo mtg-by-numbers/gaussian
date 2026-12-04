@@ -176,10 +176,15 @@ impl Evidence {
         if !b.trace.blob.is_empty() {
             put("state.blob", &b.trace.blob)?;
         }
-        let note = match super::trace::refold(&b.trace.events_log()) {
+        let mut note = match super::trace::refold(&b.trace.events_log()) {
             Ok(m) => m,
             Err(e) => format!("unchecked {e}\n"),
         };
+        if let Some(r) = &b.trace.reapplied {
+            note += match r {
+                Ok(m) | Err(m) => m,
+            };
+        }
         put("replay.txt", note.as_bytes())?;
         let last = (!b.whole_trace).then_some(2000);
         put("decisions.tsv", b.trace.tsv(last).as_bytes())?;

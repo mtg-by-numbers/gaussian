@@ -49,6 +49,7 @@ gx_tests(
         "lower_index",
         "readings",
         "sacrifice_effect",
+        "source_cache",
         "w10_anyof",
         "w10_costred",
         "yard_cast",

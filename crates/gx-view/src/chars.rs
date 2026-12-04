@@ -122,8 +122,8 @@ pub(crate) use codec::{entry_at, flags_at, grants_at};
 pub use colour::colour_byte;
 use keyword::keyword_counters_pass;
 pub use keyword::{
-    PROTECTION_ARG, PROTECTION_EVERYTHING, PROTECTION_FILTERED, WARD_ARG, has, kw, protection,
-    with_keywords,
+    PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING, PROTECTION_FILTERED, WARD_ARG, has,
+    kw, protection, with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;

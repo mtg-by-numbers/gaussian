@@ -7,6 +7,8 @@
 //!
 //! Cost: runs only when `DEAL_DAMAGE_EXCESS` executes; zero cost otherwise.
 
+mod fight;
+
 use gx_prog::op::Instr;
 use gx_state::event::EmitStore;
 use gx_state::zone::{self, status};

@@ -29,6 +29,13 @@ pub mod flag {
     /// The gift was asked (CR 601.2b): the answer is on the stack object's
     /// facts word (D-ARCH1), never asked again.
     pub const GIFT_ASKED: u8 = 64;
+    /// The alternative-cost question was asked (CR 601.2b): the answer is
+    /// [`ALT`] when the alternative was taken, else the printed cost.
+    pub const ALT_ASKED: u8 = 1;
+    /// The caster pays the alternative cost instead of the printed mana cost
+    /// (CR 118.9): stage `TOTAL` locks the record's `pips`, stage `COSTS` pays
+    /// the record's `alt` leg, and `COMMIT` designates `facts::id::ALT_COST`.
+    pub const ALT: u8 = 128;
 }
 
 /// A cast during a resolution (CR 608.2g; 05 "Cast during resolution"):

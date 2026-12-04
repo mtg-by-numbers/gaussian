@@ -336,3 +336,20 @@ pub(super) fn triggered(
     }
     list.iter().map(|t| trigger_row(t, ids, m)).collect()
 }
+
+/// A def's granted triggered abilities, numbered by routine after its `own`
+/// ones: at most [`ABILITIES`] own and granted together a row (CR 113.10,
+/// 613.1f).
+pub(super) fn granted(
+    list: &[Triggered],
+    own: usize,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Vec<TriggerRow>, String> {
+    if own + list.len() > ABILITIES {
+        return Err(format!(
+            "at most {ABILITIES} triggered abilities, own and granted"
+        ));
+    }
+    list.iter().map(|t| trigger_row(t, ids, m)).collect()
+}

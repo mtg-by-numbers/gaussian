@@ -295,12 +295,24 @@ fn dirty_reach(
 ) -> bool {
     let mut over = false;
     let mut nonempty = out.nonempty;
+    // The masks of a summary word's 64 slots, read once: most summary bits
+    // name a slot dirty only in facets `chars` does not read, so the per-bit
+    // test is the loop's whole cost and carries no bounds check (a short
+    // last block reads the mask through `dirty_slot`, as before).
+    let rows = dr.dirty.as_chunks::<8>().0;
     for k in 0..dr.slot_words() {
         let mut m = dr.summary_word(k);
+        let block = rows
+            .get(64 * k..64 * k + 64)
+            .and_then(|b| <&[[u8; 8]; 64]>::try_from(b).ok());
         while m != 0 {
-            let si = 64 * k + m.trailing_zeros() as usize;
+            let b = m.trailing_zeros() as usize;
+            let si = 64 * k + b;
             m &= m - 1;
-            let dirty = dr.dirty_slot(si) & SLOT_INPUTS;
+            let dirty = match block {
+                Some(block) => block.get(b & 63).map_or(0, |w| u64::from_le_bytes(*w)),
+                None => dr.dirty_slot(si),
+            } & SLOT_INPUTS;
             if dirty == 0 {
                 continue;
             }

@@ -323,6 +323,25 @@ fn prop(v: &Value) -> Result<Prop, Refusal> {
     })
 }
 
+/// A `ColorCount` test as the colour-count atoms the filter has (CR 105.2a,
+/// 105.2b, 105.2c): none is colourless, one is monocoloured (neither
+/// multicoloured nor colourless), two or more is multicoloured, and one or
+/// more is not colourless. Any other count names no atom and refuses.
+fn colour_count(c: Cmp, n: Num) -> Result<Filter, Refusal> {
+    let is = |want: i32| matches!(n, Num::Fixed(k) if k == want);
+    Ok(match c {
+        Cmp::Eq if is(0) => Filter::Colourless,
+        Cmp::Eq if is(1) => Filter::AllOf(vec![
+            Filter::Not(Box::new(Filter::Multicoloured)),
+            Filter::Not(Box::new(Filter::Colourless)),
+        ]),
+        Cmp::Gt if is(1) => Filter::Multicoloured,
+        Cmp::Ge if is(2) => Filter::Multicoloured,
+        Cmp::Ge if is(1) => Filter::Not(Box::new(Filter::Colourless)),
+        _ => return Err(shape("color count")),
+    })
+}
+
 fn all(v: &Value) -> Result<Vec<Filter>, Refusal> {
     v.arr().unwrap_or(&[]).iter().map(filter).collect()
 }
@@ -377,14 +396,21 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         },
         Some("SameObject") => same_object(a)?,
         Some("Property") => {
-            let p = prop(a.get("property").unwrap_or(&Value::Null))?;
+            let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);
             if kind(t) != Some("Compare") {
                 return refuse("NumberTest", t);
             }
             let ta = args(t);
             let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
-            Filter::Compare(p, c, number(ta.get("value").unwrap_or(&Value::Null))?)
+            let n = number(ta.get("value").unwrap_or(&Value::Null))?;
+            // CR 105.2a: a colour count is one of the colour atoms, not a
+            // number this filter compares.
+            if p.str() == Some("ColorCount") {
+                colour_count(c, n)?
+            } else {
+                Filter::Compare(prop(p)?, c, n)
+            }
         }
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
@@ -423,6 +449,7 @@ pub fn object_kind(v: &Value) -> Result<Filter, Refusal> {
         Some("Any") => Filter::Any,
         Some("Permanent") => Filter::Permanent,
         Some("Card") => Filter::Card,
+        Some("Spell") => Filter::Spell,
         _ => return refuse("ObjectKind", v),
     })
 }
@@ -514,6 +541,12 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             })
         }
         Some("EventGroup") => Ok(ObjSet::EventGroup),
+        // CR 111.1, 608.2c: the objects the instruction numbered `args` created.
+        Some("Created") => a
+            .int()
+            .and_then(|n| u8::try_from(n).ok())
+            .map(ObjSet::Created)
+            .ok_or_else(|| shape("created objects")),
         _ => refuse("ObjectSet", v),
     }
 }

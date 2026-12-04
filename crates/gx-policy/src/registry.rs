@@ -11,6 +11,7 @@ use gx_encode::{Pending, SeatView};
 
 use crate::first::{self, First};
 use crate::fixed::{self, Fixed};
+use crate::hbot::{self, Hbot};
 use crate::heuristic::{self, Heuristic};
 use crate::random::{self, Random};
 use crate::{Ctx, Info, Policy};
@@ -26,11 +27,20 @@ pub enum Baseline {
     Fixed(Fixed),
     /// [`Heuristic`].
     Heuristic(Heuristic),
+    /// [`Hbot`], the default policy port.
+    Hbot(Hbot),
 }
 
 /// The registered names, in registry order.
 pub fn names() -> &'static [&'static str] {
-    &["first", "random", "fixed", "fixed-commander", "heuristic"]
+    &[
+        "first",
+        "random",
+        "fixed",
+        "fixed-commander",
+        "heuristic",
+        "hbot",
+    ]
 }
 
 /// The baseline called `name`, fresh.
@@ -41,6 +51,7 @@ pub fn baseline(name: &str) -> Option<Baseline> {
         "fixed" => Some(Baseline::Fixed(Fixed::plain())),
         "fixed-commander" => Some(Baseline::Fixed(Fixed::commander())),
         "heuristic" => Some(Baseline::Heuristic(Heuristic::new())),
+        "hbot" => Some(Baseline::Hbot(Hbot::new())),
         _ => None,
     }
 }
@@ -53,6 +64,7 @@ pub fn info(name: &str) -> Option<&'static Info> {
         "fixed" => Some(&fixed::PLAIN_INFO),
         "fixed-commander" => Some(&fixed::COMMANDER_INFO),
         "heuristic" => Some(&heuristic::INFO),
+        "hbot" => Some(&hbot::INFO),
         _ => None,
     }
 }
@@ -64,6 +76,7 @@ impl Policy for Baseline {
             Baseline::Random(p) => p.info(),
             Baseline::Fixed(p) => p.info(),
             Baseline::Heuristic(p) => p.info(),
+            Baseline::Hbot(p) => p.info(),
         }
     }
     fn reset(&mut self, seed: u64, seat: u8) {
@@ -72,6 +85,7 @@ impl Policy for Baseline {
             Baseline::Random(p) => p.reset(seed, seat),
             Baseline::Fixed(p) => p.reset(seed, seat),
             Baseline::Heuristic(p) => p.reset(seed, seat),
+            Baseline::Hbot(p) => p.reset(seed, seat),
         }
     }
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
@@ -80,6 +94,7 @@ impl Policy for Baseline {
             Baseline::Random(q) => q.choose(v, p, cx),
             Baseline::Fixed(q) => q.choose(v, p, cx),
             Baseline::Heuristic(q) => q.choose(v, p, cx),
+            Baseline::Hbot(q) => q.choose(v, p, cx),
         }
     }
     fn note(&self) -> crate::obs::Note {
@@ -88,6 +103,7 @@ impl Policy for Baseline {
             Baseline::Random(p) => p.note(),
             Baseline::Fixed(p) => p.note(),
             Baseline::Heuristic(p) => p.note(),
+            Baseline::Hbot(p) => p.note(),
         }
     }
 }

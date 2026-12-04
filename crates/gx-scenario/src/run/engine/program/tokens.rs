@@ -80,6 +80,18 @@ pub(super) fn link(
     m: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
+        // The tokens an exile rider creates (CR 614.1a, 111.1): each names a
+        // def, bound to a card id as a `token` word's is.
+        for name in &d.repl.riders {
+            let row = p
+                .def_of(name)
+                .ok_or((i, format!("rider token {name:?} has no def")))?;
+            let card = id(row).map_err(|e| (i, e))?;
+            p.bound.insert(card, row);
+            if let Some(r) = p.rows.get_mut(i) {
+                r.rider_tokens.push(card);
+            }
+        }
         let Some(t) = &d.token else {
             continue;
         };

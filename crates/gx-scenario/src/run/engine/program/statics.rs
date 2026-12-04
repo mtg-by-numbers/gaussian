@@ -1,10 +1,12 @@
 //! `gx-scenario::run::engine::program::statics`: `subtype` and `static`
 //! compiled: face subtype ids and static abilities with their layer parts
-//! (layer 4 subtypes, 7c pumps, 6 keyword grants; CR 205.3a, 604, 613).
+//! (layer 4 subtypes, 7c pumps, 6 keyword and trigger grants; CR 205.3a, 604,
+//! 613.1f).
 
 use super::super::mutant::Mutation;
+use super::ability::{ABILITIES, TRIGGER_ROUTINES};
 use super::words::{self, CREATURE, Ids};
-use crate::dsl::{Scope, StaticWords, SubOp};
+use crate::dsl::{Scope, StaticWords, SubOp, SubStatic};
 use gx_prog::filter::{Filter, Subtypes};
 use gx_view::ce::part::{self, Op, Part, Rel, Static, layer};
 
@@ -55,16 +57,115 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     }
 }
 
+/// The layer, op, argument and numbers of one `static` word's part (CR 613).
+fn part_shape(
+    s: &SubStatic,
+    row: usize,
+    trig: (usize, usize),
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<(u8, Op, u64, i16, i16), String> {
+    Ok(match s.op {
+        SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
+        // CR 613.1d, 607.2: the walk reads the source's own mark, so the
+        // part's operand is unused.
+        SubOp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
+        SubOp::Remove => (
+            layer::L4,
+            Op::RemoveSubtypes,
+            u64::from(ids.id(&s.name)),
+            0,
+            0,
+        ),
+        SubOp::Set => (
+            layer::L4,
+            if m == Mutation::TypeSetAdds {
+                Op::AddSubtypes
+            } else {
+                Op::SetSubtypes
+            },
+            u64::from(ids.id(&s.name)),
+            0,
+            0,
+        ),
+        SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
+        SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
+        // CR 613.4c, 107.1a: a counted pump; `CountSkipsYards` reads the
+        // battlefield alone, so a count of graveyard cards is 0.
+        SubOp::PumpPer(p, t, arg) => (
+            layer::L7C,
+            Op::ModPtCount,
+            match m {
+                Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
+                _ => arg,
+            },
+            p,
+            t,
+        ),
+        // The `double-size` effect word's part; a `static` word never makes
+        // one, and the walk reads each object's own size.
+        SubOp::Double => (layer::L7C, Op::Double, 0, 0, 0),
+        SubOp::Grant(k) => {
+            let arg = if m == Mutation::GrantedWardIgnored {
+                k & !(0xFFu64 << gx_view::chars::WARD_ARG)
+            } else {
+                k & !m.dropped_keywords()
+            };
+            (layer::L6, Op::AddKeywords, arg, 0, 0)
+        }
+        // CR 113.10, 613.1f: the granted routine is the `K`th of the card's
+        // granted triggers, numbered after its own.
+        SubOp::GrantTrigger(k) => (
+            layer::L6,
+            Op::GrantTrigger,
+            granted_routine(row, trig, k)?,
+            0,
+            0,
+        ),
+    })
+}
+
+/// The routine a `grant-trigger K` part names: the `K`th granted trigger of
+/// the row, numbered after its `own` triggers (CR 113.10, 613.1f).
+fn granted_routine(row: usize, (own, granted): (usize, usize), k: u8) -> Result<u64, String> {
+    let at = own + usize::from(k);
+    (usize::from(k) < granted && at < ABILITIES)
+        .then(|| u16::try_from(row * ABILITIES + at).ok())
+        .flatten()
+        .and_then(|r| TRIGGER_ROUTINES.checked_add(r))
+        .map(u64::from)
+        .ok_or_else(|| {
+            format!(
+                "grant-trigger {k}: {granted} granted triggers, own and granted at most {ABILITIES} a row"
+            )
+        })
+}
+
+/// The scope filter of a static's part: under `GrantTriggerOnRole` the Role
+/// itself holds the granted trigger instead of its host (CR 603.3a broken).
+fn part_scope_filter(s: &SubStatic, m: Mutation) -> part::Filter {
+    if m == Mutation::Cr2Tokens(super::super::mutant::cr2_tokens::M::GrantTriggerOnRole)
+        && matches!(s.op, SubOp::GrantTrigger(_))
+    {
+        part::Filter::SELF
+    } else {
+        scope_filter(s.scope, m)
+    }
+}
+
 /// A row's statics, their parts by routine, and any program filters by routine.
 type Statics = (Vec<Static>, Vec<(u16, Part)>, Vec<(u16, Filter)>);
 
 /// A def's `static` words as statics of row `row`, with their parts by
 /// routine: layer 4 for subtypes (none under `SubtypeEffectsDropped`),
-/// 7c for `pump` and 6 for `grant` (none under `StaticPumpIgnored`).
+/// 7c for `pump`, 6 for `grant`, and 6 for `grant-trigger`, whose part names
+/// the granted routine after the row's `own` triggers and among its
+/// `granted` ones (CR 613.1f, 113.10).
 pub(super) fn statics(
     d: &StaticWords,
     row: usize,
     first: usize,
+    (own, granted): (usize, usize),
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<Statics, String> {
@@ -93,55 +194,7 @@ pub(super) fn statics(
             .filter(|_| k < 8)
             .and_then(|r| STATIC_ROUTINES.checked_add(r))
             .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
-        let (layer, op, arg, p, t) = match s.op {
-            SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
-            // CR 613.1d, 607.2: the walk reads the source's own mark, so the
-            // part's operand is unused.
-            SubOp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
-            SubOp::Remove => (
-                layer::L4,
-                Op::RemoveSubtypes,
-                u64::from(ids.id(&s.name)),
-                0,
-                0,
-            ),
-            SubOp::Set => (
-                layer::L4,
-                if m == Mutation::TypeSetAdds {
-                    Op::AddSubtypes
-                } else {
-                    Op::SetSubtypes
-                },
-                u64::from(ids.id(&s.name)),
-                0,
-                0,
-            ),
-            SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
-            SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
-            // CR 613.4c, 107.1a: a counted pump; `CountSkipsYards` reads the
-            // battlefield alone, so a count of graveyard cards is 0.
-            SubOp::PumpPer(p, t, arg) => (
-                layer::L7C,
-                Op::ModPtCount,
-                match m {
-                    Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
-                    _ => arg,
-                },
-                p,
-                t,
-            ),
-            // The `double-size` effect word's part; a `static` word never
-            // makes one, and the walk reads each object's own size.
-            SubOp::Double => (layer::L7C, Op::Double, 0, 0, 0),
-            SubOp::Grant(k) => {
-                let arg = if m == Mutation::GrantedWardIgnored {
-                    k & !(0xFFu64 << gx_view::chars::WARD_ARG)
-                } else {
-                    k & !m.dropped_keywords()
-                };
-                (layer::L6, Op::AddKeywords, arg, 0, 0)
-            }
-        };
+        let (layer, op, arg, p, t) = part_shape(s, row, (own, granted), ids, m)?;
         st.push(Static {
             routine,
             parts: 1,
@@ -162,7 +215,7 @@ pub(super) fn statics(
                 from_regs: false,
                 cda: (m == Mutation::SetStaticFirst && matches!(s.op, SubOp::Set))
                     || (m == Mutation::AbilityDependencyIgnored && matches!(s.op, SubOp::Grant(_))),
-                filter: scope_filter(s.scope, m),
+                filter: part_scope_filter(s, m),
             },
         ));
         if !s.wheres.is_empty() {

@@ -4,10 +4,14 @@
 //! buffer is sized when the record is built, so appending allocates
 //! nothing (14).
 
+use std::cell::Cell;
+
 use gx_log::log::FullRing;
+use gx_log::replay::Record;
 use gx_state::event::emit::trig_put as put;
 use gx_state::event::{Event, EventKind as K, push_ability};
-use gx_state::journal::{FullLog, FullLogError, FullMark};
+use gx_state::journal::{FullLog, FullLogError, FullMark, StagedLog};
+use gx_state::store::n4::Store;
 
 use crate::real::TRIGGERS;
 
@@ -27,10 +31,18 @@ pub struct ReachCounts {
     pub triggered: Vec<u32>,
 }
 
+thread_local! {
+    static REPLAY_NEXT: Cell<bool> = const { Cell::new(false) };
+}
+
 /// The game's `Full` journal plus the reach counts.
 pub struct Reach {
     /// The ring and its chain hash.
     pub ring: FullRing,
+    /// The same rows as a replay record from the empty four-seat store
+    /// (a replay folds random results from its tape and never reads the
+    /// start's generator), when the game is traced ([`replay_next`]).
+    pub record: Option<Box<Record<Store>>>,
     /// Counts by card id.
     pub counts: ReachCounts,
     /// `TriggerPut` rows that put a trigger on the stack.
@@ -44,10 +56,21 @@ pub struct Reach {
 }
 
 impl Reach {
+    /// While set on this thread, every [`Reach::new`] also logs into a replay
+    /// [`Record`] (a traced soak game: its bundle re-applies the rows). Off
+    /// by default, so a plain game pays nothing.
+    pub fn replay_next(on: bool) {
+        REPLAY_NEXT.with(|r| r.set(on));
+    }
+
     /// A record for card ids 1 to `cards`; allocates here, once.
     pub fn new(cards: usize) -> Self {
+        let record = REPLAY_NEXT
+            .with(Cell::get)
+            .then(|| Box::new(Record::new(Store::EMPTY)));
         Self {
             ring: FullRing::new(),
+            record,
             counts: ReachCounts {
                 cast: vec![0; cards + 1],
                 activated: vec![0; cards + 1],
@@ -82,8 +105,14 @@ fn bump(v: &mut [u32], card: u16) {
 }
 
 impl FullLog for Reach {
+    fn staged(&mut self) -> Option<&mut dyn StagedLog> {
+        self.record.as_deref_mut().map(|r| r as &mut dyn StagedLog)
+    }
     fn append(&mut self, ev: &Event) {
         self.ring.append(ev);
+        if let Some(r) = self.record.as_deref_mut() {
+            r.record(ev);
+        }
         let k = ev.kind & 0x7f;
         if k == K::PushSpell as u8 {
             bump(&mut self.counts.cast, ev.b as u16);
@@ -112,9 +141,13 @@ impl FullLog for Reach {
         self.ring.mark()
     }
     fn check(&self, mark: FullMark) -> Result<(), FullLogError> {
-        self.ring.check(mark)
+        self.ring.check(mark)?;
+        self.record.as_deref().map_or(Ok(()), |r| r.log.check(mark))
     }
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
-        self.ring.restore(mark)
+        self.ring.restore(mark)?;
+        self.record
+            .as_deref_mut()
+            .map_or(Ok(()), |r| r.restore(mark))
     }
 }

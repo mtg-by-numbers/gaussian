@@ -45,6 +45,12 @@ pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
 /// `Program::protection_filters` matches (CR 702.16a).
 pub const PROTECTION_FILTERED: u8 = 1 << 6;
 
+/// Bit 7 of `protection: u8`: one of the face's protection filters reads the
+/// source's entry choice, so a protection check fills its filter context from
+/// the protected permanent's own choice before it tests (CR 607.2). Equal to
+/// `gx_compile::mech::PROTECTED_BY_CHOSEN`.
+pub const PROTECTION_CHOSEN: u8 = 1 << 7;
+
 /// The colours entry `e` has protection from (CR 702.16a): its protection
 /// byte while it has the keyword.
 pub fn protection(e: &ChEntry) -> u8 {

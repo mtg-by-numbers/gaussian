@@ -379,3 +379,37 @@ fn the_logged_rows_refold_to_the_recorded_chain_hash() {
     );
     assert!(note.contains(&format!("{chain:016x}")), "{note}");
 }
+
+#[test]
+fn a_bundles_record_re_applies_to_the_recorded_end_hash() {
+    let Some(b) = panic_bundle("reapply") else {
+        return;
+    };
+    let note = std::fs::read_to_string(b.join("replay.txt")).expect("replay.txt");
+    let log = std::fs::read(b.join("events.log")).unwrap();
+    let chain = u64::from_le_bytes(log[..8].try_into().unwrap());
+    let n = u64::from_le_bytes(log[16..24].try_into().unwrap());
+    let line = note
+        .lines()
+        .find(|l| l.starts_with("reapplied"))
+        .unwrap_or_else(|| panic!("replay.txt re-applies the record: {note}"));
+    assert_eq!(
+        line,
+        format!("reapplied {n} events to the start store: hash {chain:016x}, end store matches")
+    );
+}
+
+#[test]
+fn a_corrupted_record_does_not_re_apply() {
+    use gx_log::replay::Record;
+    use gx_state::event::{Event, EventKind};
+    use gx_state::store::n4::Store;
+    let end = Box::new(Store::EMPTY);
+    let mut rec = Box::new(Record::new(Store::EMPTY));
+    let ok = play::reapply(&rec, &end).expect("an empty record re-applies");
+    assert!(ok.starts_with("reapplied 0 events"), "{ok}");
+    // A draw from an empty library names no object: a row replay refuses.
+    rec.record(&Event::new(EventKind::Draw, 0));
+    let err = play::reapply(&rec, &end).expect_err("a bad row does not re-apply");
+    assert!(err.contains("BadRow"), "{err}");
+}

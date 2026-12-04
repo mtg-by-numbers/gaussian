@@ -17,6 +17,7 @@
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err};
 use gx_state::event::EventKind;
+use gx_state::zone::ZoneClass;
 use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
 
 /// The replacement routines the general form names, by word.
@@ -106,6 +107,9 @@ pub struct ReplWords {
     /// replacement this card's resolution creates (D-M1S-3), served by
     /// `Program::repl_routine` by the creating routine id.
     pub routine: Option<ReplDef>,
+    /// `replacement dies-exile-instead "TOKEN"`: the def each rider's token has,
+    /// in rider order (`Program::repl_token`; CR 614.1a, 111.1).
+    pub riders: Vec<String>,
 }
 
 /// `replacement NAME` or `replacement KIND ROUTINE ARG affected=WORD [combat]`.
@@ -114,6 +118,26 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let first = c.word("a replacement name or kind")?;
     if let Some(n) = NAMES.iter().find(|n| n.name == first) {
         d.repl.defs.push(n.def);
+        return Ok(());
+    }
+    if first == "dies-exile-instead" {
+        // "If a nontoken creature an opponent controls would die, instead
+        // exile it and create a token" (CR 614.1a, 614.6, 111.1).
+        let token = c.string("the token's def name")?;
+        let Ok(rider) = u16::try_from(d.repl.riders.len()) else {
+            return err(line, "too many riders");
+        };
+        d.repl.riders.push(token);
+        d.repl.defs.push(ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16,
+            qualifier: qual::ANY,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::EXILE_RIDER, rider),
+            affected: filter::OPPONENT_NONTOKEN_CREATURE,
+            source: filter::ANY,
+        });
         return Ok(());
     }
     d.repl.defs.push(general(c, line, first)?);
@@ -207,7 +231,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement",
         parse: replacement,
-        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | KIND ROUTINE ARG affected=WORD [combat]",
+        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
     },
     Word {
         name: "replacement-routine",

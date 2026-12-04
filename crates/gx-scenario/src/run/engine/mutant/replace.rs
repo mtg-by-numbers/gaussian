@@ -71,6 +71,9 @@ group! {
     RegenStaysInCombat,
     /// Regenerating a permanent taps it even when it is already tapped (CR 701.26a).
     RegenTapsTapped,
+    /// An exile-instead replacement with a rider exiles the card but creates
+    /// no token: the token is part of the modified event (CR 614.1a, 614.6, 111.1).
+    ExileInsteadNoToken,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -98,6 +101,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// each per-effect regeneration mutant targets the scenarios exercising its
 /// specific part of CR 701.19a.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ExileInsteadNoToken,
+        &["614.1a"],
+        &["opponents-creatures-are-exiled-instead-and-leave-a-zombie"],
+    ),
     (
         M::ShieldAmountIgnored,
         &["615.7"],

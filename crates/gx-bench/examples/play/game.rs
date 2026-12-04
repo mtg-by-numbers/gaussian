@@ -3,8 +3,8 @@
 //! `playable::play`, with a decision cap and a decision hash).
 
 use gx_bench::real::{Real, RealBook};
-use gx_bench::real_cmdr::SPELLS;
 use gx_bench::real_cmdr::link::{self, List, Pool};
+use gx_bench::real_cmdr::{Reach, SPELLS};
 use gx_bench::transition::n4::{Policy, RealWorld, Seating};
 use gx_blob::StoreCodec;
 use gx_core::control::{Outcome, game::Options};
@@ -13,7 +13,7 @@ use gx_state::journal::Full;
 use gx_state::store::n4::Store;
 
 use super::metrics::Metrics;
-use super::trace::{Trace, quiet, take_panic};
+use super::trace::{Trace, quiet, reapply, take_panic};
 
 /// The turn cap per game (`gx-bench --decks`' default).
 pub const TURNS: u32 = 240;
@@ -212,7 +212,11 @@ impl Table {
         x: &mut Extras,
     ) -> (Played, Option<RealBook>) {
         let (real, seating) = self.seating(book, seed);
-        let (mut w, d) = match RealWorld::seat(real, seating) {
+        // A traced game logs into a replay record too (its bundle re-applies it).
+        Reach::replay_next(x.trace.is_some());
+        let seated = RealWorld::seat(real, seating);
+        Reach::replay_next(false);
+        let (mut w, d) = match seated {
             Ok(x) => x,
             Err(e) => return (Played::error(format!("seat: {e:?}")), None),
         };
@@ -242,6 +246,11 @@ impl Table {
                 t.first_row = r.ring.oldest();
                 t.chain = r.ring.hash();
             }
+            t.reapplied = w
+                .reach
+                .as_deref()
+                .and_then(|r| r.record.as_deref())
+                .map(|rec| reapply(rec, w.store()));
             let mut buf = vec![0u8; <Store as StoreCodec>::BYTES];
             if let Ok(n) = w.store().encode(&mut buf) {
                 buf.truncate(n);

@@ -37,6 +37,7 @@ mod player_rule;
 mod repl;
 mod routine;
 mod row;
+mod serve;
 mod statics;
 mod tokens;
 mod ward;
@@ -202,9 +203,15 @@ impl ScenarioProgram {
             if let Some(c) = row.statics.first() {
                 p.parts.insert(c.routine, attach::control_part(mutation));
             }
-            let (st, parts, filters) =
-                statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation)
-                    .map_err(|e| (i, e))?;
+            let (st, parts, filters) = statics::statics(
+                &d.statics,
+                i,
+                row.statics.len(),
+                (d.triggered.len(), d.granted_triggers.len()),
+                &mut ids,
+                mutation,
+            )
+            .map_err(|e| (i, e))?;
             row.statics.extend(st);
             p.parts.extend(parts);
             p.part_filters.extend(filters);
@@ -314,6 +321,7 @@ impl ScenarioProgram {
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
             triggers: ability::triggered(&d.triggered, ids, mutation)?,
+            granted: ability::granted(&d.granted_triggers, d.triggered.len(), ids, mutation)?,
             face,
             timing,
             cost,
@@ -333,6 +341,9 @@ impl ScenarioProgram {
                 (Mutation::SpellCopyLost, Some(t)) => routine(Some(
                     &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
                 ))?,
+                (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
+                    routine(Some(&mutant::rules::choose_first(t)))?
+                }
                 (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
             },
             consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,
@@ -412,25 +423,6 @@ impl ScenarioProgram {
             x: r.x,
             divide: r.divide,
             gift: r.gift,
-        })
-    }
-
-    fn trigger_row(&self, row: usize, i: usize) -> Option<Trigger<'_>> {
-        let t = self.rows.get(row)?.triggers.get(i)?;
-        let routine = TRIGGER_ROUTINES + u16::try_from(row * ABILITIES + i).ok()?;
-        Some(Trigger {
-            on: t.on,
-            seat: t.seat,
-            this: t.this,
-            filter: t.filter,
-            effect: Spell {
-                ops: &t.ops,
-                targets: &t.targets,
-                consts: &t.consts,
-                regs: t.regs,
-                routine,
-                ..Spell::EMPTY
-            },
         })
     }
 
@@ -596,19 +588,32 @@ impl Program for ScenarioProgram {
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         let k = usize::from(routine.checked_sub(TRIGGER_ROUTINES)?);
         (routine < STATIC_ROUTINES)
-            .then(|| self.trigger_row(k / ABILITIES, k % ABILITIES))
+            .then(|| {
+                let (row, i) = (k / ABILITIES, k % ABILITIES);
+                let own = self.rows.get(row)?.triggers.len();
+                if i < own {
+                    self.trigger_row(row, i)
+                } else {
+                    self.granted_row(row, i)
+                }
+            })
             .flatten()
     }
     fn trigger_batch(&self, routine: u16) -> bool {
         let Some(k) = routine.checked_sub(TRIGGER_ROUTINES).map(usize::from) else {
             return false;
         };
-        routine < STATIC_ROUTINES
-            && self
-                .rows
-                .get(k / ABILITIES)
-                .and_then(|r| r.triggers.get(k % ABILITIES))
-                .is_some_and(|t| t.batch)
+        if routine >= STATIC_ROUTINES {
+            return false;
+        }
+        let (row, i) = (k / ABILITIES, k % ABILITIES);
+        self.rows.get(row).is_some_and(|r| {
+            if i < r.triggers.len() {
+                r.triggers.get(i).is_some_and(|t| t.batch)
+            } else {
+                r.granted.get(i - r.triggers.len()).is_some_and(|t| t.batch)
+            }
+        })
     }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.conds
@@ -721,6 +726,9 @@ impl Program for ScenarioProgram {
     }
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         repl::serve(self, card, face)
+    }
+    fn repl_token(&self, card: u16, rider: u16) -> u16 {
+        repl::token(self, card, rider)
     }
     fn has_repl_routines(&self) -> bool {
         !self.routine_repls.is_empty()

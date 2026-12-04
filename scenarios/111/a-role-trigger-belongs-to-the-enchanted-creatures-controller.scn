@@ -1,0 +1,93 @@
+# A Role's attack trigger belongs to the creature it enchants, not to the Aura
+# that granted it (CR 603.3a, 613.1f): p1's Sorcerer Role token enchants p2's
+# creature, so when p2 attacks with it the scry 1 is p2's. A layer-6 "loses all
+# abilities" effect on the creature takes the granted trigger away for the rest
+# of that turn, so the same attacker does not scry.
+scenario a-role-trigger-belongs-to-the-enchanted-creatures-controller
+cites 111.10 111.10n 613.1f
+source cr-rule 111.10n
+seats 2
+format duel
+tag token attach combat trigger decision layers
+def "Bestow Lore" sorcery cost {U} token 1 "Lore Mantle" attached
+def "Lore Mantle" token-kind RoleSorcerer
+def "Dull Ray" instant cost {0} target creature lose-abilities target eot
+def "Meadow Cat" creature 2/2
+def "River Hound" creature 2/2
+
+[setup]
+card p1 hand "Bestow Lore" as @bestow1
+card p1 hand "Bestow Lore" as @bestow2
+card p1 hand "Dull Ray" as @dull
+card p2 battlefield "River Hound" as @hound1
+card p2 battlefield "Meadow Cat" as @hound2
+card p1 library "Filler Card" x 5
+card p2 library "Drawn Card" as @drawn
+card p2 library "Top Card" as @top
+card p2 library "Next Card" as @next
+card p2 library "Filler Card" x 5
+mana p1 {U}{U}
+await @role1 "Lore Mantle"
+await @role2 "Lore Mantle"
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bestow1 target @hound1
+p1 pass
+p2 pass
+p1 cast @bestow2 target @hound2
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 enchantment
+attached @role1 @hound1
+attached @role2 @hound2
+power @hound1 3
+toughness @hound2 3
+
+# p2's turn: the enchanted creature attacks, and its controller p2 scries.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @hound1 p1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 attack done
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @top
+p2 op DRAW p2 1
+
+[expect]
+zone @next hand
+zone @top library
+
+# p2's next turn: p1 strips hound2's abilities before attackers, so the
+# layer-6 grant is gone and the second attack pends nothing (still 1).
+[actions]
+p2 pass-to p2 main2
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+p2 pass
+p1 cast @dull target @hound2
+p1 pass
+p2 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @hound2 p1
+
+[expect]
+events TriggerPend 1

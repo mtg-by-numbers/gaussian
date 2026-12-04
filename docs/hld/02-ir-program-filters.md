@@ -641,13 +641,19 @@ flowchart LR
   the face bytes of `Row::mech` (`attach`, `enchant`, `protection`,
   `landwalk`, served as `Face` fields): protection from colours (702.16a) as a
   mask, and protection from a quality that is not a colour (702.16a: a subtype,
-  a card type, a mana value, or a union of them) as the quality's object filter,
-  compiled at `Site::Other` (it holds in any zone) onto `Row::protection_filters`
-  with bit 6 of the byte set (`gx_view::chars::PROTECTION_FILTERED`, read on a
-  cold path); a quality that matches every object sets bit 5 instead
-  (702.16j); a quality the front end cannot read, a compiled quality that
-  reads the ability's source, attachment or entry choice (the protection
-  checks fill only the protected permanent's controller), or more than four
+  a card type, a mana value, a colour count (multicoloured, monocoloured), an
+  object kind (permanent, spell, card), the chosen creature type or colour, or a
+  union of them) as the quality's object filter, compiled at `Site::Other` (it
+  holds in any zone) onto `Row::protection_filters` with bit 6 of the byte set
+  (`gx_view::chars::PROTECTION_FILTERED`, read on a cold path); a quality that
+  matches every object sets bit 5 instead (702.16j); one whose filter reads the
+  protected permanent's entry choice sets bit 7 as well
+  (`gx_view::chars::PROTECTION_CHOSEN`), and each of the four protection checks
+  fills `FilterCx`'s chosen marks from the protected permanent before it tests
+  (607.2); a quality the front end cannot read (players, a chosen card type, a
+  colour shared with another object), a compiled quality that reads the
+  ability's source, attachment or event group (the protection checks fill only
+  the protected permanent's controller and choice), or more than four
   qualities on one face refuses `engine:protection quality`; landwalk for a basic land
   type (702.14a; `engine:landwalk variant` otherwise), enchant (702.5a: the
   hosts' card types become the face's enchant restriction and the Aura spell's
@@ -1284,6 +1290,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `SHIELD` | 0x88 | `val` recipient (0 = none) | `val` remaining | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [614](../rules/614-616-replacement-prevention.md) | new |
 | `DEAL_DAMAGE_EXCESS` | 0x89 | `obj` source | `obj` recipient | `val` amount | `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [120](../rules/120-damage.md) | new |
+| `COLLECT_NEXT` | 0x8A | `set` | - | - | - | `FrameSet` | [701](../rules/701-moving-cards.md) | new |
+| `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1306,10 +1314,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 10, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 12, 12, 2]
 ```
 
-125 ops, against the 120 target of the vocabulary chart below. Every op that
+127 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

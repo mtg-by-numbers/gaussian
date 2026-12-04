@@ -1,0 +1,96 @@
+# "You may choose one: A or B" as the spell resolves (608.2d): one decision
+# that offers the lists as numbered options with "neither" last, never a
+# yes or no. Option 0 gains 1 life, option 1 gains 2, option 2 does nothing.
+# The same two-way choice behind a plain "you may" is two decisions: the
+# yes or no first, then the numbered options.
+scenario choose-one-of-two-on-resolution
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag resolve flow decision
+def "Fork Gift" instant cost {0} does "CHOOSE_VALUE r0, #259, ctx.controller; EQ r1, r0, #2; JUMP_IF r1, #7; JUMP_IF r0, #6; GAIN_LIFE ctx.controller, #1; JUMP #7; GAIN_LIFE ctx.controller, #2; RET"
+def "Maybe Fork" instant cost {0} may does "CHOOSE_VALUE r0, #258, ctx.controller; JUMP_IF r0, #4; GAIN_LIFE ctx.controller, #1; JUMP #5; GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 hand "Fork Gift" as @first
+card p1 hand "Fork Gift" as @second
+card p1 hand "Fork Gift" as @neither
+card p1 hand "Maybe Fork" as @asked
+card p1 hand "Maybe Fork" as @declined
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+life p1 20
+
+[actions]
+p1 choose 0
+
+[expect]
+life p1 21
+zone @first graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+life p1 23
+zone @second graveyard
+
+[actions]
+p1 cast @neither
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+life p1 23
+zone @neither graveyard
+decision p1 priority main1
+
+[actions]
+p1 cast @asked
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+life p1 23
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+life p1 23
+
+[actions]
+p1 choose 1
+
+[expect]
+life p1 25
+zone @asked graveyard
+
+[actions]
+p1 cast @declined
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+life p1 25
+zone @declined graveyard
+decision p1 priority main1

@@ -17,7 +17,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, Repl};
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::keyword::Keyword;
@@ -48,6 +48,9 @@ pub struct Rows {
     pub abilities: Vec<Vec<Face>>,
     /// Each triggered ability's, in order.
     pub triggers: Vec<Vec<Face>>,
+    /// The token of each `Repl::DiesExileInstead` replacement, in order: the
+    /// rider index of its `ReplDef` (CR 614.1a, 111.1).
+    pub repl: Vec<Face>,
 }
 
 impl Rows {
@@ -56,6 +59,7 @@ impl Rows {
         self.spell.is_empty()
             && self.abilities.iter().all(Vec::is_empty)
             && self.triggers.iter().all(Vec::is_empty)
+            && self.repl.is_empty()
     }
 }
 
@@ -135,7 +139,14 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Casting(_)
             | Ability::Prototype { .. }
             | Ability::CantBeCountered
-            | Ability::Replacement(_) => {}
+            | Ability::Replacement(Repl::PreventCombatDamageToSelf | Repl::GainLifePlus(_)) => {}
+            Ability::Replacement(Repl::DiesExileInstead { token, .. }) => {
+                if let Value::Fixed(1) = token.count {
+                    r.repl.push(face(&token.face, st)?);
+                } else {
+                    return Err("engine:replacement token count".into());
+                }
+            }
         }
     }
     Ok(r)

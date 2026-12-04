@@ -8,17 +8,20 @@
 //!   own mana cost (`ManaCostOf` the source);
 //! - a `ReduceCost` of the spell itself by constant amounts, generic or one
 //!   colour (CR 601.2f, 118.7);
-//! - an `AdditionalCost` that is mana only, once and not optional.
+//! - an `AdditionalCost` that is mana only, once and not optional;
+//! - an `AlternativeCost` whose every part is mana or one tap of `n` untapped
+//!   permanents its caster controls (CR 601.2b, 118.9).
 //!
 //! Refused by shape, each counted under its own name:
 //! `shape:additional cost parts` (a sacrifice, a discard or a tap as a cast
-//! cost needs a cost-parts stage in the `Cast` frame), `shape:conditional
-//! cast cost` (`CastingRule::If`, `Ability::CostBranch`), `shape:cast
-//! permission` (another origin, another zone, another player, a rider that
-//! is not the flashback exile), `shape:flashback cost` (a cost with a part
-//! that is not mana), `shape:cost amount` (an amount that counts),
-//! `shape:cost symbol` and `shape:alternative cost` (an alternative cost
-//! carries a rider the engine cannot yet tell the spell's effect about).
+//! cost needs a cost-parts stage in the `Cast` frame), `shape:alternative cost
+//! parts` (a part of an alternative cost that is not mana or one tap of a set),
+//! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
+//! `shape:conditional cast cost` (`CastingRule::If`, `Ability::CostBranch`),
+//! `shape:cast permission` (another origin, another zone, another player, a
+//! rider that is not the flashback exile), `shape:flashback cost` (a cost with
+//! a part that is not mana), `shape:cost amount` (an amount that counts) and
+//! `shape:cost symbol`.
 //! Any other `CastingRule` (flash, spend as any type, ...) returns `None`:
 //! today's refusal by its kind.
 //!
@@ -29,6 +32,7 @@ use super::{Refusal, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
+use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{CardType, Colour};
 
@@ -48,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/2";
+pub const VERSION: &str = "casting/3";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -272,6 +276,77 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     Ok(Casting::AdditionalMana(pips))
 }
 
+/// The mana part of an alternative cost as a [`ManaCost`]: the same symbols
+/// [`symbols`] accepts, so a hybrid or Phyrexian pip keeps its refusal.
+fn mana_part(syms: &Value) -> Result<ManaCost, Refusal> {
+    let mut m = ManaCost::default();
+    for (c, n) in symbols(syms)? {
+        match c {
+            None => m.generic = m.generic.saturating_add(n),
+            Some(Mana::W) => m.pips[0] = m.pips[0].saturating_add(n),
+            Some(Mana::U) => m.pips[1] = m.pips[1].saturating_add(n),
+            Some(Mana::B) => m.pips[2] = m.pips[2].saturating_add(n),
+            Some(Mana::R) => m.pips[3] = m.pips[3].saturating_add(n),
+            Some(Mana::G) => m.pips[4] = m.pips[4].saturating_add(n),
+            Some(Mana::C) => m.pips[5] = m.pips[5].saturating_add(n),
+            Some(Mana::Chosen) => return Err(shape("alternative cost parts")),
+        }
+    }
+    Ok(m)
+}
+
+/// The tap part of an alternative cost (CR 602.2b, 601.2h): one selection,
+/// `Exactly n` of a set the caster controls.
+fn tap_part(a: &Value) -> Result<CostPart, Refusal> {
+    let bad = || shape("alternative cost taps");
+    if !matches!(a.get("tapped"), Some(Value::Bool(true)))
+        || matches!(a.get("symbol"), Some(Value::Bool(true)))
+    {
+        return Err(bad());
+    }
+    let Some([sel]) = a.get("selections").and_then(Value::arr) else {
+        return Err(bad());
+    };
+    let n = sel
+        .get("choose")
+        .and_then(|c| c.get("Exactly"))
+        .filter(|e| kind(e) == Some("Constant"))
+        .and_then(|e| e.get("args").and_then(Value::int))
+        .and_then(|n| u8::try_from(n).ok())
+        .ok_or_else(bad)?;
+    let set = super::filter::set(sel.get("objects").unwrap_or(&Value::Null))
+        .map_err(|_| shape("alternative cost parts"))?;
+    Ok(CostPart::TapUntapped { count: n, set })
+}
+
+/// An alternative cost (CR 601.2b, 118.9): every part is mana or one tap of a
+/// set of untapped permanents its caster controls.
+fn alternative(cost: &Value) -> Result<Casting, Refusal> {
+    let parts = cost
+        .get("parts")
+        .and_then(Value::arr)
+        .ok_or_else(|| shape("alternative cost parts"))?;
+    if parts.is_empty() {
+        return Err(shape("alternative cost parts"));
+    }
+    let mut out = Vec::with_capacity(parts.len());
+    let mut taps = 0u8;
+    for p in parts {
+        match only(p) {
+            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
+            Some(("ChangeTapState", a)) => {
+                taps = taps.saturating_add(1);
+                if taps > 1 {
+                    return Err(shape("alternative cost parts"));
+                }
+                out.push(tap_part(a)?);
+            }
+            _ => return Err(shape("alternative cost parts")),
+        }
+    }
+    Ok(Casting::AlternativeCost(Box::new(Cost { parts: out })))
+}
+
 /// The ability a `Casting` or `CostBranch` ability's arguments `x` lower to, or `None` for today's `Ability::<kind>` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let Some((k, v)) = only(x) else {
@@ -285,7 +360,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         "Permission" => permission(v),
         "ReduceCost" => reduce(v),
         "AdditionalCost" => additional(v),
-        "AlternativeCost" => Err(shape("alternative cost")),
+        "AlternativeCost" => alternative(v),
         "If" => Err(shape("conditional cast cost")),
         _ => return None,
     };

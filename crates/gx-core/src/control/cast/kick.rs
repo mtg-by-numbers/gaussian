@@ -247,7 +247,7 @@ impl Pay {
         let base = if free {
             [0; 8]
         } else {
-            let Some(b) = origin::base(cx, o, spell) else {
+            let Some(b) = origin::base(cx, f, o, spell) else {
                 return Ok(None);
             };
             b

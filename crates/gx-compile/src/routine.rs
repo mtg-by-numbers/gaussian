@@ -46,6 +46,7 @@ mod tokens;
 mod arith;
 mod damage;
 mod discard;
+mod fight;
 mod flow;
 mod library;
 mod mana;
@@ -544,7 +545,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, t)?,
-        Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
+        Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) | Effect::ChooseOne(_) => {
+            flow::line(e, c, t)?
+        }
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
         Effect::ModalPick(x) => modal::line(&x.modal, c, t)?,
@@ -571,6 +574,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
         }
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
+        Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
     }
     Ok(())
@@ -688,7 +692,11 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         t.copies[usize::from(i)] = k;
     }
     t.prologue = t.lines.len();
-    for e in &b.effects {
+    for (i, e) in b.effects.iter().enumerate() {
+        // CR 111.1: the tokens a later fight pairs are collected as made.
+        if fight::collects(&b.effects, i) {
+            t.lines.push("COLLECT_NEXT s0".into());
+        }
         line(e, &mut c, &mut t)?;
     }
     t.lines.push("RET".into());

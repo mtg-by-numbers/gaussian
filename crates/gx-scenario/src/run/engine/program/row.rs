@@ -37,6 +37,9 @@ pub(super) struct Row {
     pub(super) layout: u8,
     /// Triggered abilities (CR 603.1).
     pub(super) triggers: Vec<TriggerRow>,
+    /// The triggered abilities the row grants to another object in layer 6,
+    /// served only by routine, after its own (CR 113.10, 613.1f).
+    pub(super) granted: Vec<TriggerRow>,
     /// The spell routine's constant pool (`filter` words).
     pub(super) consts: Vec<u32>,
     /// Face subtype ids (CR 205.3a).
@@ -88,6 +91,8 @@ pub(super) struct Row {
     pub(super) mode_pick: gx_prog::spell::ModePick,
     /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
     pub(super) repl_defs: Vec<ReplDef>,
+    /// The token card id of each exile rider (`Program::repl_token`).
+    pub(super) rider_tokens: Vec<u16>,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.

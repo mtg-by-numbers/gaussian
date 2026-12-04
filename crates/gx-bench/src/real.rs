@@ -357,6 +357,9 @@ impl Program for RealBook {
     fn has_repl_defs(&self) -> bool {
         self.replace.any()
     }
+    fn repl_token(&self, card: u16, rider: u16) -> u16 {
+        self.replace.token(card, rider)
+    }
     fn repl_defs(&self, card: u16, _: u8) -> &[gx_view::repl_index::ReplDef] {
         self.replace.of_card(card)
     }
@@ -417,7 +420,8 @@ impl RealBook {
             .map(|l| compile(&l.card, &st))
             .collect::<Result<Vec<_>, _>>()?;
         // Token faces become rows past the cards (card id = index + 1).
-        let token_names = tokens::link(&mut compiled)?;
+        let linked = tokens::link(&mut compiled)?;
+        let (token_names, riders) = (linked.names, linked.riders);
         // A row's id is its spell routine (the card id): every row must stay
         // below the statics' window, which is where a routine id stops being a
         // spell (D-1459-29).
@@ -456,7 +460,7 @@ impl RealBook {
         );
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
-        let replace = replace::Replaces::of(&rows)?;
+        let replace = replace::Replaces::of(&rows, riders)?;
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {

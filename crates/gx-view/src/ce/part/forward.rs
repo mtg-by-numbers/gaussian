@@ -256,6 +256,9 @@ macro_rules! forward_program {
         fn repl_defs(&$s, card: u16, face: u8) -> &[$crate::repl_index::ReplDef] {
             $inner.repl_defs(card, face)
         }
+        fn repl_token(&$s, card: u16, rider: u16) -> u16 {
+            $inner.repl_token(card, rider)
+        }
         fn has_repl_routines(&$s) -> bool {
             $inner.has_repl_routines()
         }

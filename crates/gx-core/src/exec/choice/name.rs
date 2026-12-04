@@ -42,6 +42,9 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
+        if matches!(b, Arg::Imm(i) if i >= super::option::OPTION_BASE) {
+            return self.choose_option_step(g, routine, ins, pc);
+        }
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
