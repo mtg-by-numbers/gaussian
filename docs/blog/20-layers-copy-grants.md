@@ -40,37 +40,32 @@ so the flying is gone. The "loses all abilities" effect removes everything befor
 including the granted trigger; the haste granted later stays (CR 113.10b, 113.10c).
 A set-base effect in 7b runs before a bonus in 7c even though the bonus is older.
 
-**When it runs.** Nothing is rebuilt from nothing during play. Each store write marks
-facets dirty; a read of an entry whose inputs are dirty refreshes first, in the order
-effects, then characteristics, then the indexes. The refresh seeds a set of objects
-(the dirty ones, plus every object an effect reaches that changed), walks it, compares
-each entry with what is stored, and repeats while the set grows. A tap or an attack
-touches only status bits and skips the walk. Several events in one step share one walk.
+**When it runs.** Nothing is rebuilt from nothing during play.
 
-**What it costs.** One chars entry per slot, always present, so the signature (types,
-colours, keywords, controller, status) is a read, not a computation. A game with no
-copy effect reads one effect entry for layer 1a and stops. A game with no grant reads
-one header word. A transition that writes nothing a layer reads touches nothing; that
-is a design budget (one AND), asserted in code only as "the dirty facets equal the
-inputs".
+- **Marks dirty.** Each store write marks the facets it touched; a tap or an attack
+  touches only status bits and skips the walk.
+- **Refresh.** A read of a dirty entry refreshes first: effects, then characteristics,
+  then the indexes. The walk covers the dirty objects plus those an effect reaches.
+- **Repeat.** It compares each entry with the stored one and repeats while the set
+  grows; several events in one step share one walk.
+
+**What it costs.** One entry per slot, always present, so reading a signature computes
+nothing. No copy effect or no grant: one entry or one header word read. Nothing written
+that a layer reads: one AND (a design budget, not measured).
 
 ## 2. Timestamps and dependencies
 
 Inside a layer, effects apply in a fixed order. The effect set is kept sorted by layer,
 then characteristic-defining abilities first (613.3), then timestamp (613.7).
 
-- **Stamps.** The store header holds a u32 counter. Entering a zone, attaching, turning
-  face up or down and transforming take the next stamp (613.7a-g); a resolution effect
-  takes one when it is written. Simultaneous stamps go in APNAP order, then the order
-  each player chose (613.7m); the ordering helper is `ce::stamp`.
+- **Stamps.** A u32 counter in the store header; entering a zone, attaching, turning
+  face up or down and transforming take the next stamp (613.7). Simultaneous stamps go
+  in APNAP order, then each player's chosen order (613.7m; `ce::stamp`).
 - **Started is per effect (613.6).** An effect that began in an earlier layer keeps
-  applying to the same objects even if its source loses its ability later in the walk.
-  One bit per effect records that it started.
-- **Dependency (613.8).** If applying effect A would change what effect B applies to or
-  does, B waits. Main builds this for layers 2, 4, 5, 6 and 7: a candidate flag in the
-  effect header says a pair may interact, then the walk confirms it by applying A to a
-  scratch copy and checking whether B's reach changes. A loop falls back to timestamp
-  order (613.8b), and the check is made again after each application (613.8c).
+  applying to the same objects even if its source loses its ability; one bit per effect.
+- **Dependency (613.8).** If applying A would change what B applies to, B waits. Built
+  for layers 2, 4, 5, 6 and 7: a header flag marks a candidate pair, a scratch trial
+  confirms it, a loop falls back to timestamp order (613.8b), re-checked per step (613.8c).
 
 **Cost.** The dependency step runs only for a layer whose header flag is set, so the
 common layer is one sorted sweep. A run longer than 32 entries, or more than 32 scratch
