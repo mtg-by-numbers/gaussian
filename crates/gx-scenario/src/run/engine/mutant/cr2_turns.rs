@@ -98,6 +98,9 @@ group! {
     NonAttackerBlocked,
     /// A creature put onto the block for another seat still blocks (CR 506.3e).
     WrongSeatBlocked,
+    /// The first main phase reads as the second and the second as the first:
+    /// "precombat" and "postcombat" main phase triggers swap (CR 505.1b).
+    MainPhasesSwapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -119,7 +122,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UnattackableTargetEnters, &["506.3c", "508.4a"]),
     (M::GrantOnOthersTurn, &["500.10a"]),
     (M::EndCombatTriggerLate, &["511.2"]),
-    (M::EndStepTriggerLate, &["513.1a"]),
+    (M::EndStepTriggerLate, &["513.1a", "513.2"]),
     (M::EndTurnDoesNothing, &["725.1"]),
     (M::EndTurnKeepsWaitingTriggers, &["725.1a"]),
     (M::EndTurnLeavesStackInGraveyard, &["725.1b"]),
@@ -138,6 +141,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EnteredBlockerTriggers, &["509.4"]),
     (M::NonAttackerBlocked, &["509.4a"]),
     (M::WrongSeatBlocked, &["506.3e"]),
+    (M::MainPhasesSwapped, &["505.1b"]),
 ];
 
 /// What the mutation saw before an action: the stack's size.

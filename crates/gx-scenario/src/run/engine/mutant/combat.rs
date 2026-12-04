@@ -9,6 +9,7 @@ use crate::run::Refusal;
 use gx_core::control::combat as cb;
 use gx_core::control::{self as ctl, Ctx, FrameKind};
 use gx_core::legal::{self, class, code};
+use gx_state::event::Event;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::Full;
 use gx_state::store::{self, ObjRef};
@@ -49,6 +50,13 @@ group! {
     /// to the last, a trampler's excess to what it attacks (CR 510.1c,
     /// 702.19b).
     DamageAutoDivided,
+    /// Damage dealt to a creature destroys it at once, whatever its amount:
+    /// the damage event's result is the destruction, not a mark (CR 120.5).
+    DamageDestroysAtOnce,
+    /// A wither or infect source's -1/-1 counters are marked as damage
+    /// instead: the damage result is read as ordinary damage (CR 120.4c,
+    /// 120.3d).
+    WitherAsDamage,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -68,6 +76,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CombatNeverEnds, &["511.3"]),
     (M::DamageAutoDivided, &["702.19b"]),
     (M::AttackTargetIgnored, &["802.3"]),
+    (M::DamageDestroysAtOnce, &["120.5"]),
+    (M::WitherAsDamage, &["120.4c"]),
 ];
 
 /// A live combat row: (row, slot, flags).
@@ -199,8 +209,90 @@ impl<G: Layout> Game<G> {
             Mutation::BlockersDealNothing if dealt => self.undo_damage(b, combat_role::ATTACKER),
             Mutation::DamageOneAtATime if dealt => self.blockers_die_first(b),
             Mutation::NoBlockerHitsPlayer if dealt => self.lone_blocked_hits(),
+            Mutation::DamageDestroysAtOnce => {
+                let _ = self.damage_destroys();
+            }
+            Mutation::WitherAsDamage => {
+                let _ = self.wither_as_damage();
+            }
             _ => {}
         }
+    }
+
+    /// CR 120.5 broken: a creature with any marked damage is destroyed by the
+    /// damage itself, not by the state-based check that lethal damage waits
+    /// for.
+    fn damage_destroys(&mut self) -> Result<(), Refusal> {
+        use gx_state::zone::{self, Cause, Pos, pack_dest};
+        use gx_view::derive::Buffer;
+        const CREATURE: u16 = 1 << 3;
+        let n = self.n();
+        let bf = zone::battlefield(n);
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok();
+        let victims: Vec<(u32, u8)> = {
+            let v = self.d.view();
+            self.g
+                .regions()
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(si, s)| {
+                    s.zone == bf
+                        && s.damage != 0
+                        && gx_view::chars::get(&v, *si)
+                            .is_some_and(|e| gx_view::chars::types(&e) & CREATURE != 0)
+                })
+                .map(|(si, s)| {
+                    let o = ObjRef {
+                        slot: si as u16,
+                        incarnation: s.incarnation,
+                    };
+                    (o.to_u32(), s.owner())
+                })
+                .collect()
+        };
+        for (obj, owner) in victims {
+            let dest = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+            self.emit(Event::zone_move(0, obj, dest, Cause::Destroy))?;
+        }
+        Ok(())
+    }
+
+    /// CR 120.4c, 120.3d broken: a -1/-1 counter from a wither or infect
+    /// source is read as marked damage instead of a result of its own.
+    fn wither_as_damage(&mut self) -> Result<(), Refusal> {
+        use gx_view::sba_cand::counter;
+        let bf = zone::battlefield(self.n());
+        let list: Vec<(usize, u32, u32)> = {
+            let slots: Vec<_> = self.g.regions().slots.iter().copied().enumerate().collect();
+            let spill = self.g.facts().counter_spill;
+            slots
+                .into_iter()
+                .filter(|(_, s)| s.zone == bf && s.damage == 0)
+                .filter_map(|(si, s)| {
+                    let k = gx_view::sba_cand::counters_in(spill, &s, counter::MINUS_ONE);
+                    (k > 0).then(|| {
+                        let o = ObjRef {
+                            slot: si as u16,
+                            incarnation: s.incarnation,
+                        };
+                        (si, k, o.to_u32())
+                    })
+                })
+                .collect()
+        };
+        for (si, k, obj) in list {
+            let c = u32::from(counter::MINUS_ONE) | k << 8;
+            let ev = Event::new(
+                gx_state::event::EventKind::RemoveCounters,
+                0,
+            )
+            .with_a(obj)
+            .with_c(c);
+            self.emit(ev)?;
+            self.write_slot(si, |x| x.damage = x.damage.saturating_add(k as u16));
+        }
+        Ok(())
     }
 
     /// Sets (`set`) or clears `bits` back to the old slot's on each slot `pick` selects.

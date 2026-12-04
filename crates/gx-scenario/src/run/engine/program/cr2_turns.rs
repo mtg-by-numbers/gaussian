@@ -53,11 +53,25 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     },
     TriggerWord {
         name: "main1",
-        on: |_| (On::Step(MAIN1), seat::YOU),
+        on: |m| {
+            let at = if m == Mutation::MainPhasesSwapped {
+                MAIN2
+            } else {
+                MAIN1
+            };
+            (On::Step(at), seat::YOU)
+        },
     },
     TriggerWord {
         name: "main2",
-        on: |_| (On::Step(MAIN2), seat::YOU),
+        on: |m| {
+            let at = if m == Mutation::MainPhasesSwapped {
+                MAIN1
+            } else {
+                MAIN2
+            };
+            (On::Step(at), seat::YOU)
+        },
     },
 ];
 

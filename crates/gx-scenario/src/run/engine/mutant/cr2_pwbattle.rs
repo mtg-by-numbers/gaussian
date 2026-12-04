@@ -7,6 +7,7 @@ use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
+use gx_state::event::emit::{protector_of, with_protector};
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
@@ -31,6 +32,16 @@ group! {
     /// A battle is controlled by the seat after its owner, so its protector
     /// is another seat (CR 310.9b).
     ProtectorMoved,
+    /// A battle's protector is not the defending player for blocks: its
+    /// controller is, so the protector's creatures are not offered to block
+    /// the battle (CR 310.9d).
+    ProtectorCannotBlock,
+    /// A protector may attack the battle it protects, as though it were not
+    /// the defending player (CR 310.9b).
+    ProtectorMayAttack,
+    /// A new protector is written beside the old one instead of replacing it:
+    /// the first protector stays (CR 310.9f).
+    ProtectorKeptOldest,
     /// A battle is cast at instant speed (CR 310.1).
     BattlesAtInstantSpeed,
     /// A battle reads as an Equipment: it stays attached to its host (CR 310.10).
@@ -89,6 +100,8 @@ pub const ALL: &[(M, &[&str])] = &[
         &["310.5", "310.6", "310.8", "120.3h", "704.5w"],
     ),
     (M::ProtectorMoved, &["310.9b", "310.9c"]),
+    (M::ProtectorCannotBlock, &["310.9d"]),
+    (M::ProtectorKeptOldest, &["310.9f"]),
     (M::BattlesAtInstantSpeed, &["310.1"]),
     (M::BattleStaysAttached, &["310.10"]),
     (M::DefenseNotCounters, &["310.4c", "122.1g"]),
@@ -114,6 +127,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ProtectorMayAttack,
+        &["310.9b"],
+        &["the-protector-cannot-attack-its-battle"],
+    ),
     (
         M::EnterCountersIgnored,
         &["614.1c", "122.6"],
@@ -174,6 +192,17 @@ impl Hooks for M {
         if self == M::EntryReadsTheOldFace {
             return entry_reads_old_face(g, b);
         }
+        if self == M::ProtectorCannotBlock {
+            return protector_cannot_block(g);
+        }
+        if self == M::ProtectorMayAttack {
+            protector_may_attack(g);
+            return Ok(());
+        }
+        if self == M::ProtectorKeptOldest {
+            protector_kept_oldest(g, b);
+            return Ok(());
+        }
         let (bit, id) = match self {
             M::ProtectorMoved
             | M::ProtectorCleared
@@ -222,6 +251,85 @@ impl Hooks for M {
         }
         Ok(())
     }
+}
+
+/// A non-Siege battle whose protector is its own controller is re-designated
+/// to another seat, so its protector may attack it (CR 310.9b broken).
+fn protector_may_attack<G: Layout>(g: &mut Game<G>) {
+    let n = g.n();
+    let bf = zone::battlefield(n);
+    let n = n as u8;
+    let who: Vec<usize> = g
+        .g
+        .regions()
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.zone == bf && protector_of(s.cmdr) == Some(s.controller()))
+        .map(|(si, _)| si)
+        .collect();
+    for si in who {
+        let ctl = g.g.regions().slots[si].controller();
+        let to = (ctl + 1) % n;
+        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(to)));
+    }
+}
+
+/// Restores each battle's protector before the action, so a new protector
+/// never replaces the old one (CR 310.9f broken).
+fn protector_kept_oldest<G: Layout>(g: &mut Game<G>, b: &Before) {
+    let bf = zone::battlefield(g.n());
+    let keep: Vec<(usize, u8)> = {
+        let r = g.g.regions();
+        r.slots
+            .iter()
+            .zip(&b.slots)
+            .enumerate()
+            .filter_map(|(si, (now, old))| {
+                let p = protector_of(old.cmdr)?;
+                (now.zone == bf
+                    && now.incarnation == old.incarnation
+                    && protector_of(now.cmdr) != Some(p))
+                .then_some((si, p))
+            })
+            .collect()
+    };
+    for (si, p) in keep {
+        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(p)));
+    }
+}
+
+/// Clears the protector of every battle an attacker is attacking, after the
+/// attack is declared: the battle's controller becomes its defending player,
+/// so the protector is not offered to block for it (CR 310.9d broken).
+fn protector_cannot_block<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    use gx_state::event::designation;
+    use gx_state::event::emit::{combat_role, protector_of};
+    let bf = zone::battlefield(g.n());
+    let targets: Vec<u32> = g
+        .g
+        .regions()
+        .combatants
+        .iter()
+        .filter(|c| c.obj != 0 && c.flags & combat_role::MASK == combat_role::ATTACKER)
+        .map(|c| c.target)
+        .filter(|&t| t >= gx_core::exec::SEAT_LIMIT)
+        .collect();
+    for t in targets {
+        let o = ObjRef::from_u32(t);
+        let si = usize::from(o.slot);
+        let Some(sl) = g.g.regions().slots.get(si) else {
+            continue;
+        };
+        if sl.zone != bf || sl.incarnation != o.incarnation || protector_of(sl.cmdr).is_none() {
+            continue;
+        }
+        let ev = Event::new(EventKind::Undesignate, 0)
+            .with_a(t)
+            .with_c(u32::from(designation::PROTECTOR));
+        g.emit(ev)?;
+    }
+    Ok(())
 }
 
 /// For each slot that entered the battlefield from another zone and changed
