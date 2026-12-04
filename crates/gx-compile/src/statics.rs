@@ -138,6 +138,15 @@ pub enum Op {
     /// Layer 7c: power and toughness each double the value the walk holds
     /// (CR 613.4c, 613.8b).
     Double,
+    /// Layer 1a: the copiable values become the `CopyVal` its `COPY_VALUE`
+    /// left in registers `p` and `t` when the effect was made (CR 707.2,
+    /// 613.1a, 613.2a; `crate::layout::copy`).
+    Copy {
+        /// The register holding the `CopyVal`'s low 16 bits.
+        p: u8,
+        /// The register holding its high 16 bits.
+        t: u8,
+    },
 }
 
 /// One layer part of a static.
@@ -472,12 +481,16 @@ pub fn row(
                 return Err("engine:player rule scope".to_owned());
             }
             // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
-            // two changes (M1S-4, M1L-22) are built by their lanes.
-            Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::MaxBlockers(_) => {
+            // two changes (M1S-4, M1L-22) are built by their lanes. A layer-1a
+            // copy (CR 707.2, 613.1a) keeps refusing as a static: a walk part
+            // has no `COPY_VALUE` to read; `crate::layout::copy` builds the
+            // copy a resolving effect makes.
+            Change::FlashFor(_)
+            | Change::ProhibitGameEnd { .. }
+            | Change::MaxBlockers(_)
+            | Change::CopyOf(_) => {
                 return Err(no_part(c));
             }
-            // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
-            Change::CopyOf(o) => crate::layout::copy::copy_of(o)?,
             // A tax on declaring attackers or blockers: a combat check.
             Change::Rule(ref x) if crate::combat::is_tax(x) => {
                 combat.push(crate::combat::check(x, &sc, tax_flags)?);

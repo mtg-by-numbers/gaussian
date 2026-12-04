@@ -19,7 +19,10 @@
 //! The set is filled before the effect is made and copied into one locked
 //! set (CR 611.2c): one record, not one per object. An amount of X loads
 //! `ctx.x` into a register and the part reads it from the registers when
-//! the effect is made (CR 611.2d); its fixed partner is loaded beside it.
+//! the effect is made (CR 611.2d); its fixed partner is loaded beside it. A
+//! copy change reads its object's copiable values the same way, with
+//! `COPY_VALUE` into the two registers its layer-1a part reads
+//! (`crate::layout::copy`, CR 707.2).
 //!
 //! Refusals: `engine:effect parts` (more than 7 changes),
 //! `engine:effect count` (more than 32 effects in one routine),
@@ -99,6 +102,36 @@ impl Rows {
     }
 }
 
+/// The operand of an object a change names, for an op that reads it: the
+/// source, a target register, or the object its source is attached to
+/// (CR 115.1, 301.5f).
+pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    Ok(match o {
+        ObjRef::Source => "ctx.self".to_owned(),
+        ObjRef::Target(i) => format!("r{i}"),
+        ObjRef::AttachedToSource => {
+            let r = t.reg()?;
+            t.lines.push(format!(
+                "GET r{r}, ctx.self, #{}",
+                gx_prog::filter::prop::ATTACHED
+            ));
+            format!("r{r}")
+        }
+        // The source's card is a filter atom, never an effect's object.
+        ObjRef::SourceCard => return Err("engine:effect source card".into()),
+        // CR 400.7j: a paid object is read only as the power its leg wrote
+        // to X, never as a change's object.
+        ObjRef::Paid(_) => return Err("compile:paid object".into()),
+        ObjRef::AttachedToSourceLki => {
+            return Err("engine:attached to source lki not built".into());
+        }
+        // M1L-19 (seam M1-IR2): built by that lane.
+        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+            return Err("engine:object after a move not built".into());
+        }
+    })
+}
+
 /// The registers an X pump reads, or the fixed number's immediate.
 fn operand(a: Amount) -> String {
     match a {
@@ -115,6 +148,11 @@ fn parts(
 ) -> Result<Vec<EffectPart>, Refusal> {
     if x.changes.len() >= SLOT {
         return Err("engine:effect parts".into());
+    }
+    // CR 707.2, 613.2a: one `COPY_VALUE` fills the registers one copy part
+    // reads, so two copy changes in one effect have no registers to share.
+    if crate::layout::copy::one(x)?.is_some() && regs.is_some() {
+        return Err("engine:effect copy registers".into());
     }
     x.changes
         .iter()
@@ -194,7 +232,7 @@ fn parts(
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(o) => EffectPart {
                     op: crate::layout::copy::copy_of(o)?,
-                    from_regs: false,
+                    from_regs: true,
                 },
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
@@ -359,34 +397,18 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     };
     match &x.on {
         Recipient::Target(i) => {
+            crate::layout::copy::line(x, c, t)?;
             emit_pump(c, t)?;
             t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
         }
         Recipient::Objects(ObjSet::One(o)) => {
-            let o = match o {
-                ObjRef::Source => "ctx.self".to_owned(),
-                ObjRef::Target(i) => format!("r{i}"),
-                ObjRef::AttachedToSource => {
-                    let r = t.reg()?;
-                    t.lines.push(format!(
-                        "GET r{r}, ctx.self, #{}",
-                        gx_prog::filter::prop::ATTACHED
-                    ));
-                    format!("r{r}")
-                }
-                // The source's card is a filter atom, never an effect's object.
-                ObjRef::SourceCard => return Err("engine:effect source card".into()),
-                // CR 400.7j: a paid object is read only as the power its leg
-                // wrote to X, never as a pump's recipient.
-                ObjRef::Paid(_) => return Err("compile:paid object".into()),
-                ObjRef::AttachedToSourceLki => {
-                    return Err("engine:attached to source lki not built".into());
-                }
-                // M1L-19 (seam M1-IR2): built by that lane.
-                ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
-                    return Err("engine:object after a move not built".into());
-                }
-            };
+            let o = object_operand(o, t)?;
+            // The affected object's register must survive the COPY_VALUE: it
+            // is read again by ADD_EFFECT (CR 611.2d).
+            if t.next > crate::layout::copy::COPY_REGS.0 && crate::layout::copy::one(x)?.is_some() {
+                return Err("engine:effect copy registers".into());
+            }
+            crate::layout::copy::line(x, c, t)?;
             emit_pump(c, t)?;
             t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
@@ -410,6 +432,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
             patch_skips(&mut t.lines, &skips, nx);
+            crate::layout::copy::line(x, c, t)?;
             emit_pump(c, t)?;
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
