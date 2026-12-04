@@ -1,0 +1,80 @@
+# Four seats, the active seat is p1: "each player discards a card". The
+# round is APNAP from p1; a later seat knows that the earlier seats chose
+# (CR 101.4b) but not which card they chose, because a card in a hand is
+# chosen face down (CR 101.4a): at p3's decision the round's two picks are
+# shown as cards, never by their names, and the pick of the seat that is
+# choosing is not counted yet.
+scenario the-picks-of-a-hidden-choice-stay-face-down
+cites 101.4b
+source cr-rule 101.4b
+seats 4
+format commander
+tag multiplayer apnap decision
+
+def "Twin Ledger" sorcery cost {0} does "DISCARD ctx.controller, #1, #1; RET"
+def "Ash Pile" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 hand "Twin Ledger" as @spell
+card p1 hand "Ash Pile" as @p1a
+card p1 hand "Ash Pile" as @p1b
+card p2 hand "Ash Pile" as @p2a
+card p2 hand "Ash Pile" as @p2b
+card p3 hand "Ash Pile" as @p3a
+card p3 hand "Ash Pile" as @p3b
+card p4 hand "Ash Pile" as @p4a
+card p4 hand "Ash Pile" as @p4b
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+picked
+
+[actions]
+p1 choose @p1a
+
+[expect]
+decision p2 choose
+picked hidden
+
+[actions]
+p2 choose @p2a
+
+[expect]
+decision p3 choose
+picked hidden hidden
+
+[actions]
+p3 choose @p3a
+
+[expect]
+decision p4 choose
+picked hidden hidden hidden
+
+[actions]
+p4 choose @p4a
+
+[expect]
+zone @p1a graveyard
+zone @p2a graveyard
+zone @p3a graveyard
+zone @p4a graveyard
+zone @p1b hand
+zone @spell graveyard
+decision p1 priority main1

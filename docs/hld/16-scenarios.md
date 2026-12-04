@@ -194,6 +194,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "counter" @h KIND N | "damage" @h N | "power" @h INT
            | "toughness" @h INT | "tape-empty"
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
+           | "picked" (@h | "hidden")*
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "castable" @h | "not-castable" @h
            | ("offered" | "not-offered") OFFER | "poison" SEAT N
@@ -350,7 +351,10 @@ no `activated` line has no abilities, and `activate` on it is `not-impl`, on the
 engine reads (a back face, a copy's card); an index past it is a `fail`. `mode
 @h N...` and `share @h I N` read the stack object the handle's card became (the
 mode mask is exactly the bits N named; target I's share), and `library SEAT @h...` holds when
-the library's top cards are those cards, top first.
+the library's top cards are those cards, top first. `picked @h... hidden...` reads
+the open APNAP round at the pending decision as its seat sees it (`gx-view::seat_view::round_picks`):
+a handle for each pick the seat knows, `hidden` for a card 101.4a leaves face down, and no fewer
+or more picks than the round has made (CR 101.4b).
 
 Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the
 state-based checks read; a keyword's word (`flying`, `first-strike`) is a

@@ -478,9 +478,29 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             let h = c.handle()?;
             Expect::Share(h, c.uint("a target index")?, c.uint("a share")?)
         }
+        // `picked @h... hidden...`: the earlier picks of the open APNAP round
+        // as the pending decision's seat sees them (CR 101.4b, 101.4a).
+        "picked" => Expect::Picked(picked_list(c)?),
         _ => match ext::find(kw, ext::Kind::Expect) {
             Some((g, w)) => Expect::Ext(ext::fact(c, g, w)?),
             None => return err(line, format!("unknown expectation {kw:?}")),
         },
     })
+}
+
+/// The arguments of a `picked` expectation: a handle for each pick the seat
+/// knows, `hidden` for a card 101.4a leaves face down (CR 101.4b).
+fn picked_list(c: &mut Cur<'_>) -> Result<Vec<Pick>, Problem> {
+    let mut ps = Vec::new();
+    while let Some(w) = c.peek_word() {
+        if w == "hidden" {
+            c.i += 1;
+            ps.push(Pick::Hidden);
+        } else if w.starts_with('@') {
+            ps.push(Pick::Card(c.handle()?));
+        } else {
+            break;
+        }
+    }
+    Ok(ps)
 }

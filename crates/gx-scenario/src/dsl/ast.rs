@@ -224,6 +224,18 @@ pub enum Expect {
     ChosenWord(String, u8),
     /// A wave-2 lane's expectation (`dsl::ext`).
     Ext(ExtFact),
+    /// `picked @h...|hidden...`: the objects an open APNAP round has picked
+    /// so far, as the pending decision's seat sees them (CR 101.4b): a
+    /// handle for a card it knows, `hidden` for one it does not (CR 101.4a).
+    Picked(Vec<Pick>),
+}
+
+/// One pick in a `picked` expectation: the card the seat sees, or a card
+/// 101.4a leaves face down (shown as a card, never by its name).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Card(String),
+    Hidden,
 }
 
 /// A combat fact a scenario checks (10-combat).

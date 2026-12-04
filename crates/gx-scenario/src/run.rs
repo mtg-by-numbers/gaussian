@@ -427,6 +427,13 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::TapeEmpty
                 | Expect::NoDecision
                 | Expect::Winner(None) => {}
+                Expect::Picked(ps) => {
+                    for p in ps {
+                        if let dsl::Pick::Card(h) = p {
+                            used.push(h);
+                        }
+                    }
+                }
             },
         }
         for h in used {

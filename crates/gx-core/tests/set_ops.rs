@@ -645,3 +645,15 @@ RET";
     let _ = resolve_all(&mut w, p);
     assert_eq!(w.life(caster), life, "both registers lost the new objects");
 }
+
+/// `gx-view`'s seat view reads an APNAP round's picks by the `ckind` bit
+/// `gx-core` sets (`APNAP`): the two must agree, so the view shows the picks
+/// of a round and not of a single chooser (CR 101.4b).
+#[test]
+fn the_seat_view_reads_the_apnap_bit() {
+    assert_eq!(
+        gx_view::seat_view::APNAP,
+        gx_core::control::choose::APNAP,
+        "the seat view's APNAP bit"
+    );
+}

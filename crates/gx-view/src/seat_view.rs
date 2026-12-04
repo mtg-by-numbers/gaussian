@@ -122,6 +122,56 @@ pub fn redact_links(
     k
 }
 
+/// The `ckind` bit of an APNAP round (`gx-core::control::choose::APNAP`,
+/// pinned equal by a `gx-core` test): every live seat chooses, in turn order.
+pub const APNAP: u8 = 0x80;
+
+/// Calls `f(slot, card)` for each object an open APNAP round has picked so
+/// far, as `seat` sees it (CR 101.4b, 101.4a): the pick set of the `Choose`
+/// frame at `at`, in slot order, with the card id `seat` sees — the pick's
+/// own card when it knows the object ([`sees`]), else [`UNKNOWN_CARD`] (a
+/// pick 101.4a leaves face down, which is still shown as a card). Returns
+/// `None` when the frame at `at` is not a `Choose` frame of an APNAP round
+/// over objects; otherwise the number of picks. A caller reads the frame of
+/// the decision it is showing (`gx-core::control::frame_at`); nothing here
+/// writes, so a seat that asks costs one byte test per pick.
+pub fn round_picks(
+    frames: &[u8],
+    at: usize,
+    slots: &[Slot],
+    seat: u8,
+    n: usize,
+    mut f: impl FnMut(usize, u16),
+) -> Option<usize> {
+    let Some(&[kind, _, s0, s1, _, _, _, _]) = frames.get(at..at + frame::HEADER) else {
+        return None;
+    };
+    let size = usize::from(u16::from_le_bytes([s0, s1]));
+    if kind != CHOOSE_KIND || size < FrameChoose::SIZE {
+        return None;
+    }
+    let ck = *frames.get(at + core::mem::offset_of!(FrameChoose, ckind))?;
+    if ck & APNAP == 0 || choose_pick::OBJECT_KINDS >> (ck & 0x0f) & 1 == 0 {
+        return None;
+    }
+    let set = frames.get(at + FrameChoose::SIZE..at + size)?;
+    let mut picked = 0;
+    for (i, s) in slots.iter().enumerate() {
+        let Some(b) = set.get(i / 8) else { break };
+        if b & (1 << (i % 8)) == 0 {
+            continue;
+        }
+        let card = if sees(s, seat, n) {
+            s.card
+        } else {
+            UNKNOWN_CARD
+        };
+        f(i, card);
+        picked += 1;
+    }
+    Some(picked)
+}
+
 /// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`;
 /// returns how many.
 fn clear_hidden(set: &mut [u8], slots: &[Slot], seat: u8, n: usize) -> usize {

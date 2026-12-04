@@ -1,0 +1,101 @@
+# Four seats, the active seat is p1, and the routine walks the seats in turn
+# order from it: "each player chooses a creature they control", and when the
+# third seat (p3) chooses, that choice makes every player choose a creature
+# (CR 101.4d). The new round is the round's, not a step that follows the seat
+# that caused it: APNAP restarts from the active seat, so p1 is asked again
+# before p4 - the seat whose turn of the first walk is still outstanding.
+scenario a-choice-that-asks-an-earlier-seat-restarts-the-round
+cites 101.4d
+source cr-rule 101.4d
+seats 4
+format commander
+tag multiplayer apnap decision
+
+def "Standing Call" sorcery cost {0} does "FOR_EACH_SEAT r0, #0, #7; CHOOSE_OBJ r1, #0, r0; EQ r4, r0, #2; JUMP_IF_NOT r4, #6; LOAD r2, #255; CHOOSE_OBJ r1, #0, r2; NEXT #0; RET" filter "creature"
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Bramble Cub" as @a1
+card p1 battlefield "Ridge Cub" as @a2
+card p2 battlefield "Bramble Cub" as @b1
+card p2 battlefield "Ridge Cub" as @b2
+card p3 battlefield "Bramble Cub" as @d1
+card p3 battlefield "Ridge Cub" as @d2
+card p4 battlefield "Bramble Cub" as @e1
+card p4 battlefield "Ridge Cub" as @e2
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Standing Call" as @spell
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @d1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b2
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @d2
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @e1
+
+# The first walk's last seat (p4) chooses after the round that p3 raised.
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @e2
+
+[expect]
+decision p1 priority main1
+zone @spell graveyard
