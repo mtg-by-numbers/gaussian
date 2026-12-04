@@ -1,6 +1,6 @@
 # Policy cost
 
-A decision through `gx_policy::answer` costs 833 instructions for `random`, 869 for `fixed` and 6,265 for `heuristic` in four-seat Commander games (medians over seeds 1 to 3, measured at `725f87f79c`). Policy work was isolated in one non-inlined seam with Callgrind `--toggle-collect` and compared against `gx_policy::Replay` of the exact recorded answers over the same seeds and event-chain hashes. The gated `gx-bench` rows are separate work that comes later once the protected bench suite is opened.
+A decision through `gx_policy::answer_with_names` costs 833 instructions for `random`, 869 for `fixed` and 6,265 for `heuristic` in four-seat Commander games (medians over seeds 1 to 3, measured at `725f87f79c`). Policy work was isolated in one non-inlined seam with Callgrind `--toggle-collect` and compared against `gx_policy::Replay` of the exact recorded answers over the same seeds and event-chain hashes. The gated `gx-bench` rows are separate work that comes later once the protected bench suite is opened.
 
 ```mermaid
 xychart-beta
@@ -60,16 +60,16 @@ cargo run --release -p gx-bench --example policy_cost -- --policy heuristic --se
 
 ### Isolating policy calls and Replay differencing
 
-- **Workload.** Each seed plays the four pinned Commander decks (`gx_bench::real_cmdr::load_fixed`, 40 starting life, commanders in the command zone, automatic payment enabled) with all four seats running the same `gx-policy` baseline through `gx_policy::answer`. All nine games ran to natural completion under the default 300-turn cap.
-- **Policy-call isolation.** `policy_cost.rs` routes every policy invocation through one `#[inline(never)]` function (`policy_call`), which pulls `derived` `chars` when `Info::needs_chars` is set and calls `gx_policy::answer`. Callgrind runs with `--collect-atstart=no --toggle-collect=*policy_call*` so card loading and engine transitions contribute zero instructions.
-- **Whole-game Replay differencing.** A second pass runs `--mode both` with `--collect-atstart=no --toggle-collect=*play_policy_game* --toggle-collect=*play_replay_game*`, playing the game once with the policy (recording every answer) and once with `gx_policy::Replay` over those answers. Both runs fold every emitted event into the `gxchain64` chain hash and fail if hashes, decisions, turns or winners differ. Because `Replay` still enters `gx_policy::answer` (building `SeatView` each decision) and `heuristic`'s `chars::pull` warms `derived` for the engine, `Ir(with) - Ir(Replay)` isolates `Policy::choose` plus net `chars::pull` cost and sits slightly below isolated `policy_call` `Ir`.
+- **Workload.** Each seed plays the four pinned Commander decks (`gx_bench::real_cmdr::load_fixed`, 40 starting life, commanders in the command zone, automatic payment enabled) with all four seats running the same `gx-policy` baseline through `gx_policy::answer_with_names`. All nine games ran to natural completion under the default 300-turn cap.
+- **Policy-call isolation.** `policy_cost.rs` routes every policy invocation through one `#[inline(never)]` function (`policy_call`), which pulls `derived` `chars` when `Info::needs_chars` is set and calls `gx_policy::answer_with_names`. Callgrind runs with `--collect-atstart=no --toggle-collect=*policy_call*` so card loading and engine transitions contribute zero instructions.
+- **Whole-game Replay differencing.** A second pass runs `--mode both` with `--collect-atstart=no --toggle-collect=*play_policy_game* --toggle-collect=*play_replay_game*`, playing the game once with the policy (recording every answer) and once with `gx_policy::Replay` over those answers. Both runs fold every emitted event into the `gxchain64` chain hash and fail if hashes, decisions, turns or winners differ. Because `Replay` still enters `gx_policy::answer_with_names` (building `SeatView` each decision) and `heuristic`'s `chars::pull` warms `derived` for the engine, `Ir(with) - Ir(Replay)` isolates `Policy::choose` plus net `chars::pull` cost and sits slightly below isolated `policy_call` `Ir`.
 
 ### Suite rows (report-only)
 
 `crates/gx-bench/src/policy_cost.rs` also registers a report-only pair of rows per baseline (`first`, `random`, `fixed`, `heuristic`) under `gx_bench::suite::policy_cost` (`gx-bench --list-policy`, outside `suite::all` and the regression gate):
 
-- **`policy_<name>@4`**: setup plays one four-seat real Commander game at a fixed seed through `gx_policy::answer`, recording every answer; each measured iteration restores the starting snapshot and replays the game under the armed checking allocator with the baseline answering.
-- **`policy_<name>_replay@4`**: the same starting snapshot replayed under the armed checking allocator with `gx_policy::Replay` over the recorded answers through `gx_policy::answer`.
+- **`policy_<name>@4`**: setup plays one four-seat real Commander game at a fixed seed through `gx_policy::answer_with_names`, recording every answer; each measured iteration restores the starting snapshot and replays the game under the armed checking allocator with the baseline answering.
+- **`policy_<name>_replay@4`**: the same starting snapshot replayed under the armed checking allocator with `gx_policy::Replay` over the recorded answers through `gx_policy::answer_with_names`.
 
 Both rows build the seat view and pending decision on every decision and execute identical engine transitions. Differencing the two per-iteration counts and dividing by the game's decision count (`work`) isolates `Policy::choose` (plus `chars::pull` when `Info::needs_chars` is set) per decision.
 

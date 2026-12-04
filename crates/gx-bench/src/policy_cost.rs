@@ -3,13 +3,19 @@
 //!
 //! For each baseline `P` (`first`, `random`, `fixed`, `heuristic`), setup
 //! plays one four-seat real Commander game at a fixed seed ([`SEED`]) through
-//! [`gx_policy::answer`], recording every answer. Two rows share that setup:
+//! [`gx_policy::answer_with_names`] over [`Program::choosable_names`],
+//! recording every answer. Two rows share that setup:
 //!
 //! - `policy_<name>@4`: one iteration replays the game from the same starting
-//!   snapshot with `P` answering every decision through [`gx_policy::answer`].
+//!   snapshot with `P` answering every decision through
+//!   [`gx_policy::answer_with_names`].
 //! - `policy_<name>_replay@4`: one iteration replays the same game with
 //!   [`gx_policy::Replay`] over the recorded answers through
-//!   [`gx_policy::answer`].
+//!   [`gx_policy::answer_with_names`].
+//!
+//! Both answer with `book.choosable_names()` attached, so a `Choose`
+//! (`kind::NAME`) decision decodes to its stable `u32` name id (CR 201.4,
+//! 709.4a) exactly as the engine's own driver does.
 //!
 //! Both rows build the seat view and pending decision on every decision and
 //! take the exact same engine transitions, so differencing the two Callgrind
@@ -23,12 +29,15 @@ use gx_blob::StoreCodec;
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
-use gx_policy::{Ctx as PolCtx, First, Fixed, Heuristic, Policy, Random, Replay, answer};
+use gx_policy::{
+    Ctx as PolCtx, First, Fixed, Heuristic, Policy, Random, Replay, answer_with_names,
+};
 use gx_prog::format::FormatId;
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::Program;
 use gx_view::derive::Buffer;
 
 use crate::real::{self, RealBook};
@@ -144,6 +153,10 @@ fn start_commander(bufs: &mut Buffers, cmdr: &RealCmdr) -> Result<Decision, Erro
 /// Single non-inlined policy-call seam shared by both `policy_<name>` and
 /// `policy_<name>_replay`. Using `&mut dyn Policy` ensures `SeatView::new`
 /// runs on both sides rather than being dead-code-eliminated for `Replay`.
+/// Answers through [`gx_policy::answer_with_names`] with
+/// [`Program::choosable_names`] attached, as the engine's own driver does, so
+/// a `Choose` (`kind::NAME`) decision decodes to its stable `u32` card-name
+/// id (CR 201.4, 709.4a) instead of no id at all.
 #[inline(never)]
 fn ask(
     pol: &mut dyn Policy,
@@ -160,7 +173,15 @@ fn ask(
     } else {
         None
     };
-    Ok(answer(pol, &mut *bufs.g, chars, dec, codes, cx))
+    Ok(answer_with_names(
+        pol,
+        &mut *bufs.g,
+        chars,
+        dec,
+        codes,
+        cx,
+        book.choosable_names(),
+    ))
 }
 
 fn apply_decision(
