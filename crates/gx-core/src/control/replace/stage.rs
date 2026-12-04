@@ -6,7 +6,8 @@
 //!
 //! A staged batch's rows index payload words in `Scratch`'s staging: a
 //! `Shuffle`'s order, a `ShieldAdd` record, a `LibraryOrder` header and its
-//! slot ids, a `CeAdd` record and its locked set. [`put_rows`] copies each
+//! slot ids, a `LibraryRandomBottom`'s count and slot ids, a `CeAdd` record
+//! and its locked set. [`put_rows`] copies each
 //! row's words into the frame and rebases the row's operand there, so nothing
 //! waits in `Scratch` across a choice ([D2, D4]); [`payload_need`] counts the
 //! words it will write, so [`super::suspend_step`] sizes the frame on what it
@@ -68,6 +69,14 @@ fn row_payload<'a, G: EmitStore>(
                 .map(Some)
                 .ok_or(StepError::Derive)
         }
+        // The count word is the whole word (`library_order::fold_library_random_bottom`).
+        Some(K::LibraryRandomBottom) => {
+            let count = *payload.get(c).ok_or(StepError::Derive)?;
+            c.checked_add(1 + usize::from(count))
+                .and_then(|end| payload.get(c..end))
+                .map(Some)
+                .ok_or(StepError::Derive)
+        }
         Some(K::CeAdd) => {
             let rec = payload
                 .get(at..)
@@ -122,7 +131,7 @@ pub(super) fn put_rows<G: EmitStore>(
                 ev = ev.with_a(p as u32);
                 p += words.len();
             }
-            Some(K::LibraryOrder) => {
+            Some(K::LibraryOrder | K::LibraryRandomBottom) => {
                 let words = row_payload(g, &ev, payload)?.ok_or(StepError::Derive)?;
                 put_pay(body, pay_at, p, words)?;
                 ev = ev.with_c(p as u32);
