@@ -167,7 +167,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return done(cx);
             }
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
-                apply_class_level(cx, si, source)?;
+                apply_class_level(cx, si, (source, f.at))?;
             }
             if ability && triggered && cx.env.derive.prog.has_cases() {
                 apply_case_solve(cx, si, source)?;

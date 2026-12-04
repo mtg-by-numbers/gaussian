@@ -2,6 +2,8 @@
 //! issue #845). Every engine call runs armed with zero allocations.
 
 gx_alloc::install!();
+#[path = "class_layout/level_trigger.rs"]
+mod level_trigger;
 
 use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
@@ -58,6 +60,8 @@ const RT_FOREST: u16 = 210;
 //   index 1: level 3 upkeep trigger (gain 3 life)
 const RT_TR_L1: u16 = 300;
 const RT_TR_L3: u16 = 301;
+const RT_CL_L2: u16 = 302; // "becomes level 2" (gain 2); L3 is gain 3
+const RT_CL_L3: u16 = 303;
 
 const STATICS: [Static; 3] = [
     Static {
@@ -219,6 +223,18 @@ impl Book {
                     ..Spell::EMPTY
                 },
             }),
+            2 | 3 => Some(Trigger {
+                on: On::ClassLevel,
+                seat: gx_prog::spell::seat::ANY,
+                this: gx_prog::spell::this::SOURCE,
+                filter: gx_prog::filter::Filter::ANY,
+                effect: Spell {
+                    ops: if i == 2 { &self.gain2 } else { &self.gain3 },
+                    regs: 1,
+                    routine: RT_CL_L2 + u16::from(i - 2),
+                    ..Spell::EMPTY
+                },
+            }),
             _ => None,
         }
     }
@@ -323,6 +339,8 @@ impl Program for Book {
             match i {
                 0 => 1,
                 1 => 3,
+                2 => 2,
+                3 => 3,
                 _ => 0,
             }
         } else {
@@ -371,6 +389,8 @@ impl Program for Book {
         match routine {
             RT_TR_L1 => self.tr(0),
             RT_TR_L3 => self.tr(1),
+            RT_CL_L2 => self.tr(2),
+            RT_CL_L3 => self.tr(3),
             _ => None,
         }
     }
@@ -600,7 +620,7 @@ fn class_levels_gate_statics_triggers_abilities_and_bars() {
     );
     // Level 1 (+1/+0) + Level 2 (+0/+2) = 3/4.
     assert_eq!(w.pt(bear.slot), (3, 4));
-    assert_eq!(w.trig_count(cls.slot), 1);
+    assert_eq!(w.trig_count(cls.slot), 2);
 
     {
         let acts2 = w.legal(&dec);
@@ -620,7 +640,7 @@ fn class_levels_gate_statics_triggers_abilities_and_bars() {
     assert_eq!(class_level(w.g.slots[usize::from(cls.slot)].ctl_base), 3);
     // Level 1 (+1/+0) + Level 2 (+0/+2) + Level 3 (+2/+2) = 5/6.
     assert_eq!(w.pt(bear.slot), (5, 6));
-    assert_eq!(w.trig_count(cls.slot), 2);
+    assert_eq!(w.trig_count(cls.slot), 4);
 
     let acts3 = w.legal(&dec);
     assert!(acts3.contains(&ab_l1));
@@ -650,7 +670,7 @@ fn class_level_rollback_is_byte_equal() {
     emit::<J, (), St>(&mut *w.g, &mut *w.d, &mut (), &ev, &[]).unwrap();
     assert_eq!(class_level(w.g.slots[usize::from(cls.slot)].ctl_base), 3);
     assert_eq!(w.pt(bear.slot), (5, 6));
-    assert_eq!(w.trig_count(cls.slot), 2);
+    assert_eq!(w.trig_count(cls.slot), 4);
 
     let mut scratch_ev = [Event::ZERO; 4];
     let scratch_w = [0u16; 8];

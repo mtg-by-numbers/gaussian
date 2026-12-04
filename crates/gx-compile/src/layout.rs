@@ -411,10 +411,11 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
             },
             objects,
         ),
-        // Seam M1-IR2 (CHUNK-m1state, #845 Class): built by those lanes.
-        T::State(_) | T::ClassLevel { .. } => {
-            return Err("engine:trigger event not built".into());
-        }
+        // CR 717.2a: the level itself is the row's `trigger_min` (see
+        // `class::compile_class`, which checks it).
+        T::ClassLevel { objects, .. } => (On::ClassLevel, seat::ANY, objects),
+        // Seam M1-IR2 (CHUNK-m1state): built by that lane.
+        T::State(_) => return Err("engine:trigger event not built".into()),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
     };
@@ -571,6 +572,10 @@ fn abilities<'a>(
 /// Compiles one lowered card, numbering its subtypes in `st` (one table
 /// per program, so every face and filter agrees).
 pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
+    // CR 717.2a: a level trigger belongs to a Class level list.
+    if c.abilities.iter().any(crate::class::level_trigger) {
+        return Err("engine:class level trigger".into());
+    }
     compile_with(c, st, &mut |_, _, _, _, _| {})
 }
 

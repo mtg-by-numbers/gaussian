@@ -358,6 +358,9 @@ pub enum On {
     /// An attached permanent becomes unattached (CR 603.10c; covers the
     /// attached object leaving the battlefield). Appended.
     Unattached,
+    /// This Class's level becomes the row's minimum level (CR 717.2a): a
+    /// `SetFace` of change `CLASS_LEVEL` on the source. Appended.
+    ClassLevel,
 }
 
 impl On {
