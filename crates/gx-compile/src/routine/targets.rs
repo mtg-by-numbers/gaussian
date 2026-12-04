@@ -243,7 +243,6 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Discard { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
-            CostPart::ReduceGenericEach { filter: f, .. } => filter(f, seen),
         }
     }
 }

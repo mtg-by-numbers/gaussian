@@ -272,12 +272,6 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             a.legs
                 .retain(|l| l.kind != gx_prog::spell::leg::REQUIRES_CONTROL);
         }),
-        // CR 601.2f, 118.7 broken: a "costs {n} less per ..." leg is dropped,
-        // so the activated ability's mana cost is never reduced.
-        M::ActivationReductionDropped => row.abilities.iter_mut().for_each(|a| {
-            a.legs
-                .retain(|l| l.kind != gx_prog::spell::leg::REDUCE_EACH);
-        }),
         // CR 400.7j broken: the power of the permanent a cost sacrifices is
         // never recorded, so the ability's X stays 0 (the leg is a plain
         // sacrifice of another permanent).

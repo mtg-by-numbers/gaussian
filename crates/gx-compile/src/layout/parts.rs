@@ -107,13 +107,6 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             }
         }
         CostPart::PayLife(_) => return Err("engine:cost life".into()),
-        // CR 601.2f, 118.7: not paid, but lowers the mana cost's generic part
-        // by `per` for each counted permanent.
-        CostPart::ReduceGenericEach { per, filter: f } => spell::Leg {
-            kind: leg::REDUCE_EACH,
-            n: u16::from(*per),
-            filter: filter::compile(f, Site::Other, st)?,
-        },
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -377,15 +370,4 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
     spell_modes(row, b)?;
     Ok(())
-}
-
-/// An activation condition leg (CR 602.5b): the engine counts the activator's
-/// phased-in permanents that pass `filter` (the source counts when it passes)
-/// when the ability is offered; the cost stage passes it by.
-pub(super) fn requires_control(n: u8, f: &Filter, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    Ok(spell::Leg {
-        kind: spell::leg::REQUIRES_CONTROL,
-        n: u16::from(n),
-        filter: filter::compile(f, Site::Other, st)?,
-    })
 }

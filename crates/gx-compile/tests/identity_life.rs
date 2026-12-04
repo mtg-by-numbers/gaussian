@@ -68,7 +68,6 @@ fn the_identity_life_cost_is_one_leg() {
             limits: Limits {
                 sorcery: false,
                 once_each_turn: false,
-                cond: None,
             },
             body: draw_one(),
         }],
