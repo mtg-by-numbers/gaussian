@@ -1304,6 +1304,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `FIGHT_EACH` | 0x8B | `set` fighters | `set` others | - | `ZONE`, `DAMAGE`, `LIFE`, `COUNTERS`, `SHIELDS`, `CHARS_TYPES`, `CHARS_ABILITIES`, `CHARS_PT`, `CHARS_CONTROLLER` | `FrameSet`, `MarkDamage`, `LoseLife`, `DamageDealt`, `AddCounters`, `RemoveCounters`, `GainLife`, `ShieldUse` | [701](../rules/701-moving-cards.md) | new |
 | `HIDEAWAY` | 0x8C | `set` picked cards | `index` link id | - | `ZONE` | `ZoneMove`, `TurnFaceDown`, `LinkSet` | [702](../rules/702-a-triggered.md) | new |
 | `HIDDEN` | 0x8D | `index` link id | - | - | `LINK`, `ZONE`, `CONTROL`, `SEAT_STATUS`, `TURN` | `ZoneMove`, `TurnFaceUp` | [702](../rules/702-a-triggered.md) | new |
+| `MAY_CAST` | 0x8E | `obj` card | - | - | `LINK`, `ZONE` | `LinkSet` | [601](../rules/600-601-casting.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1326,10 +1327,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 14, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 15, 12, 2]
 ```
 
-129 ops, against the 120 target of the vocabulary chart below. Every op that
+130 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1360,6 +1361,10 @@ emits an event may suspend, because `act` can push a `Replace` frame
   register skips.
 - Ops that move cards to a zone always use the owner's zone (CR 400.3), so
   `MOVE` needs no seat; `PUT_ONTO_BATTLEFIELD` names the controller.
+- `MAY_CAST` writes one links row on the card it names, `CAST_THIS_TURN`
+  holding the resolving ability's controller, and does nothing for a card
+  that has left its zone (CR 601.3, 400.7). The cast listing offers that
+  card to that seat at its own mana cost until any turn begins (CR 514.2).
 - `MOVE_COUNTERS` moves every counter of its kind, as one event batch. A move of
   N counters compiles to `REMOVE_COUNTERS` and `ADD_COUNTERS` of N between
   `BATCH_OPEN` and `BATCH_CLOSE`, after a test that both halves are possible

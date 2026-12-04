@@ -690,19 +690,39 @@ battlefield (608.3) and a countered one goes to its owner's graveyard. A
 listing whose graveyard holds such a card pulls `chars` once and walks the
 battlefield once per card with a yard record.
 
+A third graveyard permission is a fact of the game, not of the program
+(CR 601.3): a resolving ability that says "you may cast that card from your
+graveyard this turn" compiles to `MAY_CAST`
+(`gx-compile::routine::cast_permit`), which writes one links row on the card,
+`marks::link::CAST_THIS_TURN`, holding the ability's controller's seat.
+`cast::origin::turn_permit` offers that card to that seat, from the graveyard
+it lies in, as mode 10 in the operand and in `cast_as`: the same printed
+tests, the same printed price, and no exile on the way out, so a creature
+card resolves onto the battlefield (608.3). The mark names one object (slot
+and incarnation), so a card that left the graveyard and came back is a new
+object the permission does not name (400.7); the mark is a per-turn one, so
+the turn sweep frees it when any turn begins (514.2). The listing costs one
+bitmap word test when the program has no casting record and the pool holds
+no live row; with a live row, its marks are collected in one pass over the
+used rows and merged with the casting records' slots by slot number, so the
+codes stay ascending.
+
 ```mermaid
 flowchart LR
   L["cast::list"] --> H["hand: printed casts"]
   L --> O["origin::list"]
-  O --> G{"program has<br/>casting records?"}
-  G -->|no| X["nothing: one read"]
+  O --> G{"casting records,<br/>or a live this-turn mark?"}
+  G -->|no| X["nothing: one bitmap test"]
   G -->|yes| W["walk the graveyard"]:::key
   W --> T["timing, targets,<br/>permission cost payable"]
   T --> C["CAST code, mode 8"]
   T --> Y["yard::holds: the<br/>named subtype permanent"]
   Y --> D["CAST code, mode 9"]
+  T --> M["turn_permit: the mark<br/>names this seat"]
+  M --> P["CAST code, mode 10"]
   C --> F["PushSpell sets cast_as"]
   D --> F
+  P --> F
   F --> R["resolve::finish"]
   R --> E["exile: flashback only"]
 ```

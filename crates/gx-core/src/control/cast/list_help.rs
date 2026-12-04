@@ -23,8 +23,13 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
 ) {
     // Casts by another way or from another zone (CR 601.2b): the casting
-    // family's, merged into the printed ones by slot (canonical order).
-    let mut other = cx.env.has_casting.then(Held::new);
+    // family's, merged into the printed ones by slot (canonical order). A
+    // this-turn cast permission (CR 601.3) is a store mark, not a program
+    // fact, so a live row there asks the same listing (one bitmap test when
+    // the pool is empty, the hot path of every program without one).
+    let mut other = (cx.env.has_casting
+        || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN))
+    .then(Held::new);
     let merged = other
         .as_mut()
         .is_some_and(|h| h.fill(|s| origin::list(cx, seat, s)));

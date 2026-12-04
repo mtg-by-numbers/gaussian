@@ -1,0 +1,182 @@
+//! A resolving ability whose one change lets its controller cast one target
+//! card from the graveyard this turn lowers to `Effect::MayCastThisTurn`
+//! (CR 601.3, 611.2a): the affected player is the ability's controller and
+//! the permission names exactly one target card, so the permission has one
+//! designated object and both readings of the effect name it (CR 611.2c).
+//! Any other permission shape keeps the shared refusals: a live effect on a
+//! set (`EffectEvaluation::LiveObjects`), a permission for another action,
+//! another set of cards or another origin zone (`shape:cast permission`).
+//! Invented shapes only.
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::effect::Effect;
+use gx_ir::filter::ObjRef;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+/// The permission's arguments: the controller may cast target slot 0 from
+/// the graveyard until end of turn.
+const PERMISSION: &str = r#"{
+    "affected": {"Players": {"args": {"kind": "AbilityController"}, "kind": "One"}},
+    "changes": [{
+        "args": {"PlayPermission": {
+            "action": "CastSpell",
+            "cards": {"args": {"args": {"index": 0, "slot": 0}, "kind": "Target"}, "kind": "One"},
+            "filter": {"kind": "Any"},
+            "origins": ["Graveyard"]
+        }},
+        "kind": "PlayerRule"
+    }],
+    "duration": "EndOfTurn",
+    "evaluation": "LiveObjects",
+    "source": {"kind": "Source"}
+}"#;
+
+/// One target: a creature card in the controller's graveyard (CR 601.2c).
+const ZOMBIE_CARD: &str = r#"{
+    "chooser": null,
+    "constraints": [],
+    "count": {"Exactly": {"args": 1, "kind": "Constant"}},
+    "distribute": null,
+    "filter": {
+        "args": [
+            {"args": "Creature", "kind": "CardType"},
+            {"args": "Zombie", "kind": "Subtype"},
+            {
+                "args": {"Players": {"players": {"args": {"kind": "AbilityController"}, "kind": "One"}, "zone": "Graveyard"}},
+                "kind": "InZone"
+            }
+        ],
+        "kind": "AllOf"
+    },
+    "kind": {"Object": {"kind": "Card", "zones": ["Graveyard"]}},
+    "players": null,
+    "slot": 0
+}"#;
+
+/// A creature with one activated ability: `{T}: <the effect>`.
+fn tapper(effect: &str) -> String {
+    format!(
+        r#"{{
+            "characteristics": {{
+                "card_types": ["Creature"],
+                "supertypes": [],
+                "subtypes": ["Zombie"],
+                "mana_cost": [{{"Generic": 1}}, {{"Color": "Black"}}],
+                "power_toughness": [2, 2]
+            }},
+            "abilities": [{{
+                "kind": "Activated",
+                "args": {{
+                    "announcement": {{"modes": null, "targets": [{ZOMBIE_CARD}]}},
+                    "body": {{"instructions": [{{
+                        "kind": "Effect",
+                        "args": {{"operation": {effect}, "result": 4294967295}}
+                    }}]}},
+                    "cost": {{"parts": ["TapSymbol"]}},
+                    "limits": {{
+                        "activators": null,
+                        "condition": null,
+                        "keyword": null,
+                        "modifiers": [],
+                        "once": false,
+                        "once_each_turn": false,
+                        "sorcery": false
+                    }},
+                    "origin": "Ordinary"
+                }}
+            }}]
+        }}"#
+    )
+}
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Ossuary Warden".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json(card_json),
+    }
+}
+
+/// The ability's one effect, from the card that holds it.
+fn effect_of(card_json: &str) -> Result<Vec<Effect>, String> {
+    let card = lower::lower(&face_rec(card_json))?;
+    let Ability::Activated { body, .. } = &card.abilities[0] else {
+        panic!("the card's one ability is activated");
+    };
+    Ok(body.effects.clone())
+}
+
+/// `CreateContinuousEffect` over `permission`.
+fn continuous(permission: &str) -> String {
+    format!(r#"{{"kind": "CreateContinuousEffect", "args": {permission}}}"#)
+}
+
+/// `{T}: You may cast target Zombie creature card from your graveyard this
+/// turn` lowers to the one permission for the target card (CR 601.3).
+#[test]
+fn a_cast_permission_for_one_target_lowers() {
+    assert_eq!(
+        effect_of(&tapper(&continuous(PERMISSION))),
+        Ok(vec![Effect::MayCastThisTurn(ObjRef::Target(0))])
+    );
+}
+
+/// The same permission read as a snapshot names the same card: one
+/// designated object either way (CR 611.2c).
+#[test]
+fn a_snapshot_reading_of_the_same_permission_lowers_the_same() {
+    let snapshot = PERMISSION.replace(r#""LiveObjects""#, r#""Snapshot""#);
+    assert_eq!(
+        effect_of(&tapper(&continuous(&snapshot))),
+        Ok(vec![Effect::MayCastThisTurn(ObjRef::Target(0))])
+    );
+}
+
+/// Another action is another permission: playing the card from the graveyard
+/// is not casting it (CR 305.1, 601.3).
+#[test]
+fn another_action_still_refuses() {
+    let play = PERMISSION.replace(r#""action": "CastSpell""#, r#""action": "PlayLand""#);
+    assert_eq!(
+        effect_of(&tapper(&continuous(&play))).err().as_deref(),
+        Some("shape:cast permission")
+    );
+}
+
+/// A permission for the whole graveyard is not one designated object: this
+/// lane refuses it by shape (CR 611.2c).
+#[test]
+fn a_permission_for_a_set_still_refuses() {
+    let set = PERMISSION.replace(
+        r#""cards": {"args": {"args": {"index": 0, "slot": 0}, "kind": "Target"}, "kind": "One"}"#,
+        r#""cards": {"args": {"filter": {"kind": "Any"}, "kind": "Card", "scope": {"Players": {"players": {"args": {"kind": "AbilityController"}, "kind": "One"}, "zone": "Graveyard"}}}, "kind": "Zone"}"#,
+    );
+    assert_eq!(
+        effect_of(&tapper(&continuous(&set))).err().as_deref(),
+        Some("shape:cast permission")
+    );
+}
+
+/// Another origin zone is a permission this lane does not lower (CR 601.3).
+#[test]
+fn another_origin_still_refuses() {
+    let exile = PERMISSION.replace(r#"["Graveyard"]"#, r#"["Exile"]"#);
+    assert_eq!(
+        effect_of(&tapper(&continuous(&exile))).err().as_deref(),
+        Some("shape:cast permission")
+    );
+}

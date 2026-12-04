@@ -1,0 +1,155 @@
+# A resolving ability may grant its controller permission to cast one card
+# from their graveyard until the turn ends (CR 601.3). The permission names
+# one object, so it is that card and no other; it names no cost to replace,
+# so the cast costs the card's own mana cost; and it does not change the
+# card's timing, so a creature card is cast only in the main phase with an
+# empty stack (302.1, 601.3). The permission ends with the turn (514.2), and
+# a card that leaves the graveyard and comes back is a new object, which the
+# permission no longer names (400.7).
+scenario cast-target-card-from-graveyard-this-turn
+cites 601.3 400.7
+source cr-rule 601.3
+seats 2
+format duel
+tag cast
+def "Ossuary Warden" creature 2/2 activated {T} "MAY_CAST r0; RET" target graveyard-card where subtype Zombie
+def "Grave Shambler" creature 2/1 subtype Zombie cost {1}{B}
+def "Grave Herder" creature 2/1 subtype Zombie cost {0}
+def "Pale Courier" creature 2/1 subtype Zombie cost {0}
+def "Hollow Crier" creature 2/1 subtype Zombie cost {0}
+def "Old Codger" creature 2/1 cost {0}
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Grey Field" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+
+[setup]
+card p1 battlefield "Ossuary Warden" as @warden1
+card p1 battlefield "Ossuary Warden" as @warden2
+card p1 battlefield "Ossuary Warden" as @warden3
+card p1 battlefield "Ossuary Warden" as @warden4
+card p1 graveyard "Grave Shambler" as @shambler
+card p1 graveyard "Grave Herder" as @herder
+card p1 graveyard "Pale Courier" as @courier
+card p1 graveyard "Hollow Crier" as @crier
+card p1 graveyard "Old Codger" as @codger
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Grey Field" as @field
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Case 1: the warden names one card, and only that card: the permission keeps
+# the card's normal timing, so a creature card is not offered in the upkeep
+# (CR 601.3, 302.1).
+[actions]
+p1 activate @warden1 target @herder
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority upkeep
+not-castable-turn @herder
+not-castable-turn @codger
+
+# The same mark is live in the main phase: the card is offered, at its own
+# mana cost, and it is cast from the graveyard and resolves (CR 601.3).
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+castable-turn @herder
+not-castable-turn @codger
+
+[actions]
+p1 cast @herder as turn
+p1 pass
+p2 pass
+
+[expect]
+zone @herder battlefield
+not-castable-turn @herder
+
+# Case 2: a named card is cast at its own mana cost: {1}{B} is paid out of the
+# pool the two lands make, so nothing is left when the spell is on the stack.
+[actions]
+p1 activate @warden2 target @shambler
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+castable-turn @shambler
+
+[actions]
+p1 activate @mill
+p1 activate @field
+
+[expect]
+pool p1 2
+
+[actions]
+p1 cast @shambler as turn
+
+[expect]
+decision p1 priority main1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @shambler battlefield
+
+# Case 3: a named card is not cast this turn. The permission is this turn's,
+# so the next turn's listing does not offer it (CR 601.3, 514.2).
+[actions]
+p1 activate @warden3 target @courier
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+castable-turn @courier
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+not-castable-turn @courier
+
+# Case 4: a named card leaves the graveyard before the cast and comes back;
+# the permission named the old object, so the new one is not offered
+# (CR 400.7).
+[actions]
+p1 activate @warden4 target @crier
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+castable-turn @crier
+
+[actions]
+p1 op MOVE @crier battlefield
+
+[expect]
+zone @crier battlefield
+new-object @crier
+
+[actions]
+p1 op DESTROY @crier
+
+[expect]
+zone @crier graveyard
+not-castable-turn @crier

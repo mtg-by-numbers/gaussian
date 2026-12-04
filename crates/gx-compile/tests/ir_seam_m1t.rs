@@ -2,8 +2,8 @@
 //! compiles a hand-built body. A variant whose lane has not landed asserts
 //! the exact `engine:` refusal of its stub, so a lane that fills one in
 //! starts from a red-first proof that the variant is wired to its own stub;
-//! M1T-10's `PlayHidden` and `Library::Hideaway` and M1T-8's
-//! `Effect::CreateShield` now compile.
+//! M1T-7's `MayCastThisTurn`, M1T-8's `Effect::CreateShield`, and M1T-10's
+//! `PlayHidden` and `Library::Hideaway` now compile.
 //!
 //! One test per variant: the six `Effect` appends (briefs M1T-7, -8, -10, -12,
 //! -15), the `Filter`, `ObjRef` and `Relation` appends (M1T-8, -15, -16) and
@@ -38,10 +38,18 @@ fn battlefield(filter: Filter) -> ObjSet {
 }
 
 #[test]
-fn may_cast_this_turn_refuses() {
-    assert_eq!(
-        refusal(Effect::MayCastThisTurn(ObjRef::Source)),
-        "engine:may cast this turn not built"
+fn may_cast_this_turn_compiles() {
+    // M1T-7 fills the stub: the permission is one `MAY_CAST` of the card.
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::MayCastThisTurn(ObjRef::Target(0))],
+    };
+    let c = compile(&body, &Subtypes::default()).expect("MayCastThisTurn compiles");
+    assert!(
+        c.ops
+            .iter()
+            .any(|&w| { Instr::decode(w).is_ok_and(|i| i.op == Opcode::MayCast) }),
+        "MayCastThisTurn compiles to MAY_CAST"
     );
 }
 

@@ -36,12 +36,22 @@
 //! ([`printed_testable`]) with the cost left alone; the spell is not exiled
 //! when it leaves the stack, since `leave_to` names no zone for it.
 //!
-//! Cost: with no casting record in the program (`has_casting` false), one
-//! program read per listing. With some, one walk of the seat's graveyard
-//! per listing, and the printed cast's tests for the cards that have a
-//! flashback or yard record. A per-seat bit "its graveyard holds a card
-//! with a record", kept by the `ZoneMove` fold, would make the walk free
-//! when it holds none.
+//! **A permission this turn's** (CR 601.3): a card a resolving ability
+//! marked with `marks::link::CAST_THIS_TURN` is offered to the seat the mark
+//! names, from the graveyard it lies in, as a cast whose operand names the
+//! cast-as mode [`TURN`]. It is the same permission at the card's own cost
+//! ([`turn_permit`]): the same printed tests, the same price, and no exile
+//! when it leaves the stack. A mark is an `ObjRef`, so it dies with its
+//! object (CR 400.7); a per-turn one, so it dies with the turn (CR 514.2).
+//!
+//! Cost: with no casting record in the program (`has_casting` false) and no
+//! live mark, one bitmap word test per listing (the engine's links pool).
+//! With casting records, one walk of the seat's graveyard per listing, and
+//! the printed cast's tests for the cards that have a flashback or yard
+//! record; with live marks, one pass over the pool's used rows and a test
+//! per marked card. A per-seat bit "its graveyard holds a card with a
+//! record", kept by the `ZoneMove` fold, would make the walk free when it
+//! holds none.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -62,7 +72,6 @@ use super::{
     FLAGS, Listing, SEAT, SlotWalk, ask, costmods, flag, header_byte, locked_total, main_phase,
     operand, stack_empty,
 };
-use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -77,35 +86,50 @@ pub const FLASHBACK: u8 = 8;
 /// cast this way stays in its owner's graveyard when it leaves the stack.
 pub const YARD: u8 = 9;
 
+/// The cast-as mode of a spell cast from its owner's graveyard by a
+/// permission that a resolving ability granted until the turn ends
+/// (CR 601.3, [`turn_permit`]). Additive past [`YARD`]; it costs the card's
+/// own mana cost like [`YARD`], and the spell likewise stays in its owner's
+/// graveyard when it leaves the stack.
+pub const TURN: u8 = 10;
+
+mod turn_permit;
 mod yard;
 
 /// Appends `seat`'s casts by another way or from another zone, as
 /// `class::CAST` codes, after the printed casts of `cast::list`: the cards of
-/// its graveyard with a flashback permission (CR 702.34a) or with a
-/// permission at the card's own cost (CR 601.3), ascending by slot.
+/// its graveyard with a flashback permission (CR 702.34a), with a permission
+/// at the card's own cost (CR 601.3), or marked by a permission a resolving
+/// ability granted this turn ([`turn_permit`]), ascending by slot.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
 ) {
     let prog = cx.env.derive.prog;
-    if !prog.has_casting() {
+    let casting = prog.has_casting();
+    // CR 601.3: a live this-turn permission is a store fact, not a program
+    // one, so the listing walks nothing only when neither is there.
+    if !casting && !crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN) {
         return;
     }
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => flashbacks(cx, seat, sink, &mut Listing::<false, false>::new()),
-        (true, false) => flashbacks(cx, seat, sink, &mut Listing::<true, false>::new()),
-        (false, true) => flashbacks(cx, seat, sink, &mut Listing::<false, true>::new()),
-        (true, true) => flashbacks(cx, seat, sink, &mut Listing::<true, true>::new()),
+        (false, false) => others(cx, seat, sink, casting, &mut Listing::<false, false>::new()),
+        (true, false) => others(cx, seat, sink, casting, &mut Listing::<true, false>::new()),
+        (false, true) => others(cx, seat, sink, casting, &mut Listing::<false, true>::new()),
+        (true, true) => others(cx, seat, sink, casting, &mut Listing::<true, true>::new()),
     }
 }
 
-/// [`list`] over `memo`: the graveyard's cards with a casting record of the
-/// two graveyard permissions, each tested by the printed cast's own tests as
-/// if in hand, at the cost its permission names.
-fn flashbacks<
+/// [`list`] over one `memo`: the graveyard's cards with a casting record of
+/// the two graveyard permissions and the cards a resolving ability marked
+/// this turn ([`turn_permit`]), merged by slot so the codes ascend (a cast
+/// operand sorts by slot, then by mode; `cast::faces::arg`). Within one slot
+/// the modes ascend too: flashback (8), a yard permission (9), this turn's
+/// (10).
+fn others<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -116,32 +140,17 @@ fn flashbacks<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
+    casting: bool,
     memo: &mut Listing<MODS, FLEX>,
 ) {
     let prog = cx.env.derive.prog;
-    let mut walk = SlotWalk {
-        words: [0; SLOT_WORDS],
-        lo: SLOT_WORDS,
-        hi: 0,
+    let mut records = if casting {
+        record_slots(cx, seat)
+    } else {
+        SlotWalk::empty()
     };
-    {
-        let r = cx.g.regions();
-        for &s in zone::segment(
-            r.order,
-            r.zones,
-            r.index,
-            zone::graveyard(usize::from(seat)),
-        ) {
-            let record = r.slots.get(usize::from(s)).is_some_and(|x| {
-                x.status & (status::TOKEN | status::COPY) == 0
-                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard())
-            });
-            if record {
-                walk.insert(s);
-            }
-        }
-    }
-    while let Some(slot) = walk.pop() {
+    let mut marks = turn_permit::slots(cx, seat);
+    while let Some((slot, recorded, marked)) = next_slot(&mut records, &mut marks) {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
         };
@@ -149,19 +158,81 @@ fn flashbacks<
         if prog.layout(card) != layout::NORMAL {
             continue;
         }
-        // 702.34a: from the graveyard, as a spell of its printed face, for
-        // the cost of the permission (118.9). 601.3: likewise by a permission
-        // at the card's own cost, while its condition holds; the two modes
-        // ascend per slot, flashback first.
-        let flash = flashback_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-        if flash && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
+        if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
             return;
         }
-        let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
-        if owed && !sink.push(code(class::CAST, operand(slot, 0, YARD))) {
+        if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
             return;
         }
     }
+}
+
+/// The next slot of two ascending walks, taken from both when they meet.
+fn next_slot(records: &mut SlotWalk, marks: &mut SlotWalk) -> Option<(u16, bool, bool)> {
+    match (records.peek(), marks.peek()) {
+        (None, None) => None,
+        (Some(a), Some(b)) if a < b => records.pop().map(|s| (s, true, false)),
+        (Some(a), Some(b)) if b < a => marks.pop().map(|s| (s, false, true)),
+        (Some(_), Some(_)) => {
+            records.pop();
+            marks.pop().map(|s| (s, true, true))
+        }
+        (Some(_), None) => records.pop().map(|s| (s, true, false)),
+        (None, Some(_)) => marks.pop().map(|s| (s, false, true)),
+    }
+}
+
+/// The graveyard slots of `seat` whose card has a casting record of the two
+/// graveyard permissions, ascending.
+fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> SlotWalk {
+    let prog = cx.env.derive.prog;
+    let mut walk = SlotWalk::empty();
+    let r = cx.g.regions();
+    for &s in zone::segment(
+        r.order,
+        r.zones,
+        r.index,
+        zone::graveyard(usize::from(seat)),
+    ) {
+        let record = r.slots.get(usize::from(s)).is_some_and(|x| {
+            x.status & (status::TOKEN | status::COPY) == 0
+                && chars::casting_active(prog, x.card, 0).any(|c| c.flashback() || c.yard())
+        });
+        if record {
+            walk.insert(s);
+        }
+    }
+    walk
+}
+
+/// The cast codes of the card in `slot` with a casting record, ascending by
+/// mode; `false` when the sink is full.
+fn record_codes<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    // 702.34a: from the graveyard, as a spell of its printed face, for the
+    // cost of the permission (118.9). 601.3: likewise by a permission at the
+    // card's own cost, while its condition holds.
+    let flash = flashback_castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    if flash && !sink.push(code(class::CAST, operand(slot, 0, FLASHBACK))) {
+        return false;
+    }
+    let owed = yard::yard_castable(cx, seat, (slot, card), memo).unwrap_or(false);
+    !owed || sink.push(code(class::CAST, operand(slot, 0, YARD)))
 }
 
 /// Whether `seat` may cast the card `(slot, card)` of its graveyard with
@@ -362,9 +433,9 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
             .then(|| c.cost(spell.cost));
     }
-    // CR 601.3, 118.6: a yard permission costs the card's own mana cost, so a
-    // face with none is unpayable.
-    if as_ == YARD {
+    // CR 601.3, 118.6: a yard permission and a this-turn one cost the card's
+    // own mana cost, so a face with none is unpayable.
+    if as_ == YARD || as_ == TURN {
         return (!no_cost).then_some(spell.cost);
     }
     (!no_cost).then_some(spell.cost)

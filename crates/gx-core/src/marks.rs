@@ -61,6 +61,11 @@ pub mod link {
     /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
     /// per-turn stand-in that equals no registered id.
     pub const DAMAGE_SEAT: u16 = 0x7E02;
+    /// Id on a card its controller may cast from the graveyard until the turn
+    /// ends, holding that controller's seat (CR 601.3): the `MAY_CAST` op
+    /// writes it and the cast listing (`control::cast::origin::turn_permit`)
+    /// reads it. M1T-7's.
+    pub const CAST_THIS_TURN: u16 = 0x7E03;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -71,6 +76,7 @@ pub mod link {
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (RING_LEVEL, "RING_LEVEL"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
+        (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -165,6 +171,16 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
         }
     }
     0
+}
+
+/// Whether any live link row carries `id` (one bitmap test when the pool holds
+/// no row at all, else one pass over the used rows).
+pub fn any_mark<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, id: u16) -> bool {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    used_rows(r.links_free, r.links.len()).any(|i| r.links.get(i).is_some_and(|rec| rec.link == id))
 }
 
 /// The rows of a pool free mask that are in use, lowest first (05, 01: a pool
