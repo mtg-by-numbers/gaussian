@@ -31,7 +31,7 @@ fn konst(n: i64) -> String {
 
 #[test]
 fn registered_at_version_four() {
-    assert_eq!(cda::VERSION, "cda/5");
+    assert_eq!(cda::VERSION, "cda/6");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cda")
