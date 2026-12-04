@@ -312,3 +312,33 @@ fn an_unpayable_type_is_refused_without_enumerating_splits() {
     // A payable cost over the same supply still pays.
     assert!(pays(&s, &cost([0, 0, 0, 1, 0, 0], 0), 0));
 }
+
+/// #1615: a cost two demand groups compete for the same buckets with is refused
+/// from the group-set upper bound, not after enumerating every split. Four
+/// counted buckets of five sources yield red or green (never both at once,
+/// and the colourless cell pays neither), so `{R}{R}...{G}{G}` that needs more
+/// than the buckets' best total is unpayable. The bound itself is pinned by the
+/// unit test in `mana/multi.rs`.
+#[test]
+fn types_that_share_one_bucket_are_refused_without_enumerating_splits() {
+    let mut s = Supply::of([0; unit::CELLS]);
+    s.multi.len = 4;
+    for b in 0..4 {
+        s.multi.count[b] = 5;
+        s.multi.n_alts[b] = 4;
+        for (j, ty) in [R_TY, G_TY, B_TY, W_TY].into_iter().enumerate() {
+            s.multi.alt_key[b][j] = key(ty);
+            // Distinct first yields keep the four buckets from merging.
+            s.multi.alt_amt[b][j] = if j == 0 { 4 + b as u8 } else { 4 };
+        }
+    }
+    // Fifty colourless units pay neither red nor green pips (CR 106.6).
+    s.cells[0] = unit::word(key(C_TY), 50);
+    let red_green = cost([0, 0, 0, 60, 60, 0], 0);
+    assert!(
+        !pays(&s, &red_green, 0),
+        "the buckets yield at most 110 red-or-green units, never 120"
+    );
+    // A payable cost over the same supply still pays.
+    assert!(pays(&s, &cost([0, 0, 0, 1, 0, 0], 0), 0));
+}
