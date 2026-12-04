@@ -1,7 +1,7 @@
 //! The stale-slot sweep of the set tail (02 "Set registers", 04 "Data").
 //!
 //! Every fold that gives a slot a new incarnation (`ZoneMove`, `Draw`,
-//! `Shuffle`, `PushSpell`, `PushAbility`, `PopStack`) clears that slot's bit
+//! `Shuffle`, `LibraryRandomBottom` (the listed cards), `PushSpell`, `PushAbility`, `PopStack`) clears that slot's bit
 //! in every set register of the innermost `Resolve` frame's set tail (CR
 //! 400.7), next to the locked-set bit clear of `Parts::move_slot`; in the
 //! tail's **collect register**, for an event of the tail's collect batch, it
@@ -69,6 +69,10 @@ pub(super) enum Swept {
     One(usize),
     /// Every slot of a seat's library (`Shuffle`).
     Library(usize),
+    /// The `count` listed slots of the payload at `at` (`LibraryRandomBottom`:
+    /// the reordered cards become new objects, CR 701.20d; the unmoved
+    /// cards of the library stay the same objects).
+    Words { at: usize, count: usize },
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -147,7 +151,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The slots `ev` gives a new incarnation, read before the fold.
-    pub(super) fn swept(&self, kind: K, ev: &Event) -> Swept {
+    pub(super) fn swept(&self, kind: K, ev: &Event, payload: &[u16]) -> Swept {
         if self.control.depth == 0 {
             return Swept::Nothing;
         }
@@ -168,6 +172,15 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             K::Shuffle if (ev.seat() as usize) < self.n => {
                 return Swept::Library(ev.seat() as usize);
+            }
+            K::LibraryRandomBottom => {
+                let at = ev.c() as usize;
+                let count = payload.get(at).map_or(0, |&c| usize::from(c));
+                return if count > 0 && payload.len() >= at + 1 + count {
+                    Swept::Words { at, count }
+                } else {
+                    Swept::Nothing
+                };
             }
             _ => None,
         };
@@ -194,6 +207,7 @@ impl<B: MarkOps> Regions<'_, B> {
         match w {
             Swept::Nothing => 0,
             Swept::One(_) => 1,
+            Swept::Words { count, .. } => count,
             Swept::Library(s) => {
                 let lib = zone::library(s);
                 zone::segment(self.order, self.zones, self.index, lib).len()
@@ -202,10 +216,14 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The `p`th slot `w` names.
-    fn swept_at(&self, w: Swept, p: usize) -> Option<usize> {
+    fn swept_at(&self, w: Swept, p: usize, payload: &[u16]) -> Option<usize> {
         match w {
             Swept::Nothing => None,
             Swept::One(si) => Some(si),
+            Swept::Words { at, .. } => payload
+                .get(at + 1 + p)
+                .map(|&si| usize::from(si))
+                .filter(|&si| si < self.slots.len()),
             Swept::Library(s) => {
                 let lib = zone::library(s);
                 zone::segment(self.order, self.zones, self.index, lib)
@@ -227,7 +245,12 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Saves the prior byte of every tail bit the sweep of `w` will change
     /// (the frame-write rule), before the fold writes anything.
-    pub(super) fn sweep_save(&mut self, w: Swept, ev: &Event) -> Result<(), EmitError> {
+    pub(super) fn sweep_save(
+        &mut self,
+        w: Swept,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }
@@ -235,7 +258,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         };
         for p in 0..self.swept_len(w) {
-            let Some(si) = self.swept_at(w, p) else {
+            let Some(si) = self.swept_at(w, p, payload) else {
                 continue;
             };
             for i in 0..k {
@@ -249,13 +272,13 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Writes the sweep of `w` once its fold succeeded.
     /// Returns whether it wrote a frame byte (then `CONTROL` is bumped).
-    pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event) -> bool {
+    pub(super) fn sweep_put(&mut self, w: Swept, ev: &Event, payload: &[u16]) -> bool {
         let Some((t, k)) = self.set_tail() else {
             return false;
         };
         let mut wrote = false;
         for p in 0..self.swept_len(w) {
-            let Some(si) = self.swept_at(w, p) else {
+            let Some(si) = self.swept_at(w, p, payload) else {
                 continue;
             };
             for i in 0..k {

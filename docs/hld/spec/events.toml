@@ -767,7 +767,7 @@ names = "734.1: a guard opens or releases a savepoint under an open undo mark, w
 ordinal = 91
 name = "LibraryRandomBottom"
 group = "zone"
-writes = ["ORDER", "KNOWN", "INCARNATION"]
+writes = ["ORDER", "KNOWN", "INCARNATION", "CONTROL"]
 payload = [{ operand = "seat", width = 4, means = "" }, { operand = "c", width = 24, means = "payload offset of [count: u16, slot_0..slot_{count-1}] (1 <= count <= MAX_SHUFFLE)" }]
 names = "put cards on the bottom of a library in a random order (401.4, 401.5)"
 
