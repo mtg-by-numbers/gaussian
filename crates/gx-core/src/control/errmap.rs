@@ -43,3 +43,16 @@ pub fn exec_error(e: crate::exec::ExecError, pc: u16) -> StepError {
     };
     if is_stall(&s) { s } else { StepError::Exec(pc) }
 }
+
+/// A decision's list size as `Decision.count`: a counted stall past
+/// `choose::name::NAME_MAX`, since `u16::MAX` means no list (`legal::set_tag`).
+pub fn list_count(n: u32) -> Result<u16, StepError> {
+    u16::try_from(n)
+        .ok()
+        .filter(|&c| c < u16::MAX)
+        .ok_or(StepError::Stall(CapacityExceeded {
+            what: Capacity::Record,
+            need: n,
+            free: u32::from(u16::MAX) - 1,
+        }))
+}
