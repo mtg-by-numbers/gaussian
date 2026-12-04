@@ -7,17 +7,24 @@ use super::*;
 impl<G: Layout> Game<G> {
     pub(super) fn new(sc: &Scenario, mutation: Mutation, prog: ScenarioProgram) -> Self {
         // Object counter kinds the checks read (gx-view sba_cand::counter);
-        // `CountersKept` files -1/-1 under a kind they do not read.
+        // `CountersKept` files -1/-1 under a kind they do not read, and
+        // `PlusCountersUnread` files +1/+1 under another (0x40 and 0x41: no
+        // rules meaning, and clear of every id `sba_cand::counter` defines).
         use gx_view::sba_cand::counter as obj;
         let minus = if mutation == Mutation::CountersKept {
-            9
+            0x40
         } else {
             obj::MINUS_ONE
         };
         let plus = if mutation == Mutation::PlusCountersUnread {
-            10
+            0x41
         } else {
             obj::PLUS_ONE
+        };
+        let finality = if mutation == Mutation::FinalityIgnored {
+            0x42
+        } else {
+            obj::FINALITY
         };
         let counters = [
             ("poison", counter::POISON),
@@ -29,6 +36,9 @@ impl<G: Layout> Game<G> {
             ("defense", obj::DEFENSE),
             ("stun", obj::STUN),
             ("page", obj::PAGE),
+            ("shield", obj::SHIELD),
+            ("finality", finality),
+            ("hone", obj::HONE),
         ];
         Game {
             g: G::fresh(),
