@@ -53,7 +53,7 @@ pub mod convoke;
 mod costmods;
 pub(crate) mod costs;
 mod facedown;
-mod faces;
+pub(in crate::control) mod faces;
 mod flash;
 mod flex;
 mod gift;
@@ -69,6 +69,8 @@ mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
+#[allow(unused_imports)] // LAY-A2 (the CAST op) and LAY-P3 use it
+pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub use targets::targets_of;

@@ -61,14 +61,14 @@ pub(super) fn spell_at<'p, G: EmitStore>(
 /// Whether `s` is a card on an adventure in exile that `seat` may cast: the
 /// Adventure's controller as it resolved, which the `Resolve` move into
 /// exile keeps as the slot's controller (CR 716.3d; 11 "Built decisions").
-pub(super) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
+pub(in crate::control) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
     s.zone == zone::exile(n) && s.cast_as == cast_as::ON_ADVENTURE && s.controller() == seat
 }
 
 /// The faces and modes a card of `lay` may be cast as from a hand (an
 /// Adventurer on an adventure offers face 0 only): at most two, `None` past
 /// the end.
-fn options(lay: u8) -> [Option<(u8, u8)>; 2] {
+pub(crate) fn options(lay: u8) -> [Option<(u8, u8)>; 2] {
     match lay {
         layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL))],
         layout::SPLIT => [Some((1, cast_as::HALF)), Some((2, cast_as::HALF))],
@@ -136,7 +136,7 @@ pub(super) fn list_card<
 
 /// Adds `seat`'s cards on an adventure in exile (CR 716.3d) to the
 /// listing's walk, when its count says it has any: one pass over exile.
-pub(super) fn adventures<G: EmitStore>(g: &mut G, seat: u8, walk: &mut SlotWalk) {
+pub(in crate::control) fn adventures<G: EmitStore>(g: &mut G, seat: u8, walk: &mut SlotWalk) {
     let r = g.regions();
     if !r
         .seats
