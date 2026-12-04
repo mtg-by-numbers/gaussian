@@ -2,8 +2,8 @@
 # A Hound that watches another creature die gains its controller 1 life when a
 # creature is destroyed (battlefield to graveyard), and nothing when a creature
 # is exiled (battlefield to exile) or when creature cards go from a library to
-# a graveyard. No mutation breaks this yet (the trigger's event word compiles
-# in `run/engine/program/ability.rs`), so the file is a guard.
+# a graveyard. A wrong engine that reads the word as "leaves the battlefield"
+# gains life for the exiled creature too.
 scenario dies-means-battlefield-to-graveyard-only
 cites 700.4
 source cr-rule 700.4
@@ -54,6 +54,7 @@ p2 pass
 [expect]
 zone @quarry exile
 zone @hound battlefield
+count p1 stack 0
 life p1 21
 decision p1 priority main1
 
@@ -63,6 +64,7 @@ p1 pass
 p2 pass
 
 [expect]
+count p1 stack 0
 life p1 21
 count p1 graveyard 7
 zone @hound battlefield

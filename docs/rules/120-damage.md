@@ -111,11 +111,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.3f | Lifelink: controller gains that much life | results stage, `GainLife` | `event` | follows |
 | 120.3g | Toxic on combat damage to a player: poison equal to total toxic | results stage, `AddCounters` poison | `event` | follows |
 | 120.3h | Battle: defense counters removed | results stage, `RemoveCounters` defense | `event` | follows |
-| 120.4 | The four-part sequence | `gx-core::exec` `DEAL_DAMAGE` part order | `op` | follows |
+| 120.4 | The four-part sequence | `gx-core::exec` `DEAL_DAMAGE` part order | `op` | follows; gx follows (damage-to-a-creature-does-not-destroy-it-until-the-check, MarkedDamageDestroysAtOnce) |
 | 120.4a | Excess-damage redirection modifies the event first | `DEAL_DAMAGE_EXCESS` redirect part | `op` | follows |
-| 120.4b | Replacement and prevention apply; damage triggers see the result | `gx-core::replace` with `gx-view::repl_index` | `index` | follows |
+| 120.4b | Replacement and prevention apply; damage triggers see the result | `gx-core::replace` with `gx-view::repl_index` | `index` | follows; gx follows (damage-to-a-creature-does-not-destroy-it-until-the-check, DamageSkipsReplacement) |
 | 120.4c | Results are processed, with their own replacements | `gx-core::replace` per result event | `index` | follows |
-| 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows |
+| 120.4d | The damage event occurs | `gx-state::event` `DamageDealt` | `event` | follows; gx follows (damage-to-a-creature-does-not-destroy-it-until-the-check, DamageEventNotRecorded) |
 | 120.5 | Damage destroys nothing by itself | `gx-core::control::sba` (704.5g, 704.5h) | `check` | follows |
 | 120.6 | Marked damage lasts until cleanup; lethal damage defined | `gx-state::store` `DAMAGE` facet; cleared by `control::step` cleanup | `event` | follows |
 | 120.7 | What counts as a source when a player chooses one | `gx-core::control::choose` source choice filter | `decision` | unknown: not traced; gx not-impl: no effect has a player choose a source of damage |

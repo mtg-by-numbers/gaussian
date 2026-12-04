@@ -2,7 +2,7 @@
 # creature with ward {2}, known only to its controller (CR 701.58a, 708.5).
 # Turning it face up ends that effect and restores its printed values.
 scenario cloak-puts-the-top-card-face-down-with-ward
-cites 701.58a
+cites 701.58 701.58a
 source cr-rule 701.58a
 seats 2
 format duel

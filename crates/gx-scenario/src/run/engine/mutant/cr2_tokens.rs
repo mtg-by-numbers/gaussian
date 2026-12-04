@@ -53,6 +53,10 @@ group! {
     /// A face-down permanent that leaves the battlefield is not revealed:
     /// only its controller knows what it was (CR 708.9).
     LeavingStaysHidden,
+    /// A face-down permanent that leaves the battlefield is revealed with its
+    /// face-down characteristics: the revealed object stays face down, so it
+    /// reads as the nameless 2/2 (CR 708.12).
+    RevealedStaysFaceDown,
     /// The turn-face-up special action is offered only at sorcery timing, in
     /// a main phase with nothing on the stack, instead of any time its
     /// controller has priority (CR 708.7, 116.2b).
@@ -184,6 +188,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),
     (M::LeavingStaysHidden, &["708.9"]),
+    (M::RevealedStaysFaceDown, &["708.12"]),
     (M::TurnUpOnlyMainPhase, &["708.7"]),
     (M::TokenNotAffected, &["111.6"]),
     (M::CopyStaysCard, &["111.13"]),
@@ -193,7 +198,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
     (M::SpellTurnsFaceUp, &["701.40g"]),
-    (M::CloakNoWard, &["701.58a"]),
+    (M::CloakNoWard, &["701.58", "701.58a"]),
     (M::CloakOnlyOnce, &["701.58e"]),
     (M::CloakSimultaneous, &["701.58e"]),
     (M::ProhibitedCloakStillEnters, &["701.58f"]),
@@ -417,6 +422,23 @@ impl super::hooks::Hooks for M {
                 };
                 for (si, owner) in left {
                     g.write_slot(si, |s| s.known = 1 << owner);
+                }
+            }
+            M::RevealedStaysFaceDown => {
+                let left: Vec<usize> = {
+                    let now = g.g.regions().slots;
+                    b.slots
+                        .iter()
+                        .zip(now.iter())
+                        .enumerate()
+                        .filter(|(_, (was, is))| {
+                            was.status & status::FACE_DOWN != 0 && is.zone != was.zone
+                        })
+                        .map(|(i, _)| i)
+                        .collect()
+                };
+                for si in left {
+                    g.write_slot(si, |s| s.status |= status::FACE_DOWN);
                 }
             }
             M::CopyStaysCard => {
