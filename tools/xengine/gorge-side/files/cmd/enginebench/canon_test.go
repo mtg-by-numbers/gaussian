@@ -884,6 +884,100 @@ func TestCanonDealRefInvalidObjID(t *testing.T) {
 	}
 }
 
+// addRefObject appends one object to g, sets the token and copy flags before
+// the zone membership, and places it in zone z's membership list, so the
+// fixture states exactly what the projection sees. It returns the object's
+// engine id.
+func addRefObject(g *state.Game, c *cards.Card, z state.Zone, owner state.PlayerID, token, copyRecord bool) state.ObjID {
+	o := g.AddObject(c, owner)
+	o.Zone, o.IsToken, o.IsCopy = z, token, copyRecord
+	if z != state.ZCeased {
+		g.SetZone(z, owner, append(g.Zone(z, owner), o.ID))
+	}
+	return o.ID
+}
+
+// addParkedObject appends one object to g and parks it: its Zone field says z,
+// but it joins no zone's membership list. That is the shape gorge gives a
+// resolved ability (events/apply_zone.go's ceasedAbility, CR 608.2m) and a
+// token or copy that has left the battlefield, so no zone walk lists it.
+func addParkedObject(g *state.Game, c *cards.Card, z state.Zone, owner state.PlayerID, token, copyRecord bool) state.ObjID {
+	o := g.AddObject(c, owner)
+	o.Zone, o.IsToken, o.IsCopy = z, token, copyRecord
+	return o.ID
+}
+
+// refFixtureCard is the one card a ref fixture builds objects from.
+func refFixtureCard(t *testing.T) *cards.Card {
+	t.Helper()
+	reg := parseStandinRegistry(t, "Name:Standin Pebble\nManaCost:9\nTypes:Artifact\n")
+	c, ok := reg.Lookup("Standin Pebble")
+	if !ok {
+		t.Fatal("the standin card is not in its registry")
+	}
+	return c
+}
+
+// TestCreatedRefsFollowTheProjectionWalk pins created-object numbering to the
+// projection's own walk instead of the engine's object ids. Gorge parks
+// records that are not canonically visible -- a resolved ability keeps Zone =
+// exile without joining the exile list, and a copy that has left the stack is
+// parked the same way -- so a record that took a ref would shift every created
+// ref after it.
+//
+// The fixture is three records after the deal's single card: a parked ability
+// tombstone, a copy record listed in exile, and the token on the battlefield.
+// The token is the first created object the projection walks, so it takes
+// CreatedRef(0) and no record takes a ref (the exile list below holds the
+// deal's card alone). The engine-id arithmetic this replaced (idx - nDealt - 1)
+// read CreatedRef(2); a tracker that minted for every slot g.Objs holds reads
+// CreatedRef(1), minting the listed copy record (it nil-checks Card, so the
+// parked tombstone is the only one it skips).
+func TestCreatedRefsFollowTheProjectionWalk(t *testing.T) {
+	pebble := refFixtureCard(t)
+	g := state.NewGame([]string{"p0", "p1"})
+	addRefObject(g, pebble, state.ZExile, 0, false, false)
+	parked := addParkedObject(g, nil, state.ZExile, 0, false, false)
+	g.Obj(parked).Ability = &cards.SA{Kind: "DB", API: "GainLife"}
+	addRefObject(g, pebble, state.ZExile, 0, false, true)
+	token := addRefObject(g, pebble, state.ZBattlefield, 0, true, false)
+	d := &canonDeal{nDealt: 1, dealt: []uint16{xcanon.DealtRef(0, 0)}}
+	pr := &canonProjector{}
+	p := pr.project(d, g)
+	if len(p.Battlefield) != 1 || p.Battlefield[0].ObjRef != xcanon.CreatedRef(0) {
+		t.Fatalf("battlefield = %+v, want the token alone at %#x", p.Battlefield, xcanon.CreatedRef(0))
+	}
+	if r, ok := d.ref(token); !ok || r != xcanon.CreatedRef(0) {
+		t.Fatalf("d.ref(token %d) = (%#x, %v), want (%#x, true)", token, r, ok, xcanon.CreatedRef(0))
+	}
+	if len(p.Exile) != 1 || p.Exile[0] != xcanon.DealtRef(0, 0) {
+		t.Fatalf("exile refs = %#x, want only the deal's card (%#x)", p.Exile, xcanon.DealtRef(0, 0))
+	}
+}
+
+// TestTheSecondCreatedObjectGetsTheNextRef checks the numbering advances one
+// per visible created object even when a record the projection cannot see is
+// allocated between them: two tokens, one after the other, with a copy record
+// listed in exile between their engine ids.
+func TestTheSecondCreatedObjectGetsTheNextRef(t *testing.T) {
+	pebble := refFixtureCard(t)
+	g := state.NewGame([]string{"p0", "p1"})
+	first := addRefObject(g, pebble, state.ZBattlefield, 0, true, false)
+	addRefObject(g, pebble, state.ZExile, 0, false, true)
+	second := addRefObject(g, pebble, state.ZBattlefield, 0, true, false)
+	d := &canonDeal{}
+	pr := &canonProjector{}
+	pr.project(d, g)
+	for i, c := range []struct {
+		id  state.ObjID
+		ref uint16
+	}{{first, xcanon.CreatedRef(0)}, {second, xcanon.CreatedRef(1)}} {
+		if r, ok := d.ref(c.id); !ok || r != c.ref {
+			t.Fatalf("created object %d (#%d) = (%#x, %v), want (%#x, true)", c.id, i+1, r, ok, c.ref)
+		}
+	}
+}
+
 func parseStandinRegistry(t *testing.T, scripts ...string) *cards.Registry {
 	t.Helper()
 	reg := cards.NewRegistry()
