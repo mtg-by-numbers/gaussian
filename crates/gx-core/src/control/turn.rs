@@ -39,7 +39,6 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_view::ce::Point;
 
 use super::step::{self, BASE, PHASE, Proposed, id, steps_of};
 use super::{Ctx, Flow, FrameRef, GameStore, StepError, priority};
@@ -545,7 +544,7 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     let seat = cx.read(at + ACTIVE, 1) as u8;
-    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+    let (_, ended) = step::end_turn_start(cx, f.at, seat)?;
     if cx.top().map(|t| t.at) != Some(f.at) {
         // The batch waits in a `Replace` frame: mark the stage so the next
         // run re-enters through [`after_proposed`] and ends the rest.
@@ -557,7 +556,10 @@ fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // now, inside the turn-begin window: the returned permanent has been this
     // seat's since the turn began and is not summoning sick (the common path
     // with no control effect is one header bit and no walk).
-    super::follow::sync_as_turn_begins(cx)?;
+    // Only a row that ended a record can return a control.
+    if ended {
+        super::follow::sync_as_turn_begins(cx)?;
+    }
     // `BEGUN` is already set (`begin` wrote it before the proposal, and
     // `after_proposed` kept it): with nothing waiting, this path adds no write.
     super::activate::costs::clear_turn_marks(cx)?;
