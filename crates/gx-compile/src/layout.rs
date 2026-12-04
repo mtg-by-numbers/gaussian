@@ -369,6 +369,12 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
     }
+    // Every event kind a trigger row listens for names a player (its seat, or
+    // the controller of the object it is about, CR 603.2, 603.10a); a batch
+    // row does not: one row fires once for the whole batch (CR 603.2c).
+    if c.reads_event_subject && batch {
+        return Err("engine:event subject on a batch trigger".into());
+    }
     this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
     if let T::Damage(x) = ev {
         this |= crate::dmgtrig::this_bits(x);

@@ -504,18 +504,43 @@ live word, then the row). Not built: a `CeRecord` holds no LKI row, and the
 `chars` spill chain is not copied into the store's pool (nothing builds one
 yet).
 
-**Player event subject on the stack** (D-M5, CR 603.2, 120.3). For a non-batch
-trigger firing on a `Draw`, `GainLife`, `LoseLife`, or `DamageDealt`-to-a-player
-row, `trigger::record` (`trigger::player`) stores `seat + 1` (0 for none or
-`SEAT_NONE`) in byte 0 of `Pending.reserve`. When `TriggerPut` places the
-ability on the stack with `subject_lki == NO_LKI` and byte 0 non-zero, it
-writes `cast_x = (reserve & 0xFF) - 1` and sets `cast_flags` bit 13
-(`SUBJECT_SEAT`); `ability_lki` treats `cast_x` as `NO_LKI` whenever
-`SUBJECT_SEAT` is set so `PopStack` releases no LKI row and `CopyStack`
-preserves both fields without taking an LKI reference. At resolution,
-`resolve_ctx` places `cast_x` into `ctx.event_a` when `linked::named` gives
-nothing, leaving `ctx.x` at 0. Cost: one bit test at put and one at resolve,
-with none on a spell or activated ability.
+**Player event subject on the stack** (D-M5, CR 603.2, 120.3, 603.10a). For a
+non-batch trigger, `trigger::record` (`trigger::player`) stores the player the
+event named as `seat + 1` (0 for none or `SEAT_NONE`) in byte 0 of
+`Pending.reserve`: the event row's own `seat` for a player event, and for an
+object event the controller the object had at the event, read from `chars` as
+the batch found it (the pre-batch view in phases 2 and 3, the live one in
+phase 4 — CR 603.10a look-back, 608.2h). When `TriggerPut` places the ability
+on the stack with `subject_lki == NO_LKI` and byte 0 non-zero, it writes
+`cast_x = (reserve & 0xFF) - 1` and sets `cast_flags` bit 13 (`SUBJECT_SEAT`);
+`ability_lki` treats `cast_x` as `NO_LKI` whenever `SUBJECT_SEAT` is set so
+`PopStack` releases no LKI row and `CopyStack` preserves both fields without
+taking an LKI reference. A subject that departed holds its LKI row in `cast_x`
+instead, and that row carries the controller it had then, so `resolve_ctx`
+reads the seat from it. Either way `resolve_ctx` places the seat in
+`ctx.event_a` when `linked::named` gives nothing, leaving `ctx.x` at 0. A
+batch row names no player — it fires once for the whole batch (CR 603.2c) — so
+it writes 0, and a compiled body that reads `PlayerRef::EventSubject` on a
+batch trigger is refused (`engine:event subject on a batch trigger`). Cost:
+one kind match per match, one bit test at put and one at resolve, with none on
+a spell or activated ability.
+
+<details>
+<summary>The player each trigger event names</summary>
+
+| `On` | Event row | Player |
+|---|---|---|
+| `Enter`, `Die`, `Leave`, `LeaveToExile`, `LeaveToHand`, `ToGraveyard`, `Discard`, `Unattached` | `ZoneMove`, `Unattach` | the object's controller at the event (a discard's is the discarding player, CR 701.9a) |
+| `Attacks`, `Blocks`, `Tapped` | `DeclareAttacker`, `DeclareBlocker`, `Tap` | the object's controller at the event |
+| `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller |
+| `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
+| `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
+| `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |
+| `Step` | `StepBegin` | the step's player: the row's `seat` (CR 503) |
+| `ManifestDread`, `RingTempts` | `Act` | the row's `seat` |
+| a batch of any of these | — | none: the row fires once for the batch (CR 603.2c) |
+
+</details>
 
 **The stack object says its kind.** A pending row
 from a program entry carries `pflag::PROGRAM`; its `PushAbility` sets the

@@ -40,7 +40,7 @@ pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
 pub mod keyword;
-mod player;
+pub(crate) mod player;
 mod program;
 mod resolving;
 pub mod siege;
@@ -259,20 +259,7 @@ struct Seen<'a> {
 /// the same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
 /// player event.
 fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
-    if !matches!(
-        ev.event_kind(),
-        Some(
-            K::ZoneMove
-                | K::Tap
-                | K::DeclareAttacker
-                | K::DeclareBlocker
-                | K::CastCommitted
-                | K::SetFace
-                | K::TurnFaceUp
-                | K::Unattach
-                | K::Attach
-        )
-    ) {
+    if !names_object(ev) {
         return 0;
     }
     if back {
@@ -286,6 +273,37 @@ fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
         }
         .to_u32()
     })
+}
+
+/// The object an event names, from the row alone (CR 603.2): the object that
+/// moved, was tapped, attacked, blocked, became cast, changed face, or
+/// attached/unattached; `DamageDealt`'s recipient when it is an object, not a
+/// player (CR 120.3). `0` for an event that names a player or no player.
+fn event_object(ev: &Event) -> u32 {
+    match ev.event_kind() {
+        Some(K::DamageDealt) if ev.b >= crate::exec::SEAT_LIMIT => ev.b,
+        _ if names_object(ev) => ev.a,
+        _ => 0,
+    }
+}
+
+/// Whether an event's row names an object in `a`.
+#[inline]
+fn names_object(ev: &Event) -> bool {
+    matches!(
+        ev.event_kind(),
+        Some(
+            K::ZoneMove
+                | K::Tap
+                | K::DeclareAttacker
+                | K::DeclareBlocker
+                | K::CastCommitted
+                | K::SetFace
+                | K::TurnFaceUp
+                | K::Unattach
+                | K::Attach
+        )
+    )
 }
 
 /// The subject filter (08 "Observe": `sig_test` and the residual ops).
@@ -515,8 +533,9 @@ where
     pend::<J, L, G>(g, d, log, (rows, hosts), batch, m)
 }
 
-/// The pending record of match `x` of entry `e` on event `ev`.
-pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
+/// The pending record of match `x` of entry `e` on event `ev`; `obj_ctl` is
+/// the seat of the player an object event names ([`player::event_controller`]).
+pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> Pending {
     let mut fl = 0;
     if e.flags & flags::OPTIONAL != 0 {
         fl |= pflag::OPTIONAL;
@@ -551,7 +570,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
         controller: x.ctl & !group::BATCH_CONT,
         flags: fl,
         group_at: 0,
-        reserve: player::subject_byte(e, ev, x),
+        reserve: player::subject_byte(e, ev, x, obj_ctl),
     }
 }
 
@@ -584,7 +603,8 @@ where
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             let live_unattach = live_unattach(&e, &ev);
-            let mut p = record(&e, &ev, batch, x);
+            let obj_ctl = player::event_controller(&*d, &e, &ev);
+            let mut p = record(&e, &ev, batch, x, obj_ctl);
             // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
             if ev.kind == K::DamageDealt as u8 {
                 let n = dmgtrig::amount(rows, m, mi, x);

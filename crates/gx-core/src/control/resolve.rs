@@ -274,6 +274,7 @@ fn resolve_ctx<G: GameStore>(
             slot_info
                 .filter(|&(_, _, fl, _)| fl & SUBJECT_SEAT != 0)
                 .map(|(_, cx, _, _)| u32::from(cx))
+                .or_else(|| crate::trigger::player::departed_seat(g, si))
         });
         if let Some(v) = ev_a
             && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
