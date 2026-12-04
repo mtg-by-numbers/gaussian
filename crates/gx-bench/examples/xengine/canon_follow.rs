@@ -30,27 +30,17 @@ use gx_oracle::trace::{PayRec, write_pay};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_view::ce::part::Program;
 
+// The step kinds, the step cap and the type count are the follower's too
+// (`canon_follow_script.rs`): one set of definitions for the writer and the
+// reader of an `M` record.
 use super::CanonSession;
+use super::follow_script::{
+    MAX_PAY_STEPS, PAY_TYPES as TYPES, STEP_EXILE, STEP_LIFE, STEP_MANA, STEP_SAC, STEP_TAP,
+    STEP_UNKNOWN,
+};
 
-/// The most steps one payment records: the planner's own candidate cap.
-pub(crate) const MAX_PAY_STEPS: usize = 24;
-/// Mana types a step or a pool group counts, in `WUBRGC` order (CR 106.1).
-const TYPES: usize = unit::TYPES;
 /// The largest count one hex digit of a `steps` or `pool` field holds.
 const DIGIT: u8 = 0xf;
-
-/// A step that made mana (`RRRR/WUBRGC`).
-const STEP_MANA: u8 = 0;
-/// A convoke or improvise permanent tapped for the payment (CR 702.51a).
-const STEP_TAP: u8 = 1;
-/// A card exiled for the payment (delve, CR 702.66a).
-const STEP_EXILE: u8 = 2;
-/// A permanent sacrificed for the payment.
-const STEP_SAC: u8 = 3;
-/// Life paid for the payment (Phyrexian mana, CR 107.4f), `arg` = the amount.
-const STEP_LIFE: u8 = 4;
-/// A part the record cannot name: written `~unknown`, counted, never dropped.
-const STEP_UNKNOWN: u8 = 5;
 
 /// One step of a payment, in activation order.
 #[derive(Clone, Copy)]
@@ -222,7 +212,7 @@ impl PayLog {
 /// The unit counts of a pool, `(unrestricted, restricted)` per type in
 /// `WUBRGC` order. A cell's restriction class is 0 for mana that pays
 /// anything (CR 106.6); a count past one hex digit saturates.
-fn pool_counts(cells: &[u32; unit::CELLS]) -> ([u8; TYPES], [u8; TYPES]) {
+pub(super) fn pool_counts(cells: &[u32; unit::CELLS]) -> ([u8; TYPES], [u8; TYPES]) {
     let mut free = [0u8; TYPES];
     let mut held = [0u8; TYPES];
     for &c in cells {
@@ -248,20 +238,25 @@ fn push_counts(out: &mut String, counts: &[u8; TYPES]) {
     }
 }
 
-/// What one pool gained per type.
-fn pool_delta(before: &[u32; unit::CELLS], after: &[u32; unit::CELLS]) -> [u8; TYPES] {
-    let (b, _) = pool_counts(before);
-    let (a, _) = pool_counts(after);
+/// What one pool gained per type, restricted and unrestricted units together:
+/// a step records the mana its activation made, and a restriction is a
+/// property of the unit in the pool, not a different mana type (CR 106.6), so
+/// a Powerstone's `{C}` is one `{C}` here. The `pool` field keeps the split.
+pub(super) fn pool_delta(before: &[u32; unit::CELLS], after: &[u32; unit::CELLS]) -> [u8; TYPES] {
+    let (bf, bh) = pool_counts(before);
+    let (af, ah) = pool_counts(after);
     let mut out = [0u8; TYPES];
     for (i, d) in out.iter_mut().enumerate() {
-        *d = a[i].saturating_sub(b[i]);
+        let was = bf[i].saturating_add(bh[i]);
+        let now = af[i].saturating_add(ah[i]);
+        *d = now.saturating_sub(was);
     }
     out
 }
 
 /// Whether the answer just applied took the frame out of its mana stage, so
 /// that the same step's pool reading also has the payment in it.
-fn left_window(out: &Outcome, frame: u16) -> bool {
+pub(super) fn left_window(out: &Outcome, frame: u16) -> bool {
     match out {
         Outcome::Decision(next) => next.topic != Topic::Mana || next.frame != frame,
         Outcome::Over | Outcome::Halt(_) => true,
@@ -303,7 +298,12 @@ fn mana_word(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Opt
 /// a word of the colour the source chose resolved to that colour (CR 106.4,
 /// 607.2). `None` when the yield is not settled before the ability runs (a
 /// register amount, or a branch or loop over its `ADD_MANA`).
-fn ability_yield<P: Program>(book: &P, g: &mut St, slot: u16, ability: u8) -> Option<[u8; TYPES]> {
+pub(super) fn ability_yield<P: Program>(
+    book: &P,
+    g: &mut St,
+    slot: u16,
+    ability: u8,
+) -> Option<[u8; TYPES]> {
     let (card, face) = EmitStore::regions(g)
         .slots
         .get(usize::from(slot))
@@ -335,7 +335,7 @@ fn ability_yield<P: Program>(book: &P, g: &mut St, slot: u16, ability: u8) -> Op
 
 /// Whether the yield the ability's words give is consistent with the pool it
 /// left: a payment only takes units away, so no type gained more than it made.
-fn fits(made: &[u8; TYPES], seen: &[u8; TYPES]) -> bool {
+pub(super) fn fits(made: &[u8; TYPES], seen: &[u8; TYPES]) -> bool {
     made.iter().zip(seen).all(|(&m, &s)| m >= s)
 }
 
@@ -535,6 +535,30 @@ impl<P: Program> CanonSession<'_, P> {
         };
         if matches!(f.kind, FrameKind::Cast | FrameKind::Activate) {
             self.pay.note_action(f.at, purpose);
+        }
+    }
+
+    /// Notes the Grain Rule 10 code of the cast or activation the adapter just
+    /// initiated, so the follower looks the leader's window up under the same
+    /// `purpose` (design §4.3 step 1).
+    pub(super) fn follow_note_action(&mut self, purpose: u64) {
+        if !self.follow.on() {
+            return;
+        }
+        let r = EmitStore::regions(self.g);
+        let Some(f) = frame_at(r.frames, r.control.used, r.control.top) else {
+            return;
+        };
+        if matches!(f.kind, FrameKind::Cast | FrameKind::Activate) {
+            self.follow.note_action(f.at, purpose);
+        }
+    }
+
+    /// Forgets the follower's open window when the driver moves on to a
+    /// decision that is not part of it (the payment is over, or rolled back).
+    pub(super) fn follow_left(&mut self) {
+        if self.follow.on() {
+            self.follow.clear();
         }
     }
 }

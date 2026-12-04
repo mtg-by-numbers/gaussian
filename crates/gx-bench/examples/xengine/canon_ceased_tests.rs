@@ -193,6 +193,7 @@ fn with_session<R>(
         format: FormatId::Commander as u8,
         record_trace: true,
         pay_trace: false,
+        pay_follow: None,
         verbose: true,
         max_turns: 2,
         max_decisions: 2000,

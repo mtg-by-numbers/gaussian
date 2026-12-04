@@ -44,8 +44,10 @@ pub(crate) struct Answered {
 pub(super) struct ManaPlan {
     frame: u16,
     fallback: bool,
-    len: u8,
-    refs: [u16; MAX_CANDS],
+    /// Chosen steps, sorted by ref: the follower's `pay_policy_diff` compares
+    /// these refs with the leader's.
+    pub(super) len: u8,
+    pub(super) refs: [u16; MAX_CANDS],
     abils: [u8; MAX_CANDS],
     used: u32,
 }
@@ -108,7 +110,7 @@ fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
 /// one of several abilities on one permanent) is still offered in the window,
 /// and the greedy pick must name it in the colour the locked total needs or it
 /// taps the wrong one and the payment rolls back (D-XPAR1).
-fn may_add(ab: &Ability<'_>) -> u8 {
+pub(super) fn may_add(ab: &Ability<'_>) -> u8 {
     let mut types = 0u8;
     for &op in ab.effect.ops {
         let Some(w) = yield_of(op, ab.effect.consts) else {
@@ -182,6 +184,11 @@ impl SlotMech {
 
 impl<P: Program> CanonSession<'_, P> {
     pub(super) fn handle_mana_window(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        // XPAY2b: a following run pays what the leader paid, with no greedy
+        // fallback and no canonical plan (design §4.3).
+        if self.follow.on() {
+            return self.handle_mana_window_follow(d);
+        }
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let codes = &buf[..n];
@@ -333,7 +340,11 @@ impl<P: Program> CanonSession<'_, P> {
         Some(n)
     }
 
-    fn compute_mana_plan(&mut self, d: &Decision, codes: &[u32]) -> Result<(), &'static str> {
+    pub(super) fn compute_mana_plan(
+        &mut self,
+        d: &Decision,
+        codes: &[u32],
+    ) -> Result<(), &'static str> {
         let pips = self.locked_pips(d).ok_or("pips")?;
         let mut cands = [PlanCand::EMPTY; MAX_CANDS];
         let n = self

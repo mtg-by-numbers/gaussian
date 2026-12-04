@@ -1,0 +1,110 @@
+//! The hybrid and Phyrexian announce (`CanonSession::handle_choose`'s flex
+//! branch): the split is settled by the payment, not by the policy
+//! (D13, XPAY2b; design `xpar-payment-design-1204.md` §4.3 step 5).
+//!
+//! Split out of `canon_decisions.rs` to keep that file inside its line budget.
+
+use std::mem::offset_of;
+
+use gx_core::control::{Decision, FrameKind, FrameRef, Topic, cast};
+use gx_core::legal::operand::{Action, decode};
+use gx_state::event::EmitStore;
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_view::ce::part::Program;
+
+use super::CanonSession;
+
+impl<P: Program> CanonSession<'_, P> {
+    /// The pending hybrid or Phyrexian pip of a cast (CR 601.2b, 107.4e,
+    /// 107.4f), answered by the payment rather than by the policy.
+    ///
+    /// A leader answers the first option the window offers, and the `M` record
+    /// it writes carries the locked cost that split gives. A follower answers
+    /// the split that cost implies: the first option whose pips fit inside the
+    /// leader's per-type counts, so a pip the leader paid with life (CR 107.4f)
+    /// is the only one left when its colour is not in the cost. No option
+    /// fitting at all is `X follow cost` (design §4.3 step 5).
+    ///
+    /// `None` when this is not a flex announce (a mode, X, kick or gift ask, or
+    /// a run that is neither leading nor following): the ordinary path runs.
+    pub(super) fn flex_announce(
+        &mut self,
+        d: &Decision,
+        codes: &[u32],
+        purpose: u64,
+    ) -> Option<Result<u16, String>> {
+        if d.topic != Topic::Announce || !(self.pay.on() || self.follow.on()) {
+            return None;
+        }
+        let f = self.frame_ref(d.frame)?;
+        if f.kind != FrameKind::Cast || f.pc != cast::stage::ANNOUNCE {
+            return None;
+        }
+        let part = {
+            let r = EmitStore::regions(self.g);
+            *r.frames
+                .get(usize::from(f.at) + offset_of!(CastFrame, part))?
+        };
+        if part != 0 || !self.book.has_flex_pips() {
+            return None;
+        }
+        let (card, face, base) = self.cast_face(f)?;
+        let spell = self.book.spell(card, face)?;
+        let kicked =
+            self.book.has_casting() && self.book.casting(card, face).iter().any(|c| c.is_kick());
+        if spell.modes > 0 || spell.x || spell.gift || kicked {
+            return None;
+        }
+        let idx = usize::from(self.follow.flex_next(d.frame, base));
+        let pip = *self.book.flex_pips(card, face).get(idx)?;
+        let opts = pip.options();
+        if codes.len() > usize::from(opts)
+            || codes
+                .iter()
+                .any(|&c| !matches!(decode(c), Action::Choose { n } if n < u32::from(opts)))
+        {
+            return None;
+        }
+        let opt = if self.follow.on() {
+            let Some(want) = self.follow.cost_for(self.out.game_idx, d.seat, purpose) else {
+                return Some(Err(format!("no-script p{purpose:016x}")));
+            };
+            let acc = self.follow.flex_pips();
+            let mut picked = None;
+            for opt in 0..opts {
+                let mut pips = acc;
+                let mut life = 0u16;
+                pip.apply(opt, &mut pips, &mut life);
+                if pips.iter().zip(want.iter()).all(|(&a, &b)| a <= b) {
+                    picked = Some(opt);
+                    break;
+                }
+            }
+            match picked {
+                Some(o) => o,
+                None => return Some(Err("cost flex-split".to_owned())),
+            }
+        } else {
+            0
+        };
+        self.follow.flex_take(pip, opt);
+        let i = codes
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Choose { n } if n == u32::from(opt)))?;
+        Some(Ok(i as u16))
+    }
+
+    /// The card, face and printed cost of the cast frame `f` (CR 601.2a).
+    fn cast_face(&mut self, f: FrameRef) -> Option<(u16, u8, [u8; 8])> {
+        let r = EmitStore::regions(self.g);
+        let at = usize::from(f.at);
+        let off = at + offset_of!(CastFrame, obj);
+        let ob = r.frames.get(off..off + 4)?;
+        let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
+        let sl = r.slots.get(usize::from(o.slot))?;
+        let (card, face) = (sl.card, sl.face);
+        let sp = self.book.spell(card, face)?;
+        Some((card, face, sp.cost))
+    }
+}

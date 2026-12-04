@@ -7,10 +7,16 @@ mod act_enc;
 mod decisions;
 #[path = "canon_follow.rs"]
 mod follow;
+#[path = "canon_follow_script.rs"]
+mod follow_script;
 #[path = "canon_mana.rs"]
 mod mana;
+#[path = "canon_mana_follow.rs"]
+mod mana_follow;
 
 use follow::PayLog;
+use follow_script::FollowLog;
+pub(crate) use follow_script::PayScript;
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
@@ -105,6 +111,9 @@ pub struct CanonGameOut {
     /// (only `--pay-trace` writes either).
     pub pay: u32,
     pub pay_unknown: u32,
+    /// `--pay-follow`: mana windows whose leader set differs from gaussian's
+    /// own canonical set (a policy count; design §4.3 step 5).
+    pub pay_policy_diff: u32,
 }
 
 /// Options for running one canonical game.
@@ -118,6 +127,9 @@ pub struct CanonRunCfg<'a> {
     pub verbose: bool,
     /// `--pay-trace`: write one `M` record per mana window (design XPAY2a).
     pub pay_trace: bool,
+    /// `--pay-follow`: the leader's `M` records, read once and shared by every
+    /// game of the run (design XPAY2b).
+    pub pay_follow: Option<&'a PayScript>,
     pub max_turns: u32,
     pub max_decisions: u64,
     pub seats: &'a [SeatDeck<'a>],
@@ -170,6 +182,9 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) last_answer: Option<Answered>,
     /// The decision whose window fell back to the greedy payment (D-XPAR1).
     pub(super) fallback_answer: Option<Answered>,
+    /// The leader's payment script this run follows, and the open window's
+    /// state (`--pay-follow`; `canon_mana_follow.rs`).
+    pub(super) follow: FollowLog,
     opts: Vec<u64>,
     /// The candidate list of the decision being posed, reused across calls.
     pub(super) cands: Vec<Cand>,
@@ -256,6 +271,10 @@ pub fn play_canon<P: Program>(
         pay: PayLog::new(cfg.pay_trace),
         last_answer: None,
         fallback_answer: None,
+        follow: FollowLog::new(
+            cfg.pay_follow.is_some(),
+            cfg.pay_follow.cloned().unwrap_or_default(),
+        ),
         opts: Vec::new(),
         cands: Vec::new(),
         atk_rows: Vec::new(),
@@ -603,6 +622,9 @@ impl<P: Program> CanonSession<'_, P> {
                 // the frame has moved on), so its `M` record closes with the
                 // pool this payment left.
                 self.pay_close();
+                // XPAY2b: the follower's window is over too, and whatever it
+                // still deferred was checked when the window closed.
+                self.follow_left();
                 self.used_mana.clear();
                 self.mana_plan.clear();
             }
@@ -644,6 +666,7 @@ impl<P: Program> CanonSession<'_, P> {
         self.out
             .end(winner, turns, self.canon, self.native, self.elided);
         let (pay, pay_unknown) = self.pay.counts();
+        let pay_policy_diff = self.follow.policy_diff();
         CanonGameOut {
             turns,
             canon: self.canon,
@@ -660,6 +683,7 @@ impl<P: Program> CanonSession<'_, P> {
             trace_lines: self.out.trace,
             pay,
             pay_unknown,
+            pay_policy_diff,
         }
     }
 }

@@ -6,7 +6,7 @@ use gx_oracle::canon::{MAX_SEATS, StartGame};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Spell, Timing};
+use gx_prog::spell::{Ability, FlexPip, Spell, Timing};
 use gx_state::event::{EmitStore, Event, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -14,7 +14,9 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 
-use super::super::{CanonKind, CanonRunCfg, CanonSession, PayLog, SeatPolicy};
+use super::super::{
+    CanonKind, CanonRunCfg, CanonSession, FollowLog, PayLog, PayScript, SeatPolicy,
+};
 use super::ManaPlan;
 use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::ViewBuffers;
@@ -38,6 +40,9 @@ const CARD_ISLE: u16 = 9;
 const CARD_PAIR: u16 = 10;
 /// An instant costing `{1}{U}`: the two-source payment the `M` fixture pays.
 const CARD_TIDE: u16 = 11;
+/// An instant costing `{1}` with one hybrid `{R/G}` pip: the announce a
+/// follower settles from the leader's locked cost (CR 601.2b, 107.4e).
+const CARD_HYBRID: u16 = 12;
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
@@ -53,6 +58,8 @@ const fn cond_routine(t: u8) -> u16 {
 
 struct EdgeBook {
     ret_ops: Vec<Op>,
+    /// The hybrid card's one `{R/G}` pip (CR 107.4e).
+    hybrid: [FlexPip; 1],
     add_ops: Vec<Op>,
     /// One conditional manoeuvre per type, W to G.
     cond_ops: Vec<Vec<Op>>,
@@ -93,6 +100,7 @@ impl EdgeBook {
         }
         Self {
             ret_ops,
+            hybrid: [FlexPip::hybrid(3, 4)],
             add_ops,
             cond_ops,
             red_const: [RED_1],
@@ -131,6 +139,13 @@ impl Program for EdgeBook {
                 mana_value: 1,
                 ..Face::default()
             },
+            CARD_HYBRID => Face {
+                types: types::INSTANT,
+                colours: (1 << 3) | (1 << 4),
+                name,
+                mana_value: 1,
+                ..Face::default()
+            },
             CARD_GLADE | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR => Face {
                 types: types::LAND,
                 name,
@@ -165,6 +180,14 @@ impl Program for EdgeBook {
                 timing: Timing::Instant,
                 ops: &self.ret_ops,
                 routine: CARD_TIDE,
+                ..Spell::EMPTY
+            }),
+            CARD_HYBRID => Some(Spell {
+                // `{1}` plus the side-list `{R/G}` pip below.
+                cost: [0, 0, 0, 0, 0, 0, 0, 1],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_HYBRID,
                 ..Spell::EMPTY
             }),
             _ => None,
@@ -270,6 +293,18 @@ impl Program for EdgeBook {
     fn has_flex_mana(&self) -> bool {
         true
     }
+
+    fn has_flex_pips(&self) -> bool {
+        true
+    }
+
+    fn flex_pips(&self, card: u16, _face: u8) -> &[FlexPip] {
+        if card == CARD_HYBRID {
+            &self.hybrid
+        } else {
+            &[]
+        }
+    }
 }
 
 struct EdgeRun {
@@ -332,6 +367,7 @@ fn build_session<'a>(
         pay: PayLog::new(false),
         last_answer: None,
         fallback_answer: None,
+        follow: FollowLog::new(false, PayScript::default()),
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,
@@ -392,6 +428,7 @@ fn with_edge_cast<R>(
         format: FormatId::Commander as u8,
         record_trace,
         pay_trace: false,
+        pay_follow: None,
         verbose: false,
         max_turns: 10,
         max_decisions: 1000,
