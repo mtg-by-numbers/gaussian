@@ -112,7 +112,7 @@ Mutate is the largest engine piece of the family.
 
 ## 6. What is on main, and what is not
 
-| Family | Engine at `4a4f0f51b` | Real cards |
+| Family | Engine | Real cards |
 |---|---|---|
 | Class, Case, Prototype | built | lowered |
 | Transform, modal | face rules built | refused: layout gate |
