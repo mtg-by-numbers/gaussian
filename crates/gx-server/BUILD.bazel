@@ -69,6 +69,7 @@ gx_tests(
         "soak",
         "tcp_game",
         "w11_deal",
+        "watch",
         "wire_golden",
     ],
     # The tests that lower the release through `gx_server::real`'s loaders; the
@@ -86,6 +87,7 @@ gx_tests(
         "soak",
         "tcp_game",
         "w11_deal",
+        "watch",
         "wire_golden",
     ],
     oracle = ORACLE,

@@ -59,20 +59,55 @@ impl Defs {
     }
 }
 
-/// What a writer needs: the store, the program, the seat written for and
-/// its card definitions.
+/// What a writer needs: the store, the program, the recipient written for
+/// and its card definitions. The recipient is a seat, or a viewer that is no
+/// seat ([`PUBLIC`], [`ALL`]).
 pub struct For<'a> {
     /// The store.
     pub g: &'a mut St,
-    /// The seat the bytes go to.
+    /// The recipient: a seat, or a viewer id.
     pub seat: u8,
     /// Its definitions.
     pub defs: &'a mut Defs,
 }
 
 /// Whether seat `seat` may know slot `slot`'s identity (`gx-view::seat_view`).
+/// A viewer that is no seat ([`PUBLIC`], [`ALL`]) is answered here too, so one
+/// writer serves both: `PUBLIC` may know what every seat still in the game
+/// knows, `ALL` every live object.
 pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
-    seat_view::sees_at(EmitStore::regions(g).slots, slot, seat, N)
+    if !is_viewer(seat) {
+        return seat_view::sees_at(EmitStore::regions(g).slots, slot, seat, N);
+    }
+    let r = EmitStore::regions(g);
+    let Some(s) = r.slots.get(slot) else {
+        return false;
+    };
+    if !seat_view::live(s, N) {
+        return false;
+    }
+    if seat == ALL {
+        return true;
+    }
+    // PUBLIC (CR 400.2): the viewer knows an object exactly when every seat
+    // still in the game knows it, so nothing it is sent is hidden from a seat.
+    let left = r.header.seat_fields[4];
+    (0..N as u8).all(|k| left & (1u8 << (k & 7)) != 0 || s.known & (1u8 << (k & 7)) != 0)
+}
+
+/// The public spectator's viewer id (17 "The seat view"): never a seat. It is
+/// sent the identity of an object only when every seat still in the game may
+/// know that object.
+pub const PUBLIC: u8 = 0xF0;
+
+/// The all-seeing viewer id (17 "The seat view", #781): never a seat. It is
+/// sent the identity of every live object (a bot-only table has no seat whose
+/// hidden card it could leak).
+pub const ALL: u8 = 0xF1;
+
+/// Whether `v` is a viewer id rather than a seat.
+pub const fn is_viewer(v: u8) -> bool {
+    v == PUBLIC || v == ALL
 }
 
 /// The slots whose identity seat `seat` may not know, in slot order (for
@@ -164,10 +199,10 @@ fn segment(g: &mut St, z: u8) -> Vec<u16> {
     zone::segment(r.order, r.zones, r.index, z).to_vec()
 }
 
-/// Writes the seat view as member `"view"`: header fields, each seat's
-/// public numbers, then every zone whose objects the seat may see (its own
-/// hand; no library and no other seat's hand, whose counts are in the seat
-/// rows).
+/// Writes the view as member `"view"`: header fields, each seat's public
+/// numbers, then every zone whose objects the recipient may see (a seat's
+/// own hand; no library and no other seat's hand, whose counts are in the
+/// seat rows; no hand at all for [`PUBLIC`], every hand for [`ALL`]).
 pub fn write_view(o: &mut Out, f: &mut For<'_>) {
     write_view_with(o, f, None);
 }
@@ -185,7 +220,12 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
             r.turn_plan.turn_no,
         )
     };
-    o.int("seat", i64::from(f.seat));
+    // A viewer is no seat: it is named by its kind, never by a seat number.
+    if is_viewer(f.seat) {
+        o.str("viewer", if f.seat == ALL { "all" } else { "public" });
+    } else {
+        o.int("seat", i64::from(f.seat));
+    }
     o.int("active", i64::from(fields[2]));
     o.int("priority", i64::from(fields[3]));
     o.int("left", i64::from(fields[4]));
@@ -199,7 +239,13 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
     o.arr_at("zones");
     let n = N;
     let mut zs: Vec<u8> = Vec::with_capacity(n + 4);
-    zs.push(zone::hand(usize::from(f.seat)));
+    // A viewer that is no seat has no hand of its own: PUBLIC is listed no
+    // hand at all, ALL every seat's hand.
+    match f.seat {
+        PUBLIC => {}
+        ALL => zs.extend((0..n).map(zone::hand)),
+        s => zs.push(zone::hand(usize::from(s))),
+    }
     zs.extend((0..n).map(zone::graveyard));
     zs.extend([
         zone::battlefield(n),

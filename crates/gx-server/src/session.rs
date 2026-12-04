@@ -16,7 +16,6 @@
 
 use gx_core::control::game::{self, Options};
 use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng};
-use gx_core::legal;
 use gx_state::event::EmitStore;
 use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
@@ -28,6 +27,10 @@ mod deferred;
 mod deferred_tests;
 mod lines;
 mod native;
+mod snap;
+mod watch;
+
+use snap::Snap;
 
 use crate::deal::{Deal, Dealt};
 use crate::json::Out;
@@ -143,20 +146,6 @@ pub enum State {
     Halt(String),
 }
 
-/// What an answer restores on refusal.
-struct Snap {
-    g: Box<St>,
-    d: Box<Dv>,
-    answers: usize,
-    leaves: usize,
-    log: Collect,
-    state: State,
-    decisions: u64,
-    ordinals: [u32; N],
-    dealt: Option<Dealt>,
-    deferred: u8,
-}
-
 /// What one concession did ([`Session::depart`]).
 enum Departed {
     /// The seat had already left.
@@ -210,6 +199,13 @@ pub struct Session<P: Program> {
     /// Seats that read no wire line (a bit mask): a native seat reads none,
     /// so the session writes it none ([`Session::mute`]).
     muted: u8,
+    /// The viewer this session also writes for ([`view::PUBLIC`] or
+    /// [`view::ALL`]; 0 = none, [`Session::watch`]).
+    watch: u8,
+    /// What the viewer has been sent definitions of.
+    watch_defs: Defs,
+    /// The lines waiting for the viewer.
+    watch_out: Vec<String>,
 }
 
 /// The wire name of a decision kind.
@@ -266,6 +262,9 @@ impl<P: Program> Session<P> {
             dealt,
             deferred: 0,
             muted: 0,
+            watch: 0,
+            watch_defs: Defs::default(),
+            watch_out: Vec::new(),
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
@@ -393,6 +392,11 @@ impl<P: Program> Session<P> {
         self.g.header.seat_fields[5]
     }
 
+    /// The seats that have left the game (13-seat-header's left mask).
+    pub fn left(&self) -> u8 {
+        self.g.header.seat_fields[4]
+    }
+
     /// Each seat's life.
     pub fn life(&self) -> [i32; N] {
         core::array::from_fn(|i| self.g.seats.get(i).map_or(0, |s| s.life))
@@ -426,42 +430,6 @@ impl<P: Program> Session<P> {
     /// being one clone and the line a bot loop ends on).
     pub fn mute(&mut self, seat: u8) {
         self.muted |= 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
-    }
-
-    fn snap(&self) -> Snap {
-        let mut g = Box::new(St::EMPTY);
-        *g = *self.g;
-        let mut d = Box::new(Dv::ZERO);
-        *d = *self.d;
-        Snap {
-            g,
-            d,
-            answers: self.answers.len(),
-            leaves: self.leaves.len(),
-            log: self.log.clone(),
-            state: self.state.clone(),
-            decisions: self.decisions,
-            ordinals: self.ordinals,
-            dealt: self.dealt.clone(),
-            deferred: self.deferred,
-        }
-    }
-
-    fn restore(&mut self, s: Snap) {
-        *self.g = *s.g;
-        *self.d = *s.d;
-        self.answers.truncate(s.answers);
-        self.leaves.truncate(s.leaves);
-        self.log = s.log;
-        self.state = s.state;
-        self.decisions = s.decisions;
-        self.ordinals = s.ordinals;
-        self.dealt = s.dealt;
-        self.deferred = s.deferred;
-        // A store copied in place clears the legal list's tag (04 "Flow").
-        let mut src = StoreRng;
-        let env = Env::new(&mut src, &self.prog, &mut *self.x);
-        legal::clear_tag(env.legal_tag);
     }
 
     /// Checks `a` from seat `seat` against the posed decision and applies
