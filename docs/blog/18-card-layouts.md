@@ -1,4 +1,4 @@
-# Cards with more than one face: sagas, transform, Adventure, split, rooms
+# Cards with more than one face
 
 Some cards are not one set of characteristics. A transform card has two faces, an
 Adventure card is a creature with a spell cut into it, a Saga counts up through chapters,

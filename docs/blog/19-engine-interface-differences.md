@@ -1,4 +1,4 @@
-# How players and bots talk to a rules engine: a survey, and the bridge between two
+# How players and bots talk to an engine
 
 Every rules engine stops, lists what a player may do and waits for an answer. This
 page surveys how that exchange looks in gaussian, gorge and one other open-source
