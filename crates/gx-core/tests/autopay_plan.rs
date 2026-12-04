@@ -61,6 +61,10 @@ const COST_1G: [u8; 8] = [0, 0, 0, 0, 1, 0, 0, 1];
 const COST_2: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 2];
 /// `{R}{G}`.
 const COST_RG: [u8; 8] = [0, 0, 0, 1, 1, 0, 0, 0];
+/// `{1}`.
+const COST_1: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
+/// `{1}{R}`.
+const COST_1R: [u8; 8] = [0, 0, 0, 1, 0, 0, 0, 1];
 
 struct Book {
     spell: [Op; 2],
@@ -447,6 +451,72 @@ fn structural_invariants_and_declared_limits() {
     let cost_hard = [1, 1, 5, 5, 0, 0, 0, 0];
     let mut out24 = [false; MAX_CANDS];
     assert_eq!(plan::best(&empty_pool, &cost_hard, &hard, &mut out24), None);
+
+    let allocs = armed.disarm();
+    assert_eq!(allocs, 0);
+}
+
+/// `plan::each_minimal`'s masks for `pips` over `cands`, and how many.
+fn each(pool: &[u32; mana::CELLS], pips: &[u8; 8], cands: &[Cand]) -> (Option<usize>, [u32; 32]) {
+    let mut out = [u32::MAX; 32];
+    let n = plan::each_minimal(pool, pips, cands, 0, &mut out);
+    (n, out)
+}
+
+/// `plan::each_minimal` lists exactly the inclusion-minimal paying subsets, the
+/// plans a search over payment would choose among (SRCH-P0): `{1}` over two
+/// identical `{R}` lands and a `{G}` land is each single source and no pair,
+/// `{R}` is the two red lands, and `{1}{R}` over a `{G}` creature and two `{R}`
+/// lands is the creature with either land or both. A pool that already pays is
+/// one plan tapping nothing; an unpayable total and a list past `MAX_CANDS` are
+/// `None`, as for `best`.
+#[test]
+fn each_minimal_lists_only_minimal_paying_subsets() {
+    let empty_pool = [0u32; mana::CELLS];
+    let lands = [
+        Cand::one(10, false, 3),
+        Cand::one(20, false, 3),
+        Cand::one(30, false, 4),
+    ];
+    let board = [
+        Cand::one(10, true, 4),
+        Cand::one(20, false, 3),
+        Cand::one(30, false, 3),
+    ];
+    let armed = gx_alloc::check::arm();
+
+    let (n, out) = each(&empty_pool, &COST_1, &lands);
+    assert_eq!(
+        (n, &out[..3]),
+        (Some(3), &[0b001, 0b010, 0b100][..]),
+        "one source, no pairs"
+    );
+    let (n, out) = each(&empty_pool, &COST_R, &lands);
+    assert_eq!(
+        (n, &out[..2]),
+        (Some(2), &[0b001, 0b010][..]),
+        "the red lands, never the green"
+    );
+    let (n, out) = each(&empty_pool, &COST_1R, &board);
+    assert_eq!(
+        (n, &out[..3]),
+        (Some(3), &[0b011, 0b101, 0b110][..]),
+        "the creature and a land, or both lands"
+    );
+
+    // The pool alone pays: the one minimal plan taps nothing.
+    let mut pool = [0u32; mana::CELLS];
+    pool[0] = RED_1;
+    let (n, out) = each(&pool, &COST_R, &lands);
+    assert_eq!((n, &out[..1]), (Some(1), &[0][..]));
+
+    // `{R}{R}{R}`: only two red units, so no subset pays.
+    let unpayable = [0, 0, 0, 3, 0, 0, 0, 0];
+    assert_eq!(each(&empty_pool, &unpayable, &lands).0, None);
+
+    // Past `MAX_CANDS` candidates: the same refusal as `best`.
+    let too_many = [Cand::one(1, false, 4); MAX_CANDS + 1];
+    assert_eq!(each(&empty_pool, &COST_G, &too_many).0, None);
 
     let allocs = armed.disarm();
     assert_eq!(allocs, 0);

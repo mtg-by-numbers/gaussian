@@ -3,7 +3,7 @@
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::mana as unit;
 
-use super::{Cand, MAX_CANDS, MAX_NODES, TYPE_BITS, Yield, add_cand, sort_by_key};
+use super::{Cand, MAX_CANDS, MAX_NODES, MAX_PLANS, TYPE_BITS, Yield, add_cand, sort_by_key};
 use crate::mana::{self, Supply};
 
 /// Accumulated admitted-mana upper bounds for a pool or subset.
@@ -163,6 +163,50 @@ enum Step {
     Found(u32),
     Miss,
     Budget,
+}
+
+/// How one enumerator node ended: the walk goes on, or it stopped.
+enum Each {
+    More,
+    Stop,
+}
+
+/// The masks [`Search::all_minimal`] kept, in the order it met them, and how
+/// the walk ended.
+pub(super) struct Minimals {
+    pub(super) masks: [u32; MAX_PLANS],
+    pub(super) len: usize,
+    /// The [`MAX_NODES`] budget stopped the walk.
+    pub(super) budget: bool,
+    /// [`MAX_PLANS`] masks were kept and the walk stopped there.
+    pub(super) full: bool,
+}
+
+impl Minimals {
+    const NEW: Self = Self {
+        masks: [0; MAX_PLANS],
+        len: 0,
+        budget: false,
+        full: false,
+    };
+
+    /// Keeps paying mask `m` unless a kept mask is a subset of it: only
+    /// inclusion-minimal subsets are plans of their own (a superset leaves
+    /// nothing behind that its subset does not). A subset of `m` is always met
+    /// first: the target order visits fewer sources first, then fewer
+    /// creatures, so a plan already found is never dropped.
+    fn note(&mut self, m: u32) {
+        if self.masks.iter().take(self.len).any(|&f| f & m == f) {
+            return;
+        }
+        match self.masks.get_mut(self.len) {
+            Some(slot) => {
+                *slot = m;
+                self.len += 1;
+            }
+            None => self.full = true,
+        }
+    }
 }
 
 pub(super) struct Search<'a> {
@@ -332,6 +376,90 @@ impl<'a> Search<'a> {
             }
         }
         self.dfs(idx + 1, rem, mask, cur)
+    }
+
+    /// Nodes visited so far (a caller of [`Search::all_minimal`] reports it).
+    pub(super) const fn nodes(&self) -> u32 {
+        self.nodes
+    }
+
+    /// Every inclusion-minimal paying subset of the candidates, up to
+    /// [`MAX_PLANS`] masks and [`MAX_NODES`] nodes, walking the same targets in
+    /// the same order as [`Search::run`]. `None` when no subset pays.
+    pub(super) fn all_minimal(&mut self, pool_acc: Acc) -> Option<Minimals> {
+        if !self.group_can_pay(true) {
+            return None;
+        }
+        let n = self.cands.len() as u8;
+        let nc = self.suf.first().map_or(0, |b| b[0].count);
+        let cr = self.suf.first().map_or(0, |b| b[1].count);
+        let mut out = Minimals::NEW;
+        'targets: for target_c in 0..=cr {
+            if target_c == 0 && cr > 0 && !self.group_can_pay(false) {
+                continue;
+            }
+            for target_k in target_c.max(1)..=n {
+                let target_nc = target_k - target_c;
+                if target_nc > nc {
+                    continue;
+                }
+                let rem = [target_nc, target_c];
+                if !self.feasible(&pool_acc, 0, rem) {
+                    continue;
+                }
+                if let Each::Stop = self.dfs_all(0, rem, 0, pool_acc, &mut out) {
+                    break 'targets;
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// [`Search::dfs`] for every paying leaf instead of the first: a paying
+    /// leaf is noted and the walk goes on ([`Each::More`]), so the masks come
+    /// out in target order.
+    fn dfs_all(
+        &mut self,
+        idx: usize,
+        rem: [u8; 2],
+        mask: u32,
+        cur: Acc,
+        out: &mut Minimals,
+    ) -> Each {
+        if self.nodes >= MAX_NODES {
+            out.budget = true;
+            return Each::Stop;
+        }
+        self.nodes += 1;
+        if !self.feasible(&cur, idx, rem) {
+            return Each::More;
+        }
+        if rem == [0, 0] {
+            if self.pays_mask(mask) {
+                out.note(mask);
+            }
+            return if out.full { Each::Stop } else { Each::More };
+        }
+        let Some(st) = self.stats.get(idx).copied() else {
+            return Each::More;
+        };
+        let ci = usize::from(st.creature);
+        if rem.get(ci).copied().unwrap_or(0) > 0 {
+            let mut next_rem = rem;
+            if let Some(r) = next_rem.get_mut(ci) {
+                *r -= 1;
+            }
+            if let Each::Stop = self.dfs_all(
+                idx + 1,
+                next_rem,
+                mask | (1u32 << idx),
+                cur.add(&st.mana),
+                out,
+            ) {
+                return Each::Stop;
+            }
+        }
+        self.dfs_all(idx + 1, rem, mask, cur, out)
     }
 
     pub(super) fn run(&mut self, pool_acc: Acc) -> Option<(u32, usize)> {
