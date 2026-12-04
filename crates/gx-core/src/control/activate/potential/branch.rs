@@ -138,24 +138,27 @@ fn sum_linear(
     Some(out)
 }
 
-/// Locates `(then_end, end_pc)` for a forward `if / else` whose conditional
-/// jump at `jump_pc` targets `else_pc`.
-fn branch_join(ops: &[Op], jump_pc: usize, else_pc: usize) -> Option<(usize, usize)> {
-    if else_pc > jump_pc + 1
-        && let Some(&last) = ops.get(else_pc - 1)
-        && last.opcode == Opcode::Jump as u8
-    {
-        let ins = Instr::decode(last).ok()?;
-        let Arg::Imm(pc) = ins.args.first().copied()? else {
-            return None;
-        };
-        let end_pc = usize::from(pc);
-        if end_pc < else_pc || end_pc > ops.len() {
-            return None;
-        }
-        return Some((else_pc - 1, end_pc));
+/// Locates the `then` and `else` arms of the forward `if / else` whose
+/// conditional jump at `jump_pc` targets `then_pc`: the `else` arm is
+/// `[jump_pc + 1, then_pc - 1)`, whose last op is the `JUMP #end` over it, and
+/// the `then` arm is `[then_pc, end)`.
+fn branch_join(ops: &[Op], jump_pc: usize, then_pc: usize) -> Option<(usize, usize, usize)> {
+    if then_pc <= jump_pc + 1 {
+        return None;
     }
-    Some((else_pc, else_pc))
+    let last = *ops.get(then_pc - 1)?;
+    if last.opcode != Opcode::Jump as u8 {
+        return None;
+    }
+    let ins = Instr::decode(last).ok()?;
+    let Arg::Imm(pc) = ins.args.first().copied()? else {
+        return None;
+    };
+    let end_pc = usize::from(pc);
+    if end_pc < then_pc || end_pc > ops.len() {
+        return None;
+    }
+    Some((jump_pc + 1, then_pc, end_pc))
 }
 
 /// Merges `min(a[key], b[key])` for every mana key present in both `a` and `b`.
@@ -191,17 +194,17 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
-    let else_pc = match (ins.op, ins.args.get(1)) {
-        (Opcode::JumpIf | Opcode::JumpIfNot, Some(Arg::Imm(pc))) => usize::from(*pc),
+    let then_pc = match (ins.op, ins.args.get(1)) {
+        (Opcode::JumpIf, Some(Arg::Imm(pc))) => usize::from(*pc),
         _ => return None,
     };
-    if else_pc <= jump_pc || else_pc > ops.len() {
+    if then_pc <= jump_pc || then_pc > ops.len() {
         return None;
     }
-    let (then_end, end_pc) = branch_join(ops, jump_pc, else_pc)?;
+    let (else_pc, then_pc, end_pc) = branch_join(ops, jump_pc, then_pc)?;
     let mut base = sum_linear(ops.get(..jump_pc)?, consts, chosen, false)?;
-    let a = sum_linear(ops.get(jump_pc + 1..then_end)?, consts, chosen, false)?;
-    let b = sum_linear(ops.get(else_pc..end_pc)?, consts, chosen, false)?;
+    let a = sum_linear(ops.get(else_pc..then_pc - 1)?, consts, chosen, false)?;
+    let b = sum_linear(ops.get(then_pc..end_pc)?, consts, chosen, false)?;
     let tail = sum_linear(ops.get(end_pc..)?, consts, chosen, true)?;
     for c in tail {
         merge_units(&mut base, unit::key_of(c), unit::count(c));
@@ -211,9 +214,9 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // per-key minimum of both arms.
     if prove && let Some(taken) = cond::taken_arm(cx, ops, consts, seat, jump_pc) {
         let (first, end) = if taken {
-            (jump_pc + 1, then_end)
+            (then_pc, end_pc)
         } else {
-            (else_pc, end_pc)
+            (else_pc, then_pc - 1)
         };
         let arm = sum_linear(ops.get(first..end)?, consts, chosen, false)?;
         for c in arm {

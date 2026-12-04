@@ -57,7 +57,7 @@ pub(crate) mod targets;
 
 pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
-    resolve_obj, set_filter, set_filter_owner,
+    resolve_obj, set_filter, set_filter_owner, skip_hole,
 };
 pub use mana_choices::mana_choices;
 use seats::each_seat;
@@ -349,9 +349,7 @@ fn one_obj(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, {o}, {p}"));
-            let at = t.pc();
-            t.lines.push(String::new());
-            skips.push((k, at));
+            skips.push(skip_hole(&mut t.lines, k, true));
         }
     }
     let operand = if moves && matches!(oref, ObjRef::Target(_)) {

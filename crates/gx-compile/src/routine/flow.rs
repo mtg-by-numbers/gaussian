@@ -6,9 +6,15 @@
 //! | `Is(o, f)` | `TEST rD, #filter, o` (a gone object gives 0) | 608.2b |
 //! | `Not(Is(o, f))` | `TEST rD, #!filter, o` (negation in the filter, so a gone object still gives 0) | 603.4, 608.2b |
 //! | `Not(c)`, `All(v)`, `Any(v)` | `EQ rD, rC, #0`; `MIN` over the parts; `MAX` | |
-//! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF_NOT rD, #else`, `then`, `JUMP #end`, else: `otherwise`, end | 608.2c |
+//! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF rD, #then`, otherwise, `JUMP #end`, then: `then`, end | 608.2c |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
+//!
+//! The jump of an `If` is `JUMP_IF` over an `otherwise` arm that comes first in
+//! the ops, so a condition whose register is dead (608.2b: a target it read
+//! left) is not taken and the `otherwise` arm runs, or, with none, nothing
+//! runs (608.2c: an instruction whose condition cannot be met does nothing).
+//! A `JUMP_IF_NOT` onto the `then` arm would run it instead, failing open.
 //!
 //! A `then` branch that is a set loop keeps its own `BATCH_OPEN` and
 //! `BATCH_CLOSE`. An intervening "if" is also tested when the trigger's
@@ -191,21 +197,24 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             then,
             otherwise,
         } => {
+            // CR 608.2b, 608.2c: a dead condition register does not take the
+            // jump, so the `otherwise` arm is the fall-through and the `then`
+            // arm sits past an unconditional `JUMP` over it. (A `JUMP_IF_NOT`
+            // onto `then`, as 608.2c's plain reading suggests, would run the
+            // guarded branch on a condition that cannot be met.)
             let d = test(k, c, t)?;
             let jump = hole(t);
-            for x in then {
-                super::line(x, c, t)?;
-            }
-            let skip = (!otherwise.is_empty()).then(|| hole(t));
-            let other = t.pc();
             for x in otherwise {
                 super::line(x, c, t)?;
             }
-            let end = t.pc();
-            fill(t, jump, format!("JUMP_IF_NOT {d}, #{other}"));
-            if let Some(at) = skip {
-                fill(t, at, format!("JUMP #{end}"));
+            let skip = hole(t);
+            let other = t.pc();
+            for x in then {
+                super::line(x, c, t)?;
             }
+            let end = t.pc();
+            fill(t, jump, format!("JUMP_IF {d}, #{other}"));
+            fill(t, skip, format!("JUMP #{end}"));
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {

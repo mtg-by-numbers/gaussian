@@ -18,7 +18,8 @@ fn assert_ops(body: &Body, expect: &str) {
 }
 
 /// CR 107.3, 208.1: "Destroy all creatures with power X or less" evaluates the
-/// dynamic comparison inside `FOR_EACH_OBJ` using `GET` + `LE` + `JUMP_IF_NOT`.
+/// dynamic comparison inside `FOR_EACH_OBJ` using `GET` + `LE`, a `JUMP_IF`
+/// over the body and a `JUMP` past it (a dead comparison skips the body).
 #[test]
 fn destroy_creatures_with_power_at_most_x() {
     let set = ObjSet::Zone {
@@ -40,7 +41,7 @@ fn destroy_creatures_with_power_at_most_x() {
     assert_ops(
         &body,
         &format!(
-            "BATCH_OPEN\nFOR_EACH_OBJ r0, #0, #7\nGET r1, r0, #{p}\nLE r2, r1, ctx.x\nJUMP_IF_NOT r2, #6\nDESTROY r0\nNEXT #1\nBATCH_CLOSE"
+            "BATCH_OPEN\nFOR_EACH_OBJ r0, #0, #8\nGET r1, r0, #{p}\nLE r2, r1, ctx.x\nJUMP_IF r2, #6\nJUMP #7\nDESTROY r0\nNEXT #1\nBATCH_CLOSE"
         ),
     );
 }
@@ -76,7 +77,7 @@ fn exile_creatures_with_mv_greater_than_land_count() {
     assert_ops(
         &body,
         &format!(
-            "COUNT r0, #0\nBATCH_OPEN\nFOR_EACH_OBJ r1, #10, #8\nGET r2, r1, #{mv}\nLT r3, r0, r2\nJUMP_IF_NOT r3, #7\nEXILE r1\nNEXT #2\nBATCH_CLOSE"
+            "COUNT r0, #0\nBATCH_OPEN\nFOR_EACH_OBJ r1, #10, #9\nGET r2, r1, #{mv}\nLT r3, r0, r2\nJUMP_IF r3, #7\nJUMP #8\nEXILE r1\nNEXT #2\nBATCH_CLOSE"
         ),
     );
 }
@@ -105,7 +106,7 @@ fn count_creatures_with_toughness_at_least_x() {
     assert_ops(
         &body,
         &format!(
-            "LOAD r0, #0\nFOR_EACH_OBJ r1, #0, #7\nGET r2, r1, #{t}\nLE r3, ctx.x, r2\nJUMP_IF_NOT r3, #6\nADD r0, r0, #1\nNEXT #1\nGAIN_LIFE ctx.controller, r0"
+            "LOAD r0, #0\nFOR_EACH_OBJ r1, #0, #8\nGET r2, r1, #{t}\nLE r3, ctx.x, r2\nJUMP_IF r3, #6\nJUMP #7\nADD r0, r0, #1\nNEXT #1\nGAIN_LIFE ctx.controller, r0"
         ),
     );
 }

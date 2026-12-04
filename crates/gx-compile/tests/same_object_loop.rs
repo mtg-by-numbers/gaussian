@@ -1,6 +1,7 @@
 //! `Filter::Not(SameObject(Target(i)))` in routine object-set loops
 //! (CR 109.2, 608.2c): peels negated object-identity filters from routine
-//! sets into runtime `EQ` + `JUMP_IF` skips over the loop variable.
+//! sets into a runtime `EQ` + `JUMP_IF_NOT` over the loop variable's skip and
+//! the `JUMP` past the body that a dead member takes (CR 608.2b).
 
 gx_alloc::install!();
 
@@ -66,13 +67,22 @@ fn destroy_all_creatures_other_than_two_targets_compiles() {
         .iter()
         .filter(|o| o.opcode == Opcode::Eq as u8)
         .count();
-    let jifs = row
+    let passes = row
         .ops
         .iter()
-        .filter(|o| o.opcode == Opcode::JumpIf as u8)
+        .filter(|o| o.opcode == Opcode::JumpIfNot as u8)
+        .count();
+    let skips = row
+        .ops
+        .iter()
+        .filter(|o| o.opcode == Opcode::Jump as u8)
         .count();
     assert_eq!(eqs, 2, "expected one EQ skip per excluded target");
-    assert_eq!(jifs, 2, "expected one JUMP_IF skip per excluded target");
+    assert_eq!(
+        passes, 2,
+        "expected one JUMP_IF_NOT past the skip per target"
+    );
+    assert_eq!(skips, 2, "expected one JUMP past the body per target");
 }
 
 #[test]

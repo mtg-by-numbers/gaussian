@@ -13,11 +13,20 @@ gx_alloc::install!();
 
 use core::mem::offset_of;
 
+use gx_compile::filter::Subtypes;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::kind::Topic;
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
 };
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Effect, Players, Target as IrTarget, TargetKind};
+use gx_ir::filter::{
+    CardType as IrCardType, Filter as IrFilter, ObjRef as IrObjRef, ObjSet as IrObjSet,
+    PlayerRef as IrPlayerRef, PlayerSet as IrPlayerSet, Prop as IrProp, Zone as IrZone,
+};
+use gx_ir::flow::Cond as IrCond;
+use gx_ir::value::{Cmp as IrCmp, Value as IrValue};
 use gx_prog::filter::{Clause, Filter, patch, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -79,6 +88,9 @@ struct Book {
     consts: Vec<u32>,
     /// The watcher's trigger-time condition (`Program::trigger_cond`).
     cond: Cond,
+    /// The routine's register byte (`gx_compile::routine::Compiled::regs`,
+    /// as `layout` writes it into a `Spell`).
+    regs: u8,
 }
 
 impl Book {
@@ -100,6 +112,21 @@ impl Book {
                 cmp: gx_prog::filter::cmp::GE,
                 value: 2,
             },
+            regs: 2,
+        }
+    }
+    /// A book whose spell is `body` as `gx_compile::routine::compile` emits it:
+    /// the test then runs the shape the compiler really writes, not a copy.
+    fn compiled(body: &Body, targets: &'static [Target]) -> Book {
+        let c = gx_compile::routine::compile(body, &Subtypes::default()).expect("it compiles");
+        assert_eq!(body.targets.len(), targets.len(), "the body's targets");
+        Book {
+            spell: c.ops,
+            targets,
+            watch: ops("RET"),
+            consts: c.words,
+            cond: Cond::NONE,
+            regs: c.regs.max(targets.len() as u8).max(1),
         }
     }
     fn spell_of(&self) -> Spell<'_> {
@@ -108,7 +135,7 @@ impl Book {
             targets: self.targets,
             ops: &self.spell,
             consts: &self.consts,
-            regs: 2,
+            regs: self.regs,
             routine: SPELL_R,
             ..Spell::EMPTY
         }
@@ -253,6 +280,10 @@ impl W {
     fn life(&mut self, s: u8) -> i32 {
         self.g.regions().seats[usize::from(s)].life
     }
+    /// The zone code `o` is in (a `gx_state::zone` battlefield, graveyard, …).
+    fn zone_of(&self, o: ObjRef) -> u8 {
+        self.g.slots[o.slot as usize].zone
+    }
     fn stack_len(&mut self) -> usize {
         let r = self.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len()
@@ -313,9 +344,11 @@ impl W {
 }
 
 /// The routine `If (count of creatures you control >= 2) { gain 3 } else
-/// { lose 1 }`, as `routine::flow` compiles it.
-const IF_COUNT: &str = "COUNT r0, #0\nLE r0, #2, r0\nJUMP_IF_NOT r0, #5\n\
-                        GAIN_LIFE ctx.controller, #3\nJUMP #6\nLOSE_LIFE ctx.controller, #1\nRET";
+/// { lose 1 }`, as `routine::flow` compiles it: the condition's ops, `JUMP_IF`
+/// onto the `then` arm, the `otherwise` arm, and a `JUMP` over it.
+const IF_COUNT: &str = "COUNT r0, #0\nLE r0, #2, r0\nJUMP_IF r0, #5\n\
+                        LOSE_LIFE ctx.controller, #1\nJUMP #6\n\
+                        GAIN_LIFE ctx.controller, #3\nRET";
 
 /// Casts the deck's spell with `bears` bears under its caster and resolves
 /// it; returns the caster's life before and after. Armed.
@@ -488,8 +521,10 @@ const CREATURE_THEN_PLAYER: [Target; 2] = [
 ];
 
 /// "If target creature is a creature, target player... you gain 5", as
-/// `TEST r2, #0, r0` (608.2b: an illegal target's register is dead).
-const TEST_TARGET: &str = "TEST r2, #0, r0\nJUMP_IF_NOT r2, #3\nGAIN_LIFE ctx.controller, #5\nRET";
+/// `TEST r2, #0, r0` (608.2b: a gone target's `TEST` gives 0, so the `then`
+/// arm is not jumped to).
+const TEST_TARGET: &str = "TEST r2, #0, r0\nJUMP_IF r2, #3\nJUMP #4\n\
+                           GAIN_LIFE ctx.controller, #5\nRET";
 
 /// CR 608.2b: `TEST` on a target that left gives false; the spell still
 /// resolves (its other target is legal) and the step is skipped. With the
@@ -535,4 +570,118 @@ fn may_inside_an_open_batch_is_refused() {
         o = apply::<Full, Log, St, StoreRng>(&mut w.g, &mut w.d, &mut Log, &mut env, x.tag, 0);
     }
     assert!(o.is_err(), "the open batch is refused: {o:?}");
+}
+
+/// A creature target and a player target: the creature can leave before the
+/// spell resolves while the player keeps it from being removed with none
+/// legal (CR 608.2b).
+fn creature_then_player() -> Vec<IrTarget> {
+    vec![
+        IrTarget {
+            kind: TargetKind::Object(IrZone::Battlefield),
+            filter: IrFilter::Type(IrCardType::Creature),
+            players: Players::All,
+        },
+        IrTarget {
+            kind: TargetKind::Player,
+            filter: IrFilter::Any,
+            players: Players::All,
+        },
+    ]
+}
+
+/// CR 608.2b, 608.2c: "if target creature's power is 1 or more, you gain 5
+/// life", compiled by `gx_compile::routine::compile`. With the creature
+/// target gone its power cannot be determined, the condition's register is
+/// dead, and the guarded branch does not run: the spell gains nothing. With
+/// the target there it does.
+#[test]
+fn an_if_whose_condition_reads_a_gone_target_does_nothing() {
+    let body = Body {
+        targets: creature_then_player(),
+        effects: vec![Effect::If {
+            cond: IrCond::Compare(
+                IrValue::Expr(Box::new(Expr::Of(IrProp::Power, IrObjRef::Target(0)))),
+                IrCmp::Ge,
+                IrValue::Fixed(1),
+            ),
+            then: vec![Effect::GainLife(
+                IrPlayerSet::One(IrPlayerRef::You),
+                IrValue::Fixed(5),
+            )],
+            otherwise: Vec::new(),
+        }],
+    };
+    for gone in [false, true] {
+        let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);
+        let (mut w, d) = W::new(book, 47);
+        let armed = gx_alloc::check::arm();
+        // The only creature, so a cast is offered and it is the target.
+        let bear = w.put(BEAR, 0);
+        let d = w.until_cast(d);
+        let me = d.seat;
+        let t0 = decision(w.apply(&d, 1));
+        assert_eq!(t0.topic, Topic::Target);
+        let t1 = decision(w.apply(&t0, 0));
+        let p = decision(w.apply(&t1, 0));
+        if gone {
+            w.bury(bear);
+        }
+        let before = w.life(me);
+        w.resolve(p, |_, _| 0);
+        let gain = if gone { 0 } else { 5 };
+        assert_eq!(w.life(me), before + gain, "target gone: {gone}");
+        assert_eq!(armed.disarm(), 0);
+    }
+}
+
+/// CR 608.2b: "destroy each creature with power less than or equal to target
+/// creature's power", compiled by `gx_compile::routine::compile`. The loop's
+/// guard compares against a number read from the target, so with the target
+/// gone the guard is dead and no member is destroyed; with the target there
+/// the 2/2 bystander is.
+#[test]
+fn a_loop_guard_whose_number_reads_a_gone_target_does_nothing() {
+    let body = Body {
+        targets: creature_then_player(),
+        effects: vec![Effect::Destroy(IrObjSet::Zone {
+            zone: IrZone::Battlefield,
+            players: None,
+            filter: IrFilter::AllOf(vec![
+                IrFilter::Permanent,
+                IrFilter::Type(IrCardType::Creature),
+                IrFilter::Compare(
+                    IrProp::Power,
+                    IrCmp::Le,
+                    IrValue::Expr(Box::new(Expr::Of(IrProp::Power, IrObjRef::Target(0)))),
+                ),
+            ]),
+        })],
+    };
+    for gone in [false, true] {
+        let book = Book::compiled(&body, &CREATURE_THEN_PLAYER);
+        let (mut w, d) = W::new(book, 48);
+        let armed = gx_alloc::check::arm();
+        let bear = w.put(BEAR, 0);
+        let d = w.until_cast(d);
+        let me = d.seat;
+        let t0 = decision(w.apply(&d, 1));
+        assert_eq!(t0.topic, Topic::Target);
+        let t1 = decision(w.apply(&t0, 0));
+        // A 2/2 the spell does not target: it enters once the targets are
+        // fixed, so it is a plain member of the loop.
+        let bystander = w.put(BEAR, me);
+        let p = decision(w.apply(&t1, 0));
+        if gone {
+            w.bury(bear);
+        }
+        w.resolve(p, |_, _| 0);
+        let want = if gone {
+            zone::battlefield(n4::N)
+        } else {
+            zone::graveyard(usize::from(me))
+        };
+        assert_eq!(w.zone_of(bystander), want, "target gone: {gone}");
+        assert_eq!(armed.disarm(), 0);
+    }
 }

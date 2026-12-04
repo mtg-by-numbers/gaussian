@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 608.1 | The top object resolves when all pass in succession | `gx-core::control::priority` pushes `Resolve` | `frame` | follows |
 | 608.2 | Steps for an instant, sorcery or ability | `gx-core::control::resolve` | `frame` | follows |
 | 608.2a | Intervening "if" rechecked | `control::resolve` stage 0 | `check` | follows |
-| 608.2b | Targets rechecked; all illegal means no resolution; illegal ones are unaffected | `control::resolve` stage 1; `gx-core::target`; `exec::choice` skips `CHOOSE_OBJ` on dead registers | `check` | partial: protection read from the live source, not LKI |
+| 608.2b | Targets rechecked; all illegal means no resolution; illegal ones are unaffected | `control::resolve` stage 1; `gx-core::target`; `exec::choice` skips `CHOOSE_OBJ` on dead registers; a condition or loop guard that reads one is dead, so `gx-compile::routine::flow` jumps over the guarded effect and `routine::guards` skips the loop body | `check` | partial: protection read from the live source, not LKI |
 | 608.2c | Instructions followed in order, replacements may change them; a for-each-player instruction runs its body at each player in turn | `gx-core::exec` `pc` walk; `FOR_EACH_SEAT` with the bound player a seat register (`gx-compile::routine::players`) | `op` | follows |
 | 608.2d | Choices made on resolution | `gx-core::control::choose` | `decision` | follows |
 | 608.2e | Multi-step actions over several players or objects | `gx-core::exec` per-step loops in routine order | `op` | deviates: a single line over several players moves as one event |

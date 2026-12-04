@@ -6,12 +6,13 @@
 //!
 //! `gx-compile` lowers `if (cond) { ... } else { ... }` as the ops that
 //! compute `cond` (`COUNT`, a compare, `MIN`, `MAX`) immediately followed by
-//! `JUMP_IF_NOT r, #else` on the register they leave 1 or 0 in
-//! (`gx-compile::routine::flow`). [`taken_arm`] walks back from that jump over
-//! the ops that compute the tested register and evaluates them when every one
-//! of them is a reader of the board the scan already has: `COUNT` of a filter
-//! over the layer walk's `chars` entries, and register arithmetic. The caller
-//! then sums the arm the board takes instead of the per-key minimum of both.
+//! `JUMP_IF r, #then` on the register they leave 1 or 0 in, the `else` arm, and
+//! a `JUMP #end` over it (`gx-compile::routine::flow`). [`taken_arm`] walks
+//! back from that jump over the ops that compute the tested register and
+//! evaluates them when every one of them is a reader of the board the scan
+//! already has: `COUNT` of a filter over the layer walk's `chars` entries, and
+//! register arithmetic. The caller then sums the arm the board takes instead
+//! of the per-key minimum of both.
 //!
 //! The walk is sound because the caller has already proved the ability is one
 //! forward `if / else` with no other control flow: `branch::sum_linear`
@@ -62,8 +63,9 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Option<bool> {
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
     // The `if / else` lowering (`gx-compile::routine::flow`) jumps to the
-    // `else` arm when the predicate's register is 0: nonzero runs `then`.
-    if ins.op != Opcode::JumpIfNot {
+    // `then` arm when the predicate's register is nonzero: zero, and a register
+    // that is dead (CR 608.2b), fall into the `else` arm.
+    if ins.op != Opcode::JumpIf {
         return None;
     }
     let Arg::Reg(r) = *ins.args.first()? else {

@@ -1,6 +1,13 @@
 //! `gx-compile::routine::guards`: runtime loop guards split out of an
 //! `ObjSet::Zone` filter (`Not(SameObject(_))`, dynamic owner, and dynamic
 //! `Filter::Compare`; CR 107.1, 107.3, 109.2).
+//!
+//! Every guard is a skip: an object the filter excludes, or whose owner or
+//! number does not match, does not take the loop body. Each one compiles to
+//! two ops, a jump over its own skip when the object passes and an
+//! unconditional `JUMP` past the body, because a guard whose register is dead
+//! takes neither jump (CR 608.2b): the second one then skips the body rather
+//! than running it for an object the guard could not decide.
 
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::value::{Cmp, Value};
@@ -41,14 +48,15 @@ pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
     )
 }
 
-/// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
+/// Emits `EQ` + the pass jump over the skip for each object in `excluded`,
 /// allocating one shared scratch register from `next` when non-empty.
+/// Returns the holes for [`patch_skips`].
 pub(crate) fn emit_skips(
     lines: &mut Vec<String>,
     next: &mut u8,
     loop_reg: u8,
     excluded: &[ObjRef],
-) -> Result<Vec<(u8, usize)>, Refusal> {
+) -> Result<Vec<usize>, Refusal> {
     if excluded.is_empty() {
         return Ok(Vec::new());
     }
@@ -75,19 +83,34 @@ pub(crate) fn emit_skips(
             ObjRef::SourceCard => return Err("compile:source card as an object".into()),
         };
         lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push((k, lines.len()));
-        lines.push(String::new());
+        skips.push(skip_hole(lines, k, true));
     }
     Ok(skips)
 }
 
-/// Patches placeholders from [`emit_skips`] to jump to `next`.
-pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usize) {
-    for &(k, at) in skips {
+/// Patches the holes [`emit_skips`] left: the `JUMP` past the body for an
+/// object a guard did not let through.
+pub(crate) fn patch_skips(lines: &mut [String], skips: &[usize], next: usize) {
+    for &at in skips {
         if let Some(l) = lines.get_mut(at) {
-            *l = format!("JUMP_IF r{k}, #{next}");
+            *l = format!("JUMP #{next}");
         }
     }
+}
+
+/// The two ops a skip needs: a jump over it when the object passes
+/// (`on_true` for a register that is 1 when the object is skipped), then a
+/// hole for the `JUMP` past the body that [`patch_skips`] and
+/// [`patch_guards`] fill. Returns the hole's index.
+///
+/// A dead register (CR 608.2b) takes neither jump, so the body is skipped:
+/// the guard cannot decide and the object is not acted on.
+pub(crate) fn skip_hole(lines: &mut Vec<String>, k: u8, on_true: bool) -> usize {
+    let at = lines.len();
+    let op = if on_true { "JUMP_IF_NOT" } else { "JUMP_IF" };
+    lines.push(format!("{op} r{k}, #{}", at + 2));
+    lines.push(String::new());
+    at + 1
 }
 
 /// A dynamic `Filter::Compare` split out of a routine set filter when its
@@ -268,14 +291,16 @@ pub(crate) fn eval_guards(
 }
 
 /// Emits excluded-object, dynamic owner, and dynamic comparison skip guards
-/// for loop register `r{o}`, returning `(flag_reg, patch_pc, jump_if_true)`.
+/// for loop register `r{o}`, returning the holes for [`patch_guards`]. The
+/// `bool` of a resolved guard is 1 when the object is skipped: excluded
+/// (CR 109.2), owned by another player, or failing the comparison.
 pub(crate) fn emit_guards(
     o: u8,
     excluded: &[ObjRef],
     owner: Option<(String, bool)>,
     guards: &[EvalCompare],
     t: &mut Text<'_>,
-) -> Result<Vec<(u8, usize, bool)>, Refusal> {
+) -> Result<Vec<usize>, Refusal> {
     let mut skips = Vec::new();
     let mut k_reg = None;
     if !excluded.is_empty() {
@@ -287,9 +312,7 @@ pub(crate) fn emit_guards(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, r{o}, {ex_op}"));
-            let at = t.pc();
-            t.lines.push(String::new());
-            skips.push((k, at, true));
+            skips.push(skip_hole(&mut t.lines, k, true));
         }
     }
     if let Some((who, want_eq)) = owner {
@@ -304,9 +327,7 @@ pub(crate) fn emit_guards(
         let cmp_op = if want_eq { "NE" } else { "EQ" };
         t.lines.push(format!("GET r{k}, r{o}, #{}", prop::OWNER));
         t.lines.push(format!("{cmp_op} r{k}, r{k}, {who}"));
-        let at = t.pc();
-        t.lines.push(String::new());
-        skips.push((k, at, true));
+        skips.push(skip_hole(&mut t.lines, k, true));
     }
     if !guards.is_empty() {
         let v = t.reg()?;
@@ -330,20 +351,20 @@ pub(crate) fn emit_guards(
                 Cmp::Ge => format!("LE r{k}, {}, r{v}", g.rhs),
             };
             t.lines.push(cmp_line);
-            let at = t.pc();
-            t.lines.push(String::new());
-            skips.push((k, at, false));
+            // The comparison is 1 when the object matches, 0 when it does
+            // not, and dead when the right-hand side is (CR 608.2b).
+            skips.push(skip_hole(&mut t.lines, k, false));
         }
     }
     Ok(skips)
 }
 
-/// Patches skip jumps produced by [`emit_guards`] to jump to `next`.
-pub(crate) fn patch_guards(skips: &[(u8, usize, bool)], next: usize, t: &mut Text<'_>) {
-    for &(k, at, on_true) in skips {
+/// Patches the holes [`emit_guards`] left: the `JUMP` past the body for an
+/// object a guard did not let through.
+pub(crate) fn patch_guards(skips: &[usize], next: usize, t: &mut Text<'_>) {
+    for &at in skips {
         if let Some(l) = t.lines.get_mut(at) {
-            let op = if on_true { "JUMP_IF" } else { "JUMP_IF_NOT" };
-            *l = format!("{op} r{k}, #{next}");
+            *l = format!("JUMP #{next}");
         }
     }
 }
