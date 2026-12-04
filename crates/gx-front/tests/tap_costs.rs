@@ -210,6 +210,7 @@ fn a_crew_ability_is_an_ordinary_activated_ability() {
         Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![add(CardType::Artifact), add(CardType::Creature)],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],

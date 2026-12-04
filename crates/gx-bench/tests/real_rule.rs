@@ -378,6 +378,7 @@ fn an_effect_with_a_rule_change_gives_the_program_the_rule_fact() {
                     players: Players::All,
                 }],
                 effects: vec![Effect::Continuous(Continuous {
+                    duration: gx_front::ir::continuous::Duration::EndOfTurn,
                     changes: vec![Change::Rule(Box::new(Rule::CantBeBlocked))],
                     on: Recipient::Target(0),
                 })],

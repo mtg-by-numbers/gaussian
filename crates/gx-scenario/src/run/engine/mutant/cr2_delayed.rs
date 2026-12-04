@@ -78,6 +78,8 @@ group! {
     /// leave-battlefield exile replacement nor given its end-step exile trigger
     /// (CR 702.84a).
     UnearthOpIgnored,
+    /// An effect with no stated end lasts only until end of turn (CR 611.2a).
+    IndefiniteEndsAtTurn,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -107,11 +109,18 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EarlyPhaseInKeepsUntil,
-    &["610.4a"],
-    &["phase-in-cancels-until-and-skips-indirect-attachments"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EarlyPhaseInKeepsUntil,
+        &["610.4a"],
+        &["phase-in-cancels-until-and-skips-indirect-attachments"],
+    ),
+    (
+        M::IndefiniteEndsAtTurn,
+        &["611.1"],
+        &["an-effect-with-no-stated-end-outlasts-the-turn"],
+    ),
+];
 
 impl super::hooks::Hooks for M {
     fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {

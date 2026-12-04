@@ -102,6 +102,7 @@ fn batch_trigger_compiles_counters_and_continuous_over_event_group() {
                     count: Value::Fixed(1),
                 },
                 Effect::Continuous(Continuous {
+                    duration: gx_ir::continuous::Duration::EndOfTurn,
                     on: Recipient::Objects(ObjSet::EventGroup),
                     changes: vec![Change::Pump {
                         power: Amount::Fixed(1),

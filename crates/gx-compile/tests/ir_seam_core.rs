@@ -54,6 +54,7 @@ fn exiled_with_refuses() {
         filter: Filter::ExiledWith { link: 0 },
     });
     let effect = Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
         changes: vec![Change::Double],
         on,
     });

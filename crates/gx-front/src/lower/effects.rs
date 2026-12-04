@@ -1,7 +1,8 @@
 //! `gx-front::lower::effects`: an oracle-grammar `CreateContinuousEffect`
 //! lowered to `gx-ir::continuous` (CR 611.2).
 //!
-//! Lowered: an effect until end of turn (CR 611.2a, 514.2) whose
+//! Lowered: an effect until end of turn (CR 611.2a, 514.2) or with no stated
+//! end (`Duration::Indefinite`, CR 611.2a-b) whose
 //! evaluation is a snapshot (its set is fixed when it is made, CR 611.2c),
 //! or live on exactly one designated object (the source or one target: both
 //! readings name that object, so it lowers as the snapshot), made by the
@@ -26,15 +27,16 @@ use super::filter::set;
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::{Amount, Change};
-use gx_ir::continuous::Continuous;
+use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
     "Operation::CreateContinuousEffect",
     "Duration::EndOfTurn",
+    "Duration::Indefinite",
     "EffectEvaluation::Snapshot",
     "EffectEvaluation::LiveObjects",
     "Change::SetController",
@@ -185,22 +187,25 @@ pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
 
 /// The parts of one `CreateContinuousEffect` that every change shares: an
 /// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
-pub(crate) fn check_effect(a: &Value) -> Result<(), Refusal> {
+pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
     let d = a.get("duration").unwrap_or(&Value::Null);
-    if d.str() != Some("EndOfTurn") {
-        return Err(format!("Duration::{}", tag(d)));
-    }
+    let dur = match d.str() {
+        Some("EndOfTurn") => Duration::EndOfTurn,
+        // CR 611.2a: no stated end; the effect lasts as long as the game does.
+        Some("Indefinite") => Duration::Indefinite,
+        _ => return Err(format!("Duration::{}", tag(d))),
+    };
     evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }
-    Ok(())
+    Ok(dur)
 }
 
 /// The arguments of one `CreateContinuousEffect`, expanding an
 /// `ObjectSet::Union` into one effect per arm.
 pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    check_effect(a)?;
+    let duration = check_effect(a)?;
     let affected = a.get("affected").unwrap_or(&Value::Null);
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
@@ -228,6 +233,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
                 s => Recipient::Objects(s),
             };
             Effect::Continuous(Continuous {
+                duration,
                 changes: changes.clone(),
                 on,
             })
@@ -237,7 +243,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    check_effect(a)?;
+    let duration = check_effect(a)?;
     let on = on(a.get("affected").unwrap_or(&Value::Null))?;
     let changes = a
         .get("changes")
@@ -249,5 +255,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if changes.is_empty() {
         return Err(shape("effect with no change"));
     }
-    Ok(Effect::Continuous(Continuous { changes, on }))
+    Ok(Effect::Continuous(Continuous {
+        duration,
+        changes,
+        on,
+    }))
 }

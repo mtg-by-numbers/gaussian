@@ -57,6 +57,7 @@ fn one_copy_change_over_a_set_lowers() {
     assert_eq!(
         effect(&mirrorweave()),
         Ok(Effect::Continuous(Continuous {
+            duration: gx_ir::continuous::Duration::EndOfTurn,
             changes: vec![Change::CopyOf(ObjRef::Target(0))],
             on: Recipient::Objects(others_than_target()),
         }))

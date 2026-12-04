@@ -29,6 +29,7 @@ fn creatures_you_control() -> ObjSet {
 
 fn pump_team() -> Effect {
     Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
         changes: vec![Change::Pump {
             power: Amount::Fixed(1),
             toughness: Amount::Fixed(1),

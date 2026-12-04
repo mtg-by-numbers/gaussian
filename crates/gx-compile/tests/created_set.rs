@@ -46,6 +46,7 @@ fn counters_on_it() -> Effect {
 
 fn haste_to_them() -> Effect {
     Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
         changes: vec![Change::GrantKeyword(Keyword::Haste)],
         on: Recipient::Objects(ObjSet::Created(0)),
     })

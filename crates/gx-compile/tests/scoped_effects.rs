@@ -49,6 +49,7 @@ fn hand_pump() -> Ability {
                     players: Players::All,
                 }],
                 effects: vec![Effect::Continuous(Continuous {
+                    duration: gx_ir::continuous::Duration::EndOfTurn,
                     changes: vec![Change::Pump {
                         power: Amount::Fixed(2),
                         toughness: Amount::Fixed(2),

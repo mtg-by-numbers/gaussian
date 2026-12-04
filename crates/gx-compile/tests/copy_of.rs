@@ -28,6 +28,7 @@ fn spell(changes: Vec<Change>) -> Card {
                 players: Players::All,
             }],
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes,
                 on: Recipient::Target(0),
             })],

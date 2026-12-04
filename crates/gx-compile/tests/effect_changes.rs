@@ -25,6 +25,7 @@ fn spell(changes: Vec<CdaChange>) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes,
                 on: Recipient::Objects(gx_ir::filter::ObjSet::One(ObjRef::Source)),
             })],
