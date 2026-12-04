@@ -155,7 +155,7 @@ fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     )
 }
 fn cda_pt_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let arg = super::statics::count_arg(c)?;
+    let arg = super::statics::count_arg(c, false)?;
     push(
         d,
         LayerOp::SetPtCount(arg),

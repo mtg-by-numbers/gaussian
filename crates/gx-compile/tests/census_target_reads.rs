@@ -155,6 +155,11 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
             }
             filter(f, seen);
         }
+        ObjSet::Union(arms) => {
+            for a in arms {
+                obj_set(a, seen);
+            }
+        }
         ObjSet::EventGroup | ObjSet::Created(_) => {}
     }
 }

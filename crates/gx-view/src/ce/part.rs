@@ -17,7 +17,10 @@ mod no_program;
 pub use no_program::NoProgram;
 
 mod op;
-pub use op::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, COUNT_YARDS, Filter, Op, Part, Rel, Static};
+pub use op::{
+    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, COUNT_YARDS, Filter,
+    Op, Part, Rel, Static,
+};
 
 pub mod layer;
 pub mod level_src;

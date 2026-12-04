@@ -50,7 +50,9 @@ pub enum Op {
     /// Layer 7b: base toughness becomes `t` (CR 613.4b).
     SetToughness,
     /// Layer 7c: P/T change by `p*n, t*n` for the objects matching `arg` (see
-    /// [`Op::SetPtCount`] for its bits; CR 613.4c).
+    /// [`Op::SetPtCount`] for its bits; CR 613.4c). Under [`COUNT_CMDR_MV`],
+    /// `n` is the greatest mana value among the effect controller's commanders
+    /// in the command zone or on the battlefield (CR 202.3, 903.3).
     ModPtCount,
     /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): power
     /// and toughness become `p*n` and `t*n`, where `n` is counted as `arg`
@@ -93,6 +95,18 @@ pub const COUNT_YARD: u64 = 1 << 19;
 /// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
 /// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).
 pub const COUNT_PLUS_YARD: u64 = 1 << 20;
+
+/// Bit 21 of a count `arg` ([`Op::ModPtCount`]): the amount is the greatest
+/// mana value among the effect controller's commanders in the command zone
+/// and on the battlefield (CR 202.3, 613.4c, 903.3). The walk reads the seat's
+/// `cmd_card` ids and each commander's zone, never the battlefield's slots.
+pub const COUNT_CMDR_MV: u64 = 1 << 21;
+
+/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`], add the commanders'
+/// mana values instead of taking the greatest. No lowering makes this bit;
+/// the mutation `CommanderMvSums` sets it, so a partner scenario can show
+/// that a sum and a maximum differ (CR 903.3c).
+pub const COUNT_CMDR_MV_SUM: u64 = 1 << 22;
 
 /// The bits of a count `arg` that send the walk to graveyards.
 pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;

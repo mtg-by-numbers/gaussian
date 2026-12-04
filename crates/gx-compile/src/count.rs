@@ -11,6 +11,7 @@
 //! | 18 | `COUNT_HAND`: the cards in the ability controller's hand (CR 402.1) |
 //! | 19 | `COUNT_YARD`: cards in graveyards, not battlefield permanents (CR 404.1) |
 //! | 20 | `COUNT_PLUS_YARD`: battlefield permanents and graveyard cards (CR 107.1a) |
+//! | 21 | `COUNT_CMDR_MV`: the greatest mana value among the controller's commanders in the command zone or on the battlefield (CR 202.3, 903.3) |
 //! | 32..48 | a subtype id (0 none, CR 205.3) |
 //!
 //! The relation is the counted object's controller's relation to the effect's
@@ -23,7 +24,7 @@
 
 use crate::filter::{Refusal, Subtypes, type_bit};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::Value;
 
 /// Bit 18: count the cards in the ability controller's hand
@@ -37,6 +38,11 @@ pub const COUNT_YARD: u64 = 1 << 19;
 /// Bit 20: count battlefield permanents and also graveyard cards
 /// (`gx_view::ce::part::COUNT_PLUS_YARD`, CR 107.1a).
 pub const COUNT_PLUS_YARD: u64 = 1 << 20;
+
+/// Bit 21: the greatest mana value among the effect controller's commanders
+/// in the command zone and on the battlefield (`gx_view::ce::part::COUNT_CMDR_MV`, CR 202.3,
+/// 903.3), read as a layer-7c pump.
+pub const COUNT_CMDR_MV: u64 = 1 << 21;
 
 /// Bits 16..18: the counted objects are the effect controller's (CR 109.5).
 pub const REL_YOU: u64 = 1 << 16;
@@ -77,10 +83,77 @@ pub fn arg(v: &Value, st: &Subtypes) -> Option<u64> {
 }
 
 /// The `arg` of a static pump whose two sides are the one count `power`
-/// (CR 613.4c): the part adds `n` to power and to toughness. `None` for
-/// unequal sides, or an amount that is not a count.
+/// (CR 613.4c): the part adds `n` to power and to toughness. The greatest
+/// mana value among the controller's commanders is the other amount this
+/// reads (CR 202.3, 903.3). `None` for unequal sides, or an amount that is
+/// neither a count nor that maximum.
 pub fn pump(power: &Value, toughness: &Value, st: &Subtypes) -> Option<u64> {
-    (power == toughness).then(|| arg(power, st)).flatten()
+    if power != toughness {
+        return None;
+    }
+    arg(power, st).or_else(|| commander_mv(power))
+}
+
+/// The `arg` of the greatest mana value among the effect controller's
+/// commanders in the command zone and on the battlefield (CR 202.3, 903.3),
+/// when `v` is exactly `Expr::Most(ManaValue, Union[command, battlefield])`
+/// and each arm is "a commander you own". Any other set, property or
+/// aggregation is `None`.
+fn commander_mv(v: &Value) -> Option<u64> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    let Expr::Most(Prop::ManaValue, ObjSet::Union(arms)) = &**e else {
+        return None;
+    };
+    let [a, b] = arms.as_slice() else {
+        return None;
+    };
+    let (za, zb) = (commander_zone(a)?, commander_zone(b)?);
+    ((za == Zone::Command && zb == Zone::Battlefield)
+        || (za == Zone::Battlefield && zb == Zone::Command))
+        .then_some(COUNT_CMDR_MV)
+}
+
+/// The zone a commander set names: a command-zone or battlefield set, over
+/// every player's objects, whose filter is "a commander you own" and the
+/// zone's card or permanent kind (CR 903.3).
+fn commander_zone(s: &ObjSet) -> Option<Zone> {
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = s
+    else {
+        return None;
+    };
+    if players.is_some() || !matches!(zone, Zone::Command | Zone::Battlefield) {
+        return None;
+    }
+    let mut has = (false, false);
+    if !commander_filter(filter, &mut has) || has != (true, true) {
+        return None;
+    }
+    Some(*zone)
+}
+
+/// Folds one conjunction of a commander set's filter into "is a commander"
+/// and "is owned by the effect controller"; `Card` and `Permanent` name the
+/// zone's object kind and carry no further test.
+fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
+    match f {
+        Filter::AllOf(v) => v.iter().all(|x| commander_filter(x, has)),
+        Filter::Commander => {
+            has.0 = true;
+            true
+        }
+        Filter::Owner(Relation::You) => {
+            has.1 = true;
+            true
+        }
+        Filter::Card | Filter::Permanent => true,
+        _ => false,
+    }
 }
 
 /// The `arg` of a characteristic-defining counted size (CR 604.3a, 613.4a):

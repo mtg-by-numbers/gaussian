@@ -14,7 +14,9 @@
 
 use super::dep::trial;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, sig, sig_of};
-use crate::ce::part::{COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit};
+use crate::ce::part::{
+    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit,
+};
 use crate::ce::{self, NO_RECORD};
 use crate::derive::{self, DeriveError, Facts, Program};
 use gx_prog::filter::{self as pf, FilterCx};
@@ -613,15 +615,19 @@ impl Walk<'_, '_> {
 
     /// Counts the objects a counted P/T part (`Op::ModPtCount` or
     /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
-    /// (its zone segment's length); else the objects `p.arg` names — the
-    /// non-phased battlefield permanents of the battlefield segment, the cards
-    /// of the graveyard segments, or both ([`COUNT_YARD`], [`COUNT_PLUS_YARD`])
-    /// — matching `p.arg`'s low-16-bit card types (0 any), bits 16..18
-    /// relation (0 any, 1 you, 2 opponent; the controller's for a permanent,
-    /// the owner's for a card), and bits 32..48 subtype id (0 none). Only the
-    /// counted zones are walked, not every used slot (06 "Incremental
-    /// behaviour").
+    /// (its zone segment's length); with [`COUNT_CMDR_MV`], the greatest mana
+    /// value among `ctl`'s commanders ([`Self::commander_mv`]); else the
+    /// objects `p.arg` names — the non-phased battlefield permanents of the
+    /// battlefield segment, the cards of the graveyard segments, or both
+    /// ([`COUNT_YARD`], [`COUNT_PLUS_YARD`]) — matching `p.arg`'s low-16-bit
+    /// card types (0 any), bits 16..18 relation (0 any, 1 you, 2 opponent; the
+    /// controller's for a permanent, the owner's for a card), and bits 32..48
+    /// subtype id (0 none). Only the counted zones are walked, not every used
+    /// slot (06 "Incremental behaviour").
     fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
+        if p.arg & COUNT_CMDR_MV != 0 {
+            return self.commander_mv(ctl, p.arg & COUNT_CMDR_MV_SUM != 0);
+        }
         if p.arg & COUNT_HAND != 0 {
             let hand = zone::hand(usize::from(ctl));
             return zone::header_of(self.f.index, hand)
@@ -640,6 +646,52 @@ impl Walk<'_, '_> {
             n += self.count_yards(types_any, rel, ctl, subtype);
         }
         n
+    }
+
+    /// The greatest mana value among `ctl`'s commanders in the command zone
+    /// or on the battlefield (CR 202.3, 613.4c, 903.3), or the total under
+    /// `sum` (the [`COUNT_CMDR_MV_SUM`] mutation only). The seat record's
+    /// `cmd_card` ids name the cards, and each is matched to its slot by
+    /// owner, commander marker and card id, so the walk reads no battlefield
+    /// slot's committed entry (CR 903.3e).
+    fn commander_mv(&self, ctl: u8, sum: bool) -> i32 {
+        use core::mem::offset_of;
+        use gx_state::store::d13_multiplayer::SeatCmdr;
+        const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
+        let Some(seat) = self.f.seats.get(usize::from(ctl)) else {
+            return 0;
+        };
+        let mut total = 0i32;
+        for k in 0..2 {
+            let at = CARD + 2 * k;
+            let Some(b) = seat.commander.get(at..at + 2) else {
+                continue;
+            };
+            let Ok(bytes) = <[u8; 2]>::try_from(b) else {
+                continue;
+            };
+            let id = u16::from_le_bytes(bytes);
+            if id == 0 {
+                continue;
+            }
+            let found = self.f.slots.iter().find(|s| {
+                s.owner() == ctl
+                    && s.card == id
+                    && gx_state::event::emit::commander::index_of(s.cmdr) == Some(k)
+                    && (s.zone == zone::command(self.f.n) || s.zone == zone::battlefield(self.f.n))
+                    && s.status & (status::PHASED_OUT | status::TOKEN | status::COPY) == 0
+            });
+            let Some(slot) = found else {
+                continue;
+            };
+            let mv = i32::from(self.prog.face(slot.card, slot.face).mana_value);
+            if sum {
+                total += mv;
+            } else {
+                total = total.max(mv);
+            }
+        }
+        total
     }
 
     /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
