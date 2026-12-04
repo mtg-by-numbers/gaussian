@@ -56,7 +56,7 @@ use std::cell::RefCell;
 /// refused by name everywhere. `Expr::StartingLife` is read only as the
 /// `Add` base of a `Compare` test ([`starting_bonus`]); it is never a number
 /// expression in the IR (CR 119.1, 103.4).
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 14] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
