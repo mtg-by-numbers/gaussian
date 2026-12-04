@@ -1,6 +1,6 @@
 use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{MAX_SEATS, StartGame};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line};
@@ -26,15 +26,31 @@ const CARD_GLADE: u16 = 4;
 const CARD_DUAL: u16 = 5;
 const CARD_RELIC: u16 = 6;
 const CARD_FILLER: u16 = 7;
+/// A land with five two-amount conditional mana abilities (a `Count`/`Le` branch
+/// adding one or two units of one colour each): the engine's potential counts
+/// the guaranteed unit, and automatic payment's mechanical test refuses it
+/// because its yield is not a single constant `ADD_MANA`.
+const CARD_COND: u16 = 8;
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
 
+/// The conditional land's ability routines start here, one per type.
+const COND_ROUTINE: u16 = 0x4300;
+
+const fn cond_routine(t: u8) -> u16 {
+    COND_ROUTINE + t as u16
+}
+
 struct EdgeBook {
     ret_ops: Vec<Op>,
     add_ops: Vec<Op>,
+    /// One conditional manoeuvre per type, W to G.
+    cond_ops: Vec<Vec<Op>>,
     red_const: [u32; 1],
     green_const: [u32; 1],
+    /// Per type `t`: one unit at `2 * t`, two at `2 * t + 1`.
+    cond_consts: [u32; 2 * unit::TYPES],
 }
 
 impl EdgeBook {
@@ -46,11 +62,31 @@ impl EdgeBook {
         let an =
             gx_prog::op::assemble("ADD_MANA ctx.controller, k0\nRET", &mut add_ops).expect("mana");
         add_ops.truncate(an);
+        let mut cond_ops = Vec::with_capacity(unit::TYPES);
+        let mut cond_consts = [0u32; 2 * unit::TYPES];
+        for t in 0..unit::TYPES {
+            // A forward if/else the potential's branch analyzer reads: the
+            // condition is constant (1 <= 0), so the ability always adds two
+            // units and guarantees at least one.
+            let text = format!(
+                "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k{}\nJUMP #6\nADD_MANA ctx.controller, k{}\nRET",
+                2 * t,
+                2 * t + 1
+            );
+            let mut ops = vec![Op::ZERO; 8];
+            let n = gx_prog::op::assemble(&text, &mut ops).expect("conditional mana");
+            ops.truncate(n);
+            cond_ops.push(ops);
+            cond_consts[2 * t] = unit::word(unit::key(0, t as u8, unit::GENERIC), 1);
+            cond_consts[2 * t + 1] = unit::word(unit::key(0, t as u8, unit::GENERIC), 2);
+        }
         Self {
             ret_ops,
             add_ops,
+            cond_ops,
             red_const: [RED_1],
             green_const: [GREEN_1],
+            cond_consts,
         }
     }
 }
@@ -82,7 +118,7 @@ impl Program for EdgeBook {
                 mana_value: 1,
                 ..Face::default()
             },
-            CARD_GLADE | CARD_DUAL => Face {
+            CARD_GLADE | CARD_DUAL | CARD_COND => Face {
                 types: types::LAND,
                 name,
                 ..Face::default()
@@ -166,11 +202,25 @@ impl Program for EdgeBook {
                 },
                 ..Ability::default()
             }),
+            (CARD_COND, t) if usize::from(t) < unit::TYPES => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: self.cond_ops.get(usize::from(t))?,
+                    consts: &self.cond_consts,
+                    routine: cond_routine(t),
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
             _ => None,
         }
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        if let Some(rel) = routine.checked_sub(COND_ROUTINE) {
+            return Some(self.ability(CARD_COND, 0, rel as u8)?);
+        }
         let rel = routine.checked_sub(0x4200)?;
         self.ability(rel / 2, 0, (rel % 2) as u8)
     }
@@ -237,6 +287,8 @@ fn build_session<'a>(
         rng_after_deal: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
+        last_answer: None,
+        fallback_answer: None,
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,
@@ -244,15 +296,18 @@ fn build_session<'a>(
 }
 
 /// Runs a live 4-seat game where seat 0 has `board` entries `(slot_hint, card)`
-/// created in order, then performs either the first `Cast` (if `activate == false`)
-/// or first `Activate` (if `activate == true`).
-fn run_edge(
+/// created in order, applies the first `Cast` (if `activate == false`) or first
+/// `Activate` (if `activate == true`), and hands the engine's next decision to
+/// `body`. `pre` sees the session and that priority decision just before the
+/// action is applied.
+fn with_edge_cast<R>(
     spell_card: u16,
     board: &[(u32, u16)],
     activate: bool,
     record_trace: bool,
-    arm_alloc: bool,
-) -> EdgeRun {
+    pre: impl FnOnce(&mut CanonSession<'_, EdgeBook>, Decision, &EdgeBoard),
+    body: impl FnOnce(&mut CanonSession<'_, EdgeBook>, Outcome, &EdgeBoard) -> R,
+) -> R {
     let book = EdgeBook::new();
     let s0_main = vec![spell_card; 20];
     let other_main = vec![CARD_FILLER; 20];
@@ -341,8 +396,13 @@ fn run_edge(
                 }
             });
             if let Some(ci) = found {
+                let board = EdgeBoard {
+                    slots,
+                    refs: obj_refs,
+                };
+                pre(&mut sess, dec, &board);
                 o = sess.apply_native(&dec, ci as u16).expect("initiate");
-                break;
+                return body(&mut sess, o, &board);
             }
         }
         let pass = buf[..n]
@@ -351,37 +411,64 @@ fn run_edge(
             .unwrap_or(0);
         o = sess.apply_native(&dec, pass as u16).expect("advance");
     }
+    panic!("seat 0 never had the action to apply");
+}
 
-    let armed = arm_alloc.then(gx_alloc::check::arm);
-    for _ in 0..64 {
-        let Outcome::Decision(dec) = o else {
-            panic!("unexpected outcome during payment: {o:?}");
-        };
-        if dec.kind == DecisionKind::Priority {
-            break;
-        }
-        assert_eq!(dec.topic, Topic::Mana, "unexpected decision: {dec:?}");
-        o = sess.handle_decision(dec).expect("handle mana");
-    }
-    let allocs = armed.map_or(0, |a| a.disarm());
+/// The objects the harness created for seat 0.
+struct EdgeBoard {
+    slots: Vec<u16>,
+    refs: Vec<u16>,
+}
 
-    let r = EmitStore::regions(sess.g);
-    assert!(
-        !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
-        "expected spell or ability on stack"
-    );
-    let tapped: Vec<bool> = slots
-        .iter()
-        .map(|&sl| r.slots[usize::from(sl)].status & status::TAPPED != 0)
-        .collect();
-    EdgeRun {
-        tapped,
-        slots,
-        refs: obj_refs,
-        allocs,
-        stopped: sess.stopped,
-        trace: sess.out.trace,
-    }
+/// Runs [`with_edge_cast`] through the cast's mana window and returns what the
+/// window did.
+fn run_edge(
+    spell_card: u16,
+    board: &[(u32, u16)],
+    activate: bool,
+    record_trace: bool,
+    arm_alloc: bool,
+) -> EdgeRun {
+    with_edge_cast(
+        spell_card,
+        board,
+        activate,
+        record_trace,
+        |_, _, _| {},
+        move |sess, mut o, b| {
+            let armed = arm_alloc.then(gx_alloc::check::arm);
+            for _ in 0..64 {
+                let Outcome::Decision(dec) = o else {
+                    panic!("unexpected outcome during payment: {o:?}");
+                };
+                if dec.kind == DecisionKind::Priority {
+                    break;
+                }
+                assert_eq!(dec.topic, Topic::Mana, "unexpected decision: {dec:?}");
+                o = sess.handle_decision(dec).expect("handle mana");
+            }
+            let allocs = armed.map_or(0, |a| a.disarm());
+
+            let r = EmitStore::regions(sess.g);
+            assert!(
+                !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
+                "expected spell or ability on stack"
+            );
+            let tapped: Vec<bool> = b
+                .slots
+                .iter()
+                .map(|&sl| r.slots[usize::from(sl)].status & status::TAPPED != 0)
+                .collect();
+            EdgeRun {
+                tapped,
+                slots: b.slots.clone(),
+                refs: b.refs.clone(),
+                allocs,
+                stopped: sess.stopped,
+                trace: std::mem::take(&mut sess.out.trace),
+            }
+        },
+    )
 }
 
 #[test]
@@ -481,3 +568,6 @@ fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
         res.trace
     );
 }
+
+#[path = "canon_mana_rollback_tests.rs"]
+mod rollback;

@@ -8,7 +8,7 @@ mod decisions;
 #[path = "canon_mana.rs"]
 mod mana;
 
-use mana::ManaPlan;
+use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
 use gx_core::control::{
@@ -153,6 +153,11 @@ pub(super) struct CanonSession<'a, P: Program> {
     rng_after_deal: [u8; 32],
     pub(super) used_mana: Vec<u32>,
     mana_plan: ManaPlan,
+    /// The identity of the priority decision posed last: what a rolled-back
+    /// answer is compared against.
+    pub(super) last_answer: Option<Answered>,
+    /// The decision whose window fell back to the greedy payment (D-XPAR1).
+    pub(super) fallback_answer: Option<Answered>,
     opts: Vec<u64>,
     /// The candidate list of the decision being posed, reused across calls.
     pub(super) cands: Vec<Cand>,
@@ -236,6 +241,8 @@ pub fn play_canon<P: Program>(
         rng_after_deal: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
+        last_answer: None,
+        fallback_answer: None,
         opts: Vec::new(),
         cands: Vec::new(),
         atk_rows: Vec::new(),
@@ -360,15 +367,19 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// Emits one `S` record: the store's canonical projection with every
     /// battlefield entry's controller replaced by its layer-2 `chars`
-    /// controller (CR 613.1b), the same overlay the bot view applies.
-    fn emit_sync(&mut self) {
+    /// controller (CR 613.1b), the same overlay the bot view applies. Returns
+    /// the projection's hash, 0 when the overlay failed.
+    fn emit_sync(&mut self) -> u64 {
         let mut proj = std::mem::take(&mut self.sync_proj);
         proj.capture(self.g, &mut self.refs, self.seats, None);
         let res = overlay_controllers(self.g, self.d, self.x, self.book, &mut proj);
         self.sync_proj = proj;
         match res {
             Ok(()) => self.out.sync_from(self.k, &self.sync_proj),
-            Err(err) => self.stop_view_err(err),
+            Err(err) => {
+                self.stop_view_err(err);
+                0
+            }
         }
     }
 
@@ -517,12 +528,28 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         if dec_kind == kind::PRIORITY {
-            if self.policy == CanonKind::Heuristic
+            let state = if self.policy == CanonKind::Heuristic
                 && self.views.proj.priority == EmitStore::regions(self.g).header.seat_fields[3]
             {
-                self.out.sync_from(self.k, &self.views.proj);
+                self.out.sync_from(self.k, &self.views.proj)
             } else {
-                self.emit_sync();
+                self.emit_sync()
+            };
+            let answer = Answered {
+                seat,
+                opts: gx_oracle::canon::options_hash(opts),
+                state,
+            };
+            // D-XPAR1: the answer's mana window fell back to the greedy payment
+            // and the engine then rolled it back (CR 601.2h, 732.1), which
+            // restores the state and poses this identical decision again.
+            // Answering it again repeats the rollback to the decision cap, so
+            // stop the game once.
+            let reposed = state != 0 && self.fallback_answer.take() == Some(answer);
+            self.last_answer = Some(answer);
+            if reposed {
+                self.stop_with(ExceptionClass::Unencodable, "mana plan unpayable");
+                return None;
             }
         }
         if let Some(vh) = view_hash {

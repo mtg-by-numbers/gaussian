@@ -70,6 +70,8 @@ fn test_session<'a, P: Program>(
         rng_after_deal: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
+        last_answer: None,
+        fallback_answer: None,
         opts: Vec::new(),
         out: TraceOut::new(0, record_trace, false),
         kinds: None,

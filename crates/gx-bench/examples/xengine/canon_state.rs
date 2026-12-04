@@ -590,9 +590,10 @@ impl TraceOut {
         }
     }
 
-    pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) {
+    pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) -> u64 {
         let hash = pb.hash_with(self.verbose, &mut self.pbuf);
         self.emit_sync_hash(k, hash);
+        hash
     }
 
     pub fn bot_view(&mut self, k: u32, view_hash: u64, bytes: &[u8]) {
