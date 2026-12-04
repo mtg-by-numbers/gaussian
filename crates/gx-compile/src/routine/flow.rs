@@ -452,6 +452,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         C::OpponentHasMore(_) | C::Monarch(_) | C::HighestAmong(..) | C::SubjectHadCounters => {
             return Err("engine:condition not built".into());
         }
+        // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
+        C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
     })
 }
 
@@ -546,6 +548,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Monarch(_) => "Monarch",
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
+        C::EventSubjectIs(_) => "EventSubjectIs",
     };
     Err(format!("engine:intervening if {name}"))
 }

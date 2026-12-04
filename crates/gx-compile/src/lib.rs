@@ -92,6 +92,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/hidden.rs", include_str!("routine/hidden.rs")),
     ("routine/library.rs", include_str!("routine/library.rs")),
     ("routine/linked.rs", include_str!("routine/linked.rs")),
+    ("routine/m1z_8.rs", include_str!("routine/m1z_8.rs")),
+    ("routine/m1z_9.rs", include_str!("routine/m1z_9.rs")),
+    ("routine/m1z_10.rs", include_str!("routine/m1z_10.rs")),
+    ("routine/m1z_13.rs", include_str!("routine/m1z_13.rs")),
     (
         "routine/library/look.rs",
         include_str!("routine/library/look.rs"),

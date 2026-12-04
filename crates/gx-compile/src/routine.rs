@@ -56,6 +56,10 @@ pub(crate) mod linked;
 mod mana;
 mod members;
 use members::one_obj;
+pub(crate) mod m1z_10;
+mod m1z_13;
+mod m1z_8;
+mod m1z_9;
 mod modal;
 mod pay;
 mod players;
@@ -535,10 +539,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
         Effect::BindValue(id, v) => arith::bind(*id, v, c, t)?,
         // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
-        Effect::BecomeMonarch(p) => {
-            let s = player(p, t)?;
-            t.lines.push(format!("DESIGNATE {s}, #0, #0"));
-        }
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
         Effect::ChooseMove { .. } => sacrifice::choose_move(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
@@ -551,6 +551,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Proliferate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
+        | Effect::BecomeMonarch(_)
+        | Effect::ReselectAttack(_)
+        | Effect::TapAnyNumber { .. }
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
     }
     Ok(())

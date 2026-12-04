@@ -54,6 +54,13 @@ pub mod m1_t5;
 pub mod m1_t7;
 pub mod m1_t8;
 pub mod m1_thisway;
+pub mod m1_z10;
+pub mod m1_z12;
+pub mod m1_z13;
+pub mod m1_z4;
+pub mod m1_z6;
+pub mod m1_z8;
+pub mod m1_z9;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
 pub type Answer<T> = Option<Result<T, Refusal>>;
@@ -122,7 +129,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 32] = [
+pub const ALL: [Lane; 39] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -257,6 +264,41 @@ pub const ALL: [Lane; 32] = [
         name: "m1_thisway",
         kinds: m1_thisway::KINDS,
         hooks: &m1_thisway::HOOKS,
+    },
+    Lane {
+        name: "m1_z4",
+        kinds: m1_z4::KINDS,
+        hooks: &m1_z4::HOOKS,
+    },
+    Lane {
+        name: "m1_z6",
+        kinds: m1_z6::KINDS,
+        hooks: &m1_z6::HOOKS,
+    },
+    Lane {
+        name: "m1_z8",
+        kinds: m1_z8::KINDS,
+        hooks: &m1_z8::HOOKS,
+    },
+    Lane {
+        name: "m1_z9",
+        kinds: m1_z9::KINDS,
+        hooks: &m1_z9::HOOKS,
+    },
+    Lane {
+        name: "m1_z10",
+        kinds: m1_z10::KINDS,
+        hooks: &m1_z10::HOOKS,
+    },
+    Lane {
+        name: "m1_z12",
+        kinds: m1_z12::KINDS,
+        hooks: &m1_z12::HOOKS,
+    },
+    Lane {
+        name: "m1_z13",
+        kinds: m1_z13::KINDS,
+        hooks: &m1_z13::HOOKS,
     },
     Lane {
         name: "core_link",

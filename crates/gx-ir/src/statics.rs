@@ -66,6 +66,17 @@ pub enum StaticCond {
     /// Applies only during its controller's turn: the controller is the
     /// active player (CR 102.1, 500.1, 611.3a). "During your turn".
     DuringYourTurn,
+    // M1Z-4 (seam M1Z-3)
+    /// Applies only while the controller of the object the static's source is
+    /// attached to is the monarch (CR 726, 611.3a).
+    HostControllerIsMonarch,
+    /// Applies only while the controller of the object the static's source is
+    /// attached to is not the monarch (CR 726, 611.3a).
+    HostControllerNotMonarch,
+    // M1Z-5 (seam M1Z-3)
+    /// Applies only while a card exiled under link `n` by an ability of the
+    /// source is a creature card (CR 607.2a, 611.3a).
+    LinkedCreatureCard(u8),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -114,6 +125,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::CopyOf(_) => (11, 0, 0, None),
         // The granted ability holds no bits in the key, as the filters above.
         Change::GrantAbility(_) => (12, 0, 0, None),
+        Change::SetPtFromLinked(n) => (13, i32::from(*n), 0, None),
+        Change::AddTypesFromLinked(n) => (14, i32::from(*n), 0, None),
     }
 }
 

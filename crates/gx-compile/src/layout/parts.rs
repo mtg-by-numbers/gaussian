@@ -503,7 +503,8 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::OpponentHasMore(_)
         | Cond::Monarch(_)
         | Cond::HighestAmong(..)
-        | Cond::SubjectHadCounters => false,
+        | Cond::SubjectHadCounters
+        | Cond::EventSubjectIs(_) => false,
     }
 }
 

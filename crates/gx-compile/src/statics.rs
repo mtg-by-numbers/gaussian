@@ -297,6 +297,9 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             return Err("engine:damage history filter not built".into());
         }
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
+        Filter::AttackedControllerThisCombat => {
+            return Err("engine:attacked controller this combat not built".into());
+        }
         Filter::ExiledWith { link } => {
             crate::routine::linked::exiled_with(*link)?;
         }
@@ -315,6 +318,8 @@ fn no_part(c: &Change) -> Refusal {
         Change::MaxBlockers(_) => "engine:max blockers not built",
         Change::CopyOf(_) => "engine:copy of not built",
         Change::GrantAbility(_) => "engine:granted ability",
+        Change::SetPtFromLinked(_) => "engine:set pt from linked not built",
+        Change::AddTypesFromLinked(_) => "engine:add types from linked not built",
         _ => "engine:player rule scope",
     }
     .to_owned()
@@ -443,6 +448,16 @@ fn cond_arg(
         Some(StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
         Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
+        // CR 726, 607.2a, 611.3a (seam M1Z-3): built by M1Z-4 and M1Z-5.
+        Some(StaticCond::HostControllerIsMonarch) => {
+            return Err("engine:host controller is monarch not built".into());
+        }
+        Some(StaticCond::HostControllerNotMonarch) => {
+            return Err("engine:host controller not monarch not built".into());
+        }
+        Some(StaticCond::LinkedCreatureCard(_)) => {
+            return Err("engine:linked creature card not built".into());
+        }
     })
 }
 
@@ -513,7 +528,9 @@ pub fn row(
             | Change::ProhibitGameEnd { .. }
             | Change::MaxBlockers(_)
             | Change::CopyOf(_)
-            | Change::GrantAbility(_) => {
+            | Change::GrantAbility(_)
+            | Change::SetPtFromLinked(_)
+            | Change::AddTypesFromLinked(_) => {
                 return Err(no_part(c));
             }
             // A tax on declaring attackers or blockers: a combat check.
