@@ -12,7 +12,7 @@
 //! | 50-57 | the code's class (`legal::class`), or [`MACRO`] |
 //! | 48-49 | the object tag: [`OBJ_NONE`], [`OBJ_CARD`], [`OBJ_SLOT`], [`OBJ_SEAT`] |
 //! | 24-47 | the object: `card << 8 \| face`, a slot, or a relative seat |
-//! | 8-23 | the public-state digest of a public-zone object the actor sees, else zero |
+//! | 8-23 | the public-state digest of a public-zone object the actor sees, else zero; a plan edge carries its leftover signature ([`super::pay`]) |
 //! | 0-7 | the aux byte: an ability index, a cast's face and mode, an attack's relative defender, a block's row, a macro variant |
 //!
 //! The object part is `(card id, face)` when the acting seat knows the slot in
@@ -40,8 +40,11 @@
 //! A priority mana ability (class [`class::MANA`]) is never a candidate: the
 //! base policy pays mana (D1 (b)), and activating a mana ability keeps
 //! priority, so an edge for one spends the simulation without ever reaching
-//! the opponents' actions. `pass` is never filtered, so a priority list always
-//! keeps at least that one edge.
+//! the opponents' actions. The one exception is a payment plan's own macro
+//! ([`super::pay`], behind `Config::payment_plans`): the plan's sources are
+//! activated one step at a time inside one macro edge, never as candidates.
+//! `pass` is never filtered, so a priority list always keeps at least that one
+//! edge.
 
 use core::fmt;
 
@@ -305,7 +308,8 @@ impl Cands {
 }
 
 /// Whether `code` is a priority mana ability: class [`class::MANA`], never a
-/// searched candidate (D1 (b): the base policy pays mana).
+/// searched candidate (D1 (b): the base policy pays mana; a payment plan
+/// activates one as a macro step, [`super::pay`]).
 pub const fn unsearched(code: u32) -> bool {
     class_of(code) == class::MANA
 }

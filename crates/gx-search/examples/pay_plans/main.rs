@@ -34,7 +34,7 @@ use std::process::ExitCode;
 
 use gx_bench::real::Missing;
 use gx_bench::real_cmdr;
-use gx_core::control::cast::autopay::plan::{self, Cand, MAX_CANDS, MAX_PLANS, Yield};
+use gx_core::control::cast::autopay::plan::{self, Cand, MAX_CANDS, MAX_PLANS};
 use gx_core::control::cast::locked_total;
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::step::id as stepid;
@@ -43,20 +43,19 @@ use gx_core::control::{
 };
 use gx_core::legal::operand::{self, Action};
 use gx_core::legal::{self};
-use gx_core::mana::{self, Supply};
+use gx_core::mana;
 use gx_policy::{Ctx as PolCtx, Heuristic, answer_with_names};
 use gx_prog::format::FormatId;
-use gx_prog::spell::{Pips, Timing};
+use gx_prog::spell::Pips;
+use gx_search::tree::pay::{self, Facts};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::cast_as;
-use gx_state::event::mana as unit;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4 as lay;
 use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::seat_view::PUBLIC_STATUS;
 
 type St = lay::Store;
 type Dv = lay::Derived;
@@ -70,8 +69,6 @@ const TURN_CAP: u32 = 40;
 const MAX_DECISIONS: u64 = 200_000;
 /// The cost of a face-down cast (CR 708.4).
 const FACE_DOWN_COST: Pips = [0, 0, 0, 0, 0, 0, 0, 3];
-/// `mix`'s seed.
-const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
 /// The buckets the report splits by, in the order `Report::bucket` fills them.
 const BUCKETS: [&str; 4] = [
     "all cast decisions",
@@ -79,9 +76,6 @@ const BUCKETS: [&str; 4] = [
     "a creature among the sources",
     "second or later cast of the turn",
 ];
-
-/// A rank: (a) to (d), then the plan's signature.
-type Rank = ((u16, u16, u16, u32), u64);
 
 /// The decisions, those with two or more signatures, those whose base plan
 /// ranks below an alternative, and the signatures summed.
@@ -111,14 +105,6 @@ fn pct(a: u64, b: u64) -> f64 {
     } else {
         100.0 * a as f64 / b as f64
     }
-}
-
-/// A multiply-xorshift fold of one word into `h`.
-fn mix(h: u64, w: u64) -> u64 {
-    let mut h = (h ^ w.wrapping_add(MIX)).wrapping_mul(0x0000_0100_0000_01b3);
-    h ^= h >> 29;
-    h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    h ^ (h >> 32)
 }
 
 /// The decision's legal list into `out`, returning its length.
@@ -282,57 +268,6 @@ fn sorcery_speed(g: &mut St, seat: u8) -> bool {
         && zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
 }
 
-/// The signature of a source, untapped and tapped: its slot's facts (card and
-/// face, three counters, damage, public status) and yield, no slot number.
-fn source_sigs(cand: &Cand, facts: [u64; 6]) -> [u64; 2] {
-    let mut h = mix(MIX, facts[0]);
-    h = mix(h, u64::from(cand.creature));
-    match cand.yield_ {
-        Yield::Fixed { words, len, .. } => {
-            for &x in words.iter().take(usize::from(len)) {
-                h = mix(h, u64::from(x));
-            }
-        }
-        Yield::Flex { rest, mask, .. } => {
-            h = mix(mix(mix(h, 1), u64::from(rest)), u64::from(mask));
-        }
-    }
-    for w in &facts[1..] {
-        h = mix(h, *w);
-    }
-    [mix(h, 0), mix(h, 1)]
-}
-
-/// The rank of plan `mask`: what it leaves, over `cands` and the hand.
-fn rank_of(cands: &[Cand], sigs: &[[u64; 2]], held: &[(Pips, bool)], mask: u32) -> Rank {
-    let mut supply = Supply::of([0u32; unit::CELLS]);
-    let (mut creatures, mut sig) = (0u16, 0u64);
-    for (i, c) in cands.iter().enumerate() {
-        let tapped = mask & (1 << i) != 0;
-        sig = sig.wrapping_add(sigs[i][usize::from(tapped)]);
-        if tapped {
-            continue;
-        }
-        match c.yield_ {
-            Yield::Fixed { words, len, .. } => {
-                for &x in words.iter().take(usize::from(len)) {
-                    mana::merge(&mut supply.cells, x);
-                }
-            }
-            Yield::Flex { rest, mask, .. } => {
-                supply.flex.push(rest, mask);
-            }
-        }
-        creatures += u16::from(c.creature);
-    }
-    let pays = |instant_only: bool| {
-        let it = held.iter().filter(|h| h.1 || !instant_only);
-        it.filter(|h| mana::pays(&supply, &h.0, 0)).count() as u16
-    };
-    let (instant, all) = (pays(true), pays(false));
-    ((instant, all - instant, creatures, supply.units()), sig)
-}
-
 /// Measures one cast decision: its plans, their signatures and their ranks.
 fn measure(
     w: &mut Play,
@@ -358,8 +293,8 @@ fn measure(
     gx_state::fork::n4::fork(&w.g, &w.d, &mut w.fg, &mut w.fd);
     let mut cands = [Cand::EMPTY; MAX_CANDS];
     let mut sigs = [[0u64; 2]; MAX_CANDS];
-    let mut held: Vec<(Pips, bool)> = Vec::new();
-    let (pool, n) = {
+    let mut held = [(FACE_DOWN_COST, false); pay::MAX_HELD];
+    let (pool, n, held_n) = {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, program, &mut *w.fx);
         let mut log = ();
@@ -369,32 +304,17 @@ fn measure(
         let Some(n) = plan::collect(&mut cx, seat, None, &mut cands) else {
             return;
         };
-        let r = cx.g.regions();
         for i in 0..n {
-            let slot = u16::try_from(cands[i].key)
-                .ok()
-                .and_then(|k| r.slots.get(usize::from(k)));
-            if let Some(s) = slot {
-                let c = [s.counters_0, s.counters_1, s.counters_2].map(u64::from);
-                let status = u64::from(s.status & PUBLIC_STATUS);
-                let card = (u64::from(s.card) << 8) | u64::from(s.face);
-                let facts = [card, c[0], c[1], c[2], u64::from(s.damage), status];
-                sigs[i] = source_sigs(&cands[i], facts);
-            }
-        }
-        for &h in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
-            let Some(s) = r.slots.get(usize::from(h)) else {
+            let Ok(slot) = u16::try_from(cands[i].key) else {
                 continue;
             };
-            if let Some(spell) = program.spell(s.card, 0) {
-                let flash = program.face(s.card, 0).keywords & gx_view::chars::kw::FLASH != 0;
-                held.push((
-                    locked_total(&spell, &[0; 8]),
-                    spell.timing == Timing::Instant || flash,
-                ));
-            }
+            let Some(facts): Option<Facts> = pay::facts(&mut *cx.g, slot) else {
+                continue;
+            };
+            sigs[i] = pay::source_sigs(&cands[i], facts);
         }
-        (pool, n)
+        let hn = pay::held(cx.g, program, seat, &mut held);
+        (pool, n, hn)
     };
     let (cands, sigs) = (&cands[..n], &sigs[..n]);
     let mut masks = [0u32; MAX_PLANS];
@@ -409,7 +329,7 @@ fn measure(
     let masks = &masks[..found.plans];
     let mut seen: Vec<u64> = Vec::new();
     for &m in masks {
-        let sig = rank_of(cands, sigs, &[], m).1;
+        let sig = pay::rank_of(cands, sigs, &[], m).1;
         if !seen.contains(&sig) {
             seen.push(sig);
         }
@@ -422,9 +342,9 @@ fn measure(
             .take(n)
             .enumerate()
             .fold(0u32, |a, (i, &b)| a | u32::from(b) << i);
-        let base = rank_of(cands, sigs, &held, base);
+        let base = pay::rank_of(cands, sigs, &held[..held_n], base);
         for &m in masks {
-            let rank = rank_of(cands, sigs, &held, m);
+            let rank = pay::rank_of(cands, sigs, &held[..held_n], m);
             below |= rank.0 > base.0;
         }
     } else {

@@ -1,27 +1,64 @@
 //! `gx-search::tree::select::sim`: one simulation — descend the tree by PUCT,
-//! play the chosen edge (a code or a declaration's macro), and walk to the
-//! next searched point of any seat.
+//! play the chosen edge (a code, a declaration's macro, or a cast's payment
+//! plan), and walk to the next searched point of any seat.
 //!
 //! Split out of `select.rs` (the file-length cap): the loop, the point it
-//! stands on, and the macro player.
+//! stands on, and the two macro players.
 
 use gx_core::control::{Decision, Outcome as Step};
+use gx_core::legal::operand::{Action, decode};
 use gx_policy::Policy;
 
 use crate::sim::walk::{self, At, WalkCfg};
+use crate::sim::world::World;
 use crate::sim::{CODES, MAX_CANDIDATES};
 use crate::tree::Outcome;
-use crate::tree::key::{Cand, Cands, candidates};
+use crate::tree::key::{Cand, Cands, EdgeKey, candidates};
 use crate::tree::macros::{NO_STEP, Variant, declaration, macro_candidates, macro_step};
 use crate::tree::node::{KIND_CAPPED, KIND_OVER, NO_SEAT, NONE};
+use crate::tree::pay::{self, Ask, Buf, Plan, Plans};
 
-use super::{ALL_SEATS, PATH_CAP, Searcher, Sim, Trail, Transposed};
+use super::{ALL_SEATS, PATH_CAP, RootPoint, Searcher, Sim, Trail, Transposed};
 
-/// A searched point reached in the world: its legal list and candidates.
+/// A searched point reached in the world: its legal list, candidates and the
+/// payment plans its lead cast's edges stand for.
 struct Point {
     codes: [u32; CODES],
     n: usize,
     cands: Cands,
+    /// The alternative plans computed at this point, in edge order.
+    plans: Plans,
+    /// The plan of the chosen edge (when it is a plan edge), as its `[u16
+    /// slots; 24]` set: the sources to tap and the ability each activates.
+    plan: Plan,
+    /// How many of `plan.src` are set.
+    plan_len: u8,
+}
+
+impl Point {
+    /// The plan of the candidate at `key` in this world: its plan when the
+    /// candidate is a plan edge and the plan's signature is listed here.
+    fn chosen(&mut self, cand: Cand, key: EdgeKey) -> Option<Plan> {
+        self.plan = Plan::default();
+        self.plan_len = 0;
+        if cand.variant != Some(Variant::Plan) {
+            return None;
+        }
+        let p = *self.plans.get(key.state())?;
+        self.plan = p;
+        self.plan_len = p.n;
+        (p.n > 0).then_some(p)
+    }
+}
+
+/// Where a simulation goes once it has played its edge.
+enum Next {
+    /// Descend into this child at this decision.
+    Descend(u32, Decision),
+    /// The simulation ended and its leaf was credited.
+    Ended,
+    /// It stalled (an apply error): no leaf.
+    Stalled,
 }
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
@@ -32,14 +69,17 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         root_codes: &[u32],
         r0: u32,
         dec0: Decision,
-        rc: &Cands,
+        root: &RootPoint,
         sim: &mut Sim,
         out: &mut Outcome,
     ) -> bool {
         let mut pt = Point {
             codes: [0u32; CODES],
             n: root_codes.len(),
-            cands: *rc,
+            cands: root.cands,
+            plans: root.plans,
+            plan: Plan::default(),
+            plan_len: 0,
         };
         pt.codes[..pt.n].copy_from_slice(root_codes);
         let (mut node, mut dec) = (r0, dec0);
@@ -55,11 +95,15 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(e) = self.tree.select(node, &avail[..a]) else {
                 return false;
             };
-            let Some(&cand) = pt.cands.find(self.tree.edge(e).key) else {
+            let key = self.tree.edge(e).key;
+            let Some(&cand) = pt.cands.find(key) else {
                 return false;
             };
+            let plan = pt.chosen(cand, key);
             let replay = self.tree.edge(e).child != NONE;
-            let Some((o, steps)) = self.play(&dec, &pt.codes[..pt.n], cand, sim, out) else {
+            let Some((o, steps)) =
+                self.play(&dec, &pt.codes[..pt.n], cand, plan.as_ref(), sim, out)
+            else {
                 return false;
             };
             if replay {
@@ -68,81 +112,100 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(at) = self.advance(o, sim, out, &mut pt) else {
                 return false;
             };
-            let (rs, rk) = match at {
-                At::Searched(d) => (d.answerer, d.kind as u8),
-                At::Over => (NO_SEAT, KIND_OVER),
-                At::Capped => {
-                    out.capped += 1;
-                    (NO_SEAT, KIND_CAPPED)
-                }
-                At::Stalled => return false,
-            };
-            // The world's next point: the edge's child, or the node the table
-            // already holds for the same position (a transposition).
-            let mut child = self.tree.edge(e).child;
-            let mut key = None;
-            if child == NONE {
-                match self.transposed(e, (rs, rk), &trail, sim, out) {
-                    Transposed::Cycle => {
-                        // The position is above us on this path: the world is
-                        // looping, so the simulation ends where it stands.
-                        let v = self.leaf();
-                        self.end(&mut trail, (node, e), None, &v);
-                        return true;
-                    }
-                    Transposed::Linked(h) => child = h,
-                    Transposed::Miss(k) => key = Some(k),
-                    Transposed::Off => {}
-                }
+            match self.descend(node, e, at, &mut trail, sim, out) {
+                Next::Descend(c, d) => (node, dec) = (c, d),
+                Next::Ended => return true,
+                Next::Stalled => return false,
             }
-            if child == NONE {
-                let v = self.leaf_at(at, sim, out);
-                match self.tree.add(rs, rk, node, e) {
-                    Some(c) => {
-                        out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
-                        if let Some(k) = key
-                            && let Some(tt) = self.tt.as_mut()
-                            && !tt.insert(k, c)
-                        {
-                            out.tt_full += 1;
-                        }
-                        self.end(&mut trail, (node, e), Some(c), &v);
-                    }
-                    None => self.end(&mut trail, (node, e), None, &v),
-                }
-                return true;
-            }
-            // The child this world's reached point belongs in: with siblings on,
-            // the one with the reached `(seat, kind)`; otherwise the edge's
-            // first child, which must match.
-            let hit = if sim.cfg.diverge_siblings {
-                self.tree.child_for(e, rs, rk)
-            } else {
-                let cn = *self.tree.node(child);
-                ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
-            };
-            let Some(c) = hit else {
-                self.diverged(at, (rs, rk), (node, e), &mut trail, sim, out);
-                return true;
-            };
-            if self.tree.node(c).leaf() {
-                let v = self.leaf();
-                self.end(&mut trail, (node, e), Some(c), &v);
-                return true;
-            }
-            let At::Searched(d) = at else {
-                return false;
-            };
-            if trail.n == PATH_CAP {
-                // A path at the cap: the node the world stands on is the leaf.
-                let v = self.leaf();
-                self.tree.backup_path(&trail.at[..trail.n], Some(node), &v);
-                return true;
-            }
-            trail.at[trail.n] = (node, e);
-            trail.n += 1;
-            (node, dec) = (c, d);
         }
+    }
+
+    /// Where the played edge leads: the child this world's reached point
+    /// belongs in (adding it, or linking a transposition, when there is none),
+    /// or the simulation's end with its leaf credited.
+    fn descend(
+        &mut self,
+        node: u32,
+        e: u32,
+        at: At,
+        trail: &mut Trail,
+        sim: &mut Sim,
+        out: &mut Outcome,
+    ) -> Next {
+        let (rs, rk) = match at {
+            At::Searched(d) => (d.answerer, d.kind as u8),
+            At::Over => (NO_SEAT, KIND_OVER),
+            At::Capped => {
+                out.capped += 1;
+                (NO_SEAT, KIND_CAPPED)
+            }
+            At::Stalled => return Next::Stalled,
+        };
+        // The world's next point: the edge's child, or the node the table
+        // already holds for the same position (a transposition).
+        let mut child = self.tree.edge(e).child;
+        let mut key = None;
+        if child == NONE {
+            match self.transposed(e, (rs, rk), &*trail, sim, out) {
+                Transposed::Cycle => {
+                    // The position is above us on this path: the world is
+                    // looping, so the simulation ends where it stands.
+                    let v = self.leaf();
+                    self.end(trail, (node, e), None, &v);
+                    return Next::Ended;
+                }
+                Transposed::Linked(h) => child = h,
+                Transposed::Miss(k) => key = Some(k),
+                Transposed::Off => {}
+            }
+        }
+        if child == NONE {
+            let v = self.leaf_at(at, sim, out);
+            match self.tree.add(rs, rk, node, e) {
+                Some(c) => {
+                    out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
+                    if let Some(k) = key
+                        && let Some(tt) = self.tt.as_mut()
+                        && !tt.insert(k, c)
+                    {
+                        out.tt_full += 1;
+                    }
+                    self.end(trail, (node, e), Some(c), &v);
+                }
+                None => self.end(trail, (node, e), None, &v),
+            }
+            return Next::Ended;
+        }
+        // The child this world's reached point belongs in: with siblings on,
+        // the one with the reached `(seat, kind)`; otherwise the edge's first
+        // child, which must match.
+        let hit = if sim.cfg.diverge_siblings {
+            self.tree.child_for(e, rs, rk)
+        } else {
+            let cn = *self.tree.node(child);
+            ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
+        };
+        let Some(c) = hit else {
+            self.diverged(at, (rs, rk), (node, e), trail, sim, out);
+            return Next::Ended;
+        };
+        if self.tree.node(c).leaf() {
+            let v = self.leaf();
+            self.end(trail, (node, e), Some(c), &v);
+            return Next::Ended;
+        }
+        let At::Searched(d) = at else {
+            return Next::Stalled;
+        };
+        if trail.n == PATH_CAP {
+            // A path at the cap: the node the world stands on is the leaf.
+            let v = self.leaf();
+            self.tree.backup_path(&trail.at[..trail.n], Some(node), &v);
+            return Next::Ended;
+        }
+        trail.at[trail.n] = (node, e);
+        trail.n += 1;
+        Next::Descend(c, d)
     }
 
     /// Walks from `o` to the next searched point of any seat with two or more
@@ -184,14 +247,18 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 &d,
                 &mut pt.codes,
             );
-            pt.cands = self.point(&d, &pt.codes[..pt.n], sim);
+            let (cands, plans) = self.point(&d, &pt.codes[..pt.n], sim);
+            pt.cands = cands;
+            pt.plans = plans;
+            pt.plan = Plan::default();
+            pt.plan_len = 0;
             out.raw_keyed += u32::from(pt.cands.raw);
             out.cut += u32::from(pt.cands.cut);
             match pt.cands.n {
                 0 => return None,
                 1 => {
                     let c = pt.cands.c[0];
-                    o = self.play(&d, &pt.codes[..pt.n], c, sim, out)?.0;
+                    o = self.play(&d, &pt.codes[..pt.n], c, None, sim, out)?.0;
                 }
                 _ => return Some(r.at),
             }
@@ -200,7 +267,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
 
     /// The candidates at a searched point of this world: the base answer is
     /// asked of a probe clone of the acting seat's policy.
-    fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> Cands {
+    fn point(&mut self, dec: &Decision, codes: &[u32], sim: &Sim) -> (Cands, Plans) {
         let (searching, cap, state) = (sim.searching, sim.cap, sim.cfg.edge_state);
         let s = usize::from(dec.answerer);
         self.probe.clone_from(&self.pols[s]);
@@ -214,20 +281,41 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             &pcx,
         );
         if declaration(dec) {
-            macro_candidates(&self.world.g, dec, searching, codes, base, cap)
+            return (
+                macro_candidates(&self.world.g, dec, searching, codes, base, cap),
+                Plans::default(),
+            );
+        }
+        let ask = Ask {
+            dec,
+            searching,
+            codes,
+            base,
+            cap,
+            edge_state: state,
+        };
+        let max = sim.cfg.payment_plans;
+        let World { g, d, x, .. } = &mut self.world;
+        let mut buf = Buf { g, d, x };
+        if max > 1 {
+            pay::planned(&mut buf, self.program, &ask, max)
         } else {
-            candidates(&self.world.g, dec, searching, codes, base, cap, state)
+            (
+                candidates(&*buf.g, dec, searching, codes, base, cap, state),
+                Plans::default(),
+            )
         }
     }
 
-    /// Applies `c` at `dec`: one code, or every step of a macro until the
-    /// declaration ends. Returns the outcome after it and the decisions
-    /// applied; `None` on an apply error.
+    /// Applies `c` at `dec`: one code, a declaration's macro, or a cast's
+    /// payment plan (its sources at priority, then the cast). Returns the
+    /// outcome after it and the decisions applied; `None` on an apply error.
     fn play(
         &mut self,
         dec: &Decision,
         codes: &[u32],
         c: Cand,
+        plan: Option<&Plan>,
         sim: &mut Sim,
         out: &mut Outcome,
     ) -> Option<(Step, u32)> {
@@ -239,10 +327,24 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let mut buf = [0u32; CODES];
         let mut n = codes.len();
         buf[..n].copy_from_slice(codes);
-        let (mut d, mut steps, mut failed) = (*dec, 0u32, false);
+        let (mut d, mut steps, mut failed, mut counted) = (*dec, 0u32, false, false);
         loop {
             let mut idx = if v == Variant::Base || failed {
                 NO_STEP
+            } else if v == Variant::Plan {
+                let step = plan.and_then(|p| pay::plan_step(&mut self.world.g, &buf[..n], p));
+                // The plan's sources are all tapped and the cast is next: its
+                // pool either covers the plan's total (a surplus floats,
+                // CR 500.4) or the rule pays the rest.
+                if let Some(p) = plan
+                    && !counted
+                    && step
+                        .is_some_and(|i| matches!(decode(buf[usize::from(i)]), Action::Cast { .. }))
+                {
+                    counted = true;
+                    pay::count_pool(&mut self.world.g, d.answerer, p, out);
+                }
+                step.unwrap_or(NO_STEP)
             } else if steps == 0 {
                 c.code
             } else {

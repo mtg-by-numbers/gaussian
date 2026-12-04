@@ -28,10 +28,13 @@
 //! pick one by PUCT, apply it (a code, or the macro's steps), and walk to the
 //! next point of any seat. A priority mana ability is never a candidate (D1
 //! (b): the base policy pays mana, and activating one keeps priority, so an
-//! edge for it would spend the budget without reaching the opponents), which
-//! leaves a point holding only a pass and mana abilities with one candidate:
-//! it is applied, never searched. A missing child is created there and the
-//! leaf scored once; a child whose `(acting seat, kind)` is not the point this
+//! edge for it would spend the budget without reaching the opponents), unless
+//! `payment_plans > 1`, when the lead cast also gets plan edges (owner 12-04,
+//! [`pay`]): a plan's mana abilities are activated as the macro's steps, not
+//! as candidates, and the point still holds only that cast's plans beside its
+//! own base answer. A point holding only a pass and mana abilities has one
+//! candidate: it is applied, never searched. A missing child is created there
+//! and the leaf scored once; a child whose `(acting seat, kind)` is not the point this
 //! world reached either ends the simulation with a leaf (`diverged`, with
 //! `Config::diverge_siblings` off) or gets a sibling child under the same edge
 //! so its value reaches the edge's Q (`siblings`); otherwise the simulation

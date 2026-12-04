@@ -404,6 +404,12 @@ fn search_prior_widening_is_labelled() {
     };
     assert_eq!(rf.seats[0].search, Some(want));
     assert_eq!(rf.seats[0].label(), "search[prior_top_k=2;widen_visits=16]");
+    let t = "\n[seat.search]\npayment_plans = 3\n";
+    let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+    assert_eq!(rf.seats[0].search.unwrap().config.payment_plans, 3);
+    assert_eq!(rf.seats[0].label(), "search[payment_plans=3]");
+    let bad = search_file("\n[seat.search]\npayment_plans = 4\n");
+    assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
     let bad = search_file("\n[seat.search]\nprior_top_k = 7\n");
     assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
     let bad = search_file("\n[seat.search]\nwiden_visits = 0\n");
@@ -415,9 +421,9 @@ fn search_and_game_tables_refuse_bad_keys_with_file_and_line() {
     let cases: [(&str, String, usize, &str); 8] = [
         (
             "reserved key off its default",
-            search_file("\n[seat.search]\nsims = 8\npayment_plans = 3\n"),
+            search_file("\n[seat.search]\nsims = 8\nnode_cache = 8\n"),
             12,
-            "`payment_plans` = 3 is not built yet",
+            "`node_cache` = 8 is not built yet",
         ),
         (
             "reserved bool",
