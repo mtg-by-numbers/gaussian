@@ -168,7 +168,9 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             n: u16::from(*count),
             filter: filter::compile(f, Site::Other, st)?,
         },
-        CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
+        CostPart::Discard {
+            count, filter: f, ..
+        } => random_discard(*count, f)?,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
             kind: leg::LIFE,
             n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
@@ -638,4 +640,17 @@ pub(super) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Re
         return Err("engine:activated X".into());
     }
     Ok(())
+}
+
+/// "Discard `count` cards at random" (CR 701.9b): any cards, picked at
+/// random by the engine; a random discard of only some cards is not built.
+fn random_discard(count: u8, f: &Filter) -> Result<spell::Leg, Refusal> {
+    if *f != Filter::Any {
+        return Err("engine:cost discard at random".into());
+    }
+    Ok(spell::Leg {
+        kind: spell::leg::DISCARD_RANDOM,
+        n: u16::from(count),
+        filter: gx_prog::filter::Filter::ANY,
+    })
 }
