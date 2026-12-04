@@ -23,7 +23,7 @@ use gx_policy::registry::Baseline;
 use gx_view::ce::part::Program;
 
 use crate::bot::Policy;
-use crate::host::{Host, Key, Native};
+use crate::host::{Closed, Host, Key, Native, PANIC_TEXT};
 use crate::session::State;
 use crate::wire;
 
@@ -156,15 +156,35 @@ impl<P: Program> Drop for Release<P> {
 
 /// Hands `line` to the host. A panic in [`Host::handle`] leaves the game's
 /// state in doubt (the session is restored only on an `Err`, never on
-/// unwind), so the game is closed: its place is freed, and every seat's
+/// unwind), so the game is closed, recording the seat and the panic's
+/// message ([`Closed::Panicked`]): its place is freed, and every seat's
 /// thread ends (a bot at once, a connection's writer after telling its
 /// seat). Returns whether the game goes on.
 fn handle<P: Program>(g: &mut Host<P>, gi: Key, seat: u8, line: &str) -> bool {
-    let ok = catch_unwind(AssertUnwindSafe(|| g.handle(gi, seat, line))).is_ok();
-    if !ok {
-        g.games.remove(&gi);
+    match catch_unwind(AssertUnwindSafe(|| g.handle(gi, seat, line))) {
+        Ok(()) => true,
+        Err(e) => {
+            let why = Closed::Panicked {
+                seat,
+                why: panic_why(&*e),
+            };
+            g.close(gi, why);
+            false
+        }
     }
-    ok
+}
+
+/// A panic payload's message, cut to [`PANIC_TEXT`] characters so the
+/// refused line a seat is sent stays inside [`Limits::line`].
+fn panic_why(e: &(dyn std::any::Any + Send)) -> String {
+    let text = if let Some(s) = e.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = e.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "a panic with no message".to_string()
+    };
+    text.chars().take(PANIC_TEXT).collect()
 }
 
 /// A seated connection's end, run however its reader ends (a panic in
@@ -348,13 +368,16 @@ fn write_loop<P: Program>(
     let mut g = shared.lock();
     while !closed.load(Ordering::SeqCst) {
         if !g.has(gi) {
-            // The game was closed under this seat (a handler panicked):
-            // tell it, and end the connection.
+            // The game was let go under this seat (reaped, or a handler
+            // panicked): tell it why, and end the connection. A seat of a
+            // finished game is only refused once its lines are delivered
+            // (`Host::reap`), so this is not a line it still needs.
+            let why = g.why_closed(gi);
             drop(g);
             let _ = writeln!(
                 stream,
                 "{}",
-                wire::refused(None, "game closed: the server failed")
+                wire::refused(None, &format!("game closed: {why}"))
             );
             let _ = stream.shutdown(Shutdown::Both);
             return;
@@ -473,8 +496,12 @@ fn native_loop<P: Program>(
                 s.changed.notify_all();
                 return;
             }
-            Err(_) => {
-                g.games.remove(&gi);
+            Err(e) => {
+                let why = Closed::Panicked {
+                    seat,
+                    why: panic_why(&*e),
+                };
+                g.close(gi, why);
                 s.changed.notify_all();
                 return;
             }

@@ -11,7 +11,11 @@
 //!
 //! Every resource is bounded ([`Caps`]): games held (tables included),
 //! answers per game, and how long a table may wait for its decks. A game is
-//! freed once it is over and no person holds a seat; its record stays.
+//! freed once it is over, no person holds a seat, and every seat still joined
+//! has been sent what the session queued for it ([`Host::reap`]: a line
+//! nobody has taken is a line a connected seat has not had yet); its record
+//! stays, and why it went is kept ([`Host::closed`]) so a seat that asks
+//! after it is answered with the reason.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md),
 //! [18-production-service.md](../../../docs/hld/18-production-service.md);
@@ -27,6 +31,12 @@ use crate::record::{self, FileSink, Header};
 use crate::session::{N, Session, State};
 use crate::table::{self, Lobby, Table};
 use crate::wire;
+
+mod closed;
+
+pub use closed::{Closed, PANIC_TEXT};
+
+use closed::KEPT;
 
 /// A game's key in the host: never reused, so a connection holding the key
 /// of a freed game can never act in another.
@@ -57,6 +67,21 @@ impl<P: Program> Game<P> {
         self.session
             .as_ref()
             .is_some_and(|s| !matches!(s.state(), State::Posed(_)))
+    }
+
+    /// Lines waiting for seat `seat`, its replies first, then the
+    /// session's.
+    fn waiting(&self, seat: usize) -> usize {
+        self.replies.get(seat).map_or(0, Vec::len)
+            + self.session.as_ref().map_or(0, |s| s.waiting(seat as u8))
+    }
+
+    /// Lines queued for some seat that nobody has taken yet. The `over`
+    /// lines of a finished game are among them until each seat's writer
+    /// takes them, so a game is not freed while one waits: the seat would
+    /// be refused instead of sent it (`net::write_loop`).
+    fn undelivered(&self) -> bool {
+        (0..N).any(|s| self.waiting(s) > 0)
     }
 }
 
@@ -98,6 +123,9 @@ pub struct Host<P: Program> {
     /// The bounds.
     pub caps: Caps,
     bots: Vec<(Key, u8, Policy)>,
+    /// Why the games the host has let go left it, by key, most recent
+    /// [`KEPT`] kept.
+    closed: BTreeMap<Key, Closed>,
 }
 
 impl<P: Program> Default for Host<P> {
@@ -109,6 +137,7 @@ impl<P: Program> Default for Host<P> {
             lobby: None,
             caps: Caps::DEFAULT,
             bots: Vec::new(),
+            closed: BTreeMap::new(),
         }
     }
 }
@@ -166,26 +195,68 @@ impl<P: Program> Host<P> {
         core::mem::take(&mut self.bots)
     }
 
-    /// Frees what is done (18, phase 1): games over with no person seated,
-    /// and tables older than [`Caps::table`] creates. Returns how many were
-    /// freed.
+    /// Frees what is done (18, phase 1): games over with no person seated
+    /// and no line a seat has not been sent, and tables older than
+    /// [`Caps::table`] creates. Each freed game keeps why it went
+    /// ([`Host::closed`]). Returns how many were freed.
     pub fn reap(&mut self) -> usize {
         let (ttl, now) = (self.caps.table, self.creates);
-        let before = self.games.len();
-        self.games.retain(|_, g| {
-            // A person is a `human` seat: every bot seat, a
-            // `native-<name>` included, is joined by the thread that plays
-            // it (`net::spawn_bot`) and is no reason to hold a finished
-            // game.
-            let people = g
-                .kinds
-                .iter()
-                .zip(&g.joined)
-                .any(|(k, &j)| j && k.as_str() == "human");
-            let stale = g.table.is_some() && now.saturating_sub(g.born) > ttl;
-            !((g.over() && !people) || stale)
-        });
-        before - self.games.len()
+        let gone: Vec<(Key, Closed)> = self
+            .games
+            .iter()
+            .filter_map(|(&k, g)| {
+                // A person is a `human` seat: every bot seat, a
+                // `native-<name>` included, is joined by the thread that
+                // plays it (`net::spawn_bot`) and is no reason to hold a
+                // finished game.
+                let people = g
+                    .kinds
+                    .iter()
+                    .zip(&g.joined)
+                    .any(|(k, &j)| j && k.as_str() == "human");
+                let waited = now.saturating_sub(g.born);
+                if g.table.is_some() && waited > ttl {
+                    Some((k, Closed::Stale { waited }))
+                } else if g.over() && !people && !g.undelivered() {
+                    // The game is over and every seat that is still
+                    // joined has been sent what the session queued for it:
+                    // nothing is left to play, and nothing left to say.
+                    Some((k, Closed::Over))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let freed = gone.len();
+        for (k, why) in gone {
+            self.close(k, why);
+        }
+        freed
+    }
+
+    /// Lets game `k` go: its place is freed and `why` is kept, so a seat
+    /// that still holds the key is told the reason ([`Host::why_closed`]).
+    pub fn close(&mut self, k: Key, why: Closed) {
+        self.games.remove(&k);
+        if self.closed.len() >= KEPT
+            && let Some(&oldest) = self.closed.keys().next()
+        {
+            self.closed.remove(&oldest);
+        }
+        self.closed.insert(k, why);
+    }
+
+    /// Why the host let game `k` go; `None` while it is held.
+    pub fn closed(&self, k: Key) -> Option<&Closed> {
+        self.closed.get(&k)
+    }
+
+    /// The reason a seat holding `k` is told, after "game closed: ". A key
+    /// the host has no record of is a failure of the server itself.
+    pub fn why_closed(&self, k: Key) -> String {
+        self.closed
+            .get(&k)
+            .map_or_else(|| "the server failed".to_string(), Closed::reason)
     }
 
     /// Handles a `create` line (before any `hello`): a table of four seats;
@@ -255,7 +326,7 @@ impl<P: Program> Host<P> {
         let k = self.insert(g);
         if let Err(e) = self.start(k) {
             // A table that cannot start is not held.
-            self.games.remove(&k);
+            self.close(k, Closed::Unstarted(e.clone()));
             return Err(e);
         }
         // Only a create that made a table counts toward `Caps::table`.
@@ -445,10 +516,9 @@ impl<P: Program> Host<P> {
 
     /// Lines waiting for seat `seat` of game `k` (the net loop's limit).
     pub fn waiting(&self, k: Key, seat: u8) -> usize {
-        self.games.get(&k).map_or(0, |g| {
-            g.replies.get(usize::from(seat)).map_or(0, Vec::len)
-                + g.session.as_ref().map_or(0, |s| s.waiting(seat))
-        })
+        self.games
+            .get(&k)
+            .map_or(0, |g| g.waiting(usize::from(seat)))
     }
 
     /// Handles one line from seat `seat` of game `k`.

@@ -413,7 +413,7 @@ flowchart LR
 ```
 
 <details>
-<summary>Full numbers: every failure and its handling, 17 rows</summary>
+<summary>Full numbers: every failure and its handling, 18 rows</summary>
 
 | Case | Handling |
 |---|---|
@@ -430,7 +430,8 @@ flowchart LR
 | more than 1,024 lines wait for a seat (it sends and does not read) | the seat is dropped: connection closed, its waiting lines freed; it joins again and is resynced (`Limits::waiting`). Dropping lines instead would leave the client's state wrong without telling it |
 | one write to a seat blocks for 30 s | the seat is dropped as above (`Limits::write`) |
 | a seat's connection ends for any reason (a panic in the handler included) | the seat leaves and every line waiting for it is freed; a seat no connection holds keeps no lines |
-| a `create` while 64 games and tables are held | `refused` ("server full: games", `host::Caps::games`); finished games with no person seated, and tables older than 30 minutes, are freed first |
+| a `create` while 64 games and tables are held | `refused` ("server full: games", `host::Caps::games`); finished games with no person seated, and tables that waited out `Caps::table` creates for their decks, are freed first ([18](18-production-service.md), "Freeing") |
+| a line for a game the host has let go | the seat's next write is `refused` ("game closed: <reason>"), then the connection closes; the reason says which path took it (`host::Closed`: reaped, a table that waited out its creates, or `seat N handler panicked: <message>`) |
 | an answer with more ids than the decision lists | `refused`, nothing changes |
 | an answer or concession past 20,000 in one game | `refused` ("the game reached its answer limit", `Caps::answers`); the game holds where it is |
 | the record cannot be appended | `refused` (`record: ...`); the answer is undone and no seat is told of it |

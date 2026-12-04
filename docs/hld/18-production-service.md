@@ -75,7 +75,7 @@ pool, at most `--tables N` of them.
 | Record format | JSON lines, one file per game, the event hash after every entry, the result as the last line | binary; one hash at the end | a resume compares at every entry, so a divergence names its entry; a torn tail is one line |
 | Durability | `sync_data` after each append by default; `--no-sync` writes to the operating system only | always sync | a process crash loses nothing either way; only a power loss needs the sync |
 | Seat tokens of a recorded game | a `<game>.seats` file beside the record, owner-only | in the record; new tokens at resume | the record holds no secret and is exported; a resumed seat joins with its old token |
-| Freeing | a game over with no person seated is freed (its record stays); a table still waiting for its decks after 256 later tables were made (`host::Caps::table`, counted, never timed) is freed; both checked at each `create` and each leave | a timer thread | no clock thread; nothing grows without a `create` |
+| Freeing | a game over with no person seated, and with no line a still-joined seat has not been sent, is freed (its record stays); a table still waiting for its decks after 256 later tables were made (`host::Caps::table`, counted, never timed) is freed; both checked at each `create` and each leave, and why a game went is kept so a seat that asks after it is told (`host::Closed`) | a timer thread | no clock thread; nothing grows without a `create`; a seat is never refused a line the session queued for it |
 
 </details>
 
