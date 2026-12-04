@@ -12,6 +12,7 @@ builds it first when it is missing.
 | `flake.sh CRATE TEST [N] [--load K]` | Does this test fail under load? | `flake: P/N passed, first failure at run R, log PATH` or `flake: N/N passed, no failure at load K` |
 | `seed.sh SEED [--seats 4] [--turns N] [--timeout S]` | What does one four-seat game of this seed do? | `seed: SEED ended turns=T decisions=D winners=W hash=H in Ss` (a cap or timeout says so) |
 | `cost.sh ROW@SEATS [--top 25]` | Where do a bench row's instructions go? | `cost: ROW@SEATS TOTAL Ir, top function NAME SHARE%` |
+| `cpu.sh [--seconds 60] [--core C]` | Where does a four-seat Commander game spend its CPU, on one pinned core? | `cpu: http://127.0.0.1:PORT/ui/flamegraph` (pprof flame graph; `--no-serve` prints the profile path) |
 
 `manifest.tsv` columns: crate, test target (or `bin:NAME` / `example:NAME` for release
 binaries), absolute binary path, git sha.
@@ -24,6 +25,7 @@ bash tools/repro/flake.sh gx-server tcp_game 20    # 20 runs, nproc/2 at once; f
 bash tools/repro/flake.sh gx-server tcp_game 40 --load 16
 bash tools/repro/seed.sh 3                         # one game, stand-in decks, run file in .spike/repro/seed/
 bash tools/repro/cost.sh real_cmdr_game@4 --top 15 # Callgrind, the gate's counter, inclusive Ir
+bash tools/repro/cpu.sh --seconds 60            # perf on one pinned core, commander bot, pprof flame graph
 ```
 
 ## Notes
