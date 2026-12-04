@@ -447,6 +447,36 @@ impl W {
         self.move_to_bf_with(o, 0)
     }
 
+    /// Creates `card` straight onto the battlefield through `act::act` (a
+    /// `Cause::Create` move with `flags`), so its entry replacements run.
+    fn create_on_bf(&mut self, card: u16, flags: u8) -> (ObjRef, Acted) {
+        let bf = zone::battlefield(self.g.regions().n);
+        let slot = self.next;
+        self.next += 1;
+        let ev = Event::zone_move(0, u32::from(slot), pack_dest(bf, Pos::Top), Cause::Create)
+            .with_b(u32::from(card))
+            .with_flags(flags);
+        let mut pcx = PullCx::new(&Book, &mut *self.x);
+        let r = act::act::<J, FullRing, St>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut pcx,
+            &[ev],
+            &[],
+            &[],
+        )
+        .unwrap();
+        let inc = self.g.regions().slots[usize::from(slot)].incarnation;
+        (
+            ObjRef {
+                slot,
+                incarnation: inc,
+            },
+            r,
+        )
+    }
+
     fn add_dynamic_ce(&mut self, routine: u16, ctl: u8) {
         let k = (0..self.g.ce.len())
             .find(|&k| self.g.ce_free[k / 32] & (1 << (k % 32)) != 0)
@@ -634,6 +664,27 @@ fn entering_tapped_and_dfc_back_face_mana_value_checked_by_remove_all() {
         "transforming DFC back face must use front face MV 4 for RemoveAll (got {acted2:?})"
     );
     assert_eq!(chosen_type(&mut *w2.g, dfc.slot as usize), None);
+}
+
+/// CR 614.12: a created permanent that enters tapped (`CREATE_TAPPED`) is
+/// projected tapped, so "Tapped creatures lose all abilities" removes its own
+/// entry choice; an untapped creation still gets it.
+#[test]
+fn created_tapped_permanent_matches_tapped_remove_all() {
+    let mut w = W::new(137);
+    let _tapped_hush = w.card(TAPPED_HUSH, 0, zone::battlefield(4));
+    let (beast, acted) = w.create_on_bf(BEAST_ENTRY, enter_face::CREATE_TAPPED);
+    assert!(
+        matches!(acted, Acted::Done { .. }),
+        "a created-tapped permanent must match Tapped RemoveAll (got {acted:?})"
+    );
+    assert_eq!(chosen_type(&mut *w.g, beast.slot as usize), None);
+
+    let (_, acted) = w.create_on_bf(BEAST_ENTRY, 0);
+    assert!(
+        matches!(acted, Acted::Suspended { .. }),
+        "an untapped creation must still prompt (got {acted:?})"
+    );
 }
 
 /// CR 614.12 + CR 613.1b/f + CR 613.6: Layer 2 control change + controller-scoped

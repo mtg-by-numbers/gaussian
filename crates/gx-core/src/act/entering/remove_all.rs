@@ -135,7 +135,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<En
             is_token: ev.flags() & CREATE_TOKEN != 0,
             is_copy: ev.flags() & CREATE_COPY != 0,
             transformed: false,
-            tapped: false,
+            tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,
             prev_inc: r.slots.get(si).map_or(0, |s| s.incarnation),
         });
