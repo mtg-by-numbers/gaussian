@@ -288,13 +288,21 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
 /// The activation leg of condition `cond` (CR 602.5b): never paid, tested when
 /// the ability is begun. Seam M1-IR2: each lane (M1T-2, M1R-7, M1L-17)
 /// replaces its own arm.
-pub(super) fn act_cond(cond: &ActCond, _st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    Err(match cond {
-        ActCond::Controls { .. } => "engine:activation condition not built",
-        ActCond::SharedName { .. } => "engine:activation shared name not built",
-        ActCond::LifeAtLeastAboveStart(_) => "engine:activation life above start not built",
+pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    match cond {
+        // CR 602.5b: the engine counts the activator's phased-in permanents
+        // that pass `filter` (the source counts when it passes) when the
+        // ability is offered; the cost stage passes the leg by.
+        ActCond::Controls { n, filter: f } => Ok(spell::Leg {
+            kind: spell::leg::REQUIRES_CONTROL,
+            n: u16::from(*n),
+            filter: filter::compile(f, Site::Other, st)?,
+        }),
+        ActCond::SharedName { .. } => Err("engine:activation shared name not built".into()),
+        ActCond::LifeAtLeastAboveStart(_) => {
+            Err("engine:activation life above start not built".into())
+        }
     }
-    .into())
 }
 
 /// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
