@@ -136,6 +136,26 @@ pub enum TriggerEvent {
         /// A mana type the activation produced at least one of.
         produced: crate::effect::Mana,
     },
+    // SEAM-LAY-1 (LAY-S1, seam 12-04)
+    /// Chapter ability N of a Saga (CR 715.2a-715.2c): "when one or more lore
+    /// counters are put onto this Saga, if the number of lore counters on it was
+    /// less than N and became at least N". The value is N, 1 or more;
+    /// "{rN1}, {rN2}" is two abilities (715.2c).
+    Chapter(u8),
+    // SEAM-LAY-1 (LAY-T1, seam 12-04)
+    /// "Whenever ~ transforms" (CR 701.27f): an object passing the filter
+    /// transforms or converts (701.28a).
+    Transforms(Filter),
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// "When you unlock this door" (CR 709.5h): the door is the half whose
+    /// face holds the ability.
+    UnlocksThisDoor,
+    /// "Whenever you fully unlock a Room" (CR 709.5i): a Room passing the
+    /// filter becomes fully unlocked.
+    FullyUnlocks(Filter),
+    /// "Whenever this creature mutates" (CR 702.140d): a mutating creature
+    /// spell merges with an object passing the filter.
+    Mutates(Filter),
 }
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
@@ -266,4 +286,38 @@ pub enum Ability {
         /// The ability the word anchors.
         ability: Box<Ability>,
     },
+    // SEAM-LAY-1 (LAY-T1, seam 12-04; D-LAY-1 (a))
+    /// A colour indicator (CR 204.2: "an object with a colour indicator is
+    /// each colour it denotes"): WUBRG bits, bit 0 white. A characteristic
+    /// carried in the abilities list, as [`Ability::Prototype`] carries a cost
+    /// and power/toughness; it counts toward a commander's colour identity
+    /// (CR 903.4).
+    ColourIndicator(u8),
+    // SEAM-LAY-1 (LAY-X1, seam 12-04; D-LAY-20 (a))
+    /// A leveler or Station counter band (CR 711.2a-b, 722.2a-b;
+    /// [`CounterBand`]).
+    CounterBand(Box<CounterBand>),
+    /// "This enters prepared" (CR 723.3a).
+    EntersPrepared,
+}
+
+/// A counter band (CR 711.2a-b, 722.2a-b): while the number of `counter`
+/// counters on the object is in `min..=max` (no upper bound when `max` is
+/// [`None`]), the object has `abilities`, base power and toughness `pt` (layer
+/// 7b) when set, and is a creature when `creature` is set. Used only by
+/// [`Ability::CounterBand`] (D-LAY-20).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CounterBand {
+    /// The counter kind the band counts.
+    pub counter: crate::effect::Counter,
+    /// The fewest counters of the band.
+    pub min: u8,
+    /// The most counters of the band; [`None`] is "or more".
+    pub max: Option<u8>,
+    /// The base power and toughness the band gives, when it gives one.
+    pub pt: Option<(i16, i16)>,
+    /// The band makes the object a creature (CR 722.2b: a Spacecraft station band).
+    pub creature: bool,
+    /// The abilities the object has while in the band.
+    pub abilities: Vec<Ability>,
 }
