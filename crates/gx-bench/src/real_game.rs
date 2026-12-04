@@ -733,43 +733,4 @@ pub struct CmdrRun {
     pub left: u8,
 }
 
-/// Plays the Commander game at `seed` for up to `turns` turns.
-/// `Ok(None)` when the release is absent.
-pub fn real_cmdr_play(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
-    let Some(start) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
-        return Ok(None);
-    };
-    real_cmdr_play_world(start, turns).map(Some)
-}
-
-/// `real_cmdr_game`: one policy step of the four-seat Commander game of
-/// [`crate::real_cmdr::load_fixed`]'s decks per unit (seed 3, recorded); a
-/// game that ends, or reaches [`BENCH_TURNS`], restarts from its first
-/// decision. Skips (zero work) when the release is absent.
-pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
-    let Some((mut w, first, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
-        eprintln!("real_cmdr_game: SKIP: {}", gx_front::ogram::ABSENT);
-        return Ok(Run::default());
-    };
-    let Some((mut snap, _, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
-        return Ok(Run::default());
-    };
-    snap.copy_from(&w);
-    let mut d = first;
-    armed(|| {
-        let mut work = 0u64;
-        for _ in 0..n {
-            match w.play_j::<Full>(&d)? {
-                Outcome::Decision(next) if w.stats.turns <= BENCH_TURNS => d = next,
-                _ => {
-                    w.copy_from(&snap);
-                    d = first;
-                }
-            }
-            work += 1;
-        }
-        Ok(work)
-    })
-}
-
 include!("real_game_memory.rs");
