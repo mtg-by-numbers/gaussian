@@ -21,6 +21,37 @@ Four seats play a Commander game of real cards from a fixed Commander deck list,
 
 </details>
 
+## What does a search cost on four seats?
+
+**gaussian's depth-8 mark sim costs 195,666 instructions on plain roots: 1.8x more than dirac's fork sim.**
+
+A search explores moves without playing them. One search sim makes a child of the root, applies one action, plays D decisions on, reads the leaf and throws the child away.
+
+```mermaid
+flowchart LR
+  R{"root"} --> M["mark, or fork"]
+  M --> A["apply the action"]
+  A --> P["roll out D decisions"]
+  P --> L["read the leaf"]
+  L --> B["roll back, or discard"]
+  B -->|"next sim"| R
+```
+
+![One search sim by rollout depth: gaussian mark at D = 32 769,736; gaussian fork at D = 32 618,308; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
+
+Commander roots: waiting for the bot's first measurement.
+
+![One searched decision at a budget, depth 8: 100 sims gaussian 19,566,590, dirac 10,826,700; 1,000 sims gaussian 195,665,900, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
+
+<details>
+<summary>How it is measured: roots, depth, payment</summary>
+
+![Explicit payment against automatic, mark child: D = 0 explicit 67,075, automatic 67,437; D = 8 explicit 195,666, automatic 195,858; D = 32 explicit 769,736, automatic 771,060](img/explicit-payment-against-automatic-mark-child.svg)
+
+Plain roots are the two-deck real game; Commander roots are the four-seat Commander game. Explicit payment poses one decision per mana ability; automatic payment lets the engine pay itself.
+
+</details>
+
 ## What does one decision cost?
 
 **gaussian answers a pass in 10,667 instructions: 1.7x fewer than dirac, 14x fewer than gorge.**
@@ -52,8 +83,6 @@ One action tried at a main-phase priority, four seats: gaussian undoes, the refe
 ![Copy one mid-game state: gaussian 74,217; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
 
 ![Bytes of one game: gaussian 222,312; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
-
-![One search sim at depth 8: gaussian 191,469; dirac 108,267; gorge waiting](img/one-search-sim-at-depth-8.svg)
 
 </details>
 

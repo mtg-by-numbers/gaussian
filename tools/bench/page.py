@@ -1008,6 +1008,7 @@ def render_speed(doc, ref, sim, scaling):
            f"dirac at gorge commit `{ref['commit'][:10]}`. How they are taken: [methods and data](methods.md).", ""]
     if glance is None:
         return "\n".join(out) + "\n"
+    IMAGES.pop("one-search-sim-at-depth-8", None)  # the search section's charts replace it
     v = {q: vals for q, (_, _, vals) in glance["rows"].items()}
     dpg = ref.get("gaussian_real_game", {}).get("decisions_per_game")
     dec, trymove, game = (v["One pass-only decision"], v["Try one move, take it back"],
@@ -1024,6 +1025,7 @@ def render_speed(doc, ref, sim, scaling):
 
     out += speed_sections.commander_section(rows, ref, image, chart, ratio_words,
                                             DESC["real_cmdr_game"][1], num)
+    out += speed_sections.search_section(rows, sim, image, ratio_words, num)
     # 1. one decision
     turn = v["One pass-only turn"]
     alloc = v["Allocations per decision"]
@@ -1050,8 +1052,7 @@ def render_speed(doc, ref, sim, scaling):
         f"One action tried at a main-phase priority, four seats: {glance['why']['Try one move, take it back']}. "
         f"Copying one state: {glance['why']['Copy one mid-game state']}. Bytes: {glance['why']['Bytes of one game']}. "
         f"Search sim: {glance['why']['One search sim, depth 8']}.", ""]
-        + glance["charts"]["Copy one mid-game state"] + [""] + glance["charts"]["Bytes of one game"] + [""]
-        + glance["charts"]["One search sim, depth 8"])
+        + glance["charts"]["Copy one mid-game state"] + [""] + glance["charts"]["Bytes of one game"])
     # 3. whole game
     out += ["## What does a whole game cost?", "",
             f"**On the identical 23-turn game of real cards, gaussian spends {short_num(game['gaussian'])} "
