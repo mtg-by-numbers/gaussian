@@ -145,7 +145,7 @@ fn per_creature_declarations() {
 }
 
 fn src(source: u16, produces: &[usize]) -> PaySource {
-    PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)) }
+    PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)), opt: false }
 }
 
 const W: usize = 0;
@@ -190,6 +190,22 @@ fn payment_source_making_two_colors() {
 }
 
 #[test]
+fn payment_names_the_option_not_a_raw_entry() {
+    // A pool entry and the `AssignMana` option that names it are two sources at the same ref: the payment is
+    // made through the option, whichever index it sits at, so a bare pool entry stands in only for affordability.
+    let raw = PaySource { source: POOL_REF, produces: color_bit(W), opt: false };
+    let named = PaySource { source: POOL_REF, produces: color_bit(W), opt: true };
+    let owed = Owed { colored: [1, 0, 0, 0, 0], generic: 0 };
+    let sources = [raw, named];
+    assert_eq!(next_payment(&owed, &sources, &[false, false]), Pick::Source(1, Some(W)));
+    assert_eq!(plan_payment(&owed, &sources), Some(vec![(1, Some(W))]));
+    // The other order: still the option, so the rule is the option and not the index.
+    let sources = [named, raw];
+    assert_eq!(next_payment(&owed, &sources, &[false, false]), Pick::Source(0, Some(W)));
+    assert_eq!(plan_payment(&owed, &sources), Some(vec![(0, Some(W))]));
+}
+
+#[test]
 fn payment_unpayable() {
     let sources = [src(20, &[W]), src(30, &[U])];
     // A color nothing makes.
@@ -207,7 +223,7 @@ fn payment_unpayable() {
 
 #[test]
 fn payment_colorless_source_pays_generic_only() {
-    let sources = [PaySource { source: 5, produces: COLORLESS }, src(9, &[G])];
+    let sources = [PaySource { source: 5, produces: COLORLESS, opt: false }, src(9, &[G])];
     assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1 }, &sources).unwrap(), [(1, Some(G)), (0, None)]);
     assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 2], generic: 0 }, &sources), None);
 }
