@@ -1,0 +1,128 @@
+//! What answers a decision in a paired game.
+//!
+//! [`Arm`] is the whole contract: a name, a `reset` for a game, and one
+//! answer per posed decision. The harness knows nothing else about how an
+//! answer is made, so a search arm joins a run later with no new
+//! dependency: it implements [`Arm`] and the schedule is the same one.
+//!
+//! An arm's seat `s` is asked with `Ctx::seed = decision_seed(game_seed, s,
+//! ordinal)`, which depends on the game seed, the seat and that seat's
+//! ordinal only, never on which arm sits there ([`gx_policy::seed`]).
+
+use gx_core::control::Decision;
+use gx_policy::Ctx as PolCtx;
+use gx_policy::registry::{Baseline, baseline, names};
+use gx_policy::{Policy, answer_with_names};
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::Program;
+use gx_view::derive::Buffer;
+
+use crate::game::{Dv, St};
+
+/// The position an arm answers from: the store, the `derived` buffer, the
+/// `Scratch` the decision's legal list was posed in, and the program the game
+/// plays.
+pub struct Pos<'a, 'p> {
+    /// The game's store.
+    pub g: &'a mut St,
+    /// Its `derived` buffer.
+    pub d: &'a mut Dv,
+    /// The caller's `Scratch`.
+    pub x: &'a mut Scratch,
+    /// The program the four decks are built from.
+    pub program: &'p dyn Program,
+}
+
+impl Pos<'_, '_> {
+    /// Asks `pol` for one decision, pulling the derived `chars` view first
+    /// when `needs_chars` (`Info::needs_chars`).
+    pub fn ask<P: Policy + ?Sized>(
+        &mut self,
+        pol: &mut P,
+        needs_chars: bool,
+        dec: &Decision,
+        codes: &[u32],
+        cx: &PolCtx,
+    ) -> u16 {
+        let chars = if needs_chars {
+            match gx_view::chars::pull(&*self.g, &mut *self.d, &self.program, &mut *self.x) {
+                Ok(_) => Some(self.d.view()),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+        answer_with_names(
+            pol,
+            &mut *self.g,
+            chars,
+            dec,
+            codes,
+            cx,
+            self.program.choosable_names(),
+        )
+    }
+}
+
+/// A bot a paired game can seat: a baseline now, a search arm later.
+pub trait Arm {
+    /// The name this arm reports itself under.
+    fn name(&self) -> &str;
+    /// Starts a game: `seed` is the game seed, `seat` the seat it answers for.
+    fn reset(&mut self, seed: u64, seat: u8);
+    /// The index in `codes` of the action to take for `dec`.
+    fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16;
+}
+
+/// Any registered baseline, as an [`Arm`].
+pub struct Bot {
+    pol: Baseline,
+    needs_chars: bool,
+}
+
+impl Bot {
+    /// The baseline called `name`, or `None` when the registry has none.
+    pub fn of(name: &str) -> Option<Bot> {
+        let pol = baseline(name)?;
+        let needs_chars = pol.info().needs_chars;
+        Some(Bot { pol, needs_chars })
+    }
+}
+
+impl Arm for Bot {
+    fn name(&self) -> &str {
+        self.pol.info().name
+    }
+
+    fn reset(&mut self, seed: u64, seat: u8) {
+        self.pol.reset(seed, seat);
+    }
+
+    fn answer(&mut self, pos: &mut Pos<'_, '_>, dec: &Decision, codes: &[u32], cx: &PolCtx) -> u16 {
+        pos.ask(&mut self.pol, self.needs_chars, dec, codes, cx)
+    }
+}
+
+/// A fresh arm called `name`, or the registry's reason there is none.
+pub fn arm(name: &str) -> Result<Box<dyn Arm>, String> {
+    match Bot::of(name) {
+        Some(b) => Ok(Box::new(b)),
+        None => Err(format!(
+            "no arm called {name:?}; the registered arms are {}",
+            names().join(", ")
+        )),
+    }
+}
+
+/// Four fresh arms, one per seat: `candidate` at seat `seat`, `field` at the
+/// other three.
+///
+/// Each is its own instance, so each is reset for its own seat and no arm
+/// carries another seat's memory.
+pub fn table(candidate: &str, field: &str, seat: usize) -> Result<[Box<dyn Arm>; 4], String> {
+    let mut out: Vec<Box<dyn Arm>> = Vec::with_capacity(4);
+    for s in 0..4 {
+        out.push(arm(if s == seat { candidate } else { field })?);
+    }
+    out.try_into().map_err(|_| "four arms".to_owned())
+}
