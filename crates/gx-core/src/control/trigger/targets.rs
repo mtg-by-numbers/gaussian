@@ -1,22 +1,29 @@
-//! `gx-core::control::trigger::targets`: the targets of a triggered
-//! ability, chosen as it is put on the stack (CR 603.3d, 601.2c).
+//! `gx-core::control::trigger::targets`: the mode and the targets of a
+//! triggered ability, chosen as it is put on the stack (CR 603.3c, 700.2a,
+//! 603.3d, 601.2c).
 //!
 //! Before a pending row is put, [`viable`] asks whether each of its
-//! compiled trigger's targets has a legal candidate; when one has none the
-//! row is dropped unplaced (603.3d: the ability is removed from the stack,
-//! here before it gets there, which leaves the same store). Once put, the
-//! `TriggerOrder` frame's pc holds [`BASE`] plus the target being chosen:
-//! one `Choose` decision of the ability's controller per target, listing
-//! every legal candidate as seats then slots + 16, ascending, written to the
-//! stack object by `StackWord` as a spell's are, so `Resolve` rechecks them
-//! alike (608.2b). The stack object is the top of the stack throughout (no
-//! other object is put while the frame chooses), so the frame stays its
-//! header (04 "TriggerOrder").
+//! compiled trigger's targets has a legal candidate — for a modal trigger,
+//! whether some mode has one for every target of it (700.2a); when none has,
+//! the row is dropped unplaced (603.3d: the ability is removed from the
+//! stack, here before it gets there, which leaves the same store). Once put,
+//! the `TriggerOrder` frame's pc holds [`MODE_PC`] for a modal trigger's mode
+//! choice, then [`BASE`] plus the target being chosen: one `Choose` decision
+//! of the ability's controller per choice, listing every legal candidate as
+//! seats then slots + 16, ascending, written to the stack object by
+//! `StackWord` as a spell's are, so `Resolve` rechecks them alike (608.2b).
+//! Only the chosen mode's targets are chosen (700.2c); the mode itself is the
+//! [`MODE_TAG`] word in the ability's `choices` run, which `Opcode::Mode`
+//! reads back (`cast::mode_of`), beside its event-group word and any
+//! source-LKI snapshot there (D-ARCH1). The stack object is the top of the
+//! stack throughout (no other object is put while the frame chooses), so the
+//! frame stays its header (04 "TriggerOrder").
 //!
 //! Cost: a row whose ability is a stub or a compiled trigger with no target
-//! pays one program lookup at placement; nothing runs per event.
+//! and no mode pays one program lookup at placement; nothing runs per event.
 
 use gx_prog::spell::Trigger;
+use gx_state::event::emit::MODE_TAG;
 use gx_state::event::{
     EmitError, Event, EventKind as K, commit_guard, guard, stack_word, undo_guard,
 };
@@ -26,14 +33,21 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 
 use super::super::cast::candidates::{candidates, first_candidate};
-use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::super::cast::modes;
+use super::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
 /// The frame pc of target 0; target `i` is `BASE + i`.
-pub(super) const BASE: u16 = 0x100;
+pub(crate) const BASE: u16 = 0x100;
+/// The frame pc of a modal trigger's mode choice (CR 603.3c, 700.2a), below
+/// [`BASE`] so no target pc moves.
+pub(crate) const MODE_PC: u16 = 0x0080;
 /// A target code's operand: seat `s` is `s`, slot `i` is `i + 16`.
 const SLOT_BASE: u32 = 16;
+/// The most words a stack ability's `choices` run holds when the mode word
+/// joins its event-group word and a source-LKI snapshot.
+const MODE_RUN_MAX: usize = 20;
 
 /// The compiled trigger of a pending row's or stack object's `ability`
 /// routine (a delayed or reflexive record has none).
@@ -48,7 +62,9 @@ pub(super) fn trigger_of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 }
 
 /// Whether every target of the trigger with routine `ability` has a legal
-/// candidate for `by` (CR 603.3d); true for a trigger with none.
+/// candidate for `by` (CR 603.3d); true for a trigger with none. A modal
+/// trigger needs some mode whose every target has one (CR 603.3c, 700.2a):
+/// with no such mode it is removed rather than put.
 pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ability: u16,
@@ -57,12 +73,69 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(t) = trigger_of(cx, ability) else {
         return Ok(true);
     };
+    if t.effect.modes > 0 {
+        for m in 0..u32::from(t.effect.modes) {
+            if mode_viable(cx, &t, m, u16::MAX, by)? {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
     for spec in t.effect.targets {
         if first_candidate(cx, spec, u16::MAX, by)?.is_none() {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// The target indices of mode `m` of `t`'s effect among its one target list
+/// (CR 700.2c, `Program::mode_targets`), at most 8.
+fn mode_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Trigger<'_>,
+    m: u32,
+) -> core::ops::Range<usize> {
+    let prog = cx.env.derive.prog;
+    modes::target_range(
+        prog.mode_targets(t.effect.routine),
+        t.effect.targets.len().min(8),
+        m,
+    )
+}
+
+/// Whether every target of mode `m` of `t` has a legal candidate for `by`
+/// from stack slot `slot` (CR 700.2a: a mode with none is not chosen).
+fn mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Trigger<'_>,
+    m: u32,
+    slot: u16,
+    by: (u8, u32),
+) -> Result<bool, StepError> {
+    let rg = mode_targets(cx, t, m);
+    for spec in t.effect.targets.get(rg).unwrap_or(&[]) {
+        if first_candidate(cx, spec, slot, by)?.is_none() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether some mode of `t` has a legal candidate for every target (CR
+/// 700.2a).
+fn any_mode_viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Trigger<'_>,
+    slot: u16,
+    by: (u8, u32),
+) -> Result<bool, StepError> {
+    for m in 0..u32::from(t.effect.modes) {
+        if mode_viable(cx, t, m, slot, by)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The top stack object, its controller (with its source, CR 113.7) and
@@ -83,45 +156,82 @@ fn top<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some((o, by, trigger_of(cx, ability)?))
 }
 
-/// What the target stage at a frame pc is to do next.
+/// What the stage at a frame pc is to do next.
 pub(super) enum Stage {
-    /// No target is left to choose.
+    /// No choice is left.
     Done,
-    /// Seat `.0` chooses the target at the cursor, which has a legal candidate.
+    /// Seat `.0` makes the choice at the cursor, which has a legal action.
     Ask(u8),
-    /// The target at the cursor lost every candidate: the ability was
-    /// removed from the stack (CR 603.3d), the frame is back at ordering.
+    /// The choice at the cursor lost every action: the ability was removed
+    /// from the stack (CR 603.3d, 700.2a), the frame is back at ordering.
     Removed,
 }
 
 /// The stage the frame at `pc` is at. A target at the cursor with no legal
 /// candidate (its only candidates left the game with a seat, CR 800.4a)
 /// removes the ability from the stack, and with it the run of targets it
-/// holds (CR 603.3d, 608.2n); a decision is never posed with no action.
-/// One candidate test per entry to a target stage, never per priority.
+/// holds (CR 603.3d, 608.2n); a decision is never posed with no action. The
+/// targets of the modes not chosen are skipped (CR 700.2c), so the last one
+/// chosen ends the stage and fires ward (702.21a). One candidate test per
+/// entry to a stage, never per priority.
 pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Stage, StepError> {
     let pc = f.pc;
+    if pc == MODE_PC {
+        let Some((o, by, t)) = top(cx) else {
+            return Ok(Stage::Done);
+        };
+        if any_mode_viable(cx, &t, o.slot, by)? {
+            return Ok(Stage::Ask(by.0));
+        }
+        return removed(cx, f, o);
+    }
     let Some(i) = pc.checked_sub(BASE) else {
         return Ok(Stage::Done);
     };
     let Some((o, by, t)) = top(cx) else {
         return Ok(Stage::Done);
     };
-    let n = t.effect.targets.len().min(8) as u16;
-    let Some(spec) = t.effect.targets.get(usize::from(i)).filter(|_| i < n) else {
+    let i = usize::from(i);
+    let n = t.effect.targets.len().min(8);
+    let rg = {
+        let prog = cx.env.derive.prog;
+        modes::range(cx.g, prog, &t.effect, o)
+    };
+    if i >= n || !rg.has(i) {
+        return match rg.next_from(i) {
+            Some(k) => {
+                cx.set_pc(f.at, BASE + k as u16)?;
+                Ok(Stage::Ask(by.0))
+            }
+            None => {
+                crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
+                Ok(Stage::Done)
+            }
+        };
+    }
+    let Some(spec) = t.effect.targets.get(i) else {
         crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
         return Ok(Stage::Done);
     };
     if first_candidate(cx, spec, o.slot, by)?.is_some() {
         return Ok(Stage::Ask(by.0));
     }
-    // The pop and the pc reset are all or nothing (D4), as `put`'s rows are
-    // (REVIEW-main-c078104 F27 (c)): a stall between them under an open mark
-    // would leave this stage reading the ability below. Rare path, so the
-    // savepoint is taken always.
+    removed(cx, f, o)
+}
+
+/// Pops the ability `o` off the stack and puts the frame back at ordering, the
+/// pop and the pc reset all or nothing (D4), as `put`'s rows are
+/// (REVIEW-main-c078104 F27 (c)): a stall between them under an open mark
+/// would leave this stage reading the ability below. Rare path, so the
+/// savepoint is taken always.
+fn removed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<Stage, StepError> {
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
     if let Err(e) = remove(cx, f, o) {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
@@ -145,14 +255,26 @@ fn remove<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set_pc(f.at, 0)
 }
 
-/// The target decision's list: every legal candidate for the target at the
-/// frame's cursor. A view-pool capacity stall is returned, so `step` and
-/// `apply` count it (D5).
+/// The decision's list: the modes that have a legal candidate for every
+/// target of them at the mode stage (CR 603.3c, 700.2a), every legal
+/// candidate for the target at the frame's cursor at a target stage. A
+/// view-pool capacity stall is returned, so `step` and `apply` count it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    if f.pc == MODE_PC {
+        let Some((o, by, t)) = top(cx) else {
+            return Ok(());
+        };
+        for m in 0..u32::from(t.effect.modes) {
+            if mode_viable(cx, &t, m, o.slot, by)? && !sink.push(code(class::CHOOSE, m)) {
+                return Ok(());
+            }
+        }
+        return Ok(());
+    }
     let Some(i) = f.pc.checked_sub(BASE) else {
         return Ok(());
     };
@@ -168,15 +290,34 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(())
 }
 
-/// Answers a target decision: the target is checked against the stack
-/// object's colours and types (CR 702.16b, 702.11d, following LKI when the
-/// source has left), written to the stack object by `StackWord`, and the
-/// cursor moves on (CR 603.3d, 601.2c).
+/// Answers the mode decision or a target decision (CR 603.3c, 700.2a). The
+/// mode's `CHOOSE` code is written to the stack ability's `choices` run as a
+/// [`MODE_TAG`] word, and the stage moves to that mode's first target (700.2c),
+/// or past the target stage when the mode has none. A target is checked
+/// against the stack object's colours and types (CR 702.16b, 702.11d,
+/// following LKI when the source has left), written to the stack object by
+/// `StackWord`, and the cursor moves on (CR 603.3d, 601.2c).
 pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     action: u32,
 ) -> Result<(), StepError> {
+    if f.pc == MODE_PC {
+        let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
+        let m = arg_of(action);
+        if class_of(action) != class::CHOOSE
+            || m >= u32::from(t.effect.modes)
+            || !mode_viable(cx, &t, m, o.slot, by)?
+        {
+            return Err(StepError::OutOfRange);
+        }
+        write_mode(cx, o, MODE_TAG | 1u32 << m)?;
+        let first = {
+            let prog = cx.env.derive.prog;
+            modes::range(cx.g, prog, &t.effect, o).next_from(0)
+        };
+        return cx.set_pc(f.at, first.map_or(0, |k| BASE + k as u16));
+    }
     let i = f.pc.checked_sub(BASE).ok_or(StepError::OutOfRange)?;
     let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
     let spec = t
@@ -220,4 +361,73 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .with_c(stack_word::c(stack_word::TARGETS, i as u8, n));
     cx.emit_with(&ev, &[])?;
     cx.set_pc(f.at, f.pc + 1)
+}
+
+/// Writes the tagged mode word `word` into stack ability `o`'s `choices` run,
+/// appended after what the run already holds — its event-group word and a
+/// source-LKI snapshot when either is there — so neither is clobbered
+/// (D-ARCH1). A run that already exists is released and rewritten at its new
+/// length: `StackWord` rewrites only a run of the count it is given.
+fn write_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    word: u32,
+) -> Result<(), StepError> {
+    let mut buf = [0u32; MODE_RUN_MAX];
+    let (have, n) = {
+        let r = cx.g.regions();
+        let run = r
+            .slots
+            .get(usize::from(o.slot))
+            .and_then(|s| stack_word::run(s.choice_at));
+        match run {
+            None => (false, 0),
+            Some((first, count)) if count < MODE_RUN_MAX => {
+                let words = r
+                    .choices
+                    .get(first..first + count)
+                    .ok_or(StepError::OutOfRange)?;
+                buf.get_mut(..count)
+                    .ok_or(StepError::OutOfRange)?
+                    .copy_from_slice(words);
+                (true, count)
+            }
+            Some(_) => return Err(StepError::OutOfRange),
+        }
+    };
+    if let Some(dst) = buf.get_mut(n) {
+        *dst = word;
+    }
+    let words = buf.get(..n + 1).ok_or(StepError::OutOfRange)?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
+    if let Err(e) = mode_words(cx, o, words, have) {
+        undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+        return Err(e);
+    }
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+}
+
+/// [`write_mode`]'s rows: release `o`'s run when it had one, then write `words`
+/// as the run's whole content.
+fn mode_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    words: &[u32],
+    release: bool,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    if release {
+        let rel = stack_word::c(stack_word::CHOICES, 0, 1) | stack_word::RELEASE;
+        let ev = Event::new(K::StackWord, b).with_a(o.to_u32()).with_c(rel);
+        cx.emit_with(&ev, &[])?;
+    }
+    for (i, &w) in words.iter().enumerate() {
+        let c = stack_word::c(stack_word::CHOICES, i as u8, words.len() as u8);
+        let ev = Event::new(K::StackWord, b)
+            .with_a(o.to_u32())
+            .with_b(w)
+            .with_c(c);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
 }

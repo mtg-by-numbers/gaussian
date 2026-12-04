@@ -17,6 +17,13 @@ use gx_view::chars;
 
 use super::{SNAP_WORDS, WORDS, target};
 
+/// Whether a `choices` run of `count` words holds a source-LKI snapshot, with
+/// no tag word at all or with a modal trigger's mode word and its event-group
+/// word after it (CR 603.3c, 700.2a, D-ARCH1).
+fn snap_run(count: usize) -> bool {
+    (SNAP_WORDS..=SNAP_WORDS + gx_state::event::emit::MAX_TAG_WORDS).contains(&count)
+}
+
 /// Whether `row` in `lki` is currently free (or out of range of `lki_free`).
 #[inline]
 fn lki_is_free(lki_free: &[u32], row: usize) -> bool {
@@ -51,7 +58,7 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
         return Some(chars::from_bytes(&l.chars_copy));
     }
     let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
+    if !snap_run(count) {
         return None;
     }
     let words = r.choices.get(first..first + WORDS)?;
@@ -354,7 +361,7 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
 }
 
 /// Last-known host word recorded in the resolving stack ability's source-LKI
-/// `choices` snapshot (word `WORDS` of a `SNAP_WORDS` or `SNAP_WORDS + 1` run;
+/// `choices` snapshot (word `WORDS` of a snapshot run, before its tag words;
 /// CR 113.7a, 608.2g, 608.2h).
 fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u32> {
     if src == 0 {
@@ -367,7 +374,7 @@ fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u3
         return None;
     }
     let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
+    if !snap_run(count) {
         return None;
     }
     r.choices.get(first + WORDS).copied()
@@ -453,8 +460,8 @@ pub(crate) fn held_lki_facts<G: EmitStore + ?Sized>(
 }
 
 /// The facts word held in the resolving stack ability's source-LKI `choices`
-/// snapshot, at words `WORDS + 1` (low) and `WORDS + 2` (high) of a
-/// `SNAP_WORDS` or `SNAP_WORDS + 1` run (D-ARCH1; CR 113.7a, 608.2h).
+/// snapshot, at words `WORDS + 1` (low) and `WORDS + 2` (high) of a snapshot
+/// run (D-ARCH1; CR 113.7a, 608.2h).
 pub(crate) fn top_source_snap_facts<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u64> {
     if src == 0 {
         return None;
@@ -466,7 +473,7 @@ pub(crate) fn top_source_snap_facts<G: EmitStore + ?Sized>(g: &mut G, src: u32) 
         return None;
     }
     let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
+    if !snap_run(count) {
         return None;
     }
     let lo = *r.choices.get(first + WORDS + 1)?;

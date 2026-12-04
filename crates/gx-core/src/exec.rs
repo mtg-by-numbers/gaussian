@@ -172,25 +172,24 @@ pub struct Exec<'w> {
     pub ctx: Context,
     /// The next op.
     pub pc: u16,
-    /// Event batches the op at `pc` has emitted. Set it before [`Exec::run`]
-    /// to restart a suspended op past the batches it already emitted; after a
-    /// [`ExecError::Suspended`] it counts the suspended batch too, which the
-    /// `Replace` frame finishes (D4, 04-frame-resolve `iter`; audit W4-7).
+    /// Event batches the op at `pc` has emitted: set it before [`Exec::run`] to
+    /// restart a suspended op past them; after an [`ExecError::Suspended`] it
+    /// counts the suspended batch too, which `Replace` finishes (D4, W4-7).
     pub iter: u16,
-    /// The op's word kept across a suspension (04-frame-resolve `aux`):
-    /// a token creation's new object (F7); `DEAL_DAMAGE` needs none since
-    /// it became one batch (07 "Damage").
+    /// The op's word kept across a suspension (04-frame-resolve `aux`): a token
+    /// creation's new object (F7); `DEAL_DAMAGE` needs none (07 "Damage").
     pub aux: u32,
     /// The byte offset of the `Resolve` frame's set tail, when the routine
     /// has set registers (02 "Set registers"; 04-frame-resolve-sets.toml).
     pub sets: Option<u16>,
-    /// The timestamp the resolving activated or triggered ability took when
-    /// it was put onto the stack (CR 613.7e); a transform or convert of the
-    /// ability's own source that has changed faces since is ignored (CR
-    /// 701.27g, 701.28f). `None` for a spell or any other run.
+    /// The timestamp the resolving activated or triggered ability took when it
+    /// was put on the stack (CR 613.7e); a transform or convert of its own
+    /// source since is ignored (CR 701.27g, 701.28f); `None` for a spell.
     pub since: Option<u32>,
     /// Event-group targets-pool handle of a resolving batch trigger (CR 603.2c).
     pub group: Option<u16>,
+    /// The resolving stack object, 0 for none: `Opcode::Mode` reads its mode.
+    pub(crate) stack_obj: u32,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -230,6 +229,7 @@ impl<'w> Exec<'w> {
             sets: None,
             since: None,
             group: None,
+            stack_obj: 0,
             work,
             staged: 0,
             payload: 0,

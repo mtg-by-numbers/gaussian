@@ -236,7 +236,15 @@ impl Exec<'_> {
         op: Opcode,
         i: usize,
     ) -> u32 {
-        let me = self.ctx_of(Slot::Source);
+        // CR 603.3c, 700.2a: the resolving stack object holds the choice run —
+        // for a triggered ability `ctx.source` is its permanent on the
+        // battlefield, which is not the object the mode word sits on. A direct
+        // `Exec` run that names no object (`stack_obj == 0`) reads the source.
+        let me = if self.stack_obj != 0 {
+            self.stack_obj
+        } else {
+            self.ctx_of(Slot::Source)
+        };
         if me < SEAT_LIMIT || live(g, me).is_none() {
             return 0;
         }

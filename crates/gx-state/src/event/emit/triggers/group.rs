@@ -6,11 +6,12 @@
 //! While the trigger is pending, its handle lives in `Pending.group_at`
 //! (`08-pending.toml`), with `pflag::GROUP_LKI` set when each member holds a
 //! reference-counted `Lki` row. On `TriggerPut` onto stack object `si`, the
-//! handle moves into a 1-word `choices` pool run tagged with [`GROUP_TAG`]
-//! (or the word after a [`SNAP_WORDS`]-word run when `act::lki` later snapshots
-//! a departing source onto the same ability). `TriggerPut(DROP)` and `PopStack` free the
-//! `targets` pool run and release the aggregated LKI references; `CopyStack`
-//! clones the run and takes its own LKI references.
+//! handle moves into a `choices` pool run tagged with [`GROUP_TAG`], beside a
+//! modal trigger's [`MODE_TAG`] word and, when `act::lki` later snapshots a
+//! departing source onto the same ability, after a [`SNAP_WORDS`]-word run
+//! (CR 603.3c, 700.2a). `TriggerPut(DROP)` and `PopStack` free the `targets`
+//! pool run and release the aggregated LKI references; `CopyStack` clones the
+//! run and takes its own LKI references.
 
 use super::*;
 use crate::event::push_ability::ACTIVATED;
@@ -18,8 +19,14 @@ use crate::event::push_ability::ACTIVATED;
 /// High-byte tag identifying an event-group handle word in a triggered
 /// ability's `choices` pool run.
 pub const GROUP_TAG: u32 = 0x4700_0000;
-/// Mask of [`GROUP_TAG`].
+/// High-byte tag identifying a chosen-mode word in a triggered ability's
+/// `choices` pool run (CR 603.3c, 700.2a): the low 24 bits hold the mode mask
+/// (`1 << m`, as a spell's mode word).
+pub const MODE_TAG: u32 = 0x4D00_0000;
+/// Mask of a tag word's high byte ([`GROUP_TAG`], [`MODE_TAG`]).
 pub const GROUP_TAG_MASK: u32 = 0xFF00_0000;
+/// The bits of a tag word beside its high byte.
+pub const TAG_BITS: u32 = !GROUP_TAG_MASK;
 /// Bit 16 of a group word: every member in the `targets` run holds one LKI
 /// reference that `PopStack` releases (and `CopyStack` clones).
 pub const GROUP_LKI_BIT: u32 = 1 << 16;
@@ -28,6 +35,45 @@ pub const GROUP_LKI_BIT: u32 = 1 << 16;
 /// `ChEntry` words, the pre-batch host word and the facts word as two words;
 /// D-ARCH1).
 const SNAP_WORDS: usize = 15;
+/// The most tag words a triggered ability's `choices` run holds beside a
+/// source-LKI snapshot: its event-group word ([`GROUP_TAG`]) and its chosen
+/// mode word ([`MODE_TAG`], CR 603.3c).
+pub const MAX_TAG_WORDS: usize = 2;
+
+/// Whether a `choices` run of `count` words holds a source-LKI snapshot (with
+/// no tag word at all, 0 to [`MAX_TAG_WORDS`] of them).
+pub fn has_snap(count: usize) -> bool {
+    (SNAP_WORDS..=SNAP_WORDS + MAX_TAG_WORDS).contains(&count)
+}
+
+/// The tag words of stack ability `si`'s `choices` run and their offset in it:
+/// the words written before its source-LKI snapshot (a run of [`MAX_TAG_WORDS`]
+/// words at most) or the ones written after it, so a mode word, an event-group
+/// word and the snapshot coexist (D-ARCH1). `None` for a stack object that is
+/// not a triggered ability, has no run, or holds a run of another shape.
+fn tag_run<'a>(slots: &[Slot], choices: &'a [u32], si: usize) -> Option<(usize, &'a [u32])> {
+    let s = slots.get(si)?;
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
+        return None;
+    }
+    let (first, count) = stack_word::run(s.choice_at)?;
+    let off = if has_snap(count) {
+        SNAP_WORDS
+    } else if count <= MAX_TAG_WORDS {
+        0
+    } else {
+        return None;
+    };
+    Some((off, choices.get(first + off..first + count)?))
+}
+
+/// The word tagged `tag` ([`GROUP_TAG`], [`MODE_TAG`]) held by stack ability
+/// `si`'s `choices` run, if any; the tags are found by their high byte, so the
+/// order they were written in does not matter.
+pub fn ability_tag_word(slots: &[Slot], choices: &[u32], si: usize, tag: u32) -> Option<u32> {
+    let (_, tags) = tag_run(slots, choices, si)?;
+    tags.iter().find(|&&w| w & GROUP_TAG_MASK == tag).copied()
+}
 
 /// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
 pub const fn encode_group(group_at: u16, has_lki: bool) -> u32 {
@@ -50,33 +96,16 @@ pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
 /// event-group word (0 for a 1-word group-only run, [`SNAP_WORDS`] for a
 /// source-LKI + group run), if any.
 pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
-    let s = slots.get(si)?;
-    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
-        return None;
-    }
-    let (first, count) = stack_word::run(s.choice_at)?;
-    let off = match count {
-        1 => 0,
-        n if n == SNAP_WORDS + 1 => SNAP_WORDS,
-        _ => return None,
-    };
-    let w = *choices.get(first + off)?;
-    decode_group(w).map(|_| off)
+    let (off, tags) = tag_run(slots, choices, si)?;
+    tags.iter()
+        .position(|&w| decode_group(w).is_some())
+        .map(|i| off + i)
 }
 
 /// Event-group `(group_at, has_lki)` held by stack ability `si`, if any.
 pub fn ability_group(slots: &[Slot], choices: &[u32], si: usize) -> Option<(u16, bool)> {
-    let s = slots.get(si)?;
-    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
-        return None;
-    }
-    let (first, count) = stack_word::run(s.choice_at)?;
-    let off = match count {
-        1 => 0,
-        n if n == SNAP_WORDS + 1 => SNAP_WORDS,
-        _ => return None,
-    };
-    decode_group(*choices.get(first + off)?)
+    let (_, tags) = tag_run(slots, choices, si)?;
+    tags.iter().find_map(|&w| decode_group(w))
 }
 
 /// Maximum distinct LKI rows touched by one trigger: subject + source + 32
