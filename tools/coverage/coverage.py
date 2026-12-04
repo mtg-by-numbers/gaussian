@@ -922,12 +922,12 @@ def build_parser():
 
     rw = sub.add_parser("row", help="Append or replace one history row in docs/hld/spec/coverage.json.")
     rw.add_argument("--summary", required=True, help="Path to summary.json written by `measure`.")
-    rw.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
+    rw.add_argument("--data", default=argparse.SUPPRESS, help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
 
     pg = sub.add_parser("page", help="Write docs/coverage.md and docs/img/coverage-*.svg from coverage.json.")
-    pg.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
-    pg.add_argument("--page", help="Path to coverage.md (default: docs/coverage.md).")
-    pg.add_argument("--img-dir", help="Directory for coverage-*.svg charts (default: docs/img).")
+    pg.add_argument("--data", default=argparse.SUPPRESS, help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
+    pg.add_argument("--page", default=argparse.SUPPRESS, help="Path to coverage.md (default: docs/coverage.md).")
+    pg.add_argument("--img-dir", default=argparse.SUPPRESS, help="Directory for coverage-*.svg charts (default: docs/img).")
     return p
 
 

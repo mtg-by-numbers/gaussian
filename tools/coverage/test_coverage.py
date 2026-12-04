@@ -531,5 +531,18 @@ class NormalizeRepoPathTests(unittest.TestCase):
             )
 
 
+class TopLevelOptionTests(unittest.TestCase):
+    def test_options_before_the_subcommand_survive(self):
+        """#1595: a subcommand's own default must not overwrite the top-level value."""
+        args = cov.build_parser().parse_args(
+            ["--data", "d.json", "--page", "p.md", "--img-dir", "i", "page"]
+        )
+        self.assertEqual((args.data, args.page, args.img_dir), ("d.json", "p.md", "i"))
+        args = cov.build_parser().parse_args(["--data", "d.json", "row", "--summary", "s"])
+        self.assertEqual(args.data, "d.json")
+        args = cov.build_parser().parse_args(["page", "--data", "e.json"])
+        self.assertEqual((args.data, args.page), ("e.json", None))
+
+
 if __name__ == "__main__":
     unittest.main()
