@@ -172,15 +172,16 @@ struct Saved {
 }
 
 #[test]
-fn greedy_fallback_pays_a_conditional_source_in_the_needed_colour() {
-    // A {R}{G} spell with one {G} land and one five-ability conditional land
-    // whose yields automatic payment's mechanical test refuses. The planner
-    // finds no paying subset, so the greedy fallback must still name the colour
-    // the locked total needs: tapping that source for white strands it, the
-    // payment fails and the cast rolls back.
-    let (stopped, trace, cast, tapped) = with_edge_cast(
+fn greedy_fallback_pays_a_branched_source_in_the_needed_colour() {
+    // A {R}{G} spell with one {G} land and one land whose single ability
+    // branches between a red and a green arm. The plan can name a branch's unit
+    // only when both arms add the same type (CR 605.3a), so this source is the
+    // greedy payment's: it must name the colour the locked total needs, because
+    // tapping that source for the other colour strands it, the payment fails
+    // and the cast rolls back.
+    let (stopped, trace, cast, tapped, fallbacks) = with_edge_cast(
         CARD_RG_BOLT,
-        &[(300, CARD_COND), (301, CARD_GLADE)],
+        &[(300, CARD_SPLIT), (301, CARD_GLADE)],
         false,
         true,
         |_, _, _| {},
@@ -192,12 +193,9 @@ fn greedy_fallback_pays_a_conditional_source_in_the_needed_colour() {
                 .iter()
                 .map(|&sl| r.slots[usize::from(sl)].status & status::TAPPED != 0)
                 .collect();
-            (
-                sess.stopped,
-                std::mem::take(&mut sess.out.trace),
-                stack_busy(sess),
-                tapped,
-            )
+            let trace = std::mem::take(&mut sess.out.trace);
+            let fallbacks = unencodable_records(&trace, "mana plan fallback");
+            (sess.stopped, trace, stack_busy(sess), tapped, fallbacks)
         },
     );
     assert!(!stopped, "the fallback must pay, not stop:\n{trace}");
@@ -210,8 +208,12 @@ fn greedy_fallback_pays_a_conditional_source_in_the_needed_colour() {
         0,
         "a payable fallback is not unpayable:\n{trace}"
     );
+    assert_eq!(
+        fallbacks, 1,
+        "the plan refuses a cross-colour branch, so one fallback note:\n{trace}"
+    );
     assert!(
         tapped[0] && tapped[1],
-        "expected the conditional land and the {{G}} land tapped, got {tapped:?}"
+        "expected the split land and the {{G}} land tapped, got {tapped:?}"
     );
 }

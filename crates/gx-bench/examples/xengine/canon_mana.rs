@@ -1,11 +1,20 @@
 //! Canonical mana payment for `CanonSession` (D-XPAR1; CR 601.2g, 601.2h, 605.3a).
 //!
 //! Runs with `game::Options { autopay: false }`: at the first mana window of a
-//! cast or activation, computes the canonical paying subset over offered
-//! `Action::Mana` mechanical sources via `gx_core::control::cast::autopay::plan::best`,
-//! keyed by canonical object ref (`self.refs.ref_of`) with `creature` from the
-//! object's current layer-derived types, storing the chosen refs in a fixed
-//! `[u16; MAX_CANDS]` array on `CanonSession` (zero heap allocations).
+//! cast or activation, computes the canonical paying subset over the offered
+//! `Action::Mana` sources via
+//! `gx_core::control::cast::autopay::plan::best`, keyed by canonical object ref
+//! (`self.refs.ref_of`) with `creature` from the object's current layer-derived
+//! types, storing the chosen refs in a fixed `[u16; MAX_CANDS]` array on
+//! `CanonSession` (zero heap allocations).
+//!
+//! A source is a candidate when its ability costs only `{T}` and either its
+//! effect is constant `ADD_MANA` ops (the engine's mechanical test) or it
+//! guarantees one unit of one type through a single forward `if / else`, the
+//! shape `gx-compile::routine::flow` emits for a conditional amount (CR 605.3a).
+//! The branch's own predicate is not read here: both arms must add the same
+//! type, so the smaller arm is what the plan may rely on, exactly as the
+//! engine's potential counts it (`branch_unit_of`).
 
 use std::mem::offset_of;
 
@@ -18,7 +27,7 @@ use gx_oracle::canon::REF_NONE;
 use gx_oracle::trace::ExceptionClass;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d10_combat::{FrameAttackers, FrameBlockers};
@@ -85,10 +94,14 @@ fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
     }
 }
 
-/// Returns the mana key of `ab` when it adds exactly one unit of one valid type.
+/// Returns the mana key of `ab` when it adds exactly one unit of one valid type,
+/// or the unit both arms of a single forward branch guarantee (CR 605.3a).
 fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
     let mut out = None;
     for &op in ab.effect.ops {
+        if is_flow(op) {
+            return branch_unit_only(ab);
+        }
         if let Some(w) = yield_of(op, ab.effect.consts) {
             let k = unit::key_of(w);
             if out.is_some() || ((w >> 16) & 0xff) != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
@@ -96,6 +109,156 @@ fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
             }
             out = Some(k);
         }
+    }
+    out
+}
+
+/// Whether the plan can read `ab` as one unit of one type through a branch (CR
+/// 605.3a). A mana ability has no target (CR 605.1a), so a targeted one is left
+/// out rather than planned as a step the window cannot answer.
+fn branch_unit_only(ab: &Ability<'_>) -> Option<u16> {
+    if !ab.effect.targets.is_empty() || !ab.effect.ops.iter().any(|&op| is_flow(op)) {
+        return None;
+    }
+    branch_unit_of(ab)
+}
+
+/// Whether the ability costs nothing but `{T}`: the engine's rule 1 reads a
+/// mana ability this way, and a source with a mana, life or sacrifice part is
+/// never part of the plan (CR 605.1a, 601.2g).
+fn tap_only(ab: &Ability<'_>) -> bool {
+    ab.mana
+        && ab.tap
+        && ab.cost == [0; 8]
+        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+}
+
+/// Whether `op` is control flow: a jump, or a loop (which may run zero times).
+fn is_flow(op: Op) -> bool {
+    let c = op.opcode;
+    c == Opcode::Jump as u8
+        || c == Opcode::JumpIf as u8
+        || c == Opcode::JumpIfNot as u8
+        || c == Opcode::ForEachObj as u8
+        || c == Opcode::ForEachSeat as u8
+        || c == Opcode::ForEachIn as u8
+        || c == Opcode::Next as u8
+}
+
+/// Adds `n` units of `key` to `cells`, merging with a cell that holds the same
+/// key (the pool rule of `mana::merge`, for the branch analyzer's counts).
+fn merge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) {
+    if n == 0 || usize::from(unit::ty(key)) >= unit::TYPES {
+        return;
+    }
+    let at = cells
+        .iter()
+        .position(|&c| unit::count(c) > 0 && unit::key_of(c) == key)
+        .or_else(|| cells.iter().position(|&c| unit::count(c) == 0));
+    if let Some(c) = at.and_then(|i| cells.get_mut(i)) {
+        let total = u32::from(unit::count(*c))
+            .saturating_add(u32::from(n))
+            .min(0xffff);
+        *c = u32::from(key) | total << 16;
+    }
+}
+
+/// Sums the constant `ADD_MANA` words of one linear slice of `ab`'s ops. A jump
+/// or loop rejects the slice, and so does an early `RET` unless `allow_ret` (the
+/// suffix after the join), because either could skip a word this is counting.
+fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit::CELLS]> {
+    let mut out = [0u32; unit::CELLS];
+    for &op in ops {
+        if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
+            if allow_ret {
+                break;
+            }
+            return None;
+        }
+        if is_flow(op) {
+            return None;
+        }
+        if let Some(w) = yield_of(op, consts) {
+            merge_units(&mut out, unit::key_of(w), ((w >> 16) & 0xff) as u16);
+        }
+    }
+    Some(out)
+}
+
+/// The one unit of one type a branched ability is guaranteed to add.
+///
+/// `gx-compile::routine::flow` emits a conditional amount as a forward
+/// `if / else`: the predicate, a conditional jump to the `else` arm, that arm
+/// closed by a jump to the join, and a tail. The arm the board takes is not
+/// known here, so the plan takes the per-key minimum of both arms: what both
+/// arms add is added whatever the predicate decides (CR 605.3a, 601.2g). A
+/// backward, out-of-bounds or nested branch, a loop, or arms of different types
+/// guarantees nothing this model can name, so it refuses.
+fn branch_unit_of(ab: &Ability<'_>) -> Option<u16> {
+    let ops = ab.effect.ops;
+    let consts = ab.effect.consts;
+    let jump_pc = ops.iter().position(|&op| is_flow(op))?;
+    let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
+    let else_pc = match (ins.op, ins.args.get(1)) {
+        (Opcode::JumpIf | Opcode::JumpIfNot, Some(Arg::Imm(pc))) => usize::from(*pc),
+        _ => return None,
+    };
+    if else_pc <= jump_pc || else_pc > ops.len() {
+        return None;
+    }
+    // The `then` arm ends at the jump to the join sitting just before `else_pc`.
+    let (then_end, end_pc) = if else_pc > jump_pc + 1 {
+        if ops.get(else_pc - 1)?.opcode != Opcode::Jump as u8 {
+            return None;
+        }
+        let join = Instr::decode(*ops.get(else_pc - 1)?).ok()?;
+        let Arg::Imm(pc) = join.args.first().copied()? else {
+            return None;
+        };
+        let end_pc = usize::from(pc);
+        if end_pc < else_pc || end_pc > ops.len() {
+            return None;
+        }
+        (else_pc - 1, end_pc)
+    } else {
+        (else_pc, else_pc)
+    };
+    // Anything after the join runs on both arms, so its words are guaranteed.
+    let mut base = sum_linear(ops.get(..jump_pc)?, consts, false)?;
+    for c in sum_linear(ops.get(end_pc..)?, consts, true)? {
+        merge_units(&mut base, unit::key_of(c), unit::count(c));
+    }
+    let then = sum_linear(ops.get(jump_pc + 1..then_end)?, consts, false)?;
+    let other = sum_linear(ops.get(else_pc..end_pc)?, consts, false)?;
+    for ca in then {
+        let na = unit::count(ca);
+        if na == 0 {
+            continue;
+        }
+        let key = unit::key_of(ca);
+        if let Some(&cb) = other
+            .iter()
+            .find(|&&c| unit::count(c) > 0 && unit::key_of(c) == key)
+        {
+            merge_units(&mut base, key, na.min(unit::count(cb)));
+        }
+    }
+    single_unit(&base)
+}
+
+/// The one unit of one type `cells` holds, when it holds exactly one such unit.
+fn single_unit(cells: &[u32; unit::CELLS]) -> Option<u16> {
+    let mut out = None;
+    for &c in cells {
+        let n = unit::count(c);
+        if n == 0 {
+            continue;
+        }
+        let k = unit::key_of(c);
+        if out.is_some() || n != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
+            return None;
+        }
+        out = Some(k);
     }
     out
 }
@@ -147,6 +310,7 @@ struct SlotMech {
     rest: Option<u16>,
     mask: u8,
     abil: [u8; unit::TYPES],
+    keys: [u16; unit::TYPES],
 }
 
 impl SlotMech {
@@ -159,6 +323,7 @@ impl SlotMech {
             rest: None,
             mask: 0,
             abil: [u8::MAX; unit::TYPES],
+            keys: [0; unit::TYPES],
         }
     }
 
@@ -174,6 +339,9 @@ impl SlotMech {
                 let t = unit::ty(k);
                 if let Some(a) = self.abil.get_mut(usize::from(t)).filter(|a| **a == u8::MAX) {
                     *a = ab_idx;
+                }
+                if let Some(key) = self.keys.get_mut(usize::from(t)) {
+                    *key = k;
                 }
                 self.mask |= 1 << t;
             }
@@ -293,6 +461,19 @@ impl<P: Program> CanonSession<'_, P> {
             )
         } else if m.multi && !m.units {
             return None;
+        } else if m.units {
+            // Every ability guarantees one unit of one type: the plan may
+            // count that one unit and no more, whatever a branch's larger arm
+            // would add (CR 605.3a). Summing the ability's words would
+            // over-state a branched one.
+            let t = usize::from(m.mask.trailing_zeros() as u8);
+            let key = *m.keys.get(t)?;
+            PlanCand::fixed(
+                u32::from(obj_ref),
+                creature,
+                &[unit::word(key, 1)],
+                *m.abil.get(t)?,
+            )?
         } else {
             let ab = self.book.ability(card, face, first)?;
             fixed_cand_of(u32::from(obj_ref), creature, &ab, first)?
@@ -320,7 +501,10 @@ impl<P: Program> CanonSession<'_, P> {
             let Some(ab) = self.book.ability(card, face, ability) else {
                 continue;
             };
-            if mechanical(&ab) == 0 {
+            // A source the plan cannot read is not a candidate: it costs more
+            // than `{T}`, or its effect neither is constant `ADD_MANA` nor
+            // guarantees one unit of one type (CR 605.1a, 605.3a).
+            if !tap_only(&ab) || (mechanical(&ab) == 0 && branch_unit_only(&ab).is_none()) {
                 continue;
             }
             if let Some(cm) = cur.as_mut() {
