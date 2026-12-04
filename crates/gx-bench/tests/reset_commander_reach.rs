@@ -2,6 +2,8 @@
 //! game runs unrecorded (`NoJournal`) and never adds to the previous game's
 //! counts. Needs no card release.
 
+gx_alloc::install!();
+
 use gx_bench::real::{Real, RealBook};
 use gx_bench::real_cmdr::Reach;
 use gx_bench::transition::n4::{Policy, RealWorld};
