@@ -186,6 +186,7 @@ groups! {
     cr_703_7::Cr7037,
     cr_8_903::Cr8903 + SCOPED,
     cr_608_copy_token::Cr608CopyToken + SCOPED,
+    cr_608_target_lki::Cr608TargetLki + SCOPED,
     cr_609_impossible::Cr609Impossible,
     cr_613_stamp_attach::Cr613StampAttach,
     cr_613_stamp_face::Cr613StampFace,
@@ -381,6 +382,7 @@ impl HookPlan {
             | Mutation::Cr2Queries(_) => Self::ext(false, false, true),
             Mutation::Cr2Game(_) => Self::ext(false, true, true),
             Mutation::Cr608CopyToken(_)
+            | Mutation::Cr608TargetLki(_)
             | Mutation::Cr613StampAttach(_)
             | Mutation::Cr613StampFace(_)
             | Mutation::Cr613StampTransform(_)

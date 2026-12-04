@@ -1,0 +1,41 @@
+# One of two targets leaves before resolution: the spell still resolves for
+# the legal one (608.2b), but a read of the gone creature has no last known
+# information to give, so no seat gains the 3 life and nobody's life moves.
+scenario a-target-gone-before-resolution-gives-no-value
+cites 608.2h
+source cr-rule 608.2b
+seats 4
+format duel
+tag resolve
+def "Banish Grace" instant cost {0} target creature target player does "LOAD r2, r0; GET r3, r2, #4; GAIN_LIFE r3, #3; RET"
+def "Quarry Ox" creature 3/3
+
+[setup]
+card p1 hand "Banish Grace" as @grace
+card p2 battlefield "Quarry Ox" as @ox
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @grace target @ox target p3
+p1 op EXILE @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox exile
+zone @grace graveyard
+life p1 20
+life p2 20
+life p3 20
+life p4 20

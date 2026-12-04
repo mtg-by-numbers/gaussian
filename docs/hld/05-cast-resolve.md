@@ -918,8 +918,21 @@ illegal, CR 400.7) and re-runs its filter against current `chars`; all illegal
 means the object is removed without effect; otherwise dead target registers are
 skipped by every op that reads them (608.2b). Then ops run in order (608.2c);
 an op that needs a value reads `chars`, or LKI when its ObjRef is stale
-(608.2h). Last, the final ZoneMove (608.2n) and the `PopStack` event that
+(608.2h): an op that reads a target the routine moved reads the frame's target
+LKI (below). Last, the final ZoneMove (608.2n) and the `PopStack` event that
 `trig_index` matches (608.2p).
+
+**Target LKI in the `Resolve` frame (608.2h).** The frame carries `lki_n`
+64-byte entries after the set tail ([04](04-control-stack.md#data)), one per
+target the routine moves. `TargetLki` writes an entry before the move's
+`ZoneMove`, so the entry holds the target as it last existed, pump and
+controller included; the entries pop with the frame, hold no `refs` and take no
+D17 row. A stale target ref reads its entry, and a compiled routine copies each
+read target at pc 0 (`LOAD rK, r{i}`) and reads info through the copy, so the
+read is the same before and after a decision (a resolution that suspends and
+resumes, or an undo and replay, keeps the entries). A move that never ran (a
+declined `May`, a false `If`) writes no entry, and the read takes the live
+object.
 
 **A yes or no inside a resolution** (608.2d; w7-flow):
 
