@@ -27,13 +27,15 @@ pub enum Setup {
         handle: Option<String>,
         flags: Vec<Flag>,
     },
-    /// `commander SEAT "Name" [ZONE] [as @h]`: the card with the commander
-    /// marker, in the command zone unless a zone is named.
+    /// `commander SEAT "Name" [ZONE] [chooses C...] [as @h]`: the card with
+    /// the commander marker, in the command zone unless a zone is named. The
+    /// colours it chooses before the game join its identity (CR 903.4b).
     Commander {
         owner: Seat,
         name: String,
         handle: Option<String>,
         zone: Zone,
+        chosen: u8,
     },
     /// `turn SEAT STEP [number N]`: the active seat and step.
     Turn {

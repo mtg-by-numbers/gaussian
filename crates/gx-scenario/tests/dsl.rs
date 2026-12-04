@@ -212,6 +212,42 @@ fn the_parser_follows_16s_grammar() {
     );
 }
 
+/// CR 903.4b: a `commander` line names the colours it chooses before the
+/// game, and a def says its card has that ability; each refuses a malformed
+/// word at its line.
+#[test]
+fn a_pre_game_colour_choice_parses() {
+    let head = "scenario x\ncites 903.4b\nsource cr-rule 903.4b\nseats 2\n";
+    let body = "[setup]\nturn p1 main1\n";
+    let base = format!("{head}{body}");
+    let sc = dsl::parse(&format!(
+        "{base}commander p1 \"Dawn Regent\" chooses R G as @c\n[expect]\nlife p1 40\n"
+    ))
+    .expect("parses");
+    assert!(matches!(
+        &sc.setup[1].item,
+        Setup::Commander { chosen: 0b0001_1000, handle: Some(h), zone: Zone::Command, .. } if h == "c"
+    ));
+    let sc = dsl::parse(&format!(
+        "{head}def \"Prism Regent\" legendary creature 2/2 colour W chooses-colour\n{body}[expect]\nlife p1 40\n"
+    ))
+    .expect("parses");
+    assert!(sc.defs[0].item.chooses_colour);
+    // `chooses` needs a colour and `chooses-colour` takes no argument.
+    for bad in [
+        "commander p1 \"Dawn Regent\" chooses\n",
+        "commander p1 \"Dawn Regent\" chooses as @c\n",
+    ] {
+        assert_eq!(line_of(&format!("{base}{bad}[expect]\nlife p1 40\n")), 7);
+    }
+    assert_eq!(
+        line_of(&format!(
+            "{head}def \"Prism Regent\" creature chooses-colour R\n[setup]\nturn p1 main1\n"
+        )),
+        5
+    );
+}
+
 /// REVIEW-neon F4: a `[setup]` tape result is setup, so the engine's setup can
 /// read it; `op NAME` and `events KIND` name real ops and event kinds.
 #[test]

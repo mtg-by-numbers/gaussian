@@ -69,52 +69,12 @@ enum Pile {
     Side,
 }
 
-/// Each seat's verdict: `legal`, or the check's first failure as a word
-/// (`size`, `copies`, `identity`, `commander` or the error's name).
-pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String> {
-    let Some(&format) = gx_prog::format::format(row) else {
-        return Vec::new();
-    };
-    let mut format = format;
-    match mutation {
-        Mutation::DeckSizeIgnored => (format.deck_min, format.deck_max) = (0, None),
-        Mutation::DeckCopiesIgnored => format.copies = u8::MAX,
-        _ => {}
-    }
-    super::mutant::cr_8_903::deck_format(mutation, &mut format);
-    mutation.ext_deck_format(&mut format);
-    let mut names: Vec<&str> = sc.defs.iter().map(|d| d.item.name.as_str()).collect();
-    let mut decks = vec![(Vec::new(), Vec::<Entry>::new(), Vec::<Entry>::new()); sc.seats as usize];
-    for st in &sc.setup {
-        let (owner, name, copies, pile) = match &st.item {
-            Setup::Card {
-                owner,
-                name,
-                copies,
-                ..
-            } => (owner.0, name.as_str(), *copies, Pile::Main),
-            Setup::Commander { owner, name, .. } => (owner.0, name.as_str(), 1, Pile::Commander),
-            Setup::Ext(f) => match sideboard(f) {
-                Some((owner, name, copies)) => (owner, name, copies, Pile::Side),
-                None => continue,
-            },
-            _ => continue,
-        };
-        let id = names.iter().position(|n| *n == name).unwrap_or_else(|| {
-            names.push(name);
-            names.len() - 1
-        });
-        let card = CardId(u16::try_from(id).unwrap_or(u16::MAX));
-        let Some((cmdrs, main, side)) = decks.get_mut(usize::from(owner)) else {
-            continue;
-        };
-        match pile {
-            Pile::Commander => cmdrs.push(card),
-            Pile::Main => add(main, card, copies),
-            Pile::Side => add(side, card, copies),
-        }
-    }
-    let pool: Vec<DeckFacts> = (0..names.len())
+/// The card table's facts as the deck check reads them, one row per name in
+/// `names`: identity from `colour`, kinds from the type words and
+/// `chooses-colour` (CR 903.4b), land types from the basic land subtypes
+/// (CR 305.6, 903.5d). A lane or the mutation may rewrite them.
+fn pool(sc: &Scenario, mutation: Mutation, names: &[&str]) -> Vec<DeckFacts> {
+    (0..names.len())
         .map(|i| {
             let mut f = DeckFacts::new(NameId(i as u32));
             f.legality = Legality::ALL_LEGAL;
@@ -135,6 +95,9 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
                 if d.types & PLANESWALKER != 0 {
                     k |= Kinds::PLANESWALKER.0;
                 }
+                if d.chooses_colour {
+                    k |= Kinds::CHOOSES_COLOUR.0;
+                }
                 f.kinds = Kinds(k);
                 f.land_types = land_types(&d.statics.subtypes);
                 super::mutant::cr_8_903::deck_facts(mutation, &mut f);
@@ -142,13 +105,76 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
             }
             f
         })
-        .collect();
+        .collect()
+}
+
+/// Each seat's verdict: `legal`, or the check's first failure as a word
+/// (`size`, `copies`, `identity`, `chosen`, `commander` or the error's name).
+pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String> {
+    let Some(&format) = gx_prog::format::format(row) else {
+        return Vec::new();
+    };
+    let mut format = format;
+    match mutation {
+        Mutation::DeckSizeIgnored => (format.deck_min, format.deck_max) = (0, None),
+        Mutation::DeckCopiesIgnored => format.copies = u8::MAX,
+        _ => {}
+    }
+    super::mutant::cr_8_903::deck_format(mutation, &mut format);
+    mutation.ext_deck_format(&mut format);
+    let mut names: Vec<&str> = sc.defs.iter().map(|d| d.item.name.as_str()).collect();
+    let mut decks = vec![(Vec::new(), Vec::<Entry>::new(), Vec::<Entry>::new()); sc.seats as usize];
+    // CR 903.4b: the colours each seat's commanders chose before the game.
+    let mut picked = vec![0u8; sc.seats as usize];
+    for st in &sc.setup {
+        let (owner, name, copies, pile) = match &st.item {
+            Setup::Card {
+                owner,
+                name,
+                copies,
+                ..
+            } => (owner.0, name.as_str(), *copies, Pile::Main),
+            Setup::Commander {
+                owner,
+                name,
+                chosen,
+                ..
+            } => {
+                if let Some(b) = picked.get_mut(usize::from(owner.0)) {
+                    *b |= chosen;
+                }
+                (owner.0, name.as_str(), 1, Pile::Commander)
+            }
+            Setup::Ext(f) => match sideboard(f) {
+                Some((owner, name, copies)) => (owner, name, copies, Pile::Side),
+                None => continue,
+            },
+            _ => continue,
+        };
+        let id = names.iter().position(|n| *n == name).unwrap_or_else(|| {
+            names.push(name);
+            names.len() - 1
+        });
+        let card = CardId(u16::try_from(id).unwrap_or(u16::MAX));
+        let Some((cmdrs, main, side)) = decks.get_mut(usize::from(owner)) else {
+            continue;
+        };
+        match pile {
+            Pile::Commander => cmdrs.push(card),
+            Pile::Main => add(main, card, copies),
+            Pile::Side => add(side, card, copies),
+        }
+    }
+    let pool = pool(sc, mutation, &names);
     decks
         .iter()
-        .map(|(cmdrs, main, side)| {
+        .enumerate()
+        .map(|(seat, (cmdrs, main, side))| {
+            let bits =
+                super::mutant::cr_8_903::chosen(mutation, picked.get(seat).copied().unwrap_or(0));
             let deck = Deck {
                 commanders: cmdrs,
-                chosen: Identity::NONE,
+                chosen: Identity::from_bits(bits),
                 main,
                 sideboard: side,
             };
@@ -158,6 +184,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
                 Err(DeckError::Copies(_)) => "copies".to_string(),
                 Err(DeckError::Identity(_)) => "identity".to_string(),
                 Err(DeckError::LandIdentity(_)) => "land-identity".to_string(),
+                Err(DeckError::Chosen(_)) => "chosen".to_string(),
                 Err(DeckError::CommanderCount(_) | DeckError::NotCommander(_)) => {
                     "commander".to_string()
                 }

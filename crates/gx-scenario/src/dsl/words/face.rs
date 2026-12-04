@@ -43,7 +43,7 @@ pub fn keyword(w: &str) -> Option<u64> {
 }
 
 /// The colour bits of `W U B R G` words (02-signature order), at least one.
-pub(super) fn colour_words(c: &mut Cur<'_>, what: &str) -> Result<u8, Problem> {
+pub(crate) fn colour_words(c: &mut Cur<'_>, what: &str) -> Result<u8, Problem> {
     let mut bits = 0u8;
     while let Some(i) = c
         .peek_word()
@@ -73,6 +73,14 @@ fn keywords(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.face.colours |= colour_words(c, "colour")?;
+    Ok(())
+}
+
+fn chooses_colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if !c.done() {
+        return err(c.line, "chooses-colour takes no argument");
+    }
+    d.chooses_colour = true;
     Ok(())
 }
 
@@ -181,6 +189,11 @@ pub const WORDS: &[Word] = &[
         name: "colour",
         parse: colour,
         help: "colour C...: its colours (CR 105.1)",
+    },
+    Word {
+        name: "chooses-colour",
+        parse: chooses_colour,
+        help: "chooses-colour: a commander that chooses a colour before the game (CR 903.4b)",
     },
     Word {
         name: "protection-from",

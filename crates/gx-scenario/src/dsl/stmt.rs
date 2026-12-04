@@ -54,24 +54,7 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 flags,
             }
         }
-        "commander" => {
-            let owner = c.seat()?;
-            let name = c.string("a card name")?;
-            let zone = c.peek_word().and_then(Zone::parse).unwrap_or(Zone::Command);
-            c.i += usize::from(c.peek_word().and_then(Zone::parse).is_some());
-            let handle = if c.peek_word() == Some("as") {
-                c.i += 1;
-                Some(c.handle()?)
-            } else {
-                None
-            };
-            Setup::Commander {
-                owner,
-                name,
-                handle,
-                zone,
-            }
-        }
+        "commander" => commander(c)?,
         "turn" => {
             let seat = c.seat()?;
             let step = c.word("a step")?;
@@ -102,6 +85,43 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             Some((g, w)) => Setup::Ext(ext::fact(c, g, w)?),
             None => return err(line, format!("unknown setup keyword {kw:?}")),
         },
+    })
+}
+
+/// `commander SEAT "Name" [ZONE] [chooses C...] [as @h]`: the card and where
+/// it starts, and the colours it chooses before the game (CR 903.4b).
+fn commander(c: &mut Cur<'_>) -> Result<Setup, Problem> {
+    let owner = c.seat()?;
+    let name = c.string("a card name")?;
+    let mut zone = None;
+    let mut chosen = 0u8;
+    let mut handle = None;
+    while let Some(w) = c.peek_word() {
+        match w {
+            // CR 903.4b: the colour this commander chooses before the game.
+            "chooses" => {
+                c.i += 1;
+                chosen |= super::words::face::colour_words(c, "chooses")?;
+            }
+            "as" => {
+                c.i += 1;
+                handle = Some(c.handle()?);
+            }
+            _ => match Zone::parse(w) {
+                Some(z) if zone.is_none() => {
+                    c.i += 1;
+                    zone = Some(z);
+                }
+                _ => break,
+            },
+        }
+    }
+    Ok(Setup::Commander {
+        owner,
+        name,
+        handle,
+        zone: zone.unwrap_or(Zone::Command),
+        chosen,
     })
 }
 

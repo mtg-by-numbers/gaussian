@@ -66,6 +66,8 @@ impl<G: Layout> Game<G> {
         let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
         let mut handles = Vec::new();
         let mut cmdrs: Vec<Vec<u16>> = vec![Vec::new(); n];
+        // CR 903.4b: the colours each seat's commanders chose before the game.
+        let mut picked: Vec<u8> = vec![0; n];
         for st in &sc.setup {
             match &st.item {
                 Setup::Card {
@@ -95,8 +97,13 @@ impl<G: Layout> Game<G> {
                     name,
                     handle,
                     zone: Zone::Command,
+                    chosen,
                 } => {
                     let id = self.card_id(name).map_err(at(st.line))?;
+                    let pick = picked
+                        .get_mut(owner.0 as usize)
+                        .ok_or_else(|| at(st.line)(refused("seat past the game")))?;
+                    *pick |= super::mutant::cr_8_903::chosen(self.mutation, *chosen);
                     cmdrs
                         .get_mut(owner.0 as usize)
                         .ok_or_else(|| at(st.line)(refused("seat past the game")))?
@@ -131,7 +138,13 @@ impl<G: Layout> Game<G> {
                 if cmdrs.iter().all(Vec::is_empty) {
                     ctl::game::start(&mut cx, &setup)
                 } else {
-                    ctl::commander::start(&mut cx, &setup, &lists)
+                    ctl::commander::start_chosen(
+                        &mut cx,
+                        &setup,
+                        &lists,
+                        &picked,
+                        ctl::game::Options::DEFAULT,
+                    )
                 }
             })
             .and_then(|()| {
