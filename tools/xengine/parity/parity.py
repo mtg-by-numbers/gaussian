@@ -10,7 +10,7 @@ stopped. This tool only reads traces; it never runs an engine. Output is determi
 keys, no clock). A measured parity.json or report is never committed.
 
 Classes of the first divergence (a game's pair record stream is its D, S, B, E and X lines in file
-order; O, P and U lines are side data keyed by game and stream index):
+order; O, P, U and M lines are side data keyed by game and stream index):
 
   start        the first S (k = 0) differs
   sequence     a different record kind, k, seat, kind or purpose at the same place
@@ -19,7 +19,14 @@ order; O, P and U lines are side data keyed by game and stream index):
   projection   decisions equal, an S hash differs (with P: the differing field names)
   botview      the bot's input differs (B), with U: the differing field names
   payment      a projection whose differing fields are only tapped flags or pool
+  follow       an `X follow` at or before the divergence: a follower could not take the leader's
+               payment step (detail `<side>:<token>`, e.g. `b:not-offered 0114`)
   terminal     the E record differs, or one trace ends where the other goes on
+
+An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
+`P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. The
+header's optional `pay=lead|follow` key says which role a trace was written under; a `payment` class
+in a pair where either trace is a follower is reported with the field suffix ` after-follow`.
 
 For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
 heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
@@ -45,8 +52,9 @@ __all__ = ("BF_FIELDS", "PERM_FIELDS", "VIEW_VERSION", "_decode_projection",
            "_decode_view", "_diff_projection", "projection_fields", "view_fields")
 
 EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "panic", "missing")
-CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "terminal")
-X_CLASSES = ("chance", "stall", "unencodable", "error", "panic")
+CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "follow",
+           "terminal")
+X_CLASSES = ("chance", "stall", "unencodable", "error", "panic", "follow")
 KEEP = 10
 SCHEMA = "parity/1"
 
@@ -84,9 +92,14 @@ def _header(rest):
             raise ValueError(f"header lacks {need}=")
     if fields.get("view", "masked") not in ("masked", "clairvoyant"):
         raise ValueError("invalid view mode")
+    if fields.get("pay", "lead") not in ("lead", "follow"):
+        raise ValueError("invalid pay role")
     _int(fields["seats"], 0, 255)
     fields.setdefault("view", "masked")
-    return {k: fields[k] for k in ("engine", "commit", "policy", "view", "start", "seats")}
+    out = {k: fields[k] for k in ("engine", "commit", "policy", "view", "start", "seats")}
+    if "pay" in fields:
+        out["pay"] = fields["pay"]
+    return out
 
 
 def _decision(f):
@@ -134,9 +147,59 @@ def _view_bytes(f):
     return ("U", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), bytes.fromhex(raw))
 
 
+def _hexn(s, n):
+    if len(s) != n or any(c not in "0123456789abcdef" for c in s):
+        raise ValueError(f"invalid lowercase hex field {s!r}")
+    return s
+
+
+def _pay_step(step):
+    """One mana step `RRRR/WUBRGC` or one `~tag` non-mana part of a payment."""
+    if step.startswith("~"):
+        tag, sep, arg = step[1:].partition(":")
+        if not sep:
+            return False
+        if tag in ("tap", "exile", "sac"):
+            return len(arg) == 4 and all(c in "0123456789abcdef" for c in arg)
+        return tag == "life" and bool(arg) and all(c in "0123456789" for c in arg)
+    source, sep, counts = step.partition("/")
+    return bool(sep) and len(source) == 4 and len(counts) == 6 \
+        and all(c in "0123456789abcdef" for c in source + counts)
+
+
+def _pay_steps(steps):
+    return steps == "-" or (bool(steps) and all(_pay_step(s) for s in steps.split(",")))
+
+
+def _cost(cost):
+    generic, sep, counts = cost.partition("/")
+    return bool(sep) and len(generic) == 2 and len(counts) == 6 \
+        and all(c in "0123456789abcdef" for c in generic + counts)
+
+
+def _pool(pool):
+    if not pool:
+        return False
+    for group in pool.split(","):
+        if group[:1] == "r":
+            group = group[1:]
+        if len(group) != 6 or any(c not in "0123456789abcdef" for c in group):
+            return False
+    return True
+
+
+def _pay(f):
+    steps, cost, pool = f[5], f[6], f[7]
+    if not (_pay_steps(steps) and _cost(cost) and _pool(pool)):
+        raise ValueError("invalid payment record")
+    return ("M", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _int(f[2], 0, 255),
+            _hexn(f[3], 16), _int(f[4], 0, 65535), steps, cost, pool)
+
+
 # tag -> (field count after the tag, constructor)
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
-           "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes)}
+           "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
+           "M": (8, _pay)}
 
 
 def parse_line(line):
@@ -192,7 +255,12 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
+            "M": {},
         })
+        if rec[0] == "M":
+            # Side data like O, P and U: the payment a leader made, never part of the pair stream.
+            game["M"][(rec[2], rec[5])] = rec
+            continue
         pend, tag = pending.setdefault(rec[1], {}), rec[0]
         if tag in ("O", "P", "U"):
             k, payload, stream = rec[2], rec[3], game["stream"]
@@ -325,16 +393,37 @@ def _walk(sa, sb):
 
 
 def _exclusion(streams, limit):
-    """Earliest (idx, reason) for an X at index <= limit (None: any) on either side, or None."""
+    """Earliest (idx, reason) for an excluding X at index <= limit (None: any) on either side, or None.
+
+    `X follow` is not an exclusion: it names the cause of a first difference and is read by
+    `_follow` instead.
+    """
     best = None
     for s in streams:
         for i, r in enumerate(s):
             if limit is not None and i > limit:
                 break
-            if r[0] == "X":
-                reason = "refused" if r[3] == "error" and r[4].startswith("refused") else r[3]
+            if r[0] != "X":
+                continue
+            reason = "refused" if r[3] == "error" and r[4].startswith("refused") else r[3]
+            if reason not in EXCLUDE:
+                continue
+            if best is None or i < best[0]:
+                best = (i, reason)
+            break
+    return best
+
+
+def _follow(streams, limit):
+    """Earliest (idx, side, record) for an `X follow` at index <= limit on either side, or None."""
+    best = None
+    for side, s in zip("ab", streams):
+        for i, r in enumerate(s):
+            if limit is not None and i > limit:
+                break
+            if r[0] == "X" and r[3] == "follow":
                 if best is None or i < best[0]:
-                    best = (i, reason)
+                    best = (i, side, r)
                 break
     return best
 
@@ -356,6 +445,12 @@ def compare_game(ga, gb):
         return {"status": "excluded", "reason": ex[1], "_idx": ex[0]}
     if i is None:
         return {"status": "identical", "depth": 1.0}
+    fol = _follow((sa, sb), i)
+    if fol is not None:
+        idx, side, r = fol
+        return {"status": "diverged", "class": "follow", "k": r[2], "field": "follow",
+                "detail": f"{side}:{r[4]}",
+                "depth": round(min(1.0, r[2] / _total(sa, sb)), 6), "_idx": idx}
     ra = sa[i] if i < len(sa) else None
     rb = sb[i] if i < len(sb) else None
     tag = (ra or rb)[0]
@@ -504,10 +599,15 @@ def compare(traces, perf=None):
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             tally = Tally()
+            followed = "follow" in (traces[a]["header"].get("pay"), traces[b]["header"].get("pay"))
             for g in games:
                 ga, gb = traces[a]["games"].get(g), traces[b]["games"].get(g)
                 res = {"status": "excluded", "reason": "missing"} if ga is None or gb is None \
                     else compare_game(ga, gb)
+                if res.get("class") == "payment" and followed:
+                    # A payment difference in a followed pair is a driver defect: a follow failed
+                    # earlier without a record (design §7).
+                    res["field"] += " after-follow"
                 per_game.setdefault(g, []).append((f"{a}~{b}", res))
                 tally.add(g, res)
             pairs[f"{a}~{b}"] = tally.out()

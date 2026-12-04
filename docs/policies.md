@@ -179,13 +179,14 @@ No parity run yet. Once a parity run is published, this section renders four cha
 </details>
 
 <details>
-<summary>Full numbers: first-divergence classes, 11 rows</summary>
+<summary>Full numbers: first-divergence classes, 12 rows</summary>
 
 | Class | Seen as | Usually | Action |
 |---|---|---|---|
 | `start` | `S` at `k = 0` differs | adapter setup | fix the adapter |
 | `unencodable` | `X ... unencodable` | adapter vocabulary gap | extend `canon` |
 | `payment` | `S` differs only in tapped flags or pool | auto-pay source choice | canonical payment rule |
+| `follow` | `X ... follow` at or before the difference | follower could not take the leader's `M` step | read the detail; triage |
 | `botview` | `B` hash differs before `D` | adapter facts/declared bug, or `perm.*` rules diff | decode `U`; fix adapter or triage |
 | `policy` | same `B` and `options-hash`, different `chosen` | bot copies disagree | golden vectors; `detail.repro` |
 | `sequence` | different tag, `k`, `seat`, `kind` or `purpose` | grain or turn/trigger rule | triage |
