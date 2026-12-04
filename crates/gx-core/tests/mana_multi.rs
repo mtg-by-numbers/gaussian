@@ -288,3 +288,27 @@ fn unadmitted_cells_do_not_crowd_out_a_multi_yield() {
     let uu = cost([0, 2, 0, 0, 0, 0], 0);
     assert!(pays(&s, &uu, 0), "{{U}}{{U}} from the other alternative");
 }
+
+/// #1615: a cost that no alternative of any bucket can pay (`{U}` with only
+/// red, green, black and white yields) is refused from the per-type upper
+/// bound, not after enumerating every split of four counted buckets
+/// (`C(8,3)^4` of them, about ten seconds unoptimised on the old code). The
+/// bound itself is pinned by the unit test in `mana/multi.rs`.
+#[test]
+fn an_unpayable_type_is_refused_without_enumerating_splits() {
+    let mut s = Supply::of([0; unit::CELLS]);
+    s.multi.len = 4;
+    for b in 0..4 {
+        s.multi.count[b] = 5;
+        s.multi.n_alts[b] = 4;
+        for (j, ty) in [R_TY, G_TY, B_TY, W_TY].into_iter().enumerate() {
+            s.multi.alt_key[b][j] = key(ty);
+            // Distinct first yields keep the four buckets from merging.
+            s.multi.alt_amt[b][j] = if j == 0 { 4 + b as u8 } else { 4 };
+        }
+    }
+    let blue = cost([0, 1, 0, 0, 0, 0], 0);
+    assert!(!pays(&s, &blue, 0), "no source yields {{U}}");
+    // A payable cost over the same supply still pays.
+    assert!(pays(&s, &cost([0, 0, 0, 1, 0, 0], 0), 0));
+}

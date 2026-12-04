@@ -242,6 +242,57 @@ fn choice_pays(
     }
 }
 
+/// Necessary condition of payability: for every demand group (a type, `{S}`,
+/// generic), the admitted units that could pay one of its pips, counting each
+/// bucket at its best alternative for the group, cover the group's pips. It
+/// over-counts (a unit may serve several groups), so a `false` is exact and a
+/// `true` leaves the search to decide (CR 601.2g, 106.6).
+fn within_bounds(s: &Supply, pips: &Pips, admit: u128) -> bool {
+    use super::{GROUPS, TYPE_BITS, accepts, admits, pip_of, type_mask};
+    let flex_n = usize::from(s.flex.len).min(super::FLEX);
+    let nb = usize::from(s.multi.len).min(MULTI);
+    (0..GROUPS).all(|g| {
+        let need = u32::from(pips.get(pip_of(g)).copied().unwrap_or(0));
+        if need == 0 {
+            return true;
+        }
+        let mut have = 0u32;
+        for &c in &s.cells {
+            let k = mana::key_of(c);
+            if admits(admit, k) && accepts(g, k, type_mask(k)) {
+                have += u32::from(mana::count(c));
+            }
+        }
+        for i in 0..flex_n {
+            let (Some(&k), Some(&m), Some(&n)) = (
+                s.flex.keys.get(i),
+                s.flex.masks.get(i),
+                s.flex.counts.get(i),
+            ) else {
+                continue;
+            };
+            let m = m & TYPE_BITS;
+            if m != 0 && admits(admit, k) && accepts(g, k, m) {
+                have += u32::from(n);
+            }
+        }
+        for b in 0..nb {
+            let cnt = u32::from(s.multi.count.get(b).copied().unwrap_or(0));
+            let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
+            let best = (0..m)
+                .filter_map(|j| {
+                    let k = *s.multi.alt_key.get(b)?.get(j)?;
+                    let a = *s.multi.alt_amt.get(b)?.get(j)?;
+                    (admits(admit, k) && accepts(g, k, type_mask(k))).then_some(u32::from(a))
+                })
+                .max()
+                .unwrap_or(0);
+            have = have.saturating_add(cnt.saturating_mul(best));
+        }
+        have >= need
+    })
+}
+
 /// Exact payment test for a supply that holds multi-unit alternative buckets
 /// (CR 601.2g, 106.1): enumerates every split of each bucket's count over its
 /// alternatives in lexicographic order and returns `true` at the first full
@@ -253,7 +304,7 @@ pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
     if pips_total == 0 {
         return true;
     }
-    if s.units() < pips_total {
+    if s.units() < pips_total || !within_bounds(s, pips, admit) {
         return false;
     }
     let nb = usize::from(s.multi.len).min(MULTI);
@@ -284,5 +335,33 @@ pub(crate) fn pays_multi(s: &Supply, pips: &Pips, admit: u128) -> bool {
         if !advanced {
             return false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn key(ty: u8) -> u16 {
+        mana::key(0, ty, mana::GENERIC)
+    }
+
+    /// #1615: the per-group bound refuses a type no bucket can yield and
+    /// accepts one a bucket's best alternative can cover.
+    #[test]
+    fn the_bound_refuses_a_type_no_alternative_yields() {
+        let mut s = Supply::of([0; mana::CELLS]);
+        assert!(s.multi.push(&[key(3), key(4)], &[2, 2]));
+        let mut pips: Pips = [0; 8];
+        pips[1] = 1;
+        assert!(!within_bounds(&s, &pips, 0), "no alternative yields type 1");
+        pips = [0; 8];
+        pips[3] = 2;
+        assert!(
+            within_bounds(&s, &pips, 0),
+            "one bucket yields two of type 3"
+        );
+        pips[3] = 3;
+        assert!(!within_bounds(&s, &pips, 0), "three exceed the best yield");
     }
 }
