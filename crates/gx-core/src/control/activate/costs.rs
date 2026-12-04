@@ -45,6 +45,7 @@ mod counters;
 mod identity_life;
 mod lost;
 mod loyalty;
+mod moved;
 mod power_x;
 mod random;
 mod requires;
@@ -212,8 +213,10 @@ fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether leg kind `k` takes chosen objects.
 const fn chosen(k: u8) -> bool {
-    matches!(k, leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD)
-        || power_x::records(k).is_some()
+    matches!(
+        k,
+        leg::SACRIFICE | leg::SACRIFICE_OTHER | leg::DISCARD | leg::MOVE | leg::MOVE_EXILE
+    ) || power_x::records(k).is_some()
 }
 
 /// Whether leg kind `k` needs candidates of its own: the chosen legs and the
@@ -695,6 +698,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         let cycled = ab.zone & super::hand::CYCLING != 0;
         let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
         return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev }).map(|_| ());
+    }
+    // CR 118.3, 602.2b: the chosen permanent returns to its owner's hand or
+    // goes to exile as the cost (CR 400.3, 406.2).
+    if matches!(l.kind, leg::MOVE | leg::MOVE_EXILE) {
+        return moved::pay(cx, f, o, l.kind == leg::MOVE_EXILE);
     }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.

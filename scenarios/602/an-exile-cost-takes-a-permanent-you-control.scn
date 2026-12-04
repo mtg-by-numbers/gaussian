@@ -1,0 +1,38 @@
+# A cost that exiles a permanent (CR 118.3, 406.2, 602.2b): the activator
+# chooses a creature they control, and it is exiled as the cost is paid, not
+# when the ability resolves.
+scenario an-exile-cost-takes-a-permanent-you-control
+cites 602.2b 406.2
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost
+def "Void Ferryman" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET" cost move-to-exile 1 "creature"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Void Ferryman" as @ferry
+card p1 battlefield "Field Hound" as @hound
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ferry
+
+[actions]
+p1 activate @ferry move @hound
+
+[expect]
+zone @hound exile
+zone @ferry battlefield
+not-offered activate @ferry
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

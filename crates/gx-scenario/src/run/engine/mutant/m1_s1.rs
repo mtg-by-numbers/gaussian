@@ -7,6 +7,9 @@ use super::hooks::Hooks;
 
 group! {
     M1S1;
+    /// A cost that returns a permanent to its owner's hand exiles it, and one
+    /// that exiles it returns it to hand (CR 400.3, 406.2 broken).
+    MoveCostDestinationSwapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -15,7 +18,14 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::MoveCostDestinationSwapped,
+    &["602.2b"],
+    &[
+        "a-return-to-hand-cost-takes-a-permanent-you-control",
+        "an-exile-cost-takes-a-permanent-you-control",
+    ],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[];
