@@ -173,11 +173,15 @@ impl<P: Program> Host<P> {
         let (ttl, now) = (self.caps.table, self.creates);
         let before = self.games.len();
         self.games.retain(|_, g| {
+            // A person is a `human` seat: every bot seat, a
+            // `native-<name>` included, is joined by the thread that plays
+            // it (`net::spawn_bot`) and is no reason to hold a finished
+            // game.
             let people = g
                 .kinds
                 .iter()
                 .zip(&g.joined)
-                .any(|(k, &j)| j && k.as_str() != "fixed" && k.as_str() != "random");
+                .any(|(k, &j)| j && k.as_str() == "human");
             let stale = g.table.is_some() && now.saturating_sub(g.born) > ttl;
             !((g.over() && !people) || stale)
         });

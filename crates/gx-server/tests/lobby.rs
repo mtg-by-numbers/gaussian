@@ -18,7 +18,7 @@ use gx_server::bot::Policy;
 use gx_server::host::{Caps, Host};
 use gx_server::net::{self, Shared};
 use gx_server::record;
-use gx_server::session::Session;
+use gx_server::session::{N, Session};
 use gx_server::wire::{self, Value};
 
 type P = &'static RealBook;
@@ -469,4 +469,96 @@ fn the_hosts_bounds_hold() {
     create(addr, 2, &["human", "fixed", "fixed", "fixed"]).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(shared.lock().games.len(), 2, "the old table was freed");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Creates a table of `seats` with automatic payment on, through the host
+/// (no socket): its game id and tokens.
+fn host_create(host: &mut Host<P>, seats: &[&str]) -> (String, Vec<String>) {
+    let kinds: Vec<String> = seats.iter().map(|s| format!("{s:?}")).collect();
+    let line = format!(
+        "{{\"t\":\"create\",\"v\":1,\"format\":2,\"seats\":[{}],\"autopay\":true}}",
+        kinds.join(",")
+    );
+    let made = host.create(&line).unwrap_or_else(|e| panic!("{e}"));
+    let v = wire::read(&made).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(wire::kind(&v), "created", "{v:?}");
+    let game = v.get("game").and_then(Value::str).unwrap_or("").to_string();
+    let tokens = v
+        .get("tokens")
+        .and_then(Value::arr)
+        .unwrap_or_default()
+        .iter()
+        .map(|t| t.str().unwrap_or("").to_string())
+        .collect();
+    (game, tokens)
+}
+
+/// 18, "the host frees what is done" (#1584): a finished game with no person
+/// seated is freed, and a `native-<name>` seat is a bot, not a person
+/// (CR 800.4a: the human seat concedes, then its connection drops). The
+/// three bot seats stay joined to the end, as the server's bot threads do,
+/// so a game that counted a native bot would never be freed and
+/// `Caps::games` would fill.
+#[test]
+fn a_finished_game_with_a_native_bot_and_no_person_is_reaped() {
+    let Some(r) = real() else { return };
+    let lobby = gx_server::real::lobby(r, None, false);
+    let mut host: Host<P> = Host::with_lobby(lobby, Caps::DEFAULT);
+    let (game, tokens) = host_create(&mut host, &["human", "native-fixed", "fixed", "random"]);
+    let (k, seat) = host
+        .hello(&wire::hello(&game, 0, &tokens[0]))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(seat, 0);
+    // The person's deck starts the table and queues the three bot seats.
+    host.handle(k, 0, &deck_line(r, &r.decks[0], &[]));
+    let bots = host.take_bots();
+    assert_eq!(bots.len(), 3, "three bot seats");
+    // Joining a bot seat, as `net::spawn_bot` does, and keeping its policy
+    // to step it on this thread.
+    let mut native = None;
+    let mut pols: [Option<Policy>; N] = Default::default();
+    for (kb, seat, p) in bots {
+        assert_eq!(kb, k);
+        host.join_bot(k, seat);
+        match p {
+            Policy::Native(b) => native = Some(b),
+            p => pols[usize::from(seat)] = Some(p),
+        }
+    }
+    let mut native = native.expect("seat 1 is native-fixed");
+    let mut human = Policy::fixed();
+    // The human seat concedes at its first decision and its connection
+    // drops; the bot seats play the game to its end and hold theirs.
+    let mut conceded = false;
+    let mut n = 0;
+    while !host.games[&k].over() {
+        n += 1;
+        assert!(n < 100_000, "no end in {n} steps");
+        let _ = host.native_step(k, 1, &mut native);
+        for seat in [0u8, 2, 3] {
+            let pol = if seat == 0 {
+                &mut human
+            } else {
+                pols[usize::from(seat)].as_mut().expect("a wire bot")
+            };
+            for line in host.take(k, seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) != "decision" {
+                    continue;
+                }
+                if seat == 0 && !conceded {
+                    conceded = true;
+                    host.handle(k, 0, &wire::bare("concede"));
+                    host.leave(k, 0);
+                    break;
+                }
+                let ask = wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"));
+                host.handle(k, seat, &wire::answer(&pol.choose(&ask)));
+            }
+        }
+    }
+    assert!(conceded, "the human seat conceded");
+    assert!(!host.games[&k].joined[0], "the human seat left");
+    assert_eq!(host.reap(), 1, "the finished game is still held");
+    assert!(!host.has(k), "the finished game is gone");
 }
