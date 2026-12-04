@@ -473,6 +473,7 @@ impl Walk<'_> {
     ) -> Option<Leaf> {
         let mut codes = [0u32; CODES];
         let mut leaf = Leaf::default();
+        // The walk-wide count: every seat's decisions, not one seat's.
         let mut ordinal = 0u32;
         loop {
             match o? {

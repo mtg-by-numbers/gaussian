@@ -59,6 +59,30 @@ Every stream derived from a decision seed passes through `child(parent, tag) = m
 | `TIEBREAK` | `0x746965627265616b` (`"tiebreak"`) | Breaking ties between equal-valued options; `canon-heuristic`'s focus opponent (ordinal = turn number) |
 | `RANDOM` | `0x72616e646f6d0000` (`"random\0\0"`) | The `random` baseline's choice |
 
+## Seeding a series of games
+
+The seat seed is `seat_seed(game_seed, seat) = game_seed ^ (seat + 1)` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L40-L42)), an XOR of the game seed with a small constant, so the streams of consecutive game seeds overlap:
+
+| Game seed | seat 0 | seat 1 | seat 2 | seat 3 |
+|---|---|---|---|---|
+| 0 | 1 | 2 | 3 | 4 |
+| 1 | 0 | 3 | 2 | 5 |
+| 2 | 3 | 0 | 1 | 6 |
+
+Game 2 seat 0, game 1 seat 1 and game 0 seat 2 all draw from stream 3: the streams collide whenever two game seeds differ by the XOR of two seat constants, which with four seats is 1, 2, 3, 5, 6 or 7, so every pair among the first four games shares a stream between some pair of seats. A harness that seeds game `i` with `i` therefore correlates its random arms across games.
+
+So a harness never uses the game index as a game seed. It hashes it, with the primitive already in the contract:
+
+```rust
+// The game's seed, never the game's index. `base` separates one series
+// (or one arm of an A/B) from another.
+let game_seed = splitmix64(base ^ i as u64);
+```
+
+`splitmix64` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L27-L32)) is a bijection that spreads the index over all 64 bits, so the low bits of the series' game seeds are unrelated: two games collide only by coincidence of the hash (about six in 2^64 for a pair), and a series replays exactly. The seat-seed formula itself does not change: [`golden/seed.tsv`](../crates/gx-policy/golden/seed.tsv) pins it for this crate and for the Go side, and the overlap is a property of any XOR with a small constant rather than of the primitive, so the rule stays at the harness.
+
+[`crates/gx-policy/tests/random_uniform.rs`](../crates/gx-policy/tests/random_uniform.rs) (`consecutive_game_seeds_would_collide_on_a_seat_stream`) holds the collision and the removal.
+
 ## Golden vectors
 
 The contract's golden vectors live in [`crates/gx-policy/golden/seed.tsv`](../crates/gx-policy/golden/seed.tsv): a plain whitespace-separated text file (`#` comments, every `u64` formatted as `0x` plus 16 hex digits) covering `tag`, `decision`, `child`, `stream` and `draw` rows across seats `0..3` and boundary ordinals (`0`, `1`, `2^32`, `u64::MAX`). Rust tests in [`crates/gx-policy/tests/seed.rs`](../crates/gx-policy/tests/seed.rs) and `draw_cost --check` embed and recompute every row, and the Go parity adapter's tests read the same file so neither implementation can drift.
