@@ -128,15 +128,16 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
-    /// The LKI rows a triggered ability object at `si` holds (D17): its
-    /// subject's (`cast_x`, unless [`SUBJECT_SEAT`] is set, D-M5) and its
-    /// source's (`cast_flags` low bits), each [`NO_LKI`] when none; an
-    /// activated ability or a spell holds none.
+    /// The LKI rows an ability object at `si` holds (D17): its source's
+    /// (`cast_flags` low bits, [`NO_LKI`] when none) and, on a triggered
+    /// ability, its subject's (`cast_x`, unless [`SUBJECT_SEAT`] is set,
+    /// D-M5). An activated ability's `cast_x` is its X (CR 107.3), never a
+    /// row; a spell holds none.
     #[inline]
     pub(in crate::event::emit) fn ability_lki(&self, si: usize) -> [u16; 2] {
         match self.slots.get(si) {
-            Some(s) if s.stack_source != 0 && s.cast_flags & ACTIVATED == 0 => {
-                let sub = if s.cast_flags & SUBJECT_SEAT != 0 {
+            Some(s) if s.stack_source != 0 => {
+                let sub = if s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
                     NO_LKI
                 } else {
                     lki_row(s.cast_x)

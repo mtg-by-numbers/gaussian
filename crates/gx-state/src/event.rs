@@ -118,10 +118,11 @@ pub mod push_ability {
     pub const PROGRAM_FLAG: u8 = 2;
     /// The stack object's `cast_flags` bit for a compiled triggered ability.
     pub const PROGRAM: u16 = 1 << 14;
-    /// On a triggered ability object, the `cast_flags` bits that hold its
-    /// source's LKI row + 1 (0 none); `cast_x` holds the subject's row + 1.
-    /// `TriggerPut` hands the pending row's references to the object and
-    /// `PopStack` releases them (D17, CR 608.2h).
+    /// On an ability object (activated or triggered), the `cast_flags` bits
+    /// that hold its source's LKI row + 1 (0 none); on a triggered ability
+    /// `cast_x` holds its subject's row + 1. `TriggerPut` and `SourceLki`
+    /// hand the references over and `PopStack` releases them (D17, CR
+    /// 113.7a, 608.2h).
     pub const LKI_MASK: u16 = 0x1FFF;
 }
 

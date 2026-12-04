@@ -16,6 +16,7 @@ use gx_state::event::emit::{
     TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, group_lki_cause,
     lki_to_bytes, pend, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
+use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{Event, EventKind as K, emit, next_batch, open_mark, rollback, tally};
 use gx_state::journal::{Full, NoJournal};
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -465,5 +466,46 @@ fn a_rollback_drops_a_staged_batch() {
         assert_eq!(b.rec.log.len(), rows, "the batch's rows left the log");
         assert_eq!(b.rec.bodies().len(), bodies, "and their staged words");
         assert_eq!(verify(&b.rec, &b.live).map(|r| r.events), Ok(1));
+    });
+}
+
+/// `SourceLki` (CR 113.7a, 608.2h, D17): a stack ability whose source has left
+/// takes a reference on the source's `Lki` row, shared by equal image, and
+/// holds row + 1 in `cast_flags`.
+#[test]
+fn source_lki_replays() {
+    big(|| {
+        let mut b = Bench::new();
+        let src = b.obj(BF);
+        b.emit(
+            |id| {
+                Event::new(K::PushAbility, id)
+                    .with_seat(0)
+                    .with_a(FREE)
+                    .with_b(src)
+                    .with_c(1)
+                    .with_flags(ACTIVATED_FLAG)
+            },
+            &[],
+        );
+        let ab = b.made;
+        let img = |to: u8| {
+            let mut w = [0u16; TRIG_LKI_WORDS];
+            let rec = Lki {
+                old: src,
+                from: zone::battlefield(4),
+                to,
+                ..Lki::ZERO
+            };
+            assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+            w
+        };
+        let ev = b.emit(
+            |id| Event::new(K::SourceLki, id).with_a(0).with_b(ab),
+            &img(zone::graveyard(0)),
+        );
+        let slot = usize::from(FREE as u16);
+        assert_ne!(b.live.slots[slot].cast_flags & 0x1fff, 0, "a row is held");
+        b.check(2, ev, &img(zone::exile(4)), "LKI image");
     });
 }

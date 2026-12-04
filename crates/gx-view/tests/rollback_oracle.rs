@@ -177,7 +177,7 @@ macro_rules! rollback_oracle {
                 let ability = Event::new(K::PushAbility, 1)
                     .with_seat(2)
                     .with_a((at + 6) as u32)
-                    .with_b(o(&g, 5 * N + 2))
+                    .with_b(host)
                     .with_c(3);
                 let ability = em::<NoJournal>(&mut g, &mut d, ability, &[])
                     .expect("ability")
@@ -240,7 +240,7 @@ macro_rules! rollback_oracle {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
-                    K::TargetLki | K::GroupLki => {
+                    K::TargetLki | K::GroupLki | K::SourceLki => {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
@@ -396,6 +396,10 @@ macro_rules! rollback_oracle {
                         w[..TRIG_LKI_WORDS].fill(7);
                         (w[0], w[1]) = (lo, hi);
                         return Some((Event::new(K::GroupLki, 1).with_c(0), TRIG_LKI_WORDS));
+                    }
+                    K::SourceLki => {
+                        (w[0], w[1]) = (objs[0] as u16, (objs[0] >> 16) as u16);
+                        return Some((Event::new(K::SourceLki, 1).with_b(objs[6]), TRIG_LKI_WORDS));
                     }
                     K::DropTurn => {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
@@ -675,16 +679,12 @@ macro_rules! rollback_oracle {
                         continue;
                     }
                     let (mut ok, mut bytes) = (0, 0);
+                    let n = payload(k, &mut words);
                     for i in 0..3 {
                         (*sg, *sd) = (*base, *base_d);
                         let mut xw = [0u16; 192];
-                        if let Some((ev, n)) = extra(k, i, &mut sg, &mut sd, &objs, &mut xw) {
-                            let p = if n > 0 {
-                                &xw[..n]
-                            } else {
-                                let m = payload(k, &mut words);
-                                &words[..m]
-                            };
+                        if let Some((ev, len)) = extra(k, i, &mut sg, &mut sd, &objs, &mut xw) {
+                            let p = if len > 0 { &xw[..len] } else { &words[..n] };
                             for between in [true, false] {
                                 let bufs = (&mut *g, &mut *d, &mut *full, &mut *w);
                                 let r = check(ev, p, between, (&sg, &sd), bufs, &mut bad);
@@ -693,7 +693,6 @@ macro_rules! rollback_oracle {
                             }
                         }
                     }
-                    let n = payload(k, &mut words);
                     // Each `a` operand in turn, up to two successes each (an
                     // object's role, not the count, is what differs).
                     for &a in &objs {

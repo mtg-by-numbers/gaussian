@@ -97,6 +97,10 @@ impl<B: MarkOps> Regions<'_, B> {
                 .target_lki_tail()
                 .is_some_and(|t| t.obj == ev.b && (ev.c() as usize) < t.n),
             K::GroupLki => self.group_lki_resolves(ev),
+            // `b` is the stack ability that takes the source's row; `a` is a
+            // payload word offset (checked by the fold against
+            // `payload.len()`), never an index.
+            K::SourceLki => self.live(ev.b).is_ok(),
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps

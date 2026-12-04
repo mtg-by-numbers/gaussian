@@ -599,7 +599,7 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 ## Event kinds
 
-The catalogue in [03](hld/03-events-journal.md), by event group: 81 kinds below ordinal 96 (measured at dfcd05e4), ordinals 66 to 69, 71 to 75, 77 to 79 and 93 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
+The catalogue in [03](hld/03-events-journal.md), by event group: 82 kinds below ordinal 96 (measured at 43dd21fb), ordinals 66 to 69, 71 to 75, 77 to 79 and 94 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
 <details>
 <summary>Event kinds by group: 16 rows</summary>
@@ -617,7 +617,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 81 kinds below 
 | control | `FramePush`, `FramePop`, `FrameSet`, `SbaChecked`, `EmptyBatch`, `MarkOpen`, `MarkClose`, `SaveLine` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
-| effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear`, `ShieldEnd`, `PendingLki`, `ShieldAdd`, `TargetLki`, `GroupLki` |
+| effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear`, `ShieldEnd`, `PendingLki`, `ShieldAdd`, `TargetLki`, `GroupLki`, `SourceLki` |
 | random | `Chance` |
 | game | `SeatLeaves`, `GameOver`, `Restart`, `GameSetup`, `TailOwed` |
 | history | `Tally`, `Act` |
