@@ -125,7 +125,8 @@ pub struct RealBook {
     rules: rule::Rules,
     /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
     combat: rule::Combat,
-    /// Player rules (`Program::has_player_rules`, `Program::player_rules`).
+    /// Player rules and can't be countered (`Program::has_player_rules`,
+    /// `Program::player_rules`, `Program::cant_be_countered`).
     players: rule::Players,
     /// Replacement and prevention definitions (`Program::has_repl_defs`,
     /// `Program::repl_defs`).
@@ -440,6 +441,9 @@ impl Program for RealBook {
     }
     fn player_rules(&self, card: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.row(card).map_or(&[], |r| &r.player_rules)
+    }
+    fn cant_be_countered(&self, card: u16, _: u8) -> bool {
+        self.row(card).is_some_and(|r| r.cant_be_countered)
     }
     fn name_count(&self) -> u32 {
         self.len() as u32

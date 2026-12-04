@@ -10,7 +10,9 @@
 //! The parts themselves are read like any
 //! layer part (`super::statics`, `super::effects`: `layer::RULES`); the checks
 //! are the row's `Row::combat` (`gx_compile::combat`), and the player rules the
-//! row's `Row::player_rules` (`gx_compile::player_rule`).
+//! row's `Row::player_rules` (`gx_compile::player_rule`); a card that can't be
+//! countered is asked per counter (`Program::cant_be_countered`, CR 101.2), so
+//! it has no fact.
 //!
 //! Cost: built once with the program; a read is one flag.
 

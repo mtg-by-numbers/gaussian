@@ -1,7 +1,8 @@
 //! `gx-scenario::run::engine::program::player_rule`: the `player-rule` group's
-//! card-table words compiled for the engine (CR 402.2, 305.2, 601.3e, 702.11c).
-//! `row` runs for every def after the base row is built; the group has no
-//! `link` and no `triggered` event word.
+//! card-table words compiled for the engine (CR 402.2, 305.2, 601.3e, 702.11c)
+//! and a spell that can't be countered (CR 101.2). `row` runs for every def
+//! after the base row is built; the group has no `link` and no `triggered`
+//! event word.
 
 use super::{Ids, Row, TriggerWord, words};
 use crate::dsl::Def;
@@ -59,5 +60,6 @@ pub(super) fn row(
             },
         });
     }
+    row.cant_be_countered = d.player_rule.cant_be_countered;
     Ok(())
 }

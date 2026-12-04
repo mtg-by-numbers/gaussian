@@ -241,6 +241,8 @@ pub struct Row {
     /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
     /// [`crate::player_rule`], `Program::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
+    /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
+    pub cant_be_countered: bool,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -553,9 +555,9 @@ fn abilities<'a>(
             }
             Ability::Prototype { .. } => {}
             Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
-            // "Can't be countered" (CR 101.2) is lowered by no family yet: its
-            // `COUNTER` reader lands with M1L-16d, so the ability refuses.
-            Ability::CantBeCountered => return Err("engine:cant be countered".into()),
+            // The card can't be countered (CR 101.2): a face fact, read by the
+            // `COUNTER` op, not a layer part.
+            Ability::CantBeCountered => row.cant_be_countered = true,
             a @ (Ability::ColourIndicator(_)
             | Ability::CounterBand(_)
             | Ability::EntersPrepared) => {

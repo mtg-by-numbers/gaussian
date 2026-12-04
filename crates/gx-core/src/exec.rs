@@ -53,6 +53,7 @@ mod route;
 mod seat_ops;
 mod sets;
 mod zone_move;
+mod zone_ops;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
@@ -689,44 +690,7 @@ impl<'w> Exec<'w> {
             // CR 701.6a, 113.7, 702.34a: a countered spell goes to its owner's
             // graveyard (or exile if cast with flashback); a countered ability
             // leaves the stack and ceases to exist.
-            Opcode::Counter => {
-                let Some(si) = live(g, get!(a)) else {
-                    return Ok(None);
-                };
-                let n = g.regions().n;
-                let Some((inc, zn, dest, ability)) = g.regions().slots.get(si).map(|s| {
-                    let to = crate::control::cast::origin::leave_to_slot(s, n)
-                        .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
-                    (s.incarnation, s.zone, to, s.stack_source != 0)
-                }) else {
-                    return Ok(None);
-                };
-                if zn == zone::stack(n) {
-                    let obj = ObjRef {
-                        slot: si as u16,
-                        incarnation: inc,
-                    };
-                    if ability {
-                        self.stage(
-                            Event::new(K::PopStack, 0)
-                                .with_a(obj.to_u32())
-                                .with_cause(Cause::Counter as u8),
-                            pc,
-                        )?;
-                    } else {
-                        self.stage(
-                            Event::zone_move(
-                                0,
-                                obj.to_u32(),
-                                pack_dest(dest, Pos::Top),
-                                Cause::Counter,
-                            ),
-                            pc,
-                        )?;
-                        self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
-                    }
-                }
-            }
+            Opcode::Counter => self.counter_op::<J, L, G>(g, d, log, get!(a), a, pc)?,
             Opcode::Mill => {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).
                 let s = Self::seat(g, get!(a), pc, op)?;

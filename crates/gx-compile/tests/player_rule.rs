@@ -146,6 +146,47 @@ fn a_player_rule_is_no_layer_part() {
     assert_eq!(row.player_rules.len(), 1);
 }
 
+/// CR 101.2: the stack-scoped prohibition of a counter is a face fact, not a
+/// static row. The face is a creature, so no spell ability is needed.
+#[test]
+fn cant_be_countered_is_a_face_fact() {
+    let json = format!(
+        r#"{{
+            "characteristics": {{
+                "card_types": ["Creature"],
+                "supertypes": [],
+                "subtypes": ["Bear"],
+                "mana_cost": [{{"Generic": 0}}],
+                "power_toughness": [2, 2]
+            }},
+            "abilities": [{{
+                "kind": "Keyword",
+                "args": {{"kind": "Flash"}}
+            }}, {{
+                "kind": "Scoped",
+                "args": {{
+                    "zones": ["Stack"],
+                    "condition": null,
+                    "ability": {{
+                        "kind": "Static",
+                        "args": {{
+                            "kind": "Ordinary",
+                            "affected": {AFFECTED},
+                            "changes": [{{"kind": "Rule", "args": {{"Prohibit": "Counter"}}}}]
+                        }}
+                    }}
+                }}
+            }}]
+        }}"#
+    );
+    let row = compile(&json).expect("compiles");
+    assert!(row.cant_be_countered);
+    assert!(row.statics.is_empty());
+}
+
+/// The source spell on the stack, as the release writes it.
+const AFFECTED: &str = r#"{"Objects":{"kind":"Zone","args":{"kind":"Spell","scope":{"Shared":"Stack"},"filter":{"kind":"SameObject","args":{"kind":"Source"}}}}}"#;
+
 /// A fifth rule on one face refuses: routine ids leave room for four.
 #[test]
 fn a_fifth_player_rule_refuses() {

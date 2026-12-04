@@ -45,6 +45,7 @@ gx_tests(
     card_data = [
         "activate_reduce",
         "anchor_words",
+        "cant_be_countered",
         "case_layout",
         "census",
         "census_out",
