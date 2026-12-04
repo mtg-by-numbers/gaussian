@@ -333,6 +333,9 @@ impl ScenarioProgram {
                 (Mutation::SpellCopyLost, Some(t)) => routine(Some(
                     &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
                 ))?,
+                (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
+                    routine(Some(&mutant::rules::choose_first(t)))?
+                }
                 (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
             },
             consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,

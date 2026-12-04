@@ -84,6 +84,9 @@ group! {
     /// A "the Nth time this turn" trigger's count is not tested: every draw or
     /// life gain fires it (CR 603.2).
     NthCountsAll,
+    /// A resolution's choice between instruction lists is never posed: the
+    /// first list is always done (CR 608.2d).
+    ChooseOneAlwaysFirst,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -169,7 +172,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "first-life-gain-each-turn",
         ],
     ),
+    // Only a scenario with a choice between lists has a choice to skip.
+    (
+        M::ChooseOneAlwaysFirst,
+        &["608.2d"],
+        &["choose-one-of-two-on-resolution"],
+    ),
 ];
+
+/// [`Mutation::ChooseOneAlwaysFirst`]: `text` with each option choice
+/// (`CHOOSE_VALUE rN, #(256 + n), ..`) replaced by `ADD rN, #0, #0`, so the
+/// index stays 0, the first list.
+pub(in crate::run::engine) fn choose_first(text: &str) -> String {
+    let line = |l: &str| -> String {
+        let t = l.trim();
+        let reg = t.strip_prefix("CHOOSE_VALUE ").and_then(|r| r.split(',').next());
+        match reg {
+            Some(r) if t.contains("#25") || t.contains("#26") => format!(" ADD {r}, #0, #0"),
+            _ => l.to_owned(),
+        }
+    };
+    text.split(';').map(line).collect::<Vec<_>>().join(";")
+}
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
 const UNTAP: u8 = 0;

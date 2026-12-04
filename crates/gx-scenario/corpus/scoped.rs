@@ -440,4 +440,26 @@ mod tests {
             );
         }
     }
+
+    /// CR 608.2d: with the choice never posed, the controller is not asked.
+    #[test]
+    fn choose_one_always_first_fails_at_the_decision() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let f = root.join("scenarios/608/choose-one-of-two-on-resolution.scn");
+        let good = run::run_file(&root, &f, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass);
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &f,
+            &inputs.pin,
+            &mut run::CoreEngine::mutant(M::ChooseOneAlwaysFirst),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(fails) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert!(fails[0].msg.contains("Decision"), "{fails:?}");
+    }
 }

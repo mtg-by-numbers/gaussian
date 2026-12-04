@@ -298,9 +298,12 @@ fn ability_row(
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
     if mana
-        && crate::walk::all(&body.effects)
-            .iter()
-            .any(|e| matches!(e, gx_ir::effect::Effect::May(_)))
+        && crate::walk::all(&body.effects).iter().any(|e| {
+            matches!(
+                e,
+                gx_ir::effect::Effect::May(_) | gx_ir::effect::Effect::ChooseOne(_)
+            )
+        })
     {
         return Err("engine:may in a mana ability".into());
     }
