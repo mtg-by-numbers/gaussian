@@ -21,7 +21,7 @@
 //!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
@@ -31,13 +31,13 @@ use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
-use gx_ir::ability::TriggerEvent;
 use gx_prog::spell::{On, seat, this};
 
 mod colours;
 use colours::ability_colours;
 pub(crate) mod copy;
 mod keyword;
+mod kicked;
 mod manatrig;
 mod nth;
 mod pending;

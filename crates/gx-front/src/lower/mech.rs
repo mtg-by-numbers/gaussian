@@ -519,6 +519,17 @@ fn kicker_cost(
     Ok(pips(&m.pips, m.generic))
 }
 
+/// The cost of a `CostBranch` ability with keyword `Kicker` (`kicker_branch`):
+/// the same mana-only shape, and the same refusal name, as the `Kicker`
+/// mechanic's (CR 702.33a, 702.33b).
+pub(crate) fn branch_kicker_cost(x: &Value) -> Result<Pips, Refusal> {
+    let refused = || "engine:mechanic Kicker".to_owned();
+    let c = || -> Result<ManaCost, Refusal> {
+        mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
+    };
+    kicker_cost(x, &refused, &c)
+}
+
 /// A kicker cost's [`Pips`] from its W, U, B, R, G, C pip counts and its
 /// generic mana: coloured pips in that order, generic last.
 pub(crate) fn pips(coloured: &[u8; 6], generic: u8) -> Pips {

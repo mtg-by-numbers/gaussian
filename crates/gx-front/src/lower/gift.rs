@@ -108,7 +108,7 @@ fn programs(v: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// The instructions of one `Program`.
-fn program(v: &Value) -> Result<Vec<Effect>, Refusal> {
+pub(super) fn program(v: &Value) -> Result<Vec<Effect>, Refusal> {
     instructions(field(v, "instructions").arr().unwrap_or(&[]))
 }
 
@@ -130,7 +130,7 @@ fn targets(promised: &[Target], unpromised: &[Target]) -> Result<Vec<Target>, Re
 }
 
 /// The plain target kind of a target (CR 115.1).
-fn base(k: TargetKind) -> TargetBase {
+pub(super) fn base(k: TargetKind) -> TargetBase {
     match k {
         TargetKind::Player => TargetBase::Player,
         TargetKind::Object(z) => TargetBase::Object(z),

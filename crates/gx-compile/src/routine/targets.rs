@@ -20,6 +20,8 @@ use gx_ir::value::Value;
 struct Seen {
     hi: u8,
     mask: u8,
+    /// Target indexes whose divided share is read (`Value::Share`, CR 601.2d).
+    share: u8,
     info: u8,
     moved: u8,
     returned: u8,
@@ -38,6 +40,13 @@ pub(crate) fn mask(list: &[Effect]) -> u8 {
     let mut seen = Seen::default();
     effects(list, &mut seen);
     seen.mask
+}
+
+/// Bit mask of target indexes `0..8` whose divided share `list` reads.
+pub(crate) fn share_mask(list: &[Effect]) -> u8 {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.share
 }
 
 /// Bit mask of target indexes `0..8` referenced anywhere in `c`.
@@ -252,7 +261,12 @@ fn value(v: &Value, seen: &mut Seen) {
     match v {
         Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
         // M1T-5 (seam M1-IR2): the share of target `i`.
-        Value::Share(i) => note(*i, seen),
+        Value::Share(i) => {
+            note(*i, seen);
+            if *i < 8 {
+                seen.share |= 1 << *i;
+            }
+        }
         Value::Count(s) => obj_set(s, seen),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
