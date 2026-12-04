@@ -1,7 +1,7 @@
 //! Seam M1Z-3 (D-LABEL): the appended IR variants of the last M1 tail lanes
 //! (M1Z-4 to M1Z-13) are reachable and refused by name, each by its own
 //! refusal arm ([`stub`]); the lane that builds a variant replaces that arm
-//! and leaves this file alone.
+//! and deletes the variant's case here in the same pull request (#2153).
 //!
 //! Routine-level variants compile a hand-built body; face-level variants
 //! (static conditions and changes) compile a hand-built card through
@@ -21,16 +21,13 @@ use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value;
 
-/// Asserts a seam refusal: `got` is exactly the variant's own `want` while the
-/// variant is a stub. Once its lane builds it, the compile succeeds or refuses
-/// for another reason (never a "not built"), and this passes, so no lane edits
-/// this file. A variant wired to another variant's stub always fails.
+/// Asserts a seam refusal: `got` is exactly the variant's own `want`. A
+/// variant that compiles (`None`), even to nothing, or refuses for any other
+/// reason fails (#2153): the lane that builds it deletes its case here, and a
+/// variant wired to another variant's stub fails too.
 #[track_caller]
 fn stub(got: Option<String>, want: &str) {
-    match got {
-        Some(e) if e.ends_with(" not built") => assert_eq!(e, want),
-        _ => {}
-    }
+    assert_eq!(got.as_deref(), Some(want));
 }
 
 /// The refusal compiling `effect` alone produces, `None` when it compiles.
