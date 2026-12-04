@@ -17,11 +17,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 604.1 | Statics are statements that are always true; they are not activated or triggered | `gx-compile::routine` static lowering to effect parts | `compile` | follows: statics always on in their zone |
 | 604.2 | Statics create continuous effects, some of them prevention or replacement, active while the source is in its zone | `gx-view::ce` entries; replacement parts to `gx-view::repl_index` | `view` | follows: controller scope and `other` source exclusion (`scenarios/604/an-anthem-pumps-only-its-controllers-creatures.scn`, `scenarios/604/another-creature-you-control-excludes-the-source.scn`) |
 | 604.3 | Characteristic-defining abilities | `gx-view::ce` `cda` flag, zone mask = all zones (a counted size applies in exile: `scenarios/604/a-cda-sets-size-to-a-count.scn`, `CdaBattlefieldOnly`) | `view` | follows |
-| 604.3a | The criteria that make a static a CDA | `gx-compile::routine` CDA classification from the IR | `compile` | follows: `gx-front::lower::cda` and `gx-compile::cda` lower CDAs to layer 7a; crate test `gx-front/tests/cda_count.rs` |
+| 604.3a | The criteria that make a static a CDA | `gx-compile::routine` CDA classification from the IR | `compile` | unknown: not traced; gx follows: `gx-front::lower::cda` and `gx-compile::cda` lower CDAs to layer 7a; crate test `gx-front/tests/cda_count.rs` |
 | 604.4 | Attached permanents' statics modify the object they are attached to without targeting | `gx-compile::filter` "attached-to" filter on `ATTACH` | `filter` | follows: attachment statics don't target |
 | 604.5 | Statics that function while the spell is on the stack | `gx-compile::routine` zone mask names the stack | `compile` | follows; gx unproven |
 | 604.6 | Statics that function in a zone the card could be cast or played from | `gx-compile::routine` zone mask names that zone | `compile` | follows; gx unproven |
-| 604.7 | Statics never use last known information | `gx-view::ce` entry dies with its source; no LKI read path for statics | `view` | follows: scenario `a-static-effect-ends-when-its-source-leaves` |
+| 604.7 | Statics never use last known information | `gx-view::ce` entry dies with its source; no LKI read path for statics | `view` | unknown: not traced; gx follows: scenario `a-static-effect-ends-when-its-source-leaves` |
 
 ## How the reference engines do it
 

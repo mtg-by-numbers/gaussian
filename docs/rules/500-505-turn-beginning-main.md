@@ -88,14 +88,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 503 | Group title | none | `definition` | none |
 | 503.1 | Upkeep: no turn-based actions; active player gets priority | `gx-core::control::step` | `frame` | follows |
 | 503.1a | Untap and upkeep triggers go on the stack before priority | `gx-core::control::trigger` before the first Priority | `frame` | follows |
-| 503.2 | "After upkeep" with several upkeeps means after the first | `gx-view::cast_cand` timing reads the turn's upkeep count in `TURN` | `view` | not-impl: no per-turn upkeep count; "after upkeep" timing is not read from `TURN` |
+| 503.2 | "After upkeep" with several upkeeps means after the first | `gx-view::cast_cand` timing reads the turn's upkeep count in `TURN` | `view` | unknown: not reached; gx not-impl: no per-turn upkeep count; "after upkeep" timing is not read from `TURN` |
 | 504 | Group title | none | `definition` | none |
 | 504.1 | The active player draws; no stack | `gx-core::control::step` draw TurnBased: `DRAW` op | `frame` | follows |
 | 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
 | 505 | Group title | none | `definition` | none |
 | 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows |
 | 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows |
-| 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | partial: ordinary turns keep first main precombat (scenario `only-the-first-main-phase-is-precombat`); extra mains not counted |
+| 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached; gx partial: ordinary turns keep first main precombat (scenario `only-the-first-main-phase-is-precombat`); extra mains not counted |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main `actions` (not built: `id::MAIN1` is unhandled, so no Saga lore-counter turn-based action) | `frame` | follows; gx unbuilt |

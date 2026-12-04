@@ -72,7 +72,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.70-701.70a | Recruit: draw, discard, maybe a token | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
 | 701.71-701.71a | Empower Jace: create or grow a Jace token | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
 | 701.72-701.72b | Assimilate: take control of a permanent, or put a card from another zone onto the battlefield, with a +1/+1 counter, as a Borg artifact creature (new at the 2026-11-06 pin) | `gx-compile::keyword` routine: `GainControl` or `ZoneMove`, `CounterAdd`, a layer 4 type entry in `gx-view::ce` | `compile` | unknown: not located; gx unbuilt |
-| 701.72c | Assimilate: "assimilated with this" refers only to permanents its own assimilate ability took | `gx-compile::routine` linked-ability set (607) | `compile` | not-impl: assimilate keyword action not built |
+| 701.72c | Assimilate: "assimilated with this" refers only to permanents its own assimilate ability took | `gx-compile::routine` linked-ability set (607) | `compile` | unknown: not located; gx unbuilt; gx not-impl: assimilate keyword action not built |
 
 ## How the reference engines do it
 

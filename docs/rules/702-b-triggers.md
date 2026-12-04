@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | n/a: group title |
+| 702.100 | Evolve: group title | `gx-compile::keyword` trigger template | `compile` | none; gx n/a: group title |
 | 702.100a | Evolve: entering creature with greater power or toughness; one counter | `gx-view::trig_index` entry on `ZoneMove`; intervening if in `gx-core::control::resolve` (608.2a) | `index` | partial: evolve intervening-if trigger and resolution recheck incomplete; gx unbuilt |
 | 702.100b | Evolve: "evolves" means a counter was put by its own evolve | `gx-state::event` `Act` (evolved) from the routine | `event` | follows; gx unbuilt |
 | 702.100c | Evolve: a noncreature has no greater power or toughness | intervening if filter: both sides must be creatures | `filter` | follows; gx unbuilt |

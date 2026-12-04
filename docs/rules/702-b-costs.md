@@ -168,9 +168,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.194 | Teamwork: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.194a-702.194b | Teamwork: optional cost of tapping creatures with total power N; cast using teamwork | `gx-core::control::cast` 601.2b additional cost choice with an object leg; `teamwork` link bit | `decision` | follows; gx unbuilt |
 | 702.194c | Teamwork: targets of a teamwork-only part chosen only if used | cost plan `addl` bit read by 601.2c target slots | `frame` | follows; gx unbuilt |
-| 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
-| 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | not-impl: beam me up not built; no graveyard cast with a return cost |
-| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | not-impl: beam me up not built |
+| 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located; gx unbuilt; gx n/a: group title |
+| 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | unknown: not located; gx unbuilt; gx not-impl: beam me up not built; no graveyard cast with a return cost |
+| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | unknown: not located; gx unbuilt; gx not-impl: beam me up not built |
 
 </details>
 

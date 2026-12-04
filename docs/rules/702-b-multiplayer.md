@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 702.106 | Hidden agenda: group title | `gx-compile::keyword` keyword row ([904-905](904-905-archenemy-conspiracy.md), [15](../hld/15-everything-in.md)) | `deferred` | not-impl: conspiracy hidden-agenda keyword absent; gx unbuilt |
 | 702.106a-702.106f | Hidden agenda and double agenda: face-down conspiracy, a secretly chosen name, the reveal special action, linked abilities, reveal on leaving | `gx-compile::keyword` face-down command-zone conspiracy, a hidden named-card choice, a reveal special action in `gx-core::legal` ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: secret name note and command-zone face-up action absent; gx unbuilt |
-| 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.124 | Partner: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.124a | Partner abilities modify Commander deck construction before the game | `gx-prog::format` deck check ([903](903-commander.md)) | `check` | follows; gx unproven |
 | 702.124b | Partner: 100 cards including both commanders; both start in the command zone | `gx-prog::format` deck check; `gx-core::control::game` setup | `check` | follows; gx unproven |
 | 702.124c | Partner: colour identity is the union of both | `gx-compile::layout` identity union per seat | `compile` | follows; gx unproven |
@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.124k | Choose a Background: pair with a legendary Background enchantment | `gx-prog::format` deck check pairing kind `background` | `check` | not-impl: Choose a Background commander pairing absent; gx unproven |
 | 702.124m | Doctor's companion: pair with a legendary Time Lord Doctor creature | `gx-prog::format` deck check pairing kind `doctor`, filter on subtypes Time Lord and Doctor | `check` | partial: Accepts any Doctor; gx unproven |
 | 702.124n | Partner: naming one partner ability means only it | `gx-compile::keyword` pairing kind ids | `compile` | follows; gx unbuilt |
-| 702.139 | Companion: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.139 | Companion: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.139a | Companion: reveal from outside the game if the condition holds; {3} special action into the hand | `gx-prog::format` deck check condition filter; `gx-core::control::game` pregame reveal; `gx-core::legal` special action (116.2g) | `check` | partial: registered as understood: the keyword is inert in the deck, but there is no pregame; gx unproven |
 | 702.139b | Companion: the starting deck is the deck after sideboarding; in Commander it includes the commander | `gx-prog::format` deck check input = main deck + command zone cards | `check` | not-impl: no outside-the-game zone or companion special action; gx unproven |
 | 702.139c-702.139d | Companion: once in the hand it stays in the game; it may enter Commander games this way | `gx-state::zone` `ZoneMove` from the seat's outside-the-game slot (`gx-state::store`) into the hand makes a game object | `event` | not-impl: no outside-the-game zone or companion special action; gx unbuilt |
