@@ -392,67 +392,7 @@ impl Board {
                         b.note_cast(&o, ff);
                     }
                 }
-                Place::Battlefield => {
-                    // The creature census needs no printed facts: a token
-                    // prints none, and it is still a creature the seat can
-                    // attach to (CR 111.1, 701.3a).
-                    if o.types & CREATURE != 0
-                        && o.controller == 0
-                        && let Some(cell) = b.own_cre.get_mut(b.n_own)
-                    {
-                        *cell = o.at;
-                        b.n_own += 1;
-                    }
-                    let Some(ff) = v.facts_of(&o, p) else {
-                        continue;
-                    };
-                    if ff.produces != 0 || ff.produces_any {
-                        if o.status & status::TAPPED == 0 {
-                            // One source taps for one mana (CR 605.1a); a
-                            // source that can make several colours still
-                            // makes one.
-                            b.producible = b.producible.saturating_add(1);
-                        }
-                        if b.n_prod >= PRODUCERS {
-                            b.overflow = true;
-                        } else {
-                            b.prod[b.n_prod] = Producer {
-                                colours: ff.produces & produce::COLOURS,
-                                any: ff.produces_any,
-                            };
-                            b.n_prod += 1;
-                        }
-                    }
-                    // Only a permanent with a non-mana ability is a source an
-                    // activation option can name (CR 602.1): a land's mana
-                    // abilities are paid by the engine and never listed here.
-                    if !ff.abilities[..usize::from(ff.n_abilities)]
-                        .iter()
-                        .any(|a| !a.mana)
-                    {
-                        continue;
-                    }
-                    if b.n_src >= SOURCES {
-                        b.overflow = true;
-                        continue;
-                    }
-                    b.src[b.n_src] = Source {
-                        at: o.at,
-                        controller: o.controller,
-                        types: o.types,
-                        keywords: o.keywords,
-                        loyalty: o
-                            .counters
-                            .iter()
-                            .find(|c| c.0 == LOYALTY)
-                            .map_or(0, |c| c.1),
-                        attached: o.attached,
-                        bearer_own: false,
-                        ab: ff.abilities,
-                        n_ab: ff.n_abilities,
-                    };
-                    b.n_src += 1;
-                }
+                Place::Battlefield => b.note_battlefield(v, p, &o),
                 Place::Stack => {
                     // CR 405.1: an object on the stack another seat controls.
                     // A spell is a card; an ability is a stack object with no
@@ -477,6 +417,71 @@ impl Board {
             b.src[i].bearer_own = b.own_cre[..b.n_own].contains(&at);
         }
         b
+    }
+
+    /// Keeps what the priority fill reads of one battlefield permanent `o`:
+    /// the seat's creature census, the mana producers and the sources of an
+    /// activated ability.
+    fn note_battlefield(&mut self, v: &SeatView<'_>, p: &Pending<'_>, o: &Object) {
+        // The creature census needs no printed facts: a token
+        // prints none, and it is still a creature the seat can
+        // attach to (CR 111.1, 701.3a).
+        if o.types & CREATURE != 0
+            && o.controller == 0
+            && let Some(cell) = self.own_cre.get_mut(self.n_own)
+        {
+            *cell = o.at;
+            self.n_own += 1;
+        }
+        let Some(ff) = v.facts_of(o, p) else {
+            return;
+        };
+        if ff.produces != 0 || ff.produces_any {
+            if o.status & status::TAPPED == 0 {
+                // One source taps for one mana (CR 605.1a); a
+                // source that can make several colours still
+                // makes one.
+                self.producible = self.producible.saturating_add(1);
+            }
+            if self.n_prod >= PRODUCERS {
+                self.overflow = true;
+            } else {
+                self.prod[self.n_prod] = Producer {
+                    colours: ff.produces & produce::COLOURS,
+                    any: ff.produces_any,
+                };
+                self.n_prod += 1;
+            }
+        }
+        // Only a permanent with a non-mana ability is a source an
+        // activation option can name (CR 602.1): a land's mana
+        // abilities are paid by the engine and never listed here.
+        if !ff.abilities[..usize::from(ff.n_abilities)]
+            .iter()
+            .any(|a| !a.mana)
+        {
+            return;
+        }
+        if self.n_src >= SOURCES {
+            self.overflow = true;
+            return;
+        }
+        self.src[self.n_src] = Source {
+            at: o.at,
+            controller: o.controller,
+            types: o.types,
+            keywords: o.keywords,
+            loyalty: o
+                .counters
+                .iter()
+                .find(|c| c.0 == LOYALTY)
+                .map_or(0, |c| c.1),
+            attached: o.attached,
+            bearer_own: false,
+            ab: ff.abilities,
+            n_ab: ff.n_abilities,
+        };
+        self.n_src += 1;
     }
 
     /// Keeps `ff`'s mana value as the reserve when `ff` is an instant-speed
