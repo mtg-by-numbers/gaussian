@@ -353,6 +353,11 @@ impl<P: Program> Table<P> {
         self.events.len() as i64
     }
 
+    /// Whether `seq` is the live position (the last event's number).
+    pub fn at_head(&self, seq: i64) -> bool {
+        seq == self.head()
+    }
+
     fn names(&self) -> Names<'_> {
         Names {
             defs: &self.defs,
