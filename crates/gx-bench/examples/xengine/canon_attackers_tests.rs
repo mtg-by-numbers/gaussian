@@ -15,8 +15,8 @@ use gx_prog::spell::{Ability, ModePick, Spell, Timing};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_view::ce::part::{Face, Program};
-use gx_view::chars::kw;
+use gx_view::ce::part::{Face, Filter, Op as PartOp, Part, Program, Static, layer};
+use gx_view::chars::{ch_flag, kw};
 
 use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
 use super::super::test_session;
@@ -34,6 +34,15 @@ const CARD_TAPPER: u16 = 24;
 const CARD_SPRING: u16 = 25;
 /// Invented card id of a vigilance 2/2 with `{T}: Add {G}{G}`.
 const CARD_WATCH_TAPPER: u16 = 26;
+/// Invented card id of a non-vigilance 2/2 that attacks each combat if able,
+/// with `{T}: Add {G}{G}`.
+const CARD_REQ_TAPPER: u16 = 27;
+const REQ_ROUTINE: u16 = 0x5A00;
+const REQ_STATIC: [Static; 1] = [Static {
+    routine: REQ_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
 
 const TOLL_CHECK: [Check; 1] = [Check {
     kind: CombatCheckKind::AttackCost,
@@ -74,7 +83,7 @@ impl ModeTaxBook {
 impl Program for ModeTaxBook {
     fn face(&self, card: u16, face: u8) -> Face {
         match card {
-            CARD_TAPPER => Face {
+            CARD_TAPPER | CARD_REQ_TAPPER => Face {
                 types: types::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -112,6 +121,31 @@ impl Program for ModeTaxBook {
 
     fn has_combat_checks(&self) -> bool {
         true
+    }
+
+    fn has_rules(&self) -> bool {
+        true
+    }
+
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        if card == CARD_REQ_TAPPER {
+            &REQ_STATIC
+        } else {
+            self.base.statics(card, face)
+        }
+    }
+
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        (routine == REQ_ROUTINE && part == 0).then_some(Part {
+            layer: layer::RULES,
+            op: PartOp::Rule,
+            arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
     }
 
     fn combat_checks(&self, card: u16, _face: u8) -> &[Check] {
@@ -153,7 +187,12 @@ impl Program for ModeTaxBook {
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
-        if i == 0 && matches!(card, CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER) {
+        if i == 0
+            && matches!(
+                card,
+                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER
+            )
+        {
             Some(Ability {
                 tap: true,
                 mana: true,
@@ -176,7 +215,10 @@ impl Program for ModeTaxBook {
 
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         if let Some(card) = routine.checked_sub(0x5B00)
-            && matches!(card, CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER)
+            && matches!(
+                card,
+                CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER | CARD_REQ_TAPPER
+            )
         {
             return self.ability(card, 0, 0);
         }
@@ -464,5 +506,38 @@ fn vigilance_mana_attacker_keeps_tap_mana_for_first_tax_only() {
         !offers_taxed_second,
         "second attacker still cannot pay a second {{2}}, opts={:016x?}",
         opts[1]
+    );
+}
+
+/// `#1631` (CR 508.1d, 508.1f, 508.1i): a required non-vigilance attacker taps
+/// as an attacker is declared (508.1f) before attack-tax mana abilities are
+/// activated (508.1i), so its `{T}` mana cannot fund an earlier-posed optional
+/// attacker's tax. The optional attacker (lower ref) must not be offered the
+/// taxed defender, and the required one must still be posed and attack.
+#[test]
+fn required_mana_attacker_does_not_fund_an_earlier_attackers_tax() {
+    let (taxed_def, posed, opts, stopped, trace) =
+        run_taxed_attack(&[CARD_PLAIN, CARD_REQ_TAPPER, CARD_SPRING]);
+    assert!(
+        !stopped,
+        "the required attacker must not be skipped, trace:\n{trace}"
+    );
+    assert_eq!(
+        posed.len(),
+        2,
+        "expected 2 posed attackers, trace:\n{trace}"
+    );
+    let offers_taxed_first = opts[0]
+        .iter()
+        .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def));
+    assert!(
+        !offers_taxed_first,
+        "the optional attacker must not be offered the taxed defender, opts={:016x?}",
+        opts[0]
+    );
+    assert_eq!(
+        unpack(posed[1].1).act,
+        act::ATTACK,
+        "required attacker attacks"
     );
 }
