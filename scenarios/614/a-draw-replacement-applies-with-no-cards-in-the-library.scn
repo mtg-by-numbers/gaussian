@@ -1,0 +1,31 @@
+# "Some effects replace card draws. These effects are applied even if no
+# cards could be drawn because there are no cards in the affected player's
+# library" (CR 614.11). With an empty library a draw that "gains 1 life
+# instead" still happens: the life is gained and the player, who drew
+# nothing, does not lose the game for it (CR 704.5b).
+scenario a-draw-replacement-applies-with-no-cards-in-the-library
+cites 614.11
+source cr-rule 614.11
+seats 2
+format duel
+tag replace draw
+
+[setup]
+card p1 battlefield "Stub Draw To Life"
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+life p1 21
+events Draw 0
+alive p1
+
+[actions]
+p1 pass
+
+[expect]
+alive p1

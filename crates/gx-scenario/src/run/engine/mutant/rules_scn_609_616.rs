@@ -4,9 +4,28 @@
 //! to the scenarios that prove it.
 
 use super::hooks::Hooks;
+use crate::run::Refusal;
+use crate::run::engine::{Game, Layout};
+use gx_state::event::emit::shield_flag;
+use gx_prog::op::Opcode;
+use gx_state::zone;
+use std::any::Any;
 
 group! {
     RulesScn609;
+    /// A resolving spell's `SHIELD` creates no shield (CR 615.4 broken): a
+    /// prevention made in response to a damage spell never exists before the
+    /// damage event, so the damage is dealt.
+    ShieldMadeTooLate,
+    /// A draw from an empty library is not proposed to the replacement
+    /// probe: no draw replacement is applied to it (CR 614.11 broken).
+    EmptyDrawNotProposed,
+    /// A sequence of draws stops once one of its draws has been replaced:
+    /// the replacement's actions end it (CR 614.11a broken).
+    ReplacedDrawEndsSequence,
+    /// A draw of no cards still proposes one draw, so a draw replacement
+    /// applies to an event that never happens (CR 614.7 broken).
+    EmptyDrawProposed,
 }
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
@@ -14,10 +33,33 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ShieldMadeTooLate,
+    &["615.4"],
+    &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
+),
+(
+    M::EmptyDrawNotProposed,
+    &["614.11"],
+    &["a-draw-replacement-applies-with-no-cards-in-the-library"],
+),
+(
+    M::ReplacedDrawEndsSequence,
+    &["614.11a"],
+    &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
+),
+(
+    M::EmptyDrawProposed,
+    &["614.7"],
+    &["a-replacement-of-an-event-that-never-happens-does-nothing"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),
+    (M::EmptyDrawNotProposed, "gx-core::exec"),
+    (M::ReplacedDrawEndsSequence, "gx-core::exec"),
+    (M::EmptyDrawProposed, "gx-core::exec"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`).
@@ -25,4 +67,59 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::LANE
 }
 
-impl Hooks for M {}
+/// The used shield rows (the table's free bit is clear).
+fn live_shields<G: Layout>(g: &mut Game<G>) -> Vec<usize> {
+    let r = g.g.regions();
+    (0..r.shields.len())
+        .filter(|&k| r.shields_free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0))
+        .collect()
+}
+
+impl Hooks for M {
+    /// `ReplacedDrawEndsSequence`: the `DRAW` op reads its count as 1, so the
+    /// sequence's later draws never run (`gx-core::exec`'s draw loop).
+    fn regs<G: Layout>(self, _g: &mut Game<G>, code: Opcode, mut regs: [u32; 8]) -> [u32; 8] {
+        if self == M::ReplacedDrawEndsSequence && code == Opcode::Draw {
+            regs[1] = regs[1].min(1);
+        }
+        if self == M::EmptyDrawProposed && code == Opcode::Draw {
+            regs[1] = regs[1].max(1);
+        }
+        regs
+    }
+
+    /// `EmptyDrawNotProposed`: the `DRAW` op answers at once when the drawing
+    /// seat's library is empty (`gx-core::exec`'s draw loop never proposes it).
+    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        if self != M::EmptyDrawNotProposed || code != Opcode::Draw {
+            return None;
+        }
+        let seat = regs[0] as usize;
+        let r = g.g.regions();
+        let empty = seat < usize::from(g.seats) && zone::segment(r.order, r.zones, r.index, zone::library(seat)).is_empty();
+        empty.then_some(0)
+    }
+
+    /// `ShieldMadeTooLate`: a body shield row `SHIELD` just wrote
+    /// (`gx-core::exec::effect`) has nothing left to prevent, so it never serves a damage
+    /// event that follows.
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &super::Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        match self {
+            M::ShieldMadeTooLate => {
+                for k in live_shields(g) {
+                    let r = g.g.regions();
+                    if r.shields[k].flags & shield_flag::BODY != 0 {
+                        r.shields[k].remaining = 0;
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}

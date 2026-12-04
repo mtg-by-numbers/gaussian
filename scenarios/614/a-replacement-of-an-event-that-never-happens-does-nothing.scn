@@ -1,0 +1,53 @@
+# "If a replacement effect would replace an event, but that event never
+# happens, the replacement effect simply doesn't do anything" (CR 614.7).
+# "If a creature would be destroyed, exile it instead" is in play, and a spell
+# tries to destroy an indestructible creature: it is not destroyed (CR 702.12b),
+# so the event the replacement waits for never happens and the creature is not
+# exiled. Likewise a draw of no cards under "draw two instead" draws nothing.
+# A creature that is destroyed is exiled, so the replacement does work.
+scenario a-replacement-of-an-event-that-never-happens-does-nothing
+cites 614.7
+source cr-rule 614.7
+seats 2
+format duel
+tag replace destroy
+def "Unbind" instant cost {W} target permanent does "DESTROY r0; RET"
+def "Iron Golem" creature 4/4 keywords indestructible
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Stub Destroy To Exile"
+card p1 battlefield "Stub Draw Two"
+card p2 battlefield "Iron Golem" as @golem
+card p2 battlefield "Field Hound" as @hound
+card p1 hand "Unbind" as @unbind1
+card p1 hand "Unbind" as @unbind2
+mana p1 {W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @unbind1 target @golem
+p1 pass
+p2 pass
+
+[expect]
+zone @golem battlefield
+zone @unbind1 graveyard
+
+[actions]
+p1 op DRAW p1 0
+
+[expect]
+count p1 hand 1
+events Draw 0
+
+[actions]
+p1 cast @unbind2 target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @hound exile
