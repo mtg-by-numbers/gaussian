@@ -143,6 +143,10 @@ pub(crate) enum Lit {
 
 type Dnf = Vec<Vec<Lit>>;
 
+/// The subtype sets one filter's [`atom::SUBTYPE_IN`] literals name, by index
+/// until placement turns each into a run of the filter (CR 205.3).
+type Sets = std::cell::RefCell<Vec<Vec<u16>>>;
+
 /// A residual atom before placement: kind, comparison, constant.
 type RawAtom = (u8, u8, i16);
 
@@ -434,11 +438,36 @@ fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
     Ok(out)
 }
 
-fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal> {
+/// The literal for a set of `Subtype` arms: `EQ` any of them, `NE` none.
+fn subtype_set(subs: &[Filter], neg: bool, st: &Subtypes, sets: &Sets) -> Result<Lit, Refusal> {
+    let mut ids = Vec::new();
+    for x in subs {
+        if let Filter::Subtype(n) = x {
+            ids.push(st.id(n)?);
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.len() > pf::MAX_SUBS {
+        return Err("compile:filter subtypes".into());
+    }
+    let mut all = sets.borrow_mut();
+    let at = all.iter().position(|s| *s == ids).unwrap_or_else(|| {
+        all.push(ids);
+        all.len() - 1
+    });
+    Ok(Lit::Atom(
+        atom::SUBTYPE_IN,
+        if neg { cmp::NE } else { cmp::EQ },
+        at as i16,
+    ))
+}
+
+fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes, sets: &Sets) -> Result<Dnf, Refusal> {
     let conj = |v: &[Filter]| -> Result<Dnf, Refusal> {
         let mut acc: Dnf = vec![Vec::new()];
         for x in v {
-            acc = product(acc, dnf(x, neg, site, st)?)?;
+            acc = product(acc, dnf(x, neg, site, st, sets)?)?;
         }
         Ok(acc)
     };
@@ -453,23 +482,38 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal>
             }
             if let Some(folded) = work {
                 for x in &folded {
-                    acc.extend(dnf(x, false, site, st)?);
+                    acc.extend(dnf(x, false, site, st, sets)?);
                 }
                 return Ok(acc);
             }
         }
         let mut acc: Dnf = Vec::new();
         for x in v {
-            acc.extend(dnf(x, neg, site, st)?);
+            acc.extend(dnf(x, neg, site, st, sets)?);
         }
         Ok(acc)
     };
     Ok(match f {
         Filter::Any if neg => Vec::new(),
         Filter::Any => vec![Vec::new()],
-        Filter::Not(x) => dnf(x, !neg, site, st)?,
+        Filter::Not(x) => dnf(x, !neg, site, st, sets)?,
         Filter::AllOf(v) if neg => disj(v)?,
         Filter::AllOf(v) => conj(v)?,
+        // CR 205.3: two or more subtypes fold to one set atom; the rest stay arms.
+        Filter::AnyOf(v) if v.iter().filter(|x| matches!(x, Filter::Subtype(_))).count() > 1 => {
+            let (subs, rest): (Vec<_>, Vec<_>) = v
+                .iter()
+                .cloned()
+                .partition(|x| matches!(x, Filter::Subtype(_)));
+            let lit = vec![subtype_set(&subs, neg, st, sets)?];
+            if neg {
+                product(vec![lit], conj(&rest)?)?
+            } else {
+                let mut acc = vec![lit];
+                acc.extend(disj(&rest)?);
+                acc
+            }
+        }
         Filter::AnyOf(v) if neg => conj(v)?,
         Filter::AnyOf(v) => disj(v)?,
         other => vec![vec![literal(other, neg, site, st)?]],
@@ -527,6 +571,27 @@ fn simplify(mut list: Vec<Conj>) -> Vec<Conj> {
     keep
 }
 
+/// The patch holding both `p` and `q`, `None` when a controller (or an owner)
+/// half of one contradicts the other's.
+fn merge_patch(p: u8, q: u8) -> Option<u8> {
+    let half = |has: fn(u8) -> bool, ne: fn(u8) -> bool| match (has(p), has(q)) {
+        (true, true) if ne(p) != ne(q) => Err(()),
+        (true, _) => Ok(Some(ne(p))),
+        (_, true) => Ok(Some(ne(q))),
+        _ => Ok(None),
+    };
+    let c = half(patch::has_ctrl, patch::ctrl_ne).ok()?;
+    let o = half(patch::has_owner, patch::owner_ne).ok()?;
+    Some(match (c, o) {
+        (Some(false), None) => patch::CTRL_EQ,
+        (Some(true), None) => patch::CTRL_NE,
+        (None, Some(false)) => patch::OWNER_EQ,
+        (None, Some(true)) => patch::OWNER_NE,
+        (Some(c), Some(o)) => patch::CTRL_EQ_OWNER_EQ + 2 * u8::from(c) + u8::from(o),
+        (None, None) => patch::NONE,
+    })
+}
+
 /// One conjunction as a clause and its atoms, None when contradictory.
 fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     let (mut mask, mut want, mut p) = (0u128, 0u128, patch::NONE);
@@ -541,13 +606,12 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
                 want |= w;
             }
             Lit::Patch(q) if p == patch::NONE || p == q => p = q,
-            Lit::Patch(q) => {
-                let ctl = |x| matches!(x, patch::CTRL_EQ | patch::CTRL_NE);
-                if ctl(p) == ctl(q) {
-                    return Ok(None);
-                }
-                return Err("compile:filter patches".into());
-            }
+            // CR 108.3, 109.4: a controller and an owner relation combine; two
+            // of one kind that differ contradict.
+            Lit::Patch(q) => match merge_patch(p, q) {
+                Some(both) => p = both,
+                None => return Ok(None),
+            },
             Lit::Atom(k, c, v) => atoms.push((k, c, v)),
             Lit::True => {}
         }
@@ -594,7 +658,8 @@ pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refu
 /// X with none would pose an empty target choice.
 pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
-    for lits in dnf(f, false, site, st)? {
+    let sets = Sets::default();
+    for lits in dnf(f, false, site, st, &sets)? {
         if let Some(conj) = clause(&lits)? {
             if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
                 return Ok(pf::Filter::ANY);
@@ -615,7 +680,17 @@ pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Re
             .get_mut(n)
             .ok_or_else(|| "compile:filter clauses".to_owned())?;
         *slot = c;
-        for (kind, cmp, value) in a {
+        for (kind, cmp, mut value) in a {
+            if kind == atom::SUBTYPE_IN {
+                let ids = sets
+                    .borrow()
+                    .get(value as usize)
+                    .cloned()
+                    .unwrap_or_default();
+                value = out
+                    .push_subs(&ids)
+                    .ok_or_else(|| "compile:filter subtypes".to_owned())?;
+            }
             if let Some(x) = atoms
                 .iter_mut()
                 .find(|x| (x.kind, x.cmp, x.value) == (kind, cmp, value))

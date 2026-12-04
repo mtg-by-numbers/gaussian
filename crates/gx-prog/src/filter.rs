@@ -80,6 +80,32 @@ pub mod patch {
     pub const OWNER_EQ: u8 = 3;
     /// The candidate's owner is another seat.
     pub const OWNER_NE: u8 = 4;
+    /// Controller is the context's controller and owner is too ("you own
+    /// and control", CR 108.3, 109.4).
+    pub const CTRL_EQ_OWNER_EQ: u8 = 5;
+    /// Controller is the context's controller, owner another seat.
+    pub const CTRL_EQ_OWNER_NE: u8 = 6;
+    /// Controller another seat, owner the context's controller.
+    pub const CTRL_NE_OWNER_EQ: u8 = 7;
+    /// Controller another seat, owner another seat.
+    pub const CTRL_NE_OWNER_NE: u8 = 8;
+
+    /// Whether the patch constrains the controller.
+    pub const fn has_ctrl(p: u8) -> bool {
+        matches!(p, CTRL_EQ | CTRL_NE | CTRL_EQ_OWNER_EQ..=CTRL_NE_OWNER_NE)
+    }
+    /// Whether the patch constrains the owner.
+    pub const fn has_owner(p: u8) -> bool {
+        matches!(p, OWNER_EQ | OWNER_NE | CTRL_EQ_OWNER_EQ..=CTRL_NE_OWNER_NE)
+    }
+    /// Whether the controller half is "another seat".
+    pub const fn ctrl_ne(p: u8) -> bool {
+        matches!(p, CTRL_NE | CTRL_NE_OWNER_EQ | CTRL_NE_OWNER_NE)
+    }
+    /// Whether the owner half is "another seat".
+    pub const fn owner_ne(p: u8) -> bool {
+        matches!(p, OWNER_NE | CTRL_EQ_OWNER_NE | CTRL_NE_OWNER_NE)
+    }
 }
 
 /// One signature test with its context patch.
@@ -94,6 +120,11 @@ pub struct Clause {
 }
 
 pub mod atom;
+mod codes;
+pub mod needs;
+mod subs;
+pub use codes::{prop, seats};
+pub use subs::MAX_SUBS;
 
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
@@ -153,12 +184,6 @@ pub struct Atom {
     pub clauses: u8,
 }
 
-/// Precomputed `Filter.flags` bit: the filter has an [`atom::EVENT_GROUP`] atom.
-const FLAG_EVENT_GROUP: u8 = 1;
-
-/// Precomputed `Filter.flags` bit: the filter has an [`atom::COMMANDER`] atom.
-const FLAG_COMMANDER: u8 = 2;
-
 /// One compiled filter (02 `FilterRec`), held inline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Filter {
@@ -170,14 +195,18 @@ pub struct Filter {
     pub atoms: [Atom; MAX_ATOMS],
     /// Atoms used.
     pub atoms_n: u8,
-    /// Precomputed filter flags (bit 0: `EVENT_GROUP`); sits in alignment padding.
-    pub flags: u8,
+    /// Precomputed [`needs`] bits: the facts a tester fills; sits in alignment padding.
+    pub needs: u16,
     /// Chars fields of the candidate it reads (D12).
     pub chars_reads: FieldMask,
     /// Store facets of the candidate it reads.
     pub self_reads: FacetSet,
     /// Store facets of the context (the source's controller) it reads.
     pub ctx_reads: FacetSet,
+    /// Subtype ids the [`atom::SUBTYPE_IN`] runs name; the first `subs_n` are used.
+    pub subs: [u16; MAX_SUBS],
+    /// Subtype ids used.
+    pub subs_n: u8,
 }
 
 impl Filter {
@@ -196,10 +225,12 @@ impl Filter {
             clauses: 0,
         }; MAX_ATOMS],
         atoms_n: 0,
-        flags: 0,
+        needs: 0,
         chars_reads: 0,
         self_reads: 0,
         ctx_reads: 0,
+        subs: [0; MAX_SUBS],
+        subs_n: 0,
     };
 
     /// The filter that selects the resolving batch trigger's event group
@@ -232,7 +263,7 @@ impl Filter {
             },
         ],
         atoms_n: 1,
-        flags: FLAG_EVENT_GROUP,
+        needs: needs::EVENT_GROUP,
         ..Filter::ANY
     };
 
@@ -242,77 +273,56 @@ impl Filter {
     }
 
     /// Whether this filter selects the resolving trigger's event group
-    /// rather than scanning slots (precomputed flag, one bit test).
+    /// rather than scanning slots (precomputed, one bit test).
     pub const fn is_event_group(&self) -> bool {
-        self.flags & FLAG_EVENT_GROUP != 0
+        self.needs & needs::EVENT_GROUP != 0
     }
 
     /// Whether an atom tests a subtype, so the candidate's subtype cells
-    /// must be filled ([`Candidate::subtypes`]): a filter with no atom pays
-    /// one compare, and a decoded filter (no read-sets) answers too. The
-    /// chosen-type atom reads them too (CR 607.2).
-    pub fn reads_subtypes(&self) -> bool {
-        self.atoms
-            .iter()
-            .take(usize::from(self.atoms_n))
-            .any(|a| matches!(a.kind, atom::SUBTYPE | atom::CHOSEN_TYPE))
+    /// must be filled ([`Candidate::subtypes`]): one bit test, and a decoded
+    /// filter answers too. The chosen-type atom reads them too (CR 607.2).
+    pub const fn reads_subtypes(&self) -> bool {
+        self.needs & needs::SUBTYPES != 0
     }
 
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]
-    /// must be filled (CR 903.3): a filter with no atom pays one bit test, and
-    /// a decoded filter answers too.
+    /// must be filled (CR 903.3): one bit test, and a decoded filter answers too.
     pub const fn reads_commander(&self) -> bool {
-        self.flags & FLAG_COMMANDER != 0
+        self.needs & needs::COMMANDER != 0
     }
 
     /// Whether an atom reads the choice the source's ability is linked to
     /// (CR 607.2), so [`FilterCx::chosen_type`] and
-    /// [`FilterCx::chosen_colour`] must be filled: a filter with no such atom
-    /// pays one compare per atom, and the store is never asked.
-    pub fn reads_chosen(&self) -> bool {
-        self.atoms_n != 0
-            && self
-                .atoms
-                .iter()
-                .take(usize::from(self.atoms_n))
-                .any(|a| matches!(a.kind, atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR))
+    /// [`FilterCx::chosen_colour`] must be filled: one bit test.
+    pub const fn reads_chosen(&self) -> bool {
+        self.needs & needs::CHOSEN != 0
     }
 
     /// Whether an atom tests the player who protects the source (CR 310.9e),
-    /// so [`FilterCx::protector`] must be filled: a filter with no such atom
-    /// pays one compare per atom, and the store is never asked.
-    pub fn reads_protector(&self) -> bool {
-        self.atoms_n != 0
-            && self
-                .atoms
-                .iter()
-                .take(usize::from(self.atoms_n))
-                .any(|a| a.kind == atom::PROTECTOR)
+    /// so [`FilterCx::protector`] must be filled: one bit test.
+    pub const fn reads_protector(&self) -> bool {
+        self.needs & needs::PROTECTOR != 0
     }
 
     /// Whether an atom tests the object the source is attached to now, so
-    /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): a filter
-    /// with no atom pays one compare, and a decoded filter answers too.
-    pub fn reads_attached(&self) -> bool {
-        self.atoms_n != 0
-            && self
-                .atoms
-                .iter()
-                .take(usize::from(self.atoms_n))
-                .any(|a| a.kind == atom::ATTACHED)
+    /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): one bit test.
+    pub const fn reads_attached(&self) -> bool {
+        self.needs & needs::ATTACHED != 0
     }
 
     /// Whether an atom tests the new object the source became in its public
     /// destination zone, so [`FilterCx::source_card`] must be filled
-    /// (CR 400.7e, 603.6): a filter with no atom pays one compare, and a
-    /// decoded filter answers too.
-    pub fn reads_source_card(&self) -> bool {
-        self.atoms_n != 0
-            && self
-                .atoms
-                .iter()
-                .take(usize::from(self.atoms_n))
-                .any(|a| a.kind == atom::SOURCE_CARD)
+    /// (CR 400.7e, 603.6): one bit test.
+    pub const fn reads_source_card(&self) -> bool {
+        self.needs & needs::SOURCE_CARD != 0
+    }
+
+    /// The [`needs`] word of the atoms.
+    fn atom_needs(&self) -> u16 {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .fold(0, |n, a| n | needs::of_atom(a.kind, a.cmp))
     }
 
     /// The read-sets of the bits in `mask` and of the atoms, as 02
@@ -330,10 +340,10 @@ impl Filter {
             if field(m, sig::COLOURS, 8) {
                 chars |= cf::CHARS_COLORS;
             }
-            if field(m, sig::CTL, 8) || matches!(c.patch, patch::CTRL_EQ | patch::CTRL_NE) {
+            if field(m, sig::CTL, 8) || patch::has_ctrl(c.patch) {
                 chars |= cf::CHARS_CONTROLLER;
             }
-            if field(m, sig::OWNER, 8) || matches!(c.patch, patch::OWNER_EQ | patch::OWNER_NE) {
+            if field(m, sig::OWNER, 8) || patch::has_owner(c.patch) {
                 own |= f::OWNER;
             }
             if field(m, sig::ZONE, 8) || field(m, sig::STATUS + status::SPELL, 4) {
@@ -352,12 +362,11 @@ impl Filter {
                 ctx |= f::CONTROLLER;
             }
         }
-        let mut flags = 0u8;
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             match a.kind {
                 atom::MANA_VALUE => chars |= cf::CHARS_COPY,
                 // The face's cells are read through the copy value.
-                atom::SUBTYPE | atom::CHOSEN_TYPE => {
+                atom::SUBTYPE | atom::SUBTYPE_IN | atom::CHOSEN_TYPE => {
                     chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY;
                 }
                 atom::CHOSEN_COLOUR => chars |= cf::CHARS_COLORS,
@@ -368,24 +377,21 @@ impl Filter {
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
                 // The marker is store state the tester reads from the slot,
                 // never a `chars` field here (CR 903.3a).
-                atom::COMMANDER => flags |= FLAG_COMMANDER,
+                atom::COMMANDER => {}
                 // The combat defence is store state the tester reads from the
                 // combat table, never a `chars` field here.
-                atom::ATTACKING_SEAT => flags |= defender::FLAG_DEFENDER,
+                atom::ATTACKING_SEAT => {}
                 // CR 310.9e: the candidate's controller, and the protector
                 // designation on the source's own slot.
                 atom::PROTECTOR => {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::DESIGNATION;
                 }
-                atom::EVENT_GROUP => {
-                    ctx |= f::STACK;
-                    flags |= FLAG_EVENT_GROUP;
-                }
+                atom::EVENT_GROUP => ctx |= f::STACK,
                 _ => chars |= cf::CHARS_PT,
             }
         }
-        self.flags = flags;
+        self.needs = self.atom_needs();
         self.chars_reads = chars;
         self.self_reads = own;
         self.ctx_reads = ctx;
@@ -493,23 +499,22 @@ const fn one_hot(seat: u8, at: u32) -> u128 {
 /// The clause's (mask, want) after its patch for context `cx`.
 pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
     let (mut m, mut w) = (c.mask, c.want);
-    match c.patch {
-        patch::CTRL_EQ => {
-            m |= one_hot(cx.controller, sig::CTL);
+    if patch::has_ctrl(c.patch) {
+        m |= one_hot(cx.controller, sig::CTL);
+        if !patch::ctrl_ne(c.patch) {
             w |= one_hot(cx.controller, sig::CTL);
         }
-        patch::CTRL_NE => m |= one_hot(cx.controller, sig::CTL),
-        patch::OWNER_EQ => {
-            m |= one_hot(cx.controller, sig::OWNER);
+    }
+    if patch::has_owner(c.patch) {
+        m |= one_hot(cx.controller, sig::OWNER);
+        if !patch::owner_ne(c.patch) {
             w |= one_hot(cx.controller, sig::OWNER);
         }
-        patch::OWNER_NE => m |= one_hot(cx.controller, sig::OWNER),
-        _ => {}
     }
     (m, w)
 }
 
-fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     // A membership atom compares "is a member" (1) with 1.
     let (v, k) = match a.kind {
         atom::POWER => (c.power, a.value),
@@ -520,6 +525,8 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             i16::from(a.value != 0 && c.subtypes.contains(&(a.value as u16))),
             1,
         ),
+        // CR 205.3: any id of the run.
+        atom::SUBTYPE_IN => (i16::from(f.subs_hit(a.value, &c.subtypes)), 1),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
         // CR 400.7, 400.7e, 704.5d: the new object the source became in its
         // public destination zone, compared by full ObjRef (incarnation
@@ -591,11 +598,8 @@ pub fn test(f: &Filter, c: &Candidate, cx: &FilterCx) -> bool {
         let (m, w) = patched(cl, cx);
         // CTRL_NE and OWNER_NE need some other seat's bit: an object
         // with no controller is controlled by no opponent.
-        let other = match cl.patch {
-            patch::CTRL_NE => c.sig & (0xffu128 << sig::CTL) & !m != 0,
-            patch::OWNER_NE => c.sig & (0xffu128 << sig::OWNER) & !m != 0,
-            _ => true,
-        };
+        let other = (!patch::ctrl_ne(cl.patch) || c.sig & (0xffu128 << sig::CTL) & !m != 0)
+            && (!patch::owner_ne(cl.patch) || c.sig & (0xffu128 << sig::OWNER) & !m != 0);
         if c.sig & m == w && other && atoms_hold(f, c, cx, 1u8 << (k & 7), false) {
             return true;
         }
@@ -609,24 +613,25 @@ fn atoms_hold(f: &Filter, c: &Candidate, cx: &FilterCx, bit: u8, every: bool) ->
     f.atoms
         .iter()
         .take(usize::from(f.atoms_n))
-        .all(|a| (!every && a.clauses & bit == 0) || holds(a, c, cx))
+        .all(|a| (!every && a.clauses & bit == 0) || holds(f, a, c, cx))
 }
 
 /// Words of the longest encoded filter: a count word, nine per clause and
-/// two per atom ([`Filter::encode`]).
-pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS;
+/// two per atom and one per two subtype ids ([`Filter::encode`]).
+pub const MAX_WORDS: usize = 1 + 9 * MAX_CLAUSES + 2 * MAX_ATOMS + MAX_SUBS / 2;
 
 impl Filter {
     /// Words [`Filter::encode`] writes for this filter.
     pub const fn words(&self) -> usize {
-        1 + 9 * self.n as usize + 2 * self.atoms_n as usize
+        1 + 9 * self.n as usize + 2 * self.atoms_n as usize + (self.subs_n as usize).div_ceil(2)
     }
 
     /// Writes the filter into a routine's constant pool (D14: constants in
     /// the program), so an op's `filter` operand names its first word
     /// (02 "Filters in routines"): a count word (`n`, `atoms_n << 8`), then
     /// per clause its mask and want as four little-endian words each and its
-    /// patch, then per atom (kind, cmp << 8, clauses << 16) and its value.
+    /// patch, then per atom (kind, cmp << 8, clauses << 16) and its value, then
+    /// the subtype ids two per word (`subs_n` is in bits 16 to 24 of the count word).
     /// Returns the words written, 0 when `out` is too short.
     pub fn encode(&self, out: &mut [u32]) -> usize {
         let len = self.words();
@@ -639,7 +644,7 @@ impl Filter {
                 *w = v;
             }
         };
-        put(u32::from(self.n) | u32::from(self.atoms_n) << 8);
+        put(u32::from(self.n) | u32::from(self.atoms_n) << 8 | u32::from(self.subs_n) << 16);
         for c in self.clauses.iter().take(usize::from(self.n)) {
             for x in [c.mask, c.want] {
                 for k in 0..4 {
@@ -652,6 +657,9 @@ impl Filter {
             put(u32::from(a.kind) | u32::from(a.cmp) << 8 | u32::from(a.clauses) << 16);
             put(a.value as u16 as u32);
         }
+        for pair in self.subs[..usize::from(self.subs_n)].chunks(2) {
+            put(u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16);
+        }
         len
     }
 
@@ -661,7 +669,8 @@ impl Filter {
     pub fn decode(words: &[u32]) -> Option<Filter> {
         let head = *words.first()?;
         let (n, an) = ((head & 0xff) as usize, (head >> 8 & 0xff) as usize);
-        if n > MAX_CLAUSES || an > MAX_ATOMS {
+        let sn = (head >> 16 & 0xff) as usize;
+        if n > MAX_CLAUSES || an > MAX_ATOMS || sn > MAX_SUBS {
             return None;
         }
         let mut f = Filter::ANY;
@@ -682,50 +691,18 @@ impl Filter {
             let w = it.next()?;
             (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
             a.value = it.next()? as u16 as i16;
-            match a.kind {
-                atom::EVENT_GROUP => f.flags |= FLAG_EVENT_GROUP,
-                atom::COMMANDER => f.flags |= FLAG_COMMANDER,
-                atom::ATTACKING_SEAT => f.flags |= defender::FLAG_DEFENDER,
-                _ => {}
+        }
+        for k in 0..sn.div_ceil(2) {
+            let w = it.next()?;
+            f.subs[2 * k] = w as u16;
+            if let Some(hi) = f.subs.get_mut(2 * k + 1).filter(|_| 2 * k + 1 < sn) {
+                *hi = (w >> 16) as u16;
             }
         }
+        f.subs_n = sn as u8;
         f.n = n as u8;
         f.atoms_n = an as u8;
+        f.needs = f.atom_needs();
         Some(f)
     }
-}
-
-/// `GET`'s `prop` codes (02 "Op catalogue"): the residual atom kinds, then
-/// an object's controller and owner as a seat.
-pub mod prop {
-    pub use super::atom::{MANA_VALUE, POWER, TOUGHNESS};
-    /// Its controller after layer 2 (CR 108.4, 613.1b).
-    pub const CONTROLLER: u8 = 4;
-    /// Its owner (CR 108.3).
-    pub const OWNER: u8 = 5;
-    /// A seat's life total (CR 119.1); the operand is a seat.
-    pub const LIFE: u8 = 6;
-    /// Total times a spell (or permanent it became) was kicked (CR 702.33d, 702.33e).
-    pub const KICKS: u8 = 7;
-    /// 1 if kicked with its first kicker cost, else 0 (CR 702.33f).
-    pub const KICK_0: u8 = 8;
-    /// 1 if kicked with its second kicker cost, else 0 (CR 702.33f).
-    pub const KICK_1: u8 = 9;
-    /// The object this permanent is attached to now (CR 301.5, 303.4): live
-    /// only, with no last-known fallback when unattached or departed.
-    pub const ATTACHED: u8 = 10;
-    /// 1 if the object's spell had its gift promised, else 0 (CR 702.174b).
-    pub const GIFT_PROMISED: u8 = 11;
-    /// The gifted seat (the facts word's `ref_seat` less 1), `SEAT_NONE` when
-    /// none (CR 702.174a).
-    pub const GIFTED: u8 = 12;
-}
-
-/// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
-/// order from the active seat (CR 101.4).
-pub mod seats {
-    /// Every seat still in the game (CR 102.1).
-    pub const ALL: u16 = 0;
-    /// Every opponent of the ability's controller (CR 102.2, 102.3).
-    pub const OPPONENTS: u16 = 1;
 }

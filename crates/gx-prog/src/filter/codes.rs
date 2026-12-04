@@ -1,0 +1,37 @@
+//! `gx-prog::filter::codes`: the `GET` `prop` codes and the `FOR_EACH_SEAT`
+//! `filter` codes, kept out of `filter.rs` so the record has room.
+
+/// `GET`'s `prop` codes (02 "Op catalogue"): the residual atom kinds, then
+/// an object's controller and owner as a seat.
+pub mod prop {
+    pub use crate::filter::atom::{MANA_VALUE, POWER, TOUGHNESS};
+    /// Its controller after layer 2 (CR 108.4, 613.1b).
+    pub const CONTROLLER: u8 = 4;
+    /// Its owner (CR 108.3).
+    pub const OWNER: u8 = 5;
+    /// A seat's life total (CR 119.1); the operand is a seat.
+    pub const LIFE: u8 = 6;
+    /// Total times a spell (or permanent it became) was kicked (CR 702.33d, 702.33e).
+    pub const KICKS: u8 = 7;
+    /// 1 if kicked with its first kicker cost, else 0 (CR 702.33f).
+    pub const KICK_0: u8 = 8;
+    /// 1 if kicked with its second kicker cost, else 0 (CR 702.33f).
+    pub const KICK_1: u8 = 9;
+    /// The object this permanent is attached to now (CR 301.5, 303.4): live
+    /// only, with no last-known fallback when unattached or departed.
+    pub const ATTACHED: u8 = 10;
+    /// 1 if the object's spell had its gift promised, else 0 (CR 702.174b).
+    pub const GIFT_PROMISED: u8 = 11;
+    /// The gifted seat (the facts word's `ref_seat` less 1), `SEAT_NONE` when
+    /// none (CR 702.174a).
+    pub const GIFTED: u8 = 12;
+}
+
+/// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
+/// order from the active seat (CR 101.4).
+pub mod seats {
+    /// Every seat still in the game (CR 102.1).
+    pub const ALL: u16 = 0;
+    /// Every opponent of the ability's controller (CR 102.2, 102.3).
+    pub const OPPONENTS: u16 = 1;
+}

@@ -10,11 +10,8 @@ pub const X_UNANNOUNCED: i16 = i16::MIN;
 impl Filter {
     /// Whether an atom compares against the announced X, so [`FilterCx::x`]
     /// must be filled (CR 107.3a): a filter with no atom pays one compare.
-    pub fn reads_x(&self) -> bool {
-        self.atoms
-            .iter()
-            .take(usize::from(self.atoms_n))
-            .any(|a| a.cmp & cmp::X != 0)
+    pub const fn reads_x(&self) -> bool {
+        self.needs & super::needs::X != 0
     }
 }
 

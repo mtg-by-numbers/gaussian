@@ -24,16 +24,12 @@ pub const fn code(seat: u8, you: u8) -> u8 {
     if seat == you { YOU } else { OTHER }
 }
 
-/// Precomputed `Filter.flags` bit: the filter has an
-/// [`atom::ATTACKING_SEAT`](super::atom::ATTACKING_SEAT) atom.
-pub(super) const FLAG_DEFENDER: u8 = 4;
-
 impl super::Filter {
     /// Whether an atom tests whom the candidate attacks, so
     /// [`Candidate::defender`](super::Candidate::defender) must be filled
     /// (CR 508.1b): a filter with no such atom pays one bit test, and a decoded
     /// filter answers too.
     pub const fn reads_defender(&self) -> bool {
-        self.flags & FLAG_DEFENDER != 0
+        self.needs & super::needs::DEFENDER != 0
     }
 }

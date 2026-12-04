@@ -108,7 +108,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.2b | Several card types satisfy each | `gx-compile::filter` type atoms test single bits | `filter` | follows |
 | 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows |
 | 205.3 | Subtypes heading | none | `definition` | n/a |
-| 205.3a | A card can have subtypes | `gx-prog::card` face subtype span | `table` | follows |
+| 205.3a | A card can have subtypes | `gx-prog::card` face subtype span; a filter's one-of-these-types list is one `gx-prog::filter::atom::SUBTYPE_IN` run (changeling reads it in `gx-view::chars::subtype`, CR 702.73a) | `table` | follows |
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
 | 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table | `table` | follows |
 | 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes) | `view` | not-impl |

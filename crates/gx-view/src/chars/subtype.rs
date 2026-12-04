@@ -80,11 +80,7 @@ pub fn filter_subtypes(
     }
     let mut out = NONE;
     let mut k = 0;
-    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
-        if a.kind != pf::atom::SUBTYPE {
-            continue;
-        }
-        let id = a.value as u16;
+    let mut add = |id: u16| {
         if id != 0
             && (base.contains(&id) || prog.is_creature_subtype(id))
             && !out.contains(&id)
@@ -92,6 +88,25 @@ pub fn filter_subtypes(
         {
             *cell = id;
             k += 1;
+            return true;
+        }
+        false
+    };
+    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        match a.kind {
+            pf::atom::SUBTYPE => {
+                add(a.value as u16);
+            }
+            // CR 702.73a: the first id of the run the object has or is a
+            // creature type; one is enough for `EQ` and rules `NE` out.
+            pf::atom::SUBTYPE_IN => {
+                for &id in f.subs_run(a.value) {
+                    if add(id) {
+                        break;
+                    }
+                }
+            }
+            _ => {}
         }
     }
     out

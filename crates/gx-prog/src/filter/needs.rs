@@ -1,0 +1,48 @@
+//! `gx-prog::filter::needs`: the bits of `Filter.needs`, the facts a tester
+//! must fill before it runs the filter (02 "Filter form"). `with_reads` and
+//! `decode` compute the word once from the atoms, so each `reads_*` helper is
+//! one bit test where it was a loop over the atoms.
+
+/// An [`atom::EVENT_GROUP`](super::atom::EVENT_GROUP) atom: the filter selects
+/// the resolving trigger's event group (CR 603.2c).
+pub const EVENT_GROUP: u16 = 1 << 0;
+/// An [`atom::COMMANDER`](super::atom::COMMANDER) atom (CR 903.3).
+pub const COMMANDER: u16 = 1 << 1;
+/// An [`atom::ATTACKING_SEAT`](super::atom::ATTACKING_SEAT) atom (CR 508.1b).
+pub const DEFENDER: u16 = 1 << 2;
+/// An atom that tests the candidate's subtypes (CR 205.3): `SUBTYPE`,
+/// `SUBTYPE_IN` or `CHOSEN_TYPE`.
+pub const SUBTYPES: u16 = 1 << 3;
+/// An atom that reads the source's entry choice (CR 607.2).
+pub const CHOSEN: u16 = 1 << 4;
+/// An [`atom::ATTACHED`](super::atom::ATTACHED) atom (CR 301.5, 303.4).
+pub const ATTACHED: u16 = 1 << 5;
+/// An [`atom::SOURCE_CARD`](super::atom::SOURCE_CARD) atom (CR 400.7e).
+pub const SOURCE_CARD: u16 = 1 << 6;
+/// An [`atom::PROTECTOR`](super::atom::PROTECTOR) atom (CR 310.9e).
+pub const PROTECTOR: u16 = 1 << 7;
+/// An atom that compares against the announced X (CR 107.3a).
+pub const X: u16 = 1 << 8;
+/// Reserved for filters that read operand objects.
+pub const OPERANDS: u16 = 1 << 9;
+/// Reserved for filters that read chosen targets.
+pub const TARGETS: u16 = 1 << 10;
+
+/// The needs of one atom kind and comparison code.
+pub(super) const fn of_atom(kind: u8, cmp_code: u8) -> u16 {
+    use super::{atom, cmp};
+    let mut n = if cmp_code & cmp::X != 0 { X } else { 0 };
+    n |= match kind {
+        atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
+        atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
+        atom::CHOSEN_COLOUR => CHOSEN,
+        atom::ATTACHED => ATTACHED,
+        atom::SOURCE_CARD => SOURCE_CARD,
+        atom::PROTECTOR => PROTECTOR,
+        atom::COMMANDER => COMMANDER,
+        atom::ATTACKING_SEAT => DEFENDER,
+        atom::EVENT_GROUP => EVENT_GROUP,
+        _ => 0,
+    };
+    n
+}
