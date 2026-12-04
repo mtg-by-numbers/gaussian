@@ -9,7 +9,9 @@
 //!   it is the active seat, the stack is empty, the step is a main phase
 //!   (305.1, 116.2a) and its lands played this turn (the seat record's
 //!   `lands_played`, 01) are below [`limit`] (305.2). Only the holder's
-//!   hand is walked, once, in ascending slot order; each land card gives
+//!   hand is walked, once, in ascending slot order, with the seat's cards on
+//!   an adventure in exile (CR 716.3d: the card may be played from there; a
+//!   seat with none costs one byte read); each land card gives
 //!   `code(SPECIAL, operand(slot, face))`: the slot in bits 8 to 18 and the
 //!   face it is played with in bits 0 to 7 ([`action::PLAY_LAND`], 0), so
 //!   the codes ascend by slot (04 "Data": canonical legal order). A card in hand
@@ -31,6 +33,7 @@ use gx_state::store::d01_store_identity_zones::Seat;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer;
 
+use super::cast::faces::on_adventure;
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
@@ -156,19 +159,25 @@ fn land_faces(prog: &dyn gx_view::derive::Program, faced: bool, card: u16) -> u8
     main | u8::from(back) << 1
 }
 
-/// Whether the card in `slot` is in `seat`'s hand and may be played with
-/// face `face` up (`action` of [`action`]).
-fn land_in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the card in `slot` is in `seat`'s hand, or on an adventure in
+/// exile for `seat` (CR 716.3d), and may be played with face `face` up
+/// (`action` of [`action`]). A card on an adventure is played with its main
+/// face only (CR 712.9 is for a hand card).
+fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     face: u32,
 ) -> bool {
     let prog = cx.env.derive.prog;
+    let n = cx.g.regions().n;
     cx.g.regions()
         .slots
         .get(usize::from(slot))
-        .filter(|s| s.zone == zone::hand(usize::from(seat)))
+        .filter(|s| {
+            s.zone == zone::hand(usize::from(seat))
+                || (face == action::PLAY_LAND && on_adventure(s, seat, n))
+        })
         .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
 }
 
@@ -180,11 +189,12 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     sink: &mut Sink,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let faces =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map_or(0, |x| land_faces(prog, faced, x.card));
+    let n = cx.g.regions().n;
+    let faces = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |x| {
+        let f = land_faces(prog, faced, x.card);
+        // A card on an adventure is played with its main face only.
+        if x.zone == zone::exile(n) { f & 1 } else { f }
+    });
     for a in [action::PLAY_LAND, action::PLAY_BACK] {
         if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
             return false;
@@ -207,6 +217,8 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     }
     let faced = cx.env.derive.prog.has_faces();
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
+    // CR 716.3d: a land on an adventure in exile may be played too.
+    super::cast::faces::adventures(cx.g, seat, &mut walk);
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
             return Ok(());
@@ -245,7 +257,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (slot, face) = split(arg);
     let face = u32::from(face);
-    if !may_play(cx, seat)? || !land_in_hand(cx, seat, slot, face) {
+    if !may_play(cx, seat)? || !land_playable(cx, seat, slot, face) {
         return Err(StepError::OutOfRange);
     }
     let inc =
