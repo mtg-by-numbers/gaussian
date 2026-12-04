@@ -33,6 +33,14 @@ type St = n4::Store;
 type Dv = n4::Derived;
 type Rec = Record<St>;
 
+/// The `Lki` row stack slot `si` holds in `cast_flags & LKI_MASK` (CR 113.7a,
+/// 608.2h), if any.
+fn ability_lki_row(w: &World<'_, NoJournal, ()>, si: usize) -> Option<usize> {
+    use gx_state::event::push_ability::LKI_MASK;
+    let flags = w.g.slots.get(si)?.cast_flags & LKI_MASK;
+    flags.checked_sub(1).map(usize::from)
+}
+
 const FILL: u16 = 1;
 const BEAR: u16 = 10; // 2/2
 const BEAST: u16 = 11; // 4/4
@@ -449,11 +457,11 @@ fn stack_forward_group_mixed_live_and_departed_members() {
 
 /// CR 608.2h, 113.7a: permanent `A` triggers on itself entering (`stack_source == A`
 /// AND `EventGroup == [A]`); destroying `A` while the trigger is on the stack
-/// expands `choices` to 16 words (`snaps.stack`) AND runs `emit_group_snaps`
-/// AFTER `snaps.stack` so word 15 gets `GROUP_LKI_BIT` and `PopStack` frees all
-/// LKI rows cleanly.
+/// gives the ability an `Lki` row of its own (`cast_flags & LKI_MASK`) while
+/// `emit_group_snaps` sets `GROUP_LKI_BIT` on the run's one group word, and
+/// `PopStack` frees every row cleanly.
 #[test]
-fn same_batch_source_and_group_member_departure_sets_word_15_lki_bit() {
+fn same_batch_source_and_group_member_departure_sets_the_row_and_group_lki_bit() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::<NoJournal, ()>::new(3, &book, ());
@@ -493,17 +501,19 @@ fn same_batch_source_and_group_member_departure_sets_word_15_lki_bit() {
     };
     w.destroy(self_bf);
 
+    let row = ability_lki_row(&w, trig_slot).expect("the ability holds the source's row");
+    assert_eq!(w.g.lki[row].old, self_bf.to_u32());
     assert_eq!(
         ability_group_word_offset(&w.g.slots, &w.g.choices, trig_slot),
-        Some(15),
-        "choices run expanded to 16 words"
+        Some(0),
+        "the group word stays the run's only word"
     );
     let (cfirst, count) = stack_word::run(w.g.slots[trig_slot].choice_at).unwrap();
-    assert_eq!(count, 16);
+    assert_eq!(count, 1, "no source image in choices");
     assert_ne!(
-        w.g.choices[cfirst + 15] & GROUP_LKI_BIT,
+        w.g.choices[cfirst] & GROUP_LKI_BIT,
         0,
-        "GroupLki ran after snaps.stack and set GROUP_LKI_BIT on word 15"
+        "GroupLki set GROUP_LKI_BIT on the group word"
     );
 
     let _ = w.drain_stack(dec);

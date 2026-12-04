@@ -56,7 +56,12 @@ pub(super) fn row(d: &Def, i: usize, mutation: Mutation, row: &mut Row) -> Resul
         );
         let mut lines: Vec<String> = Vec::new();
         if u.when == UntilWhen::Leaves && !skip_guard {
-            lines.push("GET r6, ctx.self, #5".into());
+            // CR 610.3a: the specified event has already occurred when the
+            // source is no longer the object the ability names. Its chars are
+            // readable only while it is that object (`BASE_PT` has no LKI
+            // fallback), so a dead register here is "the source has left":
+            // `ADD` carries the deadness and `JUMP_IF` reads it as 0.
+            lines.push("BASE_PT r6, ctx.self, #0".into());
             lines.push("ADD r7, r6, #1".into());
             lines.push("JUMP_IF r7, #4".into());
             lines.push("RET".into());

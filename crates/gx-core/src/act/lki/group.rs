@@ -234,8 +234,9 @@ pub(super) fn record_group<B: ?Sized>(
 }
 
 /// Emits `GroupLki` for every captured event-group snapshot inside the batch's
-/// undo guard, AFTER `snaps.stack` (so a promoted 14-word `choices` run receives
-/// `GROUP_LKI_BIT` on word 13) and before the batch's `ZoneMove` rows run.
+/// undo guard, after `snaps.stack` (a stack ability's source row and its group
+/// word are separate storage, so the order only keeps the two event runs alike)
+/// and before the batch's `ZoneMove` rows run.
 pub(super) fn emit_group_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,

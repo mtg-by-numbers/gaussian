@@ -306,7 +306,7 @@ than stalling the wipe.
 |---|---|---|
 | observe (`trigger::pend`) | `TriggerPend` payload (`pend::GROUP`, optional `pend::GROUP_LKI`) carries the `1..=32` member `ObjRef`s and, when any member departed, pre-batch LKI images | one `Lki` row per distinct departed member (`lki_ref` refcounted, shared across triggers via `lki_row_by_old`) |
 | pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
-| stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`). If the source leaves while on the stack, `act::lki` promotes the run to 13 words (`0..12` source `ChEntry`, word `12` group word). `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
+| stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`), beside a modal ability's mode word. If the source leaves while on the stack, `act::lki` gives the ability a reference on the source's shared `Lki` row (`SourceLki`, `cast_flags` bits 0-12) and the group word stays a one-word run. `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
 | `Resolve` frame (`control::resolve`, `exec::each`) | `ex.group = ability_group(slots, choices, si)` | `Filter::EVENT_GROUP` (`atom::EVENT_GROUP`) iterates `targets[first..first + count]` directly; `GET` on departed members reads held LKI (even after tokens cease and slots are reused) |
 
 No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7
@@ -489,16 +489,18 @@ departing object with a nonzero word travels as the kick bits do — beside the
 staged 64-byte `Lki` image, never in it: `TriggerPend` sets `pend::SUBJECT_FACTS`
 or `pend::SOURCE_FACTS` (and `pend::GROUP_FACTS` for each event-group member
 copy), `PendingLki` sets `pending_lki::FACTS`, `GroupLki` sets
-`group_lki_cause::FACTS`, and four u16 words (the word, low first) follow that
-image; a payload without the bit reads as it did. The store keeps the word in
-one entry of the LKI spill pool (kind `FACTS`, [06](06-layers.md)), named by
-the row's copied entry, so every holder of the row shares it and freeing the
-row frees it. A source that was still on the battlefield when its ability went
-on the stack travels instead in that ability's `choices` snapshot, beside the
-pre-batch host word. A live object needs no copy: a reader takes `facts[slot]`
-(`gx-core::facts::of` reads all three in that order). Not built: a `CeRecord`
-holds no LKI row, and the `chars` spill chain is not copied into the store's
-pool (nothing builds one yet).
+`group_lki_cause::FACTS`, and `SourceLki` sets `source_lki_cause::FACTS`, and
+four u16 words (the word, low first) follow that image; a payload without the
+bit reads as it did. The store keeps the word in one entry of the LKI spill
+pool (kind `FACTS`, [06](06-layers.md)), named by the row's copied entry, so
+every holder of the row shares it and freeing the row frees it. A source that
+was still on the battlefield when its ability went on the stack travels the
+same way: `act::lki` stages the image a pending row would get, so the stack
+ability and any pending holder of that departure share one row. A live object
+needs no copy: a reader takes `facts[slot]` (`gx-core::facts::of` reads the
+live word, then the row). Not built: a `CeRecord` holds no LKI row, and the
+`chars` spill chain is not copied into the store's pool (nothing builds one
+yet).
 
 **Player event subject on the stack** (D-M5, CR 603.2, 120.3). For a non-batch
 trigger firing on a `Draw`, `GainLife`, `LoseLife`, or `DamageDealt`-to-a-player

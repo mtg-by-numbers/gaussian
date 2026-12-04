@@ -80,7 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 113.6n | Deck-construction abilities work before the game | `gx-core::control::game` deck check at start | `check` | none: no row |
 | 113.6p | Abilities of emblems and command-zone cards work in the command zone | `gx-compile::layout` zone mask command | `compile` | none: no row |
 | 113.7 | The source of an ability | `gx-state::store` stack object's source ObjRef | `table` | none: no row |
-| 113.7a | An ability on the stack is independent of its source; LKI for the source | `gx-state::store` LKI record referenced by the ability object; `gx-core::act::lki` snapshots a departing source onto abilities on the stack | `table` | follows: an ability object's stack exit is not a card changing zones |
+| 113.7a | An ability on the stack is independent of its source; LKI for the source | `gx-state::store` LKI record referenced by the ability object; `gx-core::act::lki` gives every holder of a departure a reference on the source's shared `Lki` row (`SourceLki`) | `table` | follows: an ability object's stack exit is not a card changing zones |
 | 113.8 | Controller of an activated or triggered ability on the stack | `gx-core::control::activate`, `gx-core::control::trigger` set `CONTROLLER` | `frame` | none: no row |
 | 113.9 | Abilities on the stack are not spells; counter-ability effects | `gx-core::exec` counter op reads the stack object kind | `op` | none: no row |
 | 113.10 | Effects add or remove abilities | `gx-view::ce` layer 6 | `view` | none: no row |

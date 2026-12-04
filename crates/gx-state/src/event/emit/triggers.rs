@@ -368,7 +368,7 @@ use bytes::{R, W};
 pub(in crate::event::emit) use group::LkiDeltas;
 pub use group::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, MAX_TAG_WORDS, MODE_TAG, TAG_BITS, ability_group,
-    ability_group_word_offset, ability_tag_word, decode_group, encode_group, has_snap,
+    ability_group_word_offset, ability_tag_word, decode_group, encode_group,
 };
 pub use group_lki::group_lki_cause;
 pub use lki::SUBJECT_SEAT;

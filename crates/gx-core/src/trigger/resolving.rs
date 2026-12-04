@@ -27,7 +27,7 @@ fn source_card(
     lki: &[gx_state::store::d01_store_identity_zones::Lki],
     obj: &gx_state::store::d01_store_identity_zones::Slot,
 ) -> u16 {
-    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
+    use gx_state::event::push_ability::LKI_MASK;
     let source = obj.stack_source;
     let r = ObjRef::from_u32(source);
     let Some(s) = slots.get(r.slot as usize) else {
@@ -36,9 +36,8 @@ fn source_card(
     if s.incarnation == r.incarnation {
         return s.card;
     }
-    let held = (obj.cast_flags & ACTIVATED == 0)
-        .then(|| (obj.cast_flags & LKI_MASK).checked_sub(1))
-        .flatten()
+    let held = (obj.cast_flags & LKI_MASK)
+        .checked_sub(1)
         .and_then(|row| lki.get(row as usize))
         .filter(|l| l.old == source);
     if let Some(l) = held {

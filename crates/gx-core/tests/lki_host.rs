@@ -16,6 +16,7 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Trigger, leg, seat, this};
 use gx_state::event::emit::{NO_LKI, lki_to_bytes};
+use gx_state::event::push_ability::LKI_MASK;
 use gx_state::event::{EmitStore, Event, EventKind as K, open_mark, rollback, stack_word};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -383,16 +384,18 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         d
     }
 
-    fn stack_top_choice_run(&self) -> (usize, usize) {
-        let top = *zone::segment(
-            &self.g.order,
-            &self.g.zones,
-            &n4::ZONE_HEADER_IDX,
-            zone::stack(n4::N),
+    /// The top stack ability's held `Lki` row (`cast_flags & LKI_MASK`) and
+    /// its `choices` run word count (0 when none).
+    fn stack_top(&self) -> (Option<usize>, usize) {
+        let g = &self.g;
+        let id = n4::ZONE_HEADER_IDX;
+        let top = zone::segment(&g.order, &g.zones, &id, zone::stack(n4::N));
+        let s = &g.slots[usize::from(*top.first().expect("stack top"))];
+        let f = s.cast_flags & LKI_MASK;
+        (
+            f.checked_sub(1).map(usize::from),
+            stack_word::run(s.choice_at).map_or(0, |(_, n)| n),
         )
-        .first()
-        .expect("stack top");
-        stack_word::run(self.g.slots[usize::from(top)].choice_at).expect("choice run")
     }
 
     fn activate_in_main1(&mut self, src: ObjRef) -> Decision {
@@ -669,11 +672,11 @@ fn setup_halo(
 }
 
 /// CR 113.7a, 608.2h, 400.7, 702.26b: an activated ability whose source is
-/// sacrificed in response (or as an activation cost) snapshots its pre-batch
-/// host in word 12 of its 15-word `choices` run and reads that host at
-/// resolution only while the host still resolves and is phased in.
+/// sacrificed in response (or as a cost) holds an `Lki` row with its pre-batch
+/// host in `attached` and reads that host at resolution only while the host
+/// still resolves and is phased in; `choices` keeps no source image.
 #[test]
-fn activated_ability_source_sacrificed_reads_snapshot_host() {
+fn activated_ability_source_sacrificed_reads_its_row_host() {
     let book = Book::new();
 
     // 1. Source sacrificed in response while activated ability is on the stack.
@@ -683,8 +686,10 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     let dec = w.activate_in_main1(halo);
     assert_eq!(w.stack_len(), 1);
     w.sacrifice(halo);
-    let (first, count) = w.stack_top_choice_run();
-    assert_eq!((count, w.g.choices[first + 12]), (15, host.to_u32()));
+    assert_eq!(w.stack_top().1, 0, "no source image in choices");
+    let row = w.stack_top().0.expect("the ability holds its source's row");
+    assert_eq!(w.g.lki[row].attached, host.to_u32());
+    assert_eq!(w.g.lki[row].old, halo.to_u32());
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
@@ -699,8 +704,8 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     let (mut w, s1, host, halo) = setup_halo(&book, 8, CARD_SAC_HALO, true);
     let armed = gx_alloc::check::arm();
     let dec = w.activate_in_main1(halo);
-    let (first, count) = w.stack_top_choice_run();
-    assert_eq!((count, w.g.choices[first + 12]), (15, host.to_u32()));
+    let row = w.stack_top().0.expect("the cost's departure gave the row");
+    assert_eq!(w.g.lki[row].attached, host.to_u32());
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 23);
@@ -728,16 +733,13 @@ fn activated_ability_source_sacrificed_reads_snapshot_host() {
     assert_eq!(w.g.seats[usize::from(s1)].life, 20);
     assert!(store::resolve(w.g.regions().slots, host).is_some());
 
-    // 5. Unattached source sacrificed in response: snapshot host word is NONE (0).
+    // 5. Unattached source sacrificed in response: the row's host is NONE (0).
     let (mut w, s1, host, halo) = setup_halo(&book, 11, CARD_HALO, false);
     let armed = gx_alloc::check::arm();
     let dec = w.activate_in_main1(halo);
     w.sacrifice(halo);
-    let (first, count) = w.stack_top_choice_run();
-    assert_eq!(
-        (count, w.g.choices[first + 12]),
-        (15, ObjRef::NONE.to_u32())
-    );
+    let row = w.stack_top().0.expect("the ability holds the row");
+    assert_eq!(w.g.lki[row].attached, ObjRef::NONE.to_u32());
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.g.seats[usize::from(s1)].life, 20);

@@ -10,7 +10,7 @@ use crate::run::Refusal;
 use gx_core::control::combat as cb;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::spell::Timing;
-use gx_state::event::{Event, EventKind, stack_word};
+use gx_state::event::{Event, EventKind};
 use gx_state::zone;
 use gx_view::ce::part::{Face, Op, Program};
 use gx_view::chars::kw;
@@ -241,7 +241,7 @@ impl super::hooks::Hooks for M {
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         if self == M::AbilitySourceLkiDropped {
-            return drop_ability_source_lki(g);
+            return drop_ability_source_lki(g, false);
         }
         if self != M::RepeatGoadAddsRequirement {
             return Ok(());
@@ -257,33 +257,39 @@ impl super::hooks::Hooks for M {
     }
 }
 
-/// Drops snapshotted source LKI runs held in `choices` on stack abilities
-/// (CR 113.7a, 608.2h broken).
-pub(super) fn drop_ability_source_lki<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    let mut to_drop: Vec<(u32, u8)> = Vec::new();
+/// Drops every stack ability's reference on its departed source's `Lki` row
+/// (CR 113.7a, 608.2h broken): the ability reads its source's live state,
+/// which a departed source has none of. `activated_only` leaves triggered
+/// abilities' rows in place, for a lane proving the activated half.
+pub(super) fn drop_ability_source_lki<G: Layout>(
+    g: &mut Game<G>,
+    activated_only: bool,
+) -> Result<(), Refusal> {
+    let mut to_drop: Vec<usize> = Vec::new();
     {
         let r = g.g.regions();
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         for &slot in stack {
-            let Some(s) = r.slots.get(usize::from(slot)) else {
+            let si = usize::from(slot);
+            let Some(s) = r.slots.get(si) else {
                 continue;
             };
-            if s.stack_source != 0
-                && let Some((_, count)) = stack_word::run(s.choice_at)
-                && count >= 13
+            let gone = s.stack_source != 0
+                && gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(s.stack_source))
+                    .is_none();
+            let activated = s.cast_flags & gx_state::event::push_ability::ACTIVATED != 0;
+            if gone
+                && (!activated_only || activated)
+                && s.cast_flags & gx_state::event::push_ability::LKI_MASK != 0
             {
-                let obj = gx_state::store::ObjRef {
-                    slot,
-                    incarnation: s.incarnation,
-                }
-                .to_u32();
-                to_drop.push((obj, count as u8));
+                to_drop.push(si);
             }
         }
     }
-    for (obj, count) in to_drop {
-        let c = stack_word::c(stack_word::CHOICES, 0, count) | stack_word::RELEASE;
-        g.emit(Event::new(EventKind::StackWord, 0).with_a(obj).with_c(c))?;
+    for si in to_drop {
+        g.write_slot(si, |sl| {
+            sl.cast_flags &= !gx_state::event::push_ability::LKI_MASK;
+        });
     }
     Ok(())
 }

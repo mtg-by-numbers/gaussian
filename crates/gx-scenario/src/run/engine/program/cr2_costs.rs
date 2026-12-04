@@ -372,6 +372,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::KickedCondIgnored
         | M::KickedWithAnyKick
         | M::PendingLkiDropped
+        | M::ActivatedSourceLkiDropped
         | M::StackXForgotten
         | M::ModesRunFirstOnly
         | M::FlashbackStaysInGraveyard

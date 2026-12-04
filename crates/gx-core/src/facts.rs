@@ -3,8 +3,7 @@
 //! Design: [01-store-identity-zones.md](../../../docs/hld/01-store-identity-zones.md)
 //! ("Facts word and seat facts"); the registry is [`gx_state::facts`]. A live
 //! object's word is `facts[slot]`. A departed one keeps it as the kick bits are
-//! kept (CR 608.2h): the resolving stack ability's source snapshot in the
-//! `choices` pool, then the `Lki` row the resolving object holds, then none.
+//! kept (CR 608.2h): the `Lki` row the resolving object holds.
 
 pub use gx_state::facts::{Field, get};
 
@@ -23,9 +22,7 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
             return r.facts.get(usize::from(si)).copied().unwrap_or(0);
         }
     }
-    crate::act::lki::top_source_snap_facts(g, obj)
-        .filter(|&w| w != 0)
-        .or_else(|| crate::act::lki::held_lki_facts(g, group, obj))
+    crate::act::lki::held_lki_facts(g, group, obj)
         .filter(|&w| w != 0)
         .unwrap_or(0)
 }

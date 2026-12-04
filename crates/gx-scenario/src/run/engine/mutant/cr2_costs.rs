@@ -51,6 +51,10 @@ group! {
     /// Source LKI captured onto a pending trigger before `TriggerPut` is dropped
     /// once the triggered ability reaches the stack (CR 702.33d, 608.2h).
     PendingLkiDropped,
+    /// An activated ability's reference on its departed source's `Lki` row is
+    /// dropped (CR 113.7a broken): the ability reads its source's live state,
+    /// which a departed source has none of.
+    ActivatedSourceLkiDropped,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
@@ -157,6 +161,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
     ),
     (
+        M::ActivatedSourceLkiDropped,
+        &["113.7a"],
+        &["hexproof-from-reads-a-sacrificed-source"],
+    ),
+    (
         M::PowerReductionCountsNothing,
         &["601.2f"],
         &["reduce-by-total-power-of-your-creatures"],
@@ -207,6 +216,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 ];
 
+/// The module the rule-map `Home` column names for this group's ids
+/// (`corpus/cite_homes.rs`).
+pub const HOMES: &[(M, &str)] = &[(M::ActivatedSourceLkiDropped, "gx-state::store")];
+
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
         if self == M::AltCostAdded {
@@ -251,6 +264,10 @@ impl super::hooks::Hooks for M {
                         });
                     }
                 }
+            }
+            // CR 113.7a broken: an activated ability loses its source's row.
+            M::ActivatedSourceLkiDropped => {
+                super::cr2_combat::drop_ability_source_lki(g, true)?;
             }
             M::StackXForgotten => {
                 let stack = gx_state::zone::stack(g.n());
@@ -323,7 +340,7 @@ fn gift_never_promised<G: crate::run::engine::Layout>(g: &mut crate::run::engine
 }
 
 /// CR 702.174b broken: a departed source's kept facts word loses its gift bit
-/// in every LKI spill entry and stack source snapshot.
+/// in every LKI spill entry (a stack ability's row names one, D-ARCH1).
 fn gift_forgotten_on_leaving<G: crate::run::engine::Layout>(g: &mut crate::run::engine::Game<G>) {
     for e in g.g.regions().lki_spill.iter_mut() {
         if e.kind == gx_state::facts::lki_spill_kind::FACTS
@@ -333,30 +350,6 @@ fn gift_forgotten_on_leaving<G: crate::run::engine::Layout>(g: &mut crate::run::
             let nw = gx_state::facts::put(w, gx_state::facts::GIFT, 0);
             let words = gx_state::facts::to_words(nw);
             e.items[..gx_state::facts::WORDS].copy_from_slice(&words);
-        }
-    }
-    let stack = gx_state::zone::stack(g.n());
-    let runs: Vec<(usize, usize)> = g
-        .g
-        .regions()
-        .slots
-        .iter()
-        .filter(|s| s.zone == stack && s.stack_source != 0)
-        .filter_map(|s| gx_state::event::stack_word::run(s.choice_at))
-        .filter(|&(_, count)| count == 15 || count == 16)
-        .collect();
-    for (first, _) in runs {
-        let Some(lo) = g.g.regions().choices.get(first + 13).copied() else {
-            continue;
-        };
-        let hi = g.g.regions().choices.get(first + 14).copied().unwrap_or(0);
-        let w = u64::from(lo) | u64::from(hi) << 32;
-        let w = gx_state::facts::put(w, gx_state::facts::GIFT, 0);
-        if let Some(x) = g.g.regions().choices.get_mut(first + 13) {
-            *x = w as u32;
-        }
-        if let Some(x) = g.g.regions().choices.get_mut(first + 14) {
-            *x = (w >> 32) as u32;
         }
     }
 }
@@ -441,6 +434,19 @@ mod tests {
         );
         assert_eq!(line, 89, "{msg}");
         assert_eq!(msg, "expected Count(Seat(1), Hand, 2), engine has count 1");
+    }
+
+    /// CR 113.7a: an activated ability that loses its source's row reads a
+    /// hexproof check against a source that is gone, so the target it should
+    /// still be stopped by survives.
+    #[test]
+    fn an_activated_ability_that_loses_its_row_fails_the_hexproof_check() {
+        let (msg, line) = killed(
+            "ActivatedSourceLkiDropped",
+            "702/hexproof-from-reads-a-sacrificed-source.scn",
+        );
+        assert_eq!(line, 31, "{msg}");
+        assert_eq!(msg, "expected Zone(\"sentinel\", Battlefield), engine has zone Some(Graveyard)");
     }
 
     /// CR 702.122a: a crew leg needs the total power, not one creature.
