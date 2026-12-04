@@ -213,6 +213,11 @@ fn tests_source(e: &Effect) -> bool {
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
             Cond::Paid(_) => false,
+            // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
+            Cond::OpponentHasMore(_)
+            | Cond::Monarch(_)
+            | Cond::HighestAmong(..)
+            | Cond::SubjectHadCounters => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }

@@ -37,7 +37,7 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
-use gx_ir::flow::Cond;
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Library};
 use gx_ir::value::Value;
 
@@ -103,6 +103,9 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Target(i) => seen.note(i, |_| {}),
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
+        // Seam M1-IR2 (M1L-19).
+        ObjRef::TargetBecame(i) => seen.note(i, |_| {}),
+        ObjRef::SourceBecame | ObjRef::EventDestination => {}
     }
 }
 
@@ -160,7 +163,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
                 obj_set(a, seen);
             }
         }
-        ObjSet::EventGroup | ObjSet::Created(_) => {}
+        ObjSet::EventGroup | ObjSet::Created(_) | ObjSet::Moved(_) => {}
     }
 }
 
@@ -181,7 +184,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         }
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) => obj_ref(*o, seen),
-        Filter::Compare(_, _, v) => value(v, seen),
+        Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
@@ -201,13 +204,15 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Spell
         | Filter::Commander
         | Filter::ChosenType
-        | Filter::ChosenColour => {}
+        | Filter::ChosenColour
+        | Filter::DealtDamageToControllerBySource => {}
     }
 }
 
 fn value(v: &Value, seen: &mut Seen) {
     match v {
         Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
+        Value::Share(i) => seen.note(*i, |_| {}),
         Value::Count(s) => obj_set(s, seen),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
@@ -217,7 +222,12 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) => player_ref(*p, seen),
-            Expr::IdentityColours(_) | Expr::EventAmount => {}
+            Expr::IdentityColours(_)
+            | Expr::EventAmount
+            | Expr::Performed(_)
+            | Expr::Devotion(_) => {}
+            Expr::StartingLife(p) => player_ref(*p, seen),
+            Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(_, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
@@ -245,6 +255,16 @@ fn cond(c: &Cond, seen: &mut Seen) {
             }
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
+        Cond::OpponentHasMore(m) => measure(m, seen),
+        Cond::Monarch(p) => player_ref(*p, seen),
+        Cond::HighestAmong(_, f) => filter(f, seen),
+        Cond::SubjectHadCounters => {}
+    }
+}
+
+fn measure(m: &Measure, seen: &mut Seen) {
+    if let Measure::Count(f) = m {
+        filter(f, seen);
     }
 }
 
@@ -256,9 +276,16 @@ fn cost(c: &Cost, seen: &mut Seen) {
             CostPart::Discard { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
-            CostPart::TapUntapped { set, .. } | CostPart::TapPower { set, .. } => {
+            CostPart::TapUntapped { set, .. }
+            | CostPart::TapPower { set, .. }
+            | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
+            CostPart::ReduceGenericEach { filter: f, .. }
+            | CostPart::ReduceGenericIf {
+                opponent_controls: (_, f),
+                ..
+            } => filter(f, seen),
         }
     }
 }
@@ -347,7 +374,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             value(n, seen);
         }
         Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
-        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
+        Effect::CreateTokens(k)
+        | Effect::CreateTokenAndAttach(k)
+        | Effect::CreateTokensTapped(k) => {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
@@ -406,6 +435,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::PlayHidden { .. } => {}
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
+        Effect::ReturnAfter { objects, until } => {
+            obj_set(objects, seen);
+            obj_ref(*until, seen);
+        }
     }
 }
 

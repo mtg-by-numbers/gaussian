@@ -228,6 +228,11 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Attacking => st(status::ATTACKING),
         Filter::Blocking => st(status::BLOCKING),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
+        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        Filter::DealtDamageToControllerBySource => {
+            return Err("engine:damage history filter not built".into());
+        }
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

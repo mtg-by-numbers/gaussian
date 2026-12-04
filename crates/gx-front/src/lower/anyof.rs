@@ -179,6 +179,9 @@ fn class(e: &TriggerEvent) -> Class {
         T::Discards(_) => Class::Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
+        // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
+        T::State(_) => Class::Other(11),
+        T::ClassLevel { .. } => Class::Other(12),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) => class(inner),

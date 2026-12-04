@@ -244,7 +244,7 @@ pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
 
 fn ability_row(
     cost: &gx_ir::cost::Cost,
-    limits: gx_ir::ability::Limits,
+    limits: &gx_ir::ability::Limits,
     body: &Body,
     st: &Subtypes,
     identity: u8,
@@ -267,6 +267,9 @@ fn ability_row(
             CostPart::RemoveCounters { .. } => return Err("engine:cost counters".into()),
             other => legs.push(leg(other, st)?),
         }
+    }
+    if limits.cond.is_some() {
+        return Err("engine:activation condition not built".into());
     }
     if limits.once_each_turn {
         legs.push(spell::Leg {
@@ -404,6 +407,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
             },
             objects,
         ),
+        // Seam M1-IR2 (CHUNK-m1state, #845 Class): built by those lanes.
+        T::State(_) | T::ClassLevel { .. } => {
+            return Err("engine:trigger event not built".into());
+        }
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
     };
@@ -505,7 +512,7 @@ fn abilities<'a>(
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
-                    let r = ability_row(cost, *limits, b, st, id)?;
+                    let r = ability_row(cost, limits, b, st, id)?;
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }

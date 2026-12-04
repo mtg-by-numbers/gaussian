@@ -109,15 +109,63 @@ pub enum TriggerEvent {
         /// Who puts them, any when `None`.
         by: Option<PlayerSet>,
     },
+    // CHUNK-m1state (M1L-27) (seam M1-IR2)
+    /// A state condition (CR 603.8): the state of the objects the filter
+    /// names, tested when the state-based action pass runs; `SameObject(Source)`
+    /// in the filter names the source's own state.
+    State(Filter),
+    // #845 Class (seam M1-IR2)
+    /// A Class passing `objects` becomes level `level` (CR 717.2a, 603.2):
+    /// "when this Class becomes level N". The level-up bar that raises it is
+    /// the Class's own activated ability.
+    ClassLevel {
+        /// The level it reaches, 2 or more.
+        level: u8,
+        /// What the Class must be (`SameObject(Source)` for "this Class").
+        objects: Filter,
+    },
+}
+
+/// An activation condition (CR 602.5b): the ability may be begun only while
+/// it holds.
+///
+/// Grown only by appending variants (additive IR).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActCond {
+    // M1T-2 (re-land of #1647, D-M4)
+    /// The activator controls at least `n` permanents that pass `filter`.
+    /// `filter` never names the controller or the zone: the activation leg
+    /// adds both.
+    Controls {
+        /// How many permanents the activator must control.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    // M1R-7
+    /// The activator controls at least `n` permanents passing `filter` that
+    /// all have the same name (CR 602.5b, 201.2).
+    SharedName {
+        /// How many permanents of one name.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    // M1L-17
+    /// The activator's life total is at least `n` greater than their starting
+    /// life total (CR 602.5b, 903.7, 119.1).
+    LifeAtLeastAboveStart(u8),
 }
 
 /// Timing limits of an activated ability (CR 602.5).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Limits {
     /// Only as a sorcery (CR 602.5d).
     pub sorcery: bool,
     /// Only once each turn (CR 602.5b).
     pub once_each_turn: bool,
+    /// Only while the condition holds (CR 602.5b; M1T-2, D-M4).
+    pub cond: Option<ActCond>,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a

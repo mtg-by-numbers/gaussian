@@ -23,6 +23,10 @@ pub enum Value {
     /// The number of times the source spell, or the permanent it became, was
     /// kicked (CR 702.33d); 0 when it was not kicked or has no kick record.
     Kicks,
+    // M1T-5 (seam M1-IR2)
+    /// The share of a divided amount assigned to target slot `k` as the spell
+    /// was put on the stack (CR 601.2d).
+    Share(u8),
 }
 
 /// A comparison (CR 107.1).

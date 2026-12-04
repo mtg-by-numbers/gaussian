@@ -200,6 +200,12 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
             n: u16::from(*power),
             filter: tap_set(set, true, st)?,
         },
+        // Seam M1-IR2 (M1T-2, M1S-1, M1T-3): built by those lanes.
+        CostPart::ReduceGenericEach { .. } => {
+            return Err("engine:cost reduce each not built".into());
+        }
+        CostPart::Move { .. } => return Err("engine:cost move not built".into()),
+        CostPart::ReduceGenericIf { .. } => return Err("engine:cost reduce if not built".into()),
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -355,6 +361,11 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
+        // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
+        Cond::OpponentHasMore(_)
+        | Cond::Monarch(_)
+        | Cond::HighestAmong(..)
+        | Cond::SubjectHadCounters => false,
     }
 }
 

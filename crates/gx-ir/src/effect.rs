@@ -60,6 +60,52 @@ pub struct Target {
     pub players: Players,
 }
 
+/// How many objects or players one target word announces (CR 115.1, 601.2c).
+/// Not yet read by [`Body`]: its `targets` field still holds one [`Target`]
+/// per target (M1S-11 moves it onto this form).
+///
+/// Grown only by appending variants (additive IR).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TargetForm {
+    /// One target (CR 115.1).
+    One(Target),
+    // M1S-11
+    /// One target announced once for each player of `players` (CR 115.1c:
+    /// "for each opponent, up to one target ... that player controls"):
+    /// `min` to `max` per player, `0` min for "up to".
+    PerPlayer {
+        /// What each target may be.
+        spec: Target,
+        /// The players one target is announced for, in seat order.
+        players: PlayerSet,
+        /// The fewest targets per player.
+        min: u8,
+        /// The most targets per player.
+        max: u8,
+    },
+    // M1T-4
+    /// Zero to `max` targets, each passing `spec`, no object chosen twice for
+    /// this one word "target" (CR 115.1, 601.2c).
+    UpTo {
+        /// What each target may be.
+        spec: Target,
+        /// The most targets.
+        max: u8,
+    },
+    // M1T-5
+    /// Up to `up_to` targets passing `spec` among which `total` is divided as
+    /// the spell is put on the stack, at least one to each (CR 601.2d); an
+    /// effect reads each target's share through `Value::Share`.
+    Divided {
+        /// What each target may be.
+        spec: Target,
+        /// The most targets.
+        up_to: Value,
+        /// The amount divided among them, locked at announcement (CR 601.2d).
+        total: Value,
+    },
+}
+
 /// A counter kind (CR 122.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Counter {
@@ -295,6 +341,19 @@ pub enum Effect {
         upto: u8,
         /// They enter tapped.
         tapped: bool,
+    },
+    // M1L-21 (seam M1-IR2)
+    /// Create tokens that enter tapped (CR 111.1, 614.1d): the entry is a
+    /// replacement as they enter, so no "becomes tapped" event occurs.
+    CreateTokensTapped(Box<crate::tokens::CreateTokens>),
+    // M1S-11 (seam M1-IR2)
+    /// `objects` return to the battlefield under their owners' control when
+    /// `until` leaves the battlefield (CR 610.3a).
+    ReturnAfter {
+        /// The objects that return: the ones an earlier instruction moved.
+        objects: ObjSet,
+        /// The object whose leaving the battlefield returns them.
+        until: ObjRef,
     },
 }
 

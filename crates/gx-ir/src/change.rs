@@ -35,4 +35,11 @@ pub enum Change {
     /// The seat may cast the spells the filter passes as though they had
     /// flash (CR 601.3e, 702.8a): boxed because a filter is not `Copy`.
     FlashFor(Box<crate::filter::Filter>),
+    // M1S-4 (seam M1-IR2)
+    /// The affected players can't lose (`win: false`) or can't win
+    /// (`win: true`) the game (CR 101.2, 104.3a, 104.2b).
+    ProhibitGameEnd { win: bool },
+    // M1L-22 (seam M1-IR2)
+    /// The objects can't be blocked by more than `n` creatures (CR 509.1b).
+    MaxBlockers(u8),
 }

@@ -66,6 +66,7 @@ fn activated(cost: Cost, body: Body, sorcery: bool) -> Card {
             limits: Limits {
                 sorcery,
                 once_each_turn: false,
+                cond: None,
             },
             body,
         }],

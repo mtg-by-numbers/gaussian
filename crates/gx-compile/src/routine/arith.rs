@@ -57,7 +57,27 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // the activation leg pays (`layout::parts::leg`), never as a routine's
         // amount.
         Expr::IdentityColours(_) => Err("compile:identity colours".into()),
+        // Seam M1-IR2 (M1L-17, CHUNK-m1thisway's M1L-12): built by those lanes.
+        Expr::StartingLife(_) => Err("engine:starting life not built".into()),
+        Expr::OpponentsWithMore(_) => Err("engine:opponents with more not built".into()),
+        Expr::Performed(_) => Err("engine:performed amount not built".into()),
+        Expr::Devotion(_) => Err("engine:devotion not built".into()),
     }
+}
+
+/// `Effect::BindValue`: computes `v` once and binds its register to `id` for
+/// later `Value::Bound` reads (CR 608.2h).
+pub(super) fn bind(id: u8, v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let op = operand(v, c, t)?;
+    let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
+        reg
+    } else {
+        let reg = t.reg()?;
+        t.lines.push(format!("LOAD r{reg}, {op}"));
+        reg
+    };
+    t.bound_values.push((id, r));
+    Ok(())
 }
 
 /// One object's power, toughness or mana value, current or last known
@@ -74,6 +94,10 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         // Only a paid object's power is an operand: the leg writes it to X.
         ObjRef::Paid(_) => return Err("compile:paid object".into()),
         ObjRef::AttachedToSourceLki => return Err("engine:attached to source lki not built".into()),
+        // M1L-19 (seam M1-IR2): built by that lane.
+        ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => {
+            return Err("engine:object after a move not built".into());
+        }
     };
     let code = match p {
         Prop::Power => prop::POWER,

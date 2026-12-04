@@ -187,6 +187,37 @@ pub enum CostPart {
         /// The objects chosen from.
         set: ObjSet,
     },
+    // M1T-2 (re-land of #1647)
+    /// Not paid: the mana part of this ability's cost is reduced by `per`
+    /// generic for each permanent its activator controls that passes `filter`
+    /// (CR 601.2f, 118.7), counted when the total is locked.
+    ReduceGenericEach {
+        /// The generic mana taken off per counted permanent.
+        per: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    // M1S-1 (seam M1-IR2)
+    /// Move `count` objects of `set` to `to`, its owner's zone (CR 118.3,
+    /// 400.3); the activator picks which (CR 602.2b).
+    Move {
+        /// The objects chosen from.
+        set: ObjSet,
+        /// How many.
+        count: u8,
+        /// Where they go.
+        to: crate::effect::Destination,
+    },
+    // M1T-3 (seam M1-IR2)
+    /// Not paid: costs `amount` generic less if some opponent of the
+    /// activator controls at least `opponent_controls.0` permanents passing
+    /// `opponent_controls.1` (CR 601.2f, 118.7).
+    ReduceGenericIf {
+        /// The generic mana taken off.
+        amount: u8,
+        /// How many, and what, an opponent must control.
+        opponent_controls: (u8, Filter),
+    },
 }
 
 /// A cost: its parts in printed order.

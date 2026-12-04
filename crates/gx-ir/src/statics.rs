@@ -105,6 +105,8 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         // not): it has no number or keyword that orders it.
         Change::BlockedBy(_) => (7, 0, 0, None),
         Change::FlashFor(_) => (8, 0, 0, None),
+        Change::ProhibitGameEnd { win } => (9, i32::from(*win), 0, None),
+        Change::MaxBlockers(n) => (10, i32::from(*n), 0, None),
     }
 }
 
