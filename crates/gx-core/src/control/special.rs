@@ -27,7 +27,6 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, Pips, Spell, Timing};
 use gx_state::event::emit::open_mark_logged;
-use gx_state::event::rollback;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -330,7 +329,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
     if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
     Ok(())

@@ -142,14 +142,7 @@ pub fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(Abandon::Blocked);
     };
     if let Some(h) = h {
-        gx_state::event::rollback::<J, L, G>(
-            cx.g,
-            cx.d,
-            cx.log,
-            gx_state::journal::MarkHandle(h),
-            &mut [],
-            &[],
-        )?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, gx_state::journal::MarkHandle(h))?;
     }
     Ok(Abandon::Done)
 }

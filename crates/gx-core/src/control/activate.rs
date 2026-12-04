@@ -41,7 +41,7 @@ use core::mem::offset_of;
 
 use gx_prog::spell::Ability;
 use gx_state::event::emit::{close_mark_logged, open_mark_logged};
-use gx_state::event::{EmitStore, Event, EventKind as K, rollback};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -418,7 +418,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A refused push rolls the mark back, so no error path leaves it open
     // (D6; REVIEW-main-1b83484 F2, as `cast::begin`).
     if let Err(e) = cx.push(FrameKind::Activate, pc, &body) {
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
     Ok(())
@@ -443,7 +443,7 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     Ok(Flow::Continue)
 }
 

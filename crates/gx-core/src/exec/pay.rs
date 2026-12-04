@@ -49,8 +49,8 @@ use crate::control::choose::{self, kind};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
 
 use gx_prog::op::{Arg, Ctx as Slot, Instr};
+use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
-use gx_state::event::{EmitStore, rollback};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
@@ -252,7 +252,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Inside the mark: a rollback puts 0 back (the "otherwise" branch).
     cx.set(at, 4, 1)?;
     if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
     Ok(())

@@ -589,6 +589,11 @@ the mark, which drops the marking frame and every frame above it and returns
 their bytes, so a rolled-back cast leaks no control-stack bytes. It then sets
 dirty bits for the restored facets and bumps their generations again.
 
+Every `gx-core` rollback goes through `rollback::to_mark`
+(`crates/gx-core/src/rollback.rs`), whose `#[cold]` frame holds room for
+`KEPT_EVENTS` (16) kept events; a mark that holds more is a counted `KeepOut`
+stall, never a silent drop.
+
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal (D17); an open mark saves prior bytes for them only below its `used`.
 

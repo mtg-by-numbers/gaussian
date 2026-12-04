@@ -16,6 +16,7 @@ pub mod facts;
 pub mod legal;
 pub mod mana;
 pub mod replace;
+pub(crate) mod rollback;
 pub mod target;
 pub mod trigger;
 pub mod verify;
