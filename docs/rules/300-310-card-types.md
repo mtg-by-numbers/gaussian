@@ -83,7 +83,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.2 | Enchantment spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 303.3 | Enchantment subtypes | `gx-prog::table` | `table` | follows |
 | 303.4 | Auras attach to what their enchant ability allows | `gx-compile::keyword` enchant row (702.5) | `compile` | follows |
-| 303.4a | An Aura spell targets per its enchant ability | `gx-compile::keyword` enchant row: target slot | `compile` | follows |
+| 303.4a | An Aura spell targets per its enchant ability | `gx-compile::keyword` enchant row: target slot, with a controller patch for "you control" or "an opponent controls" (`gx-compile::mech`, `Program::enchant_controller`; `scenarios/303/an-aura-enchants-only-a-creature-its-controller-controls.scn`) | `compile` | follows |
 | 303.4b | Enchanted object or player | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 303.4c | An illegally attached Aura goes to the graveyard | `gx-core::control::sba` (704.5m) | `check` | follows |
 | 303.4d | An Aura cannot enchant itself; an Aura creature enchants nothing | `gx-core::control::sba` (704.5m) | `check` | not-impl |

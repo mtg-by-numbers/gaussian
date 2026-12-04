@@ -1,0 +1,62 @@
+# "Enchant creature you control": the Aura spell can target only a creature
+# its caster controls (CR 303.4a), and once that creature changes control the
+# Aura is attached to an illegal object and goes to its owner's graveyard
+# (CR 704.5m).
+scenario an-aura-enchants-only-a-creature-its-controller-controls
+cites 303.4a 704.5m
+source cr-rule 303.4a
+seats 4
+format commander
+tag cast attach multiplayer
+def "Kin Charm" enchantment aura cost {W} target creature where you-control
+def "Field Hound" creature 2/2
+def "Trade Pact" sorcery cost {0} target creature target creature does "EXCHANGE_CONTROL r0, r1; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 hand "Kin Charm" as @charm
+card p1 hand "Trade Pact" as @pact
+card p1 battlefield "Field Hound" as @mine
+card p2 battlefield "Field Hound" as @theirs
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Only p1's own creature is a legal target.
+[actions]
+p1 cast @charm
+
+[expect]
+decision p1 choose
+offered target @mine
+not-offered target @theirs
+
+[actions]
+p1 choose target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @charm battlefield
+attached @charm @mine
+
+# The enchanted creature changes control: the Aura's host is illegal now.
+[actions]
+p1 cast @pact target @mine target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @mine p2
+zone @charm graveyard

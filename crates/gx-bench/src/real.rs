@@ -317,6 +317,9 @@ impl Program for RealBook {
     fn ward_life(&self, card: u16, _: u8) -> u8 {
         mech::ward_life(&self.rows, card)
     }
+    fn enchant_controller(&self, card: u16, _: u8) -> u8 {
+        mech::enchant_controller(&self.rows, card)
+    }
     fn protection_filters(&self, card: u16, _: u8) -> &[gx_prog::filter::Filter] {
         protection::filters(&self.rows, card)
     }
@@ -544,7 +547,7 @@ impl RealBook {
         let combat = rule::Combat::of(&rows);
         let players = rule::Players::of(&rows);
         let replace = replace::Replaces::of(&rows, riders)?;
-        let faces = faces(&rows, &token_names);
+        let faces = mech::faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
             r.abilities
@@ -603,36 +606,6 @@ impl RealBook {
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
-}
-
-/// Each row's layer-0 face, with its keyword mechanics' bytes
-/// ([`mech::face`]); the rows past the cards are token faces named by
-/// `tokens` (in order), a card's name id is its card id.
-fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
-    let first = rows.len() - tokens.len();
-    rows.iter()
-        .enumerate()
-        .map(|(i, r)| {
-            mech::face(
-                r,
-                Face {
-                    types: r.types,
-                    supertypes: r.supertypes,
-                    colours: r.colours,
-                    keywords: r.keywords,
-                    power: r.power,
-                    toughness: r.toughness,
-                    name: i
-                        .checked_sub(first)
-                        .and_then(|k| tokens.get(k).copied())
-                        .unwrap_or(i as u32 + 1),
-                    mana_value: r.mana_value,
-                    no_cost: r.no_cost,
-                    ..Face::default()
-                },
-            )
-        })
-        .collect()
 }
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's

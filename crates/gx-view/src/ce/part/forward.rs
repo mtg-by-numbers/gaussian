@@ -223,6 +223,9 @@ macro_rules! forward_program {
         fn ward_life(&$s, card: u16, face: u8) -> u8 {
             $inner.ward_life(card, face)
         }
+        fn enchant_controller(&$s, card: u16, face: u8) -> u8 {
+            $inner.enchant_controller(card, face)
+        }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
         }

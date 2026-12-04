@@ -41,6 +41,9 @@ group! {
     RoleKeepsOldest,
     /// The Role SBA ignores controller and keeps only one Role per permanent (CR 704.5z).
     RolePerHostOnly,
+    /// The card table's Auras forget who must control what they enchant:
+    /// "enchant creature you control" enchants anyone's (CR 303.4a, 704.5m).
+    AuraHostControllerIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -60,6 +63,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RolePerHostOnly, &["704.5z"]),
 ];
 
+/// Claim-scoped wrong engines: CR ids and the scenario file stems each
+/// must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::AuraHostControllerIgnored,
+    &["303.4a", "704.5m"],
+    &["an-aura-enchants-only-a-creature-its-controller-controls"],
+)];
+
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
 pub const HOMES: &[(M, &str)] = &[
@@ -72,6 +83,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraUntargeted, "gx-compile::keyword"),
     // The Aura spell's `Attach` is undone as it enters (`attach_after`).
     (M::AuraEntersUnattached, "event"),
+    // An Aura is no Aura to the state-based attachment check (`program`).
+    (M::AuraNotAura, "gx-view::sba_cand"),
+    // The Aura's enchant controller is dropped: its spell target keeps the
+    // patch, but the host test the state-based check and the attach op read
+    // (`sba_cand::attach`) and the compiled enchant row lose it.
+    (M::AuraHostControllerIgnored, "gx-view::sba_cand"),
+    (M::AuraHostControllerIgnored, "gx-compile::keyword"),
 ];
 
 /// State altered before an action by Role SBA mutations and restored afterwards.

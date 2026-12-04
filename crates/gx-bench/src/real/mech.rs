@@ -84,6 +84,15 @@ pub(super) fn ward_life(rows: &[Row], card: u16) -> u8 {
         .map_or(0, |r| r.mech.ward_life)
 }
 
+/// Who must control what the Aura card id `card` (row `card - 1`) enchants
+/// (`Program::enchant_controller`, CR 702.5a, 303.4a).
+pub(super) fn enchant_controller(rows: &[Row], card: u16) -> u8 {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .map_or(0, |r| r.mech.enchant_controller)
+}
+
 impl Facts {
     /// The facts of `rows`, compiled with the subtype table `st` (the one
     /// table the program's faces and filters share). A basic land type no
@@ -145,4 +154,34 @@ pub fn face(r: &Row, base: Face) -> Face {
         toxic: r.mech.toxic,
         ..base
     }
+}
+
+/// Each row's layer-0 face, with its keyword mechanics' bytes
+/// ([`face`]); the rows past the cards are token faces named by
+/// `tokens` (in order), a card's name id is its card id.
+pub(super) fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
+    let first = rows.len() - tokens.len();
+    rows.iter()
+        .enumerate()
+        .map(|(i, r)| {
+            face(
+                r,
+                Face {
+                    types: r.types,
+                    supertypes: r.supertypes,
+                    colours: r.colours,
+                    keywords: r.keywords,
+                    power: r.power,
+                    toughness: r.toughness,
+                    name: i
+                        .checked_sub(first)
+                        .and_then(|k| tokens.get(k).copied())
+                        .unwrap_or(i as u32 + 1),
+                    mana_value: r.mana_value,
+                    no_cost: r.no_cost,
+                    ..Face::default()
+                },
+            )
+        })
+        .collect()
 }

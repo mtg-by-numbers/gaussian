@@ -366,22 +366,6 @@ impl ScenarioProgram {
         })
     }
 
-    /// The id of a subtype the scenario names, if any `def` names it.
-    pub fn subtype_id(&self, name: &str) -> Option<u16> {
-        self.ids.get(name)
-    }
-
-    /// The name of subtype `id`, if the scenario numbered one (`[expect]
-    /// subtype`, `[expect] chosen-type`).
-    pub fn subtype_name(&self, id: u16) -> Option<&str> {
-        self.ids.name_of(id)
-    }
-
-    /// The row a card name names, if the table defines it.
-    pub fn def_of(&self, name: &str) -> Option<usize> {
-        self.names.get(name).copied()
-    }
-
     /// Binds card id `card` to row `row`; a second binding to another row
     /// is refused (two defs sharing one stub ability's id).
     pub fn bind(&mut self, card: u16, row: usize) -> Result<(), String> {
@@ -578,6 +562,10 @@ impl Program for ScenarioProgram {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
             .map_or(0, |r| r.ward_life)
+    }
+    fn enchant_controller(&self, card: u16, face: u8) -> u8 {
+        let r = self.face_row(card, face).and_then(|r| self.rows.get(r));
+        attach::enchant_controller(r.and_then(|r| r.targets.first()), self.mutation)
     }
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         self.face_row(card, face)

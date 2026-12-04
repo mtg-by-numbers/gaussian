@@ -175,3 +175,22 @@ impl ScenarioProgram {
         }
     }
 }
+
+/// Lookups by name, for the scenario's `[expect]` and `[setup]` words.
+impl super::ScenarioProgram {
+    /// The id of a subtype the scenario names, if any `def` names it.
+    pub fn subtype_id(&self, name: &str) -> Option<u16> {
+        self.ids.get(name)
+    }
+
+    /// The name of subtype `id`, if the scenario numbered one (`[expect]
+    /// subtype`, `[expect] chosen-type`).
+    pub fn subtype_name(&self, id: u16) -> Option<&str> {
+        self.ids.name_of(id)
+    }
+
+    /// The row a card name names, if the table defines it.
+    pub fn def_of(&self, name: &str) -> Option<usize> {
+        self.names.get(name).copied()
+    }
+}
