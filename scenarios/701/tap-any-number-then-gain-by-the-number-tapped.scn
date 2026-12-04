@@ -4,7 +4,7 @@
 # and a summoning-sick Pup is (tapping it is no {T} cost, CR 302.6, so
 # sickness does not stop it). Saying yes to two gains two life.
 scenario tap-any-number-then-gain-by-the-number-tapped
-cites 701.26a 118.12 608.2c
+cites 701.26a 118.12
 source cr-rule 701.26a
 seats 4
 format duel

@@ -22,7 +22,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::AttackedByHitsController,
-    &["120.3", "506.3", "508.1b"],
+    &["506.3", "508.1b"],
     &["an-attacker-deals-damage-to-what-it-is-attacking"],
 )];
 

@@ -7,7 +7,7 @@
 # the crown passes to a third seat it stays tapped again; and p1, the Aura's
 # controller, being the monarch changes nothing.
 scenario an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch
-cites 726.2 502.3 611.3a
+cites 726.2 611.3a
 source cr-rule 726.2
 seats 3
 format duel

@@ -21,7 +21,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::HostMonarchReadsAnyMonarch,
-    &["726.2", "502.3", "611.3a"],
+    &["726.2", "611.3a"],
     &["an-aura-stops-untapping-unless-its-hosts-controller-is-the-monarch"],
 )];
 

@@ -6,8 +6,8 @@
 # deals none, for a battle is neither a player nor a planeswalker and the
 # recipient the words describe does not exist (CR 608.2b).
 scenario an-attacker-deals-damage-to-what-it-is-attacking
-cites 120.3 506.3 508.1b
-source cr-rule 120.3
+cites 506.3 508.1b
+source cr-rule 506.3
 seats 4
 format commander
 tag combat damage trigger multiplayer
