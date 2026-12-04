@@ -120,20 +120,8 @@ use keyword::keyword_counters_pass;
 pub use keyword::{PROTECTION_ARG, PROTECTION_EVERYTHING, WARD_ARG, has, kw, protection};
 use patch::{diff, patch_status};
 use seed::seed;
+use sig::{field, of as sig_of, set_field};
 pub use subtype::{candidate, filter_subtypes, has_subtype, of as subtypes};
-
-fn field(s: u128, at: u32, bits: u32) -> u64 {
-    ((s >> at) & ((1u128 << bits) - 1)) as u64
-}
-
-fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
-    let m = ((1u128 << bits) - 1) << at;
-    *s = (*s & !m) | (((v as u128) << at) & m);
-}
-
-fn sig_of(e: &ChEntry) -> u128 {
-    u128::from_le_bytes(e.signature)
-}
 
 // ---------------------------------------------------------------- codec
 
@@ -506,6 +494,12 @@ fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]
         Op::ModPt => {
             x.power = x.power.saturating_add(pp);
             x.toughness = x.toughness.saturating_add(tt);
+        }
+        // CR 613.4c, 613.8b: each side doubles the value the walk holds for
+        // this object, including what the earlier 7c effects made it.
+        Op::Double => {
+            x.power = x.power.saturating_mul(2);
+            x.toughness = x.toughness.saturating_mul(2);
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
         // Rules effects: the object's rule bits (CR 613.11).

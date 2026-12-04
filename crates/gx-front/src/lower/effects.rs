@@ -9,7 +9,10 @@
 //! Its changes are power and toughness by fixed numbers or X (layer 7c,
 //! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
 //! CR 613.1f) and "the ability's controller gains control" (layer 2,
-//! CR 613.1b). Everything else refuses by its kind name: another duration
+//! CR 613.1b). A pump whose two amounts are the affected object's own power
+//! and toughness doubles it (`Change::Double`, CR 613.4c, 701.10a): the walk
+//! reads each object's value, so no single number carries it. Everything else
+//! refuses by its kind name: another duration
 //! (`Duration::*`), a live evaluation of any other set
 //! (`EffectEvaluation::LiveObjects`), players as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a control change to
@@ -60,6 +63,53 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
     }
 }
 
+/// Whether `v` is `ObjectProperty` of the affected object's own `property` as
+/// the walk holds it (CR 613.4c, 613.8b).
+fn own_size(v: &Value, property: &str) -> bool {
+    if kind(v) != Some("ObjectProperty") {
+        return false;
+    }
+    let a = args(v);
+    a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown")
+        && a.get("property").and_then(Value::str) == Some(property)
+        && kind(a.get("object").unwrap_or(&Value::Null)) == Some("Affected")
+}
+
+/// Whether `v` mentions `ObjectRef::Affected` anywhere below it: an
+/// `ObjectProperty` whose object is the affected object. `ObjectSet::Affected`
+/// and `PlayerRef::Affected` share the name and are not this reference.
+fn mentions_affected(v: &Value) -> bool {
+    let object = args(v).get("object").unwrap_or(&Value::Null);
+    if kind(v) == Some("ObjectProperty") && kind(object) == Some("Affected") {
+        return true;
+    }
+    match v {
+        Value::Arr(items) => items.iter().any(mentions_affected),
+        Value::Obj(entries) => entries.iter().any(|(_, x)| mentions_affected(x)),
+        _ => false,
+    }
+}
+
+/// A `Pump` of the affected object's own power and toughness (CR 613.4c,
+/// 701.10a): `Change::Double` when the two sides are that pairing in order, a
+/// shape refusal when either side names `Affected` some other way, and `None`
+/// when neither does.
+///
+/// `filter::obj_ref` still refuses `Affected` and must keep refusing it: the
+/// reference means "the object this effect affects" only here, where the walk
+/// reads each object's own value. A later lane reading this comment should not
+/// "fix" `obj_ref`; this arm is the one home of the reference.
+pub(super) fn pump_of_affected(
+    power: &Value,
+    toughness: &Value,
+) -> Option<Result<Change, Refusal>> {
+    if own_size(power, "Power") && own_size(toughness, "Toughness") {
+        return Some(Ok(Change::Double));
+    }
+    (mentions_affected(power) || mentions_affected(toughness))
+        .then(|| Err(shape("pump of the affected object")))
+}
+
 /// One `Change`.
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
@@ -67,6 +117,9 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         Some("Pump") => {
             let p = a.get("power").unwrap_or(&Value::Null);
             let t = a.get("toughness").unwrap_or(&Value::Null);
+            if let Some(c) = pump_of_affected(p, t) {
+                return c;
+            }
             if let (Ok(power), Ok(toughness)) = (amount(p), amount(t)) {
                 Ok(Change::Pump { power, toughness })
             } else {

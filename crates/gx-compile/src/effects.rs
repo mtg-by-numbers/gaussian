@@ -152,6 +152,12 @@ fn parts(
                     op: Op::Control,
                     from_regs: false,
                 },
+                // Layer 7c: each affected object's own size doubles (CR
+                // 613.4c); the walk reads it, so no register holds it.
+                Change::Double => EffectPart {
+                    op: Op::Double,
+                    from_regs: false,
+                },
                 // A combat tax is a check of a face's statics, not a layer
                 // part: an effect that made one has no home (`crate::combat`).
                 Change::Rule(ref x) => EffectPart {

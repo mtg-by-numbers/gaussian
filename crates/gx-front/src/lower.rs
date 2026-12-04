@@ -175,6 +175,11 @@ pub const LOWERED: &[&str] = &[
     // (CR 400.7e, 603.6), and any other arrangement keeps its own refusal.
     "ObjectRef::Query",
     "ObjectRef::EventDestination",
+    // Lowered only as a pump amount: "power and toughness each become twice
+    // their current value" reads the object this effect affects (CR 613.4c,
+    // 701.10a; `effects::pump_of_affected`), and `obj_ref` still refuses the
+    // bare reference, as it does for `EventSubject`.
+    "ObjectRef::Affected",
     "ObjectSet::InZone",
     "ObjectSet::One",
     "ObjectSet::Targets",

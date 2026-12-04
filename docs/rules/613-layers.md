@@ -31,7 +31,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap; gx follows (1 scn) |
 | 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a; `Op::SetPtCount` (a counted CDA) | `view` | follows; gx follows (1 scn) |
 | 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b; `gx-compile::cda::part` static base-size parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
-| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows; gx follows (3 scn) |
+| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind; `gx-view::chars` `Op::Double` and `gx-compile::effects` for a pump that doubles the size the earlier effects made | `view` | follows; gx follows (4 scn) |
 | 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows; gx follows (1 scn) |
 | 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows; gx unbuilt |
 | 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across layers | `view` | partial: per-layer approximations for multi-layer effects; gx follows (1 scn) |
@@ -77,7 +77,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 13 rows</summary>
+<summary>Full numbers: scenarios, 14 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -87,6 +87,7 @@ xychart-beta
 | An effect that becomes independent after another applies changes the order mid-layer | 613.8c |
 | Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |
 | Base P/T set by an effect, then a pump, then a counter | 613.4b, 613.4c |
+| An effect that doubles a creature's power and toughness reads the size the earlier effects made (`a-double-reads-what-earlier-effects-made`) | 613.4c, 613.8b |
 | Two Auras attached at once by one player in a chosen order | 613.7e, 613.7m |
 | Re-attaching an Equipment to a second host gives it a newer timestamp than a static that entered meanwhile | 613.7e |
 | Turning a face-down permanent face up gives it a newer timestamp than a static that entered while it was face down | 613.7f |

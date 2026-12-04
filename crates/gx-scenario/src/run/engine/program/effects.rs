@@ -8,6 +8,7 @@
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
+use crate::run::engine::mutant::cr2_layers::M;
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
 use std::borrow::Cow;
 
@@ -35,6 +36,12 @@ fn part(e: &SubEffect, m: Mutation) -> Part {
         ),
         (_, SubOp::Pump(..)) if m == Mutation::PumpIgnored => (layer::L7C, Op::ModPt, 0, 0, 0),
         (_, SubOp::Pump(p, t)) => (layer::L7C, Op::ModPt, 0, p, t),
+        // CR 613.4c read wrongly: doubling becomes a +2/+2 pump, so the size
+        // does not follow what the earlier effects made.
+        (_, SubOp::Double) if m == Mutation::Cr2Layers(M::DoubleAddsTwo) => {
+            (layer::L7C, Op::ModPt, 0, 2, 2)
+        }
+        (_, SubOp::Double) => (layer::L7C, Op::Double, 0, 0, 0),
         (_, SubOp::Grant(k)) => (layer::L6, Op::AddKeywords, k, 0, 0),
         _ => (layer::L7C, Op::ModPt, 0, 0, 0),
     };

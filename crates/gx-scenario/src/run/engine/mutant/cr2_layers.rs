@@ -65,6 +65,10 @@ group! {
     /// A non-CDA static layer-7b part that sets base power and toughness is
     /// dropped, leaving affected creatures at their printed size (CR 613.4b).
     StaticSizeIgnored,
+    /// An effect that doubles a creature's power and toughness adds 2 to each
+    /// instead of doubling the size the earlier effects made (CR 613.4c,
+    /// 613.8b).
+    DoubleAddsTwo,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -98,6 +102,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DoubleAddsTwo,
+        &["613.4c", "613.8b"],
+        &["a-double-reads-what-earlier-effects-made"],
+    ),
     (
         M::CdaCountDropped,
         &["613.4a"],

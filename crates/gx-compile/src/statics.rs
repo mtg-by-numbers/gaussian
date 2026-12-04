@@ -123,6 +123,9 @@ pub enum Op {
     /// controller's hand instead, bits 32..48 a subtype id the counted
     /// permanents must have (0 none).
     SetPtCount(u64),
+    /// Layer 7c: power and toughness each double the value the walk holds
+    /// (CR 613.4c, 613.8b).
+    Double,
 }
 
 /// One layer part of a static.
@@ -377,6 +380,7 @@ pub fn row(
             Change::Pump { .. } | Change::PumpExpr { .. } => {
                 return Err("engine:static amount".to_owned());
             }
+            Change::Double => Op::Double,
             // A characteristic-defining or rule change: its family's part.
             Change::Cda(ref x) => {
                 parts.push(crate::cda::part(x, &sc, st)?);
