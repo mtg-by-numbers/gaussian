@@ -18,6 +18,17 @@ pub fn has(e: &ChEntry, mask: u64) -> bool {
     super::keywords(e) & mask == mask
 }
 
+/// Entry `e` with its 48 keyword bits replaced by `bits` (CR 613.1f, 613.7):
+/// the set a filter read at some point inside the layer-6 walk sees, rather
+/// than the entry the walk ends with.
+pub fn with_keywords(e: &ChEntry, bits: u64) -> ChEntry {
+    let mut s = sig_of(e);
+    set_field(&mut s, sig::KEYWORDS, 48, bits);
+    let mut out = *e;
+    out.signature = s.to_le_bytes();
+    out
+}
+
 /// Where an [`crate::ce::part::Op::AddKeywords`] part that grants protection
 /// holds its quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
 pub const PROTECTION_ARG: u32 = 48;

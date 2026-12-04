@@ -128,6 +128,7 @@ pub use colour::colour_byte;
 use keyword::keyword_counters_pass;
 pub use keyword::{
     PROTECTION_ARG, PROTECTION_EVERYTHING, PROTECTION_FILTERED, WARD_ARG, has, kw, protection,
+    with_keywords,
 };
 use patch::{diff, patch_status};
 use seed::seed;
