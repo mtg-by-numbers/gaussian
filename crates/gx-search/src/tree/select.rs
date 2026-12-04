@@ -109,6 +109,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        self.tree.set_cpuct(cfg.cpuct);
         self.tree.reserve(cfg.sims);
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
             return out;

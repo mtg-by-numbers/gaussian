@@ -26,8 +26,14 @@ out = "out/m1-soak.jsonl"              # relative to the run file unless absolut
 metrics = false                        # true: per-seat metrics tables on stderr (actions, attack and target matrices,
                                        # life lost by turn, library out, turns, starts, wins, eliminations)
 
+[game]                                 # optional: the engine's game options
+autopay = false                        # see "Search settings"
+
 [[seat]]                               # one entry = all four seats; otherwise exactly four
 policy = "commander"                   # see below
+
+[seat.search]                          # optional, policy = "search" only: see "Search settings"
+sims = 100
 
 [expect]                               # the run exits 1 if any line is false
 loops = 0                              # games that hit the decision cap, exactly
@@ -50,7 +56,53 @@ Policies are looked up by name in one table (`POLICIES` in `crates/gx-bench/exam
 Today it holds `commander`, the policy `gx-bench --decks --play` plays, and `uniform`, uniform
 over the posed list (each answer drawn from the decision seed, so a game is a function of its
 seed). The four seats name one policy; mixed seats are refused (exit 2). Others register by
-name and are refused until they do.
+name and are refused until they do. `search` (a seat that runs `gx-search`, read with
+`[seat.search]`) is parsed and checked already and registers with the search seat.
+
+## Search settings
+
+The knobs search and payment experiments turn. `[game]` holds the engine's game options;
+`[seat.search]` belongs to the `[[seat]]` entry above it, is read only for
+`policy = "search"`, and fills every key it leaves out from the defaults below
+(`gx_search::sim::Config::DEFAULT`). The parser is `crates/gx-bench/examples/play/search.rs`.
+
+A key is either **built** (any value in its range plays) or **reserved**: the key is read,
+its default is accepted, and any other value is refused with `file:line` and "not built
+yet", never ignored. The change that builds a feature turns its key to built in `search.rs`
+and in this table. Names follow gorge's search options (`bots/azmcts/options.go`) where the
+meaning is the same, in snake case; a gaussian-only concept gets its own name.
+
+| Key | gorge | Meaning | Default | Built |
+|---|---|---|---|---|
+| `[game] autopay` | `AutoPayment`, enginebench `-autopay` | The engine pays a cast's mana by its one rule (05 "Automatic payment") instead of posing the mana window. A game option kept in the store, so every search world inherits it; gorge's is a search option instead | `false` | built |
+| `strategy` | none (one tree) | `"tree"`: `gx_search::tree`, PUCT with max-n opponent nodes. `"flat"`: `gx_search::sim::flat`, candidates scored by their mean | `"tree"` | built |
+| `sims` | `Sims` | Simulations per searched decision | `100` | built |
+| `worlds` | `CachedWorlds` differs | Simulation `j` plays world `j % worlds`, redealt each time, all in one tree; `0` is a fresh deal per simulation. gorge's `CachedWorlds` K walks K fixed deals with K trees and merges the roots | `0` | built |
+| `max_steps` | `MaxSteps` | Decisions one simulation's walks answer before the leaf is scored where it stopped (`Config::walk_cap`) | `256` | built |
+| `limit` | `Limit` | Candidates per searched point, the base policy's answer first (`Config::candidates`), 1 to 6 | `6` | built |
+| `cpuct` | `CPUCT` | PUCT's exploration constant, applied after each node's values are rescaled to their span; stored in Q16; the flat strategy ignores it | `1.25` | built |
+| `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
+| `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes. Always on in the tree | `true` | built (`true` only) |
+| `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |
+| `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own candidates; `0` and `1` leave mana to the base policy | `1` | reserved |
+| `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
+| `dedupe_rollouts` | none | A simulation whose world and line repeat an earlier one is counted once | `false` | reserved |
+| `node_cache` | `NodeCache` | Tree nodes whose engine state is kept, so a simulation resumes there; cost only, never the choice | `0` | reserved |
+| `transpositions` | none | One node per position, however it was reached | `false` | reserved |
+| `name_keys` | `NameKeys` | An object the root did not show is keyed by its card, never its slot (`tree/key.rs`) | `false` | reserved |
+| `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | Dirichlet noise on the root prior (self-play generation) | `false` | reserved |
+| `temp` | `Temp` | The move is drawn in proportion to visits^(1/`temp`) instead of the most visited | `0.0` | reserved |
+| `prior_top_k` | `PriorTopK` | A network prior picks the candidates | `0` | reserved |
+| `discount` | `Discount` | Backup discount gamma; `0` and `1` are off | `0.0` | reserved |
+
+Not taken over from gorge: `Seed` (a search's seed is the decision seed, `docs/seeding.md`),
+`ChoiceSalt`, `Sample`, `Second`, `Explore`/`ExploreTurns` (self-play generation, added with
+it), `RootPerWorld` (every world is a redeal of the root whose list is checked against the
+root's), `HoldUpkeep`, `SkipPass`, `ForcedK` and the mulligan budget. `gx_search::playout`'s
+`Cfg` is not exposed: it reads the true store, so no seat plays it (`gx_search::sim`'s module
+doc). A row's `seats` names each search seat with the settings that differ from the defaults
+(`search[sims=16;limit=4]`) and ends in `;autopay` under automatic payment, so `--resume`
+never mixes rows of different settings.
 
 ## Rows, summary and exit codes
 

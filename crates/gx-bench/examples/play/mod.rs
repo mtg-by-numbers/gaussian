@@ -11,6 +11,7 @@ mod report;
 mod rows;
 pub mod runfile;
 pub mod runner;
+pub mod search;
 mod soak;
 pub mod trace;
 
@@ -160,18 +161,29 @@ pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fa
     let orders = rf.run.orders.list();
     let order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
     let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
-    let seats = rf
+    let mut seats = rf
+        .seats
+        .iter()
+        .map(runfile::SeatSpec::label)
+        .collect::<Vec<_>>()
+        .join(",");
+    let names = rf
         .seats
         .iter()
         .map(|s| s.policy.as_str())
         .collect::<Vec<_>>()
         .join(",");
-    game::policy_of(&seats).map_err(|m| Fail { code: 2, msg: m })?;
+    let mut setup = game::Setup::of(rf);
+    setup.policy = game::policy_of(&names).map_err(|m| Fail { code: 2, msg: m })?;
+    if rf.run.game.autopay {
+        seats.push_str(";autopay");
+    }
     let sh = Shared {
         prep: &prep,
         orders: &orders,
         order_names: &order_names,
         cap: rf.run.cap,
+        setup,
         commit: &commit,
         seats: &seats,
         stop: None,

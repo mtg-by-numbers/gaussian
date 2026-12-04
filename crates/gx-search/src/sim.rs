@@ -133,16 +133,21 @@ pub struct Config {
     pub walk_cap: u32,
     /// Candidates to score, clamped to [`MAX_CANDIDATES`].
     pub candidates: u8,
+    /// The tree's PUCT exploration constant in Q16 (`tree::node::C_PUCT`,
+    /// 1.25, by default). The flat strategy has no exploration term and
+    /// ignores it.
+    pub cpuct: u32,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
-    /// walk, six candidates.
+    /// walk, six candidates, an exploration constant of 1.25.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
         walk_cap: 256,
         candidates: MAX_CANDIDATES as u8,
+        cpuct: crate::tree::node::C_PUCT as u32,
     };
 }
 

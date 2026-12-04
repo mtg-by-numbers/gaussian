@@ -1,0 +1,162 @@
+//! `[seat.search]`: one search seat's settings, read into
+//! [`gx_search::sim::Config`] (see "Search settings" in `runs/README.md`).
+//!
+//! A key whose feature is built takes any value in its range. A key whose
+//! feature is not built yet is reserved: it is read, and any value but its
+//! default is refused, so a run file never asks for something it does not
+//! get. A feature that lands flips its key to built here and in the table.
+
+use gx_search::sim::{Config, MAX_CANDIDATES};
+use gx_search::tree::node::ONE;
+use serde::Deserialize;
+
+/// Which searcher a search seat runs.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Strategy {
+    /// `gx_search::tree`: PUCT with max-n opponent nodes.
+    #[default]
+    Tree,
+    /// `gx_search::sim::flat`: candidates scored by their mean, no tree.
+    Flat,
+}
+
+/// `[seat.search]`, as written.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RawSearch {
+    strategy: Option<Strategy>,
+    sims: Option<u32>,
+    worlds: Option<u32>,
+    max_steps: Option<u32>,
+    limit: Option<u8>,
+    cpuct: Option<f64>,
+    // Reserved: read, refused unless at the default.
+    fpu: Option<f64>,
+    payment_plans: Option<u32>,
+    rollout_random: Option<bool>,
+    dedupe_rollouts: Option<bool>,
+    node_cache: Option<u32>,
+    transpositions: Option<bool>,
+    name_keys: Option<bool>,
+    noise: Option<bool>,
+    temp: Option<f64>,
+    prior_top_k: Option<u32>,
+    discount: Option<f64>,
+    max_n: Option<bool>,
+    opponent_nodes: Option<bool>,
+}
+
+/// A checked `[seat.search]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Search {
+    pub strategy: Strategy,
+    pub config: Config,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Search {
+            strategy: Strategy::Tree,
+            config: Config::DEFAULT,
+        }
+    }
+}
+
+/// A refused key: the key (to find its line) and the message.
+pub type Refusal = (&'static str, String);
+
+/// A reserved key at a value other than its default.
+fn reserved<T: PartialEq + std::fmt::Display>(
+    key: &'static str,
+    got: Option<T>,
+    default: T,
+) -> Result<(), Refusal> {
+    match got {
+        Some(v) if v != default => Err((
+            key,
+            format!(
+                "`{key}` = {v} is not built yet; only {default} is accepted (runs/README.md, \"Search settings\")"
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+impl RawSearch {
+    /// The checked settings, or the first refused key.
+    pub fn check(&self) -> Result<Search, Refusal> {
+        let d = Config::DEFAULT;
+        let sims = self.sims.unwrap_or(d.sims);
+        if sims == 0 {
+            return Err(("sims", "`sims` is at least 1".into()));
+        }
+        let walk_cap = self.max_steps.unwrap_or(d.walk_cap);
+        if walk_cap == 0 {
+            return Err(("max_steps", "`max_steps` is at least 1".into()));
+        }
+        let candidates = self.limit.unwrap_or(d.candidates);
+        if !(1..=MAX_CANDIDATES as u8).contains(&candidates) {
+            let m = format!("`limit` is 1..={MAX_CANDIDATES}");
+            return Err(("limit", m));
+        }
+        let cpuct = match self.cpuct {
+            None => d.cpuct,
+            Some(c) if c.is_finite() && c > 0.0 && c <= 1000.0 => {
+                (c * ONE as f64).round().max(1.0) as u32
+            }
+            Some(_) => return Err(("cpuct", "`cpuct` is above 0 and at most 1000".into())),
+        };
+        reserved("fpu", self.fpu, 0.0)?;
+        reserved("payment_plans", self.payment_plans.map(|n| n.max(1)), 1)?;
+        reserved("rollout_random", self.rollout_random, false)?;
+        reserved("dedupe_rollouts", self.dedupe_rollouts, false)?;
+        reserved("node_cache", self.node_cache, 0)?;
+        reserved("transpositions", self.transpositions, false)?;
+        reserved("name_keys", self.name_keys, false)?;
+        reserved("noise", self.noise, false)?;
+        reserved("temp", self.temp, 0.0)?;
+        reserved("prior_top_k", self.prior_top_k, 0)?;
+        reserved("discount", self.discount.filter(|&g| g != 1.0), 0.0)?;
+        reserved("max_n", self.max_n, true)?;
+        reserved("opponent_nodes", self.opponent_nodes, true)?;
+        Ok(Search {
+            strategy: self.strategy.unwrap_or_default(),
+            config: Config {
+                sims,
+                worlds: self.worlds.unwrap_or(d.worlds),
+                walk_cap,
+                candidates,
+                cpuct,
+            },
+        })
+    }
+}
+
+/// A short label of the settings that differ from the defaults, e.g.
+/// `search[sims=16,limit=4]`: what a row's `seats` names, so `--resume`
+/// never mixes rows of different settings.
+pub fn label(policy: &str, s: &Search) -> String {
+    let d = Search::default();
+    let mut parts: Vec<String> = Vec::new();
+    if s.strategy != d.strategy {
+        parts.push("strategy=flat".into());
+    }
+    let (c, dc) = (s.config, d.config);
+    for (k, v, dv) in [
+        ("sims", c.sims, dc.sims),
+        ("worlds", c.worlds, dc.worlds),
+        ("max_steps", c.walk_cap, dc.walk_cap),
+        ("limit", u32::from(c.candidates), u32::from(dc.candidates)),
+        ("cpuct_q16", c.cpuct, dc.cpuct),
+    ] {
+        if v != dv {
+            parts.push(format!("{k}={v}"));
+        }
+    }
+    if parts.is_empty() {
+        policy.to_owned()
+    } else {
+        format!("{policy}[{}]", parts.join(";"))
+    }
+}

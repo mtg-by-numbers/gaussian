@@ -69,6 +69,7 @@ fn tally(seeds: u64) -> Option<Tally> {
         orders: &orders,
         order_names: &names,
         cap: rf.run.cap,
+        setup: Default::default(),
         commit: "",
         seats: "",
         stop: None,

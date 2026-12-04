@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use super::search::{RawSearch, Search, label};
+
 /// The seat orders a run plays.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Orders {
@@ -79,11 +81,52 @@ impl Default for RawOrders {
     }
 }
 
-/// `[[seat]]`: a policy name (its options would be more keys here).
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+/// `[[seat]]`, as written: a policy name and, for `policy = "search"`, an
+/// optional `[seat.search]` table.
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawSeat {
+    policy: String,
+    search: Option<RawSearch>,
+}
+
+/// `[[seat]]`, checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatSpec {
     pub policy: String,
+    /// `Some` exactly when `policy` is [`SEARCH`]: its settings, the
+    /// defaults where the table leaves a key out.
+    pub search: Option<Search>,
+}
+
+/// The policy name that runs `gx-search` and reads `[seat.search]`.
+pub const SEARCH: &str = "search";
+
+impl SeatSpec {
+    /// A seat of `policy` at its default settings.
+    pub fn of(policy: String) -> Self {
+        let search = (policy == SEARCH).then(Search::default);
+        SeatSpec { policy, search }
+    }
+
+    /// The seat as a row names it: the policy, and any search setting that
+    /// differs from the defaults.
+    pub fn label(&self) -> String {
+        match &self.search {
+            Some(s) => label(&self.policy, s),
+            None => self.policy.clone(),
+        }
+    }
+}
+
+/// `[game]`: the engine's game options (`gx_core::control::game::Options`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Game {
+    /// Automatic payment (05 "Automatic payment"): the engine pays a cast's
+    /// mana by its one rule instead of posing the mana window.
+    #[serde(default)]
+    pub autopay: bool,
 }
 
 /// `[[expect.seat]]`: bounds on one seat position's 95 % interval.
@@ -116,7 +159,9 @@ pub struct Expect {
 struct Doc {
     run: RawRun,
     #[serde(default)]
-    seat: Vec<SeatSpec>,
+    game: Game,
+    #[serde(default)]
+    seat: Vec<RawSeat>,
     #[serde(default)]
     expect: Expect,
     #[serde(default)]
@@ -137,6 +182,8 @@ pub struct Run {
     pub cap: u64,
     /// Print the per-seat metrics tables (`metrics.rs`) on stderr.
     pub metrics: bool,
+    /// `[game]`: the options every game starts with.
+    pub game: Game,
     /// The output file, made absolute against the run file's directory (in
     /// continuous mode: as written, relative to `GX_SOAK_DIR`).
     pub out: PathBuf,
@@ -232,9 +279,10 @@ impl RunFile {
             let line = e.span().map_or(1, |s| line_of(text, s.start));
             at(line, e.message().trim())
         })?;
+        let mut seat: Vec<SeatSpec> = Vec::new();
         for s in &doc.seat {
+            let q = format!("\"{}\"", s.policy);
             if !policies.contains(&s.policy.as_str()) {
-                let q = format!("\"{}\"", s.policy);
                 let m = format!(
                     "unknown policy `{}`; valid: {}",
                     s.policy,
@@ -242,15 +290,34 @@ impl RunFile {
                 );
                 return Err(at(find_line(text, &["policy", &q]), &m));
             }
+            let mut spec = SeatSpec::of(s.policy.clone());
+            match (&s.search, spec.search.is_some()) {
+                (None, _) => {}
+                (Some(_), false) => {
+                    let m = format!("[seat.search] is for `policy = \"{SEARCH}\"`");
+                    return Err(at(find_line(text, &["policy", &q]), &m));
+                }
+                (Some(raw), true) => {
+                    let checked = raw
+                        .check()
+                        .map_err(|(k, m)| at(find_line(text, &[k, "="]), &m))?;
+                    spec.search = Some(checked);
+                }
+            }
+            seat.push(spec);
         }
         if doc.run.mode.as_deref() == Some("continuous") {
-            return continuous(
-                path, text, doc.run, doc.table, doc.expect, &doc.seat, policies,
-            );
+            if doc.game != Game::default() {
+                return Err(at(
+                    find_line(text, &["[game]"]),
+                    "[game] is not read in continuous mode",
+                ));
+            }
+            return continuous(path, text, doc.run, doc.table, doc.expect, &seat, policies);
         }
-        let seats = match doc.seat.len() {
-            1 => vec![doc.seat[0].clone(); 4],
-            4 => doc.seat,
+        let seats = match seat.len() {
+            1 => vec![seat[0].clone(); 4],
+            4 => seat,
             n => {
                 let m = format!("{n} [[seat]] entries; give one (all four seats) or exactly four");
                 return Err(at(1, &m));
@@ -306,6 +373,7 @@ impl RunFile {
                 seeds,
                 cap: r.cap,
                 metrics: r.metrics,
+                game: doc.game,
                 out: if r.out.is_absolute() {
                     r.out
                 } else {
@@ -431,7 +499,7 @@ fn continuous(
                     policies.join(", ")
                 )));
             }
-            seats.push(SeatSpec { policy: p });
+            seats.push(SeatSpec::of(p));
         }
         let seats = match seats.len() {
             1 => vec![seats[0].clone(); 4],
@@ -460,6 +528,7 @@ fn continuous(
             seeds: (1, batch),
             cap: r.cap,
             metrics: false,
+            game: Game::default(),
             out: r.out,
         },
         seats,

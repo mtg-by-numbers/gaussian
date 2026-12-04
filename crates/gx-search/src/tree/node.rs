@@ -124,18 +124,36 @@ pub const fn formula_bytes(sims: u32) -> usize {
 }
 
 /// The slabs.
-#[derive(Default)]
 pub struct Tree {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     sums: Vec<[i64; SEATS]>,
     len: u32,
+    /// The exploration constant in Q16 ([`C_PUCT`] until a search sets it).
+    cpuct: i128,
+}
+
+impl Default for Tree {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            sums: Vec::new(),
+            len: 0,
+            cpuct: C_PUCT,
+        }
+    }
 }
 
 impl Tree {
     /// An empty tree with no slabs.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Sets the exploration constant, in Q16 (`Config::cpuct`).
+    pub fn set_cpuct(&mut self, cpuct: u32) {
+        self.cpuct = i128::from(cpuct);
     }
 
     /// Node capacity.
@@ -300,7 +318,7 @@ impl Tree {
         };
         let p = ONE / a.max(1) as i128;
         let root = i128::from(isqrt(u64::from(edge.avail) << 16));
-        q + C_PUCT * p * root / ((1 + i128::from(edge.n)) * ONE * 256)
+        q + self.cpuct * p * root / ((1 + i128::from(edge.n)) * ONE * 256)
     }
 
     /// PUCT over `avail` (edges of node `i`, in candidate order): the highest
