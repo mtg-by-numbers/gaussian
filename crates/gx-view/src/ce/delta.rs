@@ -33,16 +33,27 @@ fn order_key(b: &[u8]) -> (u8, u8, u32) {
 }
 
 /// The slot sets a comparison fills: the reach of added entries, the sources
-/// of added entries, and the sources of entries that stayed.
+/// of added entries, and the sources of entries that stayed. `bf` says that
+/// some added or removed static entry reaches every battlefield slot
+/// ([`reach_of`]'s filtered branch), which `compare` marks once for the
+/// whole batch instead of once per entry.
 struct Sets {
     delta: [u8; DELTA_MAX],
     added: [u8; DELTA_MAX],
     kept: [u8; DELTA_MAX],
+    bf: bool,
 }
 
 impl Sets {
     const ADDED: bool = true;
     const KEPT: bool = false;
+
+    /// Marks slot `si` in the delta set (an entry's one-slot reach).
+    fn reach(&mut self, si: usize) {
+        if let Some(b) = self.delta.get_mut(si / 8) {
+            *b |= 1 << (si % 8);
+        }
+    }
 
     fn put(&mut self, which: bool, si: usize) {
         let set = if which {
@@ -73,36 +84,30 @@ fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
         .unwrap_or(&[])
 }
 
-/// Marks in `delta` the slots static entry `e` reaches: the object its source
+/// Marks in `sets` the slots static entry `e` reaches: the object its source
 /// is attached to now for an "enchanted" or "equipped" part (CR 301.5c,
 /// 303.4e; none when unattached; the host it left is dirty from the move,
 /// `hosts_moved`), its source for a self or characteristic-defining part,
 /// else every battlefield slot (an object that left is dirty from its move).
-fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, delta: &mut [u8; DELTA_MAX]) {
+/// The last branch only sets [`Sets::bf`]: the delta set is an OR, so one
+/// walk of the battlefield segment covers every such entry in the batch.
+fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
     let Some(p) = super::part_of(r.prog, e.routine, e.part) else {
         return;
-    };
-    let mut set = |si: usize| {
-        if let Some(b) = delta.get_mut(si / 8) {
-            *b |= 1 << (si % 8);
-        }
     };
     let f = r.facts;
     if p.filter.attached {
         let host = f.slots.get(e.src as u16 as usize).map(|x| x.attached);
         if let Some(h) = host.and_then(|a| f.resolve(a)) {
-            set(h);
+            sets.reach(h);
         }
         return;
     }
     if p.filter.self_only || p.cda {
-        set(e.src as u16 as usize);
+        sets.reach(e.src as u16 as usize);
         return;
     }
-    for &si in gx_state::zone::segment(f.order, f.zones, f.index, gx_state::zone::battlefield(f.n))
-    {
-        set(usize::from(si));
-    }
+    sets.bf = true;
 }
 
 /// Whether a removed entry's change stays inside its reach: a static that
@@ -121,7 +126,7 @@ fn gone(r: &Refresh<'_, '_, '_>, old: &[u8], i: usize, sets: &mut Sets) -> bool 
     let e = entry_from_bytes(entry_at_bytes(old, i));
     let ok = narrow_gone(r, &e);
     if ok {
-        reach_of(r, &e, &mut sets.delta);
+        reach_of(r, &e, sets);
     }
     ok
 }
@@ -187,7 +192,7 @@ fn diff_entries(
         if (!before && i < old_n) || record {
             return Diff::Wide;
         }
-        reach_of(r, &entry_from_bytes(n), &mut sets.delta);
+        reach_of(r, &entry_from_bytes(n), sets);
         sets.put(Sets::ADDED, src);
         moved = true;
     }
@@ -207,10 +212,20 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
         delta: [0; DELTA_MAX],
         added: [0; DELTA_MAX],
         kept: [0; DELTA_MAX],
+        bf: false,
     };
     let (old, new) = r.parts.ce_entries.split_at(CeEntry::SIZE * old_n);
     let diff = diff_entries(r, old, old_n, new, n, &mut sets);
     if matches!(diff, Diff::Narrow) {
+        // Every filtered entry reaches the battlefield: one walk of the
+        // segment, however many entries the batch added or removed.
+        if sets.bf {
+            let (order, zones, index) = (r.facts.order, r.facts.zones, r.facts.index);
+            let bf = gx_state::zone::battlefield(r.facts.n);
+            for &si in gx_state::zone::segment(order, zones, index, bf) {
+                sets.reach(usize::from(si));
+            }
+        }
         let s = r.parts.dr.s;
         let dlen = (s / 8).min(DELTA_MAX);
         let o = &mut *r.parts.ce_orders;
@@ -292,6 +307,10 @@ fn filters_by_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool
     e.scope == ce_scope::NONE && (p.filter.ctl != Rel::Any || pf_reads_cand_ctl(pf))
 }
 
+/// The widest layer-2 entry range [`control_reached`] decodes in one pass;
+/// a bigger range keeps its pairwise decode.
+const CONTROL_MAX: usize = 32;
+
 /// Whether layer-2 control entries may have a CR 613.8a dependency among the
 /// `n` sorted entries in `ents` (06 "Layer 2's you", #353): either a static
 /// control entry that reads its source's controller has its source reached by
@@ -313,6 +332,78 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
     if end - start < 2 {
         return false;
     }
+    // A range too big for the fixed array keeps the pairwise decode below
+    // (the engine stalls on such a board anyway: `chars::dep` holds 32).
+    if end - start > CONTROL_MAX {
+        return control_reached_pairwise(f, prog, ents, start, end);
+    }
+    let pfs = prog.has_part_filters();
+    // Decode the layer-2 range once: every control entry is compared with
+    // every other one, so a decode inside the test would look up each entry's
+    // part once per pair (`prog.part` is a virtual call).
+    let mut got: [Option<(CeEntry, Part, Option<&ProgFilter>)>; CONTROL_MAX] = [None; CONTROL_MAX];
+    let mut k = 0;
+    for i in start..end {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let Some(p) = super::part_of(prog, e.routine, e.part) else {
+            continue;
+        };
+        if p.op != Op::Control {
+            continue;
+        }
+        let pf = (pfs && e.record == NO_RECORD)
+            .then(|| prog.part_filter(e.routine, e.part))
+            .flatten();
+        if let Some(slot) = got.get_mut(k) {
+            *slot = Some((e, p, pf));
+        }
+        k += 1;
+    }
+    for (i, item) in got.iter().take(k).enumerate() {
+        let Some((ex, px, pf_x)) = *item else {
+            continue;
+        };
+        let reads_src = reads_source_controller(&ex, &px, pf_x);
+        let filters_ctl = filters_by_controller(&ex, &px, pf_x);
+        // Case C (CR 611.3a): the gate's count moves with any control change,
+        // whatever the control effect's scope, so one condition check stands in
+        // for the reach and candidate-controller tests. It implies `reads_src`
+        // (`reads_source_controller` reads any reserve).
+        let gated = ex.record == NO_RECORD && ex.reserve as u8 == static_cond::CONTROLS_AT_LEAST;
+        if !reads_src && !filters_ctl {
+            continue;
+        }
+        let src = ex.src as u16 as usize;
+        for (j, other) in got.iter().take(k).enumerate() {
+            if j == i {
+                continue;
+            }
+            let Some((ey, _, _)) = *other else {
+                continue;
+            };
+            if ey.effect != ex.effect
+                && (filters_ctl
+                    || (gated && (ey.flags & flag::CDA) == (ex.flags & flag::CDA))
+                    || reaches(f, prog, &ey, src))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// [`control_reached`] for a layer-2 range wider than [`CONTROL_MAX`]: the
+/// same answer, decoding each part once per pair.
+#[cold]
+#[inline(never)]
+fn control_reached_pairwise(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    ents: &[u8],
+    start: usize,
+    end: usize,
+) -> bool {
     let pfs = prog.has_part_filters();
     let control = |i: usize| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
