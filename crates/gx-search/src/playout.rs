@@ -29,6 +29,16 @@
 //! construction, so a `plan` call allocates nothing and is measurable under
 //! the checking allocator.
 //!
+//! # The printed card facts (HB8)
+//!
+//! A policy that reads [`CardFacts`] (HB1b) answers from the table the walk
+//! attaches to every decision it poses: the caller builds the table once per
+//! program and hands it to [`Planner::with_facts`], and `plan` never builds
+//! one (reading it allocates, and a `plan` call allocates nothing). Without
+//! one every decision the walk poses has no table, so a policy that reads
+//! facts answers as if it had none — which is what `random`, `fixed` and
+//! `heuristic` do either way.
+//!
 //! Simulation `j` is seeded by `seed::stream(Cfg::seed, SIMULATION, j)`
 //! ([`sim_seed`]) whatever the option, so every option's `j`th simulation sees
 //! the same random stream (common random numbers; `docs/seeding.md`).
@@ -48,8 +58,9 @@ use core::mem::offset_of;
 
 use gx_core::control::{Ctx as Eng, Decision, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
+use gx_encode::facts::CardFacts;
 use gx_policy::seed::{self, tag};
-use gx_policy::{Ctx as PolCtx, Policy, answer_with_names};
+use gx_policy::{Attach, Ctx as PolCtx, Policy, answer_with_facts};
 use gx_state::event::{EmitStore, Event, open_mark, rollback};
 use gx_state::fork::n4 as fk;
 use gx_state::journal::{Journal, NoJournal, Undo};
@@ -211,26 +222,50 @@ pub enum PlanError {
     RePose { option: u16, sim: u16 },
 }
 
-/// The planner: the working store, `derived` and `Scratch`, allocated once.
-pub struct Planner {
+/// The planner: the working store, `derived` and `Scratch`, allocated once,
+/// and the printed card facts its rollouts are handed when the caller has
+/// built them ([`Planner::with_facts`], HB8).
+pub struct Planner<'p> {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
+    facts: Option<&'p CardFacts>,
 }
 
-impl Default for Planner {
+impl Default for Planner<'_> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Planner {
+impl<'p> Planner<'p> {
     /// The work buffers: every allocation a plan ever needs happens here.
+    ///
+    /// No card facts are attached: every decision the rollouts pose carries
+    /// no table, so a policy that reads facts answers as if it had none.
     pub fn new() -> Self {
         Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
+            facts: None,
+        }
+    }
+
+    /// Hands `facts` to every decision the rollouts pose (HB8): a policy that
+    /// reads printed card facts ([`gx_encode::SeatView::facts_of`]) answers
+    /// from this table instead of `None`.
+    ///
+    /// The caller builds the table ([`CardFacts::build`]) once per program and
+    /// owns it: `plan` never builds one, because reading it allocates and a
+    /// `plan` call allocates nothing. The fence stays (HB1b): `facts_of`
+    /// answers only for an object the seat's view knows, so a table of the
+    /// whole program leaks nothing about a hidden card.
+    #[must_use]
+    pub fn with_facts(self, facts: &'p CardFacts) -> Self {
+        Self {
+            facts: Some(facts),
+            ..self
         }
     }
 
@@ -324,6 +359,7 @@ impl Planner {
                     d: &mut self.d,
                     x: &mut self.x,
                     program,
+                    facts: self.facts,
                 };
                 let o = w.apply_option::<NoJournal>(tag, option);
                 Ok(w.roll_out::<NoJournal, P>(cfg, o, seed, pol))
@@ -340,6 +376,7 @@ impl Planner {
                         d: &mut *root.d,
                         x: &mut *root.x,
                         program,
+                        facts: self.facts,
                     };
                     let o = w.apply_option::<Undo>(tag, option);
                     w.roll_out::<Undo, P>(cfg, o, seed, pol)
@@ -356,6 +393,7 @@ impl Planner {
                     d: &mut *root.d,
                     x: &mut *root.x,
                     program,
+                    facts: self.facts,
                 };
                 match w.re_pose() {
                     Some(dec) => root.dec = dec,
@@ -379,12 +417,14 @@ struct Leaf {
 }
 
 /// The buffers and the program one rollout plays in: the planner's, or the
-/// root's own under [`Child::Mark`].
+/// root's own under [`Child::Mark`], with the printed card facts the planner
+/// attaches to every decision it poses (HB8).
 struct Walk<'a> {
     g: &'a mut St,
     d: &'a mut Dv,
     x: &'a mut Scratch,
     program: &'a dyn Program,
+    facts: Option<&'a CardFacts>,
 }
 
 impl Walk<'_> {
@@ -431,7 +471,8 @@ impl Walk<'_> {
     }
 
     /// Asks `pol` for one decision, pulling `chars` first when the policy
-    /// reads derived numbers.
+    /// reads derived numbers, with the planner's card facts attached when it
+    /// has them (HB8).
     #[inline(never)]
     fn ask<P: Policy + ?Sized>(
         &mut self,
@@ -448,15 +489,11 @@ impl Walk<'_> {
         } else {
             None
         };
-        answer_with_names(
-            pol,
-            &mut *self.g,
-            chars,
-            dec,
-            codes,
-            cx,
-            self.program.choosable_names(),
-        )
+        let attach = Attach {
+            names: self.program.choosable_names(),
+            facts: self.facts,
+        };
+        answer_with_facts(pol, &mut *self.g, chars, dec, codes, cx, attach)
     }
 
     /// Answers every decision from `o` with `pol` until `cfg.horizon`
