@@ -90,6 +90,10 @@ group! {
     /// counters, not only those of the creature type it chose (CR 614.1c,
     /// 607.2).
     EntryGrantIgnoresChosenType,
+    /// An `enters-tapped-unless-opponents` condition is dropped: the
+    /// permanent enters untapped however many opponents its controller has
+    /// (CR 614.1c, 102.2).
+    EnterConditionIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -161,6 +165,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EntryGrantIgnoresChosenType,
         &["614.1c", "607.2"],
         &["other-creatures-of-the-chosen-type-enter-with-a-counter"],
+    ),
+    (
+        M::EnterConditionIgnored,
+        &["614.1c", "102.3"],
+        &["enters-tapped-unless-two-opponents-counts-those-still-in-the-game"],
     ),
 ];
 

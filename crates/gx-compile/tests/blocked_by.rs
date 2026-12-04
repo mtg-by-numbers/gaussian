@@ -1,9 +1,12 @@
 //! "The objects can't be blocked by objects that pass the filter"
 //! (CR 509.1b) compiles to one combat check: the static's own source serves
-//! `SelfOnly` with no `who`, a battlefield set of "you control" serves
-//! `YourCreatures` with `who` that set, and the printed filter is the check's
-//! `by`, read on the attacker's and the blocker's current characteristics.
-//! Any other scope refuses `engine:blocked by scope`, and a game-state
+//! `SelfOnly` with no `who`, the object it is attached to serves `Attached`
+//! with no `who`, a battlefield set of "you control" serves `YourCreatures`
+//! with `who` that set, any other battlefield set that reads only the object
+//! serves `AllCreatures` with `who` that set, and the printed filter is the
+//! check's `by`, read on the attacker's and the blocker's current
+//! characteristics. A set naming another object refuses
+//! `engine:blocked by scope`, and a game-state
 //! condition `engine:blocked by condition`; an effect that would make one has
 //! no home (`engine:blocked by effect`).
 
@@ -14,7 +17,7 @@ use gx_compile::layout::{self, Row};
 use gx_front::ir::change::Change;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::combat::{Check, Kind, Scope};
 use gx_prog::filter::{atom, cmp};
@@ -66,7 +69,7 @@ const YOUR_WALLS: &str = r#"{"Objects": {"kind": "Zone", "args": {"kind": "Perma
     {"kind": "ControlledBy", "args": {"kind": "One", "args": {"kind": "AbilityController"}}},
     {"kind": "Subtype", "args": "Wall"}]}}}}"#;
 
-/// Every creature on the battlefield: no "you control", so no scope serves it.
+/// Every creature on the battlefield: no "you control", so `AllCreatures` with `who`.
 const EVERY_CREATURE: &str = r#"{"Objects": {"kind": "Zone", "args": {"kind": "Permanent", "scope": {"Shared": "Battlefield"}, "filter": {"kind": "CardType", "args": "Creature"}}}}"#;
 
 /// Power 2 or less (CR 208.1).
@@ -125,9 +128,47 @@ fn a_set_you_control_compiles_to_the_yours_scope_with_who() {
     assert_eq!(atoms(&c[0].by), vec![(atom::POWER, cmp::LE, 2)]);
 }
 
+/// The object the source is attached to ("enchanted creature").
+const ATTACHED: &str =
+    r#"{"Objects": {"kind": "One", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}}"#;
+
 #[test]
-fn a_scope_that_is_not_yours_refuses() {
-    let r = compile(&card(EVERY_CREATURE, &blocked_by(SMALL)));
+fn a_set_of_every_controller_compiles_to_all_creatures_with_who() {
+    let c = checks(&card(EVERY_CREATURE, &blocked_by(SMALL)));
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].kind, Kind::CantBeBlockedBy);
+    assert_eq!(c[0].scope, Scope::AllCreatures);
+    assert!(!c[0].who.is_any(), "who carries the set");
+    assert_eq!(atoms(&c[0].by), vec![(atom::POWER, cmp::LE, 2)]);
+}
+
+#[test]
+fn the_attached_object_compiles_to_the_attached_scope() {
+    let c = checks(&card(ATTACHED, &blocked_by(SMALL)));
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].kind, Kind::CantBeBlockedBy);
+    assert_eq!(c[0].scope, Scope::Attached);
+    assert!(c[0].who.is_any(), "the scope names the only attacker");
+    assert_eq!(atoms(&c[0].by), vec![(atom::POWER, cmp::LE, 2)]);
+}
+
+#[test]
+fn a_set_naming_another_object_refuses() {
+    // "Other creatures": `who` is tested with no source object.
+    let others = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let s = StaticAbility {
+        scope: IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: others,
+        }),
+        changes: vec![Change::BlockedBy(Box::new(Filter::Subtype("Wall".into())))],
+        cond: None,
+    };
+    let r = gx_compile::statics::row(&s, &Subtypes::default(), &mut Vec::new());
     assert_eq!(r.err().as_deref(), Some("engine:blocked by scope"));
 }
 

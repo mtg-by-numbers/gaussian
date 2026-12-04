@@ -581,6 +581,10 @@ pub mod cond {
     /// The life total of the seat the event names ("that player") compares by
     /// `cmp` with `value` (CR 119.1, 603.4).
     pub const EVENT_LIFE: u8 = 15;
+    /// The number of the controller's opponents still in the game (CR 102.2,
+    /// 102.3, 800.4a), compared with the value: "unless you have two or more
+    /// opponents".
+    pub const OPPONENTS: u8 = 16;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

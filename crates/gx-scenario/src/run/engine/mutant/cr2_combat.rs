@@ -197,6 +197,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "cant-be-blocked-by-small-creatures",
             "a-static-forbids-only-the-blockers-it-names",
+            "an-aura-forbids-blockers-of-the-creature-it-enchants",
+            "a-static-over-every-controllers-creatures-forbids-blockers",
         ],
     ),
     // `AttackTriggerIgnoresDefender` drops the defender bits of the two attack

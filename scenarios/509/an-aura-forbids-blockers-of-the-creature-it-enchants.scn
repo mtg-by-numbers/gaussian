@@ -1,0 +1,45 @@
+# "Enchanted creature can't be blocked by creatures with power 2 or less"
+# (CR 509.1b, 303.4m): the static over the object its source is attached to
+# compiles to one combat check whose scope is that object. The small creature
+# cannot block the enchanted attacker and can block the other one. Four seats.
+scenario an-aura-forbids-blockers-of-the-creature-it-enchants
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat attach
+def "Veil of Hush" enchantment aura cost {0} target creature cant-be-blocked-by "creature power<=2" attached
+def "Field Hound" creature 3/3
+def "Plain Bear" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @host
+card p2 battlefield "Field Hound" as @other
+card p2 battlefield "Veil of Hush" attached @host as @veil
+card p1 battlefield "Plain Bear" as @small
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p1
+p2 attack @other p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @veil @host
+decision p1 blockers blockers
+not-offered block @small @host
+offered block @small @other
+
+[actions]
+p1 block done

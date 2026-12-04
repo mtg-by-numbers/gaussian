@@ -12,6 +12,8 @@ use crate::dsl::GrantOn;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
 use gx_prog::enter::{Entry, Grant, flags, grant_flags};
+use gx_prog::filter::cmp;
+use gx_prog::spell::{Cond, cond};
 use gx_view::sba_cand::counter as obj;
 
 /// Battle card-type bit (02-signature `types` bit 1).
@@ -97,6 +99,19 @@ pub(super) fn row(
     }
     if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
         row.entry.flags |= flags::TAPPED;
+    }
+    // The wrong engine of `EnterConditionIgnored` drops the condition, so the
+    // permanent always enters untapped (CR 614.1c broken).
+    if let Some(n) = w.tapped_unless_opponents
+        && mutation != Mutation::Cr2Pwbattle(M::EnterConditionIgnored)
+    {
+        row.entry.flags |= flags::TAPPED_IF;
+        row.entry.conds[0] = Cond {
+            kind: cond::OPPONENTS,
+            cmp: cmp::LT,
+            value: i16::from(n),
+            ..Cond::NONE
+        };
     }
     for (on, n, per) in &w.grant_entries {
         if mutation == Mutation::Cr2Pwbattle(M::EntryGrantsIgnored) {

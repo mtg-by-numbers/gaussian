@@ -32,6 +32,9 @@ pub struct Cr2PwbattleWords {
     pub enters_with: Vec<(String, Option<u8>)>,
     /// `enters-tapped`: it enters tapped, no `Tap` event (CR 614.1d).
     pub enters_tapped: bool,
+    /// `enters-tapped-unless-opponents N`: it enters tapped unless its
+    /// controller has N or more opponents in the game (CR 614.1c, 102.2).
+    pub tapped_unless_opponents: Option<u8>,
     /// `grant-entry "SUBTYPE"|TYPE|chosen|any N [per "SUBTYPE"]`: (what the
     /// entering object must be, count, optional counted subtype), always
     /// +1/+1 counters (CR 614.1c, 614.12).
@@ -85,6 +88,11 @@ fn enters_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn enters_tapped(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_pwbattle.enters_tapped = true;
+    Ok(())
+}
+
+fn tapped_unless_opponents(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.tapped_unless_opponents = Some(count(c, "an opponents count")?);
     Ok(())
 }
 
@@ -142,6 +150,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-tapped",
         parse: enters_tapped,
         help: "enters-tapped: it enters tapped, with no Tap event (CR 614.1d)",
+    },
+    Word {
+        name: "enters-tapped-unless-opponents",
+        parse: tapped_unless_opponents,
+        help: "enters-tapped-unless-opponents N: it enters tapped unless its controller has N or more opponents still in the game (CR 614.1c, 102.2, 102.3)",
     },
     Word {
         name: "grant-entry",

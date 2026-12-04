@@ -285,12 +285,15 @@ fn block_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// The scopes a `cant-be-blocked-by` word takes: the source itself, or the
-/// creatures its controller controls (CR 509.1b).
+/// The scopes a `cant-be-blocked-by` word takes: the source itself, the
+/// object it is attached to, the creatures its controller controls, or every
+/// creature (CR 509.1b).
 fn blocked_by_scope(w: &str) -> Option<CheckScope> {
     Some(match w {
         "self" | "this" => CheckScope::SelfOnly,
+        "attached" => CheckScope::Attached,
         "your-creatures" | "yours" => CheckScope::YourCreatures,
+        "creatures" | "all" => CheckScope::AllCreatures,
         _ => return None,
     })
 }
@@ -316,8 +319,8 @@ fn cant_be_blocked_by(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
             break;
         }
     }
-    if who.is_some() && scope == CheckScope::SelfOnly {
-        return err(line, "who needs a scope over others (your-creatures)");
+    if who.is_some() && matches!(scope, CheckScope::SelfOnly | CheckScope::Attached) {
+        return err(line, "who needs a scope over others (your-creatures, all)");
     }
     d.cr2_combat.checks.push(CombatCheckWord {
         kind: CheckKind::CantBeBlockedBy,
@@ -365,7 +368,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "cant-be-blocked-by",
         parse: cant_be_blocked_by,
-        help: "cant-be-blocked-by \"FILTER\" [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by blockers that pass the filter (CR 509.1b); self by default, your-creatures with who for a static over others",
+        help: "cant-be-blocked-by \"FILTER\" [SCOPE] [who \"FILTER\"]: creatures in scope can't be blocked by blockers that pass the filter (CR 509.1b); self by default, attached for the object the source is attached to, your-creatures or all with who for a static over others",
     },
     Word {
         name: "goad",
