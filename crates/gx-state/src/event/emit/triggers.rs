@@ -284,16 +284,22 @@ fn same_lki(a: &[u8; Lki::SIZE], b: &[u8; Lki::SIZE]) -> bool {
 }
 
 /// Whether `a` and `b` are one image: every field but `refs` and the copied
-/// entry's `spill` id (allocator state, not the object).
+/// entry's two pool links — its `spill` id and its `granted` count — which are
+/// allocator state, not the object (D-ARCH1; a row never points into
+/// `derived`, so its copy claims no granted chain).
 fn image_eq(a: &Lki, b: &Lki) -> bool {
     let mut x = *a;
     let mut y = *b;
     x.refs = 0;
     y.refs = 0;
-    let at = core::mem::offset_of!(crate::store::d06_layers::ChEntry, spill);
+    let spill = core::mem::offset_of!(crate::store::d06_layers::ChEntry, spill);
+    let granted = core::mem::offset_of!(crate::store::d06_layers::ChEntry, granted);
     for c in [&mut x.chars_copy, &mut y.chars_copy] {
-        if let Some(d) = c.get_mut(at..at + 2) {
+        if let Some(d) = c.get_mut(spill..spill + 2) {
             d.fill(0);
+        }
+        if let Some(d) = c.get_mut(granted) {
+            *d = 0;
         }
     }
     x == y

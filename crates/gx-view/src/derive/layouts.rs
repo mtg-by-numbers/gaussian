@@ -14,6 +14,9 @@ pub struct WalkParts<'a> {
     pub started: &'a mut [u32],
     /// 64 slot sets of S/32 words, flattened.
     pub sets: &'a mut [u32],
+    /// Layer-6 grant records this walk makes, in walk order (06 "Granted
+    /// abilities"; see [`super::WorkParts::grants`]).
+    pub grants: &'a mut [u32],
 }
 
 /// Scratch backing for one replacement batch (07): rows and applied sets.
@@ -43,6 +46,7 @@ impl Work for WorkParts<'_> {
             walk: &mut *self.walk,
             started: &mut *self.started,
             sets: &mut *self.sets,
+            grants: &mut *self.grants,
             repl: self.repl.as_mut().map(|b| ReplBuf {
                 ev: &mut *b.ev,
                 applied: &mut *b.applied,
@@ -55,6 +59,7 @@ impl Work for WorkParts<'_> {
             walk: &mut *self.walk,
             started: &mut *self.started,
             sets: &mut *self.sets,
+            grants: &mut *self.grants,
         }
     }
 }
@@ -124,6 +129,7 @@ macro_rules! layout {
                     trig_index: &mut self.trig_index,
                     mana_potential: &mut self.mana_potential,
                     chars: &mut self.chars,
+                    chars_spill: &mut self.chars_spill,
                     ce_entries: &mut self.ce_entries,
                     ce_orders: &mut self.ce_orders,
                 }
@@ -142,6 +148,7 @@ macro_rules! layout {
                     trig_index: &self.trig_index,
                     mana_potential: &self.mana_potential,
                     chars: &self.chars,
+                    chars_spill: &self.chars_spill,
                     ce_entries: &self.ce_entries,
                     ce_orders: &self.ce_orders,
                 }
@@ -153,6 +160,7 @@ macro_rules! layout {
                     walk: &mut self.walk,
                     started: &mut self.walk_started,
                     sets: self.walk_members.as_flattened_mut(),
+                    grants: &mut self.grants,
                     repl: Some(ReplBuf {
                         ev: &mut self.repl_ev,
                         applied: &mut self.repl_applied,
@@ -165,6 +173,7 @@ macro_rules! layout {
                     walk: &mut self.walk,
                     started: &mut self.walk_started,
                     sets: self.walk_members.as_flattened_mut(),
+                    grants: &mut self.grants,
                 }
             }
         }

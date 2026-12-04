@@ -57,14 +57,24 @@ pub const fn put(w: u64, f: Field, v: u64) -> u64 {
 }
 
 /// Kinds of the store's LKI spill pool (`layouts/06-lki-spill.toml`), which
-/// shares `ChSpill`'s numbering (06-layers "LKI spill pool"): a kind appends
-/// after the last `ChSpill` kind. No `ChSpill` kind is built yet, so `FACTS`
-/// is the first code.
+/// shares `ChSpill`'s kind numbering with [`chars_spill_kind`] (06-layers
+/// "LKI spill pool"): the two registries name no code in common, so a code
+/// read out of either pool has one meaning.
 pub mod lki_spill_kind {
     /// The facts word of an object that left with one: `count` 4 and
     /// `items` the word's four little-endian u16 words (`Lki.chars_copy`
     /// names the entry through its `spill` field, `id + 1`).
     pub const FACTS: u8 = 0;
+}
+
+/// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
+/// "Granted abilities"): the codes a `ChEntry`'s `spill` chain holds. They
+/// share [`lki_spill_kind`]'s numbering and name no code in common with it.
+pub mod chars_spill_kind {
+    /// A chain entry holding the routines of abilities the object has been
+    /// granted in layer 6 (CR 113.10, 613.1f): `count` routines in `items`,
+    /// oldest grant first.
+    pub const GRANTED_TRIGGER: u8 = 1;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -404,5 +414,22 @@ pub const fn seat_facts_from_bytes(b: &[u8; SEAT_BYTES]) -> SeatFacts {
         experience: u16::from_le_bytes([b[10], b[11]]),
         tickets: u16::from_le_bytes([b[12], b[13]]),
         reserve: u16::from_le_bytes([b[14], b[15]]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{chars_spill_kind, lki_spill_kind};
+
+    /// The two pools share `ChSpill`'s numbering, so a code the derived pool
+    /// writes must not read as the store pool's kind, or the other way round.
+    #[test]
+    fn the_two_spill_kind_registries_name_no_code_in_common() {
+        let chars = [chars_spill_kind::GRANTED_TRIGGER];
+        let lki = [lki_spill_kind::FACTS];
+        assert!(
+            chars.iter().all(|c| !lki.contains(c)),
+            "{chars:?} and {lki:?} collide"
+        );
     }
 }

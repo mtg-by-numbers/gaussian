@@ -50,6 +50,11 @@ pub mod special {
     /// entry of the same CDA class writes them (CR 613.8a, 613.1e: `chars`
     /// orders layer 5 by dependency).
     pub const COLOUR_REACHED: u32 = 1 << 19;
+    /// Some layer-6 entry grants a triggered ability (CR 113.10, 613.1f):
+    /// `chars` records grants and rewrites the `chars` spill pool, and
+    /// `trig_index` lists the granted routines. The next free bit after
+    /// [`COLOUR_REACHED`].
+    pub const GRANTS_TRIGGER: u32 = 1 << 20;
 }
 /// Byte offset of the per-build dynamic static condition code mask
 /// ([`dyn_code`]) in `ce_orders` (bytes 12..16, written as a little-endian

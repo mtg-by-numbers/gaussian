@@ -228,6 +228,21 @@ triggered mana abilities, and the event's object or amount as a value in
 the effect (a damage event's amount, "that much", is the exception:
 `gx-front::lower::dmgtrig`).
 
+**Granted triggered abilities.** A layer-6 effect can give an object a
+triggered ability (CR 113.10, 613.1f), and that ability belongs to the object
+that has it, not to the effect's source (CR 603.3a): the `chars` walk records
+each grant in the `chars` spill chain
+([06](06-layers.md#granted-abilities)), and the rebuild reads that chain per
+slot — after the emblem and phased-out tests (CR 702.26b) but **before** the
+face-down, `LOST_ALL` and ability-face skips, which strip the slot's printed
+rows only (CR 708.2 keeps a face-down permanent's grants). Each routine is
+served by `Program::trigger_by_routine`, never by the granting card's own
+`trigger` rows, and its entry's source is the slot's own `ObjRef`, so the
+object's controller controls the trigger (CR 603.3a) and a subject reading
+`SELF` means that object. The quiet test counts a slot with a granted chain as
+a source, so a slot that gained or lost a list is always rebuilt. Cost: one
+header word per rebuild, and nothing per slot in a game with no grant.
+
 **Built-in keyword triggered abilities.** Exalted (CR 702.83a), flanking
 (CR 702.25a) and ward (CR 702.21a) are served by the engine rather than
 compiled: each is one ability code registered in `gx_core::marks::routine`

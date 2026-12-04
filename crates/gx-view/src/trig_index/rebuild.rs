@@ -75,6 +75,64 @@ impl Build<'_> {
     }
 }
 
+/// Adds the entry of one program trigger `t` of a source at `src`, slot `si`,
+/// with its batch flag (08 "Data").
+fn add_trigger(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    t: &gx_prog::spell::Trigger<'_>,
+    src: u32,
+    si: usize,
+) -> Result<(), DeriveError> {
+    let (mut e, zq) = program_entry(t, src);
+    if prog.trigger_batch(t.effect.routine) {
+        e.flags |= flags::BATCH;
+    }
+    b.add(&e, zq, Some(si))
+}
+
+/// Adds one entry for each routine of `slot`'s granted chain (06 "Granted
+/// abilities"), with the slot's own `ObjRef` as source: the source of a
+/// triggered ability is the object that has it, so its controller controls the
+/// trigger (CR 113.10, 603.3a) and a `SELF` subject means this object. A
+/// routine the program does not serve adds nothing.
+fn add_granted(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    (spill, hi): (&[u8], usize),
+    (si, src): (usize, u32),
+    (head, count): (u16, u8),
+) -> Result<(), DeriveError> {
+    let mut cell = usize::from(head);
+    let mut left = usize::from(count);
+    // A link outside the pool or an empty entry ends the chain: the walk
+    // writes both canonically, so this is a stale entry, not a loop.
+    while left != 0 && cell != 0 && cell < hi {
+        let at = 16 * cell;
+        let Some(e) = spill.get(at..at + 16) else {
+            break;
+        };
+        let byte = |i: usize| e.get(i).copied().unwrap_or(0);
+        let k = usize::from(byte(3)).min(left);
+        let next = usize::from(u16::from_le_bytes([byte(0), byte(1)]));
+        for i in 0..k {
+            let Some(x) = e.get(4 + 2 * i..6 + 2 * i) else {
+                break;
+            };
+            let routine = x.try_into().map(u16::from_le_bytes).unwrap_or_default();
+            if let Some(t) = prog.trigger_by_routine(routine) {
+                add_trigger(b, prog, &t, src, si)?;
+            }
+        }
+        if k == 0 {
+            break;
+        }
+        left -= k;
+        cell = next;
+    }
+    Ok(())
+}
+
 fn add_program_triggers(
     b: &mut Build<'_>,
     prog: &dyn Program,
@@ -103,14 +161,11 @@ fn add_program_triggers(
         {
             continue;
         }
-        let (mut e, zq) = program_entry(&t, src);
-        if prog.trigger_batch(t.effect.routine) {
-            e.flags |= flags::BATCH;
-        }
-        b.add(&e, zq, Some(si))?;
+        add_trigger(b, prog, &t, src, si)?;
         // CR 603.10c: "whenever this becomes unattached" also fires on
         // battlefield unattaching (`Unattach`) and host-change `Attach`.
         if t.on == gx_prog::spell::On::Unattached {
+            let e = program_entry(&t, src).0;
             b.add(
                 &TrigEntry {
                     kind: EventKind::Unattach as u8,
@@ -154,13 +209,38 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
     };
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
+    let spill = &*r.parts.chars_spill;
+    let hi = spill.len() / 16;
+    let pool = crate::chars::granted_high_water(spill) != 0;
     let copies = crate::chars::copies(r.parts.ce_orders);
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        // An object that lost all its abilities in layer 6 has no triggered
-        // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
-        if !crate::emblem::functions(slot, prog, facts.n) || slot.status & hidden != 0 {
+        // CR 702.26b: a phased-out permanent has no abilities at all, printed
+        // or granted. The functions test is the emblem row's (08 "Data").
+        if !crate::emblem::functions(slot, prog, facts.n) || slot.status & status::PHASED_OUT != 0 {
             continue;
         }
+        let src = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        // CR 113.10, 613.1f, 708.2: layer 6's grants reach the object before
+        // the face-down, lost-all and ability-face skips below, which then
+        // strip its printed rows only.
+        if pool {
+            add_granted(
+                &mut b,
+                prog,
+                (spill, hi),
+                (si, src),
+                crate::chars::grants_at(ch, si),
+            )?;
+        }
+        if slot.status & hidden != 0 {
+            continue;
+        }
+        // An object that lost all its abilities in layer 6 has no printed
+        // triggered ability (CR 613.1f, 603.2; F10), as in `repl_index`.
         if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {
             continue;
         }
@@ -169,11 +249,6 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         let Some((card, face)) = crate::chars::ability_face(prog, copies, slot, ch, si) else {
             continue;
         };
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
         for (k, def) in stub::defs(card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
         }

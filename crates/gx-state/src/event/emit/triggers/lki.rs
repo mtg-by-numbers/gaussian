@@ -98,6 +98,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(dst) = rec.chars_copy.get_mut(at..at + 2) {
             dst.copy_from_slice(&head.to_le_bytes());
         }
+        // The copied `granted` count names a chain of the derived pool, and an
+        // LKI row never points into `derived` (D17): an LKI copy claims no
+        // grants until D-LKI3 copies the chain itself.
+        if let Some(dst) = rec
+            .chars_copy
+            .get_mut(core::mem::offset_of!(ChEntry, granted))
+        {
+            *dst = 0;
+        }
         self.set_bit(region::LKI, target::LKI_FREE, row, false);
         if let Some(x) = self.lki.get_mut(row) {
             *x = rec;

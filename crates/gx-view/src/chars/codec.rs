@@ -34,6 +34,25 @@ pub fn controller_at(v: &View<'_>, slot: usize) -> Option<u8> {
     Some(e.controller())
 }
 
+/// Slot `slot`'s `spill` head and `granted` count from `b` alone, at their
+/// generated offsets (06-ch-entry), without decoding the other 46 bytes:
+/// the granted-trigger pool's readers (CR 113.10) look at these two fields
+/// and nothing else. `(0, 0)` past the end, as [`entry_at`].
+pub(crate) fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
+    let at = ChEntry::SIZE * slot;
+    let Some(x) = b.get(at..at + ChEntry::SIZE) else {
+        return (0, 0);
+    };
+    let head = core::mem::offset_of!(ChEntry, spill);
+    let count = core::mem::offset_of!(ChEntry, granted);
+    let lo = x.get(head).copied().unwrap_or(0);
+    let hi = x.get(head + 1).copied().unwrap_or(0);
+    (
+        u16::from_le_bytes([lo, hi]),
+        x.get(count).copied().unwrap_or(0),
+    )
+}
+
 pub(crate) fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
     let Some(x) = b.get(at..at + ChEntry::SIZE) else {

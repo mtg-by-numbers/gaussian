@@ -300,6 +300,9 @@ pub struct Parts<'a> {
     pub mana_potential: &'a mut [u8],
     /// `chars`: one 48-byte `ChEntry` per slot (06).
     pub chars: &'a mut [u8],
+    /// `chars` spill: entry 0 is the pool header (the u16 high-water mark at
+    /// bytes 0-1, 0 for an empty pool), then 16-byte `ChSpill` entries (06).
+    pub chars_spill: &'a mut [u8],
     /// `ce` entries: 32 bytes each, S/2 of them (06).
     pub ce_entries: &'a mut [u8],
     /// `ce` orders and read index: 14 bytes per entry (06); `ce` keeps its header here.
@@ -324,6 +327,8 @@ pub struct View<'a> {
     pub mana_potential: &'a [u8],
     /// `chars`.
     pub chars: &'a [u8],
+    /// `chars` spill (see [`Parts::chars_spill`]).
+    pub chars_spill: &'a [u8],
     /// `ce` entries.
     pub ce_entries: &'a [u8],
     /// `ce` orders and header.
@@ -367,6 +372,10 @@ pub struct WorkParts<'a> {
     /// 64 slot sets of S/32 words, flattened: set 0 is R; the rest hold the
     /// fixed members of started multi-part effects.
     pub sets: &'a mut [u32],
+    /// Layer-6 grant records this walk makes (06 "Granted abilities"): word 0
+    /// is the count, and each of the rest is one grant, `kind << 27 | slot <<
+    /// 16 | routine`, in walk order. A full table is a capacity stall.
+    pub grants: &'a mut [u32],
     /// Replacement batch backing, taken for one `Rows` scope and returned on exit.
     pub repl: Option<ReplBuf<'a>>,
 }
@@ -383,6 +392,7 @@ pub trait Work {
             walk: w.walk,
             started: w.started,
             sets: w.sets,
+            grants: w.grants,
         }
     }
 }
@@ -501,6 +511,7 @@ fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WalkParts<'_>) -> Result<(
     let ok = facts.n == parts.n
         && facts.slots.len() == s
         && parts.chars.len() == ChEntry::SIZE * s
+        && parts.chars_spill.len() == 16 * (s / 2)
         && parts.mana_potential.len() >= crate::act_sets::bytes(facts.n, s)
         && parts.ce_entries.len() == 32 * (s / 2)
         && parts.ce_orders.len() == 14 * (s / 2)
@@ -626,6 +637,7 @@ fn refresh_closure(
             walk: &mut *work.walk,
             started: &mut *work.started,
             sets: &mut *work.sets,
+            grants: &mut *work.grants,
         };
         let out = parts.dr.view_generation(CHARS_OUT);
         let mut r = Refresh {

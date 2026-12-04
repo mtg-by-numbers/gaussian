@@ -3,7 +3,7 @@
 //! the free ones. Holds and releases shaped like a board wipe at four and
 //! eight seats (CR 603.10a, 608.2h; D17) take exactly the row a full scan
 //! of every row picks: a live row holding the same image (all fields but
-//! `refs`), else the lowest free row other than the one the subject just
+//! `refs` and the two pool links), else the lowest free row other than the one the subject just
 //! took. With most rows freed early, the rows walked fall to the live
 //! ones. The checking allocator sees no allocation.
 
@@ -23,18 +23,30 @@ fn is_free(w: &[u32], i: usize) -> bool {
     w.get(i / 32).is_none_or(|x| x >> (i % 32) & 1 == 1)
 }
 
-/// The reference: every row, free ones included, in order. The copied entry's
-/// `spill` field is allocator state (it names the store's LKI spill pool,
-/// D-ARCH1), not part of the image: both sides read 0 there.
+/// The copied entry's two pool links — `spill` (the store's LKI spill pool)
+/// and `granted` (the derived `chars` pool) — are allocator state, not part of
+/// the image (D-ARCH1), so every comparison reads 0 there.
+const POOL_LINKS: [usize; 3] = [
+    core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill),
+    core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill) + 1,
+    core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, granted),
+];
+
+fn mask_pool_links(e: &mut Lki) {
+    for at in POOL_LINKS {
+        e.chars_copy[at] = 0;
+    }
+}
+
+/// The reference: every row, free ones included, in order.
 fn full_scan(lki: &[Lki], free: &[u32], img: &Lki, skip: Option<usize>) -> Option<(usize, bool)> {
-    let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
     let mut want = *img;
-    want.chars_copy[at..at + 2].fill(0);
+    mask_pool_links(&mut want);
     for (i, l) in lki.iter().enumerate() {
         let mut w = want;
         w.refs = l.refs;
         let mut held = *l;
-        held.chars_copy[at..at + 2].fill(0);
+        mask_pool_links(&mut held);
         if !is_free(free, i) && l.refs < u8::MAX - 1 && held == w {
             return Some((i, false));
         }

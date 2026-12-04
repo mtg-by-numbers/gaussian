@@ -43,6 +43,11 @@ macro_rules! scratch {
                 pub walk_made: [CeEntry; 64],
                 /// Walk member sets (06): S bits x 64.
                 pub walk_members: [[u32; S / 32]; 64],
+                /// Granted trigger routines a `chars` walk records in layer 6
+                /// (06 "Granted abilities"): 4 B x S/2. Word 0 is the count;
+                /// each of the rest is one grant, `kind << 27 | slot << 16 |
+                /// routine`, in walk order.
+                pub grants: [u32; S / 2],
                 /// Can't-have masks per object in R (06): 16 B x S.
                 pub cant_have: [[u32; 4]; S],
                 /// Combat solver nodes (10): 12 B x S.
@@ -86,6 +91,7 @@ macro_rules! scratch {
                     walk_started: [0; S / 64],
                     walk_made: [CeEntry::ZERO; 64],
                     walk_members: [[0; S / 32]; 64],
+                    grants: [0; S / 2],
                     cant_have: [[0; 4]; S],
                     nodes: [FlowNode::ZERO; S],
                     arcs: [FlowArc::ZERO; 8 * S],

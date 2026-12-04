@@ -71,6 +71,13 @@ pub enum Op {
     /// Layer 7c: power and toughness each become twice their value as the walk
     /// has them so far (CR 613.4c, 613.8b).
     Double,
+    /// Layer 6: the member is granted the triggered ability whose effect
+    /// routine is `arg` (CR 113.10, 613.1f). The routine is served by
+    /// [`super::Program::trigger_by_routine`] and never by the granting
+    /// card's own [`trigger`](super::Program::trigger), so only the member
+    /// fires it (CR 603.3a); [`crate::chars`] records it in the walk and
+    /// [`crate::trig_index`] lists it with the member as source.
+    GrantTrigger,
 }
 
 /// Bit 18 of a count `arg` ([`Op::SetPtCount`], [`Op::ModPtCount`]): count
@@ -111,6 +118,13 @@ impl Op {
                 | Self::SetCreatureSubtypes
                 | Self::AddChosenType
         )
+    }
+
+    /// Whether this op grants an ability in layer 6 (CR 113.10, 613.1f): the
+    /// walk records it, so `chars` rewrites the spill pool only when the
+    /// header bit or the pool says it must.
+    pub const fn is_grant_op(self) -> bool {
+        matches!(self, Self::GrantTrigger)
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
