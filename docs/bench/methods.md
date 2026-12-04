@@ -1275,23 +1275,8 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 
 </details>
 
-## Cadence and budgets
-
-
-The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
-pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
-row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
-every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`).
-It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
-on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
-re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
-against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
-
----
-
-*Provenance.* Measured at `8a75409a3f` on 2026-12-01 20:20 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `80d4507476d85afd`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
-
 ## Continuous soak
+
 
 `GX_SOAK_DIR=DIR play runs/continuous.toml` plays the batched runner forever, so the next
 class of bad game shows up within minutes of the merge that causes it, and every bad game
@@ -1339,3 +1324,19 @@ To replay a bundle, run `play repro.toml` from inside it (it needs the repositor
 deck lists, or `GX_DECKS_DIR`). To look closer, read `decisions.tsv` beside the panic or the
 cycle, and the last rows of `events.log`.
 
+
+## Cadence and budgets
+
+
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
+pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
+every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`).
+It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
+on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
+re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
+against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
+
+---
+
+*Provenance.* Measured at `8a75409a3f` on 2026-12-01 20:20 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `80d4507476d85afd`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
