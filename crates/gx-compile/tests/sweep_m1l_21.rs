@@ -1,4 +1,5 @@
-//! M1L-21 compile: a token created tapped (CR 111.1, 614.1d).
+//! M1L-21 compile: a token created tapped (CR 111.1, 614.1d) and an entering
+//! permanent's counters counted from a graveyard (CR 122.6, 614.1c, 614.12).
 
 gx_alloc::install!();
 
@@ -7,8 +8,9 @@ use gx_compile::layout;
 use gx_compile::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Colour, PlayerRef};
+use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::enter::Entry;
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value;
 use gx_prog::enter::flags;
@@ -83,4 +85,55 @@ fn a_tapped_creation_of_none_has_no_face() {
     let card = sorcery(vec![Effect::CreateTokensTapped(make(0))]);
     let faces = tokens::rows(&card, &Subtypes::default()).expect("compiles");
     assert!(faces.spell.is_empty());
+}
+
+/// "Enters with a +1/+1 counter for each Zombie card in your graveyard".
+fn counted() -> Card {
+    let yard = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Subtype("Zombie".into()),
+    };
+    Card {
+        types: vec![CardType::Creature],
+        subtypes: vec!["Zombie".into()],
+        pt: Some((2, 2)),
+        abilities: vec![Ability::Enter(Box::new(Entry {
+            counters: vec![(Counter::PlusOne, Value::Count(Box::new(yard)))],
+            ..Entry::default()
+        }))],
+        ..Card::default()
+    }
+}
+
+/// CR 122.6, 614.1c: the counted entry compiles to a counted pair 0.
+#[test]
+fn a_counted_entry_compiles() {
+    let row = layout::compile(&counted(), &Subtypes::default()).expect("compiles");
+    let e = row.enter.entry();
+    assert!(e.counted().is_some(), "{e:?}");
+    assert!(e.any());
+}
+
+/// Another zone, or another player's graveyard, keeps a refusal by name.
+#[test]
+fn a_count_of_another_zone_refuses() {
+    for (zone, players) in [
+        (Zone::Hand, Some(PlayerSet::One(PlayerRef::You))),
+        (Zone::Graveyard, Some(PlayerSet::Opponents(PlayerRef::You))),
+        (Zone::Graveyard, None),
+    ] {
+        let set = ObjSet::Zone {
+            zone,
+            players,
+            filter: Filter::Any,
+        };
+        let mut card = counted();
+        card.abilities = vec![Ability::Enter(Box::new(Entry {
+            counters: vec![(Counter::PlusOne, Value::Count(Box::new(set)))],
+            ..Entry::default()
+        }))];
+        let why = layout::compile(&card, &Subtypes::default()).expect_err("refuses");
+        assert_eq!(why, "engine:enter counted set");
+    }
 }

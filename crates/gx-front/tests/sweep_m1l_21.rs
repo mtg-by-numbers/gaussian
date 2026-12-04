@@ -1,7 +1,9 @@
 //! M1L-21 through the census (`lower::judge`, the path the probe and the bench
-//! take): a token created tapped (CR 111.1, 614.1d).
+//! take): a token created tapped (CR 111.1, 614.1d), and an entering
+//! permanent's counters counted from a graveyard (CR 122.6, 614.1c, 614.12).
 //!
-//! Each fixture is the release's own JSON shape of one card face.
+//! Each fixture is the release's own JSON shape of one card face. A card whose
+//! whole face judges clean is listed in `whole_faces_judge`.
 
 gx_alloc::install!();
 
@@ -28,6 +30,21 @@ fn sorcery(instructions: &[&str]) -> String {
         instructions.join(",")
     )
 }
+
+/// The release's shape of "creature enters with a +1/+1 counter for each
+/// `subtype` card in your graveyard", then a tapped token on casting a spell
+/// of that subtype.
+fn counted_creature(amount: &str) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"active":"SourceEntering","body":{{"instructions":[{{"args":{{"operation":{{"args":{{"change":{{"AddCounters":{{"amount":{amount},"kind":{{"PowerToughness":[1,1]}}}}}}}},"kind":"ModifyEvent"}},"result":4294967295}},"kind":"Effect"}}]}},"event":{{"Enter":{{"objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}}}}}}}},"kind":"Replacement"}},
+{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{tapped}]}},"event":{{"Spell":{{"event":"Cast","players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"spells":{{"args":"Zombie","kind":"Subtype"}}}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],
+"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":[2,2],"subtypes":["Zombie","Giant"],"supertypes":[]}}}}"#,
+        tapped = create(1, true, "[]")
+    )
+}
+
+/// `CountObjects` of the Zombie cards in your graveyard (the release's shape).
+const ZOMBIES_IN_YARD: &str = r#"{"args":{"args":{"filter":{"args":"Zombie","kind":"Subtype"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"},"kind":"CountObjects"}"#;
 
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
@@ -89,4 +106,31 @@ fn a_tapped_token_with_counters_refuses_the_entry() {
     };
     let why = r.expect_err("counters on a created token are not built");
     assert!(why.iter().any(|w| w == "engine:token entry"), "{why:?}");
+}
+
+/// CR 122.6, 614.1c: "enters with a +1/+1 counter for each Zombie card in
+/// your graveyard" lowers to a counted entry.
+#[test]
+fn a_counted_entry_lowers() {
+    let Some(r) = judge_card(&counted_creature(ZOMBIES_IN_YARD)) else {
+        return;
+    };
+    let l = r.expect("the counted entry and its tapped token lower");
+    let s = shown(&l);
+    assert!(s.contains("Count(Zone"), "{s}");
+    assert!(s.contains("Graveyard"), "{s}");
+}
+
+/// A count of anything but a graveyard you own keeps its refusal.
+#[test]
+fn a_count_of_another_zone_refuses() {
+    let hand = ZOMBIES_IN_YARD.replace("Graveyard", "Hand");
+    let Some(r) = judge_card(&counted_creature(&hand)) else {
+        return;
+    };
+    let why = r.expect_err("a hand count is not built");
+    assert!(
+        why.iter().any(|w| w == "shape:enter counter amount"),
+        "{why:?}"
+    );
 }

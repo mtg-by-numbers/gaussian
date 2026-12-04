@@ -5,6 +5,9 @@
 //! - `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
 //! - `enters-with KIND N|x`: it enters with N counters of KIND, or X of them
 //!   (CR 614.1c, 122.6, 107.3m).
+//! - `enters-with-per-in-graveyard KIND "SUBTYPE"`: it enters with a counter of
+//!   KIND for each card of that subtype in its controller's graveyard,
+//!   counted as it enters (CR 614.1c, 122.6, 614.12).
 //! - `grant-entry "SUBTYPE"|TYPE|chosen|any N [per "SUBTYPE"]`: other
 //!   permanents of that subtype (a quoted name), of that card type (a bare
 //!   card-type word), of the creature type the permanent chose as it entered
@@ -30,6 +33,10 @@ pub struct Cr2PwbattleWords {
     /// `enters-with KIND N|x`: (kind name, count; `None` for the spell's X),
     /// at most two per def (CR 614.1c, 122.6, 107.3m).
     pub enters_with: Vec<(String, Option<u8>)>,
+    /// `enters-with-per-in-graveyard KIND "SUBTYPE"`: (kind name, counted
+    /// subtype), counter pair 0 counting the controller's graveyard cards of
+    /// that subtype as it enters (CR 614.1c, 122.6, 614.12).
+    pub enters_with_per_yard: Option<(String, String)>,
     /// `enters-tapped`: it enters tapped, no `Tap` event (CR 614.1d).
     pub enters_tapped: bool,
     /// `enters-tapped-unless-opponents N`: it enters tapped unless its
@@ -87,6 +94,13 @@ fn enters_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         Some(count(c, "an enters-with count")?)
     };
     d.cr2_pwbattle.enters_with.push((kind, n));
+    Ok(())
+}
+
+fn enters_with_per_yard(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let kind = c.word("a counter kind")?.to_string();
+    let subtype = c.string("a counted subtype")?;
+    d.cr2_pwbattle.enters_with_per_yard = Some((kind, subtype));
     Ok(())
 }
 
@@ -174,6 +188,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-with",
         parse: enters_with,
         help: "enters-with KIND N|x: enters with N (or X) counters of KIND (CR 614.1c, 122.6, 107.3m)",
+    },
+    Word {
+        name: "enters-with-per-in-graveyard",
+        parse: enters_with_per_yard,
+        help: "enters-with-per-in-graveyard KIND \"SUBTYPE\": enters with a counter of KIND for each SUBTYPE card in its controller's graveyard (CR 614.1c, 122.6, 614.12)",
     },
     Word {
         name: "enters-as-size",

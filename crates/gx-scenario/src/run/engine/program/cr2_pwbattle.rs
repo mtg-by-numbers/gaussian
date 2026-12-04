@@ -6,15 +6,17 @@
 //! links; `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_pwbattle::TRIGGERS`).
 
-use super::{Ids, PLANESWALKER, Row, ScenarioProgram, TriggerWord};
-use crate::dsl::Def;
+use super::{Ids, PLANESWALKER, Row, ScenarioProgram, TriggerWord, words};
 use crate::dsl::GrantOn;
+use crate::dsl::{Def, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
+use crate::run::engine::mutant::m1_l21::M as M1L21;
 use crate::run::engine::mutant::pb13b::M as MPb;
 use gx_prog::enter::{Entry, Grant, flags, grant_flags};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, cond};
+use gx_view::ce::part::zone_bit;
 use gx_view::sba_cand::counter as obj;
 
 /// Battle card-type bit (02-signature `types` bit 1).
@@ -66,6 +68,43 @@ fn free(entry: &Entry) -> Option<usize> {
     })
 }
 
+/// `enters-with-per-in-graveyard KIND "SUBTYPE"`: counter pair 0 counts the
+/// subtype's cards in the controller's graveyard (`Entry::counted`, CR 614.1c,
+/// 122.6, 614.12). `CountedEntryZero` leaves the pair uncounted: it enters with
+/// no counters.
+fn counted_per_yard(
+    row: &mut Row,
+    d: &Def,
+    ids: &mut Ids,
+    mutation: Mutation,
+) -> Result<(), String> {
+    let Some((name, subtype)) = &d.cr2_pwbattle.enters_with_per_yard else {
+        return Ok(());
+    };
+    let id = kind_id(name).ok_or_else(|| format!("enters-with: unknown counter kind {name}"))?;
+    if mutation == Mutation::M1L21(M1L21::CountedEntryZero) {
+        return Ok(());
+    }
+    if row.entry.counters[0] != (0, 0) || row.entry.flags & (flags::X0 | flags::TAPPED_IF) != 0 {
+        return Err("enters-with-per-in-graveyard takes counter pair 0 alone".into());
+    }
+    let sub = Where::Subtype(subtype.to_owned());
+    let filter = words::filter(
+        0,
+        &[&sub, &Where::YouOwn],
+        zone_bit::GRAVEYARD,
+        ids,
+        mutation,
+    )?;
+    row.entry.counters[0] = (id, 0);
+    row.entry.conds[1] = Cond {
+        kind: cond::COUNT,
+        filter,
+        ..Cond::NONE
+    };
+    Ok(())
+}
+
 /// The `pwbattle` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -98,6 +137,7 @@ pub(super) fn row(
         };
         push_enters_with(&mut row.entry, name, n)?;
     }
+    counted_per_yard(row, d, ids, mutation)?;
     if let Some([a, b]) = w.enters_as_size {
         // CR 208.2b, 614.12a: the controller chooses one of the sizes as it
         // enters; the chosen one is the base power and toughness. The wrong
