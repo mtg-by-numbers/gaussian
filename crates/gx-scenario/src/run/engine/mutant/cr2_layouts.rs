@@ -119,6 +119,10 @@ group! {
     /// A split or two-face card contributes only its front/first face name to
     /// the choosable card-name set (CR 709.4a, 710.5, 712.16, 716.5).
     NameDropsBackFace,
+    /// A def that only serves as a token's or emblem's face is offered in the
+    /// format card-name universe, though a token is not a card (CR 201.4,
+    /// 111.3, 114.1).
+    NameListsTokenFaces,
     /// A double-faced spell cast transformed is put on the stack front face up
     /// (CR 712.8a).
     TransformedCastShowsFront,
@@ -180,6 +184,16 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PrototypeNotCopiable, &["719.2a"]),
     (M::NameUniverseCapped, &["201.4"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with the CR ids its scenario
+/// must fail on and the scenario file stems it must kill. `NameListsTokenFaces`
+/// is scoped: the other CR 201.4 scenarios define no token face, so it leaves
+/// them passing.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::NameListsTokenFaces,
+    &["201.4"],
+    &["a-token-only-def-is-not-a-nameable-card"],
+)];
 
 impl super::hooks::Hooks for M {
     fn decide<G: Layout>(self, g: &mut Game<G>, _a: &Action) -> Option<u32> {

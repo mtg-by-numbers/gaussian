@@ -7,11 +7,17 @@
 //! commanders in the command zone; sideboard entries and setup tokens are
 //! excluded). The universe (`name_count`) covers every legal card name defined
 //! by the scenario's `def` blocks, excluding synthetic non-card-name rows
-//! (combined split/Room parent rows and Prototype inset defs). Each face or
-//! split half contributes its own [`Face::name`](gx_view::ce::part::Face::name)
-//! id — never a split or Room card's combined row id, and never a Prototype
-//! card's synthetic inset def. The shortlist is sorted ascending with each
-//! distinct non-zero id appearing once.
+//! (combined split/Room parent rows, Prototype inset defs, and the defs that
+//! only serve as a token's or emblem's face: a token is not a card, CR 111.3,
+//! and neither is an emblem, CR 114.1). Each face or split half contributes its
+//! own [`Face::name`](gx_view::ce::part::Face::name) id — never a split or Room
+//! card's combined row id, and never a Prototype card's synthetic inset def.
+//! The universe ids are dense (`1..=name_count`, one per nameable row in row
+//! order), so core's `CHOOSE | S + id - 1` picks and the delivered `S + id`
+//! range agree with no gap; a synthetic row keeps an id above the universe, so
+//! it is never listed yet still names itself for name-equality rules when the
+//! game does hold a card of that def. The shortlist is sorted ascending with
+//! each distinct non-zero id appearing once.
 
 use super::ScenarioProgram;
 use crate::dsl::{Flag, Lined, Setup};
@@ -20,13 +26,15 @@ use crate::run::engine::mutant::cr2_layouts::M;
 use gx_view::ce::part::layout;
 
 /// Base for synthetic non-nameable rows (combined split/Room parent rows,
-/// Prototype inset defs, and dropped back faces under `NameDropsBackFace`):
-/// distinct non-zero `Face::name` ids above the legal universe `0..name_count`.
+/// Prototype inset defs, token and emblem faces, and dropped back faces under
+/// `NameDropsBackFace`): distinct non-zero `Face::name` ids above the legal
+/// universe `1..=name_count`.
 const SYNTHETIC_NAME_BASE: u32 = 0x0001_0000;
 
 impl ScenarioProgram {
-    /// Marks non-nameable synthetic rows above [`SYNTHETIC_NAME_BASE`] and sets
-    /// `name_universe` (`Program::name_count`) to cover all legal def name ids.
+    /// Marks non-nameable synthetic rows above [`SYNTHETIC_NAME_BASE`], then
+    /// numbers the nameable rows densely and sets `name_universe`
+    /// (`Program::name_count`) to the last of them.
     pub(super) fn init_name_universe(&mut self) {
         let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace);
         let mut excluded = Vec::new();
@@ -48,6 +56,12 @@ impl ScenarioProgram {
                 }
             }
         }
+        // A def a `token`, `amass`, `incubate` or `emblem` word names is that
+        // object's face and no card of its own (CR 111.3, 114.1): its name is
+        // not a card name the universe offers (CR 201.4).
+        if self.mutation != Mutation::Cr2Layouts(M::NameListsTokenFaces) {
+            excluded.extend(self.bound.values().copied());
+        }
         for idx in excluded {
             if let Some(row) = self.rows.get_mut(idx) {
                 row.face.name = SYNTHETIC_NAME_BASE + idx as u32;
@@ -57,13 +71,15 @@ impl ScenarioProgram {
             self.name_universe = 0;
             return;
         }
-        self.name_universe = self
-            .rows
-            .iter()
-            .filter(|r| r.face.name > 0 && r.face.name < SYNTHETIC_NAME_BASE)
-            .map(|r| r.face.name)
-            .max()
-            .unwrap_or(0);
+        let mut next = 0;
+        for row in &mut self.rows {
+            if row.face.name == 0 || row.face.name >= SYNTHETIC_NAME_BASE {
+                continue;
+            }
+            next += 1;
+            row.face.name = next;
+        }
+        self.name_universe = next;
     }
 
     /// The `Face::name` id of a `def` by its scenario name, if defined.
