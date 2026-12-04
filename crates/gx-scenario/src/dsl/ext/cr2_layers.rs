@@ -1,7 +1,8 @@
 //! `gx-scenario::dsl::ext::cr2_layers`: the `layers` lane's expectation words:
 //! `colour @h C...` (exactly these colours), `colourless @h`, `has-type @h TYPE`,
-//! `not-type @h TYPE`, `has-keyword @h KEYWORD` and `not-keyword @h KEYWORD`,
-//! read from the object after the layer walk (CR 105.2, 205.1, 613.1).
+//! `not-type @h TYPE`, `has-keyword @h KEYWORD`, `not-keyword @h KEYWORD` and
+//! `same-name @a @b`, read from the object after the layer walk (CR 105.2,
+//! 205.1, 613.1, 707.2).
 
 use super::ExtWord;
 use crate::dsl::{Arg, Cur, Problem, TYPES, err};
@@ -32,6 +33,10 @@ fn type_(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         return err(c.line, format!("not a card type: {w:?}"));
     }
     Ok(vec![Arg::Handle(h), Arg::Word(w.to_string())])
+}
+
+fn two_handles(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Handle(c.handle()?), Arg::Handle(c.handle()?)])
 }
 
 fn keyword(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
@@ -74,6 +79,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-keyword",
         parse: keyword,
         help: "not-keyword @h KEYWORD: after layer 6 (CR 613.1f)",
+    },
+    ExtWord {
+        name: "same-name",
+        parse: two_handles,
+        help: "same-name @a @b: the same name id after layer 1 (CR 707.2)",
     },
 ];
 

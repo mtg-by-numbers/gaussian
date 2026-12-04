@@ -18,6 +18,18 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
     let Some(si) = g.follow(h) else {
         return Observed::Differs("no such card".into());
     };
+    // `same-name @a @b` needs the second object too (CR 707.2, 201.2).
+    let si2 = if f.word == "same-name" {
+        let Some(Arg::Handle(h2)) = f.args.get(1) else {
+            return Observed::Unknown;
+        };
+        match g.follow(h2) {
+            Some(i) => Some(i),
+            None => return Observed::Differs("no such card".into()),
+        }
+    } else {
+        None
+    };
     if gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).is_err() {
         return Observed::Broken("chars failed".into());
     }
@@ -29,6 +41,19 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         Some(Arg::Word(w)) => Some(w.as_str()),
         _ => None,
     };
+    if let Some(si2) = si2 {
+        let (Some(a), Some(b)) = (
+            gx_view::chars::get(&v, si),
+            gx_view::chars::get(&v, si2),
+        ) else {
+            return Observed::Broken("chars has no entry".into());
+        };
+        return if a.name == b.name {
+            Observed::Holds
+        } else {
+            Observed::Differs(format!("names {} and {}", a.name, b.name))
+        };
+    }
     let (ok, got) = match f.word {
         "colour" => {
             let want = (1..f.args.len())

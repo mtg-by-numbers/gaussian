@@ -4,7 +4,9 @@
 //!
 //! `set-pt P/T SCOPE`, `switch-pt SCOPE`, `colour-set C... SCOPE`,
 //! `colour-add C... SCOPE`, `add-type TYPE SCOPE`, `set-type TYPE SCOPE`, `lose-abilities SCOPE`,
-//! each optionally ending `eot`; `cda-set-pt P/T`, `cda-colour C...` and
+//! each optionally ending `eot`; `copy-of INDEX [eot]` (the def's first target
+//! becomes a copy of target INDEX, CR 707.2, 613.1a); `cda-set-pt P/T`,
+//! `cda-colour C...` and
 //! `cda-pt-count WHAT [yours|opponents] [in-graveyards|plus-graveyards]`: a
 //! characteristic-defining ability of the card itself (CR 604.3, 613.3,
 //! 613.4a, 107.1a).
@@ -35,6 +37,9 @@ pub enum LayerOp {
     SetTypes(u16),
     /// `lose-abilities` (CR 113.10, 613.1f).
     LoseAll,
+    /// `copy-of`: the affected object becomes a copy of its target `index`,
+    /// until end of turn when `eot` (CR 707.2, 613.1a).
+    CopyOf { index: u8, eot: bool },
 }
 
 /// Whom a layer word affects.
@@ -145,6 +150,26 @@ fn set_type(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 fn lose_abilities(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     push(d, LayerOp::LoseAll, scope(c)?, false)
 }
+
+/// `copy-of INDEX [eot]`: the def's first target becomes a copy of target
+/// `INDEX`, until end of turn with `eot` (CR 707.2, 613.1a).
+fn copy_of(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let index = u8::try_from(c.uint("a target index")?).map_err(|_| Problem {
+        line,
+        msg: "copy-of: a target index below 8".to_owned(),
+    })?;
+    let eot = c.peek_word() == Some("eot");
+    if eot {
+        c.i += 1;
+    }
+    push(
+        d,
+        LayerOp::CopyOf { index, eot },
+        LayerScope::Effect(EffectScope::Target),
+        false,
+    )
+}
 fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let (p, t) = pt(c)?;
     push(
@@ -209,6 +234,11 @@ pub const WORDS: &[Word] = &[
         name: "lose-abilities",
         parse: lose_abilities,
         help: "lose-abilities SCOPE [eot]: lose all abilities (CR 113.10)",
+    },
+    Word {
+        name: "copy-of",
+        parse: copy_of,
+        help: "copy-of INDEX [eot]: the first target becomes a copy of target INDEX (CR 707.2)",
     },
     Word {
         name: "cda-set-pt",

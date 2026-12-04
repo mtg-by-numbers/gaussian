@@ -16,15 +16,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 613 | Group title | none | `definition` | none |
 | 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows; gx follows (2 scn) |
-| 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap; gx unbuilt |
+| 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b; a resolving copy effect's values and layer-1a part in `gx-compile::layout::copy` (`COPY_VALUE`, then the effect's `ADD_EFFECT` with the part; `gx-core::exec::copy_value` reads them) | `view`; evidence `a-creature-becomes-a-copy-until-end-of-turn` | partial: copy as face swap; gx unbuilt |
 | 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it to a fixed point through `ControlChange` batches (`gx-core::control::follow::sync`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
 | 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unbuilt |
 | 613.1d | Layer 4: types | `gx-view::derive` layer 4; `gx-compile::cda::part` static type and creature-type parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.1e | Layer 5: colours | `gx-view::derive` layer 5; `gx-compile::cda::part` static colour parts | `view` | follows; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; `gx-compile::cda::part` static ability-loss parts; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp; gx follows (`an-aura-makes-a-vanilla-three-three`) |
 | 613.1g | Layer 7: P/T | `gx-view::derive` sublayers 7a to 7d | `view` | partial: 7d gaps; gx follows (1 scn) |
-| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked; gx unbuilt |
-| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal` | `view` | partial: as-enters copiable P/T unchecked; gx unproven |
+| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b (1a entries sort first, CR 613.2a); a resolving copy effect's `COPY_VALUE` and part in `gx-compile::layout::copy` | `view`; evidence `copy-effects-apply-in-timestamp-order-before-face-down` | partial: as-enters copiable P/T unchecked; gx unbuilt |
+| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal`; a resolving copy effect in `gx-compile::layout::copy` (`COPY_VALUE` packs the object's values as the effect begins, `gx-core::exec::copy_value`; the `ADD_EFFECT` part applies them) | `view`; as-enters P/T copiable effects: not built (owner question, scope-core-1204); evidence `copy-effects-apply-in-timestamp-order-before-face-down`, `a-copy-of-a-copied-creature-takes-the-copied-values` | partial: as-enters copiable P/T unchecked; gx unproven |
 | 613.2b | 1b: face-down profile | `gx-view::chars` sublayer 1b | `view` | follows; gx unproven |
 | 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows; gx unproven |
 | 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows; gx follows (1 scn) |
@@ -77,7 +77,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 14 rows</summary>
+<summary>Full numbers: scenarios, 17 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -94,6 +94,9 @@ xychart-beta
 | Turning a face-down permanent face up gives it a newer timestamp than a static that entered while it was face down | 613.7f |
 | Transforming a double-faced permanent gives it a newer timestamp than a static that entered beforehand | 613.7g |
 | A permanent that enters with a characteristic-setting effect and its own static | 613.7n, 611.2e |
+| A creature becomes a copy of another until end of turn and is itself again in cleanup (`a-creature-becomes-a-copy-until-end-of-turn`) | 613.1a, 707.2 |
+| Two copy effects apply in timestamp order, and 1b applies after 1a to a face-down copy that becomes a copy (`copy-effects-apply-in-timestamp-order-before-face-down`) | 613.2, 613.2a |
+| A copy of a creature that is itself a copy takes the copied values (`a-copy-of-a-copied-creature-takes-the-copied-values`) | 613.2a, 707.3 |
 | Player hexproof granted by a static, then removed | 613.10 |
 | Maximum hand size changed by two effects | 613.11 |
 
