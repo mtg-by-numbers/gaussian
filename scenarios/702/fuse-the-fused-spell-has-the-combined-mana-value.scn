@@ -13,7 +13,8 @@ def "Mire Half" instant cost {B}{B} target player does "LOSE_LIFE r0, #2; RET"
 
 [setup]
 card p1 hand "Gale and Mire" as @gm
-mana p1 {1}{U}{B}{B}
+card p1 hand "Gale and Mire" as @gm2
+mana p1 {1}{U}{B}{B}{B}{B}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -21,6 +22,13 @@ priority p1
 
 [expect]
 mana-value @gm 4
+
+[actions]
+p1 cast @gm2 face 2 as half target p2
+
+[expect]
+mana-value @gm2 2
+pool p1 4
 
 [actions]
 p1 cast @gm face 0 as fused target p2 target p2
@@ -37,3 +45,10 @@ p2 pass
 life p2 17
 zone @gm graveyard
 mana-value @gm 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 15

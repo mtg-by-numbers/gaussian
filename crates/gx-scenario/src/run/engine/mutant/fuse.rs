@@ -47,7 +47,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FusedSharedDeadMask,
-        &["608.2b"],
+        &["702.102d"],
         &["fuse-a-fused-spell-whose-left-target-is-illegal-still-resolves-its-right-half"],
     ),
 ];

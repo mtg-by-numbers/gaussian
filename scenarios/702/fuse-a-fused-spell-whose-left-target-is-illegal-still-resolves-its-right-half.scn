@@ -2,8 +2,8 @@
 # by that half's instructions but still resolves its right half (CR 608.2b,
 # 702.102d): the right half has its own dead-target bits.
 scenario fuse-a-fused-spell-whose-left-target-is-illegal-still-resolves-its-right-half
-cites 702.102d 608.2b
-source cr-rule 608.2b
+cites 702.102d
+source cr-rule 702.102d
 seats 2
 format duel
 tag faces cast fuse resolve

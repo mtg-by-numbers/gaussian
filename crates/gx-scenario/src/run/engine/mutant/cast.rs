@@ -95,6 +95,8 @@ pub(in crate::run::engine) struct OnStack {
     card: u16,
     /// Which face is on the stack (an Adventure is not face 0).
     face: u8,
+    /// Cast fused (CR 702.102): its halves' routines run, not face 0's.
+    fused: bool,
     seat: u8,
     /// Its object targets (players are never stale).
     targets: Vec<u32>,
@@ -333,6 +335,7 @@ impl<G: Layout> Game<G> {
                 obj,
                 card: s.card,
                 face: s.face,
+                fused: s.cast_as == gx_state::event::emit::cast_as::FUSED,
                 seat: s.controller(),
                 targets,
                 regs,
@@ -356,6 +359,21 @@ impl<G: Layout> Game<G> {
                     .iter()
                     .all(|t| store::resolve(slots, ObjRef::from_u32(*t)).is_none());
             if !gone || !fizzled {
+                continue;
+            }
+            if s.fused {
+                // CR 702.102d: the left half's routine, then the right's, whose
+                // registers start past the left half's targets.
+                let n1 = self.prog.spell(s.card, 1).map_or(0, |sp| sp.targets.len());
+                let mut right = [0; 8];
+                for (i, r) in right.iter_mut().enumerate() {
+                    *r = s.regs.get(n1 + i).copied().unwrap_or(0);
+                }
+                for (face, regs) in [(1, s.regs), (2, right)] {
+                    if let Some(ops) = self.prog.spell(s.card, face).map(|sp| sp.ops.to_vec()) {
+                        let _ = self.exec(s.seat, regs, &ops)?;
+                    }
+                }
                 continue;
             }
             let Some(ops) = self.prog.spell(s.card, s.face).map(|sp| sp.ops.to_vec()) else {

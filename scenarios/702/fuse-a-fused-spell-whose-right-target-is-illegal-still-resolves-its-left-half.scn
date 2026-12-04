@@ -1,8 +1,8 @@
 # The right half's target becoming illegal leaves the left half's
 # instructions untouched (CR 608.2b, 702.102d).
 scenario fuse-a-fused-spell-whose-right-target-is-illegal-still-resolves-its-left-half
-cites 702.102d 608.2b
-source cr-rule 608.2b
+cites 702.102d
+source cr-rule 702.102d
 seats 2
 format duel
 tag faces cast fuse resolve
