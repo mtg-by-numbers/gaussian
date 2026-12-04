@@ -93,6 +93,9 @@ impl RealWorld {
         self.stats.commanders = commanders.iter().filter(|c| !c.is_empty()).count() as u32;
         self.cmdr = CmdrStats::default();
         self.acts_turn = (u32::MAX, 0);
+        // The reset game is unrecorded (`NoJournal`); a kept `Reach` would
+        // run it under `Full` and add to the previous game's counts.
+        self.reach = None;
         {
             let mut src = StoreRng;
             let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
