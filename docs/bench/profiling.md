@@ -206,7 +206,7 @@ PATH="$HOME/.cargo/bin:$PATH" cargo bloat --profile profiling -p gx-bench --bin 
 | [Byte ledger](../hld/01-store-identity-zones.md#byte-ledger) | landed | Canonical record-by-record byte ledger in doc 01, backed by `docs/hld/layouts/*.toml` | `python3 tools/spike/layout.py --check` | No |
 | `tools/bench/startup.py` | landed | Start-up cost of `xengine --games 0`, split into parts by `perf record` and Callgrind, plus sweep-floor reconciliation | `python3 -I tools/bench/startup.py --decks DIR` | Yes (timed steps) |
 | `tools/bench/gameprof.py` | landed | Whole-game real-card profile: phase split (`phase_reset`, `phase_start`, `phase_policy`, `phase_engine`), `--kinds` histogram, `perf stat`, flamegraph | `python3 -I tools/bench/gameprof.py --decks DIR` | Yes (timed steps) |
-| `tools/bench/heap.py` | planned | Automated DHAT and Massif heap-footprint and allocation-site summary across start-up and play | planned | No |
+| `tools/bench/heap.py` | landed | Heap and RSS of the xengine driver: DHAT totals, peak and live-at-exit bytes, top peak allocation sites, a Massif cross-check, and peak RSS | `python3 -I tools/bench/heap.py --decks DIR` | Yes (RSS step; DHAT counts are deterministic) |
 
 </details>
 
