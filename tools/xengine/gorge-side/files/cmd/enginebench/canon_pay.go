@@ -301,7 +301,11 @@ func payCostMove(e *events.Event) bool {
 //     (convoke, improvise, a tap cost);
 //   - a graveyard-to-exile move is a delve cost "~exile:ref";
 //   - a battlefield permanent that left for its owner's graveyard is a
-//     sacrifice "~sac:ref" (CR 701.3a: the cost's own victim);
+//     sacrifice "~sac:ref" (CR 701.3a: the cost's own victim). A source whose
+//     own mana ability's cost sacrifices THAT source keeps the mana of the
+//     activation it is part of, and the sacrifice is written as a part after
+//     that step: the ability is one activation (CR 605.3a), so ending the step
+//     at the sacrifice would drop the mana the ability makes into "~unknown";
 //   - life paid is "~life:N".
 //
 // Anything else the payer spent is "~unknown" and counted: a record that is
@@ -313,6 +317,7 @@ func payCostMove(e *events.Event) bool {
 // payment is over and what follows belongs to the resolution, not the cost.
 func (c *canonGame) payRead(m *payMark) (steps []byte, moved bool, unknown int) {
 	c.psteps = c.psteps[:0]
+	c.pparts = c.pparts[:0]
 	c.payUnits = [6]int32{}
 	var open state.ObjID
 	var counts [6]int32
@@ -339,6 +344,10 @@ func (c *canonGame) payRead(m *payMark) (steps []byte, moved bool, unknown int) 
 			c.psteps = append(c.psteps, "~tap:"...)
 			c.psteps = payAppendRef(c.psteps, r)
 		}
+		// The parts of the step that happened before its mana did (a source
+		// sacrificed to pay for its own ability).
+		c.psteps = append(c.psteps, c.pparts...)
+		c.pparts = c.pparts[:0]
 		open, counts = 0, [6]int32{}
 	}
 	drop := func() {
@@ -391,12 +400,21 @@ func (c *canonGame) payRead(m *payMark) (steps []byte, moved bool, unknown int) 
 			if !payCostMove(e) || !c.payOwn(e, m.payer) {
 				continue
 			}
-			flush()
 			tag := "~sac:"
 			if e.From == state.ZGraveyard {
 				tag = "~exile:"
 			}
 			r, ok := c.deal.ref(e.Obj)
+			if open != 0 && e.Obj == open && ok && r != xcanon.RefNone {
+				// The source pays for its own ability: the step ends when its
+				// mana has been counted, not here (see the doc comment).
+				c.pparts = append(c.pparts, ',')
+				c.pparts = append(c.pparts, tag...)
+				c.pparts = payAppendRef(c.pparts, r)
+				moved = true
+				continue
+			}
+			flush()
 			if ok && r != xcanon.RefNone {
 				sep()
 				c.psteps = append(c.psteps, tag...)
@@ -543,11 +561,14 @@ func payManaSlot(counter string) int {
 	return state.MC
 }
 
-// payHeader is the trace header's pay key: "lead" on a recording run, and
-// empty (no key at all) otherwise, so a run without -pay-trace writes a header
-// byte-identical to the older format.
-func payHeader(on bool) string {
-	if on {
+// payHeader is the trace header's pay key: "follow" on a follower run, "lead"
+// on a recording run, and empty (no key at all) otherwise, so a run without
+// either flag writes a header byte-identical to the older format.
+func payHeader(on, follow bool) string {
+	switch {
+	case follow:
+		return xcanon.PayFollow
+	case on:
 		return xcanon.PayLead
 	}
 	return ""

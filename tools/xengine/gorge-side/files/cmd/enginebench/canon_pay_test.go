@@ -56,6 +56,10 @@ type payTestDeal struct {
 	c     *canonGame
 	start *xcanon.StartGame
 	buf   *bytes.Buffer
+	// onDeal runs once the engine has dealt, before the first decision: a
+	// follower test mints refs for a seat the fixture leaves to the engine's
+	// own deal, so its payments can be followed too.
+	onDeal func()
 }
 
 // payTestGame builds the deal and the canonical game over it. Seat 1's deck is
@@ -143,6 +147,9 @@ func (d *payTestDeal) play(t *testing.T) (lines []string, plan *decision.Payment
 	if err := c.deal.checkDealt(c.e.G); err != nil {
 		t.Fatalf("deal: %v", err)
 	}
+	if d.onDeal != nil {
+		d.onDeal()
+	}
 	c.emitSync()
 	for !c.stopped && !c.e.G.Over {
 		pending := c.e.Pending()
@@ -162,10 +169,19 @@ func (d *payTestDeal) play(t *testing.T) (lines []string, plan *decision.Payment
 			}
 		}
 		c.paySettle(pending)
+		if c.followOn() {
+			c.followSettle(pending)
+		}
+		if c.stopped {
+			break
+		}
 		if c.internal(pending) {
 			continue
 		}
 		c.handle(pending)
+	}
+	if c.followOn() {
+		c.followSettle(nil)
 	}
 	return d.traceLines(t), plan
 }

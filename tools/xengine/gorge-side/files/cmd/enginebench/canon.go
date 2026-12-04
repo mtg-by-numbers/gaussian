@@ -29,6 +29,10 @@
 //   - Trigger order is one placement per decision.
 //   - A decision with no canonical form stops the game with an X unencodable
 //     record.
+//   - With -pay-follow a cast is begun with Intent.Announce instead, so gorge
+//     poses its CR 601.2g window and the driver pays that window from a leader
+//     trace's M records; the header then carries pay=follow
+//     (canon_payfollow.go).
 //
 // k, the canonical ordinal, counts the decisions posed (elided ones do not
 // advance it). S records are written at the game's start, before every posed
@@ -65,6 +69,10 @@ type canonRunOpts struct {
 	// pay turns on payment recording (-pay-trace): the run leads, so it
 	// writes one M record per payment it made (canon_pay.go).
 	pay bool
+	// payFollow is the leader trace to follow (-pay-follow): every payment
+	// is made from its M records (canon_payfollow.go). Empty means no
+	// follower, and the run pays its own way as a leader does.
+	payFollow string
 }
 
 // canonStats summarizes a canonical run.
@@ -80,8 +88,14 @@ type canonStats struct {
 	PaymentNotes       int
 	PayRecords         int
 	PayUnknown         int
-	Errors             int
-	StopDetails        []string `json:",omitempty"`
+	// PayPolicyDiff counts the followed casts whose own first plan tapped a
+	// different set of sources than the leader's (canon_payfollow.go).
+	PayPolicyDiff int
+	// Follow counts the X follow records written: a payment the follower
+	// could not take (design §4.1).
+	Follow      int
+	Errors      int
+	StopDetails []string `json:",omitempty"`
 }
 
 // canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -142,10 +156,13 @@ type canonGame struct {
 
 	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 	// read from the log or buffered when it is false. payMark is the payment
-	// in progress, and psteps/payUnits/payOrd* the recorder's reusable state.
+	// in progress, and psteps/pparts/payUnits/payOrd* the recorder's reusable
+	// state.
 	payTrace  bool
 	payMark   payMark
+	follow    *payFollow
 	psteps    []byte
+	pparts    []byte
 	payUnits  [6]int32
 	payOrdSet bool
 	payOrdK   uint32
@@ -172,6 +189,8 @@ func (c *canonGame) stop(class, detail string) {
 		c.st.Stalls++
 	case xcanon.ClassUnencodable:
 		c.st.Unencodable++
+	case xcanon.ClassFollow:
+		c.st.Follow++
 	default:
 		c.st.Errors++
 	}
@@ -471,7 +490,9 @@ func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
 		return false
 	}
-	c.native++
+	if !c.followQuiet() {
+		c.native++
+	}
 	// Mint created refs at every decision point, the granularity dirac's own
 	// refTracker.sync runs at (canon_state.go's syncCreated).
 	c.deal.syncCreated()
@@ -487,6 +508,12 @@ func (c *canonGame) choose(d *decision.Decision, idx ...int) bool {
 // starting-player ask, the payment windows (the cast or ability cost is paid
 // by gorge's auto-fill) and the colour asks of a mana ability being paid.
 func (c *canonGame) internal(d *decision.Decision) bool {
+	if c.followOn() && followIsWindow(d) {
+		// A follower pays from the leader's script, never from auto-fill or
+		// option 0 (canon_payfollow.go).
+		c.followWindow(d)
+		return true
+	}
 	switch {
 	case d.Kind == decision.KStartingPlayer:
 		pick := 0
@@ -561,6 +588,9 @@ func (c *canonGame) play(pool *bench.SparePool) {
 		c.loop()
 	}()
 	c.paySettle(nil)
+	if c.followOn() {
+		c.followSettle(nil)
+	}
 	g := c.e.G
 	if !c.stopped && g.Over {
 		c.emitSync()
@@ -609,6 +639,9 @@ func (c *canonGame) loop() {
 			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
 		}
 		c.paySettle(d)
+		if c.followOn() {
+			c.followSettle(d)
+		}
 		if c.stopped {
 			return
 		}
@@ -640,6 +673,14 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 	if err != nil {
 		return err
 	}
+	// The follower's script is the leader trace read once, before the first
+	// game (canon_payfollow.go).
+	var script *payScript
+	if o.payFollow != "" {
+		if script, err = loadPayScript(o.payFollow); err != nil {
+			return err
+		}
+	}
 	n := len(o.start.games)
 	if o.games >= 0 && o.games < n {
 		n = o.games
@@ -666,7 +707,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 		hdr := xcanon.AppendHeader(nil, xcanon.Header{
 			Engine: "gorge", Commit: commit, Policy: o.policy, View: xcanon.ViewMasked,
 			Start: hex.EncodeToString(sum[:]), Seats: len(o.start.games[0].Seats),
-			Pay: payHeader(o.pay),
+			Pay: payHeader(o.pay, script != nil),
 		})
 		sink.w.Write(hdr)
 		sink.w.WriteByte('\n')
@@ -680,6 +721,9 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			deal: deals[g], game: sg.Game, seed: sg.Seed,
 			facts: o.facts, heuristic: heuristic,
 			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
+		}
+		if script != nil {
+			c.follow = newPayFollow(script)
 		}
 		if !heuristic {
 			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))

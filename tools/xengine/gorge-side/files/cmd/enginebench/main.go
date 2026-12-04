@@ -117,6 +117,7 @@ func main() {
 	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
 	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 	payTrace := flag.Bool("pay-trace", false, "canon row: also record every payment this run made as an M record (the run leads), read back out of gorge's event log; the header carries pay=lead")
+	payFollow := flag.String("pay-follow", "", "canon row: pay every mana window from the M records of this leader trace (the run follows), through gorge's announce-then-pay window; the header carries pay=follow")
 	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
 	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
@@ -196,6 +197,10 @@ func main() {
 	}
 	if *policy == "canon-heuristic" && *factsPath == "" {
 		fmt.Fprintln(os.Stderr, "enginebench: -policy canon-heuristic needs -facts FILE")
+		os.Exit(2)
+	}
+	if *payFollow != "" && !canonPolicy {
+		fmt.Fprintln(os.Stderr, "enginebench: -pay-follow needs -policy canon-fixed, canon-random or canon-heuristic")
 		os.Exit(2)
 	}
 	walkStatsFlag = *walkstats
@@ -304,14 +309,15 @@ func main() {
 				}
 			}
 			return runCanon(&r, w, canonRunOpts{
-				pair:    *pair,
-				policy:  *policy,
-				start:   sf.canon,
-				facts:   facts,
-				games:   *games,
-				trace:   *tracePath,
-				verbose: *traceVerbose,
-				pay:     *payTrace,
+				pair:      *pair,
+				policy:    *policy,
+				start:     sf.canon,
+				facts:     facts,
+				games:     *games,
+				trace:     *tracePath,
+				verbose:   *traceVerbose,
+				pay:       *payTrace,
+				payFollow: *payFollow,
 			})
 		case "clone":
 			return runClone(&r, w, *seed, *copies, false)
