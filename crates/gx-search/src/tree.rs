@@ -73,8 +73,9 @@
 //! held-world ring grows inside `alloc_scope!(search.fork)`
 //! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
 //! brief: tree reuse across decisions, a learned prior, paranoid backup,
-//! opponent narrowing (`Config::opponent_nodes` and `opponent_limit` are the
-//! SRCH-N2 brief, which this lane did not reach).
+//! the choice by paired games. Opponent narrowing is `Config::opponent_nodes`
+//! (the base policy answers the opponents) and `opponent_limit` (an opponent's
+//! point keeps that many candidates; one is no node at all).
 
 pub mod key;
 pub mod macros;

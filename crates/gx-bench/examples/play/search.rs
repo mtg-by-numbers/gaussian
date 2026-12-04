@@ -62,6 +62,8 @@ pub struct RawSearch {
     widen_visits: Option<u32>,
     tt: Option<bool>,
     edge_state: Option<bool>,
+    opponent_nodes: Option<bool>,
+    opponent_limit: Option<u8>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -74,7 +76,6 @@ pub struct RawSearch {
     temp: Option<f64>,
     discount: Option<f64>,
     max_n: Option<bool>,
-    opponent_nodes: Option<bool>,
 }
 
 /// A checked `[seat.search]`.
@@ -161,7 +162,11 @@ impl RawSearch {
         reserved("temp", self.temp, 0.0)?;
         reserved("discount", self.discount.filter(|&g| g != 1.0), 0.0)?;
         reserved("max_n", self.max_n, true)?;
-        reserved("opponent_nodes", self.opponent_nodes, true)?;
+        let opponent_limit = self.opponent_limit.unwrap_or(d.opponent_limit);
+        if !(1..=MAX_CANDIDATES as u8).contains(&opponent_limit) {
+            let m = format!("`opponent_limit` is 1..={MAX_CANDIDATES}");
+            return Err(("opponent_limit", m));
+        }
         Ok(Search {
             strategy: self.strategy.unwrap_or_default(),
             config: Config {
@@ -180,6 +185,9 @@ impl RawSearch {
                 payment_plans,
                 tt: self.tt.unwrap_or(d.tt),
                 edge_state: self.edge_state.unwrap_or(d.edge_state),
+                opponent_nodes: self.opponent_nodes.unwrap_or(d.opponent_nodes),
+                opponent_limit,
+                ..Config::DEFAULT
             },
         })
     }
@@ -212,6 +220,11 @@ pub fn label(policy: &str, s: &Search) -> String {
             u32::from(c.payment_plans),
             u32::from(dc.payment_plans),
         ),
+        (
+            "opponent_limit",
+            u32::from(c.opponent_limit),
+            u32::from(dc.opponent_limit),
+        ),
     ] {
         if v != dv {
             parts.push(format!("{k}={v}"));
@@ -228,6 +241,9 @@ pub fn label(policy: &str, s: &Search) -> String {
     }
     if c.edge_state != dc.edge_state {
         parts.push(format!("edge_state={}", c.edge_state));
+    }
+    if !c.opponent_nodes {
+        parts.push("opponent_nodes=false".into());
     }
     if c.leaf_settle != dc.leaf_settle {
         let mode = match c.leaf_settle {

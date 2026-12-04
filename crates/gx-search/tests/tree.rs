@@ -40,7 +40,9 @@
 //! - (s) behind `Config::payment_plans`, a lead cast gets up to two more
 //!   payment plans as macro edges keyed by their leftover signature, playing
 //!   one pre-taps its sources and casts, two identical sources are one plan,
-//!   and the default is main (`tree/pay.rs`).
+//!   and the default is main (`tree/pay.rs`);
+//! - (t) with opponents' nodes off, or narrowed to one candidate, every node
+//!   is the searching seat's (`tree/opp.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -64,6 +66,8 @@ mod key_state;
 mod macro_root;
 #[path = "tree/mana.rs"]
 mod mana;
+#[path = "tree/opp.rs"]
+mod opp;
 #[path = "tree/pay.rs"]
 mod pay;
 #[path = "tree/perm.rs"]

@@ -94,6 +94,18 @@ struct Sim {
     spent: u32,
 }
 
+impl Sim {
+    /// The candidate cap at a point `seat` answers: the searching seat's own
+    /// cap, an opponent's `opponent_limit` clamped to `1..=cap`.
+    fn cap_for(&self, seat: u8) -> usize {
+        if seat == self.searching {
+            self.cap
+        } else {
+            usize::from(self.cfg.opponent_limit).clamp(1, self.cap)
+        }
+    }
+}
+
 /// The root's candidates and the payment plans their lead cast's edges stand
 /// for.
 struct RootPoint {

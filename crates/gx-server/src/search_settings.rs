@@ -5,7 +5,8 @@
 //! `search[k=v;k=v]` with the run file's `[seat.search]` keys and ranges
 //! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
 //! `runs/README.md`): `strategy` (`tree` or `flat`), `sims`, `worlds`,
-//! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`. `cpuct` is read as a decimal and converted
+//! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`, `opponent_nodes`,
+//! `opponent_limit`. `cpuct` is read as a decimal and converted
 //! to the Q16 `u32` the tree reads, as that file does with
 //! [`gx_search::tree::node::ONE`]. A key whose feature is not built yet is
 //! reserved, as it is there: it is read, and any value but its default is
@@ -52,6 +53,10 @@ pub struct SearchSettings {
     pub tt: bool,
     /// The public-state digest in edge keys ([`Config::edge_state`]).
     pub edge_state: bool,
+    /// Whether an opponent's searched points are tree nodes.
+    pub opponent_nodes: bool,
+    /// Candidates an opponent's node keeps, `1..=limit`.
+    pub opponent_limit: u8,
 }
 
 impl SearchSettings {
@@ -65,6 +70,8 @@ impl SearchSettings {
         cpuct: Config::DEFAULT.cpuct,
         tt: Config::DEFAULT.tt,
         edge_state: Config::DEFAULT.edge_state,
+        opponent_nodes: Config::DEFAULT.opponent_nodes,
+        opponent_limit: Config::DEFAULT.opponent_limit,
     };
 
     /// The settings as a [`Config`] a searcher reads. A `Config` field these
@@ -78,6 +85,8 @@ impl SearchSettings {
         c.cpuct = self.cpuct;
         c.tt = self.tt;
         c.edge_state = self.edge_state;
+        c.opponent_nodes = self.opponent_nodes;
+        c.opponent_limit = self.opponent_limit;
         c
     }
 }
@@ -225,6 +234,15 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
                 }
                 s.cpuct = (c * ONE as f64).round().max(1.0) as u32;
             }
+            "opponent_nodes" => s.opponent_nodes = boolean(key, got)?,
+            "opponent_limit" => {
+                let v = integer(key, got)?;
+                let top = u32::from(MAX_CANDIDATES as u8);
+                if !(1..=top).contains(&v) {
+                    return Err(format!("`opponent_limit` is 1..={top}"));
+                }
+                s.opponent_limit = v as u8;
+            }
             // Reserved, as in the run file: read, and refused unless at the
             // default.
             "fpu" => reserved(key, number::<f64>(key, got)?, 0.0)?,
@@ -253,9 +271,25 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
                 }
             }
             "max_n" => reserved(key, boolean(key, got)?, true)?,
-            "opponent_nodes" => reserved(key, boolean(key, got)?, true)?,
             _ => return Err(format!("`{key}` is not a search key")),
         }
     }
     Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opponent_keys_reach_the_config() {
+        let caps = SearchCaps::DEFAULT;
+        let s = parse("search[opponent_nodes=false;opponent_limit=2]", &caps).unwrap();
+        let c = s.config();
+        assert_eq!((c.opponent_nodes, c.opponent_limit), (false, 2));
+        assert_eq!(parse("search", &caps).unwrap().config(), Config::DEFAULT);
+        assert!(parse("search[opponent_limit=0]", &caps).is_err());
+        assert!(parse("search[opponent_limit=7]", &caps).is_err());
+        assert!(parse("search[opponent_nodes=maybe]", &caps).is_err());
+    }
 }
