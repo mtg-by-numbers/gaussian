@@ -1,0 +1,178 @@
+"""Tests for tools/ci/pins_open.sh, the pins workflow's `open` step. It runs against a fake `gh` first on
+PATH and a throwaway bare repository under .spike/ (its "remote", through PINS_REMOTE), so no write
+path reaches the real repository.
+
+The case it exists for (12-04): a run measured an older main, a newer pins pull request merged
+meanwhile, and the run's push left the bot's pull request conflicting with main.
+
+    python3 -m unittest tools/ci/test_pins_open.py
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+OPEN = os.path.join(HERE, "pins_open.sh")
+SCRATCH = os.path.join(ROOT, ".spike", "pins-open-test")
+GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+FAKE_GH = r'''#!%(py)s
+import json, os, sys
+d = os.environ["FAKE"]
+S = json.load(open(os.path.join(d, "state.json")))
+a = sys.argv[1:]
+with open(os.path.join(d, "calls"), "a") as f:
+    f.write(json.dumps(a) + "\n")
+if a[:2] == ["pr", "list"]:
+    print(S.get("open") or "")
+elif a[:2] == ["api", "graphql"]:
+    print(S.get("queued") or "")
+elif a[:2] == ["pr", "create"]:
+    print("https://github.com/o/r/pull/77")
+elif a[:2] in (["pr", "edit"], ["pr", "merge"]):
+    pass
+else:
+    sys.exit(3)
+'''
+
+FLOORS = "".join(f"row{i} {i}\n" for i in range(1, 21))
+
+
+def git(*args, cwd=None):
+    env = dict(os.environ, **GIT_ENV)
+    return subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+class PinsOpen(unittest.TestCase):
+    def setUp(self):
+        os.makedirs(SCRATCH, exist_ok=True)
+        self.tmp = tempfile.mkdtemp(prefix="t-", dir=SCRATCH)
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        gh = os.path.join(self.bin, "gh")
+        write(gh, FAKE_GH % {"py": sys.executable})
+        os.chmod(gh, os.stat(gh).st_mode | stat.S_IXUSR)
+        self.fake = os.path.join(self.tmp, "fake")
+        os.makedirs(self.fake)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        self.seed = os.path.join(self.tmp, "seed")
+        git("init", "-q", "--bare", "-b", "main", self.remote)
+        git("init", "-q", "-b", "main", self.seed)
+        write(os.path.join(self.seed, "docs", "floors.txt"), FLOORS)
+        write(os.path.join(self.seed, "crates", "census.counts"), "cards 1\n")
+        self.measured = self.commit("seed")
+        # the run's checkout: main at the measured commit, depth 1 like actions/checkout
+        self.run_dir = os.path.join(self.tmp, "run")
+        git("clone", "-q", "--depth", "1", "file://" + self.remote, self.run_dir)
+
+    def commit(self, msg):
+        git("add", "-A", cwd=self.seed)
+        git("commit", "-q", "-m", msg, cwd=self.seed)
+        git("push", "-q", self.remote, "main", cwd=self.seed)
+        return git("rev-parse", "HEAD", cwd=self.seed)
+
+    def measure(self, old, new, name="pins.patch"):
+        """The census job's patch: one line of docs/floors.txt raised, made on the measured commit."""
+        path = os.path.join(self.run_dir, "docs", "floors.txt")
+        write(path, FLOORS.replace(old, new))
+        with open(os.path.join(self.run_dir, name), "w") as f:
+            f.write(git("diff", "--binary", cwd=self.run_dir) + "\n")
+        git("checkout", "-q", "--", "docs", cwd=self.run_dir)
+
+    def land_on_main(self, path, old, new):
+        """Another pull request merges while the run measures."""
+        full = os.path.join(self.seed, path)
+        with open(full) as f:
+            text = f.read()
+        write(full, text.replace(old, new))
+        return self.commit("newer main")
+
+    def run_open(self, state=None, hold=""):
+        with open(os.path.join(self.fake, "state.json"), "w") as f:
+            json.dump(state or {}, f)
+        env = dict(os.environ, **GIT_ENV, PATH=self.bin + os.pathsep + os.environ["PATH"], FAKE=self.fake,
+                   REPO="o/r", GH_TOKEN="x", GITHUB_SHA=self.measured, HOLD=hold, PINS_REMOTE=self.remote)
+        p = subprocess.run(["bash", OPEN], cwd=self.run_dir, env=env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p.stdout
+
+    def calls(self):
+        path = os.path.join(self.fake, "calls")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
+    def gh_verbs(self):
+        return [" ".join(c[:2]) for c in self.calls()]
+
+    def bot_pins(self):
+        out = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/heads/bot/pins"], cwd=self.remote,
+                             env=dict(os.environ, **GIT_ENV), capture_output=True, text=True)
+        return out.stdout.strip() or None
+
+    def test_main_moved_the_patch_goes_on_the_tip_and_merges_cleanly(self):
+        self.measure("row3 3\n", "row3 4\n")
+        tip = self.land_on_main("docs/floors.txt", "row18 18\n", "row18 19\n")  # a newer pins merge
+        out = self.run_open()
+        self.assertIn("main moved", out)
+        head = self.bot_pins()
+        self.assertIsNotNone(head, out)
+        self.assertEqual(git("rev-parse", head + "^", cwd=self.remote), tip, "bot/pins is built on main's tip")
+        floors = git("show", head + ":docs/floors.txt", cwd=self.remote)
+        self.assertIn("row3 4", floors)
+        self.assertIn("row18 19", floors, "the newer merge is kept")
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr merge"])
+
+    def test_a_patch_that_conflicts_with_the_tip_is_not_pushed(self):
+        self.measure("row3 3\n", "row3 4\n")
+        self.land_on_main("docs/floors.txt", "row3 3\n", "row3 5\n")
+        out = self.run_open()
+        self.assertIn("does not apply", out)
+        self.assertIsNone(self.bot_pins())
+        self.assertEqual(self.gh_verbs(), ["pr list"])
+
+    def test_a_tip_that_already_holds_the_change_pushes_nothing(self):
+        self.measure("row3 3\n", "row3 4\n")
+        self.land_on_main("docs/floors.txt", "row3 3\n", "row3 4\n")
+        out = self.run_open()
+        self.assertIn("already holds", out)
+        self.assertIsNone(self.bot_pins())
+
+    def test_unchanged_main_pushes_on_the_measured_commit(self):
+        self.measure("row3 3\n", "row3 4\n")
+        out = self.run_open(state={"open": "12"})
+        self.assertNotIn("main moved", out)
+        self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
+        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "pr edit", "pr merge"])
+
+    def test_a_queued_pull_request_is_never_pushed_over(self):
+        self.measure("row3 3\n", "row3 4\n")
+        out = self.run_open(state={"open": "12", "queued": "QUEUED"})
+        self.assertIn("in the merge queue", out)
+        self.assertIsNone(self.bot_pins())
+
+    def test_a_hold_pushes_and_opens_without_auto_merge(self):
+        self.measure("row3 3\n", "row3 4\n")
+        self.run_open(hold="red main")
+        self.assertIsNotNone(self.bot_pins())
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create"])
+
+
+if __name__ == "__main__":
+    unittest.main()

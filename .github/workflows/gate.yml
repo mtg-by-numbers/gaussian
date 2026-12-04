@@ -131,9 +131,22 @@ jobs:
     outputs:
       verdict: ${{ steps.g.outputs.verdict }}
     steps:
+      # clean: false keeps Cargo's target/ across jobs (checkout's own clean is `git clean -ffdx`, which
+      # deleted it every job); the next step cleans everything else. Every runner job does this: the
+      # jobs share one workspace per runner, so one default clean would undo it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false
+      # Cargo's fingerprints decide what a kept target/ may reuse; over the cap it goes, so the disk holds.
+      - name: clean, keeping the Cargo target directory
+        run: |
+          git reset -q --hard HEAD
+          git clean -ffdxq -e /target
+          if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf target
+          fi
       # The card data, linked as in the test job, so every group runs in the tree a contributor has.
       - name: card data
         run: |
@@ -163,9 +176,22 @@ jobs:
     outputs:
       verdict: ${{ steps.g.outputs.verdict }}
     steps:
+      # clean: false keeps Cargo's target/ across jobs (checkout's own clean is `git clean -ffdx`, which
+      # deleted it every job); the next step cleans everything else. Every runner job does this: the
+      # jobs share one workspace per runner, so one default clean would undo it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false
+      # Cargo's fingerprints decide what a kept target/ may reuse; over the cap it goes, so the disk holds.
+      - name: clean, keeping the Cargo target directory
+        run: |
+          git reset -q --hard HEAD
+          git clean -ffdxq -e /target
+          if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf target
+          fi
       # The card data, linked as in the test job, so every group runs in the tree a contributor has.
       - name: card data
         run: |
@@ -198,9 +224,22 @@ jobs:
       v7: ${{ steps.g.outputs.v7 }}
       v8: ${{ steps.g.outputs.v8 }}
     steps:
+      # clean: false keeps Cargo's target/ across jobs (checkout's own clean is `git clean -ffdx`, which
+      # deleted it every job); the next step cleans everything else. Every runner job does this: the
+      # jobs share one workspace per runner, so one default clean would undo it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false
+      # Cargo's fingerprints decide what a kept target/ may reuse; over the cap it goes, so the disk holds.
+      - name: clean, keeping the Cargo target directory
+        run: |
+          git reset -q --hard HEAD
+          git clean -ffdxq -e /target
+          if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf target
+          fi
       # Tests on real cards need the pinned oracle-grammar release in .cards/oracle-grammar/, which is
       # gitignored and so removed by a clean checkout. tools/cards/fetch.sh downloads it once into the
       # runner's cache ($GX_CARD_DATA, default ~/.cache/gaussian/oracle-grammar/<tag>), checks it, and
@@ -243,9 +282,22 @@ jobs:
       v7: ${{ steps.g.outputs.v7 }}
       v8: ${{ steps.g.outputs.v8 }}
     steps:
+      # clean: false keeps Cargo's target/ across jobs (checkout's own clean is `git clean -ffdx`, which
+      # deleted it every job); the next step cleans everything else. Every runner job does this: the
+      # jobs share one workspace per runner, so one default clean would undo it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false
+      # Cargo's fingerprints decide what a kept target/ may reuse; over the cap it goes, so the disk holds.
+      - name: clean, keeping the Cargo target directory
+        run: |
+          git reset -q --hard HEAD
+          git clean -ffdxq -e /target
+          if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 30720 ]; then
+            echo "target/ is over 30 GB: removing it"
+            rm -rf target
+          fi
       # The bench step counts instructions with Callgrind and fails under CI=true when valgrind is
       # missing; install it on a runner that lacks it.
       - name: valgrind
