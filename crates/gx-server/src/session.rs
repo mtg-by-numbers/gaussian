@@ -548,7 +548,11 @@ impl<P: Program> Session<P> {
                 Ok(())
             }
             Ok(Departed::Left) => {
-                let rows = [record::Row::leave(seat, self.log.hash)];
+                let mut rows = vec![record::Row::leave(seat, self.log.hash)];
+                if let Err(e) = self.flush_deferred(&mut rows) {
+                    self.restore(snap);
+                    return Err(e);
+                }
                 self.commit(snap, &rows)
             }
             Err(e) => {
