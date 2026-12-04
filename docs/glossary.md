@@ -373,6 +373,34 @@ flowchart LR
 
 </details>
 
+## Tree search
+
+Terms of the [search primer](blog/13-search-primer.md) and its [follow-on](blog/14-search-lessons-and-direction.md). gaussian's search sim, rollout, leaf and redeal keep their meanings above.
+
+<details>
+<summary>Full numbers: tree search, 16 rows</summary>
+
+| Term | Meaning | Not | Owner |
+|---|---|---|---|
+| **tree search** | A search that grows a tree of decisions from the search root, one node per simulation, and plays the most-visited option ([primer](blog/13-search-primer.md)). | a search sim; a rules lookup | [13](blog/13-search-primer.md) |
+| **search root** | The decision a tree search is answering now; the tree grows down from it. | a search-sim root | [13](blog/13-search-primer.md) |
+| **simulation** | One trip of a tree search: walk down the tree in one world, add one node, score it once, add the score to every edge passed. | a search sim (the bench unit) | [13](blog/13-search-primer.md) |
+| **budget** | Simulations per searched decision; never seconds. | a wall cap | [13](blog/13-search-primer.md) |
+| **wall cap** | A hosted seat's per-decision time limit; when it fires the base policy's answer is played and counted. | the budget | [13](blog/13-search-primer.md) |
+| **visit count** | How many simulations went through a node or edge. |  | [13](blog/13-search-primer.md) |
+| **prior** | A tree search's starting share for each candidate at a node, adding to 1; uniform without a network. | a prior event | [13](blog/13-search-primer.md) |
+| **PUCT** | The edge rule: mean value plus a bonus scaled by the prior and shrinking with visits. | UCT | [13](blog/13-search-primer.md) |
+| **value vector** | One win estimate per seat at a position; a seat that has left gets 0. | a single value | [13](blog/13-search-primer.md) |
+| **max-n** | Opponent model in which each seat's node picks what is best for that seat's own value. | paranoid | [13](blog/13-search-primer.md) |
+| **paranoid** | Opponent model in which every opponent picks what is worst for the searching seat. | max-n | [13](blog/13-search-primer.md) |
+| **base policy** | The fast policy that answers every decision a tree search does not own, for every seat. | the search seat | [13](blog/13-search-primer.md) |
+| **world** | One full guess, made by a redeal, of every card the searching seat cannot see. | the real game | [13](blog/13-search-primer.md) |
+| **IS-MCTS** | One shared tree over many worlds; a candidate's exploration counts only simulations where it was legal. | PIMC | [13](blog/13-search-primer.md) |
+| **PIMC** | A few worlds each searched face up, root answers summed. | IS-MCTS | [13](blog/13-search-primer.md) |
+| **strategy fusion** | The error of planning as if a later choice could see the hidden cards. |  | [13](blog/13-search-primer.md) |
+
+</details>
+
 ## Scenarios, service and encoders
 
 Terms of the scenario, wire protocol, service, analytics and encoder docs.

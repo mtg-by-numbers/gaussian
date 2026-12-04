@@ -84,6 +84,8 @@ TITLES = {
     "blog/10-wire-protocol-and-clients.md": "Intents in, views out",
     "blog/11-anatomy-of-a-reference-server.md": "A reference server",
     "blog/12-from-reference-server-to-service.md": "Server to service",
+    "blog/13-search-primer.md": "Search, a primer",
+    "blog/14-search-lessons-and-direction.md": "Search lessons, plan",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "policy-cost.md": "Policy cost",
@@ -104,7 +106,8 @@ CLOSED = {"Contributing", "Dev agent feedback"}
 # Articles: three sections, numbered in this order. The file names keep their old numbers
 # (other pages link them); the menu and the index number them by place.
 ARTICLE_GROUPS = [
-    ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "09-search-copy-undo-playout",
+    ("Why this design", ["01-gorge-lessons", "04-effects-are-routines", "13-search-primer", "09-search-copy-undo-playout",
+                         "14-search-lessons-and-direction",
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("How it is built", ["08-building-with-agents"]),
     ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
