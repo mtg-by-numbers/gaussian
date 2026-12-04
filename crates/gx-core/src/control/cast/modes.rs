@@ -60,7 +60,8 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
     } else {
         modal_range(g, prog, spell, o)
     };
-    super::gift::restrict(g, spell, o, p)
+    let p = super::gift::restrict(g, spell, o, p);
+    super::announce::restrict_kicked(g, spell, o, p)
 }
 
 /// [`range`] of a modal spell, kept out of line so a spell that is not
@@ -127,7 +128,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let gift_only = promised != Some(true) && spell.gift;
     for t in spell.targets.get(r).unwrap_or(&[]) {
         // 702.174m: a gift-only target exists only after a promise.
-        if gift_only && t.gift_only {
+        if (gift_only && t.gift_only) || t.kicked_only {
             continue;
         }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
@@ -156,8 +157,9 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(false);
     }
     for t in spell.targets {
-        // 702.174m: a gift-only target is only chosen after a promise.
-        if t.gift_only {
+        // 702.174m: a gift-only target is only chosen after a promise;
+        // 702.33g: a kicked-only one only when kicked (not yet announced).
+        if t.gift_only || t.kicked_only {
             continue;
         }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
@@ -234,8 +236,9 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<bool, StepError> {
     let promised = Some(super::gift::promised(cx.g, o));
     if spell.modes == 0 {
+        let kicked = gx_prog::casting::kick::total(super::announce::kicks_of(cx.g, o)) != 0;
         for t in spell.targets {
-            if t.gift_only && promised != Some(true) {
+            if (t.gift_only && promised != Some(true)) || (t.kicked_only && !kicked) {
                 continue;
             }
             if first_candidate(cx, t, o.slot, (seat, 0))?.is_none() {

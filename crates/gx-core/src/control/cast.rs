@@ -67,7 +67,7 @@ mod total;
 mod turn_bound;
 mod walk;
 use announce::{Announce, announce_answer, announce_list, announcing};
-pub use announce::{mode_of, share_of};
+pub use announce::{mode_of, share_of, unkicked_mask};
 pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
@@ -562,14 +562,12 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // 601.2c, 702.174m: a gift-only target only follows a promise, which
     // stage 1 may still take; `gift::answer` writes the final count.
-    if (spell.gift || spell.targets.last().is_some_and(|t| t.gift_only))
-        && gift::check_order(spell).is_err()
-    {
+    if announce::check_order(spell).is_err() {
         abandon(cx, f)?;
         return Err(StepError::OutOfRange);
     }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
-    cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
+    cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
     let next = if flex::needs_announce(cx, f, o, spell) {
         stage::ANNOUNCE
     } else {

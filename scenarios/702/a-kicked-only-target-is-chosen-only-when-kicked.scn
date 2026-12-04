@@ -1,0 +1,30 @@
+# A part of a kicked spell that has its effect only if the spell was kicked
+# names its targets only then (CR 702.33g, 601.2c): the kicker is announced
+# first, so a kicked cast chooses the second creature as well and destroys both.
+scenario a-kicked-only-target-is-chosen-only-when-kicked
+cites 702.33g 601.2c
+source cr-rule 702.33g
+seats 2
+format duel
+tag cast kicker target
+def "Grave Brute" creature 3/3
+def "Twin Rend" instant cost {0} kicker "{1}" target creature target creature kicked-target does "DESTROY r0; DESTROY r1; RET"
+
+[setup]
+card p1 hand "Twin Rend" as @rend
+card p2 battlefield "Grave Brute" as @first
+card p2 battlefield "Grave Brute" as @second
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rend kick 1 target @first target @second
+p1 pass
+p2 pass
+
+[expect]
+zone @first graveyard
+zone @second graveyard

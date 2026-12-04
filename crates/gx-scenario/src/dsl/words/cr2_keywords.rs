@@ -28,6 +28,7 @@
 //! it (CR 701.47, 701.47a, 701.47b). A hand-written routine, not compiled from
 //! IR.
 
+use super::ability::Owner;
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, err, is_mana};
 
@@ -82,6 +83,9 @@ pub struct Cr2KeywordsWords {
     /// moment it comes under their control (CR 702.30a); the def's triggered
     /// abilities test it (CR 603.4).
     pub echo_due: bool,
+    /// `kicked-target`: the index of the spell target before it, chosen only
+    /// when the spell was kicked (CR 702.33g).
+    pub kicked_target: Option<u8>,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -141,6 +145,21 @@ fn amass(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn kicked_target(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.last != Owner::Spell {
+        return err(line, "kicked-target follows a spell target");
+    }
+    let Some(i) = d.targets.len().checked_sub(1) else {
+        return err(line, "kicked-target follows a target");
+    };
+    if d.cr2_keywords.kicked_target.is_some() {
+        return err(line, "a def has at most one kicked-target word");
+    }
+    d.cr2_keywords.kicked_target = Some(i as u8);
+    Ok(())
+}
+
 /// The `keywords` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -169,6 +188,11 @@ pub const WORDS: &[Word] = &[
         help: "amass N \"NAME\": create token NAME if you control no Army, then put N +1/+1 counters on an Army you control (CR 701.47)",
     },
     Word {
+        name: "kicked-target",
+        parse: kicked_target,
+        help: "kicked-target: the target before it is chosen only if the spell was kicked (CR 702.33g)",
+    },
+    Word {
         name: "echo-due",
         parse: echo_due,
         help: "echo-due: marks the permanent \"echo due\" when it enters or changes controller, and gates its triggered abilities on it (CR 702.30a, 603.4)",
@@ -181,6 +205,16 @@ pub const TRIGGERS: &[&str] = &[];
 
 /// The `keywords` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    // CR 702.33g, 601.2c: the kicked-only target is the last, after every
+    // always target, and the spell has a kicker to be kicked with.
+    if let Some(i) = d.cr2_keywords.kicked_target {
+        if usize::from(i) + 1 != d.targets.len() {
+            return err(line, "kicked-target marks the last target of the spell");
+        }
+        if d.cr2_costs.kickers.is_empty() && d.cr2_costs.multikicker.is_none() {
+            return err(line, "kicked-target needs a kicker or multikicker");
+        }
+    }
     if d.cr2_keywords.scales.len() > 1 {
         return err(line, "a def has at most one scales word");
     }
