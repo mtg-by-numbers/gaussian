@@ -5,7 +5,7 @@
 //! ("Facts word and seat facts"). The registry is [`crate::facts`].
 
 use super::*;
-use crate::facts::{self as reg, At, CARRY_MASK};
+use crate::facts::{self as reg, At, CARRY_MASK, COPY_MASK};
 use crate::journal::region::{FACTS, SEAT_FACTS};
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -19,16 +19,17 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The save half of a copy's facts carry (CR 707.10, D-ARCH1): the word
-    /// the copy takes from stack object `src`, bits 0 to 27, with the copy
-    /// slot's own word journalled first. `None` when the copy would take the
-    /// zero word, nearly every copy.
+    /// the copy takes from stack object `src`, [`COPY_MASK`] (the alternative
+    /// cost id, the option flags and the referenced seat: the choices made
+    /// casting it), with the copy slot's own word journalled first. `None`
+    /// when the copy would take the zero word, nearly every copy.
     pub(super) fn facts_copy_save(
         &mut self,
         si: usize,
         src: usize,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
-        let w = self.facts.get(src).copied().unwrap_or(0) & CARRY_MASK;
+        let w = self.facts.get(src).copied().unwrap_or(0) & COPY_MASK;
         if w == 0 {
             return Ok(None);
         }

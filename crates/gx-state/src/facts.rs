@@ -124,6 +124,12 @@ pub const MARK_SRC: Field = field(48, 1, false);
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
+/// The bits a copy of a stack object takes (CR 707.10): the choices made
+/// casting the original, the alternative cost id, the option flags and the
+/// referenced seat. Not the cast-from `zone` nor the colours `spent`: a copy is
+/// not cast and no mana was spent on it (CR 707.10).
+pub const COPY_MASK: u64 = ALT.mask() | OPT.mask() | REF_SEAT.mask();
+
 // Single bits of `opt` (carried) and `desig` (not carried).
 
 /// Gift promised (bit 8).

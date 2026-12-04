@@ -517,6 +517,10 @@ impl<B: MarkOps> Regions<'_, B> {
                 None
             }
         };
+        // CR 400.7: the ability ceases to exist, so its facts word goes with
+        // it. Journalled before the move and written after it (all or
+        // nothing), like the releases above; the zero word is one load.
+        let facts = self.facts_move_save(si, (stack, zone::NONE), ev.batch)?;
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
         match group_plan {
@@ -525,6 +529,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.release_put(si, release);
         self.mark_put(mark, src, ability, false);
+        self.facts_move_put(si, facts);
         Ok((
             ObjRef::NONE,
             Touched {

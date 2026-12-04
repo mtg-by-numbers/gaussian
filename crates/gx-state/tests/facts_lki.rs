@@ -1,8 +1,9 @@
 //! The facts word across a copy and a departure (D-ARCH1; CR 707.10, 400.7,
-//! 608.2h): `CopyStack` gives the copy bits 0 to 27 of the original's word, and
-//! a fresh `Lki` row holding a departed object's word takes one entry of the
-//! store's LKI spill pool of kind `FACTS`, shared by every holder of the row and
-//! freed with it.
+//! 608.2h): `CopyStack` gives the copy the choices made casting its original
+//! (the alternative cost id, the option flags and the referenced seat, not the
+//! cast-from zone nor the mana spent), and a fresh `Lki` row holding a departed
+//! object's word takes one entry of the store's LKI spill pool of kind `FACTS`,
+//! shared by every holder of the row and freed with it.
 //!
 //! Design: docs/hld/01-store-identity-zones.md ("Facts word and seat facts"),
 //! docs/hld/06-layers.md ("LKI spill pool").
@@ -15,7 +16,7 @@ use gx_state::event::emit::{
 };
 use gx_state::event::{EmitError, Event, EventKind as K, designation as des, emit};
 use gx_state::event::{open_mark, rollback};
-use gx_state::facts::{self as reg, CARRY_MASK, lki_spill_kind, to_words};
+use gx_state::facts::{self as reg, CARRY_MASK, COPY_MASK, lki_spill_kind, to_words};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{ObjRef, n4};
@@ -101,8 +102,8 @@ fn only_entry(g: &St) -> (usize, u64) {
 }
 
 /// (a) CR 707.10: a copy keeps the choices made casting the original. The
-/// word's bits 0 to 27 go to the copy; bits 28 and up do not; rollback puts the
-/// copy slot's word back.
+/// word's `COPY_MASK` bits go to the copy; nothing else does, and rollback puts
+/// the copy slot's word back.
 #[test]
 fn a_copy_keeps_the_carried_bits_and_nothing_above_them() {
     let (mut g, mut d) = game();
@@ -115,8 +116,16 @@ fn a_copy_keeps_the_carried_bits_and_nothing_above_them() {
         &[],
     )
     .unwrap();
+    em(
+        &mut g,
+        &mut d,
+        designate(true, spell, des::CAST_FROM, 2),
+        &[],
+    )
+    .unwrap();
+    em(&mut g, &mut d, designate(true, spell, des::SPENT, 5), &[]).unwrap();
     let word = g.facts[0];
-    assert_eq!(word, 1 << 8 | 2 << 24);
+    assert_eq!(word, 1 << 8 | 2 << 24 | 2 << 5 | 5 << 16);
     // Bits past 27 cannot be set on the stack by an event: poke them.
     g.facts[0] = word | !CARRY_MASK;
     let free = ObjRef {
@@ -129,8 +138,9 @@ fn a_copy_keeps_the_carried_bits_and_nothing_above_them() {
         .with_a(free.to_u32())
         .with_b(spell);
     em(&mut g, &mut d, copy, &[]).unwrap();
-    assert_eq!(g.facts[21], word & CARRY_MASK, "the copy's word");
-    assert_eq!(g.facts[21] & !CARRY_MASK, 0, "nothing above bit 27");
+    assert_eq!(g.facts[21], word & COPY_MASK, "the copy's word");
+    assert_eq!(g.facts[21], 1 << 8 | 2 << 24, "alt, opt and ref-seat only");
+    assert_eq!(g.facts[21] & !COPY_MASK, 0, "nothing outside the copy mask");
 
     // Rollback restores the copy slot's word to zero.
     let (mut g, mut d) = game();
