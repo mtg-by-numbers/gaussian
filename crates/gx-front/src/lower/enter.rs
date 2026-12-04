@@ -360,13 +360,10 @@ fn change(c: Option<&Value>, e: &mut Entry) -> Result<(), Refusal> {
     Err(format!("EventChange::{name}"))
 }
 
-/// A +1/+1 or -1/-1 counter kind (CR 122.1a), as `PutCounters` reads it.
+/// A counter kind (CR 122.1), as `PutCounters` reads it: `±1/±1` and the
+/// named kinds the counter lowering knows (`lower::counter::kind`).
 fn counter(k: &Value) -> Result<Counter, Refusal> {
-    match k.get("PowerToughness").and_then(Value::arr) {
-        Some([p, t]) if p.int() == Some(1) && t.int() == Some(1) => Ok(Counter::PlusOne),
-        Some([p, t]) if p.int() == Some(-1) && t.int() == Some(-1) => Ok(Counter::MinusOne),
-        _ => Err("CounterKind::Named".into()),
-    }
+    super::counter::kind(k)
 }
 
 /// A counter amount: a constant from 1 to 255, or the X of the spell the

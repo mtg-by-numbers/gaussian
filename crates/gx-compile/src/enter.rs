@@ -103,10 +103,7 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         rows.tapped_if = Some(k);
     }
     for (k, n) in &e.counters {
-        let id = match k {
-            Counter::PlusOne => counter::PLUS_ONE,
-            Counter::MinusOne => counter::MINUS_ONE,
-        };
+        let id = counter_id(*k);
         let (n, x) = match n {
             Value::Fixed(n) => (
                 u8::try_from(*n)
@@ -133,6 +130,8 @@ fn counter_id(k: Counter) -> u8 {
     match k {
         Counter::PlusOne => counter::PLUS_ONE,
         Counter::MinusOne => counter::MINUS_ONE,
+        Counter::Stun => counter::STUN,
+        Counter::Page => counter::PAGE,
     }
 }
 

@@ -88,6 +88,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
         "routine/library/look.rs",
         include_str!("routine/library/look.rs"),
     ),
+    ("routine/counter.rs", include_str!("routine/counter.rs")),
     ("routine/mana.rs", include_str!("routine/mana.rs")),
     (
         "routine/mana_choices.rs",

@@ -48,7 +48,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 122 | Group title | none | `definition` | none |
-| 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters | `table` | follows |
+| 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters; the object counter ids are `gx-view::sba_cand::counter` (`gx-compile::routine::counter` for the compiler) | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
 | 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built: no shield-counter replacement entry exists, only the CR 615.7 prevention-shield rows) | `index` | follows; gx unbuilt |

@@ -16,7 +16,7 @@
 use super::filter::set;
 use super::{Refusal, empty, null, shape};
 use crate::json::Value;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Counter, Effect};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
@@ -51,4 +51,30 @@ fn counter(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("counter destination"));
     }
     set(field(a, "objects")).map(Effect::Counter)
+}
+
+/// The counter kind a `CounterKind` value names (CR 122.1): `PowerToughness`
+/// `±1/±1`, and the named kinds this engine has ids for, `StunCounter`
+/// (CR 122.1d) and `PageCounter` (a counter with no rules meaning of its
+/// own). Every other name refuses `CounterName::<name>`, so a card using it
+/// says which name it needs rather than a bare `CounterKind::Named`.
+///
+/// The enter family and the `m1_counters` lane's `PutCounters` lowering both
+/// call it, so an entry counter, an entry grant and an effect agree.
+pub fn kind(k: &Value) -> Result<Counter, Refusal> {
+    if let Some([p, t]) = k.get("PowerToughness").and_then(Value::arr) {
+        return match (p.int(), t.int()) {
+            (Some(1), Some(1)) => Ok(Counter::PlusOne),
+            (Some(-1), Some(-1)) => Ok(Counter::MinusOne),
+            _ => Err("CounterKind::PowerToughness".into()),
+        };
+    }
+    let Some(name) = k.get("Named").and_then(Value::str) else {
+        return Err("CounterKind::Named".into());
+    };
+    match name {
+        "StunCounter" => Ok(Counter::Stun),
+        "PageCounter" => Ok(Counter::Page),
+        _ => Err(format!("CounterName::{name}")),
+    }
 }

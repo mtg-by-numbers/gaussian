@@ -113,6 +113,10 @@ pub enum Counter {
     PlusOne,
     /// -1/-1 (CR 122.1a).
     MinusOne,
+    /// Stun (CR 122.1d).
+    Stun,
+    /// Page (CR 122.1: a counter with no rules meaning of its own).
+    Page,
 }
 
 /// What damage is dealt to (CR 120.1).

@@ -270,7 +270,6 @@ fn ability_row(
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => return Err("engine:cost untap".into()),
-            CostPart::RemoveCounters { .. } => return Err("engine:cost counters".into()),
             other => legs.push(leg(other, st)?),
         }
     }
