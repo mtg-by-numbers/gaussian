@@ -693,13 +693,30 @@ class FollowAndPayFixtures(unittest.TestCase):
         game = with_m["games"][0]
         self.assertEqual(game["M"], {(1, 0): ("M", 0, 1, 0, "3000000000140001", 0,
                                               "0114/010000,~life:2", "01/000100",
-                                              "000000,r000100")})
+                                              "000000,r000100", "")})
         # Not part of the pair stream, so the digest lines and the class are unchanged.
         self.assertEqual([r[0] for r in game["stream"]], ["S", "D", "E"])
         self.assertEqual([r for r in game["stream"] if r[0] in ("D", "S", "E")],
                          plain["games"][0]["stream"])
         self.assertEqual(parity.compare_game(game, plain["games"][0]),
                          {"status": "identical", "depth": 1.0})
+
+    def test_the_offer_trailer_is_optional_and_additive(self):
+        # XPAY5: a leader writes the sources its window offered as a tenth
+        # field. An 8-field record (every trace before the field existed) and a
+        # 9-field one both parse, and neither becomes pair-stream data.
+        head = "M\t0\t1\t0\t3000000000140001\t0\t0114/010000\t01/000100\t000000"
+        plain = parity.parse_trace("a.tsv", self.HEAD + head + "\n")
+        self.assertEqual(plain["games"][0]["M"][(1, 0)][9], "", "no trailer, no set")
+        for value, want in (("-", "-"), ("0114:U,0119:R", "0114:U,0119:R")):
+            trace = parity.parse_trace("a.tsv", self.HEAD + head + f"\toffer={value}\n")
+            self.assertEqual(trace["games"][0]["M"][(1, 0)][9], want)
+            self.assertEqual([r[0] for r in trace["games"][0]["stream"]], [])
+        for bad in ("offer=0114:u", "offer=0114:X", "offer=114:U", "offer=0114:U,",
+                    "offer=", "extra=0114:U"):
+            with self.assertRaises(parity.ParseError) as cm:
+                parity.parse_trace("t.tsv", self.HEAD + head + f"\t{bad}\n")
+            self.assertIn("t.tsv:2:", str(cm.exception))
 
     def test_an_unnamed_part_parses_as_unknown(self):
         m = ("M\t0\t1\t0\t3000000000140001\t0\t0114/010000,~unknown\t01/000100"

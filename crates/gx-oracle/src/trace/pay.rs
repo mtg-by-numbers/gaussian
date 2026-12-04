@@ -24,6 +24,13 @@
 //!   counts), after the hybrid and Phyrexian announcement.
 //! * `pool` — the pool after payment: the comma-separated groups `WUBRGC` for
 //!   unrestricted mana and `rWUBRGC` for restricted mana (six hex digits each).
+//! * `offer=RRRR:t,…` — optional, and absent from every record written before
+//!   it existed: the sorted set of `(ref, mana type)` sources the leader's
+//!   window offered at its first pose, `RRRR` four hex digits and `t` one of
+//!   `WUBRGC`, or `-` for a window that offered no usable source. XPAY5 reads
+//!   it as report-only data (the follower's own set is compared with it and
+//!   counted, never made a difference). A record therefore carries 8 or 9
+//!   fields after the tag.
 //!
 //! An `M` record is side data like `O`, `P` and `U`: it never enters a game's
 //! rolling digest ([`is_digest_line`](super::is_digest_line) stays `D`, `S`,
@@ -52,6 +59,9 @@ pub struct PayRec<'a> {
     pub steps: &'a str,
     pub cost: &'a str,
     pub pool: &'a str,
+    /// The `offer` trailer's value: `RRRR:t,…` or `-`, `None` when the record
+    /// carries no trailer at all (XPAY5; an additive field).
+    pub offer: Option<&'a str>,
 }
 
 /// Formats the `M` line (no trailing newline).
@@ -60,7 +70,11 @@ pub fn write_pay<W: fmt::Write>(rec: &PayRec<'_>, out: &mut W) -> fmt::Result {
         out,
         "M\t{}\t{}\t{}\t{:016x}\t{}\t{}\t{}\t{}",
         rec.game, rec.k, rec.seat, rec.purpose, rec.n, rec.steps, rec.cost, rec.pool
-    )
+    )?;
+    if let Some(offer) = rec.offer {
+        write!(out, "\toffer={offer}")?;
+    }
+    Ok(())
 }
 
 /// Parses one `M` line (with or without a trailing `\n` or `\r\n`).
@@ -80,12 +94,33 @@ pub fn parse_pay(line: &str) -> Result<PayRec<'_>, TraceError> {
         steps: next_field(&mut it)?,
         cost: next_field(&mut it)?,
         pool: next_field(&mut it)?,
+        // XPAY5: the optional `offer` trailer. A tenth field that is not one is
+        // a wrong field count, so an 8-field record still refuses extra bytes.
+        offer: match it.next() {
+            None => None,
+            Some(field) => match field.strip_prefix("offer=") {
+                Some(value) if valid_offer(value) => Some(value),
+                Some(_) => return Err(TraceError::InvalidPay),
+                None => return Err(TraceError::WrongFieldCount),
+            },
+        },
     };
     ensure_end(&mut it)?;
     if !valid_steps(rec.steps) || !valid_cost(rec.cost) || !valid_pool(rec.pool) {
         return Err(TraceError::InvalidPay);
     }
     Ok(rec)
+}
+
+/// Whether `s` is an `offer` value: `-`, or a comma list of `RRRR:t` with
+/// `t` one of `WUBRGC`.
+pub fn valid_offer(s: &str) -> bool {
+    s == "-"
+        || (!s.is_empty()
+            && s.split(',').all(|e| match e.split_once(':') {
+                Some((obj, ty)) => is_hex(obj, 4) && ty.len() == 1 && "WUBRGC".contains(ty),
+                None => false,
+            }))
 }
 
 fn is_hex(s: &str, digits: usize) -> bool {
@@ -146,6 +181,7 @@ mod tests {
             steps,
             cost,
             pool,
+            offer: None,
         }
     }
 
@@ -187,6 +223,33 @@ mod tests {
             assert_eq!(
                 parse_pay(&format!("{out}\r\n")).unwrap(),
                 rec(steps, cost, pool)
+            );
+        }
+    }
+
+    #[test]
+    fn pay_offer_trailer_is_optional_and_round_trips() {
+        // XPAY5: the additive tenth field. A record without it parses and
+        // writes byte-for-byte as before; one with it keeps the set.
+        let plain = parse_pay(GOLDEN).expect("the golden line parses");
+        assert_eq!(plain.offer, None, "an 8-field record has no offer set");
+        let with = format!("{GOLDEN}\toffer=0114:U,0119:R");
+        let rec = parse_pay(&with).expect("a 10-field record parses");
+        assert_eq!(rec.offer, Some("0114:U,0119:R"));
+        let mut out = String::new();
+        write_pay(&rec, &mut out).unwrap();
+        assert_eq!(out, with);
+        let empty = format!("{GOLDEN}\toffer=-");
+        let none = parse_pay(&empty).expect("an empty set parses");
+        assert_eq!(none.offer, Some("-"));
+        for bad in [
+            "0114:u", "0114:X", "114:U", "0114/U", "0114:UU", "0114:U,", "",
+        ] {
+            assert!(!valid_offer(bad), "{bad}");
+            assert_eq!(
+                parse_pay(&format!("{GOLDEN}\toffer={bad}")),
+                Err(TraceError::InvalidPay),
+                "{bad}"
             );
         }
     }

@@ -100,7 +100,9 @@ A direction is one `parity.py` comparison: `gorge-lead` compares gorge, dirac an
 pair in `parity-<policy>.json` carries its `direction`; the summary table prints one row per
 (direction, pair, policy) with the classes, the follower's `X follow` details and its
 `pay_policy_diff` — how often its own canonical pick was not the leader's, the noise the mode
-removes, a statistic and never a difference. A `payment` class in a followed pair is printed as a
+removes, a statistic and never a difference. `pay_offer_diff` (report-only, XPAY5) counts the
+windows whose `(ref, mana type)` offered-source set differs from the leader's; each policy's first
+20 are written to `parity-<policy>.offer.tsv` with their `g k seat` keys. A `payment` class in a followed pair is printed as a
 **driver defect**: the follower failed to report a follow gap it should have written as `X follow`
 (`parity.py` marks that field `after-follow`), and there must be none.
 

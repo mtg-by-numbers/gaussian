@@ -18,7 +18,7 @@
 //! | `S` | `S\tg\tk\tprojection-hash` |
 //! | `E` | `E\tg\twinner\tturns\tcanonical-decisions\tnative-decisions\telided` |
 //! | `X` | `X\tg\tk\tclass\tdetail` (`class` is `chance`, `stall`, `unencodable`, `error`, or `follow`) |
-//! | `M` | `M\tg\tk\tseat\tpurpose\tn\tsteps\tcost\tpool` (side data: the payment a leader made, [`PayRec`]) |
+//! | `M` | `M\tg\tk\tseat\tpurpose\tn\tsteps\tcost\tpool[\toffer=…]` (side data: the payment a leader made, [`PayRec`]) |
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
 //! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |

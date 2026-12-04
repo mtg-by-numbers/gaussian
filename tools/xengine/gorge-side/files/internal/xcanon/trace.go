@@ -261,7 +261,10 @@ func AppendViewBytes(dst []byte, game, k uint32, b []byte) []byte {
 }
 
 // PayRec is one payment a leader made (M), read by a follower. The line is
-// `M g k seat purpose n steps cost pool`; see trace/pay.rs for the grammar.
+// `M g k seat purpose n steps cost pool[ offer=...]`; see trace/pay.rs for the
+// grammar. Offer is XPAY5's optional set of sources the leader's window offered
+// at its first pose (`RRRR:t,...`, or `-` for none), absent from every record
+// written before it existed: an empty Offer means no trailer at all.
 type PayRec struct {
 	Game    uint32
 	K       uint32
@@ -271,6 +274,7 @@ type PayRec struct {
 	Steps   string
 	Cost    string
 	Pool    string
+	Offer   string
 }
 
 func isHex(s string, digits int) bool {
@@ -351,6 +355,24 @@ func validPool(pool string) bool {
 	return true
 }
 
+// validOffer reports whether s is an offer trailer's value: `-`, or a comma
+// list of `RRRR:t` with t one of WUBRGC (XPAY5).
+func validOffer(s string) bool {
+	if s == "-" {
+		return true
+	}
+	if s == "" {
+		return false
+	}
+	for _, entry := range strings.Split(s, ",") {
+		ref, sym, ok := strings.Cut(entry, ":")
+		if !ok || !isHex(ref, 4) || len(sym) != 1 || !strings.Contains("WUBRGC", sym) {
+			return false
+		}
+	}
+	return true
+}
+
 // AppendPay appends an M record (the payment a leader made; side data, never
 // part of the rolling digest).
 func AppendPay(dst []byte, r PayRec) []byte {
@@ -369,7 +391,12 @@ func AppendPay(dst []byte, r PayRec) []byte {
 	dst = append(dst, '\t')
 	dst = append(dst, r.Cost...)
 	dst = append(dst, '\t')
-	return append(dst, r.Pool...)
+	dst = append(dst, r.Pool...)
+	if r.Offer != "" {
+		dst = append(dst, "\toffer="...)
+		dst = append(dst, r.Offer...)
+	}
+	return dst
 }
 
 // ParsePay parses one M line (an optional trailing newline is ignored) and
@@ -380,8 +407,8 @@ func ParsePay(line string) (PayRec, error) {
 	if len(f) == 0 || f[0] != "M" {
 		return PayRec{}, fmt.Errorf("pay: not an M record")
 	}
-	if len(f) != 9 {
-		return PayRec{}, fmt.Errorf("pay: want 8 fields after the tag, got %d", len(f)-1)
+	if len(f) != 9 && len(f) != 10 {
+		return PayRec{}, fmt.Errorf("pay: want 8 or 9 fields after the tag, got %d", len(f)-1)
 	}
 	game, err := strconv.ParseUint(f[1], 10, 32)
 	if err != nil {
@@ -415,8 +442,16 @@ func ParsePay(line string) (PayRec, error) {
 	if !validPool(f[8]) {
 		return PayRec{}, fmt.Errorf("pay: pool %q", f[8])
 	}
+	offer := ""
+	if len(f) == 10 {
+		value, ok := strings.CutPrefix(f[9], "offer=")
+		if !ok || !validOffer(value) {
+			return PayRec{}, fmt.Errorf("pay: field %q is not an offer set", f[9])
+		}
+		offer = value
+	}
 	return PayRec{Game: uint32(game), K: uint32(k), Seat: uint8(seat), Purpose: purpose,
-		N: uint16(n), Steps: f[6], Cost: f[7], Pool: f[8]}, nil
+		N: uint16(n), Steps: f[6], Cost: f[7], Pool: f[8], Offer: offer}, nil
 }
 
 // IsDigestLine reports whether line is a D, S or E record, the records a

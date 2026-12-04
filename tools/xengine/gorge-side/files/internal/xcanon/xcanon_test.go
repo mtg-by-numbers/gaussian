@@ -349,9 +349,45 @@ func TestPayRecMatchesRust(t *testing.T) {
 		"M\t3\t12\t2\t3000000000140001\t0\t~life:x\t02/000000\t000000",
 		"M\t3\t12\t2\t3000000000140001\t0\t-\t1/000000\t000000",
 		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000,r00100",
+		golden + "\textra",
 	} {
 		if _, err := ParsePay(line); err == nil {
 			t.Errorf("ParsePay(%q) accepted a malformed line", line)
+		}
+	}
+}
+
+// TestPayRecOfferTrailerIsOptional is XPAY5's half of the shared grammar: the
+// tenth field is additive, so an 8-field record (every trace written before it)
+// and a 9-field one both parse, and the writer emits no trailer when it has no
+// set.
+func TestPayRecOfferTrailerIsOptional(t *testing.T) {
+	const golden = "M\t3\t12\t2\t3000000000140001\t0\t0114/010000\t01/000100\t000000"
+	with := golden + "\toffer=0114:U,0119:R"
+	rec, err := ParsePay(golden)
+	if err != nil {
+		t.Fatalf("ParsePay: %v", err)
+	}
+	if rec.Offer != "" {
+		t.Fatalf("[expect] no offer set on an 8-field record, got %q", rec.Offer)
+	}
+	rec, err = ParsePay(with)
+	if err != nil {
+		t.Fatalf("ParsePay(%q): %v", with, err)
+	}
+	if rec.Offer != "0114:U,0119:R" {
+		t.Fatalf("[expect] offer %q, got %q", "0114:U,0119:R", rec.Offer)
+	}
+	if got := string(AppendPay(nil, rec)); got != with {
+		t.Fatalf("AppendPay = %q, want %q", got, with)
+	}
+	if rec, err = ParsePay(golden + "\toffer=-"); err != nil || rec.Offer != "-" {
+		t.Fatalf("[expect] an empty set parses, got %q, %v", rec.Offer, err)
+	}
+	for _, bad := range []string{"offer=0114:u", "offer=0114:X", "offer=114:U",
+		"offer=0114:UU", "offer=", "offer=0114:U,", "extra=0114:U"} {
+		if _, err := ParsePay(golden + "\t" + bad); err == nil {
+			t.Errorf("ParsePay accepted %q", bad)
 		}
 	}
 }

@@ -53,6 +53,16 @@ Caveats:
   the mode removes) is summed in `results.json["parity"]["pay_policy_diff"]`. A `payment` class in
   a followed pair is printed as a **driver defect**: it means a follow gap the follower failed to
   report as `X follow` (`parity.py` marks the field `after-follow`).
+- Report-only, from the same `M` records: each side also computes the set of sources its window
+  offered at the window's first pose, the leader writes its own into an optional trailing
+  `offer=RRRR:t,…` field, and each follower compares the two. A mismatch is `pay_offer_diff` (a
+  statistic, never a class and never an `X`), and the runner writes the first 20 differences with
+  their `g k seat` keys to `<parity>.offer.tsv` (`results.json["parity"]["pay_offer_diff"]` sums
+  them). A source only one side offers is either a real bug (a summoning-sick `{T}` ability,
+  CR 302.6; mana whose restriction forbids this spell, CR 106.6) or a usefulness-filter
+  difference; the owner decides after a week whether it becomes a class. Gorge records no set for
+  a payment it settles from an offered plan (a plan decision shows plans, not sources), so
+  `gorge-lead` compares its window payments only.
 - `--batch-games N` (with `--payment follow|both`, `--parity-only` and `--seed-list`) plays the
   seed list N seeds at a time, one `run` invocation per batch, and sums the batches into one
   `parity-<policy>.json`. One game process at a time, so an invocation stays inside ten minutes;

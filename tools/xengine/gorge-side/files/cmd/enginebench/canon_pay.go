@@ -55,6 +55,11 @@ type payMark struct {
 	spell state.ObjID
 	src   state.ObjID
 	wait  bool
+	// offer is XPAY5's offered-source set, read at the payment's first pose
+	// (canon_offer.go). Empty means the payment showed no source list at all
+	// (an activation gorge pays inside the priority answer), and then no offer
+	// trailer is written and the follower has nothing to compare.
+	offer string
 }
 
 // payOn reports whether the recorder is armed for this run (-pay-trace) and
@@ -74,8 +79,11 @@ func (c *canonGame) payBeginPlan(d *decision.Decision, pa *decision.PaymentActio
 		payer:   d.Player,
 		purpose: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, 0, c.ownerFlags(pa.Cast.Object)),
 		cost:    payCost(plan.Cost),
-		spell:   pa.Cast.Object,
-		wait:    len(plan.Activations) > 0,
+		// XPAY5: a plan decision offers plans, not a source list, so no offer set
+		// is recorded here. A window the cast then opens fills one in
+		// (payBeginWindow), and that is the set a follower can compare.
+		spell: pa.Cast.Object,
+		wait:  len(plan.Activations) > 0,
 	}
 }
 
@@ -127,6 +135,9 @@ func (c *canonGame) payBeginWindow(d *decision.Decision) {
 	}
 	if d.ManaPayment != nil && c.payMark.on && c.payMark.cost == "" {
 		c.payMark.cost = payCost(d.ManaPayment.Cost)
+		if c.payMark.offer == "" {
+			c.payMark.offer = offerText(c.offerOfOptions(d, offerUsable(d.ManaPayment.Cost)))
+		}
 		return
 	}
 	if c.payMark.on {
@@ -135,6 +146,11 @@ func (c *canonGame) payBeginWindow(d *decision.Decision) {
 	m := payMark{on: true, at: len(c.e.L.Events), payer: d.Player, purpose: c.payPurpose()}
 	if d.ManaPayment != nil {
 		m.cost = payCost(d.ManaPayment.Cost)
+		m.offer = offerText(c.offerOfOptions(d, offerUsable(d.ManaPayment.Cost)))
+	} else {
+		// A window with no readable cost (a "pay or else" ask): every type the
+		// options can make, since the cost cannot rule any of them out.
+		m.offer = offerText(c.offerOfOptions(d, 1<<offerTypes-1))
 	}
 	c.payMark = m
 }
@@ -203,6 +219,7 @@ func (c *canonGame) paySettle(d *decision.Decision) {
 		Steps:   string(steps),
 		Cost:    cost,
 		Pool:    c.payPool(m.payer),
+		Offer:   m.offer,
 	})
 	c.emit()
 	c.st.PayRecords++

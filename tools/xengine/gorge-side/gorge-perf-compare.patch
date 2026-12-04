@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..e7b9bb9437
+index 0000000000..f7ebecbff1
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,757 @@
+@@ -0,0 +1,785 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -54,6 +54,7 @@ index 0000000000..e7b9bb9437
 +	"fmt"
 +	"os"
 +	"sort"
++	"strings"
 +	"time"
 +
 +	"github.com/adams-shaun/gorge/engine/decision"
@@ -99,9 +100,12 @@ index 0000000000..e7b9bb9437
 +	PayPolicyDiff int
 +	// Follow counts the X follow records written: a payment the follower
 +	// could not take (design §4.1).
-+	Follow      int
-+	Errors      int
-+	StopDetails []string `json:",omitempty"`
++	Follow int
++	// PayOfferDiff counts the windows whose leader OFFERED a different source
++	// set than this side does (XPAY5, report-only; canon_offer.go).
++	PayOfferDiff int
++	Errors       int
++	StopDetails  []string `json:",omitempty"`
 +}
 +
 +// canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -109,6 +113,10 @@ index 0000000000..e7b9bb9437
 +type canonSink struct {
 +	w    *bufio.Writer
 +	roll uint64
++	// offerDiffs holds the follower's offered-set differences (XPAY5), written
++	// beside the trace as <trace>.offer.tsv: one "g k seat leader follower"
++	// line each, report-only.
++	offerDiffs []string
 +}
 +
 +func (s *canonSink) line(b []byte) {
@@ -759,7 +767,27 @@ index 0000000000..e7b9bb9437
 +			return err
 +		}
 +	}
++	// XPAY5: the follower's offered-set differences go beside the trace, never
++	// into it (they are report data, not a parity record). The file exists for
++	// every follower run, empty when the two sides agreed.
++	if o.payFollow != "" && o.trace != "" {
++		if err := writeOfferDiffs(o.trace+".offer.tsv", sink.offerDiffs); err != nil {
++			return err
++		}
++	}
 +	return nil
++}
++
++// writeOfferDiffs writes the follower's offered-set differences: a header line,
++// then one row per window that differed (XPAY5).
++func writeOfferDiffs(path string, lines []string) error {
++	var b strings.Builder
++	b.WriteString("#\tg\tk\tseat\tref-only-leader\tref-only-follower\n")
++	for _, line := range lines {
++		b.WriteString(line)
++		b.WriteByte('\n')
++	}
++	return os.WriteFile(path, []byte(b.String()), 0o644)
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
@@ -2518,12 +2546,333 @@ index 0000000000..7dbac4e001
 +		t.Fatalf("elided = %d, want 1 (the last occurrence is a single option)", c.elided)
 +	}
 +}
+diff --git a/cmd/enginebench/canon_offer.go b/cmd/enginebench/canon_offer.go
+new file mode 100644
+index 0000000000..40aa3be790
+--- /dev/null
++++ b/cmd/enginebench/canon_offer.go
+@@ -0,0 +1,315 @@
++// The offered-source set at a payment window (D13, XPAY5; design
++// xpar-payment-design-1204.md section 2 option (c) and section 6).
++//
++// Following the leader checks that the follower ACCEPTS the leader's payment.
++// It does not check that the two engines agree on which other sources could
++// have paid: a source wrongly offered (a summoning-sick creature's {T} ability,
++// CR 302.6; mana whose restriction forbids this spell, CR 106.6) or wrongly
++// withheld only shows up when some leader happens to pick it. So each side
++// computes, at the window's first pose, the sorted set of (ref, mana type) it
++// offers, the leader writes its own into the M record's optional offer trailer
++// (canon_pay.go) and the follower compares the two.
++//
++// Report-only. A difference is a statistic (PayOfferDiff) and one
++// <trace>.offer.tsv line. It is never an X, never a class and never stops a
++// game: which sources a window offers is each engine's own surface, and the
++// design's gate rule keeps a new check report-only for a week before it can
++// become a class.
++//
++// Gorge already drops mana its window cannot spend (engine/rules/announce_pay.go,
++// CR 106.6), so the set is read off the offered options; a window that shows no
++// source list at all (an activation answered straight from priority) writes no
++// offer trailer, and the follower then has nothing to compare.
++package main
++
++import (
++	"fmt"
++	"sort"
++	"strconv"
++	"strings"
++
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/events"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// offerTypes is the number of mana types a set entry names, one per type in
++// WUBRGC order (CR 106.1), the M grammar's spelling.
++const offerTypes = 6
++
++// offerSymbols is the type letter of each index, in the same order.
++const offerSymbols = "WUBRGC"
++
++// offerEntry is one source a window offers, with one mana type it can make.
++type offerEntry struct {
++	ref uint16
++	ty  int
++}
++
++// offerUsable is the set of mana types a locked cost can spend, as a bitmask: a
++// typed pip of the cost, or every type when it holds a generic pip (CR 106.6,
++// 107.4b).
++func offerUsable(cost decision.PaymentCost) uint32 {
++	if cost.Generic > 0 {
++		return 1<<offerTypes - 1
++	}
++	var mask uint32
++	for i := 0; i < offerTypes; i++ {
++		if cost.Mana[i] > 0 {
++			mask |= 1 << i
++		}
++	}
++	return mask
++}
++
++// offerText spells a set the way the M record's offer trailer does: sorted
++// entries "ref:symbol" separated by commas, or "-" when the set is empty.
++func offerText(set []offerEntry) string {
++	if len(set) == 0 {
++		return "-"
++	}
++	var b strings.Builder
++	for i, e := range set {
++		if i > 0 {
++			b.WriteByte(',')
++		}
++		fmt.Fprintf(&b, "%04x:%c", e.ref, offerSymbols[e.ty])
++	}
++	return b.String()
++}
++
++// sortOffer sorts a set by (ref, type) and drops duplicates, so two sets that
++// hold the same sources spell the same bytes.
++func sortOffer(set []offerEntry) []offerEntry {
++	sort.Slice(set, func(i, j int) bool {
++		if set[i].ref != set[j].ref {
++			return set[i].ref < set[j].ref
++		}
++		return set[i].ty < set[j].ty
++	})
++	out := set[:0]
++	for i, e := range set {
++		if i > 0 && e == set[i-1] {
++			continue
++		}
++		out = append(out, e)
++	}
++	return out
++}
++
++// parseOfferText reads an offer trailer's value (the trace grammar has already
++// checked it). An entry this cannot read is skipped: the set is report data.
++func parseOfferText(s string) []offerEntry {
++	if s == "-" || s == "" {
++		return nil
++	}
++	var out []offerEntry
++	for _, entry := range strings.Split(s, ",") {
++		refText, sym, ok := strings.Cut(entry, ":")
++		if !ok || len(refText) != 4 || len(sym) != 1 {
++			continue
++		}
++		ty := strings.IndexByte(offerSymbols, sym[0])
++		if ty < 0 {
++			continue
++		}
++		ref, err := strconv.ParseUint(refText, 16, 16)
++		if err != nil {
++			continue
++		}
++		out = append(out, offerEntry{ref: uint16(ref), ty: ty})
++	}
++	return sortOffer(out)
++}
++
++// sameOffer reports whether two sorted sets hold the same entries.
++func sameOffer(a, b []offerEntry) bool {
++	if len(a) != len(b) {
++		return false
++	}
++	for i := range a {
++		if a[i] != b[i] {
++			return false
++		}
++	}
++	return true
++}
++
++// offerDiff names what each side offers alone: the leader's extras and the
++// follower's, each spelled the way the offer trailer is.
++func offerDiff(follower, leader []offerEntry) (onlyLeader, onlyFollower string) {
++	var l, f []offerEntry
++	for _, e := range leader {
++		if !hasOffer(follower, e) {
++			l = append(l, e)
++		}
++	}
++	for _, e := range follower {
++		if !hasOffer(leader, e) {
++			f = append(f, e)
++		}
++	}
++	return offerText(l), offerText(f)
++}
++
++// hasOffer reports whether a sorted set holds e.
++func hasOffer(set []offerEntry, e offerEntry) bool {
++	for _, x := range set {
++		if x == e {
++			return true
++		}
++	}
++	return false
++}
++
++// offerOfOptions is the set a payment window offers, read off its options: one
++// mana-ish option per (source, ability, colour) in the announced window, and
++// one per source in the legacy "activate" and the block/attack tax windows.
++//
++// A colour option names its colour; a fixed-yield source does not, and its
++// types are read the only way the rules allow without guessing -- by answering
++// the option on a clone and reading the mana it adds (the same probe
++// canon_payfollow.go uses to pick a step). A source the probe cannot settle
++// counts as making every type the cost can use, never as making none: an
++// offered source is never silently dropped from the set.
++func (c *canonGame) offerOfOptions(d *decision.Decision, usable uint32) []offerEntry {
++	if d == nil || usable == 0 {
++		return nil
++	}
++	var out []offerEntry
++	for i := range d.Options {
++		o := &d.Options[i]
++		if o.Obj == 0 || !followManaKind(o.Kind) {
++			continue
++		}
++		ref, ok := c.offerRef(o.Obj)
++		if !ok {
++			continue
++		}
++		mask, ok := c.offerOptionMask(d, i)
++		if !ok {
++			// A legacy "activate" window lists every activatable permanent, so
++			// an option that adds no mana is not a mana source at all.
++			continue
++		}
++		if mask == 0 {
++			mask = usable
++		}
++		mask &= usable
++		for ty := 0; ty < offerTypes; ty++ {
++			if mask&(1<<ty) != 0 {
++				out = append(out, offerEntry{ref: ref, ty: ty})
++			}
++		}
++	}
++	return sortOffer(out)
++}
++
++// offerOptionMask is the mana types one window option can make: its colour
++// symbol when it names one, else what answering it on a clone adds. ok is false
++// for an option of a legacy "activate" window that adds no mana (that window
++// lists every activatable permanent, not only the mana sources).
++func (c *canonGame) offerOptionMask(d *decision.Decision, i int) (uint32, bool) {
++	o := &d.Options[i]
++	if len(o.ManaSymbol) == 1 {
++		if ty := strings.IndexByte(offerSymbols, o.ManaSymbol[0]); ty >= 0 {
++			return 1 << ty, true
++		}
++	}
++	if mask, ok := c.probeOfferTypes(d, i); ok {
++		return mask, true
++	}
++	// A window that offers only mana sources ("mana", "block_mana",
++	// "attack_mana") keeps the option and counts every type the cost can use; an
++	// "activate" window does not, because its options are every ability.
++	return 0, o.Kind != "activate"
++}
++
++// probeOfferTypes answers option i on a clone and reports the mana types it
++// adds, or ok=false when the answer cannot be made or makes no mana. It never
++// touches the game being played.
++func (c *canonGame) probeOfferTypes(d *decision.Decision, i int) (uint32, bool) {
++	if c.e == nil || c.e.L == nil {
++		return 0, false
++	}
++	clone := c.e.Clone()
++	if clone == nil || clone.L == nil {
++		return 0, false
++	}
++	at := len(clone.L.Events)
++	if err := clone.Submit(decision.Intent{Seq: d.Seq, Player: d.Player, Choices: []int{i}}); err != nil {
++		return 0, false
++	}
++	var mask uint32
++	for j := at; j < len(clone.L.Events); j++ {
++		e := &clone.L.Events[j]
++		if e.Kind != events.ManaAdd || int(e.Player) != int(d.Player) || e.Amount <= 0 {
++			continue
++		}
++		mask |= 1 << payManaSlot(e.Counter)
++	}
++	return mask, mask != 0
++}
++
++// offerRef is an object's canonical ref (the deal's, the same on both sides).
++func (c *canonGame) offerRef(obj state.ObjID) (uint16, bool) {
++	r, ok := c.deal.ref(obj)
++	if !ok || r == xcanon.RefNone {
++		return 0, false
++	}
++	return r, true
++}
++
++// followOfferDiff compares the set of sources this window offers with the
++// leader's, read off the record's offer trailer (XPAY5; design section 2 option
++// (c), section 6). A difference is a statistic and one <trace>.offer.tsv line,
++// never an X: which sources a window offers is the engines' policy surface, and
++// the lane reports it for a week before it can become a class.
++func (c *canonGame) followOfferDiff(d *decision.Decision, rec *xcanon.PayRec) {
++	if rec.Offer == "" {
++		// A record from before the field existed (or one whose payment showed no
++		// source list): there is nothing to compare.
++		return
++	}
++	usable := uint32(1)<<offerTypes - 1
++	if rec.Cost != "" {
++		if cost, ok := offerCost(rec.Cost); ok {
++			usable = offerUsable(cost)
++		}
++	}
++	own := c.offerOfOptions(d, usable)
++	theirs := parseOfferText(rec.Offer)
++	if sameOffer(own, theirs) {
++		return
++	}
++	c.st.PayOfferDiff++
++	onlyLeader, onlyFollower := offerDiff(own, theirs)
++	if c.sink != nil {
++		c.sink.offerDiffs = append(c.sink.offerDiffs,
++			fmt.Sprintf("%d\t%d\t%d\t%s\t%s", c.game, c.k, uint8(d.Player), onlyLeader, onlyFollower))
++	}
++}
++
++// offerCost reads an M record's cost field ("gg/WUBRGC") as a PaymentCost, so a
++// window that carries no readout of its own can still be filtered by the types
++// the leader's locked cost can spend (CR 106.6).
++func offerCost(text string) (decision.PaymentCost, bool) {
++	generic, counts, ok := strings.Cut(text, "/")
++	if !ok || len(generic) != 2 || len(counts) != offerTypes {
++		return decision.PaymentCost{}, false
++	}
++	g, err := strconv.ParseUint(generic, 16, 32)
++	if err != nil {
++		return decision.PaymentCost{}, false
++	}
++	cost := decision.PaymentCost{Generic: uint32(g)}
++	for i := 0; i < offerTypes; i++ {
++		n, err := strconv.ParseUint(counts[i:i+1], 16, 32)
++		if err != nil {
++			return decision.PaymentCost{}, false
++		}
++		cost.Mana[i] = uint32(n)
++	}
++	return cost, true
++}
 diff --git a/cmd/enginebench/canon_pay.go b/cmd/enginebench/canon_pay.go
 new file mode 100644
-index 0000000000..8fb4582b0e
+index 0000000000..55bc23627a
 --- /dev/null
 +++ b/cmd/enginebench/canon_pay.go
-@@ -0,0 +1,575 @@
+@@ -0,0 +1,592 @@
 +// Payment recording for -pay-trace: the `M` records a lead run writes, so a
 +// follower run can repeat the leader's payments (design §4.4, lane XPAY3a of
 +// the cross-engine parity program, D13).
@@ -2581,6 +2930,11 @@ index 0000000000..8fb4582b0e
 +	spell state.ObjID
 +	src   state.ObjID
 +	wait  bool
++	// offer is XPAY5's offered-source set, read at the payment's first pose
++	// (canon_offer.go). Empty means the payment showed no source list at all
++	// (an activation gorge pays inside the priority answer), and then no offer
++	// trailer is written and the follower has nothing to compare.
++	offer string
 +}
 +
 +// payOn reports whether the recorder is armed for this run (-pay-trace) and
@@ -2600,8 +2954,11 @@ index 0000000000..8fb4582b0e
 +		payer:   d.Player,
 +		purpose: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, 0, c.ownerFlags(pa.Cast.Object)),
 +		cost:    payCost(plan.Cost),
-+		spell:   pa.Cast.Object,
-+		wait:    len(plan.Activations) > 0,
++		// XPAY5: a plan decision offers plans, not a source list, so no offer set
++		// is recorded here. A window the cast then opens fills one in
++		// (payBeginWindow), and that is the set a follower can compare.
++		spell: pa.Cast.Object,
++		wait:  len(plan.Activations) > 0,
 +	}
 +}
 +
@@ -2653,6 +3010,9 @@ index 0000000000..8fb4582b0e
 +	}
 +	if d.ManaPayment != nil && c.payMark.on && c.payMark.cost == "" {
 +		c.payMark.cost = payCost(d.ManaPayment.Cost)
++		if c.payMark.offer == "" {
++			c.payMark.offer = offerText(c.offerOfOptions(d, offerUsable(d.ManaPayment.Cost)))
++		}
 +		return
 +	}
 +	if c.payMark.on {
@@ -2661,6 +3021,11 @@ index 0000000000..8fb4582b0e
 +	m := payMark{on: true, at: len(c.e.L.Events), payer: d.Player, purpose: c.payPurpose()}
 +	if d.ManaPayment != nil {
 +		m.cost = payCost(d.ManaPayment.Cost)
++		m.offer = offerText(c.offerOfOptions(d, offerUsable(d.ManaPayment.Cost)))
++	} else {
++		// A window with no readable cost (a "pay or else" ask): every type the
++		// options can make, since the cost cannot rule any of them out.
++		m.offer = offerText(c.offerOfOptions(d, 1<<offerTypes-1))
 +	}
 +	c.payMark = m
 +}
@@ -2729,6 +3094,7 @@ index 0000000000..8fb4582b0e
 +		Steps:   string(steps),
 +		Cost:    cost,
 +		Pool:    c.payPool(m.payer),
++		Offer:   m.offer,
 +	})
 +	c.emit()
 +	c.st.PayRecords++
@@ -3524,10 +3890,10 @@ index 0000000000..7288465050
 +}
 diff --git a/cmd/enginebench/canon_payfollow.go b/cmd/enginebench/canon_payfollow.go
 new file mode 100644
-index 0000000000..6019fb2448
+index 0000000000..2da6939790
 --- /dev/null
 +++ b/cmd/enginebench/canon_payfollow.go
-@@ -0,0 +1,744 @@
+@@ -0,0 +1,745 @@
 +// Following a leader's payments (-pay-follow): design §4.2 and §4.3, lane
 +// XPAY3b of the cross-engine parity program (D13).
 +//
@@ -4044,6 +4410,7 @@ index 0000000000..6019fb2448
 +		}
 +	}
 +	f.n++
++	c.followOfferDiff(d, rec)
 +	return true
 +}
 +
@@ -4274,10 +4641,10 @@ index 0000000000..6019fb2448
 +}
 diff --git a/cmd/enginebench/canon_payfollow_test.go b/cmd/enginebench/canon_payfollow_test.go
 new file mode 100644
-index 0000000000..80f33ab924
+index 0000000000..3e7a707640
 --- /dev/null
 +++ b/cmd/enginebench/canon_payfollow_test.go
-@@ -0,0 +1,434 @@
+@@ -0,0 +1,488 @@
 +// Tests for the follower (-pay-follow, canon_payfollow.go): the leader's
 +// recorded sources are the ones gorge taps, a source the window does not offer
 +// stops the run instead of paying something else, a flexible source makes the
@@ -4488,6 +4855,60 @@ index 0000000000..80f33ab924
 +	}
 +	if n := d.c.st.PayPolicyDiff; n < 1 {
 +		t.Fatalf("[expect] pay_policy_diff to count the cast's own plan tapping another set, got %d", n)
++	}
++}
++
++// TestASourceOnlyTheLeaderOffersIsCounted is XPAY5's test: the record's offer
++// trailer names a source this window does not offer, so the two sides disagree
++// about which other sources could have paid. The window still follows the
++// record exactly, so there is no X record: a wrongly offered source is a report
++// line and a count, never a class, and the follower must not stop for it
++// (design section 2 option (c), section 6).
++func TestASourceOnlyTheLeaderOffersIsCounted(t *testing.T) {
++	widget := payTestCard(t, payWidget)
++	deck := payIsleDeck(t, widget, payIsle)
++	hand, battlefield := []int{0, 5, 6, 7, 8, 9, 10}, []int{1, 2, 3}
++	lead := payTestGame(t, deck, hand, battlefield, true)
++	lead.onDeal = func() { payDealSeatOne(t, lead) }
++	leadLines, _ := lead.play(t)
++	recs := payRecords(t, leadLines)
++	// A planned cast offers plans, not a source list, so its record carries no
++	// offer trailer and there is nothing to compare: the count stays 0.
++	same := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
++	sameLines, _ := same.play(t)
++	noFollowStop(t, same, sameLines)
++	if n := same.c.st.PayOfferDiff; n != 0 {
++		t.Fatalf("[expect] no offer trailer to compare, got pay_offer_diff %d", n)
++	}
++
++	// The leader's window offered one more source than this side does: a land
++	// the leader had untapped and the follower had not (CR 302.6 is what a
++	// summoning-sick source would break).
++	const extra = "0bad:U"
++	for i := range recs {
++		if recs[i].Seat != 0 {
++			continue
++		}
++		if recs[i].Offer == "" || recs[i].Offer == "-" {
++			recs[i].Offer = extra
++		} else {
++			recs[i].Offer += "," + extra
++		}
++	}
++	d := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
++	lines, _ := d.play(t)
++	noFollowStop(t, d, lines)
++	if n := d.c.st.PayOfferDiff; n != 1 {
++		t.Fatalf("[expect] pay_offer_diff 1, got %d (%v)", n, d.c.sink.offerDiffs)
++	}
++	got := d.c.sink.offerDiffs
++	if len(got) != 1 {
++		t.Fatalf("[expect] one offer line, got %v", got)
++	}
++	f := strings.Split(got[0], "\t")
++	if len(f) != 5 || f[3] != extra || f[4] == "-" {
++		t.Fatalf("[expect] the leader's extra %q in field 4 and this side's own extras beside it, got %q",
++			extra, got[0])
 +	}
 +}
 +
@@ -15380,10 +15801,10 @@ index 79f16e098d..50872d3f6a 100644
  }
 diff --git a/docs/site/performance/perf-compare.md b/docs/site/performance/perf-compare.md
 new file mode 100644
-index 0000000000..feefc130ac
+index 0000000000..e629b92cf5
 --- /dev/null
 +++ b/docs/site/performance/perf-compare.md
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,225 @@
 +# Cross-engine two-seat benchmark harness
 +
 +> **Warning:** Numbers collected on a loaded machine are not valid benchmark results.
@@ -15577,6 +15998,15 @@ index 0000000000..feefc130ac
 +### Payment (`--payment own|follow|both`)
 +
 +Which sources pay a locked cost is the player's choice (CR 106.4, 107.4, 601.2b, 601.2f-h, 605.3a), so two engines that pay the same cost differently are a policy difference, not a rules difference — and in an own-versus-own run they are the largest class of first difference. `--payment follow` compares the payment instead of its choice: each leader records every window it paid (gaussian `--pay-trace`, gorge `-pay-trace`, one `M` record per window) and each follower pays that record back (gaussian `--pay-follow`, gorge `-pay-follow`, `X follow <detail>` when it cannot). One direction is one `parity.py compare` — `gorge-lead`: gorge, dirac and gaussian-f; `gaussian-lead`: gaussian and gorge-f — and `both` adds the own pairs. Every pair in `parity-<policy>.json` carries its `direction`; each follower's `pay_policy_diff` (its own canonical pick was not the leader's) is summed in `results.json["parity"]["pay_policy_diff"]`, and a `payment` class in a followed pair is printed as a driver defect (the follower failed to report a follow gap). `--batch-games N` plays the seed list N seeds per invocation and sums the batches, so one invocation stays inside ten minutes with one game process at a time. `--payment own` is the default: no flag reaches an engine and every earlier number still compares.
++
++Report-only, from the same `M` records (XPAY5): each side also computes the set of sources its
++window offered at the window's first pose, the leader writes it as an optional trailing
++`offer=RRRR:t,…` field, and each follower compares the two. A difference is `pay_offer_diff` — a
++statistic, never an `X` and never a class — and the first 20 of a policy are written to
++`parity-<policy>.offer.tsv` with their `g k seat` keys. A source only one side offers is a real
++finding (a summoning-sick `{T}` ability, CR 302.6; mana whose restriction forbids this spell,
++CR 106.6) or a usefulness-filter difference; gorge records no set for a payment it settles from an
++offered plan, which shows plans rather than sources.
 +
 +## Running and reporting (`scripts/perf-compare.sh`)
 +
@@ -17141,10 +17571,10 @@ index 0000000000..45e1bc0e6b
 +}
 diff --git a/internal/xcanon/trace.go b/internal/xcanon/trace.go
 new file mode 100644
-index 0000000000..b7984bdb37
+index 0000000000..293bc3bfb3
 --- /dev/null
 +++ b/internal/xcanon/trace.go
-@@ -0,0 +1,426 @@
+@@ -0,0 +1,461 @@
 +package xcanon
 +
 +import (
@@ -17408,7 +17838,10 @@ index 0000000000..b7984bdb37
 +}
 +
 +// PayRec is one payment a leader made (M), read by a follower. The line is
-+// `M g k seat purpose n steps cost pool`; see trace/pay.rs for the grammar.
++// `M g k seat purpose n steps cost pool[ offer=...]`; see trace/pay.rs for the
++// grammar. Offer is XPAY5's optional set of sources the leader's window offered
++// at its first pose (`RRRR:t,...`, or `-` for none), absent from every record
++// written before it existed: an empty Offer means no trailer at all.
 +type PayRec struct {
 +	Game    uint32
 +	K       uint32
@@ -17418,6 +17851,7 @@ index 0000000000..b7984bdb37
 +	Steps   string
 +	Cost    string
 +	Pool    string
++	Offer   string
 +}
 +
 +func isHex(s string, digits int) bool {
@@ -17498,6 +17932,24 @@ index 0000000000..b7984bdb37
 +	return true
 +}
 +
++// validOffer reports whether s is an offer trailer's value: `-`, or a comma
++// list of `RRRR:t` with t one of WUBRGC (XPAY5).
++func validOffer(s string) bool {
++	if s == "-" {
++		return true
++	}
++	if s == "" {
++		return false
++	}
++	for _, entry := range strings.Split(s, ",") {
++		ref, sym, ok := strings.Cut(entry, ":")
++		if !ok || !isHex(ref, 4) || len(sym) != 1 || !strings.Contains("WUBRGC", sym) {
++			return false
++		}
++	}
++	return true
++}
++
 +// AppendPay appends an M record (the payment a leader made; side data, never
 +// part of the rolling digest).
 +func AppendPay(dst []byte, r PayRec) []byte {
@@ -17516,7 +17968,12 @@ index 0000000000..b7984bdb37
 +	dst = append(dst, '\t')
 +	dst = append(dst, r.Cost...)
 +	dst = append(dst, '\t')
-+	return append(dst, r.Pool...)
++	dst = append(dst, r.Pool...)
++	if r.Offer != "" {
++		dst = append(dst, "\toffer="...)
++		dst = append(dst, r.Offer...)
++	}
++	return dst
 +}
 +
 +// ParsePay parses one M line (an optional trailing newline is ignored) and
@@ -17527,8 +17984,8 @@ index 0000000000..b7984bdb37
 +	if len(f) == 0 || f[0] != "M" {
 +		return PayRec{}, fmt.Errorf("pay: not an M record")
 +	}
-+	if len(f) != 9 {
-+		return PayRec{}, fmt.Errorf("pay: want 8 fields after the tag, got %d", len(f)-1)
++	if len(f) != 9 && len(f) != 10 {
++		return PayRec{}, fmt.Errorf("pay: want 8 or 9 fields after the tag, got %d", len(f)-1)
 +	}
 +	game, err := strconv.ParseUint(f[1], 10, 32)
 +	if err != nil {
@@ -17562,8 +18019,16 @@ index 0000000000..b7984bdb37
 +	if !validPool(f[8]) {
 +		return PayRec{}, fmt.Errorf("pay: pool %q", f[8])
 +	}
++	offer := ""
++	if len(f) == 10 {
++		value, ok := strings.CutPrefix(f[9], "offer=")
++		if !ok || !validOffer(value) {
++			return PayRec{}, fmt.Errorf("pay: field %q is not an offer set", f[9])
++		}
++		offer = value
++	}
 +	return PayRec{Game: uint32(game), K: uint32(k), Seat: uint8(seat), Purpose: purpose,
-+		N: uint16(n), Steps: f[6], Cost: f[7], Pool: f[8]}, nil
++		N: uint16(n), Steps: f[6], Cost: f[7], Pool: f[8], Offer: offer}, nil
 +}
 +
 +// IsDigestLine reports whether line is a D, S or E record, the records a
@@ -17880,10 +18345,10 @@ index 0000000000..fcfb489233
 +}
 diff --git a/internal/xcanon/xcanon_test.go b/internal/xcanon/xcanon_test.go
 new file mode 100644
-index 0000000000..33f2e21831
+index 0000000000..c5992962d1
 --- /dev/null
 +++ b/internal/xcanon/xcanon_test.go
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,455 @@
 +package xcanon
 +
 +import (
@@ -18235,9 +18700,45 @@ index 0000000000..33f2e21831
 +		"M\t3\t12\t2\t3000000000140001\t0\t~life:x\t02/000000\t000000",
 +		"M\t3\t12\t2\t3000000000140001\t0\t-\t1/000000\t000000",
 +		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000,r00100",
++		golden + "\textra",
 +	} {
 +		if _, err := ParsePay(line); err == nil {
 +			t.Errorf("ParsePay(%q) accepted a malformed line", line)
++		}
++	}
++}
++
++// TestPayRecOfferTrailerIsOptional is XPAY5's half of the shared grammar: the
++// tenth field is additive, so an 8-field record (every trace written before it)
++// and a 9-field one both parse, and the writer emits no trailer when it has no
++// set.
++func TestPayRecOfferTrailerIsOptional(t *testing.T) {
++	const golden = "M\t3\t12\t2\t3000000000140001\t0\t0114/010000\t01/000100\t000000"
++	with := golden + "\toffer=0114:U,0119:R"
++	rec, err := ParsePay(golden)
++	if err != nil {
++		t.Fatalf("ParsePay: %v", err)
++	}
++	if rec.Offer != "" {
++		t.Fatalf("[expect] no offer set on an 8-field record, got %q", rec.Offer)
++	}
++	rec, err = ParsePay(with)
++	if err != nil {
++		t.Fatalf("ParsePay(%q): %v", with, err)
++	}
++	if rec.Offer != "0114:U,0119:R" {
++		t.Fatalf("[expect] offer %q, got %q", "0114:U,0119:R", rec.Offer)
++	}
++	if got := string(AppendPay(nil, rec)); got != with {
++		t.Fatalf("AppendPay = %q, want %q", got, with)
++	}
++	if rec, err = ParsePay(golden + "\toffer=-"); err != nil || rec.Offer != "-" {
++		t.Fatalf("[expect] an empty set parses, got %q, %v", rec.Offer, err)
++	}
++	for _, bad := range []string{"offer=0114:u", "offer=0114:X", "offer=114:U",
++		"offer=0114:UU", "offer=", "offer=0114:U,", "extra=0114:U"} {
++		if _, err := ParsePay(golden + "\t" + bad); err == nil {
++			t.Errorf("ParsePay accepted %q", bad)
 +		}
 +	}
 +}
@@ -20056,10 +20557,10 @@ index 0000000000..a1de3d496c
 +main "$@"
 diff --git a/scripts/perf-compare-payment.py b/scripts/perf-compare-payment.py
 new file mode 100644
-index 0000000000..37b9e0d428
+index 0000000000..b4444a2804
 --- /dev/null
 +++ b/scripts/perf-compare-payment.py
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,700 @@
 +"""perf-compare-payment.py: the `--payment` phase of perf-compare-run.py (D13, XPAY4).
 +
 +Design: `xpar-payment-design-1204.md` sections 4.2 and 6. Two engines pay the same
@@ -20078,6 +20579,13 @@ index 0000000000..37b9e0d428
 +
 +  --payment both    `follow`, and the own-versus-own pairs (gaussian ~ gorge,
 +                    gaussian ~ dirac, gorge ~ dirac) in the same document.
++
++XPAY5 (report-only): each side also computes the set of sources its window offers at the
++window's first pose. The leader writes its own into the `M` record's optional `offer` trailer,
++each follower compares it with its own and counts `pay_offer_diff` -- never an `X`, never a class
++-- and the runner writes the first 20 differences, with their `g k seat` keys, to
++`<parity>.offer.tsv`. A source only one side offers is a report line the owner reads, not a
++difference (CR 302.6, 106.6).
 +
 +A `payment` class in a followed pair is a **driver defect**: the follower failed to report
 +a follow gap it should have written as `X follow` (parity.py marks such a field
@@ -20127,6 +20635,7 @@ index 0000000000..37b9e0d428
 +POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
 +POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
 +BATCH_LIMIT_SECS = 540  # a batch invocation must stay inside the gate's ten minutes
++OFFER_LIMIT = 20  # the report keeps the first 20 offered-set differences of a policy
 +
 +
 +def die(msg):
@@ -20218,6 +20727,9 @@ index 0000000000..37b9e0d428
 +    diff = doc.get("pay_policy_diff", detail.get("PayPolicyDiff"))
 +    if isinstance(diff, int):
 +        out["pay_policy_diff"] = diff
++    offers = doc.get("pay_offer_diff", detail.get("PayOfferDiff"))
++    if isinstance(offers, int):
++        out["pay_offer_diff"] = offers
 +    follow = doc.get("follow", detail.get("Follow"))
 +    if isinstance(follow, int):
 +        out["follow"] = follow
@@ -20238,6 +20750,47 @@ index 0000000000..37b9e0d428
 +            if len(p) >= 5 and p[3] == "follow":
 +                counts[p[4]] = counts.get(p[4], 0) + 1
 +    return dict(sorted(counts.items()))
++
++
++def offer_differences(trace_path, limit=OFFER_LIMIT):
++    """The follower's offered-set differences, from its `<trace>.offer.tsv` (XPAY5).
++
++    One row per window whose leader offered a different `(ref, mana type)` set than the
++    follower does: `g k seat ref-only-leader ref-only-follower`. Report data only.
++    """
++    rows = []
++    path = trace_path + ".offer.tsv"
++    if not os.path.isfile(path):
++        return rows
++    with open(path, encoding="utf-8", errors="replace") as fh:
++        for raw in fh:
++            line = raw.rstrip("\r\n")
++            if not line or line.startswith("#"):
++                continue
++            p = line.split("\t")
++            if len(p) != 5:
++                continue
++            rows.append({"g": p[0], "k": p[1], "seat": p[2],
++                         "leader_only": p[3], "follower_only": p[4]})
++            if len(rows) >= limit:
++                break
++    return rows
++
++
++def offer_path(out_json):
++    """Where a policy's first offer differences are written: beside its parity document."""
++    root, _ = os.path.splitext(out_json)
++    return f"{root}.offer.tsv"
++
++
++def write_offer_file(by_follower, path):
++    """Write the first offer differences with their keys; the file always exists."""
++    with open(path, "w", encoding="utf-8") as fh:
++        fh.write("# follower\tg\tk\tseat\tref-only-leader\tref-only-follower\n")
++        for name in sorted(by_follower):
++            for r in by_follower[name]:
++                fh.write(f"{name}\t{r['g']}\t{r['k']}\t{r['seat']}\t"
++                         f"{r['leader_only']}\t{r['follower_only']}\n")
 +
 +
 +# ---------------------------------------------------------------- comparing
@@ -20340,7 +20893,7 @@ index 0000000000..37b9e0d428
 +    doc["warnings"] = warnings
 +    if skipped:
 +        doc["skipped_engines"] = dict(sorted(skipped.items()))
-+    diff, details = {}, {}
++    diff, details, offers, first = {}, {}, {}, {}
 +    for name in sorted(FOLLOWERS):
 +        if name not in present:
 +            continue
@@ -20348,12 +20901,23 @@ index 0000000000..37b9e0d428
 +        st = follower_stats(path) if path else {}
 +        if "pay_policy_diff" in st:
 +            diff[name] = st["pay_policy_diff"]
++        if "pay_offer_diff" in st:
++            offers[name] = st["pay_offer_diff"]
 +        details[name] = follow_details(traces[name])
++        rows = offer_differences(traces[name])
++        if rows:
++            first[name] = rows
 +    doc["pay_policy_diff"] = diff
 +    doc["pay_policy_diff_total"] = sum(diff.values())
++    doc["pay_offer_diff"] = offers
++    doc["pay_offer_diff_total"] = sum(offers.values())
++    doc["offer_differences"] = first
 +    doc["follow_details"] = details
 +    doc["driver_defects"] = driver_defects(pairs)
 +    _write_json(out_json, doc)
++    if first:
++        write_offer_file(first, offer_path(out_json))
++        print(f"offer differences (report-only): {offer_path(out_json)}", flush=True)
 +    return doc
 +
 +
@@ -20363,11 +20927,11 @@ index 0000000000..37b9e0d428
 +        fh.write("\n")
 +
 +
-+def totals(docs):
-+    """`pay_policy_diff` summed over every policy's document."""
++def totals(docs, key="pay_policy_diff"):
++    """`pay_policy_diff` (or `pay_offer_diff`) summed over every policy's document."""
 +    out = {}
 +    for doc in docs.values():
-+        _sum_into(out, doc.get("pay_policy_diff"))
++        _sum_into(out, doc.get(key))
 +    return dict(sorted(out.items()))
 +
 +
@@ -20404,13 +20968,19 @@ index 0000000000..37b9e0d428
 +        out["pairs"][key]["direction"] = direction
 +    out["all"] = merge_tallies([d["all"] for d in docs])
 +    out["warnings"] = sorted({w for d in docs for w in d.get("warnings") or []})
-+    diff, details = {}, {}
++    diff, details, offers, first = {}, {}, {}, {}
 +    for d in docs:
 +        _sum_into(diff, d.get("pay_policy_diff"))
++        _sum_into(offers, d.get("pay_offer_diff"))
 +        for follower, hist in (d.get("follow_details") or {}).items():
 +            _sum_into(details.setdefault(follower, {}), hist)
++        for follower, rows in (d.get("offer_differences") or {}).items():
++            first.setdefault(follower, []).extend(rows)
 +    out["pay_policy_diff"] = dict(sorted(diff.items()))
 +    out["pay_policy_diff_total"] = sum(diff.values())
++    out["pay_offer_diff"] = dict(sorted(offers.items()))
++    out["pay_offer_diff_total"] = sum(offers.values())
++    out["offer_differences"] = {k: v[:OFFER_LIMIT] for k, v in sorted(first.items())}
 +    out["follow_details"] = {k: dict(sorted(v.items())) for k, v in sorted(details.items())}
 +    out["driver_defects"] = [x for d in docs for x in d.get("driver_defects") or []]
 +    out["batches"] = len(docs)
@@ -20443,17 +21013,19 @@ index 0000000000..37b9e0d428
 +        print()
 +        print(f"### Payment parity: {pol}")
 +        print()
-+        print("| Direction | Pair | Compared | Excluded | Identical | Rate | Classes | Follow details | pay_policy_diff |")
-+        print("|---|---|---:|---:|---:|---:|---|---|---:|")
++        print("| Direction | Pair | Compared | Excluded | Identical | Rate | Classes | Follow details | pay_policy_diff | pay_offer_diff |")
++        print("|---|---|---:|---:|---:|---:|---|---|---:|---:|")
 +        for key, tally in sorted(pdoc["pairs"].items()):
 +            direction = tally.get("direction", key.split(" ", 1)[0])
 +            pair = key.split(" ", 1)[1] if " " in key else key
 +            follower = next((s for s in pair.split("~") if s in FOLLOWERS), None)
 +            details = _hist((pdoc.get("follow_details") or {}).get(follower)) if follower else "-"
 +            diff = (pdoc.get("pay_policy_diff") or {}).get(follower)
++            offers = (pdoc.get("pay_offer_diff") or {}).get(follower)
 +            print(f"| {direction} | {pair} | {tally['games_compared']} | {tally['games_excluded']} | "
 +                  f"{tally['identical']} | {_rate(tally)} | {_hist(tally.get('class_histogram'))} | "
-+                  f"{details} | {'-' if diff is None else diff} |")
++                  f"{details} | {'-' if diff is None else diff} | "
++                  f"{'-' if offers is None else offers} |")
 +    _print_defects(par, policies)
 +
 +
@@ -20496,6 +21068,17 @@ index 0000000000..37b9e0d428
 +              f"(total {total}); a statistic, never a difference.")
 +    else:
 +        print(f"- `pay_policy_diff`: total {total}.")
++    offers = par.get("pay_offer_diff") or {}
++    if offers:
++        parts = ", ".join(f"{k}={v}" for k, v in sorted(offers.items()))
++        print(f"- `pay_offer_diff` (the follower's window offered a different source set than the "
++              f"leader's): {parts} (total {sum(offers.values())}); report-only, never a class.")
++    first = par.get("offer_differences") or {}
++    rows = sum(len(v) for v in first.values())
++    if rows:
++        print(f"- the first {rows} offered-set difference(s) are in the policy's "
++              f"`*.offer.tsv`, keyed `g k seat`; each is a real finding or a usefulness-filter "
++              f"difference (CR 302.6, 106.6), never a difference of this census.")
 +
 +
 +# ---------------------------------------------------------------- the dry run
@@ -20650,14 +21233,21 @@ index 0000000000..37b9e0d428
 +        merged = merge_docs(docs)
 +        _write_json(os.path.join(out, f"parity-{tag}.json"), merged)
 +        parity[pol] = merged
-+    diff = {}
++    diff, offers, first = {}, {}, {}
 +    details = {}
 +    for pol in policies:
-+        _sum_into(diff, (parity.get(pol) or {}).get("pay_policy_diff"))
-+        for follower, hist in ((parity.get(pol) or {}).get("follow_details") or {}).items():
++        pdoc = parity.get(pol) or {}
++        _sum_into(diff, pdoc.get("pay_policy_diff"))
++        _sum_into(offers, pdoc.get("pay_offer_diff"))
++        for follower, hist in (pdoc.get("follow_details") or {}).items():
 +            _sum_into(details.setdefault(follower, {}), hist)
++        for follower, rows in (pdoc.get("offer_differences") or {}).items():
++            first.setdefault(follower, []).extend(rows)
 +    parity["pay_policy_diff"] = dict(sorted(diff.items()))
 +    parity["pay_policy_diff_total"] = sum(diff.values())
++    parity["pay_offer_diff"] = dict(sorted(offers.items()))
++    parity["pay_offer_diff_total"] = sum(offers.values())
++    parity["offer_differences"] = {k: v[:OFFER_LIMIT] for k, v in sorted(first.items())}
 +    parity["follow_details"] = {k: dict(sorted(v.items())) for k, v in sorted(details.items())}
 +    doc = {"schema": schema, "warning": warning,
 +           "host": host_of(runs), "config": {"seats": seats_of(runs), "rounds": 0,
@@ -20673,10 +21263,10 @@ index 0000000000..37b9e0d428
 +    print(f"perf-compare: wrote {os.path.join(out, 'results.json')}")
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100644
-index 0000000000..9317f53869
+index 0000000000..2f547a0607
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1935 @@
+@@ -0,0 +1,1940 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -21746,6 +22336,7 @@ index 0000000000..9317f53869
 +        "parity_stdout": parity_stdout,
 +        "payment": a.payment,
 +        "pay_policy_diff": paymod.totals(parity_docs),
++        "pay_offer_diff": paymod.totals(parity_docs, "pay_offer_diff"),
 +        "docs": parity_docs,
 +    }
 +
@@ -21946,6 +22537,8 @@ index 0000000000..9317f53869
 +            "payment": a.payment,
 +            "pay_policy_diff": parity_info["pay_policy_diff"],
 +            "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
++            "pay_offer_diff": parity_info["pay_offer_diff"],
++            "pay_offer_diff_total": sum(parity_info["pay_offer_diff"].values()),
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
 +        }
@@ -22301,6 +22894,8 @@ index 0000000000..9317f53869
 +            "payment": a.payment,
 +            "pay_policy_diff": parity_info["pay_policy_diff"],
 +            "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
++            "pay_offer_diff": parity_info["pay_offer_diff"],
++            "pay_offer_diff_total": sum(parity_info["pay_offer_diff"].values()),
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
 +        }

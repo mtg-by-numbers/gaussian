@@ -489,6 +489,7 @@ fn run(a: &Args) -> Result<(), String> {
     let mut digest = String::new();
     let mut start_buf = String::new();
     let mut trace_body = String::new();
+    let mut offer_body = String::new();
     let mut fold = FNV1A_OFFSET;
     let mut tot = RunTotals::default();
     let mut kinds = (a.kinds || a.policy.is_canon()).then(Kinds::default);
@@ -499,6 +500,7 @@ fn run(a: &Args) -> Result<(), String> {
         digest: &mut digest,
         start_buf: &mut start_buf,
         trace_body: &mut trace_body,
+        offer_body: &mut offer_body,
         kinds: kinds.as_mut(),
     };
     let c0 = cpu_ns();
@@ -530,7 +532,14 @@ fn run(a: &Args) -> Result<(), String> {
         (Some(a), Some(b)) => format!(",\"cpu_s\":{:.9}", b.saturating_sub(a) as f64 / 1e9),
         _ => String::new(),
     };
-    write_outputs(a, &digest, &start_buf, own_facts.as_ref(), &trace_body)?;
+    write_outputs(
+        a,
+        &digest,
+        &start_buf,
+        own_facts.as_ref(),
+        &trace_body,
+        &offer_body,
+    )?;
     print_report(a, games, &tot, &cpu, fold, kinds.as_ref());
     Ok(())
 }
@@ -543,6 +552,9 @@ struct RunBuffers<'a> {
     digest: &'a mut String,
     start_buf: &'a mut String,
     trace_body: &'a mut String,
+    /// XPAY5: the follower's offered-set differences, written beside the trace
+    /// as `<trace>.offer.tsv` (one `g k seat leader-only follower-only` line).
+    offer_body: &'a mut String,
     kinds: Option<&'a mut Kinds>,
 }
 
@@ -587,11 +599,16 @@ fn run_one_game(
             out.tot.pay += u64::from(r.pay);
             out.tot.pay_unknown += u64::from(r.pay_unknown);
             out.tot.pay_policy_diff += u64::from(r.pay_policy_diff);
+            out.tot.pay_offer_diff += u64::from(r.pay_offer_diff);
             *out.fold = fnv1a64_update(*out.fold, &r.rolling.to_le_bytes());
             out.start_buf.push_str(&r.start_line);
             out.start_buf.push('\n');
             if a.trace.is_some() {
                 out.trace_body.push_str(&r.trace_lines);
+            }
+            if !r.offer_lines.is_empty() {
+                out.offer_body.push_str(&r.offer_lines);
+                out.offer_body.push('\n');
             }
             *out.digest += &format_digest_line(
                 seed,
@@ -639,6 +656,7 @@ fn write_outputs(
     start_buf: &str,
     facts: Option<&FactsTable>,
     trace_body: &str,
+    offer_body: &str,
 ) -> Result<(), String> {
     let commit = std::env::var("XENGINE_ENGINE_COMMIT").unwrap_or_else(|_| "unknown".into());
     if let Some(p) = &a.digest {
@@ -679,6 +697,14 @@ fn write_outputs(
         out.push('\n');
         out.push_str(trace_body);
         std::fs::write(p, out).map_err(|e| format!("{}: {e}", p.display()))?;
+        // XPAY5: the offered-set differences go beside the trace, never into
+        // it: they are report data, not a parity record. The header makes the
+        // file self-describing even when the two sides agreed everywhere.
+        if a.pay_follow.is_some() {
+            let side = format!("{}.offer.tsv", p.display());
+            let body = format!("#\tg\tk\tseat\tref-only-leader\tref-only-follower\n{offer_body}");
+            std::fs::write(&side, body).map_err(|e| format!("{side}: {e}"))?;
+        }
     }
     Ok(())
 }

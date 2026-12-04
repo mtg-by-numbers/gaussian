@@ -48,6 +48,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/adams-shaun/gorge/engine/decision"
@@ -93,9 +94,12 @@ type canonStats struct {
 	PayPolicyDiff int
 	// Follow counts the X follow records written: a payment the follower
 	// could not take (design §4.1).
-	Follow      int
-	Errors      int
-	StopDetails []string `json:",omitempty"`
+	Follow int
+	// PayOfferDiff counts the windows whose leader OFFERED a different source
+	// set than this side does (XPAY5, report-only; canon_offer.go).
+	PayOfferDiff int
+	Errors       int
+	StopDetails  []string `json:",omitempty"`
 }
 
 // canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -103,6 +107,10 @@ type canonStats struct {
 type canonSink struct {
 	w    *bufio.Writer
 	roll uint64
+	// offerDiffs holds the follower's offered-set differences (XPAY5), written
+	// beside the trace as <trace>.offer.tsv: one "g k seat leader follower"
+	// line each, report-only.
+	offerDiffs []string
 }
 
 func (s *canonSink) line(b []byte) {
@@ -753,5 +761,25 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			return err
 		}
 	}
+	// XPAY5: the follower's offered-set differences go beside the trace, never
+	// into it (they are report data, not a parity record). The file exists for
+	// every follower run, empty when the two sides agreed.
+	if o.payFollow != "" && o.trace != "" {
+		if err := writeOfferDiffs(o.trace+".offer.tsv", sink.offerDiffs); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// writeOfferDiffs writes the follower's offered-set differences: a header line,
+// then one row per window that differed (XPAY5).
+func writeOfferDiffs(path string, lines []string) error {
+	var b strings.Builder
+	b.WriteString("#\tg\tk\tseat\tref-only-leader\tref-only-follower\n")
+	for _, line := range lines {
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
 }

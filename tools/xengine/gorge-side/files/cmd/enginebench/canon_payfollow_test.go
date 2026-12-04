@@ -211,6 +211,60 @@ func TestFollowerPaysTheScriptedSourcesThroughTheAnnouncedWindow(t *testing.T) {
 	}
 }
 
+// TestASourceOnlyTheLeaderOffersIsCounted is XPAY5's test: the record's offer
+// trailer names a source this window does not offer, so the two sides disagree
+// about which other sources could have paid. The window still follows the
+// record exactly, so there is no X record: a wrongly offered source is a report
+// line and a count, never a class, and the follower must not stop for it
+// (design section 2 option (c), section 6).
+func TestASourceOnlyTheLeaderOffersIsCounted(t *testing.T) {
+	widget := payTestCard(t, payWidget)
+	deck := payIsleDeck(t, widget, payIsle)
+	hand, battlefield := []int{0, 5, 6, 7, 8, 9, 10}, []int{1, 2, 3}
+	lead := payTestGame(t, deck, hand, battlefield, true)
+	lead.onDeal = func() { payDealSeatOne(t, lead) }
+	leadLines, _ := lead.play(t)
+	recs := payRecords(t, leadLines)
+	// A planned cast offers plans, not a source list, so its record carries no
+	// offer trailer and there is nothing to compare: the count stays 0.
+	same := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
+	sameLines, _ := same.play(t)
+	noFollowStop(t, same, sameLines)
+	if n := same.c.st.PayOfferDiff; n != 0 {
+		t.Fatalf("[expect] no offer trailer to compare, got pay_offer_diff %d", n)
+	}
+
+	// The leader's window offered one more source than this side does: a land
+	// the leader had untapped and the follower had not (CR 302.6 is what a
+	// summoning-sick source would break).
+	const extra = "0bad:U"
+	for i := range recs {
+		if recs[i].Seat != 0 {
+			continue
+		}
+		if recs[i].Offer == "" || recs[i].Offer == "-" {
+			recs[i].Offer = extra
+		} else {
+			recs[i].Offer += "," + extra
+		}
+	}
+	d := payFollowGame(t, deck, hand, battlefield, newTestPayScript(recs...))
+	lines, _ := d.play(t)
+	noFollowStop(t, d, lines)
+	if n := d.c.st.PayOfferDiff; n != 1 {
+		t.Fatalf("[expect] pay_offer_diff 1, got %d (%v)", n, d.c.sink.offerDiffs)
+	}
+	got := d.c.sink.offerDiffs
+	if len(got) != 1 {
+		t.Fatalf("[expect] one offer line, got %v", got)
+	}
+	f := strings.Split(got[0], "\t")
+	if len(f) != 5 || f[3] != extra || f[4] == "-" {
+		t.Fatalf("[expect] the leader's extra %q in field 4 and this side's own extras beside it, got %q",
+			extra, got[0])
+	}
+}
+
 // TestAnUnofferedScriptedSourceStopsWithFollowNotOffered checks the refusal: the
 // record names its source twice, so the second step asks for a source the first
 // step already tapped. The window does not offer it, and the run stops with

@@ -1067,6 +1067,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         "parity_stdout": parity_stdout,
         "payment": a.payment,
         "pay_policy_diff": paymod.totals(parity_docs),
+        "pay_offer_diff": paymod.totals(parity_docs, "pay_offer_diff"),
         "docs": parity_docs,
     }
 
@@ -1267,6 +1268,8 @@ def cmd_run(argv):
             "payment": a.payment,
             "pay_policy_diff": parity_info["pay_policy_diff"],
             "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
+            "pay_offer_diff": parity_info["pay_offer_diff"],
+            "pay_offer_diff_total": sum(parity_info["pay_offer_diff"].values()),
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
         }
@@ -1622,6 +1625,8 @@ def cmd_run(argv):
             "payment": a.payment,
             "pay_policy_diff": parity_info["pay_policy_diff"],
             "pay_policy_diff_total": sum(parity_info["pay_policy_diff"].values()),
+            "pay_offer_diff": parity_info["pay_offer_diff"],
+            "pay_offer_diff_total": sum(parity_info["pay_offer_diff"].values()),
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
         }
