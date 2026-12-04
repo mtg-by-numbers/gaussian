@@ -1,6 +1,5 @@
 # Report-only static checks (tools/static/report.sh): coverage per crate, mutants
-# over the code main changed in the last three hours, dependency advisories, and the
-# bench table. They print and never fail, and these jobs are not required checks; the
+# over the code main changed in the last three hours, and dependency advisories. They print and never fail, and these jobs are not required checks; the
 # `gate` job (gate.yml) is. Each part is its own job, capped at 10 minutes (owner rule 11-30)
 # and under a 9-minute inner deadline, so a slow part ends with a message, not a kill. The jobs
 # run one after another, so the report holds one runner at a time. The workflow runs every three
@@ -77,24 +76,3 @@ jobs:
         run: |
           eval "$(tools/toolchain.sh env)"
           timeout --signal=TERM --kill-after=20 540 tools/static/report.sh advisories || { rc=$?; case $rc in 124|137|143) echo "report: advisories stopped at the 9-minute deadline (report-only)" ;; *) echo "report: advisories failed, exit $rc (report-only)" ;; esac; }
-
-  bench:
-    needs: advisories
-    if: ${{ !cancelled() }}
-    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The gate's pinned Python and Node (tools/toolchain.toml).
-      - name: toolchain
-        run: tools/toolchain.sh fetch
-      - name: bench
-        run: |
-          eval "$(tools/toolchain.sh env)"
-          # Report-only instruction counts (docs/bench/README.md): Callgrind, or perf stat
-          # where valgrind is missing; prints the table and the change against the committed
-          # baseline, and never fails on a number.
-          timeout --signal=TERM --kill-after=20 540 env PATH="$HOME/.cargo/bin:$PATH" python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json --out .spike/bench/bench.json || { rc=$?; case $rc in 124|137|143) echo "report: bench stopped at the 9-minute deadline (report-only)" ;; *) echo "report: bench failed, exit $rc (report-only)" ;; esac; }
