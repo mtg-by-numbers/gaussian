@@ -5,7 +5,8 @@ use gx_state::store::{ObjRef, resolve};
 use gx_view::chars;
 use gx_view::seat_view;
 
-use super::{Object, Place, SeatView};
+use super::{Object, Pending, Place, SeatView};
+use crate::facts::FaceFacts;
 
 impl SeatView<'_> {
     /// The object in `slot`, listed at position `at`. `reveal` is the
@@ -61,5 +62,20 @@ impl SeatView<'_> {
             toughness: ch.filter(|_| on_bf).map_or(0, |e| e.toughness),
             mana_value: ch.map_or(0, |e| e.mana_value),
         }
+    }
+
+    /// The printed facts of `o`'s card ([`CardFacts`](crate::facts::CardFacts)) as the viewer may read
+    /// them: `None` for an object the viewer does not know (`o.known` false,
+    /// `o.card` 0 — the fence: a hidden card's facts are unreachable through
+    /// this API), when `p` carries no table ([`Pending::with_facts`]), and for
+    /// a card or face the table does not hold.
+    ///
+    /// A listed object carries no face, so the printed face (face 0) is the
+    /// one read: an action names its face in [`super::Act::face`].
+    pub fn facts_of<'t>(&self, o: &Object, p: &Pending<'t>) -> Option<&'t FaceFacts> {
+        if !o.known || o.card == 0 {
+            return None;
+        }
+        p.facts?.get(o.card, 0)
     }
 }

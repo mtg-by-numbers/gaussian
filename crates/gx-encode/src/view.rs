@@ -43,6 +43,7 @@ use gx_state::zone;
 use gx_view::sba_cand::obj;
 
 use crate::encoder::EncodeError;
+use crate::facts::CardFacts;
 
 mod board;
 mod full;
@@ -194,6 +195,10 @@ pub struct Pending<'a> {
     /// option record covering `[S, S + name_count)` instead of enumerating
     /// every name individually.
     pub name_count: u32,
+    /// The printed facts of the cards the seat knows ([`CardFacts`]), when
+    /// the driver attaches them ([`Pending::with_facts`], HB1b); `None` for
+    /// a decision no policy needs them for.
+    pub facts: Option<&'a CardFacts>,
 }
 
 impl<'a> Pending<'a> {
@@ -207,7 +212,15 @@ impl<'a> Pending<'a> {
             codes,
             names: &[],
             name_count: 0,
+            facts: None,
         }
+    }
+
+    /// Attaches the printed card facts ([`CardFacts`]) for a policy that
+    /// reads them (HB1b): [`SeatView::facts_of`] answers only with them.
+    pub fn with_facts(mut self, facts: &'a CardFacts) -> Self {
+        self.facts = Some(facts);
+        self
     }
 
     /// Attaches the choosable card-name shortlist (`Program::choosable_names`)

@@ -6,6 +6,11 @@ exports_files(
     ["golden/seed.tsv"],
     visibility = ["//crates/gx-oracle:__pkg__"],
 )
+# The four fixed deck lists, read by `gx-encode`'s `card_facts` test (HB1b).
+exports_files(
+    ["tests/fixtures/policy_decks.tsv"],
+    visibility = ["//crates/gx-encode:__pkg__"],
+)
 
 DEPS = [
     "//crates/gx-encode:gx_encode",

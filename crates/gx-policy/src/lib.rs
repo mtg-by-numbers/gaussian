@@ -59,6 +59,7 @@ pub mod replay;
 pub mod seed;
 
 use gx_core::control::Decision;
+use gx_encode::facts::CardFacts;
 use gx_encode::{Board, Pending, SeatView};
 use gx_state::event::EmitStore;
 use gx_view::derive::View;
@@ -156,6 +157,33 @@ pub fn answer<P: Policy + ?Sized, G: EmitStore + ?Sized>(
     answer_with_names(p, g, chars, d, codes, cx, &[])
 }
 
+/// What a driver attaches to the [`Pending`] decision beside its legal list:
+/// the choosable card-name shortlist (`Program::choosable_names`, CR 201.4,
+/// 709.4a) and, for a policy that reads them, the printed card facts
+/// ([`CardFacts`], HB1b). One argument rather than two, because a `Policy`
+/// call is at the 7-argument limit `clippy.toml` pins; a driver that needs
+/// neither passes [`Attach::NONE`].
+#[derive(Clone, Copy, Default)]
+pub struct Attach<'a> {
+    /// The choosable card-name shortlist.
+    pub names: &'a [u32],
+    /// The table of printed card facts, `None` while no policy reads them.
+    pub facts: Option<&'a CardFacts>,
+}
+
+impl<'a> Attach<'a> {
+    /// Nothing attached.
+    pub const NONE: Attach<'static> = Attach {
+        names: &[],
+        facts: None,
+    };
+
+    /// The name shortlist only: what [`answer`] attaches.
+    pub const fn names(names: &'a [u32]) -> Self {
+        Attach { names, facts: None }
+    }
+}
+
 /// [`answer`] with `names` (`Program::choosable_names`) attached to the
 /// [`Pending`] decision so `Choose` (`kind::NAME`) options decode to their
 /// stable `u32` name ids (CR 201.4, 709.4a). Allocates nothing.
@@ -169,8 +197,29 @@ pub fn answer_with_names<P: Policy + ?Sized, G: EmitStore + ?Sized>(
     cx: &Ctx,
     names: &[u32],
 ) -> u16 {
+    answer_with_facts(p, g, chars, d, codes, cx, Attach::names(names))
+}
+
+/// [`answer_with_names`] with `attach` attached to the [`Pending`] decision:
+/// the name shortlist, and the printed card facts a policy reads through
+/// [`SeatView::facts_of`] (HB1b). The fence stays: `facts_of` answers `None`
+/// for an object the seat does not know, so a table of the whole program
+/// leaks nothing about a hidden card. Allocates nothing.
+pub fn answer_with_facts<P: Policy + ?Sized, G: EmitStore + ?Sized>(
+    p: &mut P,
+    g: &mut G,
+    chars: Option<View<'_>>,
+    d: &Decision,
+    codes: &[u32],
+    cx: &Ctx,
+    attach: Attach<'_>,
+) -> u16 {
     let v = SeatView::new(Board::new(g, chars), d.answerer);
-    let pending = Pending::of(d, codes).with_names(names);
+    let pending = Pending::of(d, codes).with_names(attach.names);
+    let pending = match attach.facts {
+        Some(f) => pending.with_facts(f),
+        None => pending,
+    };
     clamp(p.choose(&v, &pending, cx), d, codes)
 }
 

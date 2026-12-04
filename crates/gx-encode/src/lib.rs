@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod encoder;
+pub mod facts;
 pub mod kit;
 mod kit_library;
 pub mod registry;
@@ -23,6 +24,7 @@ pub mod schema;
 pub mod view;
 
 pub use encoder::{EncodeError, HiddenEncoder, Out, SeatEncoder};
+pub use facts::{CardFacts, FaceFacts};
 pub use registry::{Entry, RegisterError, Registry, ResolveError, Resolved};
 pub use schema::{Block, Col, Elem, Rows, Schema};
 pub use view::{Board, FullView, Operand, Options, Pending, SeatView};
