@@ -1,4 +1,4 @@
-# Policy A/B: search against the heuristic
+# Policy A/B
 
 Report-only: no gate, no pinned number. Produced by the paired harness
 (`cargo run --release -p gx-search --example pair`); each number below is
