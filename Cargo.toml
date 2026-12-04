@@ -54,6 +54,13 @@ all = { level = "warn", priority = -1 }
 # per real-card decision on a Ryzen 9950X, in exchange for a slower release
 # link. Kept portable (no target-cpu) and unwinding (panic = abort measured no
 # gain). Cargo only: Bazel builds its own way.
+# Test and lane builds keep file:line in panics and backtraces but drop full DWARF:
+# gx-core's test build takes about 25% less wall time cold and 70% less after a
+# one-file edit, and its target directory shrinks by 40%. Debugger sessions that need
+# variables: CARGO_PROFILE_DEV_DEBUG=2. Bazel and the release profile are unaffected.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
