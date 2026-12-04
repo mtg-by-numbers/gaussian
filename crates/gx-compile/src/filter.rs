@@ -261,6 +261,10 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         }
         // CR 607.2a: built by CORE-2 (`routine::linked::exiled_with`).
         Filter::ExiledWith { link } => crate::routine::linked::exiled_with(*link)?,
+        // CR 508.7a, 506.4 (seam M1Z-3): built by M1Z-11.
+        Filter::AttackedControllerThisCombat => {
+            return Err("engine:attacked controller this combat not built".into());
+        }
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

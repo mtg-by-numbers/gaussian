@@ -51,4 +51,12 @@ pub enum Change {
     /// payload is an activated or a triggered ability; it is the grantee that
     /// has it, so its own source is the grantee (CR 113.10b).
     GrantAbility(Box<crate::ability::Ability>),
+    // M1Z-5 (seam M1Z-3)
+    /// Layer 7b: power and toughness become those of the last creature card
+    /// exiled under link `n` with the source, as that card last existed
+    /// (CR 613.4b, 608.2h, 400.7).
+    SetPtFromLinked(u8),
+    /// Layer 4: gains the creature types of the card exiled under link `n`
+    /// (CR 613.1d, 205.3).
+    AddTypesFromLinked(u8),
 }

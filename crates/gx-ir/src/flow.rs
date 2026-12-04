@@ -59,6 +59,10 @@ pub enum Cond {
     /// The trigger's event subject, as it last existed, had a counter on it
     /// (CR 603.10a, 603.4).
     SubjectHadCounters,
+    // M1Z-13 (seam M1Z-3)
+    /// The object the trigger's event is about passes the filter, read as it
+    /// was when the event occurred (CR 603.2, 608.2h).
+    EventSubjectIs(Filter),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

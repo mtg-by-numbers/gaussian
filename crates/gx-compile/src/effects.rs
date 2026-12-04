@@ -235,6 +235,13 @@ fn parts(
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
                 // A granted ability has no routine to serve yet (GT2 lifts it).
                 Change::GrantAbility(_) => return Err("engine:granted ability".to_owned()),
+                // Layers 4 and 7b from a linked card (seam M1Z-3): built by M1Z-5.
+                Change::SetPtFromLinked(_) => {
+                    return Err("engine:set pt from linked not built".to_owned());
+                }
+                Change::AddTypesFromLinked(_) => {
+                    return Err("engine:add types from linked not built".to_owned());
+                }
                 // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
                 Change::CopyOf(o) => EffectPart {
                     op: crate::layout::copy::copy_of(o)?,
@@ -456,6 +463,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
+        Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }
     Ok(())
 }

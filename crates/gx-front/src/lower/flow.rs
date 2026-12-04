@@ -217,7 +217,8 @@ fn tests_source(e: &Effect) -> bool {
             Cond::OpponentHasMore(_)
             | Cond::Monarch(_)
             | Cond::HighestAmong(..)
-            | Cond::SubjectHadCounters => false,
+            | Cond::SubjectHadCounters
+            | Cond::EventSubjectIs(_) => false,
             Cond::Not(x) => cond(x),
             Cond::All(v) | Cond::Any(v) => v.iter().any(cond),
         }
