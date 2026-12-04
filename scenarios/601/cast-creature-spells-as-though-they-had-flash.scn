@@ -1,0 +1,41 @@
+# "You may cast creature spells as though they had flash" (CR 601.3e, 702.8a):
+# outside a main phase with an empty stack a spell needs flash, and the grant
+# gives it to the spells its filter names and no other. The green creature is
+# castable in an opponent's end step; the blue one, which the filter does not
+# name, is not.
+scenario cast-creature-spells-as-though-they-had-flash
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag cast timing
+def "Verdant Leyline" enchantment player-rule flash-for "creature G"
+def "Thornback Grazer" creature 2/2 colour G cost {1}{G}
+def "Tideglass Wisp" creature 1/1 colour U cost {1}{U}
+
+[setup]
+card p1 battlefield "Verdant Leyline" as @leyline
+card p1 hand "Thornback Grazer" as @grazer
+card p1 hand "Tideglass Wisp" as @wisp
+mana p1 {1}{G}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority end
+castable @grazer
+not-castable @wisp
+
+# The grant is a permission to cast, not a payment: the spell is cast now.
+[actions]
+p1 cast @grazer
+
+[expect]
+zone @grazer stack
+count p1 stack 1
+zone @wisp hand

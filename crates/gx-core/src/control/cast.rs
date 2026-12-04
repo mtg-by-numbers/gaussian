@@ -54,6 +54,7 @@ mod costmods;
 pub(crate) mod costs;
 mod facedown;
 mod faces;
+mod flash;
 mod flex;
 mod gift;
 mod kick;
@@ -354,6 +355,7 @@ fn castable_card<
         && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
             || !stack_empty(cx.g)
             || !main_phase(cx.g))
+        && !flash::ok(cx, seat, (card, face))?
     {
         return Ok(false);
     }

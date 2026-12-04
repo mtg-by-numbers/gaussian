@@ -1,0 +1,55 @@
+# "You may play an additional land on each of your turns" (CR 305.2): the
+# limit is one land plus one for each such permanent its controller has, so a
+# second land is played and a third is no longer offered. The rule is read
+# from the permanents its controller controls alone: a second copy on another
+# seat's battlefield adds nothing.
+scenario an-additional-land-each-turn
+cites 305.2
+source cr-rule 305.2
+seats 2
+format duel
+tag play limit
+def "Earthen Accord" creature 2/2 subtype Scout player-rule extra-lands 1
+def "Moss Plot" land
+def "Rock Shelf" land
+def "Ridge Terrace" land
+
+[setup]
+card p1 battlefield "Earthen Accord" as @accord
+card p2 battlefield "Earthen Accord" as @their-accord
+card p1 hand "Moss Plot" as @first
+card p1 hand "Rock Shelf" as @second
+card p1 hand "Ridge Terrace" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @first
+playable @second
+playable @third
+
+[actions]
+p1 play @first
+
+[expect]
+lands-played p1 1
+zone @first battlefield
+# One land played, one play left: both are still offered.
+playable @second
+playable @third
+
+# One more is the extra land: it is played.
+[actions]
+p1 play @second
+
+[expect]
+lands-played p1 2
+zone @second battlefield
+
+# Two is the limit with one extra land of its own: a third is not offered,
+# and the copy another seat controls raises nothing.
+[expect]
+not-playable @third
+zone @third hand

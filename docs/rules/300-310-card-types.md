@@ -107,7 +107,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 304.5 | "Any time they could cast an instant" means priority only | `gx-view::cast_cand` timing | `check` | follows |
 | 305 | Group title | none | `definition` | none |
 | 305.1 | Playing a land is a special action | `gx-core::legal` land play action (CR 116) | `decision` | follows |
-| 305.2 | One land per turn, raised by effects | `gx-state::store` seat land-play count; `gx-view::ce` allowance | `check` | follows |
+| 305.2 | One land per turn, raised by effects | `gx-state::store` seat land-play count; `gx-core::control::land` `limit` adds the seat's active `EXTRA_LANDS` rules (`gx-core::control::player_rules`) to one | `check` | follows: with one such permanent a second land is played and a third is not offered (`scenarios/305/an-additional-land-each-turn.scn`) |
 | 305.2a | Compare allowed and played land counts | `gx-core::legal` | `check` | follows |
 | 305.2b | No land play when the count is used up | `gx-core::legal` | `check` | follows |
 | 305.3 | No land play outside your own turn | `gx-core::legal` | `check` | follows |

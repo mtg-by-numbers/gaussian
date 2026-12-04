@@ -30,7 +30,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Seat;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, FrameRef, GameStore, StepError, priority, step};
+use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
 /// The `SPECIAL` operand of playing the land in `slot` with face `face`
@@ -60,11 +60,33 @@ pub mod action {
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
 
-/// Lands a seat may play this turn (CR 305.2). The one place the limit is
-/// read: a format or an effect that raises it (305.2a, 305.2b) changes
-/// this function only.
-pub fn limit<G: EmitStore>(_g: &mut G, _seat: u8) -> u8 {
-    1
+/// Lands a seat may play this turn (CR 305.2): one, plus one more for each
+/// active "you may play an additional land on each of your turns" permanent
+/// that seat controls (CR 305.2, `Program::player_rules`). The one place the
+/// limit is read. A program with no player rule pays one flag test here and
+/// never walks the battlefield.
+pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<u8, StepError> {
+    if !cx.env.derive.prog.has_player_rules() {
+        return Ok(1);
+    }
+    extra_lands(cx, seat)
+}
+
+/// One plus the `n` of each active `EXTRA_LANDS` rule of `seat`, out of line:
+/// only a program with a player rule reaches it (CR 305.2).
+#[cold]
+fn extra_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<u8, StepError> {
+    let mut n = 1u16;
+    for r in player_rules::active(cx, seat, gx_prog::player_rule::kind::EXTRA_LANDS)? {
+        n += u16::from(r.n);
+    }
+    Ok(n.min(u16::from(u8::MAX)) as u8)
 }
 
 /// `seat`'s lands played this turn (the seat record's `lands_played`).
@@ -77,11 +99,14 @@ pub fn played<G: EmitStore>(g: &mut G, seat: u8) -> u8 {
 
 /// Whether `seat` may play a land now assuming the stack is empty (CR 305.1
 /// to 305.3, 116.2a): active seat, main phase, a land play left.
-pub(super) fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
+pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
     use core::mem::offset_of;
     use gx_state::store::d13_multiplayer::SeatHeader;
     let (active, cursor) = {
-        let r = g.regions();
+        let r = cx.g.regions();
         (
             r.header
                 .seat_fields
@@ -91,17 +116,26 @@ pub(super) fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
         )
     };
     let main = cursor == step::id::MAIN1 || cursor == step::id::MAIN2;
-    active == Some(seat) && main && played(g, seat) < limit(g, seat)
+    if active != Some(seat) || !main {
+        return Ok(false);
+    }
+    Ok(played(cx.g, seat) < limit(cx, seat)?)
 }
 
 /// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,
 /// 116.2a): the active seat, a main phase, an empty stack, a land left.
-fn may_play<G: EmitStore>(g: &mut G, seat: u8) -> bool {
+fn may_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
     let empty = {
-        let r = g.regions();
+        let r = cx.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
-    empty && may_play_empty(g, seat)
+    if !empty {
+        return Ok(false);
+    }
+    may_play_empty(cx, seat)
 }
 
 /// Which faces of `card` may be played as a land: bit 0 its main face, bit
@@ -155,22 +189,24 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 
 /// Appends `seat`'s play-land actions assuming the stack is already known
 /// empty (`priority::enumerate` checked it once for both lands and split
-/// second).
+/// second). The rule read can fail to pull the views, so the error reaches
+/// the listing's caller rather than silently dropping the land plays.
 pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-) {
-    if !may_play_empty(cx.g, seat) {
-        return;
+) -> Result<(), StepError> {
+    if !may_play_empty(cx, seat)? {
+        return Ok(());
     }
     let faced = cx.env.derive.prog.has_faces();
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, faced, slot, sink) {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Appends `seat`'s play-land actions, `code(SPECIAL, operand(slot,
@@ -181,14 +217,15 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let empty = {
         let r = cx.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
     if empty {
-        list_empty_stack(cx, seat, sink);
+        list_empty_stack(cx, seat, sink)?;
     }
+    Ok(())
 }
 
 /// Plays the land in `slot` for `seat` (CR 305.1): checks the action is
@@ -202,7 +239,7 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (slot, face) = split(arg);
     let face = u32::from(face);
-    if !may_play(cx.g, seat) || !land_in_hand(cx, seat, slot, face) {
+    if !may_play(cx, seat)? || !land_in_hand(cx, seat, slot, face) {
         return Err(StepError::OutOfRange);
     }
     let inc =

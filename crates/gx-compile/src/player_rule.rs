@@ -9,8 +9,8 @@
 //! | Change | Rule | CR | State |
 //! |---|---|---|---|
 //! | `Rule::NoMaxHandSize` | [`kind::NO_MAX_HAND`] | 402.2 | built |
-//! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | refuses `engine:extra lands` (M1L-16b) |
-//! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | refuses `engine:flash for` (M1L-16c) |
+//! | `Rule::ExtraLands(n)` | [`kind::EXTRA_LANDS`], `n` more | 305.2 | built (zero refuses `engine:extra lands`) |
+//! | `Change::FlashFor(f)` | [`kind::FLASH_FOR`], filter `f` | 601.3e, 702.8a | built; the filter's own `engine:filter ...` reason passes through |
 //! | `Rule::Hexproof` | [`kind::HEXPROOF`] | 702.11c | refuses `engine:player hexproof` (M1L-16e) |
 //!
 //! The subject must be the source's controller ("you"): the reader walks the
@@ -20,7 +20,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Refusal, Subtypes};
+use crate::filter::{Refusal, Site, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::Rule;
@@ -45,21 +45,32 @@ fn seat_scope(sc: &IrScope) -> bool {
 
 /// The player rule a seat rule or a flash grant compiles to (CR 402.2, 305.2,
 /// 601.3e, 702.11c).
-fn one(c: &Change, _st: &Subtypes) -> Result<PlayerRule, Refusal> {
+fn one(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
     Ok(match c {
         Change::Rule(x) => match **x {
             Rule::NoMaxHandSize => PlayerRule {
                 kind: kind::NO_MAX_HAND,
                 ..PlayerRule::NONE
             },
-            // The reader of each of these lands with its own follow-up brief
-            // (the table above): until then the rule refuses by name rather
-            // than serve a row no reader consults.
+            Rule::ExtraLands(n) if n > 0 => PlayerRule {
+                kind: kind::EXTRA_LANDS,
+                n,
+                ..PlayerRule::NONE
+            },
+            // Zero more lands is no rule: the compile refuses rather than
+            // serve a row the reader would count.
             Rule::ExtraLands(_) => return Err("engine:extra lands".to_owned()),
+            // The reader of this one lands with its own follow-up brief (the
+            // table above): until then the rule refuses by name rather than
+            // serve a row no reader consults.
             Rule::Hexproof => return Err("engine:player hexproof".to_owned()),
             _ => return Err("engine:player rule scope".to_owned()),
         },
-        Change::FlashFor(_) => return Err("engine:flash for".to_owned()),
+        Change::FlashFor(f) => PlayerRule {
+            kind: kind::FLASH_FOR,
+            n: 0,
+            filter: crate::filter::compile(f, Site::Other, st)?,
+        },
         _ => return Err("engine:player rule scope".to_owned()),
     })
 }
