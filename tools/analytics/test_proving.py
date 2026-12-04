@@ -219,5 +219,18 @@ class CheckAndAppend(unittest.TestCase):
         self.assertEqual(same_date, ["0" * 40, "7" * 40])
 
 
+class OrderRowsByInstant(unittest.TestCase):
+    def test_offsets_sort_by_utc_instant(self):
+        # 10:00+02:00 is 08:00Z, earlier than 09:00Z although it sorts later as text.
+        rows = [
+            {"commit": "a", "date": "2026-12-01T09:00:00Z"},
+            {"commit": "b", "date": "2026-12-01T10:00:00+02:00"},
+            {"commit": "c", "date": None},
+            {"commit": "d", "date": "not a date"},
+        ]
+        got = [r["commit"] for r in p.order_rows(rows)]
+        self.assertEqual(got, ["b", "a", "c", "d"])
+
+
 if __name__ == "__main__":
     unittest.main()
