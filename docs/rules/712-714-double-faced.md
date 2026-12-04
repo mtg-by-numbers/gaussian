@@ -34,7 +34,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.6c | A permanent front face up has only front characteristics | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 712.6d | Back face up: back characteristics; mana value from the front | `gx-view::chars` `CHARS_BASE` read back row with the front's cost for mana value | `view` | follows |
 | 712.6e | A modal spell or permanent has the chosen face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
-| 712.7 | Only double-faced tokens and cards can transform or convert | `gx-core::exec` `SetFace` (transform) check (701.27d, 701.28d) | `op` | deviates: any two-face card transforms |
+| 712.7 | Only double-faced tokens and cards can transform or convert | `gx-core::exec` `SetFace` (transform) check (701.27d, 701.28d) | `op` | deviates: any two-face card transforms; gx follows (1 scn) |
 | 712.8 | A double-faced spell is cast front face up by default | `gx-core::control::cast` | `frame` | follows |
 | 712.8a | Cast transformed or converted: back face up on the stack | `gx-core::control::cast` `cast_as` transformed | `frame` | follows |
 | 712.8b | A modal card's face is chosen before casting | `gx-core::control::cast` 601.2a | `frame` | follows |
@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 713.8b | Exiling player orders their stamps | `gx-core::control::choose` stamp order | `decision` | partial: fixed order |
 | 713.8c | Effects that find the new object find both cards | `gx-state::zone` move returns every new ObjRef | `event` | deviates: follows only one |
 | 713.8d | Replacements on the melded permanent's move apply to all | `gx-core::replace` once for the pile | `index` | follows |
-| 713.8e | It counts as one object moving | `gx-core::trigger` event batch counts the pile once | `index` | not-impl: meld not built; no pile event exists |
+| 713.8e | It counts as one object moving | `gx-core::trigger` event batch counts the pile once | `index` | unknown: not located; gx not-impl: meld not built; no pile event exists |
 | 713.9 | Name choices may name the combined back face | `gx-core::control::choose` name choice offers the melded row's name | `decision` | follows |
 | 714 | Group title | none | `definition` | none |
 | 714.1, 714.2, 714.2a-714.2c | Substitute cards and what they show; the write-in style now stands for any double-faced or meld card | none: a physical stand-in; the object is the card | `definition` | n/a: physical |

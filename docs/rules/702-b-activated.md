@@ -91,9 +91,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.171a | Saddle N: tap other creatures with total power N, sorcery timing; saddled until end of turn | `gx-core::control::activate` activated ability with a power-sum object leg | `frame` | follows; gx unbuilt |
 | 702.171b | Saddle: the saddled designation | `DESIGNATION` saddled, cleared at cleanup | `event` | follows; gx unbuilt |
 | 702.171c | Saddle: "saddles" | `gx-state::event` `Act` (saddled) with the tapped set | `event` | follows; gx unbuilt |
-| 702.177 | Exhaust: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.177 | Exhaust: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.177a | Exhaust: activate only once | `gx-core::legal` restriction on the object's `ACT_LOG` | `check` | follows; gx unbuilt |
-| 702.177b | Exhaust: "haven't activated an exhaust ability this turn" counts begun activations | `TALLY` bumped at 602.2a, not at resolution | `event` | not-impl: exhaust is not built; no exhaust activation tally |
+| 702.177b | Exhaust: "haven't activated an exhaust ability this turn" counts begun activations | `TALLY` bumped at 602.2a, not at resolution | `event` | unknown: begun-activation exhaust check untraced; gx unbuilt; gx not-impl: exhaust is not built; no exhaust activation tally |
 | 702.184 | Station: group title | `gx-compile::keyword` keyword row | `compile` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx unbuilt |
 | 702.184a | Station: tap another creature, charge counters equal to its power, sorcery timing | `gx-core::control::activate` activated ability with a one-creature leg | `frame` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx unbuilt |
 | 702.184b | Station: station cards and station symbols | `gx-compile::layout` station bands as statics gated on `COUNTERS` ([11](../hld/11-copy-faces.md)) | `compile` | partial: a ValidSA$ qualifier after the action kind (`Activated.Station+Spacecraft`) is not read,; gx unbuilt |

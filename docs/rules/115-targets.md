@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 115.7d | "Choose new targets": may keep any, then legality as a whole | `gx-core::control::choose` | `decision` | partial: as 115.7 |
 | 115.7e | Only the final set of targets is checked | `gx-core::target` legality over the final set | `check` | partial: as 115.7 |
 | 115.7f | Divided or distributed effects keep their division when retargeted | `gx-core::control::choose` keeps the division array | `decision` | partial: as 115.7 |
-| 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | partial: a copy's new targets keep its copied modes (`gx-core::control::cast::resolving`, 707.10c); no change-the-target effect is lowered |
+| 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | unknown: not reached; gx partial: a copy's new targets keep its copied modes (`gx-core::control::cast::resolving`, 707.10c); no change-the-target effect is lowered |
 | 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `STACK` targets | `filter` | follows: the query op runs (`exec/query.rs`) |
 | 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | follows: the query op runs (`exec/query.rs`) |
 | 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs | `filter` | follows: the query op runs (`exec/query.rs`) |

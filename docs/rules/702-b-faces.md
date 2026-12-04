@@ -71,14 +71,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.102b | Fuse: combined characteristics | `gx-view::chars` combined split row (709.4) | `view` | follows; gx unbuilt |
 | 702.102c | Fuse: total cost includes both mana costs | `gx-core::cost` total cost (601.2f) | `op` | follows; gx unbuilt |
 | 702.102d | Fuse: left half's instructions, then the right's | `gx-compile::routine` fused routine order | `compile` | follows; gx unbuilt |
-| 702.103 | Bestow: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.103 | Bestow: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.103a | Bestow: cast bestowed for the bestow cost | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
 | 702.103b | Bestow: the spell becomes an Aura with enchant creature until it stops being bestowed | `gx-view::ce` layer 4 and 6 entry keyed to the bestowed bit | `view` | follows; gx unbuilt |
 | 702.103c | Bestow: a copy of a bestowed spell is bestowed | bestowed bit is part of the copiable values patch ([11](../hld/11-copy-faces.md)) | `table` | follows; gx unbuilt |
 | 702.103d | Bestow: castability judged on the bestowed characteristics | `gx-view::cast_cand` reads the bestowed row | `check` | follows; gx unbuilt |
 | 702.103e | Bestow: illegal target at resolution, resolves as a creature spell | `gx-core::control::resolve` 608.3b branch clears the bit | `frame` | follows; gx unbuilt |
 | 702.103f-702.103g | Bestow: unattached, illegally attached or phased in unattached, it stops being bestowed instead of going to the graveyard | `gx-core::control::sba` 704.5m exception: clear the bit | `check` | follows; gx unbuilt |
-| 702.140 | Mutate: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.140 | Mutate: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.140a | Mutate: alternative cost targeting a non-Human creature with the same owner | `gx-core::control::cast` 601.2b alternative cost with a target slot | `decision` | follows; gx unbuilt |
 | 702.140b | Mutate: illegal target, it resolves as a creature spell | `gx-core::control::resolve` 608.3b branch | `frame` | follows; gx unbuilt |
 | 702.140c | Mutate: legal target, merge over or under into one permanent | `gx-state::event` `SetFace` (merge) writes the pile record; owner's choice in `control::choose` | `event` | deviates: over-or-under merge placement diverges; gx unbuilt |
@@ -87,7 +87,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.140f | Mutate: effects on the mutating spell apply to the merged permanent | `LINK` from the spell ObjRef to the pile's ObjRef | `table` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's; gx unbuilt |
 | 702.160 | Prototype: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.160a | Prototype: cast with the secondary mana cost, power and toughness | `gx-core::control::cast` 601.2a face choice `prototype` (719.3); proven by scenario + mutant `FacesIgnored` (`scenarios/719/`) | `decision` | follows; gx follows (1 scn) |
-| 702.162 | More Than Meets the Eye: group title | `gx-compile::keyword` keyword row | `compile` | n/a: group title |
+| 702.162 | More Than Meets the Eye: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.162a | More Than Meets the Eye: cast converted for its cost | `gx-core::control::cast` 601.2b alternative cost, `cast_as = transformed` | `decision` | follows; gx unbuilt |
 | 702.168 | Disguise: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unproven |
 | 702.168a-702.168c | Disguise: cast face down as a 2/2 with ward {2}; you can't normally cast a card face down | `gx-core::control::cast` face-down cast with the disguise profile (708); keyword lowers and compiles (#1073a); the face-down cast is #1073b; real cards cast it only once `RealBook` serves the fact (owner question) | `decision` | partial; gx unproven (real-card wiring incomplete) |

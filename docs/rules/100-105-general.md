@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 100.6-100.6b | Tournament rules, matches, finding events | none: tournament procedure outside the game, no game effect | `definition` | n/a |
 | 100.7 | Casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 101 | Group title | none | `definition` | none |
-| 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | n/a: a general principle; each card-specific override is its own row |
+| 101.1 | Card text overrides the rules it contradicts | `gx-compile::routine` (the card's routine replaces the rule's default step) | `compile` | unknown: general principle; gx n/a: a general principle; each card-specific override is its own row |
 | 101.2 | "Can't" beats "can" | `gx-core::control::combat::rule` combat candidate filter (with `gx-core::legal` for spells and activations); `gx-core::exec` `LOSE_GAME` probes its `SeatLeaves` row first | `check` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`) |
 | 101.2a | Adding and removing abilities is not "can't" | `gx-view::ce` layer 6 | `view` | follows |
 | 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand; `DRAW`, `ADD_MANA` and a seat's counters do nothing on a departed seat (`gx-core::exec::each::left`, CR 800.4a) | `op` | partial: per-player effects; follows the departed-seat part (`scenarios/101/a-departed-seat-draws-nothing-and-gets-no-counters-or-mana.scn`) |
@@ -117,7 +117,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature | `table` | follows |
 | 105.3 | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
 | 105.4 | Choosing a colour: one of five | `gx-core::control::choose` | `decision` | follows |
-| 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | n/a: definition; no lowered effect names a colour pair |
+| 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | unknown: not reached; gx n/a: definition; no lowered effect names a colour pair |
 
 ## How the reference engines do it
 

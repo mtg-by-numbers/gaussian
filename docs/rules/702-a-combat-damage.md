@@ -57,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.2-702.2a | Deathtouch: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
-| 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: flag outlives the SBA check (other engines same); gx follows (2 scn) |
+| 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: flag outlives the SBA check (other engines same); gx follows (3 scn) |
 | 702.2c | Deathtouch: any nonzero combat assignment is lethal for excess | `CombatDamage` lethal bound | `frame` | follows; gx follows (2 scn) |
 | 702.2d-702.2e | Deathtouch: works from any zone; LKI when the source left | `DEAL_DAMAGE` reads the source's `chars` or LKI | `op` | deviates: 702.2d follows; LKI (702.2e) for the resolving object's source and its event-group members; an ability whose choices run holds modes or divided shares keeps no source snapshot (design-839 P1d); gx follows (3 scn) |
 | 702.2f | Deathtouch: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
@@ -69,10 +69,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.7b-702.7c | First strike: only first and double strikers in the first step; changes after it do not matter | first-strike snapshot (510.4) | `frame` | follows; gx follows (2 scn) |
 | 702.7d | First strike: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
 | 702.15-702.15a | Lifelink: a static ability | `gx-compile::keyword` sig bit | `compile` | none; gx follows (1 scn) |
-| 702.15b | Lifelink: controller (or owner) gains that much life | `DEAL_DAMAGE` results stage `GainLife` | `op` | follows: scenarios `lifelink-and-infect`, `lifelink-source-in-any-zone-gains` |
+| 702.15b | Lifelink: controller (or owner) gains that much life | `DEAL_DAMAGE` results stage `GainLife` | `op` | none; gx follows (2 scn); gx follows: scenarios `lifelink-and-infect`, `lifelink-source-in-any-zone-gains` |
 | 702.15c-702.15d | Lifelink: LKI when the source left; works from any zone | `DEAL_DAMAGE` reads `chars` or LKI | `op` | deviates: 702.15d follows; LKI (702.15c) for the resolving object's source and its event-group members; an ability whose choices run holds modes or divided shares keeps no source snapshot (design-839 P1d); gx follows (3 scn) |
 | 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows; gx follows (1 scn) |
-| 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | follows: scenario `lifelink-twice-gains-once` |
+| 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none; gx follows (1 scn); gx follows: scenario `lifelink-twice-gains-once` |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (3 scn) |
 | 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short; gaussian has the attacking player choose the excess split, `trample-puts-more-than-lethal-on-its-blocker.scn`, `trample-excess-goes-to-the-attacked-planeswalker.scn`) | `decision` | partial: excess split is never a choice: all to player; gx follows (3 scn) |
 | 702.19c | Trample over planeswalkers: excess past the planeswalker's loyalty to its controller | `gx-core::control::combat` `assign` (`trample_over_pw`, `stage_over_pw`) | `decision` | deviates: Thrasta treated as plain trample; silent; gx follows (1 scn) |
@@ -82,10 +82,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.22-702.22b | Banding and "bands with other": static; losing banding loses both | `gx-compile::keyword` sig bit plus a quality filter | `compile` | none |
 | 702.22c-702.22d | Banding: forming attacking bands; all attack the same target | `DeclareAttackers` band `Choose` (508.1e) with a same-target check | `decision` | none |
 | 702.22e-702.22f | Banding: a band lasts all combat; a removed creature leaves its band | `Combatant.band`; `RemoveFromCombat` clears it | `event` | none |
-| 702.22g | Banding: members stay separate permanents | no shared state beyond `Combatant.band` | `table` | not-impl: banding is not built (`gx-core::control::combat::mod` 'Not built: banding') |
+| 702.22g | Banding: members stay separate permanents | no shared state beyond `Combatant.band` | `table` | none; gx not-impl: banding is not built (`gx-core::control::combat::mod` 'Not built: banding') |
 | 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `DeclareBlocker` add pairs for every member | `event` | none |
 | 702.22j-702.22k | Banding: the other player assigns the banded creature's opponents' damage | `CombatDamage` assigner override | `frame` | none |
-| 702.22m | Banding: redundant instances | sig bit, instances `redundant` | `compile` | not-impl: banding is not built |
+| 702.22m | Banding: redundant instances | sig bit, instances `redundant` | `compile` | none; gx not-impl: banding is not built |
 | 702.80-702.80a | Wither: static ability; damage dealt to a creature by a wither source is put as -1/-1 counters | `gx-compile::keyword` sig bit; `DEAL_DAMAGE` results stage `AddCounters` (120.3d) | `op` | follows (`wither-deals-minus-counters`); gx follows (2 scn) |
 | 702.80b | Wither: last known information when the source left its expected zone | `DEAL_DAMAGE` reads source LKI | `op` | follows (`a-sacrificed-wither-source-deals-counters`); gx follows (1 scn) |
 | 702.80c | Wither: functions from any zone | `DEAL_DAMAGE` reads `chars` in any zone | `op` | follows (`a-wither-source-in-a-graveyard-deals-counters`); gx follows (1 scn) |
