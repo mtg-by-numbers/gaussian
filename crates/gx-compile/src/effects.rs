@@ -368,6 +368,9 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
                 // CR 400.7j: a paid object is read only as the power its leg
                 // wrote to X, never as a pump's recipient.
                 ObjRef::Paid(_) => return Err("compile:paid object".into()),
+                ObjRef::AttachedToSourceLki => {
+                    return Err("engine:attached to source lki not built".into());
+                }
             };
             emit_pump(c, t)?;
             t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));

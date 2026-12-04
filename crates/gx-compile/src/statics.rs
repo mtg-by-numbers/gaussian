@@ -246,6 +246,7 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             }
             s.ctl = want;
         }
+        Filter::Controller(_) => return Err("engine:target player not built".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         Filter::Subtype(_) => return Err(atom("subtype")),
@@ -267,6 +268,7 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Commander => return Err(atom("commander")),
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
+        Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
     }
     Ok(())
 }

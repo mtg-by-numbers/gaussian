@@ -16,13 +16,146 @@ use super::dep::trial;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, sig, sig_of};
 use crate::ce::part::{COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit};
 use crate::ce::{self, NO_RECORD};
-use crate::derive::{self, DeriveError};
+use crate::derive::{self, DeriveError, Facts, Program};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
 use gx_state::zone::status;
+
+/// What a scope test reads beside the entry and the candidate: the facts,
+/// the program, the slot-set geometry and the per-walk chosen-marks memo.
+/// [`Walk`] holds these fields; `seed` builds one over the committed entries
+/// so it can test a counted size's scope before the walk runs (a slot outside
+/// R has no changed input, so its committed entry is what a fresh walk gives
+/// it).
+pub(super) struct Cx<'a, 'f> {
+    pub f: &'a Facts<'f>,
+    pub prog: &'a dyn Program,
+    pub words: usize,
+    pub stride: usize,
+    pub chosen: &'a core::cell::Cell<Option<(u32, super::chosen::Marks)>>,
+}
+
+impl Cx<'_, '_> {
+    /// Whether slot `o`, with working characteristics `entry`, passes `e`'s
+    /// scope (611.2c locked, 611.3a filter); `you` is the effect's controller,
+    /// taken before the entry applies (F3). `pf` is the part's program filter,
+    /// tested after the five tests.
+    pub(super) fn scope_ok(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        pf: Option<&pf::Filter>,
+        you: u8,
+        entry: &ChEntry,
+        o: usize,
+    ) -> bool {
+        let (f, words, stride) = (self.f, self.words, self.stride);
+        if let Some(set) = ce_scope::set(e.scope) {
+            return derive::has(
+                f.locked
+                    .get(set * stride..set * stride + words)
+                    .unwrap_or(&[]),
+                o,
+            );
+        }
+        if e.scope != ce_scope::NONE {
+            return f.resolve(e.scope) == Some(o);
+        }
+        let src = e.src as u16 as usize;
+        let fl = &p.filter;
+        // "Enchanted" or "equipped": the object the source is attached to
+        // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
+        // the attachment re-walks both hosts (emit dirties them). An open
+        // host filter stops here (phased-out hosts still skipped, 702.26b);
+        // any host type, controller or program filter falls through to the
+        // walked host tests below (CR 613.6).
+        if fl.attached {
+            let linked = f.resolve(e.src).is_some()
+                && f.slots.get(src).and_then(|x| f.resolve(x.attached)) == Some(o);
+            if !linked {
+                return false;
+            }
+            if fl.types_any == 0 && fl.ctl == Rel::Any && pf.is_none() {
+                return f
+                    .slots
+                    .get(o)
+                    .is_some_and(|x| x.status & status::PHASED_OUT == 0);
+            }
+        } else if fl.self_only || p.cda {
+            return o == src && f.resolve(e.src).is_some();
+        }
+        let s = sig_of(entry);
+        let phased = f
+            .slots
+            .get(o)
+            .is_some_and(|x| x.status & status::PHASED_OUT != 0);
+        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
+            || phased
+            || (fl.other && f.resolve(e.src) == Some(o))
+        {
+            return false;
+        }
+        if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
+            return false;
+        }
+        let ctl = match fl.ctl {
+            Rel::Any => true,
+            Rel::You => entry.controller() == you,
+            Rel::Opponent => entry.controller() != you,
+        };
+        ctl && pf.is_none_or(|filter| self.program_filter(filter, e, entry, you, o))
+    }
+
+    /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as
+    /// the layers stand (CR 613.6): its signature and its subtypes through
+    /// the copy value or a layer-4 change.
+    fn program_filter(&self, f: &pf::Filter, e: &CeEntry, w: &ChEntry, you: u8, o: usize) -> bool {
+        let facts = self.f;
+        let Some(slot) = facts.slots.get(o) else {
+            return false;
+        };
+        let obj = ObjRef {
+            slot: o as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        let c = super::candidate(self.prog, w, obj, f, Some(slot));
+        let mut cx = FilterCx {
+            controller: you,
+            source: e.src,
+            attached: if f.reads_attached() {
+                facts
+                    .resolve(e.src)
+                    .and_then(|si| facts.slots.get(si))
+                    .map(|x| x.attached)
+                    .filter(|&a| a != 0 && facts.resolve(a).is_some())
+                    .unwrap_or(0)
+            } else {
+                0
+            },
+            source_card: 0,
+            ..FilterCx::default()
+        };
+        // CR 607.2: the source's own choice, which only a chosen-type or
+        // chosen-colour atom reads.
+        if f.reads_chosen() {
+            let m = match self.chosen.get() {
+                Some((src, m)) if src == e.src => m,
+                _ => {
+                    let m = super::chosen::marks(facts, e.src);
+                    self.chosen.set(Some((e.src, m)));
+                    m
+                }
+            };
+            cx.chosen_type = m.ty;
+            cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
+        }
+        pf::test(f, &c, &cx)
+    }
+}
 
 impl Walk<'_, '_> {
     /// Whether slot `o`, with working characteristics `entry`, passes `e`'s
@@ -40,69 +173,14 @@ impl Walk<'_, '_> {
         entry: &ChEntry,
         o: usize,
     ) -> bool {
-        if let Some(set) = ce_scope::set(e.scope) {
-            let stride = self.stride;
-            return derive::has(
-                self.f
-                    .locked
-                    .get(set * stride..set * stride + self.words)
-                    .unwrap_or(&[]),
-                o,
-            );
+        Cx {
+            f: self.f,
+            prog: self.prog,
+            words: self.words,
+            stride: self.stride,
+            chosen: &self.chosen_memo,
         }
-        if e.scope != ce_scope::NONE {
-            return self.f.resolve(e.scope) == Some(o);
-        }
-        let src = e.src as u16 as usize;
-        let fl = &p.filter;
-        // "Enchanted" or "equipped": the object the source is attached to
-        // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
-        // the attachment re-walks both hosts (emit dirties them). An open
-        // host filter stops here (phased-out hosts still skipped, 702.26b);
-        // any host type, controller or program filter falls through to the
-        // walked host tests below (CR 613.6).
-        if fl.attached {
-            let linked = self.f.resolve(e.src).is_some()
-                && self
-                    .f
-                    .slots
-                    .get(src)
-                    .and_then(|x| self.f.resolve(x.attached))
-                    == Some(o);
-            if !linked {
-                return false;
-            }
-            if fl.types_any == 0 && fl.ctl == Rel::Any && pf.is_none() {
-                return self
-                    .f
-                    .slots
-                    .get(o)
-                    .is_some_and(|x| x.status & status::PHASED_OUT == 0);
-            }
-        } else if fl.self_only || p.cda {
-            return o == src && self.f.resolve(e.src).is_some();
-        }
-        let s = sig_of(entry);
-        let phased = self
-            .f
-            .slots
-            .get(o)
-            .is_some_and(|x| x.status & status::PHASED_OUT != 0);
-        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
-            || phased
-            || (fl.other && self.f.resolve(e.src) == Some(o))
-        {
-            return false;
-        }
-        if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
-            return false;
-        }
-        let ctl = match fl.ctl {
-            Rel::Any => true,
-            Rel::You => entry.controller() == you,
-            Rel::Opponent => entry.controller() != you,
-        };
-        ctl && pf.is_none_or(|f| self.program_filter(f, e, entry, you, o))
+        .scope_ok(e, p, pf, you, entry, o)
     }
 
     /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
@@ -121,52 +199,6 @@ impl Walk<'_, '_> {
             return false;
         };
         self.scope_ok(e, p, pf, you, entry, o)
-    }
-
-    /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as
-    /// the layers stand (CR 613.6): its signature and its subtypes through
-    /// the copy value or a layer-4 change.
-    fn program_filter(&self, f: &pf::Filter, e: &CeEntry, w: &ChEntry, you: u8, o: usize) -> bool {
-        let Some(slot) = self.f.slots.get(o) else {
-            return false;
-        };
-        let obj = ObjRef {
-            slot: o as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
-        let c = super::candidate(self.prog, w, obj, f, Some(slot));
-        let mut cx = FilterCx {
-            controller: you,
-            source: e.src,
-            attached: if f.reads_attached() {
-                self.f
-                    .resolve(e.src)
-                    .and_then(|si| self.f.slots.get(si))
-                    .map(|x| x.attached)
-                    .filter(|&a| a != 0 && self.f.resolve(a).is_some())
-                    .unwrap_or(0)
-            } else {
-                0
-            },
-            source_card: 0,
-            ..FilterCx::default()
-        };
-        // CR 607.2: the source's own choice, which only a chosen-type or
-        // chosen-colour atom reads.
-        if f.reads_chosen() {
-            let m = match self.chosen_memo.get() {
-                Some((src, m)) if src == e.src => m,
-                _ => {
-                    let m = super::chosen::marks(self.f, e.src);
-                    self.chosen_memo.set(Some((e.src, m)));
-                    m
-                }
-            };
-            cx.chosen_type = m.ty;
-            cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
-        }
-        pf::test(f, &c, &cx)
     }
 
     /// `e`'s members in R, decided for every slot before any slot changes
