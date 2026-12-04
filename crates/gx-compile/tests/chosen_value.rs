@@ -1,6 +1,7 @@
 //! Chosen creature type and colour (CR 614.1c, 607.2, 205.3m, 105.1) as
-//! program rows: the entry choice flags, the two filter atoms, the layer-4
-//! part that adds the chosen type, and the chosen-colour mana code. Hand-built IR.
+//! program rows: the entry choice flags, an entry grant on the chosen type,
+//! the two filter atoms, the layer-4 part that adds the chosen type, and the
+//! chosen-colour mana code. Hand-built IR.
 
 gx_alloc::install!();
 
@@ -180,40 +181,34 @@ fn chosen_mana_is_code_seven() {
     );
 }
 
-/// The four pool cards that carry a chosen type or colour: three compile; the
-/// one whose other creatures of the type enter with a counter (an entry grant
-/// on the chosen type, which the grant record cannot carry yet) refuses by name.
+/// The four pool cards that carry a chosen type or colour all compile: the one
+/// whose other creatures of the type enter with a counter is an entry grant on
+/// the granter's chosen creature type (CR 614.1c, 607.2), a `Grant` flag, not
+/// a refusal.
 #[test]
-fn the_four_chosen_cards_compile_or_refuse_by_name() {
+fn the_four_chosen_cards_compile() {
     use gx_front::{census::Schema, lower, ogram};
     let Some(dir) = ogram::default_dir() else {
         println!("chosen_value: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const IDS: [(&str, Option<&str>); 4] = [
-        ("4fb00dbe-1f82-4ba6-b18c-97e816d10d3a", None),
-        ("3525e263-e29a-49bf-a29f-fb3ce43bbd33", None),
-        ("8cf38025-5821-45a0-9483-266353b7e82d", None),
-        (
-            "1f91297a-ec2b-4ea8-9198-aa1daac20ff8",
-            Some("engine:entry grant chosen"),
-        ),
+    const IDS: [&str; 4] = [
+        "4fb00dbe-1f82-4ba6-b18c-97e816d10d3a",
+        "3525e263-e29a-49bf-a29f-fb3ce43bbd33",
+        "8cf38025-5821-45a0-9483-266353b7e82d",
+        "1f91297a-ec2b-4ea8-9198-aa1daac20ff8",
     ];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
     let mut seen = 0;
     rel.faces(|f, _| {
-        let Some((id, want)) = IDS.iter().find(|(i, _)| *i == f.oracle_id) else {
+        let Some(id) = IDS.iter().find(|i| **i == f.oracle_id) else {
             return;
         };
         seen += 1;
         let card = lower::judge(&schema, f).expect("lowers").card;
-        let got = compile(&card, &st).map(|_| ());
-        match want {
-            None => assert_eq!(got, Ok(()), "{id}"),
-            Some(w) => assert_eq!(got, Err((*w).to_owned()), "{id}"),
-        }
+        assert_eq!(compile(&card, &st).map(|_| ()), Ok(()), "{id}");
     })
     .expect("faces decode");
     assert_eq!(seen, 4);

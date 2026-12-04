@@ -37,6 +37,7 @@ const FONT_GRANTS: [Grant; 1] = [Grant {
     n: 1,
     per_types: 0,
     per_subtype: SUB_ANGEL,
+    flags: 0,
 }];
 
 /// A program that has grant cards (and optionally own entries); `reads` counts

@@ -25,7 +25,7 @@ use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
-use gx_prog::enter::Grant;
+use gx_prog::enter::{Grant, grant_flags};
 use gx_prog::spell::Cond;
 
 /// Maximum entering-counter grants compiled on one face.
@@ -136,39 +136,56 @@ fn counter_id(k: Counter) -> u8 {
     }
 }
 
+/// What a grant's filter names: the entering object's card types, its subtype,
+/// and whether that subtype is the granter's chosen creature type (CR 607.2,
+/// 205.3m) rather than a printed one.
+struct Who {
+    types_any: u16,
+    subtype: u16,
+    chosen: bool,
+}
+
 /// Collects atoms of an entry-grant filter (`AllOf` of at most one `Type`,
-/// at most one `Subtype`, and `Controller(You)`, plus optional `Permanent`
-/// when `allow_permanent`).
+/// at most one `Subtype` or `ChosenType`, and `Controller(You)`, plus optional
+/// `Permanent` when `allow_permanent`).
 fn collect_grant_atoms(
     items: &[Filter],
     allow_permanent: bool,
     st: &Subtypes,
-    types_any: &mut u16,
-    subtype: &mut u16,
+    who: &mut Who,
     you: &mut bool,
 ) -> Result<(), Refusal> {
     for atom in items {
         match atom {
             Filter::AllOf(inner) => {
-                collect_grant_atoms(inner, allow_permanent, st, types_any, subtype, you)?;
+                collect_grant_atoms(inner, allow_permanent, st, who, you)?;
             }
             Filter::Permanent if allow_permanent => {}
             Filter::Type(t) => {
-                if *types_any != 0 {
+                if who.types_any != 0 {
                     return Err("engine:entry grant".into());
                 }
-                *types_any = 1u16 << type_bit(*t);
+                who.types_any = 1u16 << type_bit(*t);
             }
             Filter::Subtype(s) => {
-                if *subtype != 0 {
+                if who.subtype != 0 || who.chosen {
                     return Err("engine:entry grant".into());
                 }
-                *subtype = st.id(s)?;
+                who.subtype = st.id(s)?;
+            }
+            // "Other creatures of the chosen type" (CR 614.1c): the grant
+            // names no subtype, so the engine reads the granter's mark
+            // (`gx_prog::enter::grant_flags::CHOSEN_TYPE`, CR 607.2).
+            Filter::ChosenType => {
+                if who.subtype != 0 || who.chosen {
+                    return Err("engine:entry grant".into());
+                }
+                who.chosen = true;
             }
             Filter::Controller(Relation::You) => *you = true,
-            // The grant's program record names a subtype id, not the
-            // granter's choice: refused until it can carry one.
-            Filter::ChosenType | Filter::ChosenColour => {
+            // A grant's program record carries a creature type, never the
+            // granter's chosen colour: refused until it can.
+            Filter::ChosenColour => {
                 return Err("engine:entry grant chosen".into());
             }
             _ => return Err("engine:entry grant".into()),
@@ -177,29 +194,27 @@ fn collect_grant_atoms(
     Ok(())
 }
 
-/// Extracts `(types_any, subtype)` from a grant's `AllOf` filter.
-fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<(u16, u16), Refusal> {
+/// Extracts the [`Who`] of a grant's `AllOf` filter.
+fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<Who, Refusal> {
     let Filter::AllOf(items) = f else {
         return Err("engine:entry grant".into());
     };
-    let (mut types_any, mut subtype, mut you) = (0u16, 0u16, false);
-    collect_grant_atoms(
-        items,
-        allow_permanent,
-        st,
-        &mut types_any,
-        &mut subtype,
-        &mut you,
-    )?;
+    let mut who = Who {
+        types_any: 0,
+        subtype: 0,
+        chosen: false,
+    };
+    let mut you = false;
+    collect_grant_atoms(items, allow_permanent, st, &mut who, &mut you)?;
     if !you {
         return Err("engine:entry grant".into());
     }
-    Ok((types_any, subtype))
+    Ok(who)
 }
 
 /// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
 fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
-    let (types_any, subtype) = grant_filter(&g.who, false, st)?;
+    let who = grant_filter(&g.who, false, st)?;
     let counter = counter_id(g.counter);
     let (n, per_types, per_subtype) = match &g.amount {
         Value::Fixed(n) => (
@@ -219,21 +234,28 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
             else {
                 return Err("engine:entry grant".into());
             };
-            let (pt, ps) = grant_filter(filter, true, st)?;
-            if pt == 0 && ps == 0 {
+            let per = grant_filter(filter, true, st)?;
+            // The counted permanent's test is a printed subtype or card type;
+            // the chosen type is only the entering object's (CR 607.2).
+            if per.chosen || (per.subtype == 0 && per.types_any == 0) {
                 return Err("engine:entry grant".into());
             }
-            (1, pt, ps)
+            (1, per.types_any, per.subtype)
         }
         _ => return Err("engine:entry grant".into()),
     };
     Ok(Grant {
-        types_any,
-        subtype,
+        types_any: who.types_any,
+        subtype: who.subtype,
         counter,
         n,
         per_types,
         per_subtype,
+        flags: if who.chosen {
+            grant_flags::CHOSEN_TYPE
+        } else {
+            0
+        },
     })
 }
 

@@ -1,5 +1,5 @@
-//! Entering-counter grants from permanents already on the battlefield
-//! (CR 614.1c, 614.12, 122.6).
+//! `gx_core::act::entering::grant`: entering-counter grants from permanents
+//! already on the battlefield (CR 614.1c, 614.12, 122.6).
 //!
 //! When a permanent or token enters the battlefield under a seat's control,
 //! each phased-in, face-up permanent that seat controls on the battlefield
@@ -18,13 +18,23 @@
 //! entry's and the granted counters accumulate per kind ([`Counters`], CR
 //! 122.6).
 //!
+//! The granters are read before the batch is written, so a granter is already
+//! a battlefield permanent and is never one of the objects entering: a grant
+//! reaches *other* objects only (CR 614.1c "other creatures"). A grant whose
+//! filter is the granter's chosen creature type
+//! ([`grant_flags::CHOSEN_TYPE`](gx_prog::enter::grant_flags::CHOSEN_TYPE))
+//! reads that permanent's chosen-type mark once in [`Granters::read`]
+//! (CR 607.2, 205.3m): an entering object of that type gets the counters, and
+//! a granter with no choice recorded grants nothing.
+//!
 //! Cost: [`Granters::read`] pulls `chars` once and walks the battlefield once
 //! for a whole batch, keeping the granters' grants (read once each) and, per
 //! (granter, grant), a scaling grant's count ([`Granters::per`]) — the
 //! entering objects are not on the battlefield before the batch is written, so
 //! that count does not depend on which of them enters (CR 614.12). A batch of
 //! one entering object therefore reads the same, and a batch of many pays for
-//! the battlefield once instead of once per object.
+//! the battlefield once instead of once per object. A chosen-type grant adds
+//! one mark read per granter that carries one, and none when no face does.
 
 use gx_prog::enter::Grant;
 use gx_prog::filter::Subtypes;
@@ -106,14 +116,16 @@ impl Entering {
     }
 }
 
-/// Whether entering characteristics `e` meet grant `gr`: a bare subtype
-/// grant also meets a face-up changeling entering, which is every creature
-/// type (CR 702.73a), exactly as [`has_subtype`] counts one.
-fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant) -> bool {
+/// Whether entering characteristics `e` meet grant `gr`, whose subtype test is
+/// `subtype` (0: any): its fixed [`Grant::subtype`], or the granter's chosen
+/// creature type (CR 607.2). A bare subtype grant also meets a face-up
+/// changeling entering, which is every creature type (CR 702.73a), exactly as
+/// [`has_subtype`] counts one.
+fn matches_entering(e: &Entering, prog: &dyn Program, gr: &Grant, subtype: u16) -> bool {
     (gr.types_any == 0 || e.types & gr.types_any != 0)
-        && (gr.subtype == 0
-            || e.subtypes.contains(&gr.subtype)
-            || (gr.subtype != 0 && e.changeling && prog.is_creature_subtype(gr.subtype)))
+        && (subtype == 0
+            || e.subtypes.contains(&subtype)
+            || (subtype != 0 && e.changeling && prog.is_creature_subtype(subtype)))
 }
 
 /// What the object slot `si` enters as for `ZoneMove` `ev` (CR 614.12):
@@ -167,10 +179,14 @@ pub(super) const GRANTERS: usize = 32;
 pub(super) const PER_CELLS: usize = 4;
 
 /// A permanent already on the battlefield whose face carries grants
-/// (CR 614.1c, 614.12): the seat that controls it and its grants, read once.
+/// (CR 614.1c, 614.12): the seat that controls it, its slot (for the mark a
+/// chosen-type grant reads, CR 607.2), the creature type it chose as it
+/// entered (0 for none), and its grants, read once.
 #[derive(Clone, Copy)]
 struct Granter<'a> {
     ctl: u8,
+    slot: u16,
+    chosen: u16,
     grants: &'a [Grant],
 }
 
@@ -189,6 +205,8 @@ impl<'a> Granters<'a> {
     const NONE: Self = Self {
         list: [Granter {
             ctl: 0,
+            slot: 0,
+            chosen: 0,
             grants: &[],
         }; GRANTERS],
         n: 0,
@@ -208,42 +226,55 @@ impl<'a> Granters<'a> {
     {
         let mut out = Self::NONE;
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let prog = pcx.prog;
-        let r = g.regions();
-        let ch = d.view();
-        let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-        for &raw in bf {
-            let si = usize::from(raw);
-            let Some(src) = r.slots.get(si) else {
-                continue;
-            };
-            if src.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
-                continue;
+        {
+            let prog = pcx.prog;
+            let r = g.regions();
+            let ch = d.view();
+            let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+            for &raw in bf {
+                let si = usize::from(raw);
+                let Some(src) = r.slots.get(si) else {
+                    continue;
+                };
+                if src.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
+                    continue;
+                }
+                let Some(e) = chars::get(&ch, si) else {
+                    continue;
+                };
+                if e.flags & ch_flag::LOST_ALL != 0 {
+                    continue;
+                }
+                let src_face = copy_val::face(e.copy);
+                if src_face & copy_val::PROFILE != 0 {
+                    continue;
+                }
+                let src_card = copy_val::card(e.copy);
+                let grants =
+                    prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
+                if grants.is_empty() {
+                    continue;
+                }
+                let n = out.n;
+                let Some(cell) = out.list.get_mut(n) else {
+                    return Err(ReplError::Staging);
+                };
+                *cell = Granter {
+                    ctl: e.controller(),
+                    slot: raw,
+                    chosen: 0,
+                    grants,
+                };
+                out.n += 1;
             }
-            let Some(e) = chars::get(&ch, si) else {
-                continue;
-            };
-            if e.flags & ch_flag::LOST_ALL != 0 {
-                continue;
+        }
+        // A chosen-type grant reads the mark its granter's own entry wrote
+        // (CR 607.2, 205.3m): once per granter that carries one, and none
+        // when no face on the battlefield names a chosen type.
+        for cell in out.list.iter_mut().take(out.n) {
+            if cell.grants.iter().any(Grant::reads_chosen_type) {
+                cell.chosen = crate::chosen::chosen_type(g, usize::from(cell.slot)).unwrap_or(0);
             }
-            let src_face = copy_val::face(e.copy);
-            if src_face & copy_val::PROFILE != 0 {
-                continue;
-            }
-            let src_card = copy_val::card(e.copy);
-            let grants = prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
-            if grants.is_empty() {
-                continue;
-            }
-            let n = out.n;
-            let Some(cell) = out.list.get_mut(n) else {
-                return Err(ReplError::Staging);
-            };
-            *cell = Granter {
-                ctl: e.controller(),
-                grants,
-            };
-            out.n += 1;
         }
         Ok(out)
     }
@@ -303,14 +334,30 @@ where
     let ch = d.view();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     for gi in 0..granters.n {
-        let Some(&Granter { ctl, grants }) = granters.list.get(gi) else {
+        let Some(&Granter {
+            ctl,
+            chosen,
+            grants,
+            ..
+        }) = granters.list.get(gi)
+        else {
             continue;
         };
         if ctl != ent.ctl {
             continue;
         }
         for (k, gr) in grants.iter().enumerate() {
-            if gr.n == 0 || !matches_entering(ent, prog, gr) {
+            // No recorded choice grants nothing: the grant names no subtype
+            // of its own (CR 607.2), so it names nothing at all.
+            if gr.n == 0 || (gr.reads_chosen_type() && chosen == 0) {
+                continue;
+            }
+            let subtype = if gr.reads_chosen_type() {
+                chosen
+            } else {
+                gr.subtype
+            };
+            if !matches_entering(ent, prog, gr, subtype) {
                 continue;
             }
             let amount = if gr.per() {

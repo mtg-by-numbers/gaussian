@@ -11,7 +11,7 @@ use crate::dsl::Def;
 use crate::dsl::GrantOn;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
-use gx_prog::enter::{Entry, Grant, flags};
+use gx_prog::enter::{Entry, Grant, flags, grant_flags};
 use gx_view::sba_cand::counter as obj;
 
 /// Battle card-type bit (02-signature `types` bit 1).
@@ -105,7 +105,13 @@ pub(super) fn row(
         let (types_any, subtype) = match on {
             GrantOn::Subtype(sub) => (0, ids.id(sub)),
             GrantOn::Types(t) => (*t, 0),
+            GrantOn::Chosen => (0, 0),
         };
+        // The wrong engine of `EntryGrantIgnoresChosenType` reads a
+        // chosen-type grant as a bare `any` grant (CR 607.2 broken).
+        let chosen = matches!(on, GrantOn::Chosen)
+            && mutation != Mutation::Cr2Pwbattle(M::EntryGrantIgnoresChosenType);
+        let flags = if chosen { grant_flags::CHOSEN_TYPE } else { 0 };
         row.grants.push(Grant {
             types_any,
             subtype,
@@ -113,6 +119,7 @@ pub(super) fn row(
             n: *n,
             per_types: 0,
             per_subtype: per.as_deref().map_or(0, |p| ids.id(p)),
+            flags,
         });
     }
     Ok(())
