@@ -68,10 +68,23 @@ pub struct Check {
     pub kind: Kind,
     /// Which creatures or pairs it applies to.
     pub scope: Scope,
-    /// Check flags (0 for mandatory costs and requirements).
+    /// Check flags ([`flags`]): 0 for a mandatory cost and requirement.
     pub flags: u8,
     /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]).
     pub pips: Pips,
+}
+
+/// Game-state conditions on a combat check (CR 611.3a): a check whose
+/// condition does not hold at the declaration is not collected, so its
+/// requirement or tax is not charged at all.
+///
+/// `Check::flags` holds a bitwise or of these.
+pub mod flags {
+    /// The check applies only while its source is untapped (CR 110.5).
+    pub const SOURCE_UNTAPPED: u8 = 1;
+    /// The check applies only while its source is an attacking creature
+    /// (CR 506.4).
+    pub const SOURCE_ATTACKING: u8 = 2;
 }
 
 impl Check {

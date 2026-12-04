@@ -12,7 +12,7 @@ pub use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
 };
 pub use gx_core::legal::{class, code};
-use gx_prog::combat::{Check, Kind, Scope};
+use gx_prog::combat::{Check, Kind, Scope, flags};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, mana_bit};
@@ -64,6 +64,8 @@ pub const MUST_BOAR: u16 = 114;
 pub const SPRING_G: u16 = 115;
 pub const DUAL_WR: u16 = 116;
 pub const MUST_FREE: u16 = 117;
+pub const GATE_WARD: u16 = 118;
+pub const GATE_GUARD: u16 = 119;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 const MANA_ROUTINES: u16 = 200;
@@ -146,6 +148,20 @@ const CHK_TAX_YOU_2: [Check; 1] = [Check {
     flags: 0,
     pips: generic_pips(2),
 }];
+/// An attack tax that applies only while its source is untapped (CR 611.3a).
+const CHK_GATED_ATK_1: [Check; 1] = [Check {
+    kind: Kind::AttackCost,
+    scope: Scope::AttackingYou,
+    flags: flags::SOURCE_UNTAPPED,
+    pips: generic_pips(1),
+}];
+/// A block tax that applies only while its source is attacking (CR 611.3a).
+const CHK_GATED_BLK_1: [Check; 1] = [Check {
+    kind: Kind::BlockCost,
+    scope: Scope::AllCreatures,
+    flags: flags::SOURCE_ATTACKING,
+    pips: generic_pips(1),
+}];
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
     parts: 1,
@@ -196,14 +212,14 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            TAX_WARD => Face {
+            TAX_WARD | GATE_WARD => Face {
                 types: ty::ENCHANTMENT,
                 name: u32::from(card),
                 ..Face::default()
             },
             BEAR | DUTY_GUARD | LURE_BEAST | MENACE_MUST | MENACE_PLAIN | MUST_PLAIN
             | TOLL_BOAR | TOLL_BOAR_W | TOLL_MUST_ATK | TOLL_GUARD | TOLL_GUARD_W
-            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE => Face {
+            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE | GATE_GUARD => Face {
                 types: ty::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -262,6 +278,8 @@ impl Program for Book {
             TOLL_GUARD_W => &CHK_BLK_W,
             TOLL_MUST_BLK => &CHK_MUST_BLK_COST_1,
             TAX_WARD => &CHK_TAX_YOU_2,
+            GATE_WARD => &CHK_GATED_ATK_1,
+            GATE_GUARD => &CHK_GATED_BLK_1,
             _ => &[],
         }
     }

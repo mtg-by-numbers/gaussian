@@ -180,10 +180,18 @@ pub(super) fn row(
             }
             s => s,
         };
+        // `TaxIgnoresCondition`: the check is served with no game-state
+        // condition, so it is charged whether or not its source is untapped
+        // or attacking (CR 611.3a broken).
+        let flags = if mutation == Mutation::Cr2Combat(M::TaxIgnoresCondition) {
+            0
+        } else {
+            c.flags
+        };
         row.combat_checks.push(CombatCheck {
             kind: c.kind,
             scope,
-            flags: 0,
+            flags,
             pips: cost,
         });
     }

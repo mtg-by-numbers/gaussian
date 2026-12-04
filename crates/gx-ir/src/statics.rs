@@ -54,6 +54,9 @@ pub enum StaticCond {
     /// restrictions (CR 508.1c, 509.1b), checked by combat when a creature is
     /// declared against the finished characteristics, never at layer time.
     NoOtherPower(u8),
+    /// Applies only while its source is an attacking creature (CR 506.4,
+    /// 611.3a): read at a combat declaration, like [`Self::SourceUntapped`].
+    SourceAttacking,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

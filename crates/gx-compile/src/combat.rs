@@ -8,11 +8,16 @@
 //! which attackers or blockers it covers (the taxed seat and, when the card
 //! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
 //!
+//! A tax's game-state condition ("as long as this is untapped", "as long as
+//! this is attacking", CR 611.3a) rides on the check's
+//! [`flags`](gx_prog::combat::flags), read at the declaration: a check carries
+//! no layer condition, so a tax that would need one has it here or not at all.
+//!
 //! Refusals, one kind each: any other static scope (`engine:combat tax
 //! scope`), a cost the served [`Pips`] cannot hold, `{X}` or a hybrid or
-//! Phyrexian symbol (`engine:combat tax cost`), and a tax on a static with a
-//! game-state condition (`engine:combat tax condition`: a check carries no
-//! condition, so a conditional tax would be charged always).
+//! Phyrexian symbol (`engine:combat tax cost`), and a tax on a static with any
+//! other game-state condition (`engine:combat tax condition`: no check flag
+//! serves it, so a conditional tax would be charged always).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -51,8 +56,8 @@ fn pips(c: &ManaCost) -> Result<Pips, Refusal> {
 }
 
 /// The combat check a tax `x` over the static scope `sc` compiles to
-/// (CR 508.1g-508.1h, 509.1d).
-pub fn check(x: &Rule, sc: &Scope) -> Result<Check, Refusal> {
+/// (CR 508.1g-508.1h, 509.1d), gated by `flags` (CR 611.3a).
+pub fn check(x: &Rule, sc: &Scope, flags: u8) -> Result<Check, Refusal> {
     let (kind, scope, cost) = match x {
         Rule::AttackTax { cost, walkers } => (
             Kind::AttackCost,
@@ -72,7 +77,7 @@ pub fn check(x: &Rule, sc: &Scope) -> Result<Check, Refusal> {
     Ok(Check {
         kind,
         scope,
-        flags: 0,
+        flags,
         pips: pips(&cost)?,
     })
 }

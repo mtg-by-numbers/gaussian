@@ -9,7 +9,7 @@
 //! 702.26b), read through `chars::ability_face`. Every requirement and cost
 //! test reads this small stack table instead of scanning slots repeatedly.
 
-use gx_prog::combat::{Check, Kind, Scope};
+use gx_prog::combat::{Check, Kind, Scope, flags};
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::journal::{FullLog, Journal};
@@ -45,6 +45,9 @@ struct Row {
     attached: u16,
     ctl: u8,
     check: Check,
+    /// The source permanent's status at this declaration step: a tax that is
+    /// "as long as this is untapped" reads it (CR 110.5, 611.3a).
+    tapped: bool,
 }
 
 /// Active combat checks collected from the battlefield for one declaration step.
@@ -64,6 +67,7 @@ impl Active {
             attached: u16::MAX,
             ctl: 0,
             check: Check::NONE,
+            tapped: false,
         }; MAX_ACTIVE],
         n: 0,
         attack_costs: false,
@@ -73,6 +77,10 @@ impl Active {
 
     /// Collects active combat checks from the battlefield (`chars` already pulled).
     /// Returns [`Self::EMPTY`] in O(1) when `Program::has_combat_checks()` is false.
+    ///
+    /// Collection is per declaration step, after the source's state for that
+    /// step is known: a check gated on its source being untapped or attacking
+    /// is dropped before any requirement or cost reads it (CR 611.3a).
     pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
     ) -> Self {
@@ -81,13 +89,16 @@ impl Active {
             return Self::EMPTY;
         }
         let mut out = Self::EMPTY;
-        let v = cx.d.view();
-        let copies = chars::copies(v.ce_orders);
-        let r = cx.g.regions();
-        let bf = zone::battlefield(r.n);
-        for &si in zone::segment(r.order, r.zones, r.index, bf) {
-            out.push_slot(prog, &v, copies, r.slots, si);
+        {
+            let v = cx.d.view();
+            let copies = chars::copies(v.ce_orders);
+            let r = cx.g.regions();
+            let bf = zone::battlefield(r.n);
+            for &si in zone::segment(r.order, r.zones, r.index, bf) {
+                out.push_slot(prog, &v, copies, r.slots, si);
+            }
         }
+        out.finish(cx.g);
         out
     }
 
@@ -121,12 +132,14 @@ impl Active {
         }
         let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
         let ctl = e.controller();
+        let tapped = s.status & status::TAPPED != 0;
         for &check in list {
             self.push_row(Row {
                 slot: si,
                 attached,
                 ctl,
                 check,
+                tapped,
             });
         }
     }
@@ -137,14 +150,33 @@ impl Active {
         };
         *dst = row;
         self.n += 1;
-        match row.check.kind {
-            Kind::AttackCost if !is_zero(&row.check.pips) => self.attack_costs = true,
-            Kind::BlockCost if !is_zero(&row.check.pips) => self.block_costs = true,
-            Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
-                self.block_reqs = true;
+    }
+
+    /// Drops the checks whose game-state condition does not hold at this
+    /// declaration step (CR 611.3a) and sets the fast-path facts.
+    fn finish<G: GameStore>(&mut self, g: &mut G) {
+        let mut k = 0usize;
+        for i in 0..self.n {
+            let Some(row) = self.rows.get(i).copied() else {
+                continue;
+            };
+            if !row.active(g) {
+                continue;
             }
-            _ => {}
+            if let Some(dst) = self.rows.get_mut(k) {
+                *dst = row;
+            }
+            k += 1;
+            match row.check.kind {
+                Kind::AttackCost if !is_zero(&row.check.pips) => self.attack_costs = true,
+                Kind::BlockCost if !is_zero(&row.check.pips) => self.block_costs = true,
+                Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
+                    self.block_reqs = true;
+                }
+                _ => {}
+            }
         }
+        self.n = k;
     }
 
     /// Whether any active check imposes an attack cost (CR 508.1g-508.1j).
@@ -242,6 +274,38 @@ impl Active {
         }
         c
     }
+}
+
+impl Row {
+    /// Whether this check's game-state condition holds at this declaration
+    /// step (CR 611.3a): its source is untapped (CR 110.5) or is an attacking
+    /// creature (CR 506.4, 508.4). A creature put onto the battlefield
+    /// attacking is attacking too, though only a declared attacker pays an
+    /// attack cost (CR 508.1g, 508.4).
+    fn active<G: GameStore>(&self, g: &mut G) -> bool {
+        let f = self.check.flags;
+        if f & flags::SOURCE_UNTAPPED != 0 && self.tapped {
+            return false;
+        }
+        if f & flags::SOURCE_ATTACKING != 0 && !attacker(g, self.slot) {
+            return false;
+        }
+        true
+    }
+}
+
+/// Whether the creature in `slot` is attacking (CR 506.4): one of its combat
+/// rows is an attacker and its object still resolves.
+fn attacker<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    for i in 0..super::n_rows(g) {
+        let Some(c) = super::row(g, i) else {
+            continue;
+        };
+        if ObjRef::from_u32(c.obj).slot == slot && super::is(g, &c, combat_role::ATTACKER) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether `u` matches creature scope `scope` of a check from `(slot, attached, ctl)`.

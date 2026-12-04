@@ -88,6 +88,13 @@ fn source_untapped() {
     assert_eq!(lower_cond(c), Ok(StaticCond::SourceUntapped));
 }
 
+/// CR 506.4, 611.3a: "as long as this is attacking".
+#[test]
+fn source_attacking() {
+    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Attacking"}}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttacking));
+}
+
 /// CR 611.3a: "as long as you control N or more creatures".
 #[test]
 fn controls_at_least_one_card_type() {

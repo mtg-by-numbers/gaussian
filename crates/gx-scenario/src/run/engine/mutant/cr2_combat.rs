@@ -64,6 +64,10 @@ group! {
     /// seat alone, so attacking a planeswalker that seat controls is free
     /// (CR 508.1h).
     TaxIgnoresWalkers,
+    /// A tax's "as long as this is untapped" or "as long as this is attacking"
+    /// is dropped: the tax is charged whether or not its source is untapped
+    /// or attacking (CR 611.3a).
+    TaxIgnoresCondition,
     /// "Can't attack or block unless you control another creature with power
     /// N or greater" reads as a plain restriction: the program serves no
     /// `UNLESS_OTHER_POWER` condition, so the static is built into the layer
@@ -167,6 +171,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TaxIgnoresWalkers,
         &["508.1g", "508.1h"],
         &["an-attack-tax-on-you-or-your-planeswalkers"],
+    ),
+    // Scoped like `TaxIgnoresWalkers`: the other scenarios citing 611.3a gate
+    // a layer part, which a check flag never carries.
+    (
+        M::TaxIgnoresCondition,
+        &["611.3a", "508.1g", "509.1d"],
+        &[
+            "an-attack-tax-only-while-untapped",
+            "a-block-tax-only-while-attacking",
+        ],
     ),
 ];
 
