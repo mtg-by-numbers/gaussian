@@ -216,7 +216,7 @@ impl Program for RealBook {
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
-            .part(&self.rows, routine, part)
+            .part(routine, part)
             .or_else(|| effects::part(&self.rows, routine, part))
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
