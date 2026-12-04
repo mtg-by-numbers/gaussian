@@ -207,6 +207,9 @@ pub struct Session<P: Program> {
     /// server restart before then loses the request (it is not in the
     /// record until it takes effect).
     deferred: u8,
+    /// Seats that read no wire line (a bit mask): a native seat reads none,
+    /// so the session writes it none ([`Session::mute`]).
+    muted: u8,
 }
 
 /// The wire name of a decision kind.
@@ -262,6 +265,7 @@ impl<P: Program> Session<P> {
             ordinals: [0; N],
             dealt,
             deferred: 0,
+            muted: 0,
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
@@ -415,6 +419,13 @@ impl<P: Program> Session<P> {
     /// How many lines wait for seat `seat`.
     pub fn waiting(&self, seat: u8) -> usize {
         self.out.get(usize::from(seat)).map_or(0, Vec::len)
+    }
+
+    /// Seat `seat` reads no wire line: the session writes it no `update`,
+    /// and no `decision` while it is the answerer (`over` still reaches it,
+    /// being one clone and the line a bot loop ends on).
+    pub fn mute(&mut self, seat: u8) {
+        self.muted |= 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
     }
 
     fn snap(&self) -> Snap {
