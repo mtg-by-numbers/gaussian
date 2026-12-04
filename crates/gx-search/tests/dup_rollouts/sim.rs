@@ -177,7 +177,10 @@ impl Flat {
             }
             out.sims += 1;
             let c = (j as usize) % n_cand;
-            let ws = world_seed(cx.seed, world_index(j, cfg.worlds));
+            let ws = world_seed(
+                cx.seed,
+                gx_search::sim::flat::world_for(j, n_cand as u32, cfg.worlds),
+            );
             self.reset(seed::stream(cx.seed, tag::SIMULATION, j as u64));
             let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
                 Ok(dec) => dec,
