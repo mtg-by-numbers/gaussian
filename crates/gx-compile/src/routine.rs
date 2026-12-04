@@ -465,6 +465,12 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Regenerate(s) => each_obj(s, alone, false, t, c, regenerate)?,
+        // SEAM-LAY-1 (seam 12-04): built by LAY-T4, LAY-R5 and LAY-X9.
+        Effect::Transform(_) | Effect::Convert(_) => return Err("engine:transform".into()),
+        Effect::UnlockDoor(_) | Effect::LockOrUnlockDoor(_) => {
+            return Err("engine:door effect".into());
+        }
+        Effect::Prepare(_) | Effect::Unprepare(_) => return Err("engine:prepare".into()),
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).
@@ -487,6 +493,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
                 Counter::MinusOne => counter::MINUS_ONE,
                 Counter::Stun => counter::STUN,
                 Counter::Page => counter::PAGE,
+                Counter::Lore => counter::LORE,
+                Counter::Level => counter::LEVEL,
+                Counter::Charge => counter::CHARGE,
             };
             let n = amount(count, c, t)?;
             each_obj(on, alone, false, t, c, |o| {

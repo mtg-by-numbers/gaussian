@@ -148,7 +148,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::AttachedToSourceLki => {}
         // M1L-19 (seam M1-IR2): what target `i` became reads target `i`.
         ObjRef::TargetBecame(i) => note(i, seen),
-        ObjRef::SourceBecame | ObjRef::EventDestination => {}
+        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
     }
 }
 
@@ -243,7 +243,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenColour
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
-        | Filter::DealtDamageToControllerBySource => {}
+        | Filter::DealtDamageToControllerBySource
+        | Filter::Transformed => {}
     }
 }
 
@@ -263,7 +264,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Life(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
-            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) => {}
+            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) | Expr::TimesMutated => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(p, o) => match *o {
@@ -509,7 +510,15 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 note_moved(s, seen);
                 obj_set(s, seen);
             }
-            Effect::Tap(s) | Effect::Untap(s) | Effect::Regenerate(s) => {
+            Effect::Tap(s)
+            | Effect::Untap(s)
+            | Effect::Regenerate(s)
+            | Effect::Transform(s)
+            | Effect::Convert(s)
+            | Effect::UnlockDoor(s)
+            | Effect::LockOrUnlockDoor(s)
+            | Effect::Prepare(s)
+            | Effect::Unprepare(s) => {
                 obj_set(s, seen);
             }
             Effect::ReselectAttack(o) => obj_ref(*o, seen),

@@ -19,6 +19,12 @@ pub const DEFENSE: u8 = 4;
 pub const STUN: u8 = 5;
 /// Page (CR 122.1).
 pub const PAGE: u8 = 6;
+/// Lore (CR 122.1, 715.3). 7 to 9 are `gx-view`'s shield, finality and hone.
+pub const LORE: u8 = 10;
+/// Level (CR 122.1, 711.2).
+pub const LEVEL: u8 = 11;
+/// Charge (CR 122.1, 722.2).
+pub const CHARGE: u8 = 12;
 /// Poison (CR 122.1f), a seat counter (`gx-state::event::counter`).
 pub const SEAT_POISON: u8 = 1;
 /// Rad (CR 122.1i), a seat counter.

@@ -39,7 +39,9 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Fortify(m)
             | Keyword::Morph(m)
             | Keyword::Disguise(m)
-            | Keyword::Ward(m),
+            | Keyword::Ward(m)
+            | Keyword::Mutate(m)
+            | Keyword::Unearth(m),
         ) => cost_colours(m),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => match &**x {
@@ -64,6 +66,8 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             Casting::AlternativeCost(c) => parts_colours(&c.parts),
         },
         Ability::Prototype { cost, .. } => cost_colours(cost),
+        // CR 204.2, 903.4: a colour indicator's colours count.
+        Ability::ColourIndicator(bits) => *bits & 0x1F,
         _ => 0,
     }
 }

@@ -265,6 +265,8 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
         }
+        // SEAM-LAY-1 (LAY-T1, seam 12-04): built by LAY-T4.
+        Filter::Transformed => return Err("engine:transformed filter".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

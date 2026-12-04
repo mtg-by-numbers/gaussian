@@ -40,6 +40,7 @@ pub(crate) mod copy;
 mod keyword;
 mod manatrig;
 mod nth;
+mod pending;
 pub use keyword::keyword_bit;
 pub(crate) mod paid;
 mod split;
@@ -406,6 +407,14 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
+        T::Chapter(_)
+        | T::Transforms(_)
+        | T::UnlocksThisDoor
+        | T::FullyUnlocks(_)
+        | T::Mutates(_) => {
+            return Err(pending::trigger(ev));
+        }
     };
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -544,6 +553,11 @@ fn abilities<'a>(
             // "Can't be countered" (CR 101.2) is lowered by no family yet: its
             // `COUNTER` reader lands with M1L-16d, so the ability refuses.
             Ability::CantBeCountered => return Err("engine:cant be countered".into()),
+            a @ (Ability::ColourIndicator(_)
+            | Ability::CounterBand(_)
+            | Ability::EntersPrepared) => {
+                return Err(pending::ability(a));
+            }
         }
         on_ability(idx, s0, t0, a0, row);
     }

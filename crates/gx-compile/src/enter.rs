@@ -136,6 +136,9 @@ fn counter_id(k: Counter) -> u8 {
         Counter::MinusOne => counter::MINUS_ONE,
         Counter::Stun => counter::STUN,
         Counter::Page => counter::PAGE,
+        Counter::Lore => counter::LORE,
+        Counter::Level => counter::LEVEL,
+        Counter::Charge => counter::CHARGE,
     }
 }
 
