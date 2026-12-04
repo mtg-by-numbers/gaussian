@@ -1,7 +1,6 @@
 //! `gx-core::filter_cx`: the filter context a scan prepares once.
 //!
-//! Design: [design-filters-holistic-1204](../../../.spike/design-filters-holistic-1204.md)
-//! (section 3, "Cost").
+//! Design: the filters design, section 3 ("Cost").
 //!
 //! A target scan, a cast candidate scan and a castability check test many
 //! objects against one filter. What the filter reads that is not the object

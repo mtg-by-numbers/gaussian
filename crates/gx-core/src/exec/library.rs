@@ -181,6 +181,13 @@ impl Exec<'_> {
             slot: si as u16,
             incarnation: sl.incarnation,
         };
+        // CR 702.34a: a spell cast from a graveyard leaving the stack goes to
+        // exile, not the battlefield.
+        if let Some(to) = super::zone_move::stack_exit(&sl, n) {
+            let ev = Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), Cause::Effect);
+            self.stage(ev, pc)?;
+            return self.moved::<J, L, G>(g, d, log, a, o, pc);
+        }
         let mut face = if flags & put_flag::TAPPED != 0 {
             enter_face::TAPPED
         } else {

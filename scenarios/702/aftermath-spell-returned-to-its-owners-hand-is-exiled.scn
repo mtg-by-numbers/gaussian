@@ -1,0 +1,36 @@
+# A spell cast as an aftermath half is exiled instead of going anywhere else
+# when it leaves the stack, so an effect that moves it to its owner's hand
+# exiles it instead (CR 702.127a).
+scenario aftermath-spell-returned-to-its-owners-hand-is-exiled
+cites 702.127a
+source cr-rule 702.127a
+seats 2
+format duel
+tag cast keyword aftermath faces
+def "Ash and Ember" instant sorcery cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Half" sorcery cost {2}{B} target player does "LOSE_LIFE r0, #3; RET"
+def "Bounce Snare" instant cost {U} target spell does "MOVE r0, #1, #0; RET"
+
+[setup]
+card p1 graveyard "Ash and Ember" as @ae
+card p2 hand "Bounce Snare" as @bounce
+mana p1 {B}{B}{B}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ae face 2 as aftermath target p2
+p1 pass
+p2 cast @bounce target @ae
+p2 pass
+p1 pass
+
+[expect]
+zone @ae exile
+count p1 hand 0
+zone @bounce graveyard
+life p2 20

@@ -1,8 +1,7 @@
-//! `gx-core::control::cast::feasible`: castability of a target whose filter
+//! `gx-core::control::cast::candidates::feasible`: castability of a target whose filter
 //! reads more than the object (CR 601.2c, 115.1).
 //!
-//! Design: [design-filters-holistic-1204](../../../../../.spike/design-filters-holistic-1204.md)
-//! (section 2, "Castability").
+//! Design: the filters design, section 2 ("Castability").
 //!
 //! A filter that reads X ([`x`]) or the spell's earlier targets ([`joint`])
 //! cannot be judged by one scan over its own candidates: whether a candidate
@@ -14,7 +13,7 @@ use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, GameStore, StepError};
 
 mod joint;
 mod x;

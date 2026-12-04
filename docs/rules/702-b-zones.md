@@ -86,8 +86,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail ops `EXILE` then `LINK`; trigger template in `gx-core::trigger` | `compile` | follows; gx unbuilt |
 | 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | linked-ability record (`LinkSet`) owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows; gx unbuilt |
-| 702.127 | Aftermath: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-view::cast_cand` zone permission per face; `gx-core::replace` stack-exit replacement (exile) | `check` | follows; gx unbuilt |
+| 702.127 | Aftermath: group title | `gx-core::control::cast::origin::aftermath` | `check` | follows; engine built, cards lowered by a later lane |
+| 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-core::control::cast::origin::aftermath`: the graveyard walk offers the half as cast-as mode 11 (`Program::has_aftermath`, `split_flags`), `faces::options` offers a hand only the first half, `leave_to_slot` names exile for the stack object that carries the mode (any exit) | `check` | follows; gx follows (8 scn) |
 | 702.128 | Embalm: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.128a | Embalm: exile from the graveyard, token copy white Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows; gx unbuilt |
 | 702.128b | Embalm: embalmed token | `DESIGNATION` bit set by the token's creation routine | `event` | follows; gx unbuilt |

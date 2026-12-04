@@ -55,6 +55,16 @@ pub mod layout {
     pub const ROOM: u8 = 13;
 }
 
+/// The `split` bits of a split card's flags (`Program::split_flags`).
+pub mod split {
+    /// The card has fuse: from a hand its two halves may be cast together as
+    /// one fused split spell (CR 702.102a).
+    pub const FUSE: u8 = 1;
+    /// Face 2 has aftermath: it is cast only from its owner's graveyard
+    /// (CR 702.127a).
+    pub const AFTERMATH: u8 = 2;
+}
+
 /// Case trigger gating modes (CR 720.3a, 720.3c).
 pub mod case_gate {
     /// Ordinary trigger (not gated by Case solved designation).

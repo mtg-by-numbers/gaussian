@@ -582,6 +582,44 @@ fn the_derived_regions_of_a_real_card_root() {
                 .is_some_and(|t| t.iter().all(|&b| b == 0)),
             "ce_entries: a row above the count is not ZERO"
         );
+        // The fork's mirrored offsets and bounds (gx-state `fork.rs`) hold
+        // what gx-view writes: the count at its byte, the row size, nothing
+        // in `ce_orders` past the bitmaps, the spill pool's mark at its byte
+        // with every byte at or past it zero, and `ce_members` never written.
+        assert_eq!(
+            gx_state::fork::CE_ENTRY_BYTES,
+            gx_state::store::d06_layers::CeEntry::SIZE
+        );
+        assert_eq!(
+            usize::from(u16::from_le_bytes([
+                r.d.ce_orders[gx_state::fork::CE_COUNT_AT],
+                r.d.ce_orders[gx_state::fork::CE_COUNT_AT + 1]
+            ])),
+            ce
+        );
+        assert_eq!(gx_state::fork::CE_BITMAPS_AT, 16, "gx-view ce::head::DELTA");
+        assert!(
+            r.d.ce_orders[fk::CE_ORDERS_LIVE..].iter().all(|&b| b == 0),
+            "ce_orders: a byte past the bitmaps is not ZERO"
+        );
+        let hw = usize::from(u16::from_le_bytes([
+            r.d.chars_spill[gx_state::fork::SPILL_HIGH_AT],
+            r.d.chars_spill[gx_state::fork::SPILL_HIGH_AT + 1],
+        ]));
+        assert!(
+            r.d.chars_spill[gx_state::fork::SPILL_ENTRY_BYTES * hw..]
+                .iter()
+                .all(|&b| b == 0),
+            "chars_spill: a byte at or past the mark is not ZERO"
+        );
+        assert!(
+            r.d.ce_members.iter().all(|&b| b == 0),
+            "ce_members is written"
+        );
+        assert_eq!(
+            gx_state::fork::CE_VIEW,
+            gx_view::derive::ViewId::Ce as usize
+        );
         let tcap = lay::S / 2;
         let live = gx_view::trig_index::pull(&*r.g, &mut *r.d, &book.book, &mut *x)
             .expect("trig pull")

@@ -119,5 +119,5 @@ fn castable<
     let Some(spell) = cx.env.derive.prog.spell(card, 0) else {
         return Ok(false);
     };
-    super::printed_testable(cx, seat, (slot, card), &spell, memo, true)
+    super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
 }

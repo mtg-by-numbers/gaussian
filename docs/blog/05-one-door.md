@@ -15,15 +15,6 @@ and the size test
 
 ## Three buffers
 
-```mermaid
-flowchart LR
-  P[("program<br/>immutable, shared")] --> G{{a game}}
-  S[("store<br/>blob, hash, undo")] --> G
-  D[("derived<br/>views, dirty bits")] --> G
-  G -->|fork| F["two memcpys"]
-  X[("Scratch<br/>per thread")] -.-> G
-```
-
 | Buffer | Holds | Exported, hashed, undone? | Forked? |
 |---|---|---|---|
 | store | canonical rules state only (D1) | yes | yes |
@@ -32,13 +23,7 @@ flowchart LR
 
 ## The budget
 
-```mermaid
-xychart-beta
-  title "Store bytes at four seats"
-  x-axis ["doc ledger, first cut", "code, ledger v2", "ceiling"]
-  y-axis "bytes" 0 --> 140000
-  bar [63616, 108544, 131072]
-```
+<div class="stats cols3"><div class="stat"><span class="stat-q">Doc ledger, first cut</span><span class="stat-v">63,616 B</span><span class="stat-u">store at four seats</span><span class="stat-c">01's ledger</span></div><div class="stat"><span class="stat-q">Code, ledger v2</span><span class="stat-v">108,544 B</span><span class="stat-u">store at four seats</span><span class="stat-c">the size test, #220</span></div><div class="stat"><span class="stat-q">Ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">128 KB, D17</span></div></div>
 
 The doc ledger in 01 totals 63,616 B at four seats. The ledger-v2 pass (#220)
 resized the pools from worst-case four-seat Commander cases, and the code's size
@@ -51,13 +36,15 @@ seats and totals 122,496 B, 8,576 B under the ceiling, and 244,032 B at eight
 seats; the table below shows the sizes at the pin. The current ledger is in
 [01](../hld/01-store-identity-zones.md).
 
-```mermaid
-xychart-beta
-  title "Largest store regions at four seats, code"
-  x-axis ["mark buffer", "slots", "LKI", "pending", "ce records", "control", "all others"]
-  y-axis "bytes" 0 --> 48000
-  bar [44736, 32768, 6160, 3864, 3600, 3136, 14280]
-```
+<figure class="bars">
+<div class="bar hi"><span>mark buffer</span><span class="t"><i style="--v:1.000"></i><b>44,736 B</b></span></div>
+<div class="bar hi"><span>slots</span><span class="t"><i style="--v:0.732"></i><b>32,768 B</b></span></div>
+<div class="bar"><span>LKI</span><span class="t"><i style="--v:0.138"></i><b>6,160 B</b></span></div>
+<div class="bar"><span>pending</span><span class="t"><i style="--v:0.086"></i><b>3,864 B</b></span></div>
+<div class="bar"><span>ce records</span><span class="t"><i style="--v:0.080"></i><b>3,600 B</b></span></div>
+<div class="bar"><span>control</span><span class="t"><i style="--v:0.070"></i><b>3,136 B</b></span></div>
+<div class="bar"><span>all others</span><span class="t"><i style="--v:0.319"></i><b>14,280 B</b></span></div>
+<figcaption>The undo mark buffer and the slots hold 77,504 of the store's 108,544 bytes at four seats.</figcaption></figure>
 
 Source: `STORE_ROWS` in `layout_store.rs`; every row is a ledger row, in ledger
 order, at its ledger size (D8).
@@ -103,17 +90,12 @@ that changes `ZONE` bumps the incarnation (CR 400.7).
 
 ## `emit`: the door
 
-```mermaid
-flowchart LR
-  OP["op"] --> ACT["act"]
-  ACT -->|probe| RI[("repl_index")]
-  ACT -->|"final events"| EM["emit"]
-  subgraph emit_box["emit, per event"]
-    J1["journal before"] --> FO["fold"] --> DI["set dirty,<br/>bump generations"] --> J2["journal record"]
-  end
-  EM --> J1
-  ACT -->|observe| TI[("trig_index")]
-```
+<figure class="strip"><ol>
+<li><b>op</b><span>proposes events</span></li>
+<li><b>act</b><span>probes repl_index for replacements</span></li>
+<li class="hi"><b>emit, per event</b><span>journal, fold, set dirty, bump generations</span></li>
+<li><b>act</b><span>observes trig_index for triggers</span></li>
+</ol><figcaption>Only emit writes the store; act does the probing and the observing around it.</figcaption></figure>
 
 `emit` is the only function that takes `&mut` to a store facet (D4). It never
 probes, derives or suspends; `act` does the probing around it.
@@ -147,17 +129,12 @@ order) is staged in `Scratch` just before its emit.
 
 ## Event batches: four phases
 
-```mermaid
-flowchart TB
-  OP["op proposes batch"] --> P1["1 replace<br/>whole batch"]
-  P1 --> Q{"choice?"}
-  Q -->|yes| RF[("Replace frame")]
-  RF --> SUS[["decision"]]
-  Q -->|no| P2["2 look-back<br/>probe"]
-  P2 --> P3["3 emit every<br/>member"]
-  P3 --> P4["4 after-write<br/>probe"]
-  P4 --> PE[("pending area")]
-```
+<figure class="strip"><ol>
+<li><b>1. Replace</b><span>the whole batch; a choice copies it into a Replace frame</span></li>
+<li><b>2. Look back</b><span>probe triggers on the state before</span></li>
+<li class="hi"><b>3. Emit</b><span>write every member</span></li>
+<li><b>4. After write</b><span>probe triggers; queue to the pending area</span></li>
+</ol><figcaption>A batch's look-back triggers see the state before phase 3 writes it, after-write triggers the state after.</figcaption></figure>
 
 Events that happen at once share an event-batch id (D5). Look-back triggers
 ("leaves the battlefield", 603.10a) see the state before any member is written;
@@ -166,33 +143,17 @@ into a `Replace` frame, because nothing in `Scratch` may survive a decision.
 
 ## Dirty bits and generations
 
-```mermaid
-stateDiagram-v2
-  [*] --> Clean
-  Clean --> Dirty: emit
-  Dirty --> Refreshed: derive reads
-  Refreshed --> Clean: bits consumed
-  Dirty --> RolledBack: rollback
-  RolledBack --> Dirty: facets set dirty
-```
-
 `emit` only marks; nothing is recomputed until a view entry is read while dirty.
 Generations only go up within a game (D11), even on rollback: an entry cached at
 generation 41 must see 42 after a rollback, not 41 again.
 
 ## The undo mark
 
-```mermaid
-flowchart LR
-  O["Cast frame<br/>601.2a"] -->|open| M[("mark buffer<br/>in the store")]
-  E["emit"] -->|"prior bytes"| M
-  M --> F{"full?"}
-  F -->|yes| ST[["capacity stall"]]
-  F -->|no| L{"legal at<br/>601.2i?"}
-  L -->|yes| C["CastCommitted<br/>closes mark"]
-  L -->|no| R["rollback"]
-  R --> TS["restore bytes,<br/>truncate stack"]
-```
+<figure class="strip"><ol>
+<li><b>Cast opens a mark</b><span>CR 601.2a</span></li>
+<li class="hi"><b>Each emit saves prior bytes</b><span>into the store's mark buffer; full is a capacity stall</span></li>
+<li><b>Legal at 601.2i?</b><span>yes: CastCommitted closes the mark; no: roll back</span></li>
+</ol><figcaption>A cast can be undone until it is legal: its mark keeps every byte the cast overwrote.</figcaption></figure>
 
 <details>
 <summary>Full numbers: the undo mark, 6 rows</summary>
@@ -218,15 +179,6 @@ The mode is a type parameter `J: Journal`, so search and benches pay only for th
 open mark, and the same code serves undo and replay.
 
 ## The `Full` ring and the chain hash
-
-```mermaid
-flowchart LR
-  EV["event row"] --> RG[("ring: 32,768 rows<br/>x 16 B")]
-  EV --> H["gxchain64 step"]
-  H --> CH[("chain hash")]
-  RG -->|"wraps over oldest"| RG
-  MK["Full mark"] -->|"tail, hash"| RB["restore"]
-```
 
 The `Full` journal is a true ring of 32,768 rows, 512 KiB, allocated once when the
 log is built, so appending, marking and rollback allocate nothing

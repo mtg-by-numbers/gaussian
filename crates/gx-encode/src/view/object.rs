@@ -5,10 +5,28 @@ use gx_state::store::{ObjRef, resolve};
 use gx_view::chars;
 use gx_view::seat_view;
 
-use super::{Object, Pending, Place, SeatView};
+use super::{LISTED, Object, Pending, Place, SeatView};
 use crate::facts::FaceFacts;
 
 impl SeatView<'_> {
+    /// The zone offset table, built on first use: `offs[i]` is the list
+    /// position of listed zone `i`'s first object, `offs[nz]` the object
+    /// count. One zone header read per listed zone.
+    pub(super) fn offs(&self) -> &[u16; LISTED + 1] {
+        self.offs.get_or_init(|| {
+            let mut offs = [0u16; LISTED + 1];
+            let mut total = 0u16;
+            for (off, l) in offs.iter_mut().zip(self.zones()) {
+                *off = total;
+                total = total.saturating_add(self.b.zone(l.zone).len() as u16);
+            }
+            if let Some(o) = offs.get_mut(self.nz) {
+                *o = total;
+            }
+            offs
+        })
+    }
+
     /// The object at list position `at`, exactly as [`super::SeatView::objects`]
     /// yields it there, and `None` when `at` is not a listed position. The
     /// zone offset table names the one listed zone that holds the position
@@ -16,12 +34,13 @@ impl SeatView<'_> {
     /// so one zone header read replaces walking the list: the caller reads one
     /// object of `n` in `O(LISTED)` rather than in `O(n)`.
     pub fn object_at(&self, at: u16) -> Option<Object> {
+        let offs = self.offs();
         let (i, l) = self
             .zones()
             .enumerate()
-            .find(|&(i, _)| self.offs[i] <= at && at < self.offs[i + 1])?;
+            .find(|&(i, _)| offs[i] <= at && at < offs[i + 1])?;
         let l = *l;
-        let slot = *self.b.zone(l.zone).get(usize::from(at - self.offs[i]))?;
+        let slot = *self.b.zone(l.zone).get(usize::from(at - offs[i]))?;
         Some(self.object(at, l.place, l.zone_seat, slot, false))
     }
 

@@ -13,18 +13,13 @@ The op table and encoding are built in `gx-prog::op` (#211).
 
 ## The records
 
-```mermaid
-flowchart LR
-  PH[("program header")] --> CD["card definition"]
-  CD -->|"1 to 8"| FA["face"]
-  FA --> AB["ability record"]
-  AB --> RO["routine"]
-  AB --> FI["filter record"]
-  FI -->|"1 to 4"| CL["clause"]
-  FI -->|residual| RO
-  RO --> OP["ops, 8 B each"]
-  RO --> KP[("constant pool")]
-```
+<figure class="strip"><ol>
+<li><b>Program header</b><span>88 B: versions, source hash, table counts</span></li>
+<li><b>Card definition</b><span>16 B: name id, layout, faces; never text</span></li>
+<li><b>Face, 1 to 8</b><span>48 B: signature, cost, types, P/T</span></li>
+<li><b>Ability</b><span>24 B: kind, cost, targets, timing</span></li>
+<li class="hi"><b>Routine and filter</b><span>routine 40 B of 8 B ops; filter 24 B of 1 to 4 clauses</span></li>
+</ol><figcaption>A program is a chain of small fixed records, none over 88 bytes; effects end as routines of 8-byte ops.</figcaption></figure>
 
 <details>
 <summary>Full numbers: the records, 8 rows</summary>
@@ -44,14 +39,6 @@ flowchart LR
 
 Field lists are read from the layout TOMLs; sizes are their `size` lines. A card
 definition never holds text: names are u32 ids into the name table.
-
-```mermaid
-xychart-beta
-  title "Record sizes in bytes"
-  x-axis ["program header", "face", "clause", "routine", "ability", "filter", "card def", "op"]
-  y-axis "bytes" 0 --> 100
-  bar [88, 48, 32, 40, 24, 24, 16, 8]
-```
 
 ## An op: 8 bytes, three operands
 
@@ -87,29 +74,23 @@ context slot, and resolving it checks the incarnation (02, Decisions).
 
 </details>
 
-```mermaid
-flowchart LR
-  OP[("op, 8 B")] --> OC["opcode"] --> ROW[("op table row")]
-  OP --> MD["mode bits"]
-  ROW --> SL{"slot accepts<br/>mode?"}
-  MD --> SL
-  SL -->|yes| EX["exec runs it"]
-  SL -->|no| BAD[["load check fails"]]
-```
-
 Each opcode's row in the op table names what each operand slot accepts (`dst`
 takes a register only, `pc` an immediate only). A program that breaks a row
 fails its load check, not a game.
 
 ## 109 ops in nine groups
 
-```mermaid
-xychart-beta
-  title "Ops per op group"
-  x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn"]
-  y-axis "ops" 0 --> 24
-  bar [12, 14, 14, 7, 21, 11, 12, 7, 11]
-```
+<figure class="bars">
+<div class="bar"><span>control</span><span class="t"><i style="--v:0.571"></i><b>12</b></span></div>
+<div class="bar"><span>register</span><span class="t"><i style="--v:0.667"></i><b>14</b></span></div>
+<div class="bar"><span>query</span><span class="t"><i style="--v:0.667"></i><b>14</b></span></div>
+<div class="bar"><span>choice</span><span class="t"><i style="--v:0.333"></i><b>7</b></span></div>
+<div class="bar hi"><span>zone</span><span class="t"><i style="--v:1.000"></i><b>21</b></span></div>
+<div class="bar"><span>status</span><span class="t"><i style="--v:0.524"></i><b>11</b></span></div>
+<div class="bar"><span>amount</span><span class="t"><i style="--v:0.571"></i><b>12</b></span></div>
+<div class="bar"><span>effect</span><span class="t"><i style="--v:0.333"></i><b>7</b></span></div>
+<div class="bar"><span>turn</span><span class="t"><i style="--v:0.524"></i><b>11</b></span></div>
+<figcaption>109 ops in nine groups; zone moves are the largest group, with 21.</figcaption></figure>
 
 <details>
 <summary>Full numbers: 109 ops in nine groups, 9 rows</summary>
@@ -133,19 +114,11 @@ catalogue and fails on any difference in name, opcode, operand slot, read facet
 or emitted kind ([Op catalogue](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#op-catalogue)).
 Opcodes are frozen and append-only, like event kinds.
 
-```mermaid
-flowchart LR
-  subgraph used["used: 0x00 to 0x9F"]
-    U["nine op groups"]
-  end
-  subgraph free["free: 0xA0 to 0xBF"]
-    F["ordinary growth"]
-  end
-  subgraph held["reserved: 0xC0 to 0xFF"]
-    H["deferred groups,<br/>8 opcodes each"]
-  end
-  used --> free --> held
-```
+<figure class="strip"><ol>
+<li class="hi"><b>0x00 to 0x9F: used</b><span>the nine op groups</span></li>
+<li><b>0xA0 to 0xBF: free</b><span>ordinary growth</span></li>
+<li class="off"><b>0xC0 to 0xFF: reserved</b><span>deferred rules, eight opcodes each</span></li>
+</ol><figcaption>Opcodes fill their group's range, then the free block; the top quarter is held for deferred rules.</figcaption></figure>
 
 A new op goes to its group's range first, then the free block. 0xC0 to 0xFF is
 held in eight-opcode blocks for deferred rules (stickers, ante, subgames,
@@ -164,16 +137,15 @@ A filter is at most four **clauses** `(sig & mask) == want` over a 128-bit
 Source: [`02-signature.toml`](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/layouts/02-signature.toml).
 Subtypes, mana value, power, toughness, counters and names are residual.
 
-```mermaid
-flowchart TB
-  C["candidate o"] --> S[("signature of o")]
-  S --> K{"clause k:<br/>sig and mask<br/>equals want?"}
-  P["context patch:<br/>OR controller bit"] --> K
-  K -->|"no, next k"| K
-  K -->|"none hit"| F["false"]
-  K -->|hit| R{"residual?"}
-  R -->|no| T["true"]
-  R -->|yes| RR["run residual<br/>r0 = o, r1 = k"]
+Testing candidate `o` against a filter, step by step:
+
+```text
+sig = signature(o)                          # one 16 B load
+for k in 0..clause_count:                   # at most four clauses
+    patch = ctx.controller_bit if clause[k].patched else 0   # "you control"
+    if sig & (clause[k].mask | patch) == clause[k].want | patch:   # ~6 instructions
+        return run(residual, r0 = o, r1 = k) if residual else true
+return false                                # no clause hit
 ```
 
 | Step | Cost |
@@ -188,13 +160,7 @@ the context) plus a two-op residual (`NE r2, r0, ctx.self`; `RETURN r2`). A
 filter whose disjunctive form needs more than four clauses keeps the shared atoms
 in one clause and moves the rest to the residual: slower, still correct.
 
-```mermaid
-xychart-beta
-  title "Object predicate kinds per front end"
-  x-axis ["phase.rs TargetFilter", "oracle-ir ObjectFilter", "Forge CardProperty"]
-  y-axis "kinds" 0 --> 300
-  bar [61, 112, 297]
-```
+<div class="stats cols3"><div class="stat"><span class="stat-q">phase.rs TargetFilter</span><span class="stat-v">61</span><span class="stat-u">object predicate kinds</span></div><div class="stat"><span class="stat-q">oracle-ir ObjectFilter</span><span class="stat-v">112</span><span class="stat-u">object predicate kinds</span></div><div class="stat"><span class="stat-q">Forge CardProperty</span><span class="stat-v">297</span><span class="stat-u">object predicate kinds</span></div></div>
 
 Counts are enum variants or string branches at the pins in 02's
 [reference section](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/02-ir-program-filters.md#how-the-reference-engines-do-it).
@@ -212,17 +178,6 @@ Read-sets matter because views cache (filter, object) results and refresh one
 only when its read-set meets a dirty bit ([One door](05-one-door.md)).
 
 ## Keyword templates
-
-```mermaid
-flowchart LR
-  KW["keyword row"] --> SB["sig bit"]
-  KW --> AB["abilities"]
-  KW --> ST["statics"]
-  KW --> RP["replacements"]
-  KW --> CK["checks"]
-  KW --> CO["cast options"]
-  KW --> EV["event kinds"]
-```
 
 | Keyword | Sig bit | Expands to | Instances |
 |---|---|---|---|

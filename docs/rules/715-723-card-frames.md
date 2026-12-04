@@ -31,7 +31,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 716.3 | Choose normal or Adventure as you cast | `gx-core::control::cast` 601.2a | `frame` | follows |
 | 716.3a, 716.3b | Only the inset is checked and exists on the stack | `gx-view::cast_cand`, `gx-view::chars` layer 0 by `cast_as` | `view` | follows |
 | 716.3c | A copy of an Adventure spell is an Adventure | `gx-core::exec` copy keeps `cast_as` | `op` | follows |
-| 716.3d | Resolves to exile; its controller may cast the creature later from there | `gx-core::control::resolve` exile; `CeRecord` cast permission | `frame` | follows: the permission is the owner's |
+| 716.3d | Resolves to exile; its controller may cast the creature later from there, or play it when it is a land (`gx-core::control::land` lists a card on an adventure with its main face); a spell that is countered or does not resolve goes to the graveyard, not to exile. Scenarios: `a-land-on-an-adventure-is-played-from-exile`, `the-land-drop-used-hides-the-land-on-an-adventure`, `a-countered-adventure-goes-to-its-owners-graveyard`, `an-adventure-with-an-illegal-target-goes-to-its-owners-graveyard`, `an-adventurer-commander-returns-to-the-command-zone-after-its-adventure`, `a-card-on-an-adventure-of-a-departed-seat-is-offered-to-no-one` | `gx-core::control::resolve` exile; `gx-core::control::land`; `CeRecord` cast permission | `frame` | follows: the permission is the owner's |
 | 716.4 | Elsewhere: normal characteristics only | `gx-state::zone` face reset | `event` | follows |
 | 716.5 | Choosing the inset's name | `gx-core::control::choose` (`choose::kind::NAME`, `Program::choosable_names`, `Program::name_count`) | `decision` | follows |
 | 717 | Group title | none | `definition` | none |

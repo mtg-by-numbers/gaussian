@@ -22,9 +22,10 @@ use crate::sim::world::{Refuse, World};
 use crate::sim::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, world_index};
 
 use super::Outcome;
-use super::key::{Cands, candidates};
+use super::key::Cands;
 use super::macros::{declaration, macro_candidates};
 use super::node::{NONE, Tree};
+use super::pay::{self, Ask, Buf, Plans};
 use super::tt::Tt;
 
 mod leaf;
@@ -91,6 +92,13 @@ struct Sim {
     ord: u32,
     /// Decisions the walks answered.
     spent: u32,
+}
+
+/// The root's candidates and the payment plans their lead cast's edges stand
+/// for.
+struct RootPoint {
+    cands: Cands,
+    plans: Plans,
 }
 
 /// The tree searcher: the world buffers, the world maker, one policy clone
@@ -187,7 +195,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             tt.clear();
             root_key = Some(tt.key(root.g, seat));
         }
-        let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {
+        let Some(rp) = self.root_point(root, cx, cfg, &mut out) else {
             return out;
         };
         out.searched = true;
@@ -230,13 +238,14 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 ord: 1,
                 spent: 0,
             };
-            if self.simulate(root.codes, r0, dec, &rc, &mut sim, &mut out) {
+            if self.simulate(root.codes, r0, dec, &rp, &mut sim, &mut out) {
                 out.scored += 1;
             } else {
                 out.stalled += 1;
             }
         }
-        self.choose(r0, &rc, &mut out);
+        self.choose(r0, &rp.cands, &mut out);
+        out.plan_merged += u32::from(rp.plans.merged);
         out
     }
 
@@ -268,7 +277,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         cx: &SearchCtx,
         cfg: &Config,
         out: &mut Outcome,
-    ) -> Option<Cands> {
+    ) -> Option<RootPoint> {
         let seat = root.answerer();
         let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
         let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
@@ -299,18 +308,23 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if declaration(&root.dec) && !walk::searched(&root.dec, root.prev) {
             return None;
         }
+        let mut plans = Plans::default();
         let rc = if declaration(&root.dec) {
             macro_candidates(&self.world.g, &root.dec, seat, root.codes, out.base, cap)
         } else {
-            candidates(
-                &self.world.g,
-                &root.dec,
-                seat,
-                root.codes,
-                out.base,
+            let ask = Ask {
+                dec: &root.dec,
+                searching: seat,
+                codes: root.codes,
+                base: out.base,
                 cap,
-                cfg.edge_state,
-            )
+                edge_state: cfg.edge_state,
+            };
+            let World { g, d, x, .. } = &mut self.world;
+            let mut buf = Buf { g, d, x };
+            let (rc, p) = pay::planned(&mut buf, self.program, &ask, cfg.payment_plans);
+            plans = p;
+            rc
         };
         out.raw_keyed += u32::from(rc.raw);
         out.cut += u32::from(rc.cut);
@@ -319,7 +333,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             *k = c.key;
         }
         out.variant = rc.c[0].variant;
-        (rc.n >= 2).then_some(rc)
+        (rc.n >= 2).then_some(RootPoint { cands: rc, plans })
     }
 
     /// The root edge with the most visits, ties to candidate order; the base

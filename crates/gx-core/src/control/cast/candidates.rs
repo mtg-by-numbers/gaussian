@@ -14,6 +14,8 @@ use gx_view::derive::ViewId;
 use super::super::{Ctx, GameStore, StepError};
 use super::SLOT_BASE;
 use crate::exec::zone_code;
+
+mod feasible;
 use crate::target;
 
 /// The single shared zone `spec.zones` names, if it names only one shared zone.
@@ -238,7 +240,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         // castability hook (it answers as `first_candidate` until those
         // lanes fill it).
         let found = if t.filter.needs & (needs::X | needs::TARGETS) != 0 {
-            super::feasible::spec(cx, spell, t, slot, seat)?
+            feasible::spec(cx, spell, t, slot, seat)?
         } else {
             first_candidate(cx, t, slot, (seat, 0))?.is_some()
         };

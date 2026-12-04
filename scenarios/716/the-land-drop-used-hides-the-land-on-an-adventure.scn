@@ -1,0 +1,31 @@
+# With the turn's land play already used, a land on an adventure is not
+# offered either (CR 305.2): it stays in exile until a later turn.
+scenario the-land-drop-used-hides-the-land-on-an-adventure
+cites 716.3d 305.2
+source cr-rule 716.3d
+seats 2
+format duel
+tag faces play limit
+def "Wayside Field" land back "Field Errand" layout adventure
+def "Field Errand" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Wayside Field" as @field
+card p1 hand "Moss Plot" as @plot
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @field face 1 as inset target p2
+p1 pass
+p2 pass
+p1 play @plot
+
+[expect]
+zone @field exile
+lands-played p1 1
+not-playable @field

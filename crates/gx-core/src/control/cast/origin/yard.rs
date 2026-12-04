@@ -97,5 +97,5 @@ pub(super) fn yard_castable<
     if !held {
         return Ok(false);
     }
-    printed_testable(cx, seat, (slot, card), &spell, memo, true)
+    printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
 }

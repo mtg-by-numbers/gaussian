@@ -14,6 +14,11 @@
 //!   whose defender is the live opponent with the lowest life (ties: the
 //!   lowest seat relative to the attacker), then `DONE` when none is left.
 //!
+//! A cast's payment plans are macro edges too ([`super::pay`],
+//! `Config::payment_plans`): [`Variant::Plan`] names one, and which plan is
+//! meant comes from the edge key's signature (bits 8-23), not from the
+//! variant; its step rule is [`super::pay::plan_step`].
+//!
 //! A variant is available when its first step is legal in the world at hand.
 //! A step that fails part-way is finished by the base policy and counted
 //! (`macro_failed`). [`macro_step`] is the one rule, so a driver that plays a
@@ -37,6 +42,9 @@ pub enum Variant {
     None = 1,
     /// Every attacker the rule finds, at the weakest live opponent.
     All = 2,
+    /// A cast's payment plan ([`super::pay`]); the key's signature names
+    /// which plan, and [`super::pay::plan_step`] plays it.
+    Plan = 3,
 }
 
 /// [`macro_step`]'s answer when the variant has no legal step here.
@@ -106,7 +114,7 @@ pub fn macro_step(v: Variant, g: &St, dec: &Decision, codes: &[u32], base: u16) 
                 .map(|i| i as u16)
                 .or_else(|| done(codes))
         }
-        Variant::All => None,
+        Variant::All | Variant::Plan => None,
     };
     step.unwrap_or(NO_STEP)
 }

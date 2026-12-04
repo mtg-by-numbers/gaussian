@@ -146,8 +146,12 @@ impl RawSearch {
             }
             Some(_) => return Err(("cpuct", "`cpuct` is above 0 and at most 1000".into())),
         };
+        let payment_plans = match self.payment_plans.unwrap_or(u32::from(d.payment_plans)) {
+            0 | 1 => 1,
+            n @ (2 | 3) => n as u8,
+            _ => return Err(("payment_plans", "`payment_plans` is 1..=3".into())),
+        };
         reserved("fpu", self.fpu, 0.0)?;
-        reserved("payment_plans", self.payment_plans.map(|n| n.max(1)), 1)?;
         reserved("rollout_random", self.rollout_random, false)?;
         reserved("dedupe_rollouts", self.dedupe_rollouts, false)?;
         reserved("node_cache", self.node_cache, 0)?;
@@ -175,6 +179,7 @@ impl RawSearch {
                     .map_or(d.leaf_settle, SettleMode::into_settle),
                 prior_top_k,
                 widen_visits,
+                payment_plans,
                 ..Config::DEFAULT
             },
         })
@@ -203,6 +208,11 @@ pub fn label(policy: &str, s: &Search) -> String {
             u32::from(dc.prior_top_k),
         ),
         ("widen_visits", c.widen_visits, dc.widen_visits),
+        (
+            "payment_plans",
+            u32::from(c.payment_plans),
+            u32::from(dc.payment_plans),
+        ),
     ] {
         if v != dv {
             parts.push(format!("{k}={v}"));

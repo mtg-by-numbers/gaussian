@@ -5,8 +5,8 @@ use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::super::{Ctx, GameStore, StepError};
-use super::super::candidates::first_candidate;
+use super::super::first_candidate;
+use crate::control::{Ctx, GameStore, StepError};
 
 /// Whether `t` has a legal candidate.
 pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

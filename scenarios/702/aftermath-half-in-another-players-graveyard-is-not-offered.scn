@@ -1,0 +1,23 @@
+# Aftermath is cast from its owner's graveyard only: the half of a card in an
+# opponent's graveyard is not offered (CR 702.127a).
+scenario aftermath-half-in-another-players-graveyard-is-not-offered
+cites 702.127a
+source cr-rule 702.127a
+seats 2
+format duel
+tag cast keyword aftermath faces
+def "Ash and Ember" instant sorcery cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Half" sorcery cost {2}{B} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p2 graveyard "Ash and Ember" as @ae
+mana p1 {B}{B}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-face @ae 2 aftermath
+not-castable-face @ae 2 half
