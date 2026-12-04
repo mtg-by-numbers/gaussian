@@ -646,10 +646,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: *n,
                 filter: words_filter(fw, 0, ids, m)?,
             }),
-            // CR 601.2f, 118.7 broken: the reduction counts nothing (a
-            // per-object amount of 0), so the activated ability's whole mana
-            // cost is charged. The wrong engine of M1T-2.
-            LegWord::ReduceEach(per, fw) => reduce_each(*per, fw, ids, m),
+            LegWord::ReduceEach(per, fw) => super::cr2_costs::reduce_each(*per, fw, ids, m),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {
@@ -660,21 +657,6 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
         });
     }
     Ok(out)
-}
-
-/// One "costs `per` less for each ..." leg (CR 601.2f, 118.7). The wrong
-/// engine of M1T-2 counts nothing: the per-object amount is 0, so the whole
-/// mana cost is charged.
-fn reduce_each(per: u8, fw: &FilterWords, ids: &mut Ids, m: Mutation) -> Result<Leg, String> {
-    Ok(Leg {
-        kind: leg::REDUCE_EACH,
-        n: if m == Mutation::ActivationReductionDropped {
-            0
-        } else {
-            u16::from(per)
-        },
-        filter: words_filter(fw, 0, ids, m)?,
-    })
 }
 
 /// A routine's text as the mutation reads it: under `OpponentsAreEveryone`
