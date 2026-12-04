@@ -26,10 +26,14 @@ flowchart LR
 ```
 
 **Power-sum leg.** The leg asks for untapped creatures you control other
-than the source with total power at least N. `cast_cand` tests it with one
-sum over the candidate set's power (it is monotone: if the full set falls
-short, no subset meets it); the `Choose` frame then takes a subset. A
-creature that can't crew is filtered out of the candidate set.
+than the source with total power at least N. The activator picks the subset
+(CR 702.122a "any number"), so `cast_cand` tests it with one sum over the
+candidate set's *positive* powers: a negative power is left out of the
+subset, which keeps the sum monotone (if the positives fall short, no subset
+meets it). The `Choose` frame then takes a subset, and its running total is
+signed (a negative pick lowers it); `DONE` is offered once that total
+reaches N. A creature that can't crew, or that a replacement keeps untapped,
+is filtered out of the candidate set.
 
 | Facet | Read | Written |
 |---|---|---|
@@ -69,7 +73,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows; gx follows (1 scn) |
 | 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | the cost leg `gx-core::control::activate::costs::tap` (`leg::TAP_POWER`: any number of untapped creatures other than the source, total power N or more, `DONE` once reached); the crew effect and the keyword's compile row land with M1L-3b | `frame` | partial: the leg pays, the effect and the compile row are M1L-3b; gx unbuilt |
+| 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | the cost leg `gx-core::control::activate::costs::tap` (`leg::TAP_POWER`: any number of untapped creatures other than the source, some subset whose total power is N or more, `DONE` once a signed running total reaches it); the crew effect and the keyword's compile row land with M1L-3b | `frame` | partial: the leg pays, the effect and the compile row are M1L-3b; gx unbuilt |
 | 702.122b-702.122c | Crew: "crews" and "crewed by" | `gx-state::event` `Act` (crewed) with the tapped set; `LINK` crewed-by list until end of turn | `event` | follows; gx unbuilt |
 | 702.122d | Crew: "can't crew Vehicles" | object leg filter excludes that restriction bit | `filter` | follows; gx unbuilt |
 | 702.122e | Crew: "becomes crewed" means a crew ability resolves | `gx-state::event` `Act` (became crewed) from the routine | `event` | follows; gx unbuilt |
@@ -127,11 +131,13 @@ of one power-sum leg kind.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | A crew leg of 3: two 2/2 creatures pay it, one does not, and the activator may stop once the total is reached | 702.122a |
+| A crew leg of 3 beside two -1/1 creatures: the two 2/2s are the subset that pays, and the -1/1s stay untapped | 702.122a |
+| A crew leg's running total is signed: -1/1, -1/1, 2/2, 2/2 is 2, so `done` is not offered until a third 2/2 lands | 702.122a |
 | A summoning-sick creature crews a Vehicle | 702.122a |
 | A creature with "can't crew Vehicles" is not offered as a crew leg | 702.122d |
 | "Whenever this Vehicle becomes crewed" triggers once for a crew ability with three creatures tapped | 702.122e |

@@ -17,23 +17,31 @@
 //! Where the progress lives: [`leg::TAP_UNTAPPED`] counts its picks in the
 //! frame's `part` byte high nibble, as every multi-object leg does. A
 //! [`leg::TAP_POWER`] leg may tap any number of creatures, past that nibble's
-//! 15, so its running total is a 16-bit word: the cost plan's `x`
-//! (05-cost-plan.toml, offset 14), which an `Activate` frame never writes (a
-//! spell's announced X lives there; an ability's X is the stack object's
+//! 15, so its running total is a signed 16-bit word: the cost plan's `x`
+//! (05-cost-plan.toml, offset 14), read as the bits of an `i16` (a negative
+//! power lowers the total, CR 107.1b), which an `Activate` frame never writes
+//! (a spell's announced X lives there; an ability's X is the stack object's
 //! `cast_x`, [`super::power_x`]). The nibble only marks the leg started.
 //!
+//! A permanent a replacement keeps untapped cannot pay a tap cost (CR 101.2,
+//! 614.17c): the tap the cost would make never happens, so it is no candidate
+//! here and adds no power, as `cast::convoke` decides for its own taps.
+//!
 //! Cost: only an ability that carries one of the legs reaches this module;
-//! the listing reads one walk of the battlefield segment for such an ability.
+//! the listing reads one walk of the battlefield segment for such an ability,
+//! plus one replacement probe per candidate while a tap replacement is in
+//! play.
 
 use core::mem::offset_of;
 
 use gx_prog::spell::{Leg, leg};
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, ViewId};
+use gx_view::repl_index;
 
 use super::super::super::combat::members;
 use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
@@ -60,10 +68,10 @@ fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether `seat` can pay leg `l` now (CR 602.2b, 702.122a): [`leg::TAP_UNTAPPED`]
-/// has `n` candidates, [`leg::TAP_POWER`] has candidates whose powers sum to
-/// `n` or more (a negative power lowers the sum, CR 107.1b). Every caller has
-/// pulled `chars`. The count stops at `n` candidates; the sum reads every one
-/// of them, since a negative power further on lowers it again.
+/// has `n` candidates, [`leg::TAP_POWER`] has candidates with a subset whose
+/// powers sum to `n` or more, which is the sum of its positive powers, the
+/// activator leaving every negative one out (CR 107.1b). Every caller has
+/// pulled `chars`. The count stops at `n` candidates.
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -81,7 +89,7 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             continue;
         }
         if l.kind == leg::TAP_POWER {
-            have += power(cx, si);
+            have += power(cx, si).max(0);
         } else {
             have += 1;
             if have >= need {
@@ -110,12 +118,48 @@ pub(super) fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// A [`leg::TAP_POWER`] leg's running total: the powers of the creatures it
-/// has tapped so far.
+/// has tapped so far, signed (CR 107.1b) in the word's bits.
 pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> u16 {
-    cx.read(f.at as usize + TOTAL_AT, 2) as u16
+) -> i16 {
+    cx.read(f.at as usize + TOTAL_AT, 2) as u16 as i16
+}
+
+/// Whether a total of `t` reaches the leg's `n` (CR 702.122a): signed, so a
+/// total below 0 is short of every `n`.
+const fn reached(t: i16, n: u16) -> bool {
+    t as i32 >= n as i32
+}
+
+/// Whether a `class::CANT` replacement keeps the permanent in `si` untapped
+/// (CR 101.2, 614.17c), so a tap cost cannot be paid with it: the tap would
+/// not happen. Expects `chars` pulled; an index that cannot be read proves no
+/// prohibition, as `cast::convoke::tap_prohibited` does.
+pub(super) fn cant_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    if cx.pull(ViewId::ReplIndex).is_err() {
+        return false;
+    }
+    let Ok(idx) = repl_index::read(&*cx.d) else {
+        return false;
+    };
+    if idx.kinds() & EventKind::Tap.mask() == 0 {
+        return false;
+    }
+    let Some(inc) = cx.g.regions().slots.get(si).map(|s| s.incarnation) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: inc,
+    };
+    let ch = cx.d.view();
+    let ev = Event::tap(0, obj.to_u32());
+    let cand = crate::replace::probe(cx.g, &idx, &ch, &ev, &repl_index::EMPTY, &[]);
+    !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
 }
 
 /// The cost stage's arm for a [`leg::TAP_POWER`] leg (CR 702.122a): it ends
@@ -139,7 +183,7 @@ pub(super) fn run_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if !left(cx, l, w) {
         // Nothing is left to tap: paid only if the total already reaches `n`
         // (CR 702.122a, 601.2h), else the activation rolls back.
-        if total(cx, f) < l.n {
+        if !reached(total(cx, f), l.n) {
             return Ok(Paid::Fail);
         }
         cx.set(at + PART, 1, u64::from(nx))?;
@@ -159,7 +203,7 @@ fn may_stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     l: &Leg,
 ) -> bool {
-    l.kind == leg::TAP_POWER && total(cx, f) >= l.n
+    l.kind == leg::TAP_POWER && reached(total(cx, f), l.n)
 }
 
 /// The `DONE` row of a [`leg::TAP_POWER`] leg's decision list, beside every
@@ -209,12 +253,12 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         debug_assert!(u32::from(moved >> 4) <= NIBBLE as u32);
         cx.set(at + PART, 1, u64::from(moved))?;
     } else {
-        // CR 107.1b: a negative power lowers the total, which a 16-bit word
-        // cannot hold below 0. Clamping there is exact for every leg of this
-        // kind: a total below 0 fails `n >= 1` either way.
+        // CR 107.1b: a negative power lowers the total, so the word keeps its
+        // sign; it saturates at the `i16` bounds, past which a total is over
+        // or short of every `n` either way.
         let t = i64::from(total(cx, f)) + power(cx, si);
-        let t = t.clamp(0, i64::from(u16::MAX)) as u16;
-        cx.set(at + TOTAL_AT, 2, u64::from(t))?;
+        let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+        cx.set(at + TOTAL_AT, 2, u64::from(t as u16))?;
     }
     let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
     let o = ObjRef {
@@ -222,6 +266,8 @@ pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         incarnation: inc,
     };
     // Tap replacements and "becomes tapped" triggers see it (D4, CR 603.2),
-    // as they do for `{T}`.
+    // as they do for `{T}`. A `class::CANT` tap row makes the permanent no
+    // candidate ([`cant_tap`]), so this tap always happens; a row that
+    // suspends is decided when its `Replace` frame resolves.
     super::emit(cx, f, &Event::tap(0, o.to_u32())).map(|_| ())
 }

@@ -20,6 +20,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::{ReplDef, class as rclass, filter as rfilter, routine};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -38,6 +39,20 @@ const WITHERER: u16 = 4;
 const SHELL: u16 = 5;
 /// Card 6: vanilla filler for libraries.
 const FILLER: u16 = 6;
+/// Card 7: a 2/2 creature a `class::CANT` replacement keeps untapped (CR 101.2).
+const LOCK: u16 = 7;
+
+/// "This permanent can't become tapped" as a replacement on its own tap.
+const CANT_TAP_REPL: [ReplDef; 1] = [ReplDef {
+    kind: K::Tap,
+    zq: 0,
+    qualifier: 0,
+    class: rclass::CANT,
+    flags: 0,
+    routine: routine::code(routine::DROP, 0),
+    affected: rfilter::SELF,
+    source: rfilter::ANY,
+}];
 
 const R_TAP_THREE: u16 = 100;
 const R_TAP_THREE_AND_SELF: u16 = 103;
@@ -165,6 +180,12 @@ impl Program for Book {
                 toughness: 1,
                 ..Face::default()
             },
+            LOCK => Face {
+                types: CREATURE,
+                power: 2,
+                toughness: 2,
+                ..Face::default()
+            },
             _ => Face::default(),
         }
     }
@@ -173,6 +194,12 @@ impl Program for Book {
     }
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
+    }
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+    fn repl_defs(&self, card: u16, _: u8) -> &[ReplDef] {
+        if card == LOCK { &CANT_TAP_REPL } else { &[] }
     }
     fn spell(&self, _: u16, _: u8) -> Option<Spell<'_>> {
         None
@@ -457,10 +484,10 @@ fn the_sources_own_tap_pays_no_tap_leg() {
     drop(guard);
 }
 
-/// CR 702.122a, 613.4c, 107.1b: the leg sums the layer-7 powers of the
-/// creatures it may tap, the source never a candidate; a tapped or phased-out
-/// creature adds nothing, and a negative power lowers the total, so the sum
-/// that reaches N is exact.
+/// CR 702.122a, 613.4c: the leg sums the layer-7 powers of the creatures it
+/// may tap, the source never a candidate; a tapped or phased-out creature adds
+/// nothing, and a negative power pays no part of a subset the activator may
+/// leave out (CR 107.1b).
 #[test]
 fn total_power_pays_the_crew_leg() {
     let mut w = World::new();
@@ -488,12 +515,122 @@ fn total_power_pays_the_crew_leg() {
     assert!(!w.offered(hull, 0), "a phased-out 2/2 adds no power");
     w.phase_in(two);
 
-    // A negative power lowers the total (CR 107.1b): 2 + 2 + (-1) is exactly
-    // 3, and a second -1 is 2, one short.
+    // CR 702.122a: the activator picks the subset, so a negative power is
+    // simply left out (CR 107.1b). Two 2/2s reach 3 whatever -1/1s stand
+    // beside them.
     let _witherer = w.put(0, bf, WITHERER);
-    assert!(w.offered(hull, 0), "4 - 1 is exactly 3");
+    assert!(w.offered(hull, 0), "the two 2/2s still reach 3");
     let _other = w.put(0, bf, WITHERER);
-    assert!(!w.offered(hull, 0), "one more -1 power is 2, one short");
+    assert!(
+        w.offered(hull, 0),
+        "the -1/1s are no part of the subset that pays"
+    );
+    drop(guard);
+}
+
+/// CR 702.122a, 107.1b: the leg is payable when the powers of *some* subset
+/// reach N, which is the sum of the positive powers. Two 2/2s beside two
+/// -1/1s pay a total of 3: the activator taps the 2/2s and leaves the
+/// witherers untapped.
+#[test]
+fn a_subset_of_the_positive_powers_pays_the_leg() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hull = w.put(0, bf, HULL);
+    let _a = w.put(0, bf, WITHERER);
+    let _b = w.put(0, bf, WITHERER);
+    let _dec = w.step();
+
+    let guard = gx_alloc::check::arm();
+    assert!(!w.offered(hull, 0), "two -1/1s alone are short of 3");
+    let _one = w.put(0, bf, OX);
+    assert!(!w.offered(hull, 0), "one 2/2 is short of 3");
+    let _two = w.put(0, bf, OX);
+    assert!(
+        w.offered(hull, 0),
+        "the two 2/2s are a subset whose total is 4"
+    );
+    drop(guard);
+}
+
+/// CR 702.122a, 107.1b: the running total is a signed count of the powers
+/// tapped so far, not a floor at zero. Picking -1/1, -1/1, 2/2, 2/2 leaves a
+/// true total of 2, so `DONE` is not offered at 3 until a third 2/2 lands.
+#[test]
+fn the_running_total_keeps_its_sign() {
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hull = w.put(0, bf, HULL);
+    let one = w.put(0, bf, OX);
+    let two = w.put(0, bf, OX);
+    let three = w.put(0, bf, OX);
+    let low1 = w.put(0, bf, WITHERER);
+    let low2 = w.put(0, bf, WITHERER);
+    let mut dec = w.step();
+    dec = w.pass_to(dec, 0, gx_core::control::step::id::MAIN1);
+
+    let guard = gx_alloc::check::arm();
+    dec = w.apply_code(&dec, World::act_code(hull, 0));
+    for o in [low1, low2, one, two] {
+        dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(o.slot) + 16));
+    }
+    assert!(
+        !w.has_code(&dec, code(class::DONE, 0)),
+        "-1 -1 + 2 + 2 is 2, one short of 3"
+    );
+    dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(three.slot) + 16));
+    let _dec = w.pass_both(dec);
+    assert_eq!(
+        w.g.seats[0].life, 21,
+        "the leg paid, so the ability resolved"
+    );
+    drop(guard);
+}
+
+/// CR 101.2, 602.2b, 614.17c: a `class::CANT` replacement that keeps a
+/// permanent from becoming tapped makes its tap no tap at all, so it is no
+/// candidate for a tap leg and its power pays no part of a crew leg.
+#[test]
+fn a_permanent_that_cannot_become_tapped_pays_no_tap_leg() {
+    // The three-permanent leg: the source, a 2/2 and the locked permanent are
+    // two candidates, not three (CR 602.2b).
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let tapper = w.put(0, bf, TAPPER);
+    let _one = w.put(0, bf, OX);
+    let _lock = w.put(0, bf, LOCK);
+
+    let guard = gx_alloc::check::arm();
+    assert!(
+        !w.offered(tapper, 0),
+        "the locked permanent cannot be one of the three"
+    );
+    drop(guard);
+
+    // The crew leg: a locked 2/2 could not pay, so its power adds nothing and
+    // it is never listed; two unlocked 2/2s still reach 3.
+    let mut w = World::new();
+    let bf = zone::battlefield(4);
+    let hull = w.put(0, bf, HULL);
+    let _one = w.put(0, bf, OX);
+    let lock = w.put(0, bf, LOCK);
+
+    let guard = gx_alloc::check::arm();
+    assert!(!w.offered(hull, 0), "the locked 2/2's power pays no crew");
+    let _two = w.put(0, bf, OX);
+    assert!(w.offered(hull, 0), "two crewerable 2/2s reach 3");
+    let d = w.step();
+    let dec = w.pass_to(d, 0, gx_core::control::step::id::MAIN1);
+    let ask = w.apply_code(&dec, World::act_code(hull, 0));
+    assert_eq!(
+        ask.kind,
+        DecisionKind::Choose,
+        "the leg asks for a creature"
+    );
+    assert!(
+        !w.has_code(&ask, code(class::CHOOSE, u32::from(lock.slot) + 16)),
+        "a permanent that cannot become tapped is no candidate (CR 614.17c)"
+    );
     drop(guard);
 }
 

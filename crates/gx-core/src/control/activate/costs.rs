@@ -120,6 +120,12 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if tap::taps(l.kind) && st & status::TAPPED != 0 {
         return false;
     }
+    // CR 101.2, 614.17c: a replacement that keeps the permanent untapped makes
+    // the tap the cost would pay no tap at all, so it is no candidate and adds
+    // no power, as `cast::convoke` decides for its own taps.
+    if tap::taps(l.kind) && tap::cant_tap(cx, si) {
+        return false;
+    }
     let v = cx.d.view();
     let Some(e) = gx_view::chars::get(&v, si) else {
         return false;
