@@ -53,7 +53,7 @@ entering object. No allocation.
 | Enlist (702.154) | optional attack cost (508.1g): tap a non-attacking creature you control; linked trigger: +X/+0 where X is that creature's power | [10 combat](../hld/10-combat.md), [08 triggers](../hld/08-triggers.md) | [`ENLIST`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L69) | [`EnlistAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/EnlistAbility.java) |
 | Ravenous (702.156) | replacement: enters with X +1/+1 counters; trigger on entry: if X is 5 or more, draw a card | [07 replacement](../hld/07-replacement.md), [08 triggers](../hld/08-triggers.md) | [`RAVENOUS`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L154) | [`RavenousAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/RavenousAbility.java) |
 | Living Metal (702.161) | static, layer 4: an artifact creature during your turn | [06 layers](../hld/06-layers.md) | [`LIVING_METAL`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L119) | [`LivingMetalAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/LivingMetalAbility.java) |
-| Toxic (702.164) | parameter N summed into a total toxic value (a `chars` field); read by `DEAL_DAMAGE` results stage | [10 combat](../hld/10-combat.md) | [`TOXIC`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L193) | [`ToxicAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ToxicAbility.java) |
+| Toxic (702.164) | parameter N in a layer-6 grant's `arg` byte, summed with the printed value into a total at the `DEAL_DAMAGE` results stage (CR 613.1f) | [10 combat](../hld/10-combat.md) | [`TOXIC`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/keyword/Keyword.java#L193) | [`ToxicAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/ToxicAbility.java) |
 
 </details>
 
@@ -89,9 +89,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows; gx unbuilt |
 | 702.161 | Living metal: group title | `gx-compile::keyword` keyword row | `compile` | none; gx n/a: group title |
 | 702.161a | Living metal: an artifact creature during your turn | `gx-view::ce` layer 4 entry gated on the active seat | `view` | follows; gx unbuilt |
-| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
-| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances); two equal printed instances both lower and add up (`gx-front` tests `two_equal_toxic_instances_both_lower_on_a_card`, `two_equal_toxic_instances_both_lower_on_a_token`; `gx-compile` test `two_toxic_one_instances_total_two`) | `view` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
-| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
+| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows |
+| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` printed value plus `gx-core::act::toxic` replaying the layer-6 grants (sum of instances, `AddKeywords` bits 56 to 63; CR 613.1f); two equal printed instances both lower and add up (`gx-front` tests `two_equal_toxic_instances_both_lower_on_a_card`, `two_equal_toxic_instances_both_lower_on_a_token`; `gx-compile` test `two_toxic_one_instances_total_two`) | `view`, `op` | follows |
+| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows |
 
 ## How the reference engines do it
 
@@ -117,7 +117,7 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -128,6 +128,9 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 | Devoid card in the hand is colourless for a "nonblack card" discard | 702.114a |
 | Enlist a 4/4: the attacker gets +4/+0; the 4/4 is pumped before resolution, X reads the new power | 702.154a |
 | Living metal Vehicle attacks on its controller's turn uncrewed; on an opponent's turn it is not a creature and can't block | 702.161a |
+| A banner grants toxic 2: combat damage gives two poison | 702.164a |
+| Printed toxic 1 plus a banner granting toxic 2: combat damage gives three poison | 702.164b |
+| Printed toxic 2 under a newer lose-all-abilities effect gives none; a newer banner granting toxic 1 gives one | 702.164a-b, 613.6 |
 | Two toxic instances (1 and 2): combat damage gives three poison | 702.164b-c |
 
 </details>

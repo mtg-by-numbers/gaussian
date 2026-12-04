@@ -71,6 +71,9 @@ group! {
     /// A granted toxic's value byte is dropped from the layer-6 part, so the
     /// grant adds nothing (CR 702.164a, 702.164b, 613.1f).
     GrantedToxicIgnored,
+    /// The layer-6 `RemoveAll` is dropped, so an older toxic grant is never
+    /// cleared from the replay's running total (CR 613.6).
+    ToxicRemoveAllIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -141,8 +144,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.164a", "702.164b", "613.1f"],
         &[
             "a-granted-toxic-gives-poison-with-combat-damage",
+            "toxic-instances-add-printed-and-granted",
             "losing-all-abilities-drops-printed-toxic",
         ],
+    ),
+    (
+        M::ToxicRemoveAllIgnored,
+        &["702.164b"],
+        &["losing-all-abilities-drops-printed-toxic"],
     ),
 ];
 
