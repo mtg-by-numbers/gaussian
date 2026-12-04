@@ -96,6 +96,19 @@ pub enum TriggerEvent {
     /// "whenever you gain life for the first time each turn". A count of one
     /// event's own points (life gained) is that gain's amount (CR 119.9).
     NthEachTurn(Box<TriggerEvent>, u8),
+    /// One or more counters of `counter` are put on an object of `objects`, by
+    /// a player of `by` (any when `None`): "whenever one or more +1/+1
+    /// counters are put on this creature, ..." (CR 603.2, 122.1a). A
+    /// once-each-turn limit is [`NthEachTurn`](Self::NthEachTurn) with `1`
+    /// (CR 603.2h).
+    CountersPut {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind.
+        counter: crate::effect::Counter,
+        /// Who puts them, any when `None`.
+        by: Option<PlayerSet>,
+    },
 }
 
 /// Timing limits of an activated ability (CR 602.5).

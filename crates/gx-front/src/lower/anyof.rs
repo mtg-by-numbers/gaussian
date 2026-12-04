@@ -177,6 +177,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::LosesLife(_) => Class::Other(6),
         T::Damage(_) => Class::Other(7),
         T::Discards(_) => Class::Other(8),
+        // CR 603.2, 122.1a: counters put is its own occurrence.
+        T::CountersPut { .. } => Class::Other(9),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) => class(inner),
@@ -190,6 +192,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f) | T::Attacks(f) | T::Blocks(f) | T::BecomesTapped(f) => Some(f),
         T::AttacksDefender { attackers, .. } => Some(attackers),
+        T::CountersPut { objects, .. } => Some(objects),
         T::NthEachTurn(inner, _) => objects(inner),
         T::Batch(inner) => objects(inner),
         _ => None,

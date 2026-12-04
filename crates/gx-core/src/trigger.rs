@@ -290,6 +290,11 @@ fn event_object(ev: &Event) -> u32 {
 /// Whether an event's row names an object in `a`.
 #[inline]
 fn names_object(ev: &Event) -> bool {
+    // CR 122.1a: counters on an object name it in `a`; counters on a seat
+    // name the seat, not an object.
+    if ev.event_kind() == Some(K::AddCounters) {
+        return ev.seat() == gx_state::event::SEAT_NONE && ev.a != 0;
+    }
     matches!(
         ev.event_kind(),
         Some(
@@ -446,6 +451,21 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return EntryMatch::None;
     }
+    // CR 122.1a: a counters row's qualifier is the counter kind it hears
+    // (`gx-view::trig_index::program_entry`), never a step id.
+    if ev.event_kind() == Some(K::AddCounters)
+        && e.qualifier != 0
+        && ev.c() & 0xff != u32::from(e.qualifier)
+    {
+        return EntryMatch::None;
+    }
+    // CR 603.2h: a once-each-turn row that already fired this turn is spent.
+    if e.flags & flags::ONCE_EACH_TURN != 0 {
+        let turn = turn_no(g);
+        if turn != 0 && last_turn(g, e.source, e.ability) == Some(turn) {
+            return EntryMatch::None;
+        }
+    }
     let ctl = controller_of(g, d, e);
     if !subject_ok(g, d, prog, e, at, ctl) {
         return EntryMatch::None;
@@ -545,6 +565,9 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     }
     if e.flags & flags::STATE != 0 {
         fl |= pflag::STATE;
+    }
+    if e.flags & flags::ONCE_EACH_TURN != 0 {
+        fl |= pflag::ONCE_EACH_TURN;
     }
     if e.subject_filter & filter::PROGRAM != 0 {
         fl |= pflag::PROGRAM;
@@ -647,6 +670,22 @@ fn on_stack<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> bool
     let r = g.regions();
     r.trig_records.iter().enumerate().any(|(i, m)| {
         !is_free(r.trig_free, i) && m.source == source && m.ability == ability && m.on_stack() != 0
+    })
+}
+
+/// The current turn number, as a trigger record's `last_turn` holds it
+/// (15 bits; 0 before the first turn).
+fn turn_no<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    (g.regions().turn_plan.turn_no & u32::from(u16::MAX >> 1)) as u16
+}
+
+/// The turn (source, ability) last triggered, from its trigger record
+/// (CR 603.2h); `None` when it has no record.
+fn last_turn<G: EmitStore + ?Sized>(g: &mut G, source: u32, ability: u16) -> Option<u16> {
+    let r = g.regions();
+    r.trig_records.iter().enumerate().find_map(|(i, m)| {
+        (!is_free(r.trig_free, i) && m.source == source && m.ability == ability)
+            .then(|| m.last_turn())
     })
 }
 

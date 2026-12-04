@@ -1,0 +1,59 @@
+# "Whenever one or more +1/+1 counters are put on this creature, draw a card.
+# This ability triggers only once each turn" (CR 603.2, 603.2h, 122.1a): the
+# first counters event of a turn draws, a second one the same turn does not,
+# and a counters event the next turn draws again.
+scenario a-counters-put-trigger-fires-once-each-turn
+cites 603.2 603.2h 122.1a
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger counters
+
+def "Moss Counterkeeper" creature 2/2 triggered-counters-put plus-one once-each-turn "DRAW ctx.controller, #1; RET"
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Counterkeeper" as @keeper tapped
+card p1 battlefield "Plain Bear" as @bear tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Nothing has put a counter on it yet.
+[expect]
+counter @keeper +1/+1 0
+count p1 library 5
+
+# The first counter of the turn: the trigger draws one card.
+[actions]
+p1 op ADD_COUNTERS @keeper +1/+1 1
+p1 pass
+p2 pass
+
+[expect]
+counter @keeper +1/+1 1
+count p1 library 4
+
+# A second counters event in the same turn: the once-each-turn limit stops it.
+[actions]
+p1 op ADD_COUNTERS @keeper +1/+1 1
+p1 pass
+p2 pass
+
+[expect]
+counter @keeper +1/+1 2
+count p1 library 4
+
+# A new turn resets the limit: on p2's turn the next counters event draws
+# again (p1's library is untouched by p2's draw step).
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p2 main1
+p2 op ADD_COUNTERS @keeper +1/+1 1
+p2 pass
+p1 pass
+
+[expect]
+counter @keeper +1/+1 3
+count p1 library 3

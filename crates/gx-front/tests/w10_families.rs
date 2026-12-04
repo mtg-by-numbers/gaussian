@@ -7,6 +7,7 @@
 gx_alloc::install!();
 
 use gx_front::lower::families::{self, ALL, Family};
+use gx_front::lower::lanes;
 
 #[test]
 fn family_names_are_distinct() {
@@ -23,7 +24,7 @@ fn family_names_are_distinct() {
 #[test]
 fn the_key_covers_every_family() {
     let key = families::key();
-    assert_eq!(key, families::key_of(&ALL));
+    assert_eq!(key, families::key_of(&ALL) + &lanes::key());
     for f in &ALL {
         assert!(key.contains(f.name), "{} missing from the key", f.name);
         assert!(
@@ -32,6 +33,10 @@ fn the_key_covers_every_family() {
             f.version
         );
         assert!(f.kinds.iter().all(|k| families::lowered(k)));
+    }
+    for l in lanes::ALL.iter().filter(|l| !l.kinds.is_empty()) {
+        assert!(key.contains(l.name), "{} missing from the key", l.name);
+        assert!(l.kinds.iter().all(|k| families::lowered(k)));
     }
 }
 

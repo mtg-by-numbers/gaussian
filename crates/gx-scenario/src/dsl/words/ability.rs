@@ -7,8 +7,10 @@
 //! routine. Parsing is tooling: it allocates.
 
 use super::Word;
+mod counters;
 use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, Tok, err, is_mana};
+use counters::counters_put_trigger;
 
 /// Which routine the last `activated` or `triggered` word opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -102,6 +104,11 @@ pub struct Triggered {
     /// `nth-each-turn N`: the Nth time this turn, `1` for the first (CR
     /// 603.2); `None` for a plain trigger.
     pub nth: Option<u8>,
+    /// `triggered-counters-put KIND`: the counter kind (`plus-one` or
+    /// `minus-one`) a counters-put trigger hears (CR 603.2, 122.1a).
+    pub counter: Option<String>,
+    /// `once-each-turn`: this ability triggers only once each turn (CR 603.2h).
+    pub once: bool,
     /// `batch`: "one or more" batch trigger (CR 603.2c).
     pub batch: bool,
     /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
@@ -361,6 +368,11 @@ pub(super) fn aim(d: &mut Def) -> Option<&mut Aim> {
 fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let w = c.word("a trigger event")?;
+    // CR 603.2, 603.2h, 122.1a: a trigger on counters put on the source, with
+    // the once-each-turn limit. The source is the subject (no `this` word).
+    if w == "counters-put" {
+        return counters_put_trigger(c, d);
+    }
     // CR 603.2: "the Nth time this turn you draw a card / gain life", one for
     // "the first time each turn". The phrase names the event itself, so it
     // takes no `batch`, `this` or `from` word.
@@ -422,6 +434,8 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.triggered.push(Triggered {
         on: on.to_string(),
         nth,
+        counter: None,
+        once: false,
         batch,
         this,
         filter,
@@ -690,6 +704,11 @@ pub const WORDS: &[Word] = &[
         name: "triggered",
         parse: triggered_word,
         help: "triggered EVENT [this|another] \"ASM\" (CR 603.1)",
+    },
+    Word {
+        name: "triggered-counters-put",
+        parse: counters_put_trigger,
+        help: "triggered-counters-put plus-one|minus-one [once-each-turn] \"ASM\" (CR 603.2, 603.2h, 122.1a)",
     },
     Word {
         name: "as-sorcery",
