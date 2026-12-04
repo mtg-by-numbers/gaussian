@@ -62,7 +62,7 @@ impl ScenarioProgram {
             hand_abilities: any(|r| r.hand_abilities != 0),
         };
         self.faced |= any(|r| r.face_down_cast);
-        self.triggers = any(|r| !r.triggers.is_empty());
+        self.triggers = any(|r| !r.triggers.is_empty() || !r.granted.is_empty());
         self.landwalk = any(|r| r.face.landwalk != 0);
         self.repl_defs = any(|r| !r.repl_defs.is_empty());
         self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]

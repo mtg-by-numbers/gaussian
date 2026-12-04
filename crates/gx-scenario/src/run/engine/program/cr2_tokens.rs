@@ -183,34 +183,39 @@ pub(super) fn row(
 }
 
 /// Installs Young Hero's intervening-if condition (`toughness <= 3` on the
-/// attached host, CR 111.10r, 603.4) into `p.conds`.
+/// enchanted creature, CR 111.10r, 603.4) into `p.conds`, keyed by the granted
+/// trigger's routine: its source is the creature, not the Role.
 fn link_role_conds(p: &mut ScenarioProgram, defs: &[&Def]) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
         if d.cr2_tokens.kind.as_deref() != Some("RoleYoungHero") {
             continue;
         }
-        let r = u16::try_from(i * super::ABILITIES)
-            .ok()
-            .and_then(|k| super::TRIGGER_ROUTINES.checked_add(k))
-            .ok_or((i, "too many triggered abilities".to_owned()))?;
-        let mut f = gx_prog::filter::Filter::ANY;
-        f.n = 1;
-        f.atoms[0] = gx_prog::filter::Atom {
-            kind: gx_prog::filter::atom::TOUGHNESS,
-            cmp: gx_prog::filter::cmp::LE,
-            value: 3,
-            clauses: 1,
-        };
-        f.atoms_n = 1;
-        p.conds.insert(
-            r,
-            gx_prog::spell::Cond {
-                kind: gx_prog::spell::cond::ATTACHED,
-                filter: f.with_reads(),
-                cmp: 0,
-                value: 0,
-            },
-        );
+        for k in 0..d.granted_triggers.len() {
+            let at = d.triggered.len() + k;
+            let r = (at < super::ABILITIES)
+                .then(|| u16::try_from(i * super::ABILITIES + at).ok())
+                .flatten()
+                .and_then(|r| super::TRIGGER_ROUTINES.checked_add(r))
+                .ok_or((i, "too many triggered abilities".to_owned()))?;
+            let mut f = gx_prog::filter::Filter::ANY;
+            f.n = 1;
+            f.atoms[0] = gx_prog::filter::Atom {
+                kind: gx_prog::filter::atom::TOUGHNESS,
+                cmp: gx_prog::filter::cmp::LE,
+                value: 3,
+                clauses: 1,
+            };
+            f.atoms_n = 1;
+            p.conds.insert(
+                r,
+                gx_prog::spell::Cond {
+                    kind: gx_prog::spell::cond::SOURCE,
+                    filter: f.with_reads(),
+                    cmp: 0,
+                    value: 0,
+                },
+            );
+        }
     }
     Ok(())
 }
@@ -231,6 +236,7 @@ fn mutate_roles(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
             M::KindEffectsLost => {
                 r.statics.clear();
                 r.triggers.clear();
+                r.granted.clear();
             }
             M::RoleStaticDropped => r.statics.clear(),
             M::RoleBonusLost
@@ -254,8 +260,8 @@ fn mutate_roles(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
                         != Some(gx_view::ce::part::Op::AddKeywords)
                 });
             }
-            M::SorcererNoScry if kind == "RoleSorcerer" => r.triggers.clear(),
-            M::YoungHeroNoCounter if kind == "RoleYoungHero" => r.triggers.clear(),
+            M::SorcererNoScry if kind == "RoleSorcerer" => r.granted.clear(),
+            M::YoungHeroNoCounter if kind == "RoleYoungHero" => r.granted.clear(),
             _ => {}
         }
     }
