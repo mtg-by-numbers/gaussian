@@ -89,6 +89,13 @@ pub enum LegWord {
     /// `cost tap-power N "FILTER"`: tap any number of untapped creatures
     /// other than the source whose total power is at least N (CR 702.122a).
     TapPower(u16, FilterWords),
+    /// `cost move-to-hand N "FILTER"`: return N permanents its controller
+    /// controls that pass the filter to their owners' hands, the activator
+    /// choosing (CR 118.3, 602.2b, 400.3).
+    MoveToHand(u16, FilterWords),
+    /// `cost move-to-exile N "FILTER"`: exile N such permanents (CR 118.3,
+    /// 602.2b, 406.2).
+    MoveToExile(u16, FilterWords),
     /// `cost add-counter KIND N`: put N counters of KIND on the source as a
     /// cost (CR 118.3, 602.2b); KIND is a counter id name (`stun`, `page`,
     /// `+1/+1`, ...) and N is 1 to 255.
@@ -615,6 +622,8 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::Discard(_, f)
             | LegWord::Tap(_, f)
             | LegWord::TapPower(_, f)
+            | LegWord::MoveToHand(_, f)
+            | LegWord::MoveToExile(_, f)
             | LegWord::RequiresControl(_, f) => Some(f),
             _ => None,
         });

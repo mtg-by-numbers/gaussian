@@ -213,7 +213,7 @@ impl<G: Layout> Game<G> {
             [Arg::Word(w), n, tail @ ..] if w == "ability" => (int_of(Some(n), "ability")?, tail),
             _ => (0, rest),
         };
-        // `target SEAT|@h` pairs, then `sacrifice @h` and `discard @h` cost
+        // `target SEAT|@h` pairs, then `sacrifice @h`, `discard @h` and `move @h` cost
         // choices, in the order the Activate frame asks (602.2b, 601.2c,
         // 601.2h): targets, then cost parts.
         let mut targets = Vec::new();
@@ -224,7 +224,9 @@ impl<G: Layout> Game<G> {
                 [Arg::Word(w), Arg::Handle(t)] if w == "target" => {
                     targets.push(self.slot_of(t)? + 16);
                 }
-                [Arg::Word(w), Arg::Handle(t)] if w == "sacrifice" || w == "discard" => {
+                [Arg::Word(w), Arg::Handle(t)]
+                    if matches!(w.as_str(), "sacrifice" | "discard" | "move") =>
+                {
                     costs.push(self.slot_of(t)? + 16);
                 }
                 other => return Err(refused(format!("activate {other:?}"))),

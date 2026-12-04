@@ -452,6 +452,23 @@ fn counter_leg(kind: u8, id: u8, n: u8) -> Leg {
     }
 }
 
+/// A cost leg that returns permanents to hand (`hand`) or exiles them; the
+/// destination-swapped wrong engine reads the other kind (CR 400.3, 406.2).
+fn move_leg(
+    hand: bool,
+    n: u16,
+    fw: &FilterWords,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Leg, String> {
+    let kind = if hand != (m == Mutation::MoveCostDestinationSwapped) {
+        leg::MOVE
+    } else {
+        leg::MOVE_EXILE
+    };
+    object_leg(kind, n, fw, ids, m)
+}
+
 /// An activated ability's cost parts, as the mutation reads them.
 pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>, String> {
     if m == Mutation::CostLegsDropped {
@@ -487,6 +504,9 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::SacrificeAsX(k, fw) => object_leg(m.recording_leg(*k), 1, fw, ids, m),
             LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
+            LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
+                move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
+            }
             // CR 118.3, 602.2b, 122.6: the counters ride in `n` (amount in
             // bits 0 to 7, kind in bits 8 to 15), as the leg reads them.
             LegWord::AddCountersSelf(id, n) => Ok(counter_leg(leg::ADD_COUNTERS_SELF, *id, *n)),

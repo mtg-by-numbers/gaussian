@@ -1,6 +1,6 @@
 //! `gx-scenario::dsl::words::ability::legs`: the cost words of an activated
 //! ability (`cost sacrifice | discard | discard-random | pay life | tap | tap-power |
-//! add-counter | remove-counter`), parsed into [`LegWord`]s.
+//! add-counter | remove-counter | move-to-hand | move-to-exile`), parsed into [`LegWord`]s.
 
 use super::{FilterWords, LegWord, MAX_COST, filter_words};
 use crate::dsl::{Cur, Problem, Tok, err};
@@ -18,7 +18,8 @@ pub(super) fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
 
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
 /// sacrifice-as-x WHAT "F" |
-/// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" | add-counter
+/// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" |
+/// move-to-hand N "F" | move-to-exile N "F" | add-counter
 /// KIND N | remove-counter KIND N`.
 pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
@@ -69,6 +70,15 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             })?;
             LegWord::TapPower(n, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 118.3, 602.2b: N permanents returned to hand or exiled.
+        "move-to-hand" => {
+            let n = count(c, "a move count")?;
+            LegWord::MoveToHand(n, filter_words(line, &c.string("a filter")?)?)
+        }
+        "move-to-exile" => {
+            let n = count(c, "a move count")?;
+            LegWord::MoveToExile(n, filter_words(line, &c.string("a filter")?)?)
+        }
         "add-counter" => super::cost_counters::leg(c, true)?,
         "remove-counter" => super::cost_counters::leg(c, false)?,
         "pay" => {
@@ -88,7 +98,9 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         w => {
             return err(
                 line,
-                format!("cost {w:?}: sacrifice, discard, pay life, tap, tap-power or a counter"),
+                format!(
+                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile or a counter"
+                ),
             );
         }
     })

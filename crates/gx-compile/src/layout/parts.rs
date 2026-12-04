@@ -2,7 +2,7 @@
 
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Players, Target as IrTarget, TargetBase, TargetKind};
+use gx_ir::effect::{Body, Destination, Players, Target as IrTarget, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_prog::spell::{self, On, seat, this};
 
@@ -101,6 +101,52 @@ fn without_other(f: &Filter) -> Filter {
         1 => rest.pop().unwrap_or(Filter::Any),
         _ => Filter::AllOf(rest),
     }
+}
+
+/// Whether `f` names the source anywhere ("another", CR 109.2): a chosen
+/// move leg keeps no such atom.
+fn mentions_source(f: &Filter) -> bool {
+    match f {
+        Filter::SameObject(ObjRef::Source) => true,
+        Filter::Not(x) => mentions_source(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(mentions_source),
+        _ => false,
+    }
+}
+
+/// A move cost leg (CR 118.3, 602.2b): a permanent the activator controls
+/// returns to its owner's hand (CR 400.3) or is exiled (CR 406.2), the
+/// activator choosing. "Another", the source itself, other zones and other
+/// destinations stay refused.
+fn move_leg(
+    set: &ObjSet,
+    count: u8,
+    to: Destination,
+    st: &Subtypes,
+) -> Result<spell::Leg, Refusal> {
+    let (
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None | Some(PlayerSet::One(PlayerRef::You)),
+            filter: f,
+        },
+        Destination::Hand | Destination::Exile,
+    ) = (set, to)
+    else {
+        return Err("engine:cost move".into());
+    };
+    if count == 0 || mentions_source(f) {
+        return Err("engine:cost move".into());
+    }
+    Ok(spell::Leg {
+        kind: if to == Destination::Hand {
+            spell::leg::MOVE
+        } else {
+            spell::leg::MOVE_EXILE
+        },
+        n: u16::from(count),
+        filter: filter::compile(f, Site::Other, st)?,
+    })
 }
 
 /// The filter of a tap cost (CR 602.2b, 702.122a): a shared battlefield set
@@ -206,7 +252,10 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::ReduceGenericEach { .. } => {
             return Err("engine:cost reduce each not built".into());
         }
-        CostPart::Move { .. } => return Err("engine:cost move not built".into()),
+        // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
+        // controls to its owner's hand, or exile it, the activator choosing
+        // which. "Another" and a move of the source itself stay refused.
+        CostPart::Move { set, count, to } => move_leg(set, *count, *to, st)?,
         CostPart::ReduceGenericIf { .. } => return Err("engine:cost reduce if not built".into()),
         // CR 118.3, 602.2b, 122.6: counters put on or removed from the source
         // as a cost. The legs carry the count in bits 0 to 7 and the kind in
