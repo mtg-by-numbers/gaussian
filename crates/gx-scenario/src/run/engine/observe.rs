@@ -101,6 +101,7 @@ impl<G: Layout> Game<G> {
                 check(u == *v, format!("pool {u}"))
             }
             Expect::Power(..) | Expect::Toughness(..) => self.power_or_toughness(e),
+            Expect::Loyalty(..) | Expect::Defense(..) => self.loyalty_or_defense(e),
             Expect::Decision(s, kind, step) => self.decision(*s, kind, step.as_deref()),
             Expect::Library(s, hs) => self.library_top(s.0, hs),
             Expect::Mode(h, v) => self.on_stack(h, |g, o| {
@@ -361,6 +362,36 @@ impl<G: Layout> Game<G> {
                 None => Observed::Unknown,
             },
             _ => Observed::Unknown,
+        }
+    }
+
+    /// Loyalty and defense (CR 306.5, 310.4): the object's loyalty or defense
+    /// counters while it is on the battlefield (CR 306.5c, 310.4c), and the
+    /// number printed on its card in every other zone (CR 306.5a, 310.4a).
+    fn loyalty_or_defense(&mut self, e: &Expect) -> Observed {
+        let (h, want, loyalty) = match e {
+            Expect::Loyalty(h, v) => (h, *v, true),
+            Expect::Defense(h, v) => (h, *v, false),
+            _ => return Observed::Unknown,
+        };
+        if let Err(err) = gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
+        {
+            return Observed::Broken(format!("loyalty: chars pull failed: {err:?}"));
+        }
+        let Some(si) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Observed::Differs("no live object".into());
+        };
+        let facts = self.g.facts();
+        let got = if loyalty {
+            gx_view::chars::loyalty(&facts, &self.prog, si)
+        } else {
+            gx_view::chars::defense(&facts, &self.prog, si)
+        };
+        let what = if loyalty { "loyalty" } else { "defense" };
+        match got {
+            Some(n) if i64::from(n) == want => Observed::Holds,
+            Some(n) => Observed::Differs(format!("{what} {n}")),
+            None => Observed::Broken(format!("{what}: no such slot")),
         }
     }
 

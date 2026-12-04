@@ -27,6 +27,20 @@ pub mod level_src;
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`.
+/// The amount of counter kind `kind` face `face` of card `card` enters with
+/// (CR 122.6): a planeswalker's printed loyalty (CR 306.5b) or a battle's
+/// printed defense (CR 310.4b), as its [`Program::entry`] rows hold it. 0 for
+/// a face that enters with none.
+pub fn printed_counter<P: Program + ?Sized>(p: &P, card: u16, face: u8, kind: u8) -> i16 {
+    let e = p.entry(card, face);
+    for (id, n) in e.counters {
+        if id != 0 && id == kind {
+            return i16::from(n);
+        }
+    }
+    0
+}
+
 pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
@@ -178,6 +192,18 @@ pub trait Program {
     fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
+    }
+    /// The loyalty number printed on face `face` of card `card` (CR 209.1,
+    /// 306.5b): the loyalty counters the face enters with, from the same
+    /// [`entry`](Self::entry) rows the entering path reads. 0 by default, and
+    /// for a face that enters with none.
+    fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
+        printed_counter(self, card, face, crate::sba_cand::counter::LOYALTY)
+    }
+    /// The defense number printed on face `face` of card `card` (CR 210.1,
+    /// 310.4b): the defense counters the face enters with. 0 by default.
+    fn printed_defense(&self, card: u16, face: u8) -> i16 {
+        printed_counter(self, card, face, crate::sba_cand::counter::DEFENSE)
     }
     /// Whether some face grants entering counters to other permanents its
     /// controller puts onto the battlefield ([`entry_grants`](Self::entry_grants);

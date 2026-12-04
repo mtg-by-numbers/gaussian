@@ -1,0 +1,35 @@
+# After layer 1 an object's copiable values are what layer 1 made it
+# (CR 613.2c): a creature that becomes a copy of a face-down permanent is the
+# nameless 2/2 profile, never the card under it (CR 708.2).
+scenario a-copy-takes-the-face-down-profile
+cites 613.2c 708.2
+source cr-rule 613.2c
+seats 2
+format duel
+tag layer copy face-down
+def "Marsh Vole" creature 2/2 colour R
+def "Hidden Colossus" creature cost {0} 5/6 keywords flying
+def "Mirror Rite" instant cost {0} target creature target permanent copy-of 1 eot
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 battlefield "Hidden Colossus" as @hidden face-down
+card p1 hand "Mirror Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @vole target @hidden
+p1 pass
+p2 pass
+
+# The Vole is the profile: a nameless 2/2 with no abilities.
+[expect]
+zone @vole battlefield
+power @vole 2
+toughness @vole 2
+colourless @vole
+not-keyword @vole flying
+same-name @vole @hidden

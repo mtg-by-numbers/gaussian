@@ -1,0 +1,30 @@
+# A face-down permanent shows the face-down profile and not its card
+# (CR 613.2b, 708.2a): the profile has no name, so two face-down permanents of
+# different cards share that one nameless profile.
+scenario a-face-down-permanent-has-no-name
+cites 613.2b 708.2a
+source cr-rule 613.2b
+seats 2
+format duel
+tag layer face-down
+def "Hidden Colossus" creature 5/6 keywords flying
+def "Marsh Vole" creature 2/2 colour R
+
+[setup]
+card p1 battlefield "Hidden Colossus" as @hidden face-down
+card p1 battlefield "Marsh Vole" as @vole face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+# Both are the nameless 2/2 profile, never their own cards.
+[expect]
+same-name @hidden @vole
+power @hidden 2
+toughness @vole 2
+colourless @hidden
+not-keyword @hidden flying

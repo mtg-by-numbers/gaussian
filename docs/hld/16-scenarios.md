@@ -192,7 +192,8 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "decision" SEAT DKIND [STEP] | "decision" "none" | "pool" SEAT N
            | "lost" SEAT | "alive" SEAT | "tapped" @h | "untapped" @h
            | "counter" @h KIND N | "damage" @h N | "power" @h INT
-           | "toughness" @h INT | "tape-empty"
+           | "toughness" @h INT | "loyalty" @h INT | "defense" @h INT
+           | "tape-empty"
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
            | "picked" (@h | "hidden")*
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h

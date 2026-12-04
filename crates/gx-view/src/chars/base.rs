@@ -72,6 +72,31 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     e
 }
 
+/// The loyalty of slot `slot` (CR 306.5): its loyalty counters while it is on
+/// the battlefield (CR 306.5c), and the number printed on its card in every
+/// other zone (CR 306.5a, [`Program::printed_loyalty`]). Counters stay with a
+/// phased-out permanent, which is still on the battlefield (CR 702.26b).
+pub fn loyalty(f: &Facts<'_>, prog: &dyn Program, slot: usize) -> Option<i16> {
+    let s = f.slots.get(slot)?;
+    Some(if s.zone == zone::battlefield(f.n) {
+        crate::sba_cand::counters_of(f, s, crate::sba_cand::counter::LOYALTY) as i16
+    } else {
+        prog.printed_loyalty(s.card, s.face)
+    })
+}
+
+/// The defense of slot `slot` (CR 310.4): its defense counters while it is on
+/// the battlefield (CR 310.4c), and the number printed on its card in every
+/// other zone (CR 310.4a, [`Program::printed_defense`]).
+pub fn defense(f: &Facts<'_>, prog: &dyn Program, slot: usize) -> Option<i16> {
+    let s = f.slots.get(slot)?;
+    Some(if s.zone == zone::battlefield(f.n) {
+        crate::sba_cand::counters_of(f, s, crate::sba_cand::counter::DEFENSE) as i16
+    } else {
+        prog.printed_defense(s.card, s.face)
+    })
+}
+
 /// A spell's mana value: the face's, plus the X chosen for it while it is on
 /// the stack (CR 202.3e). An ability on the stack reuses `cast_x` for
 /// its subject's LKI row, so it adds nothing; off the stack X counts as 0

@@ -170,6 +170,13 @@ pub enum Expect {
     Damage(String, u32),
     Power(String, i64),
     Toughness(String, i64),
+    /// `loyalty @h N`: the planeswalker's loyalty, its counters on the
+    /// battlefield and its printed number in every other zone (CR 306.5a,
+    /// 306.5c).
+    Loyalty(String, i64),
+    /// `defense @h N`: the battle's defense, its counters on the battlefield
+    /// and its printed number in every other zone (CR 310.4a, 310.4c).
+    Defense(String, i64),
     /// `tape-empty`: every recorded random result was consumed.
     TapeEmpty,
     /// `mode @h N...`: the modes the spell the handle's card became
