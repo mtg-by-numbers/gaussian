@@ -17,7 +17,7 @@ shard that is left with nothing prints nothing. A pattern that names no crate he
 `bench`: the gated rows in the order tools/bench/regress.py reads them, dealt round-robin.
 
 `bench-all`: every row of the baseline's results (the pins workflow measures them all, to rewrite the
-baseline), dealt the same way, with any gated row the baseline lacks last.
+baseline), dealt the same way, with any gated row the baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last.
 """
 import argparse
 import json
@@ -90,10 +90,14 @@ def bench_rows(j, b):
 
 
 def all_rows(doc, extra=()):
-    """Every `bench@seats` of a baseline's results in order, then the gated rows (`extra` too) it lacks."""
+    """Every `bench@seats` of a baseline's results in order, then the gated rows (`extra` too) it lacks,
+    then every row the bench measures (run.py ROWS) that is still missing: a new report-only row has to be
+    measured once to enter the baseline."""
     import regress  # noqa: E402  (tools/bench)
+    import run  # noqa: E402  (tools/bench)
     rows = [f"{r['bench']}@{r['seats']}" for r in doc.get("results", [])]
-    return rows + [k for k in regress.gate_config(doc, extra)[2] if k not in rows]
+    rows += [k for k in regress.gate_config(doc, extra)[2] if k not in rows]
+    return rows + [k for k in (f"{n}@{s}" for n, s in run.ROWS) if k not in rows]
 
 
 def bench_all_rows(j, b):
