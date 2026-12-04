@@ -553,6 +553,41 @@ fn library_order_payload_survives_replace_suspension() {
     );
 }
 
+/// A `LibraryRandomBottom` staged beside a draw that meets a choice: its
+/// count word and slot ids wait in the frame and the answer reads them back,
+/// so seat 1's top two cards end at the bottom, first listed highest of the
+/// placed cards (CR 401.4, 401.5; D2, D4; #1609).
+#[test]
+fn library_random_bottom_payload_survives_replace_suspension() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    for i in 0..5 {
+        t.card(100 + i, 1, zone::library(1));
+    }
+    t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    let (top, second) = {
+        let r = t.g.regions();
+        let seg = zone::segment(r.order, r.zones, r.index, zone::library(1));
+        (seg[0], seg[1])
+    };
+    let payload = [2, top, second];
+    let bottom = Event::new(K::LibraryRandomBottom, 0).with_seat(1).with_c(0);
+    let rows = [Event::draw(0, 0, 0), bottom];
+    assert!(matches!(
+        t.act::<NoJournal>(&rows, &[], &payload),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let o = t.answer::<NoJournal>(c[0]).unwrap();
+    assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+    assert_eq!(
+        library_cards(&mut t),
+        [102, 103, 104, 100, 101],
+        "the staged bottom list was lost"
+    );
+}
+
 /// A `CeAdd` staged beside a draw that meets a choice: the record waits in
 /// the frame, unlocked (14 words) and locked (14 + S/16 words), and the answer
 /// writes it whole with its locked set (CR 611.2, 611.2c; D2, D4; #1374
