@@ -131,13 +131,14 @@ impl<G: Layout> Game<G> {
                 "as" => {
                     let m = match it.next() {
                         Some(Arg::Word(w)) if w == "half" => 1,
+                        Some(Arg::Word(w)) if w == "fused" => 2,
                         Some(Arg::Word(w)) if w == "inset" => 3,
                         Some(Arg::Word(w)) if w == "prototype" => 4,
                         Some(Arg::Word(w)) if w == "face-down" => 6,
                         Some(Arg::Word(w)) if w == "aftermath" => 11,
                         other => {
                             return Err(refused(format!(
-                                "as {other:?}: half, inset, prototype, face-down or aftermath"
+                                "as {other:?}: half, fused, inset, prototype, face-down or aftermath"
                             )));
                         }
                     };
