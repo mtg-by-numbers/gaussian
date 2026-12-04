@@ -6,13 +6,18 @@
 //! replaces with the card id of the token face it serves when it links the
 //! routine (`crate::tokens`). Every token of one effect
 //! is created in one batch (D4, 608.2c), owned and controlled by the
-//! player the effect names (CR 111.2):
+//! player the effect names (CR 111.2). Inside an enclosing simultaneous batch
+//! (a for-each-player body that creates objects, `players::line`), the effect
+//! emits its lines without their own `BATCH_OPEN`/`BATCH_CLOSE`, exactly as
+//! `each_obj` does with its `alone` flag:
 //!
 //! | count | ops |
 //! |---|---|
 //! | 1 | `CREATE_TOKEN rD, #J, who` |
 //! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
 //! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
+//!
+//! The two batched rows omit the pair when a batch is already open.
 
 use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
@@ -62,20 +67,27 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
         }
     };
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
+    let alone = t.batched;
     match fixed {
         Some(1) => t.lines.push(op),
         Some(n) if n <= UNROLL => {
-            t.lines.push("BATCH_OPEN".into());
+            if !alone {
+                t.lines.push("BATCH_OPEN".into());
+            }
             for _ in 0..n {
                 t.lines.push(op.clone());
             }
-            t.lines.push("BATCH_CLOSE".into());
+            if !alone {
+                t.lines.push("BATCH_CLOSE".into());
+            }
         }
         _ => {
             let from = from.unwrap_or_else(|| "#0".to_owned());
             let left = t.reg()?;
             let done = t.reg()?;
-            t.lines.push("BATCH_OPEN".into());
+            if !alone {
+                t.lines.push("BATCH_OPEN".into());
+            }
             t.lines.push(format!("LOAD r{left}, {from}"));
             let head = t.pc();
             t.lines.push(format!("LE r{done}, r{left}, #0"));
@@ -84,7 +96,9 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
             t.lines.push(op);
             t.lines.push(format!("SUB r{left}, r{left}, #1"));
             t.lines.push(format!("JUMP #{head}"));
-            t.lines.push("BATCH_CLOSE".into());
+            if !alone {
+                t.lines.push("BATCH_CLOSE".into());
+            }
         }
     }
     Ok(())

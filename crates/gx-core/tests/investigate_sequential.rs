@@ -365,9 +365,11 @@ fn investigate_twice_fires_batch_trigger_twice() {
 }
 
 /// CR 701.16a + CR 101.4: "Each player investigates twice" performs 2
-/// sequential unbatched Clue creations per seat (8 total across 4 seats).
+/// sequential steps, each a simultaneous Clue creation across the seats. CR
+/// 701.16a makes the two investigate actions sequential (2 batches); CR 101.4
+/// makes the four seats simultaneous within each step (one trigger per step).
 #[test]
-fn investigate_twice_each_player_fires_batch_trigger_per_clue() {
+fn investigate_twice_each_player_fires_the_batch_trigger_once_per_step() {
     let (ops, consts) = compile_investigate(2, r#"{"kind": "All"}"#);
     let book = Book::new();
     let mut w = World::new(202, &book);
@@ -380,10 +382,10 @@ fn investigate_twice_each_player_fires_batch_trigger_per_clue() {
     assert_eq!(w.clue_count(), 8, "two Clue tokens per seat (4 seats)");
     assert_eq!(
         w.pending_count(),
-        8,
-        "CR 701.16a: batch trigger must pend once per individual Clue creation"
+        2,
+        "CR 101.4: one batch per investigate step, four seats' tokens in each"
     );
 
     w.resolve_all();
-    assert_eq!(w.g.regions().seats[usize::from(s0)].life, 28);
+    assert_eq!(w.g.regions().seats[usize::from(s0)].life, 22);
 }
