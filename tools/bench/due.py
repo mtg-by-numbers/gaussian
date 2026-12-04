@@ -28,16 +28,19 @@ BASELINE_PATH = "docs/hld/spec/bench-baseline.json"
 
 
 def pending(repo, run=subprocess.run):
-    """True when the bot's open pull request rewrites the baseline, or when gh cannot say."""
+    """Why a re-measure is already pending, or "" when none is: the bot's open pull request rewrites
+    the baseline, or `gh` cannot say (its error, so the pins log shows why the bench did not run)."""
     cmd = ["gh", "pr", "list", "-R", repo, "--head", PINS_BRANCH, "--state", "open", "--json", "files"]
     try:
         p = run(cmd, capture_output=True, text=True)
         if p.returncode != 0:
-            return True
+            err = " ".join((getattr(p, "stderr", "") or "").split())[:200]
+            return f"gh cannot say (exit {p.returncode}: {err or 'no message'})"
         prs = json.loads(p.stdout or "[]")
-        return any(f.get("path") == BASELINE_PATH for pr in prs for f in pr.get("files", []))
-    except (OSError, ValueError, AttributeError):
-        return True
+        hit = any(f.get("path") == BASELINE_PATH for pr in prs for f in pr.get("files", []))
+        return f"open {PINS_BRANCH} pull request rewrites the baseline" if hit else ""
+    except (OSError, ValueError, AttributeError) as e:
+        return f"gh cannot say ({type(e).__name__}: {e})"
 
 
 def due(event, census_changed, files, prefs, age_hours=None, is_pending=False):
@@ -46,7 +49,8 @@ def due(event, census_changed, files, prefs, age_hours=None, is_pending=False):
     if event == "workflow_dispatch":
         return True, "a manual run"
     if is_pending:
-        return False, f"a re-measure is already pending (open {PINS_BRANCH} pull request, or gh cannot say)"
+        why = is_pending if isinstance(is_pending, str) else f"open {PINS_BRANCH} pull request, or gh cannot say"
+        return False, f"a re-measure is already pending ({why})"
     if age_hours is not None and age_hours < MIN_AGE_HOURS:
         return False, f"the baseline is {age_hours:.1f} h behind HEAD, under {MIN_AGE_HOURS} h"
     age = "of unknown age" if age_hours is None else f"{age_hours:.1f} h behind HEAD"

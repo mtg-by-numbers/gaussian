@@ -60,13 +60,13 @@ class Due(unittest.TestCase):
 
 
 class Gh:
-    def __init__(self, rc=0, out="[]", exc=None):
-        self.rc, self.out, self.exc = rc, out, exc
+    def __init__(self, rc=0, out="[]", exc=None, err=""):
+        self.rc, self.out, self.exc, self.err = rc, out, exc, err
 
     def __call__(self, cmd, **kw):
         if self.exc:
             raise self.exc
-        return types.SimpleNamespace(returncode=self.rc, stdout=self.out)
+        return types.SimpleNamespace(returncode=self.rc, stdout=self.out, stderr=self.err)
 
 
 class Pending(unittest.TestCase):
@@ -85,6 +85,13 @@ class Pending(unittest.TestCase):
         self.assertTrue(due.pending("o/r", Gh(rc=1)))
         self.assertTrue(due.pending("o/r", Gh(out="not json")))
         self.assertTrue(due.pending("o/r", Gh(exc=OSError("no gh"))))
+
+    def test_gh_failure_reason_reaches_the_log_line(self):
+        why = due.pending("o/r", Gh(rc=4, err="HTTP 401: Bad credentials"))
+        self.assertIn("HTTP 401", why)
+        ok, line = due.due("push", True, HIT, PREFS, STALE, why)
+        self.assertFalse(ok)
+        self.assertIn("HTTP 401", line)
 
 
 if __name__ == "__main__":
