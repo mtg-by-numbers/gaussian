@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# The pins workflow's `open` step (.github/workflows/pins.yml): commits the derived-pin patches the
+# run measured and force-pushes them to `bot/pins` as one pull request on auto-merge.
+#
+# The commit is made on main's CURRENT tip, never on the commit the run measured: a run that started
+# on an older main and pushed after a newer pins pull request merged left the bot's pull request
+# conflicting with main (12-04). Each patch is applied to the tip with a three-way merge; when one
+# does not apply, or the tip already holds every change, nothing is pushed: the run of the newer
+# commit (or the two-hourly backstop) measures again. When main moves between the fetch and the
+# push, nothing is pushed either.
+#
+# Unchanged rules: never push over the bot's pull request while it is in the merge queue (a push takes
+# it out); push with the App's token (a push with the workflow's own token starts no checks); while
+# GX_QUEUE_HOLD is set, push and open but leave auto-merge off.
+#
+# Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
+# HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
+# test points it at a local repository). The patches are in the working directory:
+# pins.patch, bench.patch, coverage.patch, analytics.patch.
+set -euo pipefail
+
+# One function, read whole before it runs: the checkout of main's tip below may change this file.
+main() {
+	remote=${PINS_REMOTE:-https://github.com/${REPO}.git}
+	measured=${GITHUB_SHA:?}
+
+	pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
+	if [ -n "$pr" ]; then
+		queued=$(gh api graphql -f query="{repository(owner:\"${REPO%%/*}\",name:\"${REPO##*/}\"){pullRequest(number:$pr){mergeQueueEntry{state}}}}" --jq '.data.repository.pullRequest.mergeQueueEntry.state // empty')
+		if [ -n "$queued" ]; then
+			echo "pins: #$pr is in the merge queue ($queued); not pushing over it"
+			exit 0
+		fi
+	fi
+
+	if [ -z "${PINS_REMOTE:-}" ]; then
+		git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+	fi
+	git fetch -q "$remote" main
+	tip=$(git rev-parse FETCH_HEAD)
+	if [ "$tip" != "$measured" ]; then
+		echo "pins: main moved from ${measured::10} to ${tip::10} during the run; the patches go on main's tip"
+	fi
+	git checkout -q --detach "$tip"
+
+	what=""
+	for f in pins.patch bench.patch coverage.patch analytics.patch; do
+		[ -f "$f" ] || continue
+		if ! git apply --3way "$f"; then
+			echo "::notice title=pins not pushed::$f does not apply to main's tip ${tip::10}; the run of a newer commit measures again"
+			exit 0
+		fi
+		rm "$f"
+		case "$f" in
+		pins.patch) part="the census floors" ;;
+		bench.patch) part="the bench baseline and pages" ;;
+		coverage.patch) part="the coverage row" ;;
+		*) part="the analytics snapshot" ;;
+		esac
+		what="${what:+$what and }$part"
+	done
+	git add -A -- crates docs
+	if git diff --cached --quiet; then
+		echo "pins: main's tip ${tip::10} already holds $what; nothing to push"
+		exit 0
+	fi
+	git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
+		commit -qm "pins: re-pin $what to main at ${tip::10} (measured at ${measured::10})"
+
+	now=$(git ls-remote "$remote" refs/heads/main | cut -f1)
+	if [ "$now" != "$tip" ]; then
+		echo "::notice title=pins not pushed::main moved to ${now::10} while the patches were applied; the next run pushes"
+		exit 0
+	fi
+	git push -q --force "$remote" HEAD:refs/heads/bot/pins
+	title="pins: re-pin $what"
+	body="The pins workflow re-pinned $what, measured at ${measured}, on main at ${tip}. Only this workflow writes them (tools/ci/pins.py)."
+	if [ -n "$pr" ]; then
+		gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
+	else
+		pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "$title" --body "$body" | grep -o '[0-9]*$')
+	fi
+	if [ -n "${HOLD:-}" ]; then
+		echo "pins: the queue is held ($HOLD); #$pr is not put on auto-merge"
+		exit 0
+	fi
+	gh pr merge "$pr" -R "$REPO" --auto
+	exit 0
+}
+
+main "$@"

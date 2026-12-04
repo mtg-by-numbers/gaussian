@@ -5,6 +5,7 @@ stuck ones, and put an ejected one back in the merge queue (.github/workflows/au
   python3 tools/ci/autorebase.py push             # after a push to main: every open `auto-rebase` PR
   python3 tools/ci/autorebase.py sync PR          # PR's branch moved, or the queue removed it: that PR alone
   python3 tools/ci/autorebase.py dequeue PR       # the merge queue removed PR: label it and say which job failed
+  python3 tools/ci/autorebase.py event TITLE      # a relayed pull request event (autorebase-event.yml's run name)
 
 push and sync, per pull request labelled `auto-rebase` (same-repository branches only):
   - in the merge queue: left alone. A push to a queued branch takes it out of the queue.
@@ -36,11 +37,16 @@ hold: while the repository variable GX_QUEUE_HOLD is set (`tools/ci/queue.sh hol
 passes it in the environment), nothing is re-armed or queued, and dequeue labels and comments nothing:
 the hold took the pull request out, and `queue.sh release` puts it back. Rebases go on as usual.
 
+event: autorebase-event.yml runs on the pull request's `dequeued` and `synchronize` events and names its
+run `autorebase-event <action> #<number>`; autorebase.yml gets that run name by workflow_run (GitHub's
+default policy blocks pull_request_target on a public repository). `dequeued` is dequeue then sync,
+`synchronize` is sync; any other name is ignored, so a run name edited on a branch can do no more.
 Only git and gh are called, through one runner, so the test (test_autorebase.py) swaps in a fake.
 Environment: REPO (owner/name), GH_TOKEN, GX_QUEUE_HOLD (the hold's reason, or unset). No third-party packages.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -300,14 +306,33 @@ def dequeue(r, pr):
     return 0
 
 
+EVENT = re.compile(r"autorebase-event (dequeued|synchronize) #([1-9][0-9]{0,8})")
+
+
+def event(r, title):
+    """A relayed pull request event, by the relay run's name: dequeued is dequeue then sync."""
+    m = EVENT.fullmatch(title.strip())
+    if not m:
+        print(f"autorebase: not a relayed event: {title!r}")
+        return 0
+    action, n = m.group(1), int(m.group(2))
+    if action == "dequeued":
+        dequeue(r, n)
+    return sync(r, n)
+
+
 def main(argv=None):
     a = argv if argv is not None else sys.argv[1:]
     repo = os.environ.get("REPO", "")
-    if not repo or not a or a[0] not in ("push", "sync", "dequeue") or len(a) != (1 if a[0] == "push" else 2):
+    if not repo or not a or a[0] not in ("push", "sync", "dequeue", "event") or len(a) != (1 if a[0] == "push" else 2):
         print(__doc__)
         return 2
     r = Runner(repo)
-    return push(r) if a[0] == "push" else (sync if a[0] == "sync" else dequeue)(r, int(a[1]))
+    if a[0] == "push":
+        return push(r)
+    if a[0] == "event":
+        return event(r, a[1])
+    return (sync if a[0] == "sync" else dequeue)(r, int(a[1]))
 
 
 if __name__ == "__main__":

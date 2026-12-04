@@ -262,6 +262,30 @@ web_client() {
 	touch "$GX_TOOLS/client-$key.ok"
 }
 
+# The landing helpers' tests (tools/orch/tests/test_orch.py, which also runs tools/orch/test_preflight.py),
+# stamped like web_client: a pass is remembered in the tools cache under a key of everything they
+# read, so an unchanged tools/orch costs nothing (51 s median in a merge group's static job). The
+# inputs: every file under tools/orch (scripts, tests, fixtures), the files test_preflight.py copies
+# into its synthetic repository (tools/ci/{lanes,scope,pins}.py, tools/bench/paths.py), and the
+# interpreters they run (python3, bash, git). Byte-compiled caches are not inputs.
+orch_tests() {
+	local key
+	key=$({
+		echo orch-tests-v1
+		find tools/orch tools/ci/lanes.py tools/ci/scope.py tools/ci/pins.py tools/bench/paths.py \
+			-name __pycache__ -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+		python3 --version
+		bash --version | head -n1
+		git --version
+	} | sha256sum | cut -c1-16)
+	if [ -e "$GX_TOOLS/orch-tests-$key.ok" ]; then
+		echo "orch-tests: cached $key"
+		return 0
+	fi
+	python3 -m unittest tools/orch/tests/test_orch.py || return
+	mkdir -p "$GX_TOOLS" && touch "$GX_TOOLS/orch-tests-$key.ok"
+}
+
 # The card-data tests (census floors, real-card games and sessions) read the pinned release
 # through the `@oracle_grammar` repository rule (tools/build/oracle.bzl), which finds the release
 # through GX_ORACLE_DIR, else GX_CARD_DATA, else the fetch cache, and fails the build when a
@@ -365,7 +389,7 @@ group_static() {
 	step chart-tests python3 -m unittest tools/bench/test_charts.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
-	toolstep orch-tests python3 -m unittest tools/orch/tests/test_orch.py
+	toolstep orch-tests orch_tests
 	toolstep handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
 	toolstep report-tests python3 -m unittest tools/static/test_report.py
 	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
@@ -373,6 +397,8 @@ group_static() {
 	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
+	# The slow-test check of the test group (tools/static/test_times.py --strict on a pull request).
+	step test-times-tests python3 -m unittest tools/static/test_test_times.py
 	# The merge-group culprit report (.github/workflows/culprit.yml), on a fake gh.
 	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
@@ -389,10 +415,13 @@ group_static() {
 	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
-	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" ${GX_RED_FIRST_TIER:+"--strict"}
-	step pins-tests python3 -m unittest tools/ci/test_pins.py
+	# --strict only for the explicit hard tier: any other value, "report" included, never blocks.
+	local rf_strict=()
+	[ "${GX_RED_FIRST_TIER:-}" != hard ] || rf_strict=(--strict)
+	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
+	step pins-tests python3 -m unittest tools/ci/test_pins.py tools/ci/test_pins_open.py
 	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
-	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
+	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py tools/ci/test_workflows.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
 	# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 	step static-tools tools/static/tools.sh gate
@@ -439,8 +468,14 @@ group_test() {
 	test_targets || fail test-targets
 	[ -z "${SKIP_REASON:-}" ] || return 0
 	step bazel-test bazel_test
-	# Timed-out tests, then tests over half their Bazel timeout (test XML); prints, never fails.
-	TIER=report step test-times python3 tools/static/test_times.py "$BEP"
+	# Timed-out tests, then slow tests from this run's build events: a test over 60% of its Bazel
+	# timeout fails the pull request check (tools/static/baseline/test-times-waivers.txt waives one
+	# up to a ceiling); the merge group only reports it.
+	if [ "$PR" = 1 ]; then
+		step test-times python3 tools/static/test_times.py --strict "$BEP"
+	else
+		TIER=report step test-times python3 tools/static/test_times.py "$BEP"
+	fi
 }
 
 group_bench() {

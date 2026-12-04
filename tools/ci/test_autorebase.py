@@ -333,5 +333,34 @@ class Dequeue(unittest.TestCase):
         self.assertEqual(len(f.did("gh", "pr", "comment")), 1)
 
 
+class Event(unittest.TestCase):
+    """The relayed pull request events (autorebase-event.yml's run name, read by autorebase.yml)."""
+
+    def run_event(self, title):
+        f = Fake(prs=[pr(8, "a", ["auto-rebase"])], runs=Dequeue.RUN, jobs=[], state={8: state(removed("failed_checks"))})
+        self.assertEqual(ab.event(f, title), 0)
+        return f
+
+    def test_dequeued_labels_then_settles(self):
+        f = self.run_event("autorebase-event dequeued #8")
+        self.assertTrue(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"))
+        self.assertTrue(f.did("git", "fetch"), "the sync pass ran after the label")
+
+    def test_synchronize_only_settles(self):
+        f = self.run_event("autorebase-event synchronize #8")
+        self.assertEqual(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"), [])
+        self.assertTrue(f.did("git", "fetch"))
+
+    def test_any_other_name_does_nothing(self):
+        for title in ("autorebase-event opened #8", "autorebase-event dequeued #8; rm -rf /", "autorebase-event dequeued #0",
+                      "autorebase-event synchronize #", "x autorebase-event dequeued #8", ""):
+            self.assertEqual(self.run_event(title).calls, [], title)
+
+    def test_main_takes_the_event_verb(self):
+        with mock.patch.dict(os.environ, {"REPO": "o/r"}), mock.patch.object(ab, "Runner", lambda repo: Fake()):
+            self.assertEqual(ab.main(["event", "autorebase-event opened #1"]), 0)
+            self.assertEqual(ab.main(["event"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
