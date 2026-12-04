@@ -31,7 +31,9 @@ S = json.load(open(os.path.join(d, "state.json")))
 a = sys.argv[1:]
 with open(os.path.join(d, "calls"), "a") as f:
     f.write(json.dumps(a) + "\n")
-if a[:2] == ["pr", "list"]:
+if a[:2] == ["pr", "list"] and "merged" in a:
+    print(S.get("merged_at") or "")
+elif a[:2] == ["pr", "list"]:
     print(S.get("open") or "")
 elif a[:2] == ["api", "graphql"]:
     print(S.get("queued") or "")
@@ -137,7 +139,7 @@ class PinsOpen(unittest.TestCase):
         floors = git("show", head + ":docs/floors.txt", cwd=self.remote)
         self.assertIn("row3 4", floors)
         self.assertIn("row18 19", floors, "the newer merge is kept")
-        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
 
     def test_a_patch_that_conflicts_with_the_tip_is_not_pushed(self):
         self.measure("row3 3\n", "row3 4\n")
@@ -159,7 +161,7 @@ class PinsOpen(unittest.TestCase):
         out = self.run_open(state={"open": "12"})
         self.assertNotIn("main moved", out)
         self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
-        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "pr edit", "pr merge"])
+        self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "pr edit", "pr list", "pr merge"])
 
     def test_a_queued_pull_request_is_never_pushed_over(self):
         self.measure("row3 3\n", "row3 4\n")
@@ -172,6 +174,22 @@ class PinsOpen(unittest.TestCase):
         self.run_open(hold="red main")
         self.assertIsNotNone(self.bot_pins())
         self.assertEqual(self.gh_verbs(), ["pr list", "pr create"])
+
+    def test_a_pins_merge_inside_the_hour_leaves_auto_merge_off(self):
+        self.measure("row3 3\n", "row3 4\n")
+        recent = subprocess.run(["date", "-u", "-d", "-10 min", "+%Y-%m-%dT%H:%M:%SZ"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+        out = self.run_open(state={"merged_at": recent})
+        self.assertIn("not put on auto-merge yet", out)
+        self.assertIsNotNone(self.bot_pins())
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list"])
+
+    def test_a_pins_merge_over_an_hour_ago_arms_auto_merge(self):
+        self.measure("row3 3\n", "row3 4\n")
+        old = subprocess.run(["date", "-u", "-d", "-61 min", "+%Y-%m-%dT%H:%M:%SZ"], capture_output=True,
+                             text=True, check=True).stdout.strip()
+        self.run_open(state={"merged_at": old})
+        self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list", "pr merge"])
 
 
 if __name__ == "__main__":

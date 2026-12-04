@@ -93,15 +93,14 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("vars.GX_PINS_BENCH_SHARDS", census)
         self.assertIn("shard.py bench-matrix", census)
 
-    def test_pins_coverage_skips_pins_only_head_on_schedule(self):
-        job = job_block(PINS_YML.read_text(encoding="utf-8"), "coverage")
+    def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
+        # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "coverage")
         run = step_run_block(job, "measure coverage")
-        guard_lines = [line for line in run.splitlines() if re.match(r"^\s*if\b.*\$EVENT\b", line)]
-        self.assertEqual(len(guard_lines), 1, f"expected one $EVENT guard line, got {guard_lines!r}")
-        guard = guard_lines[0]
-        self.assertRegex(guard, r"\bpush\b", f"guard must check push: {guard!r}")
-        self.assertRegex(guard, r"\bschedule\b", f"guard must check schedule: {guard!r}")
-        self.assertNotIn("workflow_dispatch", guard)
+        self.assertRegex(run, r'coverage_skip\.py "\$EVENT"')
+        self.assertNotIn("HEAD^1 HEAD", run)
+        self.assertIn("fetch-depth: 0", job)
 
     def test_pages_job_skips_a_cancelled_run(self):
         job = job_block(PAGES_YML.read_text(encoding="utf-8"), "pages")
