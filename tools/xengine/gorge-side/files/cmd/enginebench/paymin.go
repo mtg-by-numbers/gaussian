@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/events"
 	"github.com/adams-shaun/gorge/engine/state"
 	"github.com/adams-shaun/gorge/internal/xcanon"
 )
@@ -66,8 +67,11 @@ func announcedWindow(d *decision.Decision) bool {
 }
 
 // probeProduction makes a clone, activates the option on it and returns the
-// mana the activation added to the payer's pool. Cloning is the only way for a
-// driver to read an ability's production without re-implementing the corpus.
+// mana the activation added, read from its ManaAdd events. Cloning is the only
+// way for a driver to read an ability's production without re-implementing the
+// corpus. Production is not the pool delta: the window spends the pool the
+// moment it covers the owed cost, so a source that completes the payment by
+// itself leaves the pool where it was.
 func (c *canonGame) probeProduction(d *decision.Decision, optIndex int) ([6]int64, bool) {
 	var out [6]int64
 	ce := c.e.Clone()
@@ -75,17 +79,33 @@ func (c *canonGame) probeProduction(d *decision.Decision, optIndex int) ([6]int6
 	if cd == nil || cd.Seq != d.Seq || optIndex >= len(cd.Options) {
 		return out, false
 	}
-	before := ce.G.Players[d.Player].Pool
+	n0 := len(ce.L.Events)
 	if err := ce.Submit(decision.Intent{Seq: cd.Seq, Player: cd.Player, Choices: []int{optIndex}}); err != nil {
 		return out, false
 	}
-	after := ce.G.Players[d.Player].Pool
-	for i := 0; i < 6; i++ {
-		if v := int64(after[i]) - int64(before[i]); v > 0 {
-			out[i] = v
+	for _, ev := range ce.L.Events[n0:] {
+		if ev.Kind == events.ManaAdd && ev.Player == d.Player && ev.Amount > 0 {
+			out[probeManaSlot(ev.Counter)] += int64(ev.Amount)
 		}
 	}
 	return out, true
+}
+
+// probeManaSlot is engine/events' unexported manaAddSlot: the pool slot a
+// ManaAdd counter lands in. The driver mirrors it because the event names a
+// counter, not a slot.
+func probeManaSlot(counter string) int {
+	idx := state.MC
+	if len(counter) == 2 && counter[0] == 'S' {
+		idx = state.ManaIndex(counter[1])
+	} else if _, slot, ok := state.TypedManaCounter(counter); ok {
+		idx = slot
+	} else if slot, ok := state.SnowTypedCounter(counter); ok {
+		idx = slot
+	} else if counter != "" {
+		idx = state.ManaIndex(counter[0])
+	}
+	return idx
 }
 
 // payCands collects the window's mana options and probes each one's production.
@@ -123,6 +143,14 @@ func (c *canonGame) payCands(d *decision.Decision) []payCand {
 			var p [6]int64
 			p[strings.IndexByte("WUBRGC", o.ManaSymbol[0])] = 1
 			prod = p
+		} else if !single[k] {
+			// A multi-pip colour choice (two mana of one chosen colour)
+			// differs by more than the single pip, so each colour option needs
+			// its own clone: reusing the first option's production would make
+			// every colour produce the first one.
+			if prod, ok = c.probeProduction(d, i); !ok {
+				continue
+			}
 		}
 		out = append(out, payCand{
 			idx: i, ref: c.ref(o.Obj), obj: o.Obj, ability: o.Ability, sym: o.ManaSymbol,
@@ -249,6 +277,9 @@ func (c *canonGame) payMinWindow(d *decision.Decision) bool {
 		steps, ok := c.payMinPlan(cands, d.ManaPayment.Cost, floatPool)
 		if !ok || len(steps) == 0 {
 			c.payMinFallbacks++
+			if payMinDebug() {
+				c.payMinDumpNoPlan(d, cands, floatPool, ok)
+			}
 			c.payPlan = nil
 			return c.autoFill(d)
 		}
@@ -289,6 +320,37 @@ func (c *canonGame) payMinWindow(d *decision.Decision) bool {
 			d.ManaPayment.Owed.Mana, len(d.Options))
 	}
 	return c.autoFill(d)
+}
+
+// payMinDumpNoPlan prints one no-plan fallback: the window's cost, owed amount
+// and pool, the floating pool the planner used, every mana option with its
+// probed production, and the planner's verdict.
+func (c *canonGame) payMinDumpNoPlan(d *decision.Decision, cands []payCand, floatPool [6]int64, found bool) {
+	mp := d.ManaPayment
+	var tot [6]int64
+	for _, cd := range cands {
+		for i := 0; i < 6; i++ {
+			tot[i] += cd.prod[i]
+		}
+	}
+	nMana := 0
+	for i := range d.Options {
+		if d.Options[i].Kind == "mana" {
+			nMana++
+		}
+	}
+	fmt.Fprintf(os.Stderr, "PMX noplan g=%d k=%d seat=%d card=0x%04x cost=%d/%v owed=%d/%v wpool=%v float=%v found=%v manaopts=%d cands=%d prodsum=%v opts=%d\n",
+		c.game, c.k, d.Player, c.ref(mp.Card), mp.Cost.Generic, mp.Cost.Mana, mp.Owed.Generic, mp.Owed.Mana,
+		mp.Pool, floatPool, found, nMana, len(cands), tot, len(d.Options))
+	for _, cd := range cands {
+		fmt.Fprintf(os.Stderr, "PMX  cand i=%d ref=0x%04x ab=%d sym=%q cre=%v prod=%v\n", cd.idx, cd.ref, cd.ability, cd.sym, cd.creature, cd.prod)
+	}
+	for i := range d.Options {
+		o := &d.Options[i]
+		if o.Kind != "mana" {
+			fmt.Fprintf(os.Stderr, "PMX  other i=%d kind=%s\n", i, o.Kind)
+		}
+	}
 }
 
 // autoFill answers the window the way the driver did before -pay-min.
