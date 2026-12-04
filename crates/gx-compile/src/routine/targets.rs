@@ -231,6 +231,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Commander
         | Filter::ChosenType
         | Filter::ChosenColour
+        | Filter::ExiledWith { .. }
         | Filter::DealtDamageToControllerBySource => {}
     }
 }

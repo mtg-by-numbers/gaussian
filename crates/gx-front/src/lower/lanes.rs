@@ -22,6 +22,11 @@ use gx_ir::effect::{Effect, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 use gx_ir::value::Value as Num;
 
+pub mod core_copy;
+pub mod core_link;
+pub mod core_trig;
+pub mod core_value;
+pub mod core_word;
 pub mod m1_counters;
 pub mod m1_l17;
 pub mod m1_l19;
@@ -117,7 +122,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 27] = [
+pub const ALL: [Lane; 32] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -252,6 +257,31 @@ pub const ALL: [Lane; 27] = [
         name: "m1_thisway",
         kinds: m1_thisway::KINDS,
         hooks: &m1_thisway::HOOKS,
+    },
+    Lane {
+        name: "core_link",
+        kinds: core_link::KINDS,
+        hooks: &core_link::HOOKS,
+    },
+    Lane {
+        name: "core_word",
+        kinds: core_word::KINDS,
+        hooks: &core_word::HOOKS,
+    },
+    Lane {
+        name: "core_copy",
+        kinds: core_copy::KINDS,
+        hooks: &core_copy::HOOKS,
+    },
+    Lane {
+        name: "core_trig",
+        kinds: core_trig::KINDS,
+        hooks: &core_trig::HOOKS,
+    },
+    Lane {
+        name: "core_value",
+        kinds: core_value::KINDS,
+        hooks: &core_value::HOOKS,
     },
 ];
 

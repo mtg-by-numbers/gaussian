@@ -182,6 +182,11 @@ ext_groups! {
     m1_counters::M1Counters,
     m1_state::M1State,
     m1_thisway::M1Thisway,
+    core_link::CoreLink,
+    core_word::CoreWord,
+    core_copy::CoreCopy,
+    core_trig::CoreTrig,
+    core_value::CoreValue,
 }
 
 #[cfg(test)]

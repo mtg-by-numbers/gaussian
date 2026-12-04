@@ -37,6 +37,7 @@ use gx_prog::spell::{On, seat, this};
 mod colours;
 use colours::ability_colours;
 
+pub(crate) mod copy;
 mod keyword;
 pub use keyword::keyword_bit;
 mod paid;

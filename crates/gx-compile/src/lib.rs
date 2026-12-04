@@ -56,6 +56,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("keyword.rs", include_str!("keyword.rs")),
     ("layout.rs", include_str!("layout.rs")),
     ("layout/colours.rs", include_str!("layout/colours.rs")),
+    ("layout/copy.rs", include_str!("layout/copy.rs")),
     ("layout/counters.rs", include_str!("layout/counters.rs")),
     ("layout/keyword.rs", include_str!("layout/keyword.rs")),
     ("layout/parts.rs", include_str!("layout/parts.rs")),
@@ -80,6 +81,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/guards.rs", include_str!("routine/guards.rs")),
     ("routine/hidden.rs", include_str!("routine/hidden.rs")),
     ("routine/library.rs", include_str!("routine/library.rs")),
+    ("routine/linked.rs", include_str!("routine/linked.rs")),
     (
         "routine/library/look.rs",
         include_str!("routine/library/look.rs"),

@@ -16,6 +16,8 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+#[path = "copy_value.rs"]
+mod copy_value;
 #[path = "delay.rs"]
 mod delay;
 #[path = "enter_blocking.rs"]
@@ -26,6 +28,8 @@ mod exchange;
 mod game_end;
 #[path = "hideaway.rs"]
 mod hideaway;
+#[path = "linked.rs"]
+mod linked;
 #[path = "may_cast.rs"]
 mod may_cast;
 #[path = "query.rs"]
@@ -105,6 +109,10 @@ impl Exec<'_> {
             }
             // CR 601.3: a this-turn cast permission on one card.
             Opcode::MayCast => self.may_cast_step(g, at)?,
+            // CR 607.2a: the cards an ability's source linked (CORE-2 fills it).
+            Opcode::LinkedSet => self.linked_set_step(at)?,
+            // CR 707.2: an object's copiable values (CORE-4 fills it).
+            Opcode::CopyValue => self.copy_value_step(at)?,
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // The set family's; a random order draws from `chance` (CR 401.4).
             Opcode::MoveSet => self.move_set_step::<J, L, G, C>(g, d, log, chance, at)?,

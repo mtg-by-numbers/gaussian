@@ -190,6 +190,11 @@ fn parts(
                     return Err("engine:prohibit game end not built".to_owned());
                 }
                 Change::MaxBlockers(_) => return Err("engine:max blockers not built".to_owned()),
+                // Layer 1a (CR 707.2, 613.1a): CORE-4 builds the copy part.
+                Change::CopyOf(o) => EffectPart {
+                    op: crate::layout::copy::copy_of(o)?,
+                    from_regs: false,
+                },
                 Change::Cda(ref x) => EffectPart {
                     op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,
