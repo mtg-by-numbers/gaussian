@@ -1,0 +1,26 @@
+# "A player may concede the game at any time" (CR 405.6g, 104.3a): a seat
+# concedes while another seat holds priority, with nothing of its own pending.
+# It leaves at once and the others play on.
+scenario a-seat-concedes-while-another-seat-holds-priority
+cites 405.6g
+source cr-rule 405.6g
+seats 3
+format duel
+tag game
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+alive p1
+alive p3
+events SeatLeaves 1
+decision p1 priority main1
