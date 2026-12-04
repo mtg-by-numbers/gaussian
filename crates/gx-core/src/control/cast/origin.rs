@@ -396,10 +396,13 @@ fn face_of<G: GameStore>(g: &mut G, o: ObjRef) -> Option<(u16, u8)> {
         .map(|s| (s.card, s.face))
 }
 
-/// Whether the cast of `o` has an alternative cost to choose at the announce
-/// stage (CR 601.2b): one `prog.casting` scan for a face with a record, none
-/// for a program with no casting record.
-pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether the alternative-cost question is offered for stack object `o`
+/// (CR 601.2b, 118.9a): the program has casting records, the frame is neither
+/// free nor already asked, the cast is not itself an alternative cost (a
+/// flashback or face-down cast, CR 702.34a, 702.37c: only one alternative cost
+/// applies to a spell) and its face has an alternative-cost record. One
+/// `prog.casting` scan, and none for a program with no casting record.
+fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
@@ -410,7 +413,28 @@ pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     {
         return false;
     }
+    let as_ =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| s.cast_as);
+    if matches!(
+        as_,
+        Some(FLASHBACK | gx_state::event::emit::cast_as::FACE_DOWN)
+    ) {
+        return false;
+    }
     face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
+}
+
+/// Whether the cast of `o` has an alternative cost to choose at the announce
+/// stage (CR 601.2b).
+pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    alt_offered(cx, f, o)
 }
 
 /// Whether the announce stage is asking the alternative-cost question for
@@ -420,9 +444,7 @@ fn alt_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     o: ObjRef,
 ) -> bool {
-    let prog = cx.env.derive.prog;
-    cx.read(f.at as usize + FLAGS, 1) as u8 & (flag::FREE | flag::ALT_ASKED) == 0
-        && face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
+    alt_offered(cx, f, o)
 }
 
 /// The announce stage's own work for the cast frame `f` of spell `o`
