@@ -506,7 +506,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 note_moved(s, seen);
                 obj_set(s, seen);
             }
-            Effect::Tap(s) | Effect::Untap(s) => {
+            Effect::Tap(s) | Effect::Untap(s) | Effect::Regenerate(s) => {
                 obj_set(s, seen);
             }
             Effect::AddCounters { on, count, .. } => {

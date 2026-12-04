@@ -455,6 +455,10 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
+        // CR 701.19a: one regeneration shield for each object of the set.
+        Effect::Regenerate(s) => {
+            each_obj(s, alone, false, t, c, |o| format!("REGENERATE {o}, #0"))?
+        }
         // CR 608.2h: a read after the target returns to the battlefield must
         // follow it, so the copy cannot serve; no destination does that today
         // ([`returns_to_battlefield`]).

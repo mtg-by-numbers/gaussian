@@ -69,6 +69,9 @@ group! {
     RegenKeepsDamage,
     /// Regenerating an attacking or blocking creature does not remove it from combat (CR 701.19a).
     RegenStaysInCombat,
+    /// A regeneration shield an effect makes never ends at cleanup: it is written
+    /// with no clock (CR 514.2, 701.19a).
+    RegenerateShieldNeverEnds,
     /// Regenerating a permanent taps it even when it is already tapped (CR 701.26a).
     RegenTapsTapped,
     /// An exile-instead replacement with a rider exiles the card but creates
@@ -138,6 +141,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RegenStaysInCombat,
         &["701.19a"],
         &["regeneration-removes-an-attacker-from-combat"],
+    ),
+    (
+        M::RegenerateShieldNeverEnds,
+        &["701.19a"],
+        &["a-regeneration-shield-wears-off-at-cleanup"],
     ),
     (
         M::RegenTapsTapped,
@@ -406,5 +414,35 @@ impl<G: Layout> Game<G> {
             _ => true,
         };
         first.then_some(id)
+    }
+}
+
+impl Mutation {
+    /// A routine's text under a regeneration mutant that breaks the
+    /// `REGENERATE` op's own part (CR 701.19a): `RegenIgnored` makes no shield
+    /// (the op becomes an `UNTAP`), `RegenerateShieldNeverEnds` writes it with
+    /// the static duration code (`shield_dur::STATIC`, 2) in place of the turn's end.
+    pub(in crate::run::engine) fn regenerate_text(self, t: &str) -> Option<String> {
+        let (from, to): (&str, fn(&str) -> String) = match self {
+            Self::Replace(M::RegenIgnored) => ("REGENERATE ", |o| {
+                format!("UNTAP {}", o.split(',').next().unwrap_or(o).trim())
+            }),
+            Self::Replace(M::RegenerateShieldNeverEnds) => {
+                ("REGENERATE ", |o| format!("REGENERATE {}, #2", o.split(',').next().unwrap_or(o).trim()))
+            }
+            _ => return None,
+        };
+        if !t.contains(from) {
+            return None;
+        }
+        Some(
+            t.split(';')
+                .map(|s| match s.trim_start().strip_prefix(from) {
+                    Some(rest) => format!(" {}", to(rest)),
+                    None => s.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(";"),
+        )
     }
 }

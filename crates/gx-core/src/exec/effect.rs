@@ -34,7 +34,7 @@
 
 use gx_prog::op::{Ctx, Instr, Opcode, REGS};
 use gx_state::event::emit::{
-    SHIELD_WORDS, ce_flag, ce_scope, dur, record_to_words, set_tail, shield_flag,
+    SHIELD_WORDS, ce_flag, ce_scope, dur, record_to_words, set_tail, shield_dur, shield_flag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -225,6 +225,7 @@ impl Exec<'_> {
     ) -> Result<(), ExecError> {
         match ins.op {
             Opcode::Shield => self.shield_step(g, routine, ins, pc),
+            Opcode::Regenerate => self.regenerate_step(g, routine, ins, pc),
             _ => self.add_effect_step(g, routine, ins, pc),
         }
     }
@@ -270,6 +271,58 @@ impl Exec<'_> {
                 .map_or(0, |&s| s as u8),
             flags: shield_flag::BODY,
         };
+        let at = self.payload;
+        let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)
+            .ok_or(ExecError::Staging(pc))?;
+        self.stage(ev, pc)?;
+        self.payload += SHIELD_WORDS;
+        Ok(())
+    }
+
+    /// Runs `REGENERATE obj` (CR 701.19a, 614.8): stages a `ShieldAdd` for a
+    /// regeneration shield on a permanent: it ends at cleanup (CR 514.2,
+    /// `shield_dur::END_OF_TURN`, the row's 0), and its first use ends it
+    /// (`ONCE`). A dead or stale operand, or one that is not a permanent on the
+    /// battlefield, gets none (CR 608.2b, 400.7).
+    fn regenerate_step<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = Opcode::Regenerate;
+        let Some(obj) = self.val(routine, ins.args[0], pc, op)? else {
+            return Ok(());
+        };
+        // The shield's duration code (`shield_dur`): the compile writes 0, the
+        // turn's end (CR 514.2); STATIC and the clocks are the row's own.
+        let expires = u8::try_from(Self::imm(ins.args[1]))
+            .ok()
+            .filter(|&d| d <= shield_dur::END_OF_COMBAT)
+            .ok_or(ExecError::Operand { pc, op })?;
+        if !on_battlefield(g, obj) {
+            return Ok(());
+        }
+        let mut sh = Shield {
+            recipient: obj,
+            source: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+            remaining: 1,
+            flags: shield_flag::REGENERATION | shield_flag::ONCE,
+            ..Shield::ZERO
+        };
+        sh.set_expires(expires);
+        sh.set_controller(
+            self.ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+        );
         let at = self.payload;
         let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)
             .ok_or(ExecError::Staging(pc))?;
