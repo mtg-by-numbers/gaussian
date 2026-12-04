@@ -116,6 +116,8 @@ pub enum ObjRef {
     /// The object paid for cost part `k` of this activated ability (CR 400.7j:
     /// an effect finds what its cost moved; CR 608.2h: as it last existed).
     Paid(u8),
+    /// The object the source is or was last attached to (CR 608.2h, 303.4).
+    AttachedToSourceLki,
 }
 
 /// One player the ability names.
@@ -161,6 +163,8 @@ pub enum Relation {
     You,
     /// "An opponent controls" or "an opponent owns".
     Opponent,
+    /// Controlled by the player chosen as target slot `k` (CR 115.1).
+    TargetPlayer(u8),
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).
@@ -231,6 +235,8 @@ pub enum Filter {
     /// The object is the colour its source's controller chose as it entered
     /// (CR 607.2, 105.1).
     ChosenColour,
+    /// Attacking that player (CR 508.1b).
+    AttackingPlayer(Relation),
 }
 
 /// A set of objects (CR 109).

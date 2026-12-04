@@ -258,6 +258,44 @@ pub enum Effect {
         /// The objects they fight.
         others: ObjSet,
     },
+    /// The controller may cast that card from the graveyard it lies in until
+    /// the turn ends, paying its costs (CR 601.3, 601.2f).
+    MayCastThisTurn(ObjRef),
+    /// Prevent all [combat] damage that would be dealt this turn by sources
+    /// passing the filter (CR 615.1, 615.3).
+    CreateShield(Box<crate::shield::CreatedShield>),
+    /// You may play the card linked under `link`: a land is played (CR 305.2,
+    /// 305.3), any other card is cast without paying its mana cost (CR 118.9).
+    PlayHidden {
+        /// Which link the card is under.
+        link: u8,
+    },
+    /// When the instruction at effect index `after` was performed, the
+    /// controller's reflexive trigger with `body` triggers (CR 603.12).
+    Reflexive {
+        /// The effect index whose performance triggers it.
+        after: u8,
+        /// What the reflexive trigger does.
+        body: Box<Body>,
+    },
+    /// Each player of `players` sacrifices any number of their permanents in
+    /// `set`, chosen on resolution (CR 701.21a, 608.2d).
+    SacrificeAny {
+        /// Which players sacrifice.
+        players: PlayerSet,
+        /// Which permanents they may sacrifice.
+        set: ObjSet,
+    },
+    /// Put up to `upto` cards passing `filter` from your hand onto the
+    /// battlefield (CR 608.2d).
+    PutFromHand {
+        /// What a put card must be.
+        filter: Filter,
+        /// The most cards put.
+        upto: u8,
+        /// They enter tapped.
+        tapped: bool,
+    },
 }
 
 /// An ability's announced targets and its effects in order.
