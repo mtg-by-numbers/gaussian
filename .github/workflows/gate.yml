@@ -75,12 +75,23 @@ jobs:
           SOLO_WAIT: ${{ vars.GX_SOLO_WAIT }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 tools/ci/solo.py
+      # merge_group.base_sha is the entry ahead's commit, so a diff from it holds this pull request
+      # alone; the base every job diffs against is where the whole group leaves the base branch.
+      - name: group base
+        id: gbase
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+        run: echo "sha=$(python3 tools/ci/group_base.py)" >>"$GITHUB_OUTPUT"
       - name: plan
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
-          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_BASE: ${{ steps.gbase.outputs.sha || github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
