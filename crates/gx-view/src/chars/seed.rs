@@ -156,7 +156,11 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
     if all {
         return Reach::All;
     }
-    if special & ce::head::special::FULL_WALK_ANY != 0 {
+    // A dependency among layer-2 control entries (CR 613.8a) is decided by
+    // whether one entry moves any battlefield object into another's set, so a
+    // walk that sees only the dirty objects can order the pair differently
+    // from a full walk: R holds the battlefield (#1622).
+    if special & (ce::head::special::FULL_WALK_ANY | ce::head::special::CONTROL_REACHED) != 0 {
         return Reach::Battlefield;
     }
     Reach::None
