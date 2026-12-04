@@ -81,6 +81,13 @@ impl<const LEN: usize> MarkBuffer<LEN> {
         if let Some(dst) = self.bytes.get_mut(SAVE_USED_AT..SAVE_USED_AT + 2) {
             dst.copy_from_slice(&line.to_le_bytes());
         }
+        // A mark opened inside `sp` saved `sp`'s line in its reserve; with `sp`
+        // gone, rolling back to that mark must restore the line put back here
+        // (#1626), not a released savepoint's.
+        let open = self.open_marks();
+        for m in self.marks.iter_mut().take(open).skip(usize::from(sp.marks)) {
+            [m.reserve[0], m.reserve[1]] = line.to_le_bytes();
+        }
         if sp.bare && self.open_marks() == 0 {
             self.truncate(sp.head as usize);
         }
