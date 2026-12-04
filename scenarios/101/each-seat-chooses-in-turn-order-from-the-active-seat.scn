@@ -1,0 +1,79 @@
+# Four seats, and the active seat is p3: when each player must choose, the
+# active player chooses first and the others follow in turn order from it,
+# and every choice takes effect at once (CR 101.4, 101.4a). The order here is
+# p3, p4, p1, p2 - not p1, p2, p3, p4 - so the round starts at the active
+# seat, and the four sacrifices land together after the last seat chose.
+scenario each-seat-chooses-in-turn-order-from-the-active-seat
+cites 101.4 101.4a
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer apnap
+
+def "Ashen Levy" sorcery cost {R} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Bramble Cub" as @a1
+card p1 battlefield "Ridge Cub" as @a2
+card p2 battlefield "Bramble Cub" as @b1
+card p2 battlefield "Ridge Cub" as @b2
+card p3 battlefield "Bramble Cub" as @d1
+card p3 battlefield "Ridge Cub" as @d2
+card p4 battlefield "Bramble Cub" as @e1
+card p4 battlefield "Ridge Cub" as @e2
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p3 hand "Ashen Levy" as @spell
+mana p3 {R}
+turn p3 main1 number 3
+priority p3
+
+[actions]
+p3 cast @spell
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @d1
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @e2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a2
+p2 choose @b1
+
+[expect]
+zone @d1 graveyard
+zone @e2 graveyard
+zone @a2 graveyard
+zone @b1 graveyard
+zone @d2 battlefield
+zone @e1 battlefield
+zone @a1 battlefield
+zone @b2 battlefield
+zone @spell graveyard
+events ZoneMove 5

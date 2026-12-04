@@ -1,0 +1,40 @@
+# Four seats: one seat loses the game by an effect (CR 104.3, 104.3e). It
+# leaves at once (CR 104.5) and the game goes on for the three that remain:
+# no game-over is declared while more than one seat is left, and priority
+# comes back to the active seat.
+scenario a-seat-that-loses-leaves-and-the-game-goes-on
+cites 104.3 104.5
+source cr-rule 104.3
+seats 4
+format duel
+tag game multiplayer leave
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_GAME p3
+
+[expect]
+lost p3
+alive p1
+alive p2
+alive p4
+events SeatLeaves 1
+events GameOver 0
+decision p1 priority main1
+
+[actions]
+p1 op LOSE_GAME p2
+
+[expect]
+lost p2
+alive p1
+alive p4
+events GameOver 0
+decision p1 priority main1

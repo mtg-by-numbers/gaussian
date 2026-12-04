@@ -1,6 +1,8 @@
 //! `gx-scenario::run::engine::mutant::cr2_game`: the wrong engines of the
 //! wave-2 `game` lane: an effect that ends the game (CR 104.2b, 104.3f,
-//! 104.4c). Only this group's hooks run while one of its mutations is
+//! 104.4c), a deal that is not the deck (CR 100.4, 103.2a), a random result
+//! no generator gave (CR 100.3) and a loss that ends a game with seats left
+//! (CR 104.3). Only this group's hooks run while one of its mutations is
 //! active.
 
 use super::hooks::Hooks;
@@ -57,6 +59,14 @@ group! {
     /// A card put onto the battlefield under a departed seat's control enters
     /// instead of staying in its zone (CR 800.4b broken).
     DepartedSeatEntryAllowed,
+    /// The deal puts a card the seat did not register into its library, as if
+    /// a sideboard card were part of the deck (CR 100.4, 103.2a broken).
+    SideboardDealt,
+    /// A coin flip or a die roll draws no random result: the generator is
+    /// asked for nothing and the effect reads a stale register (CR 100.3).
+    ChanceIgnored,
+    /// One seat's loss ends the whole game, whatever seats remain (CR 104.3).
+    LossEndsGame,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -79,6 +89,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderSideboardAllowed, &["903.5f"]),
     (M::ConstructedSideboardUnbounded, &["100.4a"]),
     (M::BrawlStartsAtForty, &["103.4d", "119.1d"]),
+    (M::SideboardDealt, &["100.1", "100.1a", "100.1b", "100.4", "103.2a"]),
+    (M::ChanceIgnored, &["100.3"]),
+    (M::LossEndsGame, &["104.3"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -134,6 +147,9 @@ impl Hooks for M {
     }
 
     fn dealt<G: Layout>(self, g: &mut Game<G>) -> Result<(), Refusal> {
+        if self == M::SideboardDealt {
+            return deal_sideboard(g);
+        }
         if self != M::CommanderStaysInDeck {
             return Ok(());
         }
@@ -157,6 +173,9 @@ impl Hooks for M {
             (M::WinGameIgnored, Opcode::WinGame) | (M::DrawGameIgnored, Opcode::DrawGame) => {
                 Some(1)
             }
+            // CR 100.3 broken: no random result is drawn, so the effect reads
+            // a register the flip or roll never wrote.
+            (M::ChanceIgnored, Opcode::Flip | Opcode::Roll) => Some(1),
             (M::DepartedSeatEntryAllowed, Opcode::PutOntoBattlefield) => {
                 let (obj, seat) = (regs[0], regs[1] as u8);
                 let left = left_mask(g);
@@ -194,6 +213,33 @@ impl Hooks for M {
         }
     }
 
+    /// A routine's assembly text as the wrong engine reads it: under
+    /// [`M::ChanceIgnored`] a coin flip or a die roll draws no random result,
+    /// so its destination register loads 0 (CR 100.3 broken).
+    fn text(self, t: &str) -> Option<String> {
+        if self != M::ChanceIgnored {
+            return None;
+        }
+        Some(
+            t.split(';')
+                .map(|s| {
+                    let trimmed = s.trim_start();
+                    let rest = trimmed
+                        .strip_prefix("FLIP ")
+                        .or_else(|| trimmed.strip_prefix("ROLL "));
+                    match rest {
+                        Some(r) => {
+                            let dst = r.split(',').next().unwrap_or("r0").trim();
+                            format!("LOAD {dst}, #0")
+                        }
+                        None => s.to_string(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(";"),
+        )
+    }
+
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
@@ -203,6 +249,9 @@ impl Hooks for M {
         if self == M::DepartedSeatControlApplied && b.decided {
             apply_departed_control(g)?;
             return Ok(());
+        }
+        if self == M::LossEndsGame {
+            end_on_one_loss(g);
         }
         if b.decided && g.log.of(TURN_BEGIN) == 1 {
             match self {
@@ -278,6 +327,63 @@ fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refu
     match slot {
         Some(slot) => g.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom),
         None => Ok(()),
+    }
+}
+
+/// CR 100.4, 103.2a broken: the deal adds one card to every seat's library,
+/// as if a sideboard card were dealt with the deck. The extra card is a copy
+/// of the deck's own bottom card (the wrong engine has no name to read), so
+/// the library holds one card more than the seat registered.
+fn deal_sideboard<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    let n = g.n();
+    let mut adds: Vec<(u8, usize, u16)> = Vec::new();
+    {
+        let r = g.g.regions();
+        for seat in 0..n as u8 {
+            let lib = zone::library(usize::from(seat));
+            let card = zone::segment(r.order, r.zones, r.index, lib)
+                .last()
+                .and_then(|&s| r.slots.get(s as usize))
+                .map(|s| s.card);
+            let free = (0..r.slots.len()).find(|&i| zone::bit(r.free, i));
+            if let (Some(card), Some(free)) = (card, free) {
+                adds.push((seat, free, card));
+            }
+        }
+    }
+    for (seat, slot, card) in adds {
+        let lib = zone::library(usize::from(seat));
+        let ev = gx_state::event::Event::zone_move(
+            0,
+            slot as u32,
+            zone::pack_dest(lib, zone::Pos::Bottom),
+            zone::Cause::Create,
+        )
+        .with_b(u32::from(card) | u32::from(seat) << 24);
+        let _ = g.emit(ev);
+    }
+    Ok(())
+}
+
+/// CR 104.3 broken: the first seat that leaves ends the game, whatever seats
+/// remain; the end names no winner, so the survivors see a draw.
+fn end_on_one_loss<G: Layout>(g: &mut Game<G>) {
+    use gx_state::event::verify::GAME_OVER;
+    use gx_state::store::d13_multiplayer::SeatHeader;
+    let left = left_mask(g);
+    if left == 0 || left.count_ones() as usize >= g.n() {
+        return;
+    }
+    let (flags, winners) = (
+        core::mem::offset_of!(SeatHeader, flags),
+        core::mem::offset_of!(SeatHeader, winners),
+    );
+    let f = &mut g.g.regions().header.seat_fields;
+    if let Some(over) = f.get(flags).copied()
+        && over & GAME_OVER == 0
+    {
+        f[winners] = 0;
+        f[flags] = over | GAME_OVER;
     }
 }
 

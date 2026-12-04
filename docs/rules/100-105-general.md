@@ -54,10 +54,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 100 | Group title | none | `definition` | none |
-| 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
+| 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats; gx follows (2 scn): a two-seat and a four-seat game each deal one deck per seat and nothing else |
 | 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host; the Limited row (100.2b) is in `gx-prog::format` |
-| 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng |
-| 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
+| 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng; gx follows (1 scn): a flip and a die roll in one resolution each draw a result from the generator and log a `Chance` event |
+| 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows; gx partial: 100.4a follows (the sideboard has its size limit) and a sideboard card is set aside at the deal (`scenarios/100/a-sideboard-card-is-not-in-the-library-at-the-deal.scn`); 100.4b and 100.4d (limited and team card pools) have no observable shape |
 | 100.5 | Deck size | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 100.6-100.6b | Tournament rules, matches, finding events | none: tournament procedure outside the game, no game effect | `definition` | n/a |
 | 100.7 | Casual-only cards | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103 | Group title | none | `definition` | none |
 | 103.1 | Who chooses the starting player | `gx-core::control::game` with `gx-state::rng` | `frame` | follows: the random result's winner chooses the starting seat through one `Choose` (`start_choosing`); `start` and `start_with` seat the random result itself; `commander::start_choosing` is its Commander twin, and gx-server tables ask it by default (`start_choice`, test `w11_deal`) |
 | 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
-| 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows |
+| 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows; gx partial: 103.2a follows (2 scn), the sideboard set aside at the deal; 103.2 needs 103.2b, a reveal of a card with a deck-condition ability from outside the game |
 | 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal |
 | 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows |
 | 103.2d-103.2e | Sticker sheets, conspiracies | `gx-core::control::game` start: sticker sheets, face-down conspiracies; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
@@ -96,7 +96,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.1 | The game ends at a win, a draw or a restart | `gx-core::control::game` `GameOver` | `frame` | follows |
 | 104.2-104.2b | Winning: opponents all gone; an effect says so | `gx-core::control::game` (a departure that leaves one seat is its `SeatLeaves`, then `GameOver` alone: the leavers' objects are kept, #468) | `frame` | follows |
 | 104.2c-104.2d | Team and Emperor wins | `gx-core::control::game` | `frame` | n/a |
-| 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial |
+| 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial; gx partial: 104.3e follows and one seat's loss leaves the other three playing (`scenarios/104/a-seat-that-loses-leaves-and-the-game-goes-on.scn`); 104.3h (range of influence) has no observable shape |
 | 104.3a | Concession at any time | `gx-core::control::game` concede action at every decision (`SeatLeaves` cause `CONCEDE` cannot be prevented by can't-lose replacements; the 800.4a departure always follows the `SeatLeaves` batch, #423; during another seat's open cast or activation the concession waits until it closes, `withdraw::abandon_casts`, `Abandon`, `blocked`, #433) | `decision` | partial: only at priority |
 | 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
