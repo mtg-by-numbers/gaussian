@@ -55,6 +55,12 @@ pub mod link {
     pub const CHOSEN_COLOUR: u16 = 0x7F47;
     /// Id on a seat's Ring emblem holding its tempt count (CR 701.54c).
     pub const RING_LEVEL: u16 = 0x7F54;
+    /// The seat mask this source dealt combat damage to this turn, written by
+    /// the settlement of a combat `DamageDealt` row (CR 510.2, 120.3a;
+    /// D-M1S-1). Per-turn: the row's existence is the turn. The range's first
+    /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
+    /// per-turn stand-in that equals no registered id.
+    pub const DAMAGE_SEAT: u16 = 0x7E02;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -64,6 +70,7 @@ pub mod link {
         (CHOSEN_TYPE, "CHOSEN_TYPE"),
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (RING_LEVEL, "RING_LEVEL"),
+        (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (LOYALTY, "LOYALTY"),
     ];
 
@@ -136,6 +143,28 @@ pub mod routine {
 
     /// The first and last id the region above the reserved keyword codes holds.
     pub const REGION: (u16, u16) = (0x7E00, 0x7FFF);
+}
+
+/// The seat mask `source` dealt combat damage to this turn (CR 510.2, 120.3a;
+/// D-M1S-1), read from its [`link::DAMAGE_SEAT`] run. Zero when it dealt none
+/// or has no such row — every game before the record existed, and any game
+/// whose turn has swept it. One pass over the pool's used rows, no allocation;
+/// a game with no live link row pays a bitmap word test only.
+#[inline]
+pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32) -> u16 {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return 0;
+    }
+    for i in used_rows(r.links_free, r.links.len()) {
+        if let Some(rec) = r.links.get(i)
+            && rec.owner == source
+            && rec.link == link::DAMAGE_SEAT
+        {
+            return rec.value;
+        }
+    }
+    0
 }
 
 /// The rows of a pool free mask that are in use, lowest first (05, 01: a pool

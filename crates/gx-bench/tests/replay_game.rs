@@ -81,8 +81,6 @@ const NEVER_LOGGED: &[&str] = &[
     "DelayedEnd",
     "TriggerPend",
     "TriggerPut",
-    "LinkSet",
-    "LinkClear",
     "Restart",
     "Tally",
     "Act",
