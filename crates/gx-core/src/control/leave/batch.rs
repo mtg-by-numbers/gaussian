@@ -138,12 +138,11 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
     let n = rows.n;
     if n == 0 {
-        // Owed but nothing fits: a stall, never an empty batch in a loop.
-        return if all {
-            Ok(Batch::Empty)
-        } else {
-            Err(StepError::Stall(full(0)))
-        };
+        // CR 800.4a: nothing staged. `stage_steps` raises its own capacity
+        // stall when a row does not fit, so an empty stage is a departure
+        // with nothing left to do (`all`) or one beside another seat's owed
+        // tail, which `rest` proposes; never a stall.
+        return Ok(Batch::Empty);
     }
     propose(cx, n, all)
 }
