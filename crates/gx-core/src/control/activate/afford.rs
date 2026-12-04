@@ -18,11 +18,10 @@ use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{
-    Ctx, GameStore, SLOT_WORDS, StepError, costs, try_controlled, try_potential_into,
-    try_potential_into_without,
-};
+use super::{Ctx, GameStore, SLOT_WORDS, StepError, costs, try_controlled, try_potential_into};
 use crate::mana::{self, Supply};
+
+mod less;
 
 /// One listing's cached potential: stack only, filled in place on first use so
 /// callers whose abilities need no potential never zero `Supply::flex`.
@@ -189,7 +188,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let reserved = (ab.tap && is_source(cx, seat, slot)?).then_some(slot);
     if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        try_potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s)?;
+        less::walk_less(cx, seat, [reserved, None], lost.as_ref(), &mut s)?;
         return Ok(mana::pays(&s, &ab.cost, admit));
     }
     // Nothing barred: an exact `pot` already answered above, a built-short one
