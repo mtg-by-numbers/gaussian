@@ -344,13 +344,18 @@ def parse_perf_stat(stderr):
         if len(parts) < 3 or not parts[2]:
             continue
         raw_val, _, ev = parts[0], parts[1], parts[2]
+        # A hybrid CPU names an event per core type (`cpu_core/instructions:u/`,
+        # `cpu_atom/instructions:u/`): fold them to one name and sum the counts.
+        m = re.fullmatch(r"cpu_(?:core|atom)/(.+?)/?", ev)
+        if m:
+            ev = m.group(1)
         if raw_val.startswith("<") or raw_val == "":
-            out[ev] = None
+            out.setdefault(ev, None)
         else:
             try:
-                out[ev] = int(float(raw_val))
+                out[ev] = (out.get(ev) or 0) + int(float(raw_val))
             except ValueError:
-                out[ev] = None
+                out.setdefault(ev, None)
     return out
 
 

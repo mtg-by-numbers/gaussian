@@ -309,10 +309,12 @@ def parse_perf_stat_csv(text):
                 val = int(float(val_s))
             except ValueError:
                 continue
-        if "instructions" in event and out["instructions"] is None:
-            out["instructions"] = val
-        elif "cycles" in event and out["cycles"] is None:
-            out["cycles"] = val
+        # A hybrid CPU reports one line per core type (`cpu_core/..`, `cpu_atom/..`); a run that
+        # migrates between them counts on both, so the totals are the sum, never the first line.
+        if "instructions" in event:
+            out["instructions"] = (out["instructions"] or 0) + val
+        elif "cycles" in event:
+            out["cycles"] = (out["cycles"] or 0) + val
     if out["instructions"] is not None and out["cycles"]:
         out["ipc"] = out["instructions"] / out["cycles"]
     return out

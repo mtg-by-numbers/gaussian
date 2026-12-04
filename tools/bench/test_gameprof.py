@@ -207,6 +207,17 @@ class HistogramAndEstimate(unittest.TestCase):
 
 
 class PerfParsingAndFlamegraph(unittest.TestCase):
+    def test_perf_stat_hybrid_sums_core_types(self):
+        text = (
+            "100,,cpu_core/instructions:u/,0,100.00,,\n"
+            "40,,cpu_atom/instructions:u/,0,100.00,,\n"
+            "<not counted>,,cpu_atom/cycles:u/,0,0.00,,\n"
+            "50,,cpu_core/cycles:u/,0,100.00,,\n"
+        )
+        got = gp.parse_perf_stat(text)
+        self.assertEqual(got["instructions:u"], 140)
+        self.assertEqual(got["cycles:u"], 50)
+
     def test_perf_stat_missing_event_not_fatal(self):
         lo = gp.parse_perf_stat(PERF_STAT_LO)
         hi = gp.parse_perf_stat(PERF_STAT_HI)
