@@ -141,10 +141,11 @@ measurement brief then picks between two ways to compute it, and a 16-byte table
 With the default of one world per simulation, two simulations differ by their deal and
 chance, since the base policies use their seed only to break ties
 ([`heuristic.rs:193-204`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-policy/src/heuristic.rs#L193-L204)).
-With `K` held worlds the flat strategy would replay the pair (candidate, world) every
-`lcm(n, K)` simulations, a copy counted as new evidence. The fix planned is to rotate to
-the next `K` worlds once every pair has played, rather than cache a copy's result (still
-a sample with no information) or vary only the policy seed (it changes only tie draws).
+With `K` held worlds the flat strategy used to replay the pair (candidate, world) every
+`lcm(n, K)` simulations, a copy counted as new evidence. It now rotates to the next `K`
+worlds once every pair has played (`flat::world_for`), rather than cache a copy's result
+(still a sample with no information) or vary only the policy seed (it changes only tie
+draws).
 
 ![Replayed pairs under held worlds, and the planned rotation](img/15-rotation.svg)
 
@@ -208,7 +209,7 @@ run never ignores a setting. `policy = "search"` selects the seat that plays the
 | Run-file key | Default | What it does | gorge counterpart |
 |---|---|---|---|
 | `sims` | 100 | simulations per searched decision | `Sims` |
-| `worlds` | 0 (one per simulation) | held worlds; planned: never replay a (candidate, world) pair | `CachedWorlds` (PIMC over K fixed deals) |
+| `worlds` | 0 (one per simulation) | held worlds; the flat strategy never replays a (candidate, world) pair | `CachedWorlds` (PIMC over K fixed deals) |
 | `max_steps` | 256 | decisions one walk may answer (`Config::walk_cap`) | `MaxSteps` |
 | `limit` | 6 | candidates per searched point (`Config::candidates`) | `Limit` |
 | `cpuct` | 1.25 | PUCT's exploration constant | `CPUCT` |
