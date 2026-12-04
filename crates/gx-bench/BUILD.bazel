@@ -72,6 +72,7 @@ gx_tests(
         "real_modal",
         "real_pay",
         "real_players",
+        "real_replace",
         "real_rule",
         "real_sac_mana",
         "real_statics",

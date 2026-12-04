@@ -92,6 +92,19 @@ pub struct Limits {
     pub once_each_turn: bool,
 }
 
+/// A replacement or prevention effect on the battlefield that is not how a
+/// permanent enters (CR 614.1, 614.1a, 615.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Repl {
+    /// "Prevent all combat damage that would be dealt to this permanent":
+    /// combat damage only, recipient the source, the whole amount (CR 615.1,
+    /// 510.2).
+    PreventCombatDamageToSelf,
+    /// "If you would gain life, you gain that much plus `n` instead": the
+    /// event's amount plus `n`, to the same player (CR 614.1a).
+    GainLifePlus(u8),
+}
+
 /// One ability of a face.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ability {
@@ -137,4 +150,7 @@ pub enum Ability {
         /// Alternative toughness in the prototype inset (CR 719.2).
         toughness: i16,
     },
+    /// A replacement or prevention effect that is not how a permanent enters
+    /// (CR 614.1, 615.1; [`Repl`]).
+    Replacement(Repl),
 }

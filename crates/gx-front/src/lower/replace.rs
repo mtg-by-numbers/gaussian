@@ -1,0 +1,173 @@
+//! `gx-front::lower::replace`: a permanent's own replacement and prevention
+//! effects that are not how it enters (CR 614.1, 614.1a, 615.1).
+//!
+//! Lowered, both battlefield replacements that name the whole event:
+//!
+//! - "Prevent all combat damage that would be dealt to this permanent": the
+//!   event is `Damage` with `grouping` `SourceRecipient`, `kind` `Combat`,
+//!   `subject` `Recipient`, no test on the source, and the recipient
+//!   `SameObject(Source)`; the body is one `ModifyEvent` `PreventDamage`
+//!   (CR 615.1, 510.2). It lowers to
+//!   [`Repl::PreventCombatDamageToSelf`](gx_ir::ability::Repl::PreventCombatDamageToSelf).
+//! - "If you would gain life, you gain that much plus N instead": the event is
+//!   `Player` `GainLife` of you, and the body is `ModifyEvent` `Cancel` then
+//!   `GainLife` of `EventAmount + N` to the same player (CR 614.1a). It lowers
+//!   to [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus).
+//!
+//! Any other shape returns `None`, so the `Replacement` arm keeps its
+//! `Ability::Replacement` refusal.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{Refusal, args, filter, kind};
+use crate::json::Value;
+use gx_ir::ability::{Ability, Repl};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+
+/// The parser kinds this family lowers (joined to `super::lowered`).
+pub const KINDS: &[&str] = &[
+    "ReplacementEvent::Damage",
+    "ReplacementEvent::Player",
+    "DamageGrouping::SourceRecipient",
+    "DamageKind::Combat",
+    "DamageSubject::Recipient",
+    "DamageRecipients::Objects",
+    "ReplacedPlayerEvent::GainLife",
+    "Operation::ModifyEvent",
+    "EventChange::PreventDamage",
+    "EventChange::Cancel",
+    "Operation::GainLife",
+    "Expr::EventAmount",
+    "Expr::Add",
+];
+
+/// Bumped whenever this family's lowering changes (`super::families::key`).
+pub const VERSION: &str = "replace/1";
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// The ability a `Replacement` ability's arguments `x` lower to, or `None`
+/// for today's `Ability::Replacement` refusal (`super::ability::ability`).
+pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if field(x, "active").str() != Some("Battlefield") {
+        return None;
+    }
+    let event = x.get("event")?;
+    let r = if let Some(damage) = event.get("Damage") {
+        prevent_combat_damage(damage, x)?
+    } else {
+        gain_life_plus(event.get("Player")?, x)?
+    };
+    Some(Ok(Ability::Replacement(r)))
+}
+
+/// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
+/// replacement that [`ability`] lowers (`super::judge` uses this to exempt
+/// `ReplacementActive::Battlefield` from that ability's missing kinds without
+/// adding it to [`KINDS`]).
+pub(crate) fn lowers_battlefield(mut a: &Value) -> bool {
+    while kind(a) == Some("WithPresentation") {
+        let Some(inner) = args(a).get("ability") else {
+            return false;
+        };
+        a = inner;
+    }
+    kind(a) == Some("Replacement") && matches!(ability(args(a)), Some(Ok(_)))
+}
+
+/// "Prevent all combat damage that would be dealt to this permanent"
+/// (CR 615.1, 510.2): combat damage only, recipient the source, the whole
+/// amount, and no test on the source.
+fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
+    if field(damage, "grouping").str() != Some("SourceRecipient")
+        || field(damage, "kind").str() != Some("Combat")
+        || field(damage, "subject").str() != Some("Recipient")
+        || field(damage, "source_kind").str() != Some("Any")
+    {
+        return None;
+    }
+    if filter::filter(field(damage, "sources")).ok()? != Filter::Any {
+        return None;
+    }
+    let recipients = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
+    if recipients != Filter::SameObject(ObjRef::Source) {
+        return None;
+    }
+    let change = only_change(x)?;
+    (change.str() == Some("PreventDamage")).then_some(Repl::PreventCombatDamageToSelf)
+}
+
+/// "If you would gain life, you gain that much plus N instead" (CR 614.1a):
+/// the whole event is cancelled and replaced by gaining the event's amount
+/// plus a constant to the same player.
+fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
+    if field(player, "event").str() != Some("GainLife")
+        || filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You)
+    {
+        return None;
+    }
+    let ins = x.get("body")?.get("instructions")?.arr()?;
+    let [cancel, gain] = ins else {
+        return None;
+    };
+    if change(cancel)?.str() != Some("Cancel") {
+        return None;
+    }
+    let op = args(gain).get("operation").unwrap_or(&Value::Null);
+    if kind(gain) != Some("Effect") || kind(op) != Some("GainLife") {
+        return None;
+    }
+    let a = args(op);
+    if filter::player_set(field(a, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
+        return None;
+    }
+    add_constant(field(a, "amount")).map(Repl::GainLifePlus)
+}
+
+/// The `EventChange` of a body that is exactly one `Effect` `ModifyEvent`.
+fn only_change(x: &Value) -> Option<&Value> {
+    let [one] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    change(one)
+}
+
+/// The `EventChange` of one `Effect` `ModifyEvent` instruction `i`.
+fn change(i: &Value) -> Option<&Value> {
+    if kind(i) != Some("Effect") {
+        return None;
+    }
+    let op = args(i).get("operation").unwrap_or(&Value::Null);
+    (kind(op) == Some("ModifyEvent")).then(|| field(args(op), "change"))
+}
+
+/// `EventAmount + N` (either operand order) as `N` (CR 107.1, 614.1a).
+fn add_constant(v: &Value) -> Option<u8> {
+    if kind(v) != Some("Add") {
+        return None;
+    }
+    let [left, right] = args(v).arr()? else {
+        return None;
+    };
+    let constant = if is_event_amount(left) {
+        right
+    } else if is_event_amount(right) {
+        left
+    } else {
+        return None;
+    };
+    if kind(constant) != Some("Constant") {
+        return None;
+    }
+    args(constant)
+        .int()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|&n| n > 0)
+}
+
+/// Whether `v` is the event's amount ("that much", CR 603.2).
+fn is_event_amount(v: &Value) -> bool {
+    kind(v) == Some("EventAmount")
+}

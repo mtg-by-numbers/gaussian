@@ -107,7 +107,8 @@ fn level_gated_ok(ab: &Ability) -> bool {
         | Ability::CostMod(_)
         | Ability::Scoped(_)
         | Ability::Casting(_)
-        | Ability::Prototype { .. } => false,
+        | Ability::Prototype { .. }
+        | Ability::Replacement(_) => false,
     }
 }
 

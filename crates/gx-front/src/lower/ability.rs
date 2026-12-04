@@ -728,9 +728,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Conditional") => super::statics::conditional(x),
         // How a permanent enters (CR 614.1c): the enter family, else
         // today's refusal.
-        Some("Replacement") => {
-            super::enter::ability(x).unwrap_or_else(|| Err("Ability::Replacement".into()))
-        }
+        Some("Replacement") => super::enter::ability(x)
+            .or_else(|| super::replace::ability(x))
+            .unwrap_or_else(|| Err("Ability::Replacement".into())),
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
         Some("Scoped") => super::yard_cast::ability(x)
