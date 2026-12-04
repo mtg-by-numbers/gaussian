@@ -14,6 +14,7 @@ use gx_view::ce::part::{
 };
 
 const PART: &str = include_str!("../src/ce/part.rs");
+const FORWARD: &str = include_str!("../src/ce/part/forward.rs");
 
 /// The only `Program` methods allowed to omit a default body. Every other
 /// method must have a neutral default so existing implementors need no edits.
@@ -100,7 +101,10 @@ fn scan_brace_body(src: &str, start: usize) -> (&str, usize) {
 /// Parses every top-level `fn` in the `{ ... }` block opened by `head`,
 /// returning `(name, optional_body)` pairs.
 fn block_methods<'a>(src: &'a str, head: &str) -> Vec<(String, Option<&'a str>)> {
-    let start = src.find(head).expect("the block is in part.rs") + head.len();
+    let start = src
+        .find(head)
+        .expect("the block is in part.rs or part/forward.rs")
+        + head.len();
     let tail = &src[start..];
     let bytes = tail.as_bytes();
     let mut i = 0;
@@ -134,10 +138,10 @@ fn block_methods<'a>(src: &'a str, head: &str) -> Vec<(String, Option<&'a str>)>
 #[test]
 fn every_program_method_is_forwarded() {
     let trait_methods = block_methods(PART, "pub trait Program {");
-    let macro_start = PART
+    let macro_start = FORWARD
         .find("macro_rules! forward_program {")
-        .expect("forward_program! is in part.rs");
-    let forwarded = block_methods(&PART[macro_start..], "($s:ident => $inner:expr) => {");
+        .expect("forward_program! is in part/forward.rs");
+    let forwarded = block_methods(&FORWARD[macro_start..], "($s:ident => $inner:expr) => {");
 
     let mut trait_names: Vec<String> = trait_methods.iter().map(|(n, _)| n.clone()).collect();
     let mut fwd_names: Vec<String> = forwarded.iter().map(|(n, _)| n.clone()).collect();
@@ -159,7 +163,9 @@ fn every_program_method_is_forwarded() {
 
 #[test]
 fn a_borrowed_program_forwards_through_the_macro() {
-    assert!(PART.contains("Program for &T {\n    crate::forward_program!(self => (**self));\n}"));
+    assert!(
+        FORWARD.contains("Program for &T {\n    crate::forward_program!(self => (**self));\n}")
+    );
 }
 
 #[test]
