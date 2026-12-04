@@ -74,6 +74,14 @@ type canonRunOpts struct {
 	// is made from its M records (canon_payfollow.go). Empty means no
 	// follower, and the run pays its own way as a leader does.
 	payFollow string
+	// script is the leader trace (D records) whose answers this run submits,
+	// decision by decision (-script; lockstep.go). Empty means no lockstep.
+	script string
+	// lslog is the per-decision lockstep log (-lslog; lockstep.go).
+	lslog string
+	// payMin forces the canonical-minimum payment through the announce
+	// window (-pay-min; paymin.go).
+	payMin bool
 }
 
 // canonStats summarizes a canonical run.
@@ -98,8 +106,11 @@ type canonStats struct {
 	// PayOfferDiff counts the windows whose leader OFFERED a different source
 	// set than this side does (XPAY5, report-only; canon_offer.go).
 	PayOfferDiff int
-	Errors       int
-	StopDetails  []string `json:",omitempty"`
+	// PayMinFallbacks counts the CR 601.2g windows the -pay-min driver could
+	// not plan and answered with auto-fill (paymin.go).
+	PayMinFallbacks int
+	Errors          int
+	StopDetails     []string `json:",omitempty"`
 }
 
 // canonSink writes a game's trace lines and folds the digest lines (D, S, E)
@@ -161,6 +172,13 @@ type canonGame struct {
 	view        xcanon.BotView
 	proj        canonProjector
 	bfObjs      []bfObj
+
+	// Answer script and forced-minimum payment state (lockstep.go, paymin.go).
+	ls              *lsScript
+	payMin          bool // -pay-min: pay through the announce window to the canonical minimum
+	payCard         state.ObjID
+	payPlan         []payStep
+	payMinFallbacks int
 
 	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
 	// read from the log or buffered when it is false. payMark is the payment
@@ -433,6 +451,9 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 		cx := c.ctx(d.Player)
 		chosen = c.pol[d.Player].Pick(c.optsBuf, kind, purpose, &cx)
 	}
+	if c.ls != nil {
+		chosen = c.ls.override(c.game, c.k, kind, purpose, c.optsBuf, chosen)
+	}
 	if int(chosen) >= len(cands) {
 		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 		return cand{}, false
@@ -535,6 +556,9 @@ func (c *canonGame) internal(d *decision.Decision) bool {
 		c.choose(d, pick)
 		return true
 	case d.ManaPayment != nil || d.PaymentFallback != nil:
+		if c.payMin && announcedWindow(d) {
+			return c.payMinWindow(d)
+		}
 		for i := range d.Options {
 			if d.Options[i].Kind == decision.OptAutoFill {
 				c.payBeginWindow(d)
@@ -700,6 +724,11 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			return err
 		}
 	}
+	lss, err := openLSScript(o.script, o.lslog)
+	if err != nil {
+		return err
+	}
+	defer lss.close()
 	sink := &canonSink{}
 	var out *os.File
 	if o.trace != "" {
@@ -730,6 +759,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			deal: deals[g], game: sg.Game, seed: sg.Seed,
 			facts: o.facts, heuristic: heuristic,
 			sink: sink, verbose: o.verbose, st: &st, payTrace: o.pay,
+			ls: lss, payMin: o.payMin,
 		}
 		if script != nil {
 			c.follow = newPayFollow(script)

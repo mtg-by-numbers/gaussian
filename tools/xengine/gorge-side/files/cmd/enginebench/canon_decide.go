@@ -903,6 +903,14 @@ func (c *canonGame) priority(d *decision.Decision) {
 		if ch.aux >= 0 {
 			pa := &d.PaymentActions[ch.aux]
 			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
+			if c.payMin {
+				// announce-then-pay: the engine poses the CR 601.2g window and
+				// payMinWindow answers it with the canonical-minimum set.
+				c.payPlan = nil
+				c.submit(d, decision.Intent{Seq: d.Seq, Player: d.Player,
+					Announce: &decision.AnnounceSelection{ActionID: pa.ID}})
+				return
+			}
 			if c.followOn() {
 				// A follower cannot submit a plan gorge did not offer, so it
 				// begins the cast with no payment witness and pays in the CR

@@ -63,6 +63,17 @@ Caveats:
   difference; the owner decides after a week whether it becomes a class. Gorge records no set for
   a payment it settles from an offered plan (a plan decision shows plans, not sources), so
   `gorge-lead` compares its window payments only.
+- Answer-script lockstep: the gorge driver's `-script FILE` reads a leader trace (its `D` records are
+  the script) and submits the leader's answer at every posed canonical decision, by canonical action
+  code; `-lslog FILE` writes one `L` row per posed decision (`n`, option hash, the submitted code and
+  index, the status, and the leader's row) plus a `C` footer counting each status. The statuses are
+  `match` (same option set, leader's answer submitted), `options` (same k, different option set),
+  `missing-code` (same set, leader's code absent here), `no-row` (a decision the leader did not pose)
+  and `leader-extra` (leader rows no follower decision reached). A one-option elision advances no k on
+  either side, so it consumes no script row. The driver's `-pay-min` answers a cast with
+  `Intent{Announce}` and drives the CR 601.2g mana window to the canonical-minimum set (fewest
+  creature sources, then fewest sources, then ascending refs), counting `PayMinFallbacks` in the
+  result's `detail` when no paying subset is found; with both flags off every trace is unchanged.
 - `--batch-games N` (with `--payment follow|both`, `--parity-only` and `--seed-list`) plays the
   seed list N seeds at a time, one `run` invocation per batch, and sums the batches into one
   `parity-<policy>.json`. One game process at a time, so an invocation stays inside ten minutes;
