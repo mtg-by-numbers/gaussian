@@ -55,8 +55,9 @@ pub mod flag {
     pub const EXTRA: u8 = 1;
     /// `TurnBegin` has been proposed (and the stage moved on).
     pub const BEGUN: u8 = 2;
-    /// `TurnBegin` went into a `Replace` frame: the next run checks whether
-    /// it happened (the plan's turn number), or drops the turn.
+    /// A `TurnBegin` or a `CeEnd` batch of this turn start went into a
+    /// `Replace` frame: the next run re-checks whether the turn happened (the
+    /// plan's turn number) and finishes, or drops the turn.
     pub const PROPOSED: u8 = 4;
 }
 
@@ -446,21 +447,20 @@ fn clear_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The seat header's format byte (13-seat-header.toml, `GameSetup`).
 const HEADER_FORMAT: usize = 6;
 
-/// Starts the turn: the "until your next turn" durations of the seat end
-/// (611.2, `CeEnd` batches) and the store controller follows layer 2
-/// (613.1b, `control::follow`), then `act(TurnBegin)` (CR 500.1, 500.7; D4,
-/// W4-2), so a permanent whose control returns is its controller's as the
-/// turn begins and `TurnBegin` clears its sickness (302.6). A `CeEnd` batch
-/// that waits in a `Replace` frame ends this entry; the next one ends the
-/// rest (an ended record is not live) and goes on. With no live effect
-/// record this is one free-mask test and the follow's header bit. A set
-/// skip-turn bit (500.11) drops the seat's next turn of
-/// either kind instead (W4-9): the bit clears, an extra turn leaves the
-/// queue (`DropTurn`), and the frame pops with no `TurnBegin`, so the
-/// `Game` frame takes the next turn as though the skipped one did not exist
-/// (the turn number unchanged). A `TurnBegin` that a replacement drops
-/// (614.10) skips the turn the same way. The stage is written before the
-/// proposal, so a suspended `TurnBegin` is never proposed twice.
+/// Starts the turn: the store controller follows layer 2 (613.1b,
+/// `control::follow`), then `act(TurnBegin)` (CR 500.1, 500.7; D4, W4-2),
+/// and only once the plan's turn number says the turn happened end the
+/// "until your next turn" durations of the seat (611.2, `CeEnd` batches).
+/// A `CeEnd` batch that waits in a `Replace` frame ends this entry; the next
+/// one ends the rest (an ended record is not live) and goes on ([`ended`]).
+/// With no live effect record this is one free-mask test. A set skip-turn bit
+/// (500.11) drops the seat's next turn of either kind instead (W4-9): the bit
+/// clears, an extra turn leaves the queue (`DropTurn`), and the frame pops
+/// with no `TurnBegin`, so the `Game` frame takes the next turn as though the
+/// skipped one did not exist (the turn number unchanged). A `TurnBegin` that
+/// a replacement drops (614.10) skips the turn the same way, and ends no
+/// duration: a turn that never began is no beginning. The stage is written
+/// before the proposal, so a suspended `TurnBegin` is never proposed twice.
 fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -480,10 +480,6 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         clear_skip(cx, seat, skip::TURN)?;
         return no_turn(cx, seat, extra);
     }
-    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
-    if cx.top().map(|t| t.at) != Some(f.at) {
-        return Ok(Flow::Continue);
-    }
     super::follow::sync(cx)?;
     cx.set(at + FLAGS, 1, (fl | flag::BEGUN) as u64)?;
     cx.set_pc(f.at, (LAST_NONE as u16) << 8)?;
@@ -498,8 +494,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.g.regions().turn_plan.turn_no != want {
                 return no_turn(cx, seat, extra);
             }
-            super::activate::costs::clear_turn_marks(cx)?;
-            Ok(Flow::Continue)
+            ended(cx, f, fl)
         }
         Proposed::Suspended => {
             cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
@@ -534,9 +529,34 @@ pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(())
 }
 
-/// After a `TurnBegin` that waited in a `Replace` frame: whether it
-/// happened (the plan's turn number is the frame's) decides whether the
-/// turn goes on or is dropped.
+/// The turn is known to have begun: the seat's "until your next turn"
+/// durations end (611.2) and the turn marks clear. The `PROPOSED` bit covers
+/// a `CeEnd` batch as well as a `TurnBegin`: a batch that waits in a `Replace`
+/// frame leaves it set, so the next run re-enters through [`after_proposed`]
+/// and ends the rest (an ended record is not live).
+fn ended<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    fl: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + ACTIVE, 1) as u8;
+    step::end_durations(cx, f.at, Point::TurnBegins(seat))?;
+    if cx.top().map(|t| t.at) != Some(f.at) {
+        // The batch waits in a `Replace` frame: mark the stage so the next
+        // run re-enters through [`after_proposed`] and ends the rest.
+        cx.set(at + FLAGS, 1, (fl | flag::BEGUN | flag::PROPOSED) as u64)?;
+        return Ok(Flow::Continue);
+    }
+    // `BEGUN` is already set (`begin` wrote it before the proposal, and
+    // `after_proposed` kept it): with nothing waiting, this path adds no write.
+    super::activate::costs::clear_turn_marks(cx)?;
+    Ok(Flow::Continue)
+}
+
+/// After a `TurnBegin` that waited in a `Replace` frame, or a `CeEnd` batch
+/// that did: whether the turn happened (the plan's turn number is the frame's)
+/// decides whether the turn goes on or is dropped.
 fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -549,8 +569,7 @@ fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if cx.g.regions().turn_plan.turn_no != want {
         return no_turn(cx, seat, fl & flag::EXTRA != 0);
     }
-    super::activate::costs::clear_turn_marks(cx)?;
-    Ok(Flow::Continue)
+    ended(cx, f, fl)
 }
 
 /// The `Turn` frame's handler.

@@ -499,7 +499,12 @@ one borrow of the frame bytes, and the handler goes on from those values.
   `DropTurn` (CR 500.11, 800.4j). Durations end through `ce::watch`, one `CeEnd`
   batch at each point: "until end of turn" in the cleanup's wear-off batch with
   the damage (CR 514.2), "until <step>" after that step's `StepBegin`, "until your
-  next turn" after that seat's `TurnBegin`.
+  next turn" after that seat's `TurnBegin`. A turn that a replacement dropped is
+  no beginning, so it ends no duration: the end is on the path where the turn
+  began, never on the no-turn path (CR 611.2, 614.10). The `Turn` frame's
+  `PROPOSED` flag covers a `CeEnd` batch as well as a `TurnBegin`: a batch that
+  waits in a `Replace` frame leaves the flag set, and the next run ends the rest
+  and goes on.
 - **Cast during resolution (CR 608.2g), planned.**
 
 ```mermaid
