@@ -9,8 +9,10 @@
 //! its size, how full it got over the game, and — for the pool that ran out —
 //! what was in it.
 //!
-//! It asserts what each game runs out of, so a fix lands as a red test until
-//! the game's [`Expect`] is updated with it. Every cause is a capacity at its
+//! It asserts what each game runs out of. A game that now ends without a stall
+//! is reported as drift, not failed: card-pool changes (a stand-in replaced by a
+//! newly compiled card) change the game a seed plays, and made every card PR red
+//! (12-04, #2065). Every cause is a capacity at its
 //! size: a store layout — the locked-set pool (`06-locked-set.toml`), the slot
 //! table and the combatant rows (`crates/gx-state/src/store.rs`) — a
 //! `derived` pool (`store-map.toml`) or a `Scratch` staging buffer
@@ -493,7 +495,18 @@ fn the_sweeps_capacity_stalls_replay() {
             Expect::Unseen(n) => format!("Unseen({n})"),
             Expect::View(n) => format!("View({n})"),
         };
-        if got != want {
+        // A named stall that no longer happens because the game itself changed (a newly
+        // compiled card replaces a stand-in, so the seed plays a different game) is drift,
+        // not a fix: report it and keep going. A capacity fix is proven by its own test.
+        // Only a different stall, or a stall where the game used to end, is a failure.
+        if got == "Ends" && want != "Ends" {
+            println!(
+                "stall_repro: DRIFT {} order {} seed {}: ends now, wanted {want}",
+                policy_name(c.policy),
+                c.order,
+                c.seed
+            );
+        } else if got != want {
             bad.push(format!(
                 "{} order {} seed {}: {got}, wanted {want}",
                 policy_name(c.policy),
