@@ -678,8 +678,10 @@ tested commanders). **Slots** costs O(sources + S/64) and never O(S);
   replacement sources.
 - Event with k candidates: k signature tests, the residual ops of the few
   that pass, then one more probe per application.
-- Pull: O(entries of each dirty slot), at most a few per slot, found through
-  `by_object` and `next`.
+- Pull: shields only, O(shield rows + entries removed); a source change,
+  O(sources + S/64) plus the dirty and owed slots; a full rebuild, O(slot
+  high-water mark), only on a first build, an owed rebuild or a
+  commander-test change.
 - Allocation: none. The index is fixed arrays in `derived`, shields fixed rows
   in the store, the ETB projection in `Scratch`.
 

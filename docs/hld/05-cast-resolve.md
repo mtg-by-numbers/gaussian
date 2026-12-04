@@ -363,6 +363,8 @@ flowchart LR
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
 
+An activation's `lost` set holds two slot sets: the sources whose mana ability sacrificing them leaves a chosen cost leg short, and the sources whose `{T}` leaves a tap leg short (CR 602.2b, 601.2h). A source in the first set is barred only if its ability sacrifices it; one in the second is barred if its ability taps it, so a source a tap leg needs does not also pay the mana.
+
 - **A sacrifice of its own source counts.** A mana ability whose only cost
   past `{T}` is sacrificing its source counts one unit in the potential and
   is activated by the window like any other (CR 605.3a, 601.2g; the
@@ -716,7 +718,10 @@ that walks a spell's targets walks the union of the chosen modes' ranges of that
 list (`cast::modes::pick`: a mask over the at most eight targets, built from the
 mode word's set bits in mode order). `Program::mode_pick(routine)` says how many
 modes are chosen: `ModePick::ONE` ("choose one") by default, else `min` to
-`max` and a `surcharge` per mode past the first (CR 700.2, 702.120a).
+`max` and a `surcharge` per mode past the first (CR 700.2, 702.120a). A mode whose
+surcharge the seat cannot then pay is not offered (the mode stage prices the chosen
+modes as it prices kicker options, CR 601.2b, 601.2f); the modes the pick requires
+are always offered.
 
 ```mermaid
 flowchart LR

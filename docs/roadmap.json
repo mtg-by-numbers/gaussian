@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-04T09:07",
+  "as_of": "2026-12-04T14:10",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -48,7 +48,7 @@
           "start": "2026-12-10",
           "end": "2026-12-10",
           "state": "planned",
-          "measure": "322 of 400; 76 cards blocked by 113 kinds",
+          "measure": "341 of 400; 59 cards blocked by 85 kinds",
           "after": [
             "M1-TAIL",
             "M1-CMDR"
@@ -187,7 +187,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "leader, follower and gorge driver write the M record; XPAY3 to 5 left",
+          "measure": "leader, follower and gorge driver write and follow the M record; offered-source sets report-only (XPAY4, XPAY5); payment class not yet zero",
           "after": [
             "X-ADAPT"
           ],
@@ -214,9 +214,9 @@
           "id": "B0",
           "name": "Review rounds of main so far",
           "start": "2026-11-29T08:00",
-          "end": "2026-12-04T09:07",
+          "end": "2026-12-04T14:10",
           "state": "done",
-          "measure": "183 of 197 bug issues closed",
+          "measure": "196 of 198 bug issues closed",
           "after": [],
           "gate": "none",
           "done_when": "done"
@@ -227,7 +227,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "about 28 items open in 14 issues",
+          "measure": "2 bug issues open of 198; the rest wait in grouped issues",
           "after": [
             "F3"
           ],
@@ -279,6 +279,17 @@
           "after": [],
           "gate": "signed (standing architecture rule)",
           "done_when": "the queued chains merge; no card family brief waits on them"
+        },
+        {
+          "id": "GRANT",
+          "name": "Granted abilities as layer-6 grants (#1587)",
+          "start": "2026-12-04",
+          "end": "2026-12-07",
+          "state": "active",
+          "measure": "granted trigger op and a Role's attack trigger in; granted activated and mana abilities queued",
+          "after": [],
+          "gate": "none",
+          "done_when": "granted triggered, activated and mana abilities lower and apply at layer 6 (CR 613.1f), each with a scenario and a mutant"
         }
       ]
     },
@@ -300,9 +311,9 @@
           "id": "M1-FAM",
           "name": "Card families lowered and compiled so far",
           "start": "2026-12-02T07:18",
-          "end": "2026-12-04T09:07",
+          "end": "2026-12-04T14:10",
           "state": "done",
-          "measure": "254 to 322 of 400 in two days",
+          "measure": "254 to 341 of 400 in two days",
           "after": [
             "M1-BASE"
           ],
@@ -315,7 +326,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "active",
-          "measure": "10 tracks: 51 of the 76 blocked cards",
+          "measure": "341 of 400 compile; 59 cards blocked; about 24 M1 briefs queued",
           "after": [],
           "gate": "none",
           "done_when": "no refusal kind blocks three or more cards in the four lists"
@@ -337,7 +348,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "active",
-          "measure": "soak loop classes fixed (#1787, #1792); 38 looping games untraced (#1771)",
+          "measure": "soak loop classes fixed (#1787, #1792); replayable soak bundles and a batched four-seat runner in; looping games untraced (#1771)",
           "after": [],
           "gate": "none",
           "done_when": "200 seeds per policy on the substituted lists end with zero decision-cap aborts and zero capacity stalls (CR 601.2, 106.4, 732.1)"
@@ -348,7 +359,7 @@
           "start": "2026-12-06",
           "end": "2026-12-10",
           "state": "planned",
-          "measure": "25 cards lack a kind no brief names; about 20 briefs to write",
+          "measure": "59 cards blocked by 85 kinds; M1 tail briefs queued, rest to write",
           "after": [
             "M1-SHARED",
             "WS"
@@ -378,7 +389,7 @@
           "id": "F0",
           "name": "Built: gate, merge queue, pins, brief queue",
           "start": "2026-11-29T05:30",
-          "end": "2026-12-04T09:07",
+          "end": "2026-12-04T14:10",
           "state": "done",
           "measure": "one required check, batches, file queue",
           "after": [],
@@ -391,7 +402,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "design today; S-a ready, S-b and S-c to design",
+          "measure": "S-a (forward macro, slot codec) and S-c1 (plan codes) in; S-b and the rest to design",
           "after": [],
           "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
           "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
@@ -402,7 +413,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "planned",
-          "measure": "0 of 7 batches landed; 18 items held",
+          "measure": "gate lanes and cost-dealt shards in (#1854); 0 of 7 batches landed; 18 items held",
           "after": [],
           "gate": "signed (D-NW-1, D-NW-5)",
           "done_when": "PIPE-A to PIPE-F each landed alone into an empty queue, one an hour, and the whole batch reverted on a wrong failure"
@@ -596,10 +607,10 @@
         {
           "id": "HBOT",
           "name": "Default policy port: the in-walk heuristic as hbot",
-          "start": "2026-12-05",
+          "start": "2026-12-04T10:43",
           "end": "2026-12-12",
-          "state": "planned",
-          "measure": "no hbot yet; policy_hbot@4 rows not added",
+          "state": "active",
+          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; HB3 to HB10 queued",
           "after": [
             "BOT-H"
           ],
@@ -612,7 +623,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "flat playout planner and four report-only Commander search-sim rows in; SB0, SB1 to queue",
+          "measure": "flat playout planner, the honest simulation loop and four report-only Commander search-sim rows in",
           "after": [],
           "gate": "owner accepts the search plan; else after M1",
           "done_when": "bench rows for a tree simulation at three budgets are in the committed bench data and repeat exactly"
@@ -620,10 +631,10 @@
         {
           "id": "S1",
           "name": "Search S1: redeal by known masks, leak test",
-          "start": "2026-12-06",
-          "end": "2026-12-10",
-          "state": "planned",
-          "measure": "known masks exist; SR3' (redeal) and SH1 (paired harness) to queue",
+          "start": "2026-12-04T09:31",
+          "end": "2026-12-04T10:18",
+          "state": "done",
+          "measure": "redeal by known masks with its fairness test in, under its cost bar; paired harness in",
           "after": [],
           "gate": "owner accepts the search plan; else after M1",
           "done_when": "the swap test passes at four seats over hands, libraries and face-down cards; zero refusals on the real-card game"
@@ -631,10 +642,10 @@
         {
           "id": "S2",
           "name": "Search S2: tree core with a heuristic leaf",
-          "start": "2026-12-08",
+          "start": "2026-12-04T11:49",
           "end": "2026-12-14",
-          "state": "planned",
-          "measure": "not started",
+          "state": "active",
+          "measure": "PUCT tree with max-n opponents, semantic edge keys and macro edges in; first tree-against-heuristic A/B report-only; heuristic leaf waits on hbot",
           "after": [
             "S0",
             "S1"
@@ -648,7 +659,7 @@
           "start": "2026-12-14",
           "end": "2026-12-19",
           "state": "planned",
-          "measure": "waits on M1 and S2",
+          "measure": "paired harness has flat and tree arms; strength gates wait on M1",
           "after": [
             "S2",
             "M1"
@@ -861,7 +872,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "fork by use and the one-link table in; SP4, PERF-RC1, CG1 left",
+          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; SP4, PERF-RC1 left",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "the activation listing tests the full potential first, the chars refresh visits its own dirty slots, and real-card start-up skips the re-hash, each with equal game hashes and no gated row up"
@@ -872,7 +883,7 @@
           "start": "2026-12-03",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795); no list of costs",
+          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888); no list of costs",
           "after": [],
           "gate": "owner signs each cost",
           "done_when": "every signed cost has a merged lane that recovers at least as much; the list is a file in the repository"
@@ -889,6 +900,17 @@
           ],
           "gate": "none",
           "done_when": "the ten top rows of the real-deck profile each have a merged pass or a written reason"
+        },
+        {
+          "id": "SP-LEGAL",
+          "name": "Incremental legality: reuse a seat's listing",
+          "start": "2026-12-04",
+          "end": "2026-12-10",
+          "state": "active",
+          "measure": "payment test narrowed, empty pool shortcut, reuse rate measured report-only, memo records in; listing memo queued",
+          "after": [],
+          "gate": "one store-layout lane at a time",
+          "done_when": "a seat's priority listing is reused while nothing it reads changed, with equal game hashes and no gated row up"
         }
       ]
     },

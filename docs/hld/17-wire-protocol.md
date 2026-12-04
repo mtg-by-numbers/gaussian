@@ -656,7 +656,9 @@ command-zone cast is labelled with its cost and tax and carries `zone`
 prompt "commander: move to the command zone?" and options `yes` and `no`.
 
 `POST /api/concede` with the seat's token concedes through
-`Session::concede` (CR 104.3a); the bots play on. The last frame,
+`Session::concede` (CR 104.3a); the bots play on. A native bot seat reads no wire line, so
+the host mutes it (`Session::mute`): the session writes it no `update` and no `decision`
+while the game runs, and `over` still reaches it. The last frame,
 `match_end`, adds `winners`, `losses` (each losing seat and its cause:
 `life` 704.5a, `commander_damage` 704.6c, `empty_library` 704.5b,
 `conceded`, or `other`) and the seed, shown only now; `PlayerView` adds

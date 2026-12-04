@@ -105,7 +105,11 @@ then set. A `SeatLeaves` a replacement drops (a "can't lose" entry on a
 loss) therefore ceases nothing: the seat plays on, and the next batch only
 clears the tail-owed bit. The CR 800.4a steps run in rule order inside one
 event batch when the rows fit (a split departure is the exception, below),
-so triggers and state-based actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
+so triggers and state-based actions see the departure once. The session defers
+a departure that waits on another seat's open cast, and flushes the lowest
+pending seat whose own departure is unblocked; a bit clears only when the seat
+left or was already gone, so a concession is never dropped behind a lower
+seat that still waits (CR 104.3a). Each leaving seat gets its own `SeatLeaves` row
 in ascending seat order (`b = 1 << seat`), carrying `cause` `0` (`LOSE`, game
 loss: replaceable by "can't lose" entries under `qual::LOST`) or `1` (`CONCEDE`,
 CR 104.3a: cannot be prevented); the fold still accepts a multi-seat mask from
