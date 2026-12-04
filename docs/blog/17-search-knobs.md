@@ -1,4 +1,4 @@
-# What makes the search fast: the knobs and why they are set
+# What makes the search fast
 
 `gx-search` has about a dozen settings that decide how much work one searched decision
 does and where that work goes. This page lists each one, the value main runs with, the
