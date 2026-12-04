@@ -71,9 +71,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.2b | Declaration triggers go on the stack before priority, any order of triggering | `gx-core::control::trigger` before the `Priority` push | `frame` | follows |
 | 508.3 | Attack trigger conditions vary | `gx-ir::ability` trigger conditions over `DeclareAttacker` | `front` | follows |
 | 508.3a | "Whenever [a creature] attacks [target]"; not when entering attacking | trigger filter on the declared pair: the attacker filter is the row's, and "you" or "you or a planeswalker you control" is the row's `seat::DEFENDER`/`seat::WALKERS` bits tested against the declaration's target (`gx-core::trigger::attack`, lowered by `gx-front::lower::atkdef`); an entered `DeclareAttacker` carries the entered flag, which the filter excludes | `index` | follows |
-| 508.3b | "Whenever [a player or permanent] is attacked" | trigger filter on targets of the event batch, once per target | `index` | follows |
-| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | trigger filter on the event batch's attacking seat | `index` | follows |
-| 508.3e | "Whenever [a player] attacks [another player]" | trigger filter on seat targets of the event batch only | `index` | follows |
+| 508.3b | "Whenever [a player or permanent] is attacked" | `gx-core::trigger::attack` `first` on the declaration's `seat::DEFENDER` and `seat::FIRST` bits: the first creature declared against the controller this combat, once (each declaration is its own event batch) | `index` | follows |
+| 508.3c-508.3d | "Whenever [a player] attacks (with a creature)" | the `seat::YOU` relation on the attacker's controller, and `gx-core::trigger::attack` `first` on the `seat::FIRST` bit for "whenever you attack": the first creature the controller declares this combat, once | `index` | follows |
+| 508.3e | "Whenever [a player] attacks [another player]" | `gx-core::trigger::attack` `first` on the `seat::EACH_PLAYER` bit: once for each player attacked, only when the declaration's target is a seat (an attack on a planeswalker or battle is not one) | `index` | follows |
 | 508.3f | "Attacks and isn't blocked" triggers in declare blockers | `DeclareBlocker` event (509.3g) | `index` | follows |
 | 508.4 | Entering attacking: controller chooses what it attacks, or the effect says | `gx-state::zone` enter-attacking path with a `Choose` over legal targets | `decision` | partial: enters tapped only when its text says so; the controller does not... |
 | 508.4a | Named player gone or permanent gone: enters, not attacking | enter-attacking path target resolve (`ObjRef` stale or seat left) | `check` | follows |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 13 rows</summary>
+<summary>Full numbers: scenarios, 16 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -114,6 +114,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Vigilance attacker is not tapped; others are tapped before attack triggers resolve | 508.1f, 508.2b |
 | "Whenever a player attacks you" does not trigger for a creature put onto the battlefield attacking | 508.3e |
 | "Whenever a creature attacks you or a planeswalker you control": two creatures on the second seat trigger each wording twice, a third seat's attacker none, and the second seat's planeswalker only the wording that names one | 508.3a, 603.2 |
+| "Whenever you attack" triggers once per combat: the first seat's watcher fires for the first of two creatures it declares against two different players, and a third seat's watcher of the same wording never fires | 508.3d |
+| "Whenever you're attacked" triggers once for each attacked player: two creatures on the second seat fire its watcher once, a third seat's attacker once, and an un-attacked seat's watcher never | 508.3b |
+| "Whenever you attack a player" triggers once for each player attacked: two creatures on one player and one on another fire the watcher twice | 508.3e |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
 | Reselected attacker still counts as having attacked the first player (not built) | 508.7a |

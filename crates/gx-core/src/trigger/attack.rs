@@ -19,10 +19,12 @@
 //! its characteristics once, and only for a row that carries a bit.
 
 use super::{Seen, slot_of};
-use crate::control::combat::ty;
+use crate::control::combat::{is, n_rows, row, ty};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::spell::seat;
+use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::event::{EmitStore, Event};
+use gx_state::store::d10_combat::Combatant;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
@@ -83,9 +85,129 @@ pub(super) fn defender_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     })
 }
 
+/// CR 508.3b-508.3e: whether the `DeclareAttacker` event at `at` is the first
+/// declaration this combat that row `fl` counts, for a trigger `ctl`
+/// controls. "Whenever you attack" ([`seat::FIRST`] with [`seat::YOU`], CR
+/// 508.3d) and "whenever you're attacked" ([`seat::DEFENDER`], CR 508.3b)
+/// count once a combat; "whenever you attack a player" ([`seat::EACH_PLAYER`],
+/// CR 508.3e) once for each defending player. Every declared attacker is its
+/// own event batch, so the first one is the one with no other declared
+/// attacker before it in the combat table.
+///
+/// Cost: one pass over the live combatant rows, none for a row without
+/// [`seat::FIRST`] (the caller tests the bit first); each row that is not a
+/// declared attacker pays two flag tests and a slot resolve, and a row whose
+/// own target is an object reads its characteristics once.
+pub(super) fn first<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    at: &Seen<'_>,
+    fl: u8,
+    ctl: u8,
+) -> bool {
+    let ev: &Event = at.ev;
+    // "Whenever you attack": the declaration is the controller's own (CR
+    // 508.3d); another seat's attack is not one to be the first of.
+    if fl & seat::RELATION == seat::YOU && super::event_seat(g, ev) != ctl {
+        return false;
+    }
+    // "Whenever you attack a player": an attack on a planeswalker or a battle
+    // is not one on a player (CR 508.3e, 310.9d).
+    if fl & seat::EACH_PLAYER != 0 && !matches!(defender_of(g, d, at), Some(Defender::Seat(_))) {
+        return false;
+    }
+    for i in 0..n_rows(g) {
+        let Some(c) = row(g, i) else { continue };
+        if !is(g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        let (seat, walker) = target_of(g, d, &c);
+        let r = Earlier {
+            obj: c.obj,
+            target: c.declared_target,
+            seat,
+            walker,
+            entered: c.flags & combat_flag::ENTERED != 0,
+        };
+        if earlier(fl, ctl, ev.a, ev.b, &r) {
+            return false;
+        }
+    }
+    true
+}
+
+/// One combat row as [`earlier`] reads it: the attacker it names, what that
+/// attacker was declared against (`declared_target`: a seat index or an
+/// object), the defending seat that target names, whether that target is a
+/// planeswalker, and whether the attacker entered attacking (CR 508.4).
+struct Earlier {
+    /// The attacking creature (CR 508.1k).
+    obj: u32,
+    /// What it was declared against (CR 508.7a).
+    target: u32,
+    /// The defending seat that target names (CR 506.3b, 310.9d), 0 when the
+    /// target left the battlefield.
+    seat: u8,
+    /// The target is a planeswalker, not a battle (CR 310.9d).
+    walker: bool,
+    /// It entered attacking, so it was never declared (CR 508.4).
+    entered: bool,
+}
+
+/// The defending seat a combat row's `declared_target` names, and whether it
+/// is a planeswalker, read as [`defender_of`] reads an event's target (a seat
+/// below [`SEAT_LIMIT`] is one; anything else an object and its controller).
+/// A target that left the battlefield names no seat.
+fn target_of<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    c: &Combatant,
+) -> (u8, bool) {
+    if c.declared_target < SEAT_LIMIT {
+        return (u8::try_from(c.declared_target).unwrap_or(0), false);
+    }
+    let Some(si) = slot_of(g, c.declared_target) else {
+        return (0, false);
+    };
+    let Some(ch) = chars::get(&d.view(), si) else {
+        return (0, false);
+    };
+    (ch.controller(), chars::types(&ch) & ty::PLANESWALKER != 0)
+}
+
+/// Whether combat row `r` is an earlier declaration that row `fl`, controlled
+/// by `ctl`, counts, for the event naming attacker `ev_a` and target `ev_b`
+/// (CR 508.3b-508.3e).
+///
+/// Excluding `ev_a` makes the test the same whether the probe reads the store
+/// before or after the event's fold; every other declared attacker is an
+/// earlier one, since each declaration is its own batch.
+fn earlier(fl: u8, ctl: u8, ev_a: u32, ev_b: u32, r: &Earlier) -> bool {
+    // An entered attacker was never declared (CR 508.4); the event's own
+    // attacker is not earlier than itself.
+    if r.entered || r.obj == ev_a {
+        return false;
+    }
+    if fl & seat::EACH_PLAYER != 0 {
+        // "Whenever you attack a player": the player the event attacks.
+        return r.target == ev_b;
+    }
+    if fl & seat::DEFENDER != 0 {
+        // "Whenever you're attacked": the row attacks the controller's seat,
+        // or a planeswalker they control when the row names one (CR 508.3a).
+        if r.target < SEAT_LIMIT {
+            return r.target == u32::from(ctl);
+        }
+        return fl & seat::WALKERS != 0 && r.walker && r.seat == ctl;
+    }
+    // "Whenever you attack": any declared attacker before this one.
+    true
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Defender, accepts};
+    use super::{Defender, Earlier, accepts, earlier};
+    use crate::exec::SEAT_LIMIT;
     use gx_prog::spell::seat;
 
     /// "attacks you": the controller's own seat only.
@@ -119,5 +241,89 @@ mod tests {
         assert!(!accepts(walkers, battle, 2));
         // Another seat's planeswalker is not the controller's.
         assert!(!accepts(walkers, walker, 1));
+    }
+
+    /// The seats and a walker's `ObjRef` a combat row an `earlier` call reads
+    /// names.
+    const P2: u32 = 2;
+    const P3: u32 = 3;
+    const WALKER: u32 = SEAT_LIMIT + 7;
+
+    /// A declared attacker on `target`, defended by `seat`, in `obj`.
+    fn row(obj: u32, target: u32, seat: u8, walker: bool) -> Earlier {
+        Earlier {
+            obj,
+            target,
+            seat,
+            walker,
+            entered: false,
+        }
+    }
+
+    /// "Whenever you attack" (CR 508.3d): any declared attacker before this
+    /// one is one, whether it attacked a seat or a permanent, and the event's
+    /// own attacker and an entered one are not.
+    #[test]
+    fn you_attack_counts_any_earlier_attacker() {
+        let you = seat::YOU | seat::FIRST;
+        // An earlier attacker at any target.
+        assert!(earlier(you, 1, 0x40, P2, &row(0x41, P2, 2, false)));
+        assert!(earlier(you, 1, 0x40, P2, &row(0x41, WALKER, 2, true)));
+        // The event's own attacker.
+        assert!(!earlier(you, 1, 0x40, P2, &row(0x40, P2, 2, false)));
+        // Entered attacking, not declared (CR 508.4).
+        let entered = Earlier {
+            entered: true,
+            ..row(0x41, P2, 2, false)
+        };
+        assert!(!earlier(you, 1, 0x40, P2, &entered));
+    }
+
+    /// "Whenever you're attacked" (CR 508.3b): only an earlier attacker on
+    /// the controller's seat, or on a planeswalker it controls when the row
+    /// names one; a battle, a walker of another seat and a seat attack while
+    /// the row names walkers count nothing.
+    #[test]
+    fn you_are_attacked_counts_only_the_controllers_defences() {
+        let you = seat::DEFENDER | seat::FIRST;
+        let walkers = you | seat::WALKERS;
+        assert!(earlier(you, 1, 0x40, P2, &row(0x41, 1, 0, false)));
+        assert!(!earlier(you, 1, 0x40, P2, &row(0x41, P3, 0, false)));
+        // The controller's planeswalker needs the walkers bit.
+        assert!(earlier(
+            walkers,
+            1,
+            0x40,
+            WALKER,
+            &row(0x41, WALKER, 1, true)
+        ));
+        assert!(!earlier(you, 1, 0x40, WALKER, &row(0x41, WALKER, 1, true)));
+        // A battle that seat defends is not a planeswalker (CR 310.9d).
+        assert!(!earlier(
+            walkers,
+            1,
+            0x40,
+            WALKER,
+            &row(0x41, WALKER, 1, false)
+        ));
+        // Another seat's planeswalker is not the controller's.
+        assert!(!earlier(
+            walkers,
+            1,
+            0x40,
+            WALKER,
+            &row(0x41, WALKER, 3, true)
+        ));
+    }
+
+    /// "Whenever you attack a player" (CR 508.3e): only an earlier attacker on
+    /// the player the event attacks; the same player's second attacker is not
+    /// a new one, another player's is.
+    #[test]
+    fn you_attack_a_player_counts_one_per_player() {
+        let each = seat::YOU | seat::FIRST | seat::EACH_PLAYER;
+        assert!(earlier(each, 1, 0x40, P2, &row(0x41, P2, 2, false)));
+        assert!(!earlier(each, 1, 0x40, P2, &row(0x41, P3, 3, false)));
+        assert!(!earlier(each, 1, 0x40, P2, &row(0x41, WALKER, 2, true)));
     }
 }

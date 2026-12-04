@@ -231,7 +231,7 @@ pub fn slots<G: EmitStore>(g: &mut G) -> usize {
 }
 
 /// Combatant row `i` while it is in use.
-pub fn row<G: EmitStore>(g: &mut G, i: usize) -> Option<Combatant> {
+pub fn row<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<Combatant> {
     let r = g.regions();
     if i >= rows(&*r.combat) {
         return None;
@@ -255,7 +255,7 @@ pub fn rows(header: &[u8]) -> usize {
 }
 
 /// Rows in use in `g`'s table.
-pub fn n_rows<G: EmitStore>(g: &mut G) -> usize {
+pub fn n_rows<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     rows(&*g.regions().combat)
 }
 
@@ -281,7 +281,7 @@ fn u16_at(b: &[u8], at: usize) -> u16 {
 }
 
 /// Whether row `c` is a live creature of `role`.
-pub fn is<G: EmitStore>(g: &mut G, c: &Combatant, role: u8) -> bool {
+pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
     c.flags & combat_role::MASK == role
         && gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(c.obj)).is_some()
 }

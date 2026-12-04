@@ -1,0 +1,66 @@
+# "Whenever you're attacked" (CR 508.3b) triggers once for each defending
+# player, not once per attacker on them: the first seat declares two creatures
+# against the second seat and one against the third, so the second and third
+# seats' watchers each fire once and the fourth seat's, attacked by nobody,
+# never fires.
+scenario you-are-attacked-triggers-once-per-attacked-seat
+cites 508.3b
+source cr-rule 508.3b
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Drum Rider" creature 2/2
+def "Stout Hound" creature 2/2
+def "Filler Bear" creature 2/2
+def "Watch Post" enchantment triggered you-are-attacked "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Drum Rider" as @rider
+card p1 battlefield "Stout Hound" as @hound
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Watch Post"
+card p3 battlefield "Watch Post"
+card p4 battlefield "Watch Post"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 attack @hound p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 attack @bear p3
+
+[expect]
+events TriggerPend 2
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 21
+life p3 21
+life p4 20

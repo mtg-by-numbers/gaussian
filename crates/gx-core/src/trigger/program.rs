@@ -148,6 +148,17 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}
     }
+    // CR 508.3b-508.3e: a "whenever you attack" row (or "you're attacked",
+    // "you attack a player") fires on the first declaration it counts this
+    // combat, so the combat table is asked for an earlier one before the
+    // attacker's own relation and filter tests run. Each declared attacker is
+    // its own event batch, so the "one or more" batch bit cannot say it.
+    if ev.event_kind() == Some(K::DeclareAttacker)
+        && t.seat & seat::FIRST != 0
+        && !super::attack::first(g, d, at, t.seat, ctl)
+    {
+        return false;
+    }
     let same = at.subject == e.source;
     let rel = t.this & this::RELATION_MASK;
     if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
@@ -174,7 +185,10 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
-    if !seat_ok(t.seat, ch.controller(), ctl) {
+    // The relation alone: an attack row's higher bits ([`seat::FIRST`],
+    // [`seat::EACH_PLAYER`], [`seat::DEFENDER`], [`seat::WALKERS`]) say which
+    // defence the row waits for, never which relation the object stands in.
+    if !seat_ok(t.seat & seat::RELATION, ch.controller(), ctl) {
         return false;
     }
     t.filter.is_any() || {

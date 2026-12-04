@@ -1,0 +1,36 @@
+//! `gx-prog::spell::seat`: which player a trigger's event must name, relative
+//! to the ability's controller (CR 109.5): the player who draws, gains or
+//! loses life, whose step it is, or who casts the spell.
+//!
+//! Bits 0 and 1 are the relation ([`RELATION`]); an attack row's higher bits
+//! say which defender it waits for (CR 508.3a), and [`FIRST`] /
+//! [`EACH_PLAYER`] how often it may fire (CR 508.3b to 508.3e).
+//! `gx-core::trigger::program` reads the relation for an object event and
+//! `gx-core::trigger::attack` the rest.
+
+/// Any player.
+pub const ANY: u8 = 0;
+/// The ability's controller ("you").
+pub const YOU: u8 = 1;
+/// An opponent of the controller (CR 102.3: every other seat).
+pub const OPPONENT: u8 = 2;
+/// The controller of the object the source is attached to ("the upkeep
+/// of enchanted creature's controller", CR 303.4, 603.2); a step row only.
+pub const HOST_CONTROLLER: u8 = 3;
+/// An attack row's defender is the ability's controller ("attacks you",
+/// CR 508.3a); the low bits stay [`ANY`], which the object path reads.
+pub const DEFENDER: u8 = 1 << 2;
+/// The defender is also a planeswalker that player controls ("attacks you
+/// or a planeswalker you control", CR 508.3a); set with [`DEFENDER`].
+pub const WALKERS: u8 = 1 << 3;
+/// An attack row triggers once per combat, for the first creature declared
+/// that its other bits name ("whenever you attack", CR 508.3d;
+/// "whenever you're attacked", CR 508.3b); every declared attacker is its
+/// own event batch, so the row tests the combat table for an earlier one.
+pub const FIRST: u8 = 1 << 4;
+/// With [`FIRST`]: once for each defending player, and only an attack on a
+/// player counts ("whenever you attack a player", CR 508.3e).
+pub const EACH_PLAYER: u8 = 1 << 5;
+/// The relation bits (bits 0 and 1), which [`FIRST`] and [`EACH_PLAYER`]
+/// sit above: an object-event path reads the relation alone.
+pub const RELATION: u8 = 0x03;

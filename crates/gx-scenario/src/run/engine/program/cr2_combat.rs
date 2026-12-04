@@ -9,6 +9,7 @@ use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routi
 use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
+use crate::run::engine::mutant::pb2::M as Pb2M;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
 use gx_prog::filter::Filter as ProgFilter;
@@ -126,7 +127,43 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "combat-damage-per-player",
         on: |m| (damage_on(m), COMBAT_DAMAGE),
     },
+    // "Whenever you attack" (CR 508.3d): once per combat, for the first
+    // creature the controller declares.
+    TriggerWord {
+        name: "you-attack",
+        on: |m| (attack_on(m), first_seat(seat::YOU | seat::FIRST, m)),
+    },
+    // "Whenever you're attacked" (CR 508.3b): once per combat, for the first
+    // creature declared against the controller.
+    TriggerWord {
+        name: "you-are-attacked",
+        on: |m| (attack_on(m), first_seat(DEFENDER | seat::FIRST, m)),
+    },
+    // "Whenever you attack a player" (CR 508.3e): once for each player the
+    // controller attacks this combat.
+    TriggerWord {
+        name: "you-attack-a-player",
+        on: |m| {
+            let bits = if m == Mutation::Pb2(Pb2M::EachPlayerIgnored) {
+                seat::YOU | seat::FIRST
+            } else {
+                seat::YOU | seat::FIRST | seat::EACH_PLAYER
+            };
+            (attack_on(m), first_seat(bits, m))
+        },
+    },
 ];
+
+/// An "once per combat" attack row's bits: `seat::FIRST` dropped under
+/// `Pb2(FirstIgnored)`, so the row fires once per attacker instead (CR 508.3b,
+/// 508.3d).
+fn first_seat(bits: u8, m: Mutation) -> u8 {
+    if m == Mutation::Pb2(Pb2M::FirstIgnored) {
+        bits & !seat::FIRST
+    } else {
+        bits
+    }
+}
 
 /// The event of a per-recipient damage word: blocks under `TriggerEventMisread`
 /// (the wrong event, CR 603.2).
