@@ -88,3 +88,52 @@
 109.4g conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
 613.7j conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
 613.7k stickers come from non-tournament sets gaussian does not play
+
+# Owner D-RB1 (12-04): un-sets, Conspiracy, limited, team games and range of
+# influence, and the Planechase and Archenemy titles whose subrules are already
+# listed.
+100.4d team card pools belong to team games, which gaussian does not play
+102.4 "your team" belongs to team games, which gaussian does not play
+108.5 nontraditional cards belong to casual variants gaussian does not play
+205.3r variant card types (plane, phenomenon, scheme, vanguard, conspiracy) belong to casual variants gaussian does not play
+315.2 conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.4 conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.5 conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.5a conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.5b conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.6 conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+315.7 conspiracies belong to Conspiracy Draft, a limited variant gaussian does not play
+400.4b nontraditional command-zone cards belong to casual variants gaussian does not play
+400.9 a face-down object in the command zone is a conspiracy, from Conspiracy Draft, which gaussian does not play
+508.7e the limited range of influence option is a multiplayer option Commander pods do not use
+703.4h the attack left and attack right options are multiplayer options Commander pods do not use
+701.31 planeswalking (a Planechase action) is a casual variant gaussian does not play
+701.32 setting a scheme in motion is an Archenemy action gaussian does not play
+701.33 abandoning a scheme is an Archenemy action gaussian does not play
+612.9 name stickers come from non-tournament sets gaussian does not play
+702.33h sticker kicker comes from non-tournament sets gaussian does not play
+702.158 space sculptor comes from a non-tournament set gaussian does not play
+702.158a space sculptor comes from a non-tournament set gaussian does not play
+702.158b space sculptor comes from a non-tournament set gaussian does not play
+702.158c space sculptor comes from a non-tournament set gaussian does not play
+702.158d space sculptor comes from a non-tournament set gaussian does not play
+702.158e space sculptor comes from a non-tournament set gaussian does not play
+704.5u space sculptor comes from a non-tournament set gaussian does not play
+702.159 Attractions come from non-tournament sets gaussian does not play
+702.159a Attractions come from non-tournament sets gaussian does not play
+702.159b Attractions come from non-tournament sets gaussian does not play
+703.4g Attractions come from non-tournament sets gaussian does not play
+718.1 Attractions come from non-tournament sets gaussian does not play
+718.2 Attractions come from non-tournament sets gaussian does not play
+718.2a Attractions come from non-tournament sets gaussian does not play
+718.2b Attractions come from non-tournament sets gaussian does not play
+718.3 Attractions come from non-tournament sets gaussian does not play
+718.4 Attractions come from non-tournament sets gaussian does not play
+718.5 Attractions come from non-tournament sets gaussian does not play
+718.6 Attractions come from non-tournament sets gaussian does not play
+718.6a Attractions come from non-tournament sets gaussian does not play
+706.5 rolling two dice for a match comes from a non-tournament set gaussian does not play
+706.8 stored die results come from non-tournament sets gaussian does not play
+706.8a stored die results come from non-tournament sets gaussian does not play
+706.8b stored die results come from non-tournament sets gaussian does not play
+706.8c stored die results come from non-tournament sets gaussian does not play

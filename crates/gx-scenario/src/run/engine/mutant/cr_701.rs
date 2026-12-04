@@ -78,7 +78,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MillShortStops, &["701.17d"]),
     (M::TapIgnored, &["701.26", "701.26a"]),
     (M::UntapIgnored, &["701.26", "701.26b"]),
-    (M::PlayAlwaysSpell, &["701.18b"]),
+    (M::PlayAlwaysSpell, &["701.18", "701.18b"]),
     (M::MonstrousNotDesignated, &["701.37a"]),
     (M::IndestructibleStopsSacrifice, &["701.8c"]),
     (M::AttachReverted, &["701.3", "701.3a"]),
