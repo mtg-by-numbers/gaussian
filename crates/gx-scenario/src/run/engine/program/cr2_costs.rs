@@ -245,6 +245,23 @@ fn ignore_yard_condition(p: &mut ScenarioProgram) {
     }
 }
 
+/// Drops a sacrificing-power leg's power record: the leg becomes a plain
+/// sacrifice of another permanent, so the ability's X stays 0 (CR 400.7j).
+/// With `mana_only` only a mana ability's leg goes, the case the engine read
+/// as X = 0 before the frame carried it (CR 605.3b).
+fn power_leg_ignored(row: &mut Row, mana_only: bool) {
+    row.abilities.iter_mut().for_each(|a| {
+        if mana_only && !a.mana {
+            return;
+        }
+        for l in a.legs.iter_mut() {
+            if l.kind == gx_prog::spell::leg::SACRIFICE_OTHER_POWER {
+                l.kind = gx_prog::spell::leg::SACRIFICE_OTHER;
+            }
+        }
+    });
+}
+
 /// Mutates every cost-reduction modifier on `row` with `f`.
 fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
     for c in row
@@ -275,13 +292,11 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // CR 400.7j broken: the power of the permanent a cost sacrifices is
         // never recorded, so the ability's X stays 0 (the leg is a plain
         // sacrifice of another permanent).
-        M::PaidPowerIgnored => row.abilities.iter_mut().for_each(|a| {
-            for l in a.legs.iter_mut() {
-                if l.kind == gx_prog::spell::leg::SACRIFICE_OTHER_POWER {
-                    l.kind = gx_prog::spell::leg::SACRIFICE_OTHER;
-                }
-            }
-        }),
+        M::PaidPowerIgnored => power_leg_ignored(row, false),
+        // CR 400.7j, 605.3b broken: a mana ability's sacrificing-power leg
+        // records nothing, so its X stays 0. Every other ability keeps the
+        // leg (it has a stack object to carry the value).
+        M::ManaPaidPowerIgnored => power_leg_ignored(row, true),
         // CR 702.122a broken: a crew leg stops after one creature whatever the
         // total, so it needs 1 power and offers `DONE` at once.
         M::CrewCountsOne => row.abilities.iter_mut().for_each(|a| {

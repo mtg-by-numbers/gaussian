@@ -10,9 +10,13 @@
 //! It is written onto the activation's own stack object as its announced X,
 //! the `cast_x` the `StackWord` pool `stack_word::X` writes (CR 107.3a),
 //! which `resolve` reads into `ctx.x`, exactly as a cast spell's
-//! announcement is. The write is a cost event like the move after it, so it
-//! is under the activation's undo mark: a rolled-back activation leaves no X
-//! behind.
+//! announcement is. A mana ability never becomes a stack object (CR 605.3b),
+//! so it has none to write: the X goes on the activation frame's cost plan
+//! `x` instead, which the frame's effect reads into `ctx.x` (CR 107.3a). The
+//! stack-object write is a cost event like the move after it, so it is under
+//! the activation's undo mark: a rolled-back activation leaves no X behind.
+//! The frame write needs no undo record: a rolled-back activation pops the
+//! frame that holds it.
 //!
 //! Cost: only an ability that carries the leg reaches this module.
 
@@ -24,11 +28,12 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::super::targets;
+use super::super::{X_AT, targets};
 
-/// Writes the power of the object in slot `si`, as it is sacrificed, onto
-/// the activation's stack object as its X (CR 400.7j, 107.3a); a negative
-/// power is 0 (CR 107.1b).
+/// Writes the power of the object in slot `si`, as it is sacrificed, as the
+/// ability's X (CR 400.7j, 107.3a) — onto its stack object, or onto the frame
+/// for a mana ability, which has none (CR 605.3b); a negative power is 0
+/// (CR 107.1b).
 pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -43,10 +48,10 @@ pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let x = u16::try_from(power.max(0)).unwrap_or(0);
     let o = targets::stack_obj(cx, f);
     // A mana ability runs its effect in its own frame and never pushes a
-    // stack object (CR 605.3b), so it has no X to write: its routine reads
-    // `ctx.x` as 0.
+    // stack object (CR 605.3b), so the frame's cost plan `x` carries the
+    // value to the effect instead (CR 107.3a).
     if o == gx_state::store::ObjRef::NONE {
-        return Ok(());
+        return cx.set(f.at as usize + X_AT, 2, u64::from(x));
     }
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)

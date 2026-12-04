@@ -82,7 +82,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
 | 605.3 | Activating a mana ability follows 602.2 with exceptions | `gx-core::control::activate` `no_stack` | `frame` | follows |
 | 605.3a | When a mana ability may be activated | `gx-core::legal` lists them at priority, in Cast stage 6, in Activate stage 9 (`control::pay`) and in resolution payments; `control::activate::potential` credits the arm a conditional ability's own predicate proves from the layer walk (`potential::branch::cond`, a `COUNT` over `chars` and the register arithmetic over it), the guaranteed minimum of both arms when no proof is possible, and nothing for an `ADD_MANA` inside a loop (`FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `FOR_EACH_IN`: it may run zero times; `crates/gx-core/tests/loop_mana_potential.rs`, `crates/gx-core/tests/mana_potential_branch.rs`, `crates/gx-core/tests/conditional_mana_potential.rs`); automatic payment (`control::cast::autopay`) follows the canonical set rule | `decision` | partial: window gated |
-| 605.3b | No stack; resolves at once | `control::activate` `no_stack` runs the routine inline | `frame` | follows |
+| 605.3b | No stack; resolves at once | `control::activate` `no_stack` runs the routine inline; a mana ability has no stack object, so `ctx.x` reads the activation frame's cost plan `x`, where a cost that sacrifices a permanent for its power records it (`costs::power_x`, CR 400.7j) | `frame` | follows |
 | 605.3c | Not again until it has resolved | `control::activate` active bit on the ability instance | `check` | follows |
 | 605.4 | Triggered mana abilities follow trigger rules with exceptions | `gx-core::trigger` mana-trigger bit | `index` | follows |
 | 605.4a | Triggered mana ability resolves at once after its event | `gx-core::trigger` runs it before the next op | `index` | follows |
@@ -108,12 +108,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | "Whenever a land is tapped for mana, its controller adds one more": the extra mana arrives before the payment continues | 605.1b, 605.4a |
 | A mana ability with a target is put on the stack | 605.5a |
+| An invented artifact whose mana ability sacrifices another creature adds mana equal to its power: the value the cost takes rides the activation frame, and the mana arrives before anyone gets priority | 400.7j, 605.3b |
 | Planned: an invented artifact with "tap: add one mana of any colour, then mill a card" is activated only with priority and goes on the stack; it is not offered in `Cast` stage 6 and `mana_potential` does not count it | 605.1a, 605.5 |
 | Planned: an invented artifact with "tap: add one mana; return a card from your graveyard to your hand" stays a mana ability when an opponent's invented replacement sends such cards to the top of the library instead: other objects' replacements are not read | 605.1a |
 | A land that cannot produce mana now is still a mana ability (no priority after it) | 605.2 |
