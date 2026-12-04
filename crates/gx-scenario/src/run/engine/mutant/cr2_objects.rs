@@ -269,25 +269,6 @@ impl super::hooks::Hooks for M {
                     row.attached = 0;
                 }
             }
-            let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-            for &slot in stack {
-                let Some(s) = r.slots.get(usize::from(slot)) else {
-                    continue;
-                };
-                if s.stack_source == 0 {
-                    continue;
-                }
-                let Some((first, count)) = gx_state::event::stack_word::run(s.choice_at) else {
-                    continue;
-                };
-                // A source-LKI snapshot run: 15 words, 16 with an event group
-                // (D-ARCH1 adds the two facts words after the host word).
-                if (count == 15 || count == 16)
-                    && let Some(host_word) = r.choices.get_mut(first + 12)
-                {
-                    *host_word = 0;
-                }
-            }
             return Ok(());
         }
         let n = g.n();

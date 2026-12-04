@@ -1,9 +1,9 @@
 //! The facts word of a departed object (D-ARCH1; CR 400.7, 603.4, 608.2h): a
 //! creature that enters with a word and leaves before its enters trigger
 //! resolves keeps it, so a trigger that resolves after its source left reads it
-//! (608.2h). Two paths: the `choices` snapshot of a source that left while its
-//! ability was on the stack, and the `Lki` row a pending trigger's source takes
-//! when it leaves before `TriggerPut` (the kicked case of
+//! (608.2h). Two paths: the `Lki` row a stack ability takes when its source
+//! leaves while the ability is on the stack, and the row a pending trigger's
+//! source takes when it leaves before `TriggerPut` (the kicked case of
 //! `scenarios/702/a-kicked-enters-trigger-reads-kicks-after-sba-death.scn`).
 //!
 //! Every engine call runs with the allocation guard armed.
@@ -270,11 +270,11 @@ impl<'a> World<'a> {
 }
 
 /// (d) CR 608.2h, 400.7: a permanent that enters with bit 8 set and is
-/// destroyed while its enters trigger waits on the stack keeps the word in its
-/// source snapshot; the word the slot held is cleared by the move, so the read
-/// is the kept one.
+/// destroyed while its enters trigger waits on the stack keeps the word in the
+/// `Lki` row the ability takes; the word the slot held is cleared by the move,
+/// so the read is the kept one.
 #[test]
-fn a_source_destroyed_on_the_stack_keeps_its_word_in_the_snapshot() {
+fn a_source_destroyed_on_the_stack_keeps_its_word_in_its_row() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::new(1, &book);
@@ -299,10 +299,24 @@ fn a_source_destroyed_on_the_stack_keeps_its_word_in_the_snapshot() {
         0,
         "CR 400.7: the move clears the word"
     );
+    // The ability holds its source's row, and the row's spill entry carries
+    // the word (D-ARCH1).
+    let stack = zone::stack(n4::N);
+    let ability = (0..w.g.slots.len())
+        .find(|&i| w.g.slots[i].zone == stack && w.g.slots[i].stack_source != 0)
+        .expect("the ability is on the stack");
+    let flags = w.g.slots[ability].cast_flags & gx_state::event::push_ability::LKI_MASK;
+    let row = flags.checked_sub(1).expect("the ability holds a row");
+    assert_eq!(w.g.lki[usize::from(row)].old, perm.to_u32());
+    assert_eq!(
+        gx_state::event::emit::lki_row_facts(&w.g.lki[usize::from(row)], &w.g.lki_spill),
+        Some(1 << 8),
+        "the row's spill entry keeps the word"
+    );
     assert_eq!(
         gx_core::facts::of(&mut *w.g, None, perm.to_u32()),
         1 << 8,
-        "the stack ability's source snapshot keeps the word"
+        "the row keeps the word"
     );
     w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);

@@ -270,8 +270,8 @@ drop the copy; a one-multiply word hash would cut the keys by more than half. No
 open undo mark) is refused, since frame payloads and undo records carry
 slot references; pool row order (pending, `ce`, LKI, counter spill and the
 others) is still the engine's; incarnations are not renumbered; `choices`
-values are opaque except for a stack ability's source-LKI snapshot host, which
-is followed as a `SNAP_HOST` reference edge and rewritten to its host's CIx.
+values are opaque (a stack ability's departed source is an `Lki` row, whose
+`attached` host is already a reference edge).
 
 **Intents between sync points (D22).**
 

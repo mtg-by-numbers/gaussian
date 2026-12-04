@@ -61,9 +61,6 @@ const RT_PLAIN: u16 = 205;
 /// `TriggerOrder`'s pc at the mode choice (`control/trigger/targets.rs`
 /// `MODE_PC`).
 const MODE_PC: u16 = 0x0080;
-/// `SNAP_WORDS` of `gx-core::act::lki`: the source-LKI snapshot's word count.
-const SNAP_WORDS: usize = 15;
-
 const DECK: [u16; 20] = [FILL; 20];
 
 const NO_TARGETS: [Target; 0] = [];
@@ -593,11 +590,12 @@ fn a_trigger_whose_every_mode_has_no_candidate_is_dropped() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
-/// CR 603.3c, 608.2h, D-ARCH1: a grouped trigger's mode word, event-group word
-/// and source-LKI snapshot share one `choices` run without clobbering one
-/// another, and the resolution executes the mode chosen after them.
+/// CR 603.3c, 608.2h, D-ARCH1: a grouped trigger's mode word and event-group
+/// word share a two-word `choices` run, and a source that leaves while the
+/// ability is on the stack takes an `Lki` row of its own, leaving that run
+/// alone; the resolution executes the mode chosen before both.
 #[test]
-fn mode_group_and_source_lki_share_the_choices_run() {
+fn mode_group_and_row_keep_their_own_storage() {
     let book = Book::new();
     let mut w = World::new(7, &book);
     let s0 = w.main1();
@@ -615,13 +613,15 @@ fn mode_group_and_source_lki_share_the_choices_run() {
         "the group word is the run's first"
     );
 
-    // CR 113.7a: the source leaves while the ability is on the stack.
-    w.destroy(w.now(src));
+    // CR 113.7a: the source leaves while the ability is on the stack. Its row
+    // holds the departure; the run keeps the two tag words as they were.
+    let old_src = w.now(src);
+    w.destroy(old_src);
     let top = w.stack_top();
     let si = usize::from(top.slot);
     let (first, count) = w.run_words(top);
-    assert_eq!(count, SNAP_WORDS + 2, "snapshot, mode word, group word");
-    let tags = &w.g.choices[first + SNAP_WORDS..first + count];
+    assert_eq!(count, 2, "the event-group word and the mode word");
+    let tags = &w.g.choices[first..first + count];
     assert!(
         tags.iter().any(|&w| w & 0xFF00_0000 == MODE_TAG),
         "the mode word survived: {tags:x?}"
@@ -635,9 +635,22 @@ fn mode_group_and_source_lki_share_the_choices_run() {
         "the group handle is still readable"
     );
     assert_eq!(cast::mode_of(&mut *w.g, top), 1, "mode 0's bit");
-    assert!(
-        ability_group_word_offset(&w.g.slots, &w.g.choices, si).is_some(),
-        "the group word moved past the snapshot"
+    assert_eq!(
+        ability_group_word_offset(&w.g.slots, &w.g.choices, si),
+        Some(0),
+        "the group word is still the run's first word"
+    );
+    let row = {
+        let flags = w.g.slots[si].cast_flags & gx_state::event::push_ability::LKI_MASK;
+        flags
+            .checked_sub(1)
+            .map(usize::from)
+            .expect("the ability holds a row")
+    };
+    assert_eq!(
+        w.g.lki[row].old,
+        old_src.to_u32(),
+        "the row is the departure"
     );
 
     let life = w.life(s0);

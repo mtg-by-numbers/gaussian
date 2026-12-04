@@ -515,7 +515,11 @@ fn cast_during_resolution_preserves_resolving_ability_source_and_subject_lki() {
     ctx.slots[OpCtx::EventA as usize] = subj.to_u32();
     let regs = w.run_with_spell_above(ab, ctx, &code);
     assert_eq!(regs.r[0], 5, "held_source_lki under cast-during-resolution");
-    assert_eq!(regs.r[1], host_src.to_u32(), "top_source_snap_host");
+    assert_eq!(
+        regs.r[1],
+        host_src.to_u32(),
+        "held_lki_host top_source_lki_row"
+    );
     assert_eq!(regs.r[2], 5, "held_lki subject_lki under spell");
     assert_eq!(regs.r[3], 2, "held_lki_owner subject_lki under spell");
     assert_eq!(regs.r[4], host_subj.to_u32(), "held_lki_host subject_lki");

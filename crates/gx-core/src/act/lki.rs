@@ -1,5 +1,5 @@
-//! `gx-core::act::lki`: last-known-information snapshots for stack abilities
-//! whose source leaves its zone while the ability is on the stack (CR 113.7a,
+//! `gx-core::act::lki`: last-known-information rows for stack abilities whose
+//! source leaves its zone while the ability is on the stack (CR 113.7a,
 //! 608.2h), for departed members of a resolving batch trigger's event group
 //! (CR 603.10a, 608.2h, 702.15c, 702.2e), and for a resolving stack object's
 //! targets that leave their zone while it resolves (CR 608.2h, 400.7; the
@@ -10,12 +10,12 @@
 //! triggered ability whose source was still on the battlefield when it went on
 //! the stack—has no `Lki` row yet; when a `ZoneMove` moves its `stack_source`
 //! (whether as an activation cost such as `Sacrifice this` or by removal in
-//! response), [`commit_watching`] pulls pre-batch `chars` and stores the
-//! 48-byte `ChEntry`, the source's pre-batch `attached` host word and its facts
-//! word (D-ARCH1) in the stack ability's unused `choices` pool run (15 u32
-//! words via `StackWord`, then its event-group word and a modal trigger's mode
-//! word, CR 603.3c: 16 or 17 in all, freed automatically by `PopStack` and
-//! copied by `CopyStack`).
+//! response), [`commit_watching`] pulls pre-batch `chars` and emits one
+//! `SourceLki` per holder with the same staged image a pending trigger gets, so
+//! `lki_find` shares one row per departure between every holder of it
+//! (CR 113.7a, 608.2h, 400.7). The row, not a run of the `choices` pool, is
+//! the unit of storage: a seat's eleven abilities from eleven departures cost
+//! eleven rows of a 96-row pool, never ten 15-word runs of a 160-word pool.
 //!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
@@ -23,8 +23,8 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
-use gx_state::event::emit::MAX_TAG_WORDS;
-use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability, stack_word};
+use gx_state::event::emit::source_lki_cause;
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::ChEntry;
@@ -37,7 +37,7 @@ use group::{GroupSnap, MAX_GROUP_SNAPS};
 
 mod pending;
 use pending::{
-    PendingSnap, emit_pending_snaps, has_pending, pack_pending_lki, pending_awaits_lki,
+    LkiWords, PendingSnap, emit_pending_snaps, has_pending, pack_pending_lki, pending_awaits_lki,
     record_pending,
 };
 
@@ -55,18 +55,8 @@ use target::{MAX_TARGETS, TargetSnap, target_watching};
 use super::ActError;
 use crate::replace::ReplError;
 
-/// u32 words of a 48-byte `ChEntry` snapshot stored in `choices`.
-const WORDS: usize = 12;
-
-/// u32 words of one source-LKI snapshot in `choices`: the 12 `ChEntry` words,
-/// the source's pre-batch `attached` host (`ObjRef::NONE` when unattached;
-/// CR 113.7a, 608.2h) and its facts word as two u32 words (low, high;
-/// D-ARCH1). With an event-group word appended last, the run is
-/// `SNAP_WORDS + 1` (`WORDS + 4`) words.
-const SNAP_WORDS: usize = WORDS + 3;
-
-/// Maximum stack abilities snapshotted in one batch (the largest layout's
-/// `choices` pool holds `256 / 15 = 17` runs).
+/// Maximum stack abilities staged in one batch, one `Lki` row each: the most
+/// stack holders one batch stages, so a departure past it is a capacity stall.
 const MAX_SNAPS: usize = 24;
 
 /// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
@@ -239,24 +229,22 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
     f(g, hosts.get(..n).unwrap_or(&[]))
 }
 
-/// One stack ability's captured source `ChEntry` and pre-batch `attached` host
-/// word (`words[WORDS]`, `ObjRef::NONE` when unattached), plus the tag words
-/// the ability already held in `choices`: its event-group word and, for a
-/// modal trigger, its mode word (CR 603.3c, 700.2a).
+/// One stack ability's staged source `Lki` image: the departure of the object
+/// it names as its `stack_source`, in the same words a pending holder stages,
+/// so `lki_find` gives both holders one row (CR 113.7a, 608.2h; D17).
 #[derive(Clone, Copy)]
 pub(super) struct Snap {
     stack_obj: u32,
-    words: [u32; SNAP_WORDS],
-    tags: [u32; MAX_TAG_WORDS],
-    tag_len: usize,
+    lki_words: LkiWords,
+    /// Whether the words carry the source's facts word (D-ARCH1).
+    facts: bool,
 }
 
 impl Snap {
     const ZERO: Self = Self {
         stack_obj: 0,
-        words: [0; SNAP_WORDS],
-        tags: [0; MAX_TAG_WORDS],
-        tag_len: 0,
+        lki_words: [0; gx_state::event::emit::TRIG_LKI_WORDS + gx_state::facts::WORDS],
+        facts: false,
     };
 }
 
@@ -304,28 +292,10 @@ pub(super) fn is_target_departure(ev: &Event) -> bool {
     is_object_move(ev) || (ev.event_kind() == Some(K::PopStack) && ev.a != 0)
 }
 
-/// The tag words of a `choices` run that holds no source-LKI snapshot yet (an
-/// event-group word, a modal trigger's mode word, or both; CR 603.3c, 700.2a).
-fn tag_words(choices: &[u32], choice_at: u16) -> Option<&[u32]> {
-    let (first, count) = stack_word::run(choice_at)?;
-    if count > MAX_TAG_WORDS {
-        return None;
-    }
-    choices.get(first..first + count)
-}
-
-/// Whether a `choices` run holds no source-LKI snapshot yet: no run at all, or
-/// one holding only tag words.
-fn awaits_snap(choice_at: u16) -> bool {
-    stack_word::run(choice_at).is_none_or(|(_, count)| count <= MAX_TAG_WORDS)
-}
-
-/// Whether `slot` on the stack is an ability awaiting LKI capture for `src`.
+/// Whether `slot` on the stack is an ability awaiting LKI capture for `src`:
+/// its own source moved and it holds no row yet (CR 113.7a, 608.2h).
 fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
-    s.stack_source == src
-        && awaits_snap(s.choice_at)
-        && (s.cast_flags & push_ability::ACTIVATED != 0
-            || s.cast_flags & push_ability::LKI_MASK == 0)
+    s.stack_source == src && s.cast_flags & push_ability::LKI_MASK == 0
 }
 
 /// Whether any stack ability or live pending trigger names a source that a
@@ -371,7 +341,7 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
         if s.stack_source == 0 {
             continue;
         }
-        if awaits_snap(s.choice_at) {
+        if s.cast_flags & push_ability::LKI_MASK == 0 {
             stack_has_ability = true;
         }
         if s.choice_at != 0 {
@@ -395,37 +365,15 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     (stack_has_group || pending_any) && group::group_watching(&r, stack, pending_any, rows)
 }
 
-/// Packs a 48-byte `ChEntry` slice into 12 u32 words (zeroing the derived
-/// dirty counters `gen`, `changed` so LKI bytes are canonical, then writing the
-/// departing slot's `kicks` into `changed`; CR 702.33d) followed by the
-/// pre-batch `attached` `host` word (`ObjRef::NONE` when unattached; CR 113.7a,
-/// 608.2h) and the departing slot's `facts` word as two u32 words (D-ARCH1;
-/// the second is 0 for every fact this brief places).
-fn pack_entry(raw: &[u8], kicks: u16, host: u32, facts: u64) -> [u32; SNAP_WORDS] {
-    let mut bytes = [0u8; 48];
-    bytes.copy_from_slice(raw);
-    canon_chars(&mut bytes, kicks);
-    let mut words = [0u32; SNAP_WORDS];
-    let (chunks, _) = bytes.as_chunks::<4>();
-    for (w, &chunk) in words.iter_mut().zip(chunks) {
-        *w = u32::from_le_bytes(chunk);
-    }
-    words[WORDS] = host;
-    words[WORDS + 1] = facts as u32;
-    words[WORDS + 2] = (facts >> 32) as u32;
-    words
-}
-
-/// Appends snapshots for every stack ability awaiting LKI for moving object
-/// `src` with packed characteristics and host word `words`.
-/// Past `MAX_SNAPS` it is a capacity stall ([`ReplError::Staging`]), never a
-/// silent drop of the rest.
+/// Appends one staged image for every stack ability awaiting LKI for moving
+/// object `src`. Past `MAX_SNAPS` it is a capacity stall
+/// ([`ReplError::Staging`]), never a silent drop of the rest.
 fn record_for(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
-    choices: &[u32],
     stack: &[u16],
     src: u32,
-    words: [u32; SNAP_WORDS],
+    lki_words: LkiWords,
+    facts: bool,
     snaps: &mut [Snap; MAX_SNAPS],
     n: &mut usize,
 ) -> Result<(), ReplError> {
@@ -448,16 +396,10 @@ fn record_for(
             continue;
         }
         let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
-        let tags = tag_words(choices, ab.choice_at).unwrap_or(&[]);
-        let mut keep = [0u32; MAX_TAG_WORDS];
-        keep.get_mut(..tags.len())
-            .ok_or(ReplError::Staging)?
-            .copy_from_slice(tags);
         *dst = Snap {
             stack_obj,
-            words,
-            tags: keep,
-            tag_len: tags.len(),
+            lki_words,
+            facts,
         };
         *n += 1;
     }
@@ -506,7 +448,7 @@ where
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         let pending_any = has_pending(r.pending.len(), r.pending_free);
         let group_any = group::has_any_group(&r, stack, pending_any);
-        let capture_ctl = pending_any || tail.is_some() || group_any;
+        let capture_ctl = pending_any || tail.is_some() || group_any || !stack.is_empty();
         for ev in rows {
             let is_move = is_object_move(ev);
             if !is_move && !(tail.is_some() && is_target_departure(ev)) {
@@ -539,22 +481,33 @@ where
                 ctl,
                 facts: r.facts.get(usize::from(src_si)).copied().unwrap_or(0),
             };
-            if is_move && !stack.is_empty() {
-                let words = pack_entry(raw, slot_kicks(src_slot), host, packed.facts);
-                record_for(r.slots, r.choices, stack, ev.a, words, &mut snaps, &mut n)?;
-            }
-            if is_move && pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
-                let (lki_words, facts) =
-                    pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts);
-                record_pending(
-                    r.pending,
-                    r.pending_free,
-                    ev.a,
-                    lki_words,
-                    facts,
-                    &mut pending_snaps,
-                    &mut pn,
-                )?;
+            // One staged image serves every holder of this departure: a stack
+            // ability and a pending trigger of the same source stage the same
+            // words, so `lki_find` gives them one row (CR 113.7a, 608.2h).
+            let image = (is_move
+                && ((!stack.is_empty()
+                    && stack.iter().any(|&slot| {
+                        r.slots
+                            .get(usize::from(slot))
+                            .is_some_and(|s| awaits_lki(s, ev.a))
+                    }))
+                    || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a))))
+            .then(|| pack_pending_lki(ev, src_si, src_slot, raw, host, ctl, packed.facts));
+            if let Some((lki_words, facts)) = image {
+                if !stack.is_empty() {
+                    record_for(r.slots, stack, ev.a, lki_words, facts, &mut snaps, &mut n)?;
+                }
+                if pending_any {
+                    record_pending(
+                        r.pending,
+                        r.pending_free,
+                        ev.a,
+                        lki_words,
+                        facts,
+                        &mut pending_snaps,
+                        &mut pn,
+                    )?;
+                }
             }
             if is_move && group_any {
                 group::record_group(
@@ -582,9 +535,9 @@ where
     f(g, d, pcx, collected)
 }
 
-/// Emits the `StackWord` (`CHOICES` pool), `PendingLki` and `TargetLki` events
-/// for `snaps` inside the batch's undo guard, before the batch's `ZoneMove`
-/// rows run.
+/// Emits the `SourceLki`, `PendingLki`, `GroupLki` and `TargetLki` events for
+/// `snaps` inside the batch's undo guard, before the batch's `ZoneMove` rows
+/// run.
 #[cold]
 #[inline(never)]
 pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -595,29 +548,21 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     batch: u16,
 ) -> Result<(), ActError> {
     for snap in snaps.stack {
-        let total = SNAP_WORDS + snap.tag_len;
-        if snap.tag_len > 0 {
-            // The run's tag words move past the snapshot, so the run that holds
-            // them is released first: `StackWord` rewrites a run of one count.
-            let rel = stack_word::c(stack_word::CHOICES, 0, 1) | stack_word::RELEASE;
-            let ev = Event::new(K::StackWord, batch)
-                .with_a(snap.stack_obj)
-                .with_c(rel);
-            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
-        }
-        let words = snap
-            .words
-            .iter()
-            .copied()
-            .chain(snap.tags.iter().copied().take(snap.tag_len));
-        for (i, w) in words.enumerate() {
-            let c = stack_word::c(stack_word::CHOICES, i as u8, total as u8);
-            let ev = Event::new(K::StackWord, batch)
-                .with_a(snap.stack_obj)
-                .with_b(w)
-                .with_c(c);
-            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
-        }
+        let ev = Event::new(K::SourceLki, batch)
+            .with_b(snap.stack_obj)
+            .with_cause(if snap.facts {
+                source_lki_cause::FACTS
+            } else {
+                0
+            });
+        let n = gx_state::event::emit::TRIG_LKI_WORDS
+            + if snap.facts {
+                gx_state::facts::WORDS
+            } else {
+                0
+            };
+        let words = snap.lki_words.get(..n).unwrap_or(&snap.lki_words);
+        emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
     group::emit_group_snaps::<J, L, G>(g, d, log, snaps.groups, batch)?;

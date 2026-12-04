@@ -44,11 +44,9 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, END};
 
-mod choice_edges;
 mod key;
 mod parts;
 mod rewrite;
-use choice_edges::snap_host_at;
 use key::{key0, mark_seat_facts, positions};
 use parts::{Parts, PartsMut};
 pub use parts::{n4, n8};
@@ -88,7 +86,6 @@ mod kind {
     pub const ATTACKS: u64 = 9;
     pub const DECLARED: u64 = 10;
     pub const LKI: u64 = 11;
-    pub const SNAP_HOST: u64 = 12;
     /// Set on the incoming end of an edge.
     pub const IN: u64 = 0x80;
 }
@@ -336,8 +333,7 @@ impl W<'_> {
     }
 }
 
-/// Edges from the slot records: attached to, stack source, snapshot host,
-/// targets.
+/// Edges from the slot records: attached to, stack source, targets.
 fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError> {
     for (i, s) in p.slots.iter().enumerate().take(hi) {
         let me = ObjRef {
@@ -347,12 +343,6 @@ fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
         .to_u32();
         w.edge(p.slots, me, s.attached, kind::ATTACHED)?;
         w.edge(p.slots, me, s.stack_source, kind::STACK_SOURCE)?;
-        if s.stack_source != 0
-            && let Some(idx) = snap_host_at(s.choice_at, p.choices)
-            && let Some(&host) = p.choices.get(idx)
-        {
-            w.edge(p.slots, me, host, kind::SNAP_HOST)?;
-        }
         if let Some((first, n)) = stack_word::run(s.targets_at) {
             let run = p.targets.get(first..first + n).unwrap_or(&[]);
             for (k, t) in run.iter().enumerate() {

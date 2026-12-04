@@ -226,7 +226,7 @@ impl<G: Layout> Game<G> {
                 }
             }
             (Mutation::DepartedSourceHarmless, None) => {
-                super::cr2_combat::drop_ability_source_lki(self)?;
+                super::cr2_combat::drop_ability_source_lki(self, false)?;
             }
             (Mutation::UnattachedLeaves, Some((Opcode::Unattach, _))) => self.owed_moves(b)?,
             (

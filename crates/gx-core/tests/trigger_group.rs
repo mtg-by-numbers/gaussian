@@ -557,8 +557,11 @@ fn copy_stack_clones_group_run_and_lki_holds() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
+/// CR 113.7a, 608.2h: the source leaving while a grouped trigger is on the
+/// stack gives the ability an `Lki` row and leaves its one-word group run
+/// alone (the row, not a run of `choices`, holds the source image).
 #[test]
-fn source_leaving_while_grouped_trigger_is_on_stack_promotes_choices_run() {
+fn source_leaving_while_grouped_trigger_is_on_stack_keeps_its_one_word_run() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::<NoJournal, ()>::new(6, &book, ());
@@ -583,9 +586,8 @@ fn source_leaving_while_grouped_trigger_is_on_stack_promotes_choices_run() {
         1
     );
 
-    // Exiling the source while on the stack promotes the 1-word choices run to 16
-    // words (12 ChEntry words + 1 host word + 2 facts words + 1 trailing
-    // event-group word).
+    // Exiling the source while on the stack gives the ability its source's
+    // `Lki` row; the one-word group run is untouched.
     let exile_watch = Event::zone_move(
         0,
         watch.to_u32(),
@@ -596,14 +598,18 @@ fn source_leaving_while_grouped_trigger_is_on_stack_promotes_choices_run() {
 
     assert_eq!(
         ability_group_word_offset(&w.g.slots, &w.g.choices, usize::from(trig_slot)),
-        Some(15)
+        Some(0)
     );
     assert_eq!(
         stack_word::run(w.g.slots[usize::from(trig_slot)].choice_at)
             .unwrap()
             .1,
-        16
+        1
     );
+    let flags =
+        w.g.slots[usize::from(trig_slot)].cast_flags & gx_state::event::push_ability::LKI_MASK;
+    let row = flags.checked_sub(1).expect("the ability holds a row");
+    assert_eq!(w.g.lki[usize::from(row)].old, watch.to_u32());
 
     let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
