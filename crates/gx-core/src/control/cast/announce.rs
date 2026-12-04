@@ -6,6 +6,7 @@
 use gx_prog::spell::GENERIC;
 
 use super::*;
+use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
 /// [`x_max`]), or a share, as `CHOOSE` codes in ascending order. Out of line:
@@ -158,11 +159,19 @@ pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
 }
 
 /// The mode word of stack object `o` (CR 601.2b): bit m set for each
-/// chosen mode m, 0 when it has no choice run (the run's word 0, 05).
+/// chosen mode m, 0 when it has no choice run (the run's word 0, 05). A
+/// triggered ability's chosen mode is its [`MODE_TAG`] word, beside its
+/// event-group word and any source-LKI snapshot (CR 603.3c, 700.2a,
+/// D-ARCH1), so a mode chosen for an ability reads the same here.
 pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
     let r = g.regions();
+    let si = usize::from(o.slot);
+    if r.slots.get(si).is_some_and(|s| s.stack_source != 0) {
+        return gx_state::event::emit::ability_tag_word(r.slots, r.choices, si, MODE_TAG)
+            .map_or(0, |w| w & TAG_BITS);
+    }
     r.slots
-        .get(o.slot as usize)
+        .get(si)
         .and_then(|s| stack_word::run(s.choice_at))
         .and_then(|(first, _)| r.choices.get(first).copied())
         .unwrap_or(0)

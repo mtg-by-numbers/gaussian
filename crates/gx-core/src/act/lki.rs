@@ -13,8 +13,9 @@
 //! response), [`commit_watching`] pulls pre-batch `chars` and stores the
 //! 48-byte `ChEntry`, the source's pre-batch `attached` host word and its facts
 //! word (D-ARCH1) in the stack ability's unused `choices` pool run (15 u32
-//! words via `StackWord`, or 16 with a trailing event-group word, freed
-//! automatically by `PopStack` and copied by `CopyStack`).
+//! words via `StackWord`, then its event-group word and a modal trigger's mode
+//! word, CR 603.3c: 16 or 17 in all, freed automatically by `PopStack` and
+//! copied by `CopyStack`).
 //!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
@@ -22,6 +23,7 @@
 //! moves an object and no source LKI is owed. The snapshot buffer lives only
 //! in the cold capture path.
 
+use gx_state::event::emit::MAX_TAG_WORDS;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -238,21 +240,23 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
 }
 
 /// One stack ability's captured source `ChEntry` and pre-batch `attached` host
-/// word (`words[WORDS]`, `ObjRef::NONE` when unattached), plus its preserved
-/// event-group word when the ability already held a 1-word group handle in
-/// `choices`.
+/// word (`words[WORDS]`, `ObjRef::NONE` when unattached), plus the tag words
+/// the ability already held in `choices`: its event-group word and, for a
+/// modal trigger, its mode word (CR 603.3c, 700.2a).
 #[derive(Clone, Copy)]
 pub(super) struct Snap {
     stack_obj: u32,
     words: [u32; SNAP_WORDS],
-    group_word: u32,
+    tags: [u32; MAX_TAG_WORDS],
+    tag_len: usize,
 }
 
 impl Snap {
     const ZERO: Self = Self {
         stack_obj: 0,
         words: [0; SNAP_WORDS],
-        group_word: 0,
+        tags: [0; MAX_TAG_WORDS],
+        tag_len: 0,
     };
 }
 
@@ -300,24 +304,26 @@ pub(super) fn is_target_departure(ev: &Event) -> bool {
     is_object_move(ev) || (ev.event_kind() == Some(K::PopStack) && ev.a != 0)
 }
 
-/// The tagged group word of a 1-word group-only `choices` run, if any.
-fn group_only_word(choices: &[u32], choice_at: u16) -> Option<u32> {
+/// The tag words of a `choices` run that holds no source-LKI snapshot yet (an
+/// event-group word, a modal trigger's mode word, or both; CR 603.3c, 700.2a).
+fn tag_words(choices: &[u32], choice_at: u16) -> Option<&[u32]> {
     let (first, count) = stack_word::run(choice_at)?;
-    if count != 1 {
+    if count > MAX_TAG_WORDS {
         return None;
     }
-    let w = *choices.get(first)?;
-    gx_state::event::emit::decode_group(w).map(|_| w)
+    choices.get(first..first + count)
+}
+
+/// Whether a `choices` run holds no source-LKI snapshot yet: no run at all, or
+/// one holding only tag words.
+fn awaits_snap(choice_at: u16) -> bool {
+    stack_word::run(choice_at).is_none_or(|(_, count)| count <= MAX_TAG_WORDS)
 }
 
 /// Whether `slot` on the stack is an ability awaiting LKI capture for `src`.
-fn awaits_lki(
-    s: &gx_state::store::d01_store_identity_zones::Slot,
-    choices: &[u32],
-    src: u32,
-) -> bool {
+fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
     s.stack_source == src
-        && (s.choice_at == 0 || group_only_word(choices, s.choice_at).is_some())
+        && awaits_snap(s.choice_at)
         && (s.cast_flags & push_ability::ACTIVATED != 0
             || s.cast_flags & push_ability::LKI_MASK == 0)
 }
@@ -365,7 +371,7 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
         if s.stack_source == 0 {
             continue;
         }
-        if s.choice_at == 0 || group_only_word(r.choices, s.choice_at).is_some() {
+        if awaits_snap(s.choice_at) {
             stack_has_ability = true;
         }
         if s.choice_at != 0 {
@@ -379,7 +385,7 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
                     && stack.iter().any(|&slot| {
                         r.slots
                             .get(usize::from(slot))
-                            .is_some_and(|s| awaits_lki(s, r.choices, ev.a))
+                            .is_some_and(|s| awaits_lki(s, ev.a))
                     }))
                     || (pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a)))
         })
@@ -426,7 +432,7 @@ fn record_for(
     for &ab_slot in stack {
         let Some(ab) = slots
             .get(usize::from(ab_slot))
-            .filter(|s| awaits_lki(s, choices, src))
+            .filter(|s| awaits_lki(s, src))
         else {
             continue;
         };
@@ -442,11 +448,16 @@ fn record_for(
             continue;
         }
         let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
-        let group_word = group_only_word(choices, ab.choice_at).unwrap_or(0);
+        let tags = tag_words(choices, ab.choice_at).unwrap_or(&[]);
+        let mut keep = [0u32; MAX_TAG_WORDS];
+        keep.get_mut(..tags.len())
+            .ok_or(ReplError::Staging)?
+            .copy_from_slice(tags);
         *dst = Snap {
             stack_obj,
             words,
-            group_word,
+            tags: keep,
+            tag_len: tags.len(),
         };
         *n += 1;
     }
@@ -584,29 +595,26 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     batch: u16,
 ) -> Result<(), ActError> {
     for snap in snaps.stack {
-        let total = if snap.group_word != 0 {
+        let total = SNAP_WORDS + snap.tag_len;
+        if snap.tag_len > 0 {
+            // The run's tag words move past the snapshot, so the run that holds
+            // them is released first: `StackWord` rewrites a run of one count.
             let rel = stack_word::c(stack_word::CHOICES, 0, 1) | stack_word::RELEASE;
             let ev = Event::new(K::StackWord, batch)
                 .with_a(snap.stack_obj)
                 .with_c(rel);
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
-            SNAP_WORDS + 1
-        } else {
-            SNAP_WORDS
-        };
-        for (i, &w) in snap.words.iter().enumerate() {
+        }
+        let words = snap
+            .words
+            .iter()
+            .copied()
+            .chain(snap.tags.iter().copied().take(snap.tag_len));
+        for (i, w) in words.enumerate() {
             let c = stack_word::c(stack_word::CHOICES, i as u8, total as u8);
             let ev = Event::new(K::StackWord, batch)
                 .with_a(snap.stack_obj)
                 .with_b(w)
-                .with_c(c);
-            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
-        }
-        if snap.group_word != 0 {
-            let c = stack_word::c(stack_word::CHOICES, SNAP_WORDS as u8, total as u8);
-            let ev = Event::new(K::StackWord, batch)
-                .with_a(snap.stack_obj)
-                .with_b(snap.group_word)
                 .with_c(c);
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
         }

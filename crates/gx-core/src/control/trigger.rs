@@ -14,11 +14,12 @@
 //! the row's source and ability (603.3a: the row's controller). The frame
 //! pops when the pending area is empty.
 //!
-//! A compiled trigger with targets chooses them as it is put (CR 603.3d;
-//! [`targets`]): a row with a target that has no legal candidate is
-//! dropped, and after the put the frame's pc counts the targets chosen. A
-//! target stage that finds the current target with no candidate (a seat
-//! left meanwhile) removes the ability from the stack (603.3d).
+//! A compiled trigger with modes chooses one as it is put (CR 603.3c,
+//! 700.2a), and one with targets chooses them (CR 603.3d; [`targets`]): a
+//! row that no mode, or a target, has a legal candidate for is dropped, and
+//! after the put the frame's pc names the choice being made. A stage that
+//! finds the current choice with no candidate (a seat left, CR 800.4a)
+//! removes the ability from the stack (603.3d).
 //!
 //! The order of rows is read from the store's pending area each time (rows
 //! in ascending row order), never kept in the frame: the pending area is
@@ -36,7 +37,7 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::control::priority::apnap;
 use crate::legal::{Sink, class, class_of, code};
 
-mod targets;
+pub(crate) mod targets;
 
 /// The used rows of the pending area, ascending: one step per used row,
 /// read from the free words (not one test per row).
@@ -276,8 +277,17 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
-    if program && targets::trigger_of(cx, p.ability).is_some_and(|t| !t.effect.targets.is_empty()) {
-        cx.set_pc(f.at, targets::BASE)?;
+    if program && let Some(t) = targets::trigger_of(cx, p.ability) {
+        // CR 603.3c, 700.2a: a modal trigger chooses its mode first, even
+        // with no target of its own; 603.3d: then it chooses its targets.
+        let pc = if t.effect.modes > 0 {
+            targets::MODE_PC
+        } else if t.effect.targets.is_empty() {
+            return Ok(());
+        } else {
+            targets::BASE
+        };
+        cx.set_pc(f.at, pc)?;
     }
     Ok(())
 }
@@ -290,7 +300,7 @@ pub(super) fn withdrawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), StepError> {
-    if f.pc >= targets::BASE {
+    if f.pc >= targets::MODE_PC {
         cx.set_pc(f.at, 0)?;
     }
     Ok(())
@@ -301,7 +311,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
-    if f.pc >= targets::BASE {
+    if f.pc >= targets::MODE_PC {
         return match targets::stage(cx, f)? {
             targets::Stage::Ask(seat) => Ok(Flow::Decide(Ask {
                 seat,
@@ -342,7 +352,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
-    if f.pc >= targets::BASE {
+    if f.pc >= targets::MODE_PC {
         return targets::resume(cx, f, action);
     }
     if class_of(action) != class::ORDER {
@@ -370,7 +380,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     kind: DecisionKind,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if f.pc >= targets::BASE {
+    if f.pc >= targets::MODE_PC {
         if kind == DecisionKind::Choose {
             targets::enumerate(cx, f, sink)?;
         }
