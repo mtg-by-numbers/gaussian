@@ -4,7 +4,7 @@ Line coverage shows which lines of the engine the scenario corpus and sample gam
 Lines that neither scenarios nor games ever touch mark untested branches, dead code or missing scenarios.
 The history lives in [`coverage.json`](hld/spec/coverage.json), one row per measured commit; the design is [coverage](hld/25-coverage.md).
 
-Latest row: commit `792dec6`, 2026-12-04 12:56; 110 rows of history since `fb1eb43`.
+Latest row: commit `792dec6`, 2026-12-04 12:56; 111 rows of history since `fb1eb43`.
 
 <div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">42,506</span><span class="stat-u">of 54,544 (77.9%) in 4 core crates</span><span class="stat-c">+194 since <code>8d9d7f0</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">63,194</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">+342 since <code>8d9d7f0</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">2,822</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>8d9d7f0</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">14</span><span class="stat-u">60,372 of 96,332 lines (62.7%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
 
