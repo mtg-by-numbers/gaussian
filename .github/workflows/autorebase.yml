@@ -9,9 +9,12 @@
 #                merge-group run's failing jobs or the queue's reason, then the same pass for it.
 #   synchronize  a pull request's branch moved: the same pass for that pull request, so a rebase by hand
 #                re-enters the queue without waiting for the next push to main.
+# The two pull request events arrive by workflow_run from autorebase-event.yml, whose run name carries
+# them: GitHub's default Actions policy blocks `pull_request_target` on a public repository, and every
+# such run of this file ended `startup_failure` with no job. workflow_run runs this file from main.
 # A push made with GITHUB_TOKEN starts no checks, so the job runs in the `pins` environment (main only)
 # and pushes with the pins App token, the same App the pins bot opens its pull request with.
-# pull_request_target runs this file from main and checks out main only: no pull request code runs.
+# It checks out main only: no pull request code runs, and a fork's relayed event is ignored.
 # While the repository variable GX_QUEUE_HOLD is set (tools/ci/queue.sh hold), the script re-arms and
 # queues nothing and labels no removal; it still rebases.
 name: autorebase
@@ -19,8 +22,9 @@ name: autorebase
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [dequeued, synchronize]
+  workflow_run:
+    workflows: [autorebase-event]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -29,11 +33,15 @@ permissions:
 
 # A newer push to main replaces a running rebase pass; ejections are per pull request and never cancelled.
 concurrency:
-  group: autorebase-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  group: autorebase-${{ github.event_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   autorebase:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: pins
@@ -56,19 +64,13 @@ jobs:
           git config user.name "gaussian-autorebase[bot]"
           git config user.email "gaussian-autorebase[bot]@users.noreply.github.com"
       - name: rebase
-        if: github.event_name != 'pull_request_target'
+        if: github.event_name != 'workflow_run'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 tools/ci/autorebase.py push
-      - name: ejected
-        if: github.event_name == 'pull_request_target' && github.event.action == 'dequeued'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: python3 tools/ci/autorebase.py dequeue "$PR"
       - name: one pull request
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: python3 tools/ci/autorebase.py sync "$PR"
+          TITLE: ${{ github.event.workflow_run.display_title }}
+        run: python3 tools/ci/autorebase.py event "$TITLE"

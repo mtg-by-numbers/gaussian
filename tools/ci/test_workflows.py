@@ -1,4 +1,4 @@
-"""Workflow regression tests for .github/workflows/pins.yml and pages.yml (#1271)."""
+"""Workflow regression tests for .github/workflows/pins.yml and pages.yml (#1271), and autorebase."""
 import pathlib
 import re
 import unittest
@@ -6,6 +6,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PINS_YML = ROOT / ".github" / "workflows" / "pins.yml"
 PAGES_YML = ROOT / ".github" / "workflows" / "pages.yml"
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 def job_block(text, job_name):
@@ -122,6 +123,32 @@ class WorkflowRegressionTests(unittest.TestCase):
         for m in ever_matches:
             self.assertGreater(m.start(), measure_match.start(), "ever must run after measure")
             self.assertLess(m.start(), row_match.start(), "ever must run before row")
+
+
+class AutorebaseTriggerTests(unittest.TestCase):
+    """GitHub's default Actions policy blocks pull_request_target on a public repository: every such
+    run of autorebase.yml ended `startup_failure` with no job. The events come by workflow_run instead."""
+
+    def test_no_workflow_triggers_on_pull_request_target(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = "\n".join(l.split("#")[0] for l in path.read_text(encoding="utf-8").splitlines())
+            self.assertNotRegex(text, r"\bpull_request_target\b", f"{path.name}: blocked by the default policy")
+
+    def test_the_relay_run_name_is_what_autorebase_parses(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools" / "ci"))
+        import autorebase
+        relay = (WORKFLOWS / "autorebase-event.yml").read_text(encoding="utf-8")
+        (name,) = re.findall(r"^run-name:\s*\"(.*)\"\s*$", relay, re.M)
+        for action in ("dequeued", "synchronize"):
+            title = name.replace("${{ github.event.action }}", action).replace("${{ github.event.pull_request.number }}", "42")
+            self.assertTrue(autorebase.EVENT.fullmatch(title), title)
+        self.assertRegex(relay, r"types:\s*\[dequeued, synchronize\]")
+        self.assertRegex(relay, r"(?m)^permissions:\s*\{\}\s*$", "the relay holds no token")
+        main = (WORKFLOWS / "autorebase.yml").read_text(encoding="utf-8")
+        self.assertRegex(main, r"workflows:\s*\[autorebase-event\]")
+        self.assertIn("head_repository.full_name == github.repository", main, "a fork's relayed event is ignored")
+        self.assertIn('autorebase.py event "$TITLE"', main)
 
 
 if __name__ == "__main__":
