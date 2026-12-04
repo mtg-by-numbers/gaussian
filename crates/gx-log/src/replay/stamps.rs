@@ -5,11 +5,12 @@
 
 use super::{BODY_WORDS, TAPE_WORDS};
 
-/// Staged entries a record holds: an entry is at least a header (two words)
-/// and one word.
-pub(super) const BODY_ENTRIES: usize = BODY_WORDS / 3 + 1;
-/// Tape entries a record holds: a `Chance` is three words, the shortest.
-pub(super) const TAPE_ENTRIES: usize = TAPE_WORDS / 3 + 1;
+/// Staged entries a record holds: an entry is at least its header, two words
+/// (a header-only `FramePush` stages no payload).
+pub(super) const BODY_ENTRIES: usize = BODY_WORDS / 2 + 1;
+/// Tape entries a record holds: an empty-library `Shuffle` is two words
+/// (`[head, 0]`), the shortest (a `Chance` is three).
+pub(super) const TAPE_ENTRIES: usize = TAPE_WORDS / 2 + 1;
 
 /// One entry's stamp: the log's tail when it was pushed, and the offset of
 /// its first word (a staged entry's header) in its buffer.
