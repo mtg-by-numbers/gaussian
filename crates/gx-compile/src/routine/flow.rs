@@ -7,6 +7,7 @@
 //! | `Not(Is(o, f))` | `TEST rD, #!filter, o` (negation in the filter, so a gone object still gives 0) | 603.4, 608.2b |
 //! | `Not(c)`, `All(v)`, `Any(v)` | `EQ rD, rC, #0`; `MIN` over the parts; `MAX` | |
 //! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF rD, #then`, otherwise, `JUMP #end`, then: `then`, end | 608.2c |
+//! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
 //!
@@ -291,6 +292,54 @@ fn choose_one(
     }
     fill(t, second, format!("JUMP_IF r{d}, #{at_second}"));
     fill(t, skip, format!("JUMP #{end}"));
+    Ok(())
+}
+
+/// Compiles "add `amount` mana of one type among `colours`" outside a mana
+/// ability: the type is chosen as the effect resolves (CR 608.2d, 106.4),
+/// `CHOOSE_VALUE rD, #(OPTION_BASE + n), ctx.controller` posing one option
+/// per type in W U B R G C order, then one `ADD_MANA` arm per option. A
+/// choice limited to the commander's identity (CR 903.4f) refuses here.
+pub(super) fn mana_pick(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Effect::AddManaChoice {
+        colours,
+        amount,
+        identity,
+    } = e
+    else {
+        return Err("engine:flow".into());
+    };
+    let (amount, identity) = (*amount, *identity);
+    let n = u16::try_from(colours.len()).unwrap_or(u16::MAX);
+    if identity || !(2..=gx_prog::op::OPTION_MAX).contains(&n) {
+        return Err("engine:mana choice outside an ability".into());
+    }
+    let d = t.reg()?;
+    let e = t.reg()?;
+    t.lines.push(format!(
+        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
+        gx_prog::op::OPTION_BASE + n
+    ));
+    let mut ends = Vec::new();
+    for (i, &m) in colours.iter().enumerate() {
+        let k = c.adds.len();
+        c.adds.push((super::mana_index(m), amount));
+        let last = i + 1 == colours.len();
+        let skip = (!last).then(|| {
+            t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
+            hole(t)
+        });
+        t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
+        if let Some(at) = skip {
+            ends.push(hole(t));
+            let next = t.pc();
+            fill(t, at, format!("JUMP_IF_NOT r{e}, #{next}"));
+        }
+    }
+    let end = t.pc();
+    for at in ends {
+        fill(t, at, format!("JUMP #{end}"));
+    }
     Ok(())
 }
 

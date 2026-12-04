@@ -500,9 +500,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             let n = amount(n, c, t)?;
             each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))?;
         }
-        // Split into one ability per type before compiling
-        // ([`mana_choices`]); reached only outside an activated ability.
-        Effect::AddManaChoice { .. } => return Err("engine:mana choice outside an ability".into()),
+        // A mana ability splits into one ability per type first
+        // ([`mana_choices`]); anywhere else the type is chosen on resolution.
+        Effect::AddManaChoice { .. } => flow::mana_pick(e, c, t)?,
         Effect::AddMana(list) => {
             for &(m, n) in list {
                 let k = c.adds.len();
