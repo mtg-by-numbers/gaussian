@@ -573,8 +573,8 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
 }
 
 /// Compiles one filter for `site`, numbering subtypes in `st`. A compare
-/// against X refuses (`engine:filter number`): only a target or a routine
-/// has an announced X to read ([`compile_x`]).
+/// against X refuses (`engine:filter number`): only a routine has an
+/// announced X to read ([`compile_x`]).
 pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let pf = compile_x(f, site, st)?;
     if pf.reads_x() {
@@ -584,8 +584,10 @@ pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refu
 }
 
 /// [`compile`] for a filter whose engine site fills [`pf::FilterCx::x`] with
-/// the announced X (CR 107.3a, 601.2b): a spell's or ability's target, or a
-/// routine's filter operand, which reads `ctx.x`.
+/// the announced X (CR 107.3a, 601.2b): a routine's filter operand, which
+/// reads `ctx.x` (a search, a choice, a test). A target spec still refuses:
+/// castability cannot yet tell whether some payable X leaves a target, so an
+/// X with none would pose an empty target choice.
 pub fn compile_x(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let mut raw = Vec::new();
     for lits in dnf(f, false, site, st)? {
