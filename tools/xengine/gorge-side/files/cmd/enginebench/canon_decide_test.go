@@ -240,3 +240,124 @@ func TestArrangeUnencodableKinds(t *testing.T) {
 		})
 	}
 }
+
+// blockThenDecline answers the first block decision with a BLOCK and every
+// later one with NO_BLOCK: the creature that starts a blocking team and the one
+// that would leave the team short.
+type blockThenDecline struct{ block bool }
+
+func (p *blockThenDecline) Reset(uint64, uint8) {}
+
+func (p *blockThenDecline) Pick(options []uint64, kind uint8, purpose uint64, cx *xcanon.CanonCtx) uint16 {
+	if kind == xcanon.KindBlock && !p.block {
+		p.block = true
+		for i, o := range options {
+			if xcanon.Unpack(o).Act == xcanon.ActBlock {
+				return uint16(i)
+			}
+		}
+	}
+	return uint16(len(options) - 1) // NO_BLOCK sorts last
+}
+
+// middlePolicy answers with the second option when a decision offers three or
+// more, so a trigger order of three occurrences places the middle one first.
+type middlePolicy struct{}
+
+func (middlePolicy) Reset(uint64, uint8) {}
+
+func (middlePolicy) Pick(options []uint64, kind uint8, purpose uint64, cx *xcanon.CanonCtx) uint16 {
+	if len(options) > 2 {
+		return 1
+	}
+	return uint16(len(options) - 1)
+}
+
+// TestBlockersReserveTheSecondMenaceBlocker feeds one Menace attacker
+// (MinBlockers 2: CR 509.1a, CR 702.110b) with two creatures that can block it.
+// The walk has no second pass, so a creature that starts the blocking team binds
+// the ones still to be asked: the second creature is posed with the BLOCK alone
+// (no NO_BLOCK, so the decision is elided) and the declaration reaches the
+// bound. Without the reserve the second creature declines, and gorge's own
+// engine refuses the whole answer ("attacker N must be blocked by at least 2
+// creatures (got 1)"), which ends the trace.
+func TestBlockersReserveTheSecondMenaceBlocker(t *testing.T) {
+	c, buf := newTestCanonGame(3)
+	pol := &blockThenDecline{}
+	c.pol[0] = pol
+	d := &decision.Decision{
+		Player: 0, Kind: decision.KBlockers,
+		Options: []decision.Option{
+			{Index: 0, Kind: "block", Obj: state.ObjID(1), Attacker: state.ObjID(3), MinBlockers: 2},
+			{Index: 1, Kind: "block", Obj: state.ObjID(2), Attacker: state.ObjID(3), MinBlockers: 2},
+		},
+	}
+	c.blockers(d)
+	_ = c.sink.w.Flush()
+
+	decs := parseCanonDecisionsWithOpts(t, buf.String())
+	if len(decs) != 1 {
+		t.Fatalf("posed %d canonical decisions, want 1 (the second creature is reserved for the bound):\n%s", len(decs), buf.String())
+	}
+	got := decs[0]
+	if len(got.opts) != 2 {
+		t.Fatalf("first creature options = %d, want 2 (BLOCK and NO_BLOCK):\n%s", len(got.opts), buf.String())
+	}
+	if u := xcanon.Unpack(got.opts[0]); u.Act != xcanon.ActBlock || u.A != xcanon.DealtRef(0, 0) || u.B != xcanon.DealtRef(0, 2) {
+		t.Fatalf("option 0 = %+v, want BLOCK of blocker 0x%x against attacker 0x%x", u, xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 2))
+	}
+	if u := xcanon.Unpack(got.opts[1]); u.Act != xcanon.ActNoBlock {
+		t.Fatalf("option 1 = %+v, want NO_BLOCK", u)
+	}
+	if u := chose(t, got); u.Act != xcanon.ActBlock {
+		t.Fatalf("chosen = %+v, want BLOCK", u)
+	}
+	if c.elided != 1 {
+		t.Fatalf("elided = %d, want 1 (the second creature's decision lists the BLOCK alone)", c.elided)
+	}
+}
+
+// TestTriggerOrderOccurrencesAreConsecutive feeds three simultaneous triggers
+// of one source and places the middle one first. The canonical ORDER's x is the
+// occurrence of that source among the options the decision offers (canon grain
+// rule 6: one placement per decision), so after the first placement the two
+// remaining occurrences are 0 and 1 -- not 0 and 2, the positions they held in
+// the original three, which is what a count over d.Options yields.
+func TestTriggerOrderOccurrencesAreConsecutive(t *testing.T) {
+	c, buf := newTestCanonGame(1)
+	c.pol[0] = middlePolicy{}
+	d := &decision.Decision{
+		Player: 0, Kind: decision.KTriggerOrder,
+		Options: []decision.Option{
+			{Index: 0, Kind: "order", Obj: state.ObjID(1)},
+			{Index: 1, Kind: "order", Obj: state.ObjID(1)},
+			{Index: 2, Kind: "order", Obj: state.ObjID(1)},
+		},
+	}
+	c.triggerOrder(d)
+	_ = c.sink.w.Flush()
+
+	decs := parseCanonDecisionsWithOpts(t, buf.String())
+	if len(decs) != 2 {
+		t.Fatalf("posed %d canonical decisions, want 2 (one placement per decision, the last elided):\n%s", len(decs), buf.String())
+	}
+	if len(decs[0].opts) != 3 {
+		t.Fatalf("first placement lists %d options, want 3:\n%s", len(decs[0].opts), buf.String())
+	}
+	for i, o := range decs[0].opts {
+		if u := xcanon.Unpack(o); u.Act != xcanon.ActOrder || u.X != uint16(i) {
+			t.Fatalf("first placement option %d = %+v, want ORDER x=%d", i, u, i)
+		}
+	}
+	if len(decs[1].opts) != 2 {
+		t.Fatalf("second placement lists %d options, want 2:\n%s", len(decs[1].opts), buf.String())
+	}
+	for i, o := range decs[1].opts {
+		if u := xcanon.Unpack(o); u.Act != xcanon.ActOrder || u.A != xcanon.DealtRef(0, 0) || u.X != uint16(i) {
+			t.Fatalf("second placement option %d = %+v, want ORDER of 0x%x x=%d", i, u, xcanon.DealtRef(0, 0), i)
+		}
+	}
+	if c.elided != 1 {
+		t.Fatalf("elided = %d, want 1 (the last occurrence is a single option)", c.elided)
+	}
+}

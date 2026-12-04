@@ -9,6 +9,7 @@ import (
 
 	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/rules"
 	"github.com/adams-shaun/gorge/engine/state"
 	"github.com/adams-shaun/gorge/internal/xcanon"
 )
@@ -420,25 +421,29 @@ func (c *canonGame) arrange(d *decision.Decision) ([]int, bool) {
 }
 
 // triggerOrder places the simultaneous triggers one per decision; the first
-// placed is first in gorge's order (and resolves last).
+// placed is first in gorge's order (and resolves last). A placement's options
+// are the triggers not placed yet, so the occurrence number in ORDER's x counts
+// over THAT list, per source, from 0: an occurrence is the position among the
+// options the decision offers (canon grain rules 3 and 6), which is also how
+// gaussian numbers them. Counting over every option of the ask instead would
+// skip a value after a placement (three triggers of one source leave 0 and 2,
+// not 0 and 1).
 func (c *canonGame) triggerOrder(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	remaining := make([]int, len(d.Options))
-	occ := make([]uint16, len(d.Options))
 	for i := range d.Options {
 		remaining[i] = i
-		for j := 0; j < i; j++ {
-			if d.Options[j].Obj == d.Options[i].Obj {
-				occ[i]++
-			}
-		}
 	}
 	var order []int
 	for len(remaining) > 0 && !c.stopped {
 		cands := make([]cand, 0, len(remaining))
+		occ := make(map[uint16]uint16, len(remaining))
 		for _, i := range remaining {
 			o := &d.Options[i]
-			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActOrder, c.ref(o.Obj), 0, occ[i], c.ownerFlags(o.Obj)), idx: i})
+			r := c.ref(o.Obj)
+			n := occ[r]
+			occ[r] = n + 1
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActOrder, r, 0, n, c.ownerFlags(o.Obj)), idx: i})
 		}
 		ch, ok := c.pose(d, xcanon.KindOrder, 0, cands)
 		if !ok {
@@ -551,7 +556,13 @@ func (c *canonGame) attackers(d *decision.Decision) {
 	c.choose(d, picks...)
 }
 
-// blockers asks one creature at a time: block an attacker, or not.
+// blockers asks one creature at a time: block an attacker, or not. An attacker
+// whose CR 509.1a floor (MinBlockers; 2 for Menace, CR 702.110b) the walk can
+// reach only with creatures still to come is not started on one blocker: the
+// walk has no second pass, so the creature that starts a blocking team binds the
+// ones still to be asked, which are then posed with the BLOCK alone. A
+// declaration that leaves the attacker one blocker short is refused by the
+// engine and ends the trace.
 func (c *canonGame) blockers(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	c.declCached = false
@@ -560,19 +571,36 @@ func (c *canonGame) blockers(d *decision.Decision) {
 	var declared []xcanon.Pick
 	var used map[string]int
 	bud := budget{d: d}
-	for _, cr := range c.byCreature(d) {
+	creatures := c.byCreature(d)
+	minB := blockMinimums(d, c.e)
+	assigned := map[state.ObjID]int{}
+	for ci, cr := range creatures {
+		// admissible is a block option the walk may take now: inside d.Max and
+		// the payer's budget, in no used exclusivity group, and leaving the
+		// attacker's floor reachable by the creatures still to be asked.
+		admissible := func(o *decision.Option) bool {
+			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
+				return false
+			}
+			m := minB[o.Attacker]
+			return m <= 1 || assigned[o.Attacker]+1+blockersAfter(d, creatures, ci+1, o.Attacker) >= m
+		}
+		reserve := c.reserveBlocker(d, cr, minB, assigned, admissible)
 		var cands []cand
 		required := false
 		flags := c.ownerFlags(cr.obj)
 		for _, i := range cr.opts {
 			o := &d.Options[i]
 			required = required || o.BlockMust
-			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
+			if reserve != 0 && o.Attacker != reserve {
+				continue
+			}
+			if !admissible(o) {
 				continue
 			}
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
 		}
-		if !required || len(cands) == 0 {
+		if reserve == 0 && (!required || len(cands) == 0) {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, flags), idx: -1})
 		}
 		ch, ok := c.poseDeclared(d, xcanon.KindBlock, 0, cands, declared)
@@ -581,6 +609,7 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		}
 		if ch.idx >= 0 {
 			bud.take(&d.Options[ch.idx])
+			assigned[d.Options[ch.idx].Attacker]++
 			picks = append(picks, ch.idx)
 			if g := d.Options[ch.idx].Group; g != "" {
 				if used == nil {
@@ -593,6 +622,75 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		}
 	}
 	c.choose(d, picks...)
+}
+
+// reserveBlocker is the attacker this creature must block, or 0 when it may
+// decline: the walk has already assigned it a blocker but not yet reached its
+// CR 509.1a floor, so declining here would leave the attacker one blocker short
+// and the engine would refuse the whole declaration. The lowest canonical ref
+// wins when one creature could fill either of two short attackers, and a
+// creature with a BlockMust duty of its own is never reserved (the engine
+// refuses a declaration that misses that duty too).
+func (c *canonGame) reserveBlocker(d *decision.Decision, cr creatureOpts, minB map[state.ObjID]int, assigned map[state.ObjID]int, admissible func(*decision.Option) bool) state.ObjID {
+	for _, i := range cr.opts {
+		o := &d.Options[i]
+		if o.BlockMust || o.Required {
+			return 0
+		}
+	}
+	reserve := state.ObjID(0)
+	var reserveRef uint16
+	for _, i := range cr.opts {
+		o := &d.Options[i]
+		if o.Attacker == 0 || assigned[o.Attacker] == 0 || assigned[o.Attacker] >= minB[o.Attacker] {
+			continue
+		}
+		if !admissible(o) {
+			continue
+		}
+		r := c.ref(o.Attacker)
+		if reserve == 0 || r < reserveRef {
+			reserve, reserveRef = o.Attacker, r
+		}
+	}
+	return reserve
+}
+
+// blockMinimums is, per attacker, the CR 509.1a floor on how many creatures
+// must block it: the largest MinBlockers its block options declare, and 2 for a
+// Menace attacker (CR 702.110b), which the engine enforces whether or not the
+// ask publishes the bound on the wire.
+func blockMinimums(d *decision.Decision, e *rules.Engine) map[state.ObjID]int {
+	out := map[state.ObjID]int{}
+	for i := range d.Options {
+		o := &d.Options[i]
+		if o.Attacker == 0 {
+			continue
+		}
+		if o.MinBlockers > out[o.Attacker] {
+			out[o.Attacker] = o.MinBlockers
+		}
+		if out[o.Attacker] < 2 && e != nil && e.G != nil && e.G.Obj(o.Attacker) != nil && e.HasKeyword(o.Attacker, "Menace") {
+			out[o.Attacker] = 2
+		}
+	}
+	return out
+}
+
+// blockersAfter counts the creatures from position from that still have a block
+// option against attacker, i.e. the creatures that could still be assigned to
+// it.
+func blockersAfter(d *decision.Decision, creatures []creatureOpts, from int, attacker state.ObjID) int {
+	n := 0
+	for _, cr := range creatures[from:] {
+		for _, i := range cr.opts {
+			if d.Options[i].Attacker == attacker {
+				n++
+				break
+			}
+		}
+	}
+	return n
 }
 
 // abilityOrdinal is the position of the option's ability among the object's
