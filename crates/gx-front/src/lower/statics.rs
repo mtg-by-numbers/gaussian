@@ -24,7 +24,8 @@
 //! an "unless" on that static's own attack and block restrictions is
 //! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b), and a `Compare` of the
 //! controller's life against their `StartingLife` plus a constant is
-//! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4). Any `otherwise` branch and
+//! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4); a `PlayerIsActive` of the
+//! ability's controller is [`StaticCond::DuringYourTurn`] (CR 102.1, 500.1). Any `otherwise` branch and
 //! every condition this module does not read keep their refusals.
 //! Everything else refuses by its kind name:
 //! another static kind (`StaticKind::*`), another change (`Change::*`), a pump
@@ -55,7 +56,7 @@ use std::cell::RefCell;
 /// refused by name everywhere. `Expr::StartingLife` is read only as the
 /// `Add` base of a `Compare` test ([`starting_bonus`]); it is never a number
 /// expression in the IR (CR 119.1, 103.4).
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 14] = [
     "Ability::Static",
     "Ability::Conditional",
     "StaticKind::Ordinary",
@@ -66,6 +67,7 @@ pub const KINDS: [&str; 13] = [
     "Change::SetController",
     "Condition::ObjectMatches",
     "Condition::Controls",
+    "Condition::PlayerIsActive",
     "Condition::Compare",
     "Condition::Not",
     "Expr::StartingLife",
@@ -453,6 +455,11 @@ fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
         // "As long as you control ...", a count of one card type or a
         // commander you own.
         Some("Controls") => controls(c),
+        // "During your turn" (CR 102.1, 500.1, 611.3a): the static's controller
+        // is the active player. Another player's turn is no lowering here.
+        Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
+            Ok(StaticCond::DuringYourTurn)
+        }
         // The `Not` around that count is the "unless" lift of the static's own
         // attack and block restrictions (CR 508.1c, 509.1b).
         Some("Not") => {

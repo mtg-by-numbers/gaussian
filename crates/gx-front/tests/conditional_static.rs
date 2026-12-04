@@ -155,6 +155,16 @@ fn source_attacking() {
     assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttacking));
 }
 
+/// CR 102.1, 500.1, 611.3a: "during your turn" is the controller being the
+/// active player; another player's turn keeps the kind refusal.
+#[test]
+fn during_your_turn() {
+    let c = r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::DuringYourTurn));
+    let other = r#"{"kind":"PlayerIsActive","args":{"kind":"EventSubject"}}"#;
+    assert_eq!(refused(other), "Condition::PlayerIsActive");
+}
+
 /// CR 611.3a: "as long as you control N or more creatures".
 #[test]
 fn controls_at_least_one_card_type() {
@@ -426,7 +436,7 @@ fn an_unlisted_condition_refuses_by_its_kind() {
         "shape:anchor word unknown"
     );
     assert_eq!(
-        refused(r#"{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}}"#),
+        refused(r#"{"kind":"PlayerIsActive","args":{"kind":"EventSubject"}}"#),
         "Condition::PlayerIsActive"
     );
 }

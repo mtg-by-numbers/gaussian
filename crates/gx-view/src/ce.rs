@@ -545,6 +545,7 @@ fn push_static_parts(
             | part::static_cond::CONTROLS_COMMANDER
             | part::static_cond::LIFE_AT_LEAST
             | part::static_cond::LIFE_OVER_START
+            | part::static_cond::DURING_YOUR_TURN
     );
     for i in 0..st.parts {
         let Some(p) = part_of(prog, st.routine, i) else {
