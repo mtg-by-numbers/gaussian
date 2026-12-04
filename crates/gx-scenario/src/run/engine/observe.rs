@@ -90,6 +90,7 @@ impl<G: Layout> Game<G> {
             },
             Expect::Offered(..)
             | Expect::Poison(..)
+            | Expect::Rad(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
@@ -334,6 +335,15 @@ impl<G: Layout> Game<G> {
                     .get(s.0 as usize)
                     .map_or(0, |x| x.poison);
                 check(u32::from(p) == *v, format!("poison {p}"))
+            }
+            Expect::Rad(s, v) => {
+                let r = self
+                    .g
+                    .regions()
+                    .seats
+                    .get(s.0 as usize)
+                    .map_or(0, |x| x.rad);
+                check(u32::from(r) == *v, format!("rad {r}"))
             }
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;

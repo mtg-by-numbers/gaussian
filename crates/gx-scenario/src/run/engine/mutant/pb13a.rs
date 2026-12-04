@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::pb13a`: the wrong engines of the
-//! partial burndown lane 13a (CR 122.1c, 122.1h), the rules a counter kind
-//! carries by itself.
+//! partial burndown lane 13a (CR 122.1c, 122.1h, 122.1i), the rules a counter
+//! kind carries by itself.
 //!
 //! - `ShieldPerCounter` spends a shield counter for every shield counter the
 //!   permanent has on one destruction (CR 122.1c broken): the replacement
@@ -8,16 +8,21 @@
 //! - `FinalityIgnored` does not read finality counters (CR 122.1h broken): the
 //!   counter is filed under a kind no rules entry reads, so a permanent that
 //!   would be put into a graveyard from the battlefield goes there.
+//! - `RadAtUpkeep` fires a seat's rad ability at its upkeep (CR 122.1i
+//!   broken) instead of at the beginning of its precombat main phase.
 
 use super::super::{Game, Layout};
 use super::Before;
 use super::hooks::Hooks;
 use crate::run::Refusal;
+use gx_prog::subtype_kinds::ty::LAND;
+use gx_state::event::counter;
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
-use gx_state::zone;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::sba_cand::counter::{SHIELD, counters_in};
+use gx_view::derive::Program as _;
 
 group! {
     Pb13a;
@@ -27,6 +32,8 @@ group! {
     /// Finality counters are not read: the permanent goes to the graveyard
     /// (CR 122.1h broken).
     FinalityIgnored,
+    /// The rad ability fires at the seat's upkeep (CR 122.1i broken).
+    RadAtUpkeep,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -47,16 +54,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.1h"],
         &["a-finality-counter-exiles-instead"],
     ),
+    (
+        M::RadAtUpkeep,
+        &["122.1i"],
+        &["rad-counters-mill-at-the-precombat-main"],
+    ),
 ];
 
 /// The module (the rule-map `Home` cell) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ShieldPerCounter, "gx-core::replace::counters"),
     (M::FinalityIgnored, "gx-view::repl_index"),
+    (M::RadAtUpkeep, "gx-core::control::rad"),
 ];
 
 /// The snapshot and hook plan: `ShieldPerCounter` reads the shield counters
-/// each slot held before the action; the other reads no snapshot.
+/// each slot held before the action, and `RadAtUpkeep` reads the step the
+/// action left; the other reads no snapshot.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(true, false, true)
 }
@@ -84,7 +98,7 @@ impl Hooks for M {
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
-        _b: &Before,
+        b: &Before,
         saved: Option<&dyn std::any::Any>,
     ) -> Result<(), Refusal> {
         match self {
@@ -128,6 +142,7 @@ impl Hooks for M {
                 }
                 Ok(())
             }
+            M::RadAtUpkeep => rad_at_upkeep(g, b),
             M::FinalityIgnored => Ok(()),
         }
     }
@@ -141,4 +156,64 @@ fn every_slot(slots: &[Slot], spill: &[CounterCell], id: u8) -> Vec<(usize, u32)
         .filter(|(_, s)| s.zone != zone::NONE)
         .map(|(si, s)| (si, counters_in(spill, s, id)))
         .collect()
+}
+
+/// [`M::RadAtUpkeep`] (CR 122.1i): the active seat's rad ability fires at its
+/// upkeep, not at the beginning of its precombat main phase: mill the seat's
+/// rad counters, then lose 1 life and remove a rad counter per nonland milled.
+fn rad_at_upkeep<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    const UPKEEP: u8 = 1;
+    let r = g.g.regions();
+    // Once, at the step's first action: not at every action the upkeep poses.
+    if r.turn_plan.cursor != UPKEEP || b.cursor == UPKEEP {
+        return Ok(());
+    }
+    let seat = r.turn_plan.active;
+    let n = r.seats.get(usize::from(seat)).map_or(0, |s| s.rad);
+    if n == 0 {
+        return Ok(());
+    }
+    for ev in mill_rows(g, seat, u32::from(n)) {
+        g.emit(ev)?;
+    }
+    Ok(())
+}
+
+/// The rows a rad trigger stages for `seat` milling `n` cards: one `ZoneMove`
+/// per card, then the life loss and the rad counters for the nonlands among
+/// them (CR 122.1i; the same shape `gx-core::control::rad` reads).
+pub fn mill_rows<G: Layout>(g: &mut Game<G>, seat: u8, n: u32) -> Vec<Event> {
+    let r = g.g.regions();
+    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+    let graveyard = zone::graveyard(usize::from(seat));
+    let mut out = Vec::new();
+    let mut nonlands = 0u32;
+    for &si in lib.iter().take(n as usize) {
+        let Some(slot) = r.slots.get(usize::from(si)) else {
+            continue;
+        };
+        let obj = ObjRef {
+            slot: si,
+            incarnation: slot.incarnation,
+        };
+        if g.prog.face(slot.card, slot.face).types & LAND == 0 {
+            nonlands += 1;
+        }
+        out.push(Event::zone_move(
+            0,
+            obj.to_u32(),
+            pack_dest(graveyard, Pos::Top),
+            Cause::Mill,
+        ));
+    }
+    if nonlands != 0 {
+        let k = u16::try_from(nonlands).unwrap_or(u16::MAX);
+        out.push(Event::new(EventKind::LoseLife, 0).with_seat(seat).with_b(u32::from(k)));
+        out.push(
+            Event::new(EventKind::RemoveCounters, 0)
+                .with_seat(seat)
+                .with_c(u32::from(counter::RAD) | u32::from(k) << 8),
+        );
+    }
+    out
 }
