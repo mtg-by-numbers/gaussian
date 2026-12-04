@@ -19,6 +19,7 @@ pub mod census_out;
 pub mod class;
 pub mod dedup;
 pub mod effects;
+pub mod evict;
 pub mod families;
 pub mod filter;
 pub mod index;
