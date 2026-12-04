@@ -35,15 +35,16 @@ const STATUS_FACETS: [FacetSet; 16] = [
 const _: () = assert!(status::DEATHTOUCHED == 1 << 12 && status::PILE_DOWN == 1 << 11);
 
 /// Facets of a status change from `a` to `b`.
+///
+/// One step per bit that flipped, not the 16-bit scan it replaced: a rollback
+/// restores a status word one fold wrote, so one or two bits differ, and this
+/// runs per restored record on the undo path (03 "Undo marks", D6).
 pub const fn status_facets(a: u16, b: u16) -> FacetSet {
-    let d = a ^ b;
+    let mut d = a ^ b;
     let mut f = 0;
-    let mut i = 0;
-    while i < 16 {
-        if d & (1 << i) != 0 {
-            f |= STATUS_FACETS[i];
-        }
-        i += 1;
+    while d != 0 {
+        f |= STATUS_FACETS[d.trailing_zeros() as usize];
+        d &= d - 1;
     }
     f
 }
