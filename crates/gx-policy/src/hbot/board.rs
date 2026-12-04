@@ -7,16 +7,19 @@
 //! The view lists every object a seat may know, in four fixed zones then the
 //! graveyards and the seat's hand. [`Board::priority`] walks that list once
 //! and keeps what the priority stages read: the seat's hand cards (their
-//! printed pips and land production), the mana in its pool, every battlefield
-//! permanent that produces mana, and every battlefield permanent that prints
-//! an activated ability ([`Source`], HB4's ability stage, with the creature
-//! census rule A1's attach tests read). [`Board::combat`] walks it once and
-//! keeps the battlefield creatures only ([`Creature`], the census HB5 reads).
-//! [`Board::target`] (HB7) walks it once and keeps the creatures, the
-//! constant damage the stack names and which positions are the seat's own;
-//! [`Board::trigger`] (HB7) walks it once and keeps the worth of each listed
-//! `ORDER` code's source. Nothing here allocates; a table that fills up sets
-//! [`Board::overflow`] and the caller answers with [`Heuristic`] instead.
+//! printed pips and land production), the mana in its pool and what its
+//! untapped sources can still produce, the known cards a cast may be offered
+//! from (the cast stage's candidates), the mana reserve, whether another
+//! seat's spell is on the stack, every battlefield permanent that produces
+//! mana, and every battlefield permanent that prints an activated ability
+//! ([`Source`], HB4's ability stage, with the creature census rule A1's attach
+//! tests read). [`Board::combat`] walks it once and keeps the battlefield
+//! creatures only ([`Creature`], the census HB5 reads). [`Board::target`]
+//! (HB7) walks it once and keeps the creatures, the constant damage the stack
+//! names and which positions are the seat's own; [`Board::trigger`] (HB7)
+//! walks it once and keeps the worth of each listed `ORDER` code's source.
+//! Nothing here allocates; a table that fills up sets [`Board::overflow`] and
+//! the caller answers with [`Heuristic`] instead.
 //!
 //! One fill per decision: a stage reads the table, never the object list, so
 //! no stage walks the list once per listed option.
@@ -25,9 +28,10 @@
 
 use gx_compile::layout::types::{CREATURE, PLANESWALKER};
 use gx_core::legal::class;
-use gx_encode::facts::{ABILITIES, AbilityFacts, produce};
+use gx_encode::facts::{ABILITIES, AbilityFacts, FaceFacts, kind, produce};
 use gx_encode::view::{Named, Object, Place};
 use gx_encode::{Pending, SeatView};
+use gx_state::zone::status;
 use gx_view::sba_cand::counter::LOYALTY;
 
 /// The hand cards the priority fill keeps: a hand is seven cards, and a
@@ -132,6 +136,13 @@ impl Source {
     }
 }
 
+/// The known cards a cast may be offered from, the cast stage's candidates:
+/// the seat's hand (at most [`HAND_CARDS`]), its command zone, its own
+/// graveyard (a flashback or yard permission, CR 702.34a, 601.3) and its own
+/// cards in exile (an Adventure, CR 716.3d). A hundred-card deck's graveyard
+/// plus its exile fits.
+pub(super) const CAST_CARDS: usize = 160;
+
 /// One hand card's printed facts, read once by the priority fill.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Card {
@@ -170,6 +181,39 @@ pub(super) struct Producer {
     pub any: bool,
 }
 
+/// One card a cast may be offered from, its printed facts and where it sits.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CastCard {
+    /// Its position in [`SeatView::objects`], the action's subject.
+    pub at: u16,
+    /// The printed mana value (CR 202.3).
+    pub mv: u8,
+    /// The printed power (CR 208.1), 0 for a face with no P/T box.
+    pub power: i16,
+    /// [`gx_encode::facts::kind`] bits of the printed face.
+    pub kind: u8,
+    /// Its zone: the hand, the command zone, its owner's graveyard or exile.
+    pub place: Place,
+    /// Its mana value now, as `chars` derives it (CR 202.3, layer 0), the
+    /// number `heuristic-v0`'s instant rule reads.
+    pub mana_value: u8,
+    /// Its card types now (`chars::types`), likewise.
+    pub types: u16,
+}
+
+impl CastCard {
+    /// The empty row: a card of no zone the fill keeps.
+    pub const NONE: CastCard = CastCard {
+        at: 0,
+        mv: 0,
+        power: 0,
+        kind: 0,
+        place: Place::Battlefield,
+        mana_value: 0,
+        types: 0,
+    };
+}
+
 /// One battlefield creature, the combat fill (HB5).
 ///
 /// The census is the only walk the combat stages take over the battlefield;
@@ -199,10 +243,25 @@ pub(super) struct Creature {
 pub(super) struct Board {
     /// The seat's mana pool, W U B R G (CR 106.4).
     pub pool: [u16; 5],
+    /// The mana the seat can produce this turn: its pool plus one from each
+    /// untapped battlefield source (CR 605.1a; the proposal's Q3).
+    pub producible: u16,
+    /// The printed mana value of the cheapest instant-speed card the seat may
+    /// cast from its hand or the command zone: the mana reserve (CR 601.2).
+    /// 0 when it holds none, which makes the reserve inert.
+    pub reserve: u8,
+    /// The stack holds a spell another seat controls (CR 405.1): what a
+    /// counter needs. A face-down spell is a spell whose card is unknown.
+    pub foreign_spell: bool,
     /// The seat's hand cards.
     pub hand: [Card; HAND_CARDS],
     /// How many of [`Board::hand`] are set.
     pub n_hand: usize,
+    /// The known cards a cast may be offered from, ascending by
+    /// [`CastCard::at`].
+    pub cast: [CastCard; CAST_CARDS],
+    /// How many of [`Board::cast`] are set.
+    pub n_cast: usize,
     /// The battlefield's mana producers.
     pub prod: [Producer; PRODUCERS],
     /// How many of [`Board::prod`] are set.
@@ -242,8 +301,13 @@ impl Board {
     /// The empty board: nothing read, nothing overflowed.
     pub const EMPTY: Board = Board {
         pool: [0; 5],
+        producible: 0,
+        reserve: 0,
+        foreign_spell: false,
         hand: [Card::NONE; HAND_CARDS],
         n_hand: 0,
+        cast: [CastCard::NONE; CAST_CARDS],
+        n_cast: 0,
         prod: [Producer {
             colours: 0,
             any: false,
@@ -271,22 +335,32 @@ impl Board {
         overflow: false,
     };
 
-    /// The priority fill: the seat's pool, its hand cards' printed facts, the
-    /// battlefield permanents that produce mana, and the battlefield
-    /// permanents that print an activated ability, with the creature census
-    /// rules A1 and A7 read, in one pass over [`SeatView::objects`].
+    /// The priority fill: the seat's pool and producible mana, its hand cards' printed facts,
+    /// the mana reserve, the known cards a cast may be offered from, the
+    /// battlefield permanents that produce mana, the stack's foreign-spell
+    /// census, and the battlefield permanents that print an activated ability,
+    /// with the creature census rules A1 and A7 read, in one pass over
+    /// [`SeatView::objects`].
     pub(super) fn priority(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
         let mut b = Board::EMPTY;
         let f = v.seat_facts(0);
         for (cell, &n) in b.pool.iter_mut().zip(f.mana.iter()) {
             *cell = n;
         }
+        // The pool, in every type including colourless and any type past the
+        // six cells: generic mana pays any generic cost (CR 107.4b).
+        b.producible = f
+            .mana
+            .iter()
+            .fold(f.mana_other, |a, &n| a.saturating_add(n));
         for o in v.objects() {
             match o.place {
                 Place::Hand if o.known => {
                     let Some(ff) = v.facts_of(&o, p) else {
                         continue;
                     };
+                    b.note_reserve(ff);
+                    b.note_cast(&o, ff);
                     if b.n_hand >= HAND_CARDS {
                         b.overflow = true;
                         continue;
@@ -300,6 +374,23 @@ impl Board {
                         any_mana: ff.produces_any,
                     };
                     b.n_hand += 1;
+                }
+                Place::Command if o.known && o.owner == 0 => {
+                    let Some(ff) = v.facts_of(&o, p) else {
+                        continue;
+                    };
+                    b.note_reserve(ff);
+                    b.note_cast(&o, ff);
+                }
+                Place::Graveyard if o.known && o.zone_seat == Some(0) => {
+                    if let Some(ff) = v.facts_of(&o, p) {
+                        b.note_cast(&o, ff);
+                    }
+                }
+                Place::Exile if o.known && o.owner == 0 => {
+                    if let Some(ff) = v.facts_of(&o, p) {
+                        b.note_cast(&o, ff);
+                    }
                 }
                 Place::Battlefield => {
                     // The creature census needs no printed facts: a token
@@ -316,6 +407,12 @@ impl Board {
                         continue;
                     };
                     if ff.produces != 0 || ff.produces_any {
+                        if o.status & status::TAPPED == 0 {
+                            // One source taps for one mana (CR 605.1a); a
+                            // source that can make several colours still
+                            // makes one.
+                            b.producible = b.producible.saturating_add(1);
+                        }
                         if b.n_prod >= PRODUCERS {
                             b.overflow = true;
                         } else {
@@ -356,6 +453,17 @@ impl Board {
                     };
                     b.n_src += 1;
                 }
+                Place::Stack => {
+                    // CR 405.1: an object on the stack another seat controls.
+                    // A spell is a card; an ability is a stack object with no
+                    // card (CR 602.2a, 603.3), and a face-down spell's card is
+                    // unknown to this seat while it is still a spell
+                    // (CR 708.2), which its public status says.
+                    let spell = o.card != 0 || o.status & status::FACE_DOWN != 0;
+                    if spell && o.controller != 0 {
+                        b.foreign_spell = true;
+                    }
+                }
                 _ => {}
             }
         }
@@ -369,6 +477,35 @@ impl Board {
             b.src[i].bearer_own = b.own_cre[..b.n_own].contains(&at);
         }
         b
+    }
+
+    /// Keeps `ff`'s mana value as the reserve when `ff` is an instant-speed
+    /// card the seat may cast and it is the cheapest one (CR 702.8a; gorge's
+    /// `reserve()`).
+    fn note_reserve(&mut self, ff: &FaceFacts) {
+        let instant_speed = ff.kind & (kind::INSTANT | kind::FLASH) != 0;
+        if instant_speed && ff.mv > 0 && (self.reserve == 0 || ff.mv < self.reserve) {
+            self.reserve = ff.mv;
+        }
+    }
+
+    /// Keeps the cast row of `o`, a known card in a zone a cast may be offered
+    /// from.
+    fn note_cast(&mut self, o: &Object, ff: &FaceFacts) {
+        if self.n_cast >= CAST_CARDS {
+            self.overflow = true;
+            return;
+        }
+        self.cast[self.n_cast] = CastCard {
+            at: o.at,
+            mv: ff.mv,
+            power: ff.power,
+            kind: ff.kind,
+            place: o.place,
+            mana_value: o.mana_value,
+            types: o.types,
+        };
+        self.n_cast += 1;
     }
 
     /// The combat fill: battlefield creatures only, in one pass over
@@ -506,6 +643,15 @@ impl Board {
             .iter()
             .find(|c| c.at == at)
             .copied()
+    }
+
+    /// The cast row listed at `at`, if the fill kept it: a binary search of the
+    /// table's ascending positions, never a walk per candidate.
+    pub(super) fn cast_at(&self, at: u16) -> Option<CastCard> {
+        let rows = &self.cast[..self.n_cast];
+        rows.binary_search_by_key(&at, |c| c.at)
+            .ok()
+            .map(|i| rows[i])
     }
 
     /// The hand's colour need, per colour: the pips of the known hand cards
