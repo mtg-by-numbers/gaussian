@@ -10,8 +10,7 @@
 //! A root is taken at a decision outside the mulligan round: the undo buffer
 //! a `Mark` child writes cannot hold a mulligan round's rollouts (each
 //! re-shuffled library stages its order, CR 103.5), so a mark child stalls
-//! there and the two children would not be the same game. The bench's search
-//! sim takes its roots at common decisions for the same reason.
+//! there and the two children would not be the same game.
 //!
 //! The game is the one `policy_random@4` plays: `gx_policy::Random` at seed 3
 //! over `gx_bench::real_cmdr::load_fixed`'s four Commander decks, roots taken
@@ -201,26 +200,23 @@ fn run<P: Policy + Clone>(cmdr: &RealCmdr, roots: &mut [RootData], cfg: &Cfg, po
     let mut planner = Planner::new();
     let mut sims = 0u32;
     let mut decisions = 0u64;
+    let mut stalled = 0u32;
     for (i, r) in roots.iter_mut().enumerate() {
         let options = usize::from(r.dec.count).min(usize::from(cfg.max_options));
-        let mut root = Root {
-            g: &mut r.g,
-            d: &mut r.d,
-            x: &mut r.x,
-            program,
-            dec: r.dec,
-            codes: &r.codes,
-        };
-        let plan: Plan = planner.plan(&mut root, cfg, pol);
-        r.dec = root.dec;
+        let mut root = Root::clairvoyant(&mut r.g, &mut r.d, &mut r.x, program, r.dec, &r.codes);
+        let plan: Plan = planner
+            .plan(&mut root, cfg, pol)
+            .unwrap_or_else(|e| panic!("playout_poc: root {i}: {e:?}"));
+        r.dec = root.dec();
+        stalled += plan.stalled;
         sims += plan.sims;
         decisions += plan.decisions;
         println!(
-            "root {i} options={options} sims={} decisions={} choice={}",
-            plan.sims, plan.decisions, plan.choice
+            "root {i} options={options} sims={} stalled={} decisions={} choice={}",
+            plan.sims, plan.stalled, plan.decisions, plan.choice
         );
     }
-    println!("work sims={sims} decisions={decisions}");
+    println!("work sims={sims} decisions={decisions} stalled={stalled}");
 }
 
 fn main() -> ExitCode {

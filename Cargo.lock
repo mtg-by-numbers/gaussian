@@ -173,6 +173,7 @@ dependencies = [
  "gx-alloc",
  "gx-bench",
  "gx-core",
+ "gx-encode",
  "gx-front",
  "gx-infer",
  "gx-policy",

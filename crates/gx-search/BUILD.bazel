@@ -36,6 +36,7 @@ gx_tests(
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
+        "//crates/gx-encode:gx_encode",
         "//crates/gx-front:gx_front",
     ],
 )
