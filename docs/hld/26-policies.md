@@ -158,7 +158,7 @@ Instead of translating compound intents live, gaussian deals once into a shared 
 | decision (`D`) | `game`, canonical ordinal `k`, `seat`, `kind` (priority, mulligan, attack, block, choose, order), `purpose`, option count `n`, FNV-1a 64 `options-hash`, `chosen` index, chosen `action` |
 | grain rules | mana abilities unlisted; engine auto-pay or canonical payment (`W, U, B, R, G` then generic from lowest-ref untapped source); single-option decision elision counted in `E`; one attacker/blocker per decision in ascending ref; CR 601.2 cast order; one trigger placement per decision |
 | projection (`S`) | at each sync point: turn, turn step, active/priority seat, per-seat life/lost/poison/counts/tax/commander damage, sorted graveyard/exile/command refs, sorted battlefield entries, top-down stack zone refs; FNV-1a 64 hash |
-| trace lines | `#` header (includes `view=masked\|clairvoyant`, `trace=2`), `D`, `S`, `E` (winner, turns, canonical/native/elided counts; `D`/`S`/`E` form the perf-mode rolling digest), `X` exceptions, `O`/`P` verbose extras, `B`/`U` bot-view records |
+| trace lines | `#` header (includes `view=masked\|clairvoyant`, `trace=2`, and `pay=lead\|follow` when a run names a payment leader), `D`, `S`, `E` (winner, turns, canonical/native/elided counts; `D`/`S`/`E` form the perf-mode rolling digest), `X` exceptions, `O`/`P` verbose extras, `B`/`U` bot-view records, `M` payment records (side data: the steps, locked cost and pool a leader paid) |
 | start file | JSON Lines per game (`schema`, `game`, `seed`, `first`, `life`, per-seat `deck` filename and 0-based `commanders`/`hand`/`library` indices; no card names) |
 
 </details>
@@ -168,13 +168,14 @@ See [State encoding](../state-encoding.md#the-canonical-decision-encoding) for e
 When two traces differ, `parity.py` names the **first divergence** and its class:
 
 <details>
-<summary>Full numbers: first-divergence classes, 11 rows</summary>
+<summary>Full numbers: first-divergence classes, 12 rows</summary>
 
 | Class | Seen as | Usually | Action |
 |---|---|---|---|
 | `start` | `S` at `k = 0` differs | adapter setup (deal, commander, life) | fix the adapter |
 | `unencodable` | `X ... unencodable` line | adapter vocabulary gap (excluded from rate) | extend `canon` |
 | `payment` | `S` differs only in tapped flags or mana pool | adapter auto-pay choice | apply canonical payment rule |
+| `follow` | `X ... follow` at or before the difference | a follower could not take the leader's `M` step | read the detail (`not-offered`, `wrong-mana`, `cost`, `pool`, …) and triage |
 | `botview` | `B` hash differs before `D` | adapter facts/declared bug, or derived `perm.*` rules diff | decode `U` fields; fix adapter or triage |
 | `policy` | same `B` and `options-hash`, different `chosen` | bot copies disagree on identical input | check golden vectors; `detail.repro` |
 | `sequence` | different record tag, `k`, `seat`, `kind` or `purpose` | grain mismatch or turn/trigger rule | triage |
@@ -270,7 +271,7 @@ Two implementations run the same contract and are pinned against shared golden f
 - **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian today; the third-party adapter does not yet wire `canon-heuristic`) and the Go copy in `xcanon` (run by gorge and dirac).
 - **Two golden files:** [`botview.tsv`](../../tools/xengine/parity/golden/botview.tsv) (`name view_json view_hex view_hash`) and [`heuristic.tsv`](../../tools/xengine/parity/golden/heuristic.tsv) (`name seed kind purpose options view_hash expected view_json`) under `tools/xengine/parity/golden/`. Rewriting either with `GX_WRITE_GOLDEN=1` from Rust is an owner-visible contract change.
 - **Readers:** Rust [`botview_golden.rs`](../../crates/gx-oracle/tests/botview_golden.rs) and [`heuristic_golden.rs`](../../crates/gx-oracle/tests/heuristic_golden.rs); Go `internal/xcanon/heuristic_test.go` (`TestGoldenBotView` and `TestGoldenHeuristic` under `GX_GOLDEN_DIR`); Python [`test_parity.py`](../../tools/xengine/parity/test_parity.py), which decodes every `view_hex` in `botview.tsv` back to its JSON and verifies `botview` and `policy` divergence fixtures.
-- **Divergence classes (`parity.py`):** [`parity.py`](../../tools/xengine/parity/parity.py) walks each game's `D`, `S`, `B`, `E` and `X` records in file order with `O`, `P` and `U` as side data. A differing `S` is `projection` (or `start` at `k = 0`, or `payment` when only tapped flags or mana pools differ). A differing `B` before `D` is `botview`, with differing field names decoded from `U` bytes (a facts-join or `declared` difference is an adapter bug; a `perm.*` difference is rules triage). Matching `B` with differing `D` options is `options`. Matching `B` and `D` options with a differing `chosen` index is `policy`, which now strictly means the two bot copies disagree on identical input; when `O` and `U` are present at `k`, `parity.py` emits `detail.repro` with the exact inputs of the missing `heuristic.tsv` golden row.
+- **Divergence classes (`parity.py`):** [`parity.py`](../../tools/xengine/parity/parity.py) walks each game's `D`, `S`, `B`, `E` and `X` records in file order with `O`, `P`, `U` and `M` as side data. A differing `S` is `projection` (or `start` at `k = 0`, or `payment` when only tapped flags or mana pools differ). A differing `B` before `D` is `botview`, with differing field names decoded from `U` bytes (a facts-join or `declared` difference is an adapter bug; a `perm.*` difference is rules triage). Matching `B` with differing `D` options is `options`. Matching `B` and `D` options with a differing `chosen` index is `policy`, which now strictly means the two bot copies disagree on identical input; when `O` and `U` are present at `k`, `parity.py` emits `detail.repro` with the exact inputs of the missing `heuristic.tsv` golden row. An `X follow` at or before the first difference is the class `follow` (detail `<side>:<token>`), never an exclusion: the follower stopped because it could not take the leader's `M` step. A `payment` class in a pair whose header carries `pay=follow` gains the field suffix ` after-follow`, so a run can count it as a driver defect rather than noise.
 - **Native `heuristic`:** gaussian's native `gx_policy::Heuristic` stays frozen as gaussian's native yardstick (it answers native mana windows and declarations); new playing rules go into `canon-heuristic`.
 
 Rules designed here: None.

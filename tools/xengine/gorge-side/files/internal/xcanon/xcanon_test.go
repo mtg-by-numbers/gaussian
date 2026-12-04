@@ -292,6 +292,8 @@ func TestTraceRecords(t *testing.T) {
 		{string(AppendException(nil, 1, 9, ClassUnencodable, "a\tb\nc")), "X\t1\t9\tunencodable\ta b c"},
 		{string(AppendOptions(nil, 1, 2, []uint64{0, 0x7001140000000000})), "O\t1\t2\t0000000000000000,7001140000000000"},
 		{string(AppendProjectionBytes(nil, 1, 2, []byte{0x00, 0xab, 0x10})), "P\t1\t2\t00ab10"},
+		{string(AppendHeader(nil, Header{Engine: "gorge", Commit: "abc", Policy: "canon-fixed", View: ViewMasked, Start: "00", Seats: 4, Pay: PayFollow})),
+			"# engine=gorge commit=abc policy=canon-fixed view=masked start=00 seats=4 pay=follow"},
 	}
 	for i, c := range cases {
 		if c.got != c.want {
@@ -299,8 +301,57 @@ func TestTraceRecords(t *testing.T) {
 		}
 	}
 	if !IsDigestLine([]byte("D\t0")) || !IsDigestLine([]byte("S\t0")) || !IsDigestLine([]byte("E\t0")) ||
-		IsDigestLine([]byte("X\t0")) || IsDigestLine([]byte("# engine")) {
+		IsDigestLine([]byte("X\t0")) || IsDigestLine([]byte("M\t0")) || IsDigestLine([]byte("# engine")) {
 		t.Error("IsDigestLine")
+	}
+}
+
+// TestPayRecMatchesRust pins the M record against the same golden literal the
+// Rust test asserts (crates/gx-oracle/src/trace/pay.rs), so the two writers
+// agree byte for byte.
+func TestPayRecMatchesRust(t *testing.T) {
+	const golden = "M\t3\t12\t2\t3000000000140001\t0\t0114/010000,~life:2\t01/000100\t000000,r000100"
+	want := PayRec{Game: 3, K: 12, Seat: 2, Purpose: 0x3000000000140001, N: 0,
+		Steps: "0114/010000,~life:2", Cost: "01/000100", Pool: "000000,r000100"}
+	if got := string(AppendPay(nil, want)); got != golden {
+		t.Fatalf("AppendPay:\n got %q\nwant %q", got, golden)
+	}
+	got, err := ParsePay(golden)
+	if err != nil {
+		t.Fatalf("ParsePay(%q): %v", golden, err)
+	}
+	if got != want {
+		t.Fatalf("ParsePay = %+v, want %+v", got, want)
+	}
+	if got, err := ParsePay(golden + "\r\n"); err != nil || got != want {
+		t.Fatalf("ParsePay with a trailing newline = %+v, %v", got, err)
+	}
+	for _, line := range []string{
+		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t~life:2\t02/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t~tap:0114,~sac:0200,~exile:0300\tff/012345\t000000,r000110",
+	} {
+		rec, err := ParsePay(line)
+		if err != nil {
+			t.Fatalf("ParsePay(%q): %v", line, err)
+		}
+		if string(AppendPay(nil, rec)) != line {
+			t.Fatalf("round trip %q != %q", string(AppendPay(nil, rec)), line)
+		}
+	}
+	for _, line := range []string{
+		"",
+		"N\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000",
+		"M\t3\t12\t2\t30000000001400G1\t0\t-\t00/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t0114/01000\t00/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t~life:x\t02/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t-\t1/000000\t000000",
+		"M\t3\t12\t2\t3000000000140001\t0\t-\t00/000000\t000000,r00100",
+	} {
+		if _, err := ParsePay(line); err == nil {
+			t.Errorf("ParsePay(%q) accepted a malformed line", line)
+		}
 	}
 }
 

@@ -8,6 +8,8 @@ fixtures/extra: projection, terminal, and the excluded classes chance, stall, un
 a refused deck.
 fixtures/botview: game 0 identical everywhere; game 1 botview (perm.power); game 2 policy
 with detail.repro; game 3 options.
+fixtures/follow: one game, identical to k=5, where one side stops with `X 0 5 follow not-offered 0114`
+and then writes a differing S: the pair is compared, not excluded, and its class is follow.
 """
 import importlib.util
 import json
@@ -129,7 +131,7 @@ class ExtraFixtures(unittest.TestCase):
 
     def test_every_class_seen(self):
         seen, skipped = set(), set()
-        for sub in ("main", "extra", "botview"):
+        for sub in ("main", "extra", "botview", "follow"):
             doc = parity.compare(load(sub))
             for row in list(doc["pairs"].values()) + [doc["all"]]:
                 seen.update(row["class_histogram"])
@@ -649,6 +651,81 @@ class OrderAndTailTests(unittest.TestCase):
         self.assertEqual((only_tapped["class"], only_tapped["field"]), ("payment", "battlefield.tapped"))
         res = parity.compare_game(*self._pair(a, body.format(h="0000000000000012", p=(tapped + b"\x00\x00").hex())))
         self.assertEqual((res["class"], res["field"]), ("projection", "battlefield.tapped,trailing"))
+
+
+class FollowAndPayFixtures(unittest.TestCase):
+    HEAD = "# engine=a commit=c policy=canon-fixed view=masked start=" + "0" * 64 + " seats=4\n"
+    D0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = parity.compare(load("follow"))
+
+    def test_follow_is_a_first_difference_not_an_exclusion(self):
+        row = first(self.doc, "gaussian", "gorge", "follow")
+        self.assertEqual(row, {"game": 0, "k": 5, "class": "follow", "field": "follow",
+                               "detail": "b:not-offered 0114"})
+        pair = pair_row(self.doc, "gaussian", "gorge")
+        self.assertEqual((pair["games_compared"], pair["games_excluded"]), (1, 0))
+        self.assertNotIn("follow", pair["excluded_by_reason"])
+        self.assertEqual((self.doc["all"]["games_compared"], self.doc["all"]["games_excluded"]), (1, 0))
+        # The follower is side b only when the pair's left side is the leader.
+        self.assertEqual(first(self.doc, "dirac", "third-party", "follow")["detail"],
+                         "b:not-offered 0114")
+
+    def test_follow_header_parses_and_is_optional(self):
+        plain = parity.parse_trace("a.tsv", self.HEAD + "S\t0\t0\t0000000000000010\n")
+        self.assertNotIn("pay", plain["header"])
+        for role in ("lead", "follow"):
+            head = self.HEAD.replace("seats=4", f"seats=4 pay={role}")
+            trace = parity.parse_trace("a.tsv", head + "S\t0\t0\t0000000000000010\n")
+            self.assertEqual(trace["header"]["pay"], role)
+        with self.assertRaises(parity.ParseError):
+            parity.parse_trace("a.tsv", self.HEAD.replace("seats=4", "seats=4 pay=neither")
+                               + "S\t0\t0\t0000000000000010\n")
+
+    def test_m_records_are_side_data(self):
+        m = ("M\t0\t1\t0\t3000000000140001\t0\t0114/010000,~life:2\t01/000100"
+             "\t000000,r000100\n")
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        with_m = parity.parse_trace("a.tsv", self.HEAD + body.replace(self.D0, self.D0 + m))
+        plain = parity.parse_trace("a.tsv", self.HEAD + body)
+        game = with_m["games"][0]
+        self.assertEqual(game["M"], {(1, 0): ("M", 0, 1, 0, "3000000000140001", 0,
+                                              "0114/010000,~life:2", "01/000100",
+                                              "000000,r000100")})
+        # Not part of the pair stream, so the digest lines and the class are unchanged.
+        self.assertEqual([r[0] for r in game["stream"]], ["S", "D", "E"])
+        self.assertEqual([r for r in game["stream"] if r[0] in ("D", "S", "E")],
+                         plain["games"][0]["stream"])
+        self.assertEqual(parity.compare_game(game, plain["games"][0]),
+                         {"status": "identical", "depth": 1.0})
+
+    def test_malformed_m_names_the_line(self):
+        for bad in ("M\t0\t1\t0\t3000000000140001\t0\t-\t00/000000",
+                    "M\t0\t1\t0\t3000000000140001\t0\t0114/01000\t00/000000\t000000"):
+            with self.assertRaises(parity.ParseError) as cm:
+                parity.parse_trace("t.tsv", self.HEAD + bad + "\n")
+            self.assertIn("t.tsv:2:", str(cm.exception))
+
+    def test_payment_after_follow_is_suffixed(self):
+        p = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        tapped = _pack_proj(bf=[(20, 0, 1, 0, 0, 0, 0, 0xFFFF)])
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "S\t0\t1\t{h}\nP\t0\t1\t{p}\n" \
+            + "E\t0\t0\t1\t1\t1\t0\n"
+        lead = self.HEAD.replace("seats=4", "seats=4 pay=lead")
+        follow = self.HEAD.replace("seats=4", "seats=4 pay=follow")
+        ta = parity.parse_trace("a.tsv", follow + body.format(h="0000000000000011", p=p.hex()))
+        tb = parity.parse_trace("b.tsv", lead + body.format(h="0000000000000012", p=tapped.hex()))
+        doc = parity.compare({"a": ta, "b": tb})
+        self.assertEqual(pair_row(doc, "a", "b")["class_histogram"], {"payment": 1})
+        self.assertEqual(first(doc, "a", "b", "payment")["field"],
+                         "battlefield.tapped after-follow")
+        # Without a follower in the pair the field is unchanged.
+        lead_b = parity.parse_trace("b.tsv", lead + body.format(h="0000000000000012", p=tapped.hex()))
+        lead_a = parity.parse_trace("a.txt", lead + body.format(h="0000000000000011", p=p.hex()))
+        doc_lead = parity.compare({"a": lead_a, "b": lead_b})
+        self.assertEqual(first(doc_lead, "a", "b", "payment")["field"], "battlefield.tapped")
 
 
 if __name__ == "__main__":

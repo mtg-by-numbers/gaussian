@@ -13,11 +13,12 @@
 //!
 //! | Tag | Fields |
 //! |---|---|
-//! | `#` | `# engine=<e> commit=<c> policy=<p> view=<masked\|clairvoyant> start=<sha256> seats=<N> trace=<V>` |
+//! | `#` | `# engine=<e> commit=<c> policy=<p> view=<masked\|clairvoyant> start=<sha256> seats=<N> trace=<V> [pay=lead\|follow]` |
 //! | `D` | `D\tg\tk\tseat\tkind\tpurpose\tn\toptions-hash\tchosen\taction` |
 //! | `S` | `S\tg\tk\tprojection-hash` |
 //! | `E` | `E\tg\twinner\tturns\tcanonical-decisions\tnative-decisions\telided` |
-//! | `X` | `X\tg\tk\tclass\tdetail` (`class` is `chance`, `stall`, `unencodable`, or `error`) |
+//! | `X` | `X\tg\tk\tclass\tdetail` (`class` is `chance`, `stall`, `unencodable`, `error`, or `follow`) |
+//! | `M` | `M\tg\tk\tseat\tpurpose\tn\tsteps\tcost\tpool` (side data: the payment a leader made, [`PayRec`]) |
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
 //! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |
@@ -28,9 +29,18 @@
 //!
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
 //! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
-//! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`), and trace v2
+//! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`),
+//! payment scripts (`M`), and trace v2
 //! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
 //! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
+//!
+//! # Payment scripts
+//!
+//! A comparison run may name one engine the leader of each payment window: it
+//! writes what it did as an `M` record and the other engine, the follower,
+//! must pay the same way or stop with `X ... follow`. The `M` layout, its
+//! writer and its reader are in `trace/pay.rs`; the header's optional
+//! `pay=lead|follow` key says which role the trace was written under.
 
 #![forbid(unsafe_code)]
 
@@ -65,6 +75,34 @@ impl ViewMode {
     }
 }
 
+/// Payment role recorded in a trace header (`pay=lead` or `pay=follow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PayRole {
+    /// This engine paid its own way and wrote the `M` records.
+    Lead,
+    /// This engine paid the leader's `M` records or stopped with `X ... follow`.
+    Follow,
+}
+
+impl PayRole {
+    /// Wire string emitted in the trace header.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Lead => "lead",
+            Self::Follow => "follow",
+        }
+    }
+
+    /// Parses `"lead"` or `"follow"`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "lead" => Some(Self::Lead),
+            "follow" => Some(Self::Follow),
+            _ => None,
+        }
+    }
+}
+
 /// Current trace format version written by [`Header::write`] (`trace=2`).
 pub const TRACE_VERSION: u8 = 2;
 
@@ -80,6 +118,8 @@ pub struct Header<'a> {
     /// Trace format version (`trace=N`). Absent in v1 headers, which parse as
     /// `1`; [`Header::write`] writes `trace=2` by default.
     pub trace: u8,
+    /// Payment role (`pay=lead|follow`), written only when set.
+    pub pay: Option<PayRole>,
 }
 
 impl Default for Header<'_> {
@@ -92,6 +132,7 @@ impl Default for Header<'_> {
             start: "",
             seats: 0,
             trace: TRACE_VERSION,
+            pay: None,
         }
     }
 }
@@ -136,6 +177,9 @@ pub enum ExceptionClass {
     Stall,
     Unencodable,
     Error,
+    /// A follower could not take the leader's payment step
+    /// (`follow not-offered RRRR` and the other details in `trace/pay.rs`).
+    Follow,
 }
 
 impl ExceptionClass {
@@ -146,6 +190,7 @@ impl ExceptionClass {
             Self::Stall => "stall",
             Self::Unencodable => "unencodable",
             Self::Error => "error",
+            Self::Follow => "follow",
         }
     }
 
@@ -156,6 +201,7 @@ impl ExceptionClass {
             "stall" => Some(Self::Stall),
             "unencodable" => Some(Self::Unencodable),
             "error" => Some(Self::Error),
+            "follow" => Some(Self::Follow),
             _ => None,
         }
     }
@@ -228,6 +274,7 @@ pub enum TraceError {
     InvalidHeader,
     InvalidViewMode,
     InvalidExceptionClass,
+    InvalidPay,
     BufferTooSmall,
 }
 
@@ -242,6 +289,7 @@ impl fmt::Display for TraceError {
             Self::InvalidHeader => "invalid trace header",
             Self::InvalidViewMode => "invalid view mode",
             Self::InvalidExceptionClass => "invalid exception class",
+            Self::InvalidPay => "invalid payment record",
             Self::BufferTooSmall => "caller buffer too small",
         };
         f.write_str(msg)
@@ -254,8 +302,9 @@ impl std::error::Error for TraceError {}
 /// Returns `true` if `line` is a `D`, `S`, or `E` record that enters a game's
 /// perf-mode rolling digest.
 ///
-/// `rolling` stays over `D`, `S`, and `E` only: `A`, `V`, `Q`, `K`, `W`, `R`,
-/// `H`, and `T` observability records never enter it.
+/// `rolling` stays over `D`, `S`, and `E` only: `M` payment scripts and the
+/// `A`, `V`, `Q`, `K`, `W`, `R`, `H`, and `T` observability records never
+/// enter it.
 pub fn is_digest_line(line: &str) -> bool {
     let b = line.as_bytes();
     b.len() >= 2 && b[1] == b'\t' && matches!(b[0], b'D' | b'S' | b'E')
@@ -280,7 +329,11 @@ impl Header<'_> {
             self.start,
             self.seats,
             trace
-        )
+        )?;
+        if let Some(pay) = self.pay {
+            write!(out, " pay={}", pay.as_str())?;
+        }
+        Ok(())
     }
 }
 
@@ -387,6 +440,11 @@ impl ProjectionBytesRec<'_> {
     }
 }
 
+/// Payment records (`M`): the script a leader wrote and a follower reads.
+#[path = "trace/pay.rs"]
+mod pay;
+pub use pay::{PayRec, parse_pay, write_pay};
+
 /// Parses one trace line (with or without a trailing `\n` or `\r\n`).
 pub fn parse_line(line: &str) -> Result<Record<'_>, TraceError> {
     let line = line.strip_suffix('\n').unwrap_or(line);
@@ -420,6 +478,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
     let mut start = None;
     let mut seats = None;
     let mut trace = 1u8;
+    let mut pay = None;
     for tok in rest.split_ascii_whitespace() {
         let (k, v) = tok.split_once('=').ok_or(TraceError::InvalidHeader)?;
         match k {
@@ -430,6 +489,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
             "start" => start = Some(v),
             "seats" => seats = Some(parse_u8(v)?),
             "trace" => trace = parse_u8(v)?,
+            "pay" => pay = Some(PayRole::parse(v).ok_or(TraceError::InvalidHeader)?),
             _ => {}
         }
     }
@@ -441,6 +501,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
         start: start.ok_or(TraceError::InvalidHeader)?,
         seats: seats.ok_or(TraceError::InvalidHeader)?,
         trace,
+        pay,
     })
 }
 
