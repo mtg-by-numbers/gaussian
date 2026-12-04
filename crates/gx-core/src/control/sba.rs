@@ -113,6 +113,41 @@ const LOSSES: [SeatCheck; 4] = [
     SeatCheck::CommanderDamage,
 ];
 
+/// Applies the can't-lose mask to the gathered loss candidates (CR 104.3a):
+/// a blocked check's seats leave the summary and the frame's seat masks. A
+/// blocked draw-from-empty keeps its candidate because 704.5b's flag clear
+/// must still run. Returns whether an unblocked candidate remains.
+fn mask_losses(
+    blocked: u8,
+    body: &mut [u8; MAX_BODY],
+    summary: &mut u32,
+    loss: &mut [u8; SEAT_CHECKS],
+    sb: usize,
+) -> bool {
+    let mut any = false;
+    for chk in LOSSES {
+        let Some(&m) = loss.get(chk as usize) else {
+            continue;
+        };
+        let masked = if chk == SeatCheck::DrewEmpty {
+            m
+        } else {
+            m & !blocked
+        };
+        if let Some(b) = loss.get_mut(chk as usize) {
+            *b = masked;
+        }
+        if m != 0 && masked == 0 {
+            *summary &= !chk.summary_bit();
+        }
+        if let Some(b) = body.get_mut(SETS - H + OBJ_CHECKS * sb + chk as usize) {
+            *b = masked;
+        }
+        any |= masked != 0;
+    }
+    any
+}
+
 /// Gathers (09 "Pass", gather): pulls `sba_cand` and, when any SBA check has
 /// a candidate among the live seats and slots, pushes an `Sba` frame holding
 /// every candidate. Returns whether it pushed.
@@ -128,7 +163,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut any = false;
     // The body is zeroed only once a candidate exists: most passes have
     // none, and the buffer is sized for the largest layout.
-    let (mut body, summary) = {
+    let (mut body, mut summary, mut loss) = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(super::derive_error)?;
@@ -147,15 +182,29 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 }
             }
         }
+        let mut loss = [0u8; SEAT_CHECKS];
         for chk in LOSSES {
-            let m = cand.seats(chk) & live;
-            if let Some(b) = body.get_mut(SETS - H + OBJ_CHECKS * sb + chk as usize) {
-                *b = m;
+            if let Some(b) = loss.get_mut(chk as usize) {
+                *b = cand.seats(chk) & live;
             }
-            any |= m != 0;
         }
-        (body, summary)
+        (body, summary, loss)
     };
+    // CR 104.3a: a "can't lose" entry removes its seats from the loss
+    // candidates, so a pass whose losses are all blocked ends here: no body
+    // write, no frame. A pass with no loss candidate pulls nothing.
+    let mut blocked = 0u8;
+    if loss.iter().any(|&m| m != 0) {
+        let env = &mut *cx.env;
+        let idx =
+            gx_view::repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
+                .map_err(super::derive_error)?;
+        blocked = idx.cant_lose();
+    }
+    any |= mask_losses(blocked, &mut body, &mut summary, &mut loss, sb);
+    if summary == 0 {
+        return Ok(false);
+    }
     if summary & siege::MASK != 0 {
         any |= siege::filter_triggered(cx.g, &mut body, sb);
     }

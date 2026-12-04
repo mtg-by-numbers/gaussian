@@ -13,6 +13,12 @@ pub const fn index_bytes(e: usize, s: usize) -> usize {
     16 * e + e / 8 + crate::event::bucket::MAX * (e / 8) + 16 + 2 + 2 * s + 2 * e
 }
 
+/// Bytes of the `repl_index` region at S slots (07 "Data"): [`index_bytes`]
+/// with its per-seat can't-lose mask byte after the u16 `zq`.
+pub const fn repl_index_bytes(e: usize, s: usize) -> usize {
+    index_bytes(e, s) + 1
+}
+
 /// Bytes of the `trig_index` region at S slots (08 "Data"): an index of
 /// E = S/2 entries, then the u16 count of live state-trigger entries the
 /// hook before priority reads (CR 603.8).

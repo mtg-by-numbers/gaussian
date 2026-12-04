@@ -212,8 +212,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | `ce` entries | one layer part of one effect | [06](06-layers.md) | 32 B x S/2 | 10,240 | 20,480 | two layer parts per `ce` record (S/4; CR 613.1) |
 | `ce` member sets | affected slots of an entry | [06](06-layers.md) | S bits x 32 | 2,560 | 5,120 | 32 effects with an explicit set (*stated*) |
 | `ce` orders, pairs, `ReadIndex` | layer orders, dependency candidates, 64 facets x entry bits | [06](06-layers.md) | 2 B + 4 B + 8 B per entry | 4,480 | 8,960 | one each per `ce` entry (CR 613.8) |
-| `repl_index` | replacement entries, buckets, u128 `kinds`, u16 `zq` | [07](07-replacement.md) | 16 B x E + E/8 + 128 x E/8 + 16 + 2 + 2 B x (S + E), E = S/4 | 6,758 | 13,498 | 128 bucket ids (67 used, ids 123 to 127 hold the refresh's kept words, 56 free for the deferred kinds, D24) |
-| padding | next region on 8 bytes | 01 | to 8 B | 2 | 6 | 8-byte regions |
+| `repl_index` | replacement entries, buckets, u128 `kinds`, u16 `zq`, u8 per-seat can't-lose mask | [07](07-replacement.md) | 16 B x E + E/8 + 128 x E/8 + 16 + 2 + 1 + 2 B x (S + E), E = S/4 | 6,759 | 13,499 | 128 bucket ids (67 used, ids 123 to 127 hold the refresh's kept words, 56 free for the deferred kinds, D24); the mask byte is bit `k` = seat `k` cannot lose (CR 104.3a) |
+| padding | next region on 8 bytes | 01 | to 8 B | 1 | 5 | 8-byte regions |
 | `trig_index` | trigger entries, buckets, u128 `kinds`, u16 `zq`, u16 state-entry count | [08](08-triggers.md) | as `repl_index`, E = S/2, + 2 | 12,220 | 24,420 | as `repl_index`; two trigger abilities per four objects (*stated*); the count lets the CR 603.8 hook read one word (taken from the padding below) |
 | padding | next region on 8 bytes | 01 | to 8 B | 4 | 4 | 8-byte regions |
 | `sba_cand` | 24 slot sets, 6 seat masks, legend groups | [09](09-sba.md) | 4 + 24 x S/8 + 6 + 4 x S/8 | 2,250 | 4,490 | [D21](00-decisions.md): one set per object check (CR 704.5) |

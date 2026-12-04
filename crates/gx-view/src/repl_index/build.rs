@@ -17,8 +17,8 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, ReplDef, SLOT_INPUTS, commander, commander_here, defs, entry_from,
-    entry_of, put_u16, regen_def, shield_def, u16_at, unearth,
+    Build, Layout, NIL, ReplDef, SLOT_INPUTS, class, commander, commander_here, defs, entry_from,
+    entry_of, filter, flags, put_u16, qual, regen_def, routine, shield_def, u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -172,7 +172,7 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
             slot,
         )?;
     }
-    finish(b, r.prog, facts, commanders)
+    finish(b, r.prog, facts, commanders, ch)
 }
 
 /// The slots form: the source-slot set takes the dirty and owed slots,
@@ -225,7 +225,7 @@ fn slots(
             )?;
         }
     }
-    finish(b, prog, facts, commanders)
+    finish(b, prog, facts, commanders, ch)
 }
 
 /// The shields form: entries from `k` (the slot-entry count) are written
@@ -237,6 +237,7 @@ fn shields(
     k: usize,
     old: usize,
 ) -> Result<(), DeriveError> {
+    let ch = &*r.parts.chars;
     let buf = &mut *r.parts.repl_index;
     clear(buf, &lay, k, old);
     let mut kinds = 0u128;
@@ -268,7 +269,7 @@ fn shields(
         kinds,
         zq,
     };
-    finish(b, r.prog, r.facts, commanders)
+    finish(b, r.prog, r.facts, commanders, ch)
 }
 
 /// Whether a slot with a dirty input or owed to the view (another view
@@ -363,6 +364,7 @@ fn finish(
     prog: &dyn Program,
     facts: &Facts<'_>,
     commanders: bool,
+    ch: &[u8],
 ) -> Result<(), DeriveError> {
     let k = b.n;
     for (row, sh) in facts.shields.iter().enumerate() {
@@ -394,12 +396,85 @@ fn finish(
         x.copy_from_slice(&kinds.to_le_bytes());
     }
     put_u16(buf, lay.zq(), zq);
+    let mask = if kinds & EventKind::SeatLeaves.mask() != 0 {
+        cant_lose_mask(buf, lay, facts, ch, k)
+    } else {
+        0
+    };
+    if let Some(x) = buf.get_mut(lay.cant_lose()) {
+        *x = mask;
+    }
     let counts = counts_at(&lay);
     put_u16(buf, counts, k as u16);
     if let Some(x) = buf.get_mut(counts + 2) {
         *x = 1 + u8::from(commanders);
     }
     Ok(())
+}
+
+/// Whether entry `e` drops a `SeatLeaves` loss: kind `SeatLeaves`, class
+/// `CANT`, `DROP 0`, no optional, source `ANY`, qualifier `ANY` or `LOST`.
+/// Any other shape sets no mask bit (the mask may never be larger than what
+/// the probe would drop).
+fn loss_drop(e: &ReplEntry) -> bool {
+    e.kind == EventKind::SeatLeaves as u8
+        && e.class() == class::CANT
+        && e.routine == routine::code(routine::DROP, 0)
+        && e.flags() & flags::OPTIONAL == 0
+        && e.source_filter == filter::ANY
+        && matches!(e.qualifier, qual::ANY | qual::LOST)
+}
+
+/// The controller of entry `e`'s source, resolved as `gx-core::replace`
+/// resolves a filter's "you" (CR 108.4, 613.1b): the layer-2 controller on
+/// the battlefield, the stack controller on the stack, the owner elsewhere.
+fn entry_controller(facts: &Facts<'_>, ch: &[u8], source: u32) -> Option<u8> {
+    let r = ObjRef::from_u32(source);
+    let si = usize::from(r.slot);
+    let slot = facts
+        .slots
+        .get(si)
+        .filter(|s| s.incarnation == r.incarnation)?;
+    Some(if slot.zone == zone::battlefield(facts.n) {
+        if si < facts.slots.len() {
+            crate::chars::entry_at(ch, si).controller()
+        } else {
+            slot.controller()
+        }
+    } else if slot.zone == zone::stack(facts.n) {
+        slot.controller()
+    } else {
+        slot.owner()
+    })
+}
+
+/// The can't-lose mask over entries `0..n` (the live slot entries): bit `k`
+/// set when an entry drops a `SeatLeaves` loss for seat `k` (CR 104.3a).
+/// The affected filter `ANY` names every seat, `YOU` the source's
+/// controller, `OPPONENT` every other seat.
+fn cant_lose_mask(buf: &[u8], lay: Layout, facts: &Facts<'_>, ch: &[u8], n: usize) -> u8 {
+    let seats = facts.n;
+    let all = if seats >= 8 { 0xFF } else { (1u8 << seats) - 1 };
+    let mut mask = 0u8;
+    for i in 0..n.min(lay.e) {
+        let at = ReplEntry::SIZE * i;
+        let Some(e) = buf.get(at..at + ReplEntry::SIZE).map(entry_from) else {
+            break;
+        };
+        if !loss_drop(&e) {
+            continue;
+        }
+        let Some(controller) = entry_controller(facts, ch, e.source) else {
+            continue;
+        };
+        mask |= match e.affected_filter {
+            filter::ANY => all,
+            filter::YOU => 1u8 << controller,
+            filter::OPPONENT => all & !(1u8 << controller),
+            _ => 0,
+        };
+    }
+    mask
 }
 
 /// The kind of entry `i`.

@@ -599,9 +599,10 @@ macro_rules! layout {
                 pub ce_members: [u8; (S / 8) * 32],
                 /// `ce` orders, pairs and `ReadIndex` (06): 14 B per entry.
                 pub ce_orders: [u8; 14 * (S / 2)],
-                /// `repl_index` (07): 16 B x S/4 entries plus buckets.
-                pub repl_index: [u8; super::index_bytes(S / 4, S)],
-                /// Padding to 8 bytes after `repl_index` (6 B).
+                /// `repl_index` (07): 16 B x S/4 entries plus buckets, then
+                /// the per-seat can't-lose mask byte.
+                pub repl_index: [u8; super::repl_index_bytes(S / 4, S)],
+                /// Padding to 8 bytes after `repl_index` (1 B at four seats).
                 pub pad_repl: [u8; PAD_REPL],
                 /// `trig_index` (08): 16 B x S/2 entries plus buckets, then the u16
                 /// state-entry count.
@@ -623,7 +624,7 @@ macro_rules! layout {
             /// Bytes of `sba_cand` (09): 4 + 24 x S/8 + 6 + 4 x S/8.
             pub const SBA_CAND: usize = 4 + 24 * (S / 8) + 6 + 4 * (S / 8);
             /// Padding row after `repl_index` (01 ledger).
-            pub const PAD_REPL: usize = super::pad_to(super::index_bytes(S / 4, S), 8);
+            pub const PAD_REPL: usize = super::pad_to(super::repl_index_bytes(S / 4, S), 8);
             /// Padding row after `trig_index` (01 ledger).
             pub const PAD_TRIG: usize = super::pad_to(super::trig_index_bytes(S), 8);
             /// Padding row after `sba_cand` (01 ledger).
@@ -649,7 +650,7 @@ macro_rules! layout {
                     ce_entries: [0; 32 * (S / 2)],
                     ce_members: [0; (S / 8) * 32],
                     ce_orders: [0; 14 * (S / 2)],
-                    repl_index: [0; super::index_bytes(S / 4, S)],
+                    repl_index: [0; super::repl_index_bytes(S / 4, S)],
                     pad_repl: [0; PAD_REPL],
                     trig_index: [0; super::trig_index_bytes(S)],
                     pad_trig: [0; PAD_TRIG],

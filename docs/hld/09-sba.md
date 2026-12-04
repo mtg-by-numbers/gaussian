@@ -202,6 +202,9 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
 ```text
 gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
          frame.seat[i] = sba_cand.seat_check[i]
+         # a loss check's seats keep only those the repl_index can't-lose mask
+         # does not name (CR 104.3a): all blocked means no frame; 704.5b's
+         # flag clear keeps its candidate
          if 704.5v set: clear any Siege that is the source of a pending or stack trigger
          if 704.5x/y set: clear any battle currently being attacked              # 310.11
 choose:  704.5j legends whose controller changed since the gather (a departure ended a
