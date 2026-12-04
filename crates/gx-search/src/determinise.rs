@@ -66,18 +66,18 @@ pub enum Refused {
 /// The world maker. Its buffers are fixed and allocated once, in
 /// [`Redeal::new`]; [`Redeal::world`] allocates nothing.
 pub struct Redeal {
-    /// Hidden slots in canonical order (zone header, then position), all owners.
-    pub(crate) cand: Box<[u16]>,
-    /// The slots dealt by the last deal, owner by owner.
+    /// The slots dealt by the last deal: owner `t`'s run starts at `t x S`,
+    /// in canonical order (zone header, then position).
     pub(crate) dealt: Box<[u16]>,
-    pub(crate) n_dealt: usize,
-    /// Identity units of one owner, sorted then shuffled.
-    pub(crate) units: Box<[deal::Unit]>,
+    /// Each run's length.
+    pub(crate) runs: [usize; deal::OWNERS],
+    /// The identity units of the dealt slots but their origin, as sort keys.
+    pub(crate) heads: Box<[u64]>,
+    /// One run's whole units, for a run whose origins differ.
+    pub(crate) wide: Box<[u128]>,
     /// Owner slots of the links the last blank touched.
     pub(crate) link_owners: Box<[u16]>,
     pub(crate) n_links: usize,
-    /// A copy of the root's undo records, read by rolling the copy back.
-    pub(crate) marks: Box<lay::Marks>,
 }
 
 impl Default for Redeal {
@@ -90,13 +90,12 @@ impl Redeal {
     /// The buffers, sized from the four-seat slot count: the one allocation.
     pub fn new() -> Self {
         Self {
-            cand: vec![0; lay::S].into_boxed_slice(),
-            dealt: vec![0; lay::S].into_boxed_slice(),
-            n_dealt: 0,
-            units: vec![deal::Unit::default(); lay::S].into_boxed_slice(),
+            dealt: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
+            runs: [0; deal::OWNERS],
+            heads: vec![0; deal::OWNERS * lay::S].into_boxed_slice(),
+            wide: vec![0; lay::S].into_boxed_slice(),
             link_owners: vec![0; lay::S / 2].into_boxed_slice(),
             n_links: 0,
-            marks: Box::new(lay::Marks::ZERO),
         }
     }
 
@@ -128,25 +127,30 @@ impl Redeal {
     }
 
     /// Blanks the value of every linked-ability record (CR 607) whose owner
-    /// is hidden from `seat` (`seat_view::redact_links`), remembering the
-    /// owners for [`Self::mark_derived`]. Returns how many records.
+    /// is hidden from `seat` (the rule of `seat_view::redact_links`, in the
+    /// same one pass that remembers the owners for [`Self::mark_derived`]).
+    /// Returns how many records.
     pub fn blank_hidden_links(&mut self, g: &mut St, seat: u8) -> u32 {
         let r = g.regions();
         let n = r.n;
         self.n_links = 0;
-        for l in r.links.iter() {
+        let mut k = 0;
+        for l in r.links.iter_mut() {
             let owner = usize::from(l.owner as u16);
             if l.owner != 0
                 && r.slots
                     .get(owner)
                     .is_some_and(|s| seat_view::hidden(s, seat, n))
-                && let Some(x) = self.link_owners.get_mut(self.n_links)
             {
-                *x = owner as u16;
-                self.n_links += 1;
+                l.value = 0;
+                k += 1;
+                if let Some(x) = self.link_owners.get_mut(self.n_links) {
+                    *x = owner as u16;
+                    self.n_links += 1;
+                }
             }
         }
-        seat_view::redact_links(r.links, r.slots, seat, n) as u32
+        k
     }
 
     /// Marks `derived` stale where the deal and the blanking wrote: every
@@ -154,8 +158,10 @@ impl Redeal {
     /// generation more of both (which clears the fresh mask).
     pub fn mark_derived(&mut self, d: &mut Dv) {
         let mut dr: DerivedRegions<'_> = d.regions();
-        for &s in self.dealt.iter().take(self.n_dealt) {
-            dr.set_dirty_slot(usize::from(s), facet::CHARS_BASE);
+        for (t, &c) in self.runs.iter().enumerate() {
+            for &s in self.dealt.get(t * lay::S..t * lay::S + c).unwrap_or(&[]) {
+                dr.set_dirty_slot(usize::from(s), facet::CHARS_BASE);
+            }
         }
         for &s in self.link_owners.iter().take(self.n_links) {
             dr.set_dirty_slot(usize::from(s), facet::LINK);
