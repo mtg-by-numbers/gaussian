@@ -33,7 +33,7 @@ pub mod leaf;
 pub mod walk;
 pub mod world;
 
-use gx_core::control::Decision;
+use gx_core::control::{Decision, DecisionKind};
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
@@ -59,6 +59,10 @@ pub struct Root<'a> {
     pub(crate) program: &'a dyn Program,
     pub(crate) dec: Decision,
     pub(crate) codes: &'a [u32],
+    /// The decision answered just before this one, as `(kind, answerer,
+    /// frame)`: what tells the first decision of a declaration from a later
+    /// one (`walk::searched`). `None` reads as a first decision.
+    pub(crate) prev: Option<(DecisionKind, u8, u16)>,
 }
 
 impl<'a> Root<'a> {
@@ -78,7 +82,18 @@ impl<'a> Root<'a> {
             program,
             dec,
             codes,
+            prev: None,
         }
+    }
+
+    /// The same root, with the decision answered just before it: a driver
+    /// that searches inside a declaration passes it, so a declaration's later
+    /// decisions are not searched again (the tree plays them with
+    /// [`tree::macros::macro_step`](crate::tree::macros::macro_step)).
+    /// The flat strategy ignores it.
+    pub fn after(mut self, prev: Option<&Decision>) -> Self {
+        self.prev = prev.map(|p| (p.kind, p.answerer, p.frame));
+        self
     }
 
     /// The posed decision; the searching seat is its answerer.

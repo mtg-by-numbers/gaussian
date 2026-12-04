@@ -14,9 +14,9 @@ gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
 gx-policy = { path = "../gx-policy" }
 gx-prog = { path = "../gx-prog" }
+gx-alloc = { path = "../gx-alloc" }
 
 [dev-dependencies]
-gx-alloc = { path = "../gx-alloc" }
 gx-encode = { path = "../gx-encode" }
 gx-bench = { path = "../gx-bench" }
 gx-front = { path = "../gx-front" }

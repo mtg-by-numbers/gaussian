@@ -1,0 +1,203 @@
+//! `tree`: the search tree over real four-seat Commander roots (the game of
+//! `tests/sim.rs`, eight roots, plus the first decision of an attack
+//! declaration and a target decision), and what it must hold:
+//! - (a) candidate order is a function of the key set: shuffled lists give
+//!   the same keys;
+//! - (b) root keys are the same in every world of a root;
+//! - (c) the same inputs give the same `Outcome`, in a fresh searcher too;
+//! - (d) root visits sum to the scored simulations, and `nodes <= sims + 2`;
+//! - (e) seat rotation of a hand-built tree rotates its sums and keeps its
+//!   selections (`tree/hand.rs`);
+//! - (f) an opponent node picks its own best, not the searching seat's
+//!   (`tree/hand.rs`, lesson B1);
+//! - (g) fairness end to end, with its negative control (`tree/fair.rs`);
+//! - (h) a first run allocates only in `search.node`, within the signed
+//!   formula, and a second run allocates nothing (`tree/cost.rs`);
+//! - (i) a declaration root's candidates are macro variants and `macro_step`
+//!   plays them (`tree/macro_root.rs`);
+//! - (j) 100 simulations of every root fit the test budget (`tree/cost.rs`).
+//!
+//! Every test that runs a tree takes [`GATE`] for reading; the allocation
+//! test takes it for writing, because the scope counters it reads are
+//! process-wide.
+
+gx_alloc::install!();
+
+#[path = "tree/cost.rs"]
+mod cost;
+#[path = "tree/fair.rs"]
+mod fair;
+#[path = "tree/hand.rs"]
+mod hand;
+#[path = "tree/macro_root.rs"]
+mod macro_root;
+#[path = "tree/perm.rs"]
+mod perm;
+#[path = "tree/roots.rs"]
+mod roots;
+
+use std::sync::RwLock;
+
+use gx_search::determinise::{Redeal, world_seed};
+use gx_search::sim::{Config, MAX_CANDIDATES, Never, Root, SearchCtx};
+use gx_search::tree::key::{Cands, EdgeKey, candidates};
+use gx_search::tree::macros::{declaration, macro_candidates};
+use gx_search::tree::{Outcome, Searcher};
+use gx_state::rng::Xoshiro256;
+use gx_view::ce::part::Program;
+
+/// The decision seed every test searches at, unless it says otherwise.
+pub const SEED: u64 = 0x5eed_12b2;
+
+/// Serialises the allocation test against every other tree run.
+pub static GATE: RwLock<()> = RwLock::new(());
+
+/// A root's tree outcome under `cfg`, with `Never` as the stop.
+pub fn outcome(
+    s: &mut Searcher<'_>,
+    r: &roots::Root,
+    program: &dyn Program,
+    seed: u64,
+    cfg: &Config,
+) -> Outcome {
+    let root = Root::new(&r.g, &r.d, program, r.dec, &r.codes);
+    s.run(&root, &SearchCtx { seed }, cfg, &mut Never)
+}
+
+/// The root candidates of `r` read from store `g` (the root or a world).
+fn root_cands(g: &gx_search::determinise::St, r: &roots::Root, codes: &[u32], base: u16) -> Cands {
+    if declaration(&r.dec) {
+        macro_candidates(g, &r.dec, r.dec.answerer, codes, base, MAX_CANDIDATES)
+    } else {
+        candidates(g, &r.dec, r.dec.answerer, codes, base, MAX_CANDIDATES)
+    }
+}
+
+fn keys(c: &Cands) -> Vec<EdgeKey> {
+    c.keys().collect()
+}
+
+/// (a) Five shuffles of each root's list give the same key sequence.
+#[test]
+fn candidate_order_is_a_function_of_the_key_set() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut rng = Xoshiro256::from_seed(0xa11);
+    for (i, r) in fx.all().enumerate() {
+        let base = r.codes.len() as u16 / 2;
+        let straight = candidates(&r.g, &r.dec, r.dec.answerer, &r.codes, base, MAX_CANDIDATES);
+        assert!(straight.n >= 1, "root {i} ({}): no candidate", r.label);
+        for k in 0..5 {
+            let mut idx: Vec<usize> = (0..r.codes.len()).collect();
+            for a in (1..idx.len()).rev() {
+                let b = rng.below(a as u32 + 1) as usize;
+                idx.swap(a, b);
+            }
+            let shuffled: Vec<u32> = idx.iter().map(|&a| r.codes[a]).collect();
+            let sb = idx.iter().position(|&a| a == usize::from(base)).unwrap() as u16;
+            let got = candidates(&r.g, &r.dec, r.dec.answerer, &shuffled, sb, MAX_CANDIDATES);
+            assert_eq!(
+                keys(&straight),
+                keys(&got),
+                "root {i} ({}), shuffle {k}: the candidate keys moved with the list order",
+                r.label
+            );
+            assert_eq!(straight.cut, got.cut, "root {i}, shuffle {k}: the cut");
+            for (a, b) in straight.as_slice().iter().zip(got.as_slice()) {
+                assert_eq!(
+                    r.codes[usize::from(a.code)],
+                    shuffled[usize::from(b.code)],
+                    "root {i}, shuffle {k}: one key, two actions"
+                );
+            }
+        }
+        let mut sorted = keys(&straight)[1..].to_vec();
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            keys(&straight)[1..],
+            "root {i}: not ascending after the base"
+        );
+    }
+}
+
+/// (b) Root keys are the same in eight worlds of each root.
+#[test]
+fn root_keys_are_the_same_in_every_world() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut redeal = Redeal::new();
+    let mut g = Box::new(gx_search::determinise::St::EMPTY);
+    let mut d = Box::new(gx_search::determinise::Dv::ZERO);
+    let mut worlds = 0;
+    for (i, r) in fx.all().enumerate() {
+        let seat = r.dec.answerer;
+        let base = 0;
+        let at_root = keys(&root_cands(&r.g, r, &r.codes, base));
+        for w in 0..8 {
+            if redeal
+                .world(&r.g, &r.d, &mut g, &mut d, seat, world_seed(SEED, w))
+                .is_err()
+            {
+                continue;
+            }
+            worlds += 1;
+            let in_world = keys(&root_cands(&g, r, &r.codes, base));
+            assert_eq!(at_root, in_world, "root {i} ({}), world {w}", r.label);
+        }
+    }
+    assert!(worlds >= 8 * 8, "only {worlds} worlds were built");
+}
+
+/// (c) The same inputs, twice, and in a fresh searcher.
+#[test]
+fn same_inputs_give_the_same_outcome() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config {
+        sims: 48,
+        ..Config::DEFAULT
+    };
+    let mut s = Searcher::new(fx.program());
+    let mut fresh = Searcher::new(fx.program());
+    for (i, r) in fx.all().enumerate() {
+        let before = Box::new(*r.g);
+        let one = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        assert!(
+            roots::same_store(&before, &r.g),
+            "root {i}: the root store changed"
+        );
+        let two = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        assert_eq!(one, two, "root {i} ({}): the same searcher, twice", r.label);
+        let elsewhere = outcome(&mut fresh, r, fx.program(), SEED, &cfg);
+        assert_eq!(one, elsewhere, "root {i} ({}): a fresh searcher", r.label);
+        assert!(one.searched && one.scored > 0, "root {i}: {one:?}");
+    }
+}
+
+/// (d) Root visits sum to the scored simulations; `nodes <= sims + 2`.
+#[test]
+fn root_visits_sum_to_the_scored_simulations() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config {
+        sims: 64,
+        ..Config::DEFAULT
+    };
+    let mut s = Searcher::new(fx.program());
+    for (i, r) in fx.all().enumerate() {
+        let o = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        let visits: u32 = o.root_visits[..usize::from(o.root_n)].iter().sum();
+        assert_eq!(visits, o.scored, "root {i} ({}): {o:?}", r.label);
+        assert_eq!(s.tree().node(0).visits, o.scored, "root {i}: the root node");
+        assert_eq!(o.scored + o.failures(), o.sims, "root {i}: {o:?}");
+        assert!(o.nodes <= cfg.sims + 2, "root {i}: {} nodes", o.nodes);
+        assert!(o.nodes >= 2, "root {i}: the tree did not grow: {o:?}");
+    }
+}

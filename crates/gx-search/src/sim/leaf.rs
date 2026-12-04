@@ -147,6 +147,18 @@ pub fn value(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> [i64
     shares(score, live)
 }
 
+/// The seats still in the game, as a mask (CR 800.4a): the header's `left`
+/// mask's complement.
+pub(crate) fn live(g: &St) -> u8 {
+    let left = g
+        .header
+        .seat_fields
+        .get(offset_of!(SeatHeader, left))
+        .copied()
+        .unwrap_or(0);
+    ALL & !left
+}
+
 /// The game is over: `Ctx::game_over`'s own test (04), read from the header
 /// so the leaf needs no live context.
 fn over(g: &St) -> bool {
