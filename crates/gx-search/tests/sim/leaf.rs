@@ -1,0 +1,179 @@
+//! (f) The leaf's units, on the four-seat layout: the pot's rules, the
+//! weight table against `f64`, seat symmetry (audit F12) and monotonicity.
+//!
+//! The stores here are built by hand and carry no cards: an empty position
+//! whose seats differ only in what the test sets (life, the left and winners
+//! marks, the game-over flag, commander damage). Every seat's hand and
+//! battlefield are empty, so the score is what the test put there — which is
+//! exactly what a symmetry check needs.
+
+use core::mem::offset_of;
+
+use gx_core::control::GAME_OVER_FLAG;
+use gx_search::sim::SEATS;
+use gx_search::sim::leaf::{MAX_SHIFT, POT, TABLE, TEMP, shares, value, weight};
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::store::n4 as lay;
+use gx_view::ce::part::NoProgram;
+
+type St = lay::Store;
+type Dv = lay::Derived;
+
+const LEFT: usize = offset_of!(SeatHeader, left);
+const WINNERS: usize = offset_of!(SeatHeader, winners);
+const FLAGS: usize = offset_of!(SeatHeader, flags);
+
+/// An empty store with the given life totals.
+fn store(life: [i32; SEATS]) -> Box<St> {
+    let mut g = Box::new(St::EMPTY);
+    for (s, l) in life.into_iter().enumerate() {
+        g.seats[s].life = l;
+    }
+    g
+}
+
+/// `g`'s leaf, read from a fresh `derived` and `Scratch`.
+fn leaf_of(g: &St) -> [i64; SEATS] {
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    value(g, &mut d, &NoProgram, &mut x)
+}
+
+/// The same store with one commander-damage point from seat 0's first
+/// commander to each seat, rotated too: the flattened `[victim][2 x seat +
+/// commander]` rows are a feature of the victim.
+fn with_damage(mut g: Box<St>, per_seat: [u8; SEATS]) -> Box<St> {
+    for (victim, &d) in per_seat.iter().enumerate() {
+        g.cmd_damage[victim][0] = d;
+    }
+    g
+}
+
+/// The game is over: the header says so.
+fn finish(g: &mut St) {
+    g.header.seat_fields[FLAGS] |= GAME_OVER_FLAG;
+}
+
+fn rotate(v: [i64; SEATS], k: usize) -> [i64; SEATS] {
+    core::array::from_fn(|s| v[(s + SEATS - k) % SEATS])
+}
+
+#[test]
+fn one_winner_takes_the_pot() {
+    let mut g = store([10, 0, 0, 0]);
+    g.header.seat_fields[LEFT] = 0b1110;
+    g.header.seat_fields[WINNERS] = 0b0001;
+    finish(&mut g);
+    assert_eq!(leaf_of(&g), [POT, 0, 0, 0]);
+}
+
+#[test]
+fn a_draw_splits_the_pot_among_the_live_seats() {
+    let mut g = store([5, 5, 5, 0]);
+    g.header.seat_fields[LEFT] = 0b1000;
+    finish(&mut g);
+    assert_eq!(leaf_of(&g), [POT / 3, POT / 3, POT / 3, 0]);
+}
+
+#[test]
+fn a_seat_that_left_scores_zero() {
+    let mut g = store([5, 5, 0, 0]);
+    g.header.seat_fields[LEFT] = 0b0001;
+    g.header.seat_fields[WINNERS] = 0b0001;
+    finish(&mut g);
+    assert_eq!(leaf_of(&g), [0, POT / 3, POT / 3, POT / 3]);
+}
+
+#[test]
+fn a_seat_that_left_scores_zero_mid_game() {
+    let mut g = store([10, 10, 10, 10]);
+    g.header.seat_fields[LEFT] = 0b1000;
+    let v = leaf_of(&g);
+    assert_eq!(v[3], 0, "the seat that left");
+    assert_eq!(v[..3], [POT / 3; 3], "the others split the pot evenly");
+}
+
+#[test]
+fn the_table_is_the_pot_halved_every_temperature() {
+    for (r, &row) in TABLE.iter().enumerate() {
+        let want = POT as f64 * 2f64.powf(-((r as f64) / TEMP as f64));
+        let got = row as f64;
+        assert!((got - want).abs() <= 1.0, "TABLE[{r}] = {got}, want {want}");
+    }
+    assert_eq!(weight(0), POT, "a seat at the top has full weight");
+    assert_eq!(weight(TEMP * MAX_SHIFT), 0, "the shift reaches 16");
+    assert!(
+        weight(TEMP * MAX_SHIFT - 1) >= 1,
+        "the last row is not zero"
+    );
+    for r in 0..16i64 {
+        assert_eq!(weight(r), TABLE[r as usize], "weight({r})");
+        assert_eq!(
+            weight(r + TEMP),
+            TABLE[r as usize] >> 1,
+            "weight({})",
+            r + TEMP
+        );
+    }
+    assert_eq!(weight(-3), POT, "a score above the best is not negative");
+}
+
+#[test]
+fn the_value_moves_with_the_seats_features_and_not_with_a_seat_index() {
+    let base = [10, 20, 30, 40];
+    let straight = leaf_of(&store(base));
+    for k in 1..SEATS {
+        let mut life = base;
+        life.rotate_right(k);
+        assert_eq!(
+            leaf_of(&store(life)),
+            rotate(straight, k),
+            "rotated by {k}: the value must rotate with the features"
+        );
+    }
+    // Commander damage is a feature of the victim too (CR 903.10a).
+    let hurt = [0, 1, 2, 3];
+    let straight = leaf_of(&with_damage(store(base), hurt));
+    for k in 1..SEATS {
+        let mut life = base;
+        let mut dmg = hurt;
+        life.rotate_right(k);
+        dmg.rotate_right(k);
+        assert_eq!(
+            leaf_of(&with_damage(store(life), dmg)),
+            rotate(straight, k),
+            "rotated by {k}: commander damage must rotate with the seats"
+        );
+    }
+}
+
+#[test]
+fn commander_damage_lowers_a_seat_s_share() {
+    let safe = leaf_of(&store([40, 40, 40, 40]));
+    let hurt = leaf_of(&with_damage(store([40, 40, 40, 40]), [0, 0, 0, 20]));
+    assert!(
+        hurt[3] < safe[3],
+        "20 commander damage did not lower seat 3's share: {safe:?} -> {hurt:?}"
+    );
+    assert!(hurt[3] > 0, "the seat is still in the game");
+}
+
+#[test]
+fn a_higher_score_never_gets_a_smaller_share() {
+    let low = leaf_of(&store([10, 20, 30, 40]));
+    let high = leaf_of(&store([25, 20, 30, 40]));
+    assert!(
+        high[0] >= low[0],
+        "seat 0's score rose, its share fell: {low:?} -> {high:?}"
+    );
+    for s in 1..SEATS {
+        assert!(
+            high[s] <= low[s],
+            "seat {s} was pushed up by another's loss"
+        );
+    }
+    // Equal scores share alike, whatever the seat.
+    assert_eq!(shares([7; SEATS], 0b1111), [POT / 4; SEATS]);
+    assert_eq!(shares([7; SEATS], 0b0111)[3], 0);
+}

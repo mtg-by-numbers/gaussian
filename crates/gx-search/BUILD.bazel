@@ -34,8 +34,8 @@ gx_census(
 
 gx_tests(
     lib = ":gx_search",
-    card_data = ["playout", "fair"],
-    census_data = ["playout", "fair"],
+    card_data = ["playout", "fair", "sim"],
+    census_data = ["playout", "fair", "sim"],
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",

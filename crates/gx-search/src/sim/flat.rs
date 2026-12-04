@@ -1,0 +1,311 @@
+//! `gx-search::sim::flat`: the flat strategy, the loop's first user.
+//!
+//! One root, `cfg.sims` simulations, no tree: candidate `j % n` is applied at
+//! the root of world `j % worlds`, the walk answers until the searching seat's
+//! next searched point (or the game's end, or `cfg.walk_cap`), the leaf is
+//! scored there, and the candidate with the best mean for the searching seat
+//! wins. Candidates are the base policy's own answer first, then the root's
+//! other codes in the engine's canonical order, cut to `cfg.candidates`: ties
+//! go to the lower candidate index, so the base answer wins them (D-SEARCH1's
+//! "attackers, blockers and single targets", D1 (b)).
+//!
+//! The budget is counted in simulations and nothing else (D4 (a)): a driver's
+//! wall cap arrives as a [`Stop`], and a run that stops early — or that scores
+//! no simulation at all — plays the base answer and says so (`stopped`), never
+//! a partial set of statistics.
+//!
+//! The values of one candidate are summed, not averaged per world, and the
+//! means are compared by cross-multiplication, because candidates need not end
+//! with the same number of scored simulations (a refused or stalled world is
+//! counted and dropped, never silently).
+//!
+//! Determinism: world `w`'s seed is [`world_seed`]`(cx.seed, w)`, simulation
+//! `j`'s policy seed is `stream(cx.seed, SIMULATION, j)`, and every policy is
+//! one clone per seat, restored with `clone_from` and `reset` before each
+//! simulation, so policies carry no state between simulations.
+
+use gx_core::control::Decision;
+use gx_policy::seed::{self, tag};
+use gx_policy::{Ctx as PolCtx, Heuristic, Policy};
+use gx_state::event::EmitStore;
+use gx_view::ce::part::Program;
+
+use crate::determinise::{Redeal, world_seed};
+
+use super::leaf;
+use super::walk::{self, At, Tallies, WalkCfg};
+use super::world::{Refuse, World};
+use super::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop};
+
+/// What one run decided, and what it saw on the way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    /// The chosen index into the root's legal list.
+    pub choice: u16,
+    /// The base policy's answer at the root: the first candidate, and the
+    /// choice whenever the run stopped early or scored nothing.
+    pub base: u16,
+    /// Simulations attempted, refusals and stalls included.
+    pub sims: u32,
+    /// Per candidate, the simulations whose leaf is in `value`.
+    pub scored: [u32; MAX_CANDIDATES],
+    /// Per candidate, the sum of its scored leaves.
+    pub value: [[i64; SEATS]; MAX_CANDIDATES],
+    /// Simulations whose world the redeal refused.
+    pub refused_mark: u32,
+    /// Simulations whose world's root list was not the root's.
+    pub refused_list: u32,
+    /// Simulations that could not finish (an apply error, a halt).
+    pub stalled: u32,
+    /// Simulations that reached `cfg.walk_cap`; their leaf is scored.
+    pub capped: u32,
+    /// Codes the root posed that the candidate set left out.
+    pub cut: u16,
+    /// The run stopped before `cfg.sims` (a [`Stop`], or nothing scored): the
+    /// choice is `base` and the partial statistics are not used.
+    pub stopped: bool,
+    /// Decisions answered over every simulation.
+    pub decisions: u64,
+    /// Turn boundaries crossed over every simulation.
+    pub turns: u64,
+}
+
+impl Default for Outcome {
+    fn default() -> Self {
+        Self {
+            choice: 0,
+            base: 0,
+            sims: 0,
+            scored: [0; MAX_CANDIDATES],
+            value: [[0; SEATS]; MAX_CANDIDATES],
+            refused_mark: 0,
+            refused_list: 0,
+            stalled: 0,
+            capped: 0,
+            cut: 0,
+            stopped: false,
+            decisions: 0,
+            turns: 0,
+        }
+    }
+}
+
+impl Outcome {
+    /// The codes this run refused or failed on, for a test that must see zero.
+    pub fn failures(&self) -> u32 {
+        self.refused_mark + self.refused_list + self.stalled
+    }
+}
+
+/// The flat strategy: the world buffers, the world maker and one policy clone
+/// per seat, all allocated in a constructor.
+pub struct Searcher<'a, P = Heuristic> {
+    /// The policy every seat's clone is made from.
+    pol: P,
+    /// One clone per seat, restored before each simulation.
+    pols: [P; SEATS],
+    /// The world a simulation plays in.
+    world: World,
+    /// The world maker's buffers.
+    redeal: Redeal,
+    /// The program the game plays.
+    program: &'a dyn Program,
+}
+
+impl<'a> Searcher<'a, Heuristic> {
+    /// The flat strategy over `program`, with [`Heuristic`] as its base policy
+    /// (D-SR4: not `Fixed` and not `Random`).
+    pub fn new(program: &'a dyn Program) -> Self {
+        Self::with_policy(program, Heuristic::new())
+    }
+}
+
+impl<'a, P: Policy + Clone> Searcher<'a, P> {
+    /// The flat strategy over `program` with `pol` as its base policy.
+    pub fn with_policy(program: &'a dyn Program, pol: P) -> Self {
+        let pols = core::array::from_fn(|_| pol.clone());
+        Self {
+            pol,
+            pols,
+            world: World::new(),
+            redeal: Redeal::new(),
+            program,
+        }
+    }
+
+    /// Searches `root`: the candidate means, the choice and the counts.
+    /// Allocates nothing and reads no clock.
+    ///
+    /// A root with fewer than two codes has nothing to choose: it returns
+    /// code 0 with `sims == 0`, and so does a root whose answering seat is not
+    /// a seat of this layout.
+    pub fn run(
+        &mut self,
+        root: &Root<'_>,
+        cx: &SearchCtx,
+        cfg: &Config,
+        stop: &mut impl Stop,
+    ) -> Outcome {
+        let mut out = Outcome::default();
+        let seat = root.answerer();
+        if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
+            return out;
+        }
+        // The base answer: world 0's view is the searching seat's, which a
+        // redeal cannot change, so it is also the answer any world gives. A
+        // world the redeal refuses still leaves the answer readable from a
+        // plain copy of the root, which is what the fallback asks.
+        let seed0 = seed::stream(cx.seed, tag::SIMULATION, 0);
+        self.reset(seed0);
+        match self
+            .world
+            .build(&mut self.redeal, root, seat, world_seed(cx.seed, 0))
+        {
+            Ok(dec) => out.base = self.root_answer(root, &dec, seat, seed0),
+            Err(why) => {
+                self.count_refusal(&mut out, why);
+                self.world.copy(root);
+                out.base = self.root_answer(root, &root.dec, seat, seed0);
+            }
+        }
+        // Candidates: the base answer, then the other codes in list order.
+        let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
+        let mut cand = [0u16; MAX_CANDIDATES];
+        cand[0] = out.base;
+        let mut n_cand = 1;
+        for i in 0..root.codes.len() {
+            if n_cand >= cap {
+                break;
+            }
+            if i as u16 == out.base {
+                continue;
+            }
+            cand[n_cand] = i as u16;
+            n_cand += 1;
+        }
+        out.cut = (root.codes.len() - n_cand) as u16;
+        let walk_cfg = WalkCfg::at(seat, cfg.walk_cap);
+        for j in 0..cfg.sims {
+            if stop.stop(j) {
+                out.stopped = true;
+                break;
+            }
+            out.sims += 1;
+            let c = (j as usize) % n_cand;
+            let ws = world_seed(cx.seed, super::world_index(j, cfg.worlds));
+            self.reset(seed::stream(cx.seed, tag::SIMULATION, j as u64));
+            let dec = match self.world.build(&mut self.redeal, root, seat, ws) {
+                Ok(dec) => dec,
+                Err(why) => {
+                    self.count_refusal(&mut out, why);
+                    continue;
+                }
+            };
+            let Some(o) = walk::answer(
+                &mut self.world.g,
+                &mut self.world.d,
+                &mut self.world.x,
+                self.program,
+                dec.tag,
+                cand[c],
+            ) else {
+                out.stalled += 1;
+                continue;
+            };
+            let r = walk::walk(
+                &mut self.world,
+                &mut self.pols,
+                self.program,
+                cx,
+                j,
+                o,
+                &walk_cfg,
+            );
+            spend(&mut out, r.tallies);
+            if !r.at.scored() {
+                out.stalled += 1;
+                continue;
+            }
+            if r.at == At::Capped {
+                out.capped += 1;
+            }
+            let v = leaf::value(
+                &self.world.g,
+                &mut self.world.d,
+                self.program,
+                &mut self.world.x,
+            );
+            for (sum, x) in out.value[c].iter_mut().zip(v) {
+                *sum += x;
+            }
+            out.scored[c] += 1;
+        }
+        // No score, or a stop before the budget: the base answer, and the
+        // partial statistics are dropped (D4 (a)).
+        match choice(&out, usize::from(seat)) {
+            Some(c) if !out.stopped => out.choice = cand[c],
+            _ => {
+                out.choice = out.base;
+                out.stopped = true;
+            }
+        }
+        out
+    }
+
+    /// The base policy's answer at the root, asked in the world `dec` is
+    /// posed in. Reads only.
+    fn root_answer(&mut self, root: &Root<'_>, dec: &Decision, seat: u8, seed: u64) -> u16 {
+        let turn = EmitStore::regions(&mut *self.world.g).turn_plan.turn_no;
+        let cx = PolCtx {
+            seed,
+            seat,
+            ordinal: 0,
+            turn,
+        };
+        let pol = &mut self.pols[usize::from(seat)];
+        walk::ask(&mut self.world, self.program, pol, dec, root.codes, &cx)
+    }
+
+    /// Restores and resets every seat's policy for one simulation.
+    fn reset(&mut self, seed: u64) {
+        for (s, p) in self.pols.iter_mut().enumerate() {
+            p.clone_from(&self.pol);
+            p.reset(seed, s as u8);
+        }
+    }
+
+    fn count_refusal(&self, out: &mut Outcome, why: Refuse) {
+        match why {
+            Refuse::Mark => out.refused_mark += 1,
+            Refuse::List => out.refused_list += 1,
+        }
+    }
+}
+
+/// Adds one walk's counts to the run's.
+fn spend(out: &mut Outcome, t: Tallies) {
+    out.decisions += u64::from(t.decisions);
+    out.turns += u64::from(t.turns);
+}
+
+/// The candidate with the highest mean for `seat`, ties to the lower index:
+/// the means are compared by cross-multiplication, since a refused or stalled
+/// simulation leaves the candidates with different denominators.
+fn choice(out: &Outcome, seat: usize) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for i in 0..MAX_CANDIDATES {
+        if out.scored[i] == 0 {
+            continue;
+        }
+        best = match best {
+            Some(b)
+                if i128::from(out.value[i][seat]) * i128::from(out.scored[b])
+                    <= i128::from(out.value[b][seat]) * i128::from(out.scored[i]) =>
+            {
+                Some(b)
+            }
+            _ => Some(i),
+        };
+    }
+    best
+}
