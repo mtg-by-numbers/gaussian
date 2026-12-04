@@ -23,6 +23,9 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
+mod deferred;
+#[cfg(test)]
+mod deferred_tests;
 mod lines;
 mod native;
 
@@ -583,33 +586,6 @@ impl<P: Program> Session<P> {
             )),
             Err(e) => Err(Refusal::Engine(format!("{e:?}"))),
         }
-    }
-
-    /// The pending concessions (#433), after a settled answer: while some
-    /// wait, the game is posed and no other seat's cast or activation is
-    /// open (a decision a pending seat answers does not block, CR 104.3a),
-    /// each pending seat leaves in seat order as a concession does, its
-    /// leave row appended to `rows`. Seats that left meanwhile (a loss) are
-    /// dropped; a game that ended drops them all.
-    fn flush_deferred(&mut self, rows: &mut Vec<record::Row>) -> Result<(), Refusal> {
-        let engine = |e: StepError| Refusal::Engine(format!("{e:?}"));
-        for _ in 0..N {
-            if !matches!(self.state, State::Posed(_)) {
-                self.deferred = 0;
-            }
-            let live = self.live(|cx| Ok(cx.live_mask())).map_err(engine)?;
-            let mask = self.deferred & live;
-            self.deferred = mask;
-            if mask == 0 || self.live(|cx| game::blocked(cx, mask)).map_err(engine)? {
-                return Ok(());
-            }
-            let seat = mask.trailing_zeros() as u8;
-            self.deferred &= !(1 << seat);
-            if let Departed::Left = self.depart(seat)? {
-                rows.push(record::Row::leave(seat, self.log.hash));
-            }
-        }
-        Ok(())
     }
 
     /// `control::leave` for `seat`, then one `step`: `Gone` if already
