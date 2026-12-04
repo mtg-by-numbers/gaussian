@@ -658,10 +658,22 @@ fn single_branch_if_without_else_guarantees_zero_mana() {
 
 #[test]
 fn branch_edge_cases_never_over_approximate_and_preserve_prefix_yield() {
-    // Disjoint colours in if/else (W vs G): 0 guaranteed.
+    // Disjoint colours in if/else (W vs G) with no 4-power creature: the
+    // predicate is proved false, so only the `otherwise` arm's G is guaranteed
+    // (CR 605.3a).
     let (mut w, _, _) = World::new(false, &[DISJOINT], &[]);
     let _ = w.until_priority(0);
-    assert_eq!(w.potential(0).0.units(), 0, "disjoint branches yield 0");
+    let sup = w.potential(0).0;
+    assert_eq!(sup.units(), 1, "the else arm's G is guaranteed");
+    assert_eq!(
+        sup.cells
+            .iter()
+            .filter(|&&c| unit::count(c) > 0 && unit::ty(unit::key_of(c)) == 4)
+            .map(|&c| u32::from(unit::count(c)))
+            .sum::<u32>(),
+        1,
+        "the guaranteed unit is green, the arm the predicate takes"
+    );
 
     // Unconditional prefix W + optional bonus W: exactly 1 W guaranteed.
     let (mut w, _, hand) = World::new(false, &[PREFIX_PLUS_IF], &[SPELL_W, SPELL_WW]);
@@ -680,7 +692,8 @@ fn branch_edge_cases_never_over_approximate_and_preserve_prefix_yield() {
     assert!(castable.contains(&s_w), "{{W}} castable from prefix");
     assert!(!castable.contains(&s_ww), "{{W}}{{W}} not castable");
 
-    // Nested branches and early-RET before suffix conservatively yield 0.
+    // A nested branch and an early RET before the suffix are refused outright
+    // (the analysis reads one forward `if / else` with no other control flow).
     let (mut w, _, _) = World::new(false, &[NESTED_IF, EARLY_RET], &[]);
     let _ = w.until_priority(0);
     assert_eq!(

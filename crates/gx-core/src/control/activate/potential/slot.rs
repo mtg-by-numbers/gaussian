@@ -129,10 +129,10 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 first_idx = i;
             }
             (2, Some(f)) => {
-                alt.note(&f, chosen);
-                alt.note(&ab, chosen);
+                alt.note(cx, seat, &f, chosen);
+                alt.note(cx, seat, &ab, chosen);
             }
-            _ => alt.note(&ab, chosen),
+            _ => alt.note(cx, seat, &ab, chosen),
         }
     }
     Ok(first.map(|f| (f, first_idx, n, alt)))
@@ -204,7 +204,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
-    merge_all(&mut s.cells, &ab, chosen);
+    merge_all(cx, &mut s.cells, &ab, seat, chosen);
     Ok(SourceKind::Fixed {
         ab_idx: first_idx,
         single_sac: n == 1 && costs::sacrifices_self(&ab),
@@ -268,7 +268,8 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
     }
     let mut cells = [0u32; unit::CELLS];
-    merge_all(&mut cells, &ab, chosen_ty(cx, slot));
+    let chosen = chosen_ty(cx, slot);
+    merge_all(cx, &mut cells, &ab, seat, chosen);
     let (mut total, mut single_key) = (0u32, 0u16);
     for &c in &cells {
         let cnt = u32::from(unit::count(c));

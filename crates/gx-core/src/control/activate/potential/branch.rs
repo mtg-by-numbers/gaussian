@@ -15,13 +15,20 @@
 //! prefix/suffix `ADD_MANA` ops together with the per-key minimum of both
 //! branches; any backward, out-of-bounds, nested, or unrecognised control flow
 //! conservatively returns empty cells so potential mana never over-approximates.
+//! When [`cond::taken_arm`] proves the branch's own predicate from `chars`, the
+//! arm the board takes is summed instead of the minimum (CR 605.3a, 601.2g).
+
+mod cond;
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 
 use super::yield_chosen;
+use crate::control::activate::{Ctx, GameStore};
 use crate::mana;
 
 /// Whether `opcode` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
@@ -160,7 +167,17 @@ fn intersect_into(base: &mut [u32; unit::CELLS], a: &[u32; unit::CELLS], b: &[u3
 
 /// Analyzes a single forward `if / else` starting at `jump_pc`, returning
 /// `None` for any unsupported, nested, backward or out-of-bounds control flow.
-fn analyze_if_else(ab: &Ability<'_>, chosen: u8, jump_pc: usize) -> Option<[u32; unit::CELLS]> {
+/// With `prove`, the arm the predicate [`cond::taken_arm`] establishes is the
+/// only one summed (CR 605.3a, 601.2g); without it, the per-key minimum of both
+/// arms.
+fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+    jump_pc: usize,
+    prove: bool,
+) -> Option<[u32; unit::CELLS]> {
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
@@ -179,6 +196,21 @@ fn analyze_if_else(ab: &Ability<'_>, chosen: u8, jump_pc: usize) -> Option<[u32;
     for c in tail {
         merge_units(&mut base, unit::key_of(c), unit::count(c));
     }
+    // CR 605.3a, 601.2g: an arm the predicate proves is the only one that
+    // runs, so its yield is guaranteed; only an unprovable predicate keeps the
+    // per-key minimum of both arms.
+    if prove && let Some(taken) = cond::taken_arm(cx, ops, consts, seat, jump_pc) {
+        let (first, end) = if taken {
+            (jump_pc + 1, then_end)
+        } else {
+            (else_pc, end_pc)
+        };
+        let arm = sum_linear(ops.get(first..end)?, consts, chosen, false)?;
+        for c in arm {
+            merge_units(&mut base, unit::key_of(c), unit::count(c));
+        }
+        return Some(base);
+    }
     intersect_into(&mut base, &a, &b);
     Some(base)
 }
@@ -186,25 +218,60 @@ fn analyze_if_else(ab: &Ability<'_>, chosen: u8, jump_pc: usize) -> Option<[u32;
 /// Guaranteed minimum mana yield of a branched ability (CR 605.3a, 601.2g).
 ///
 /// For a single forward `if / else`, sums the unconditional prefix and suffix
-/// plus the per-key minimum of both branches. Any backward, out-of-bounds,
-/// nested, or unrecognised branch conservatively returns empty cells.
+/// plus the yield of the arm the predicate [`cond::taken_arm`] proves, or the
+/// per-key minimum of both branches when it cannot be proved. Any backward,
+/// out-of-bounds, nested, or unrecognised branch conservatively returns empty
+/// cells.
 #[cold]
 #[inline(never)]
-pub(super) fn branched_guaranteed(ab: &Ability<'_>, chosen: u8) -> ([u32; unit::CELLS], bool) {
+pub(super) fn branched_guaranteed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) -> ([u32; unit::CELLS], bool) {
     let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
         return ([0; unit::CELLS], false);
     };
     (
-        analyze_if_else(ab, chosen, jump_pc).unwrap_or([0; unit::CELLS]),
+        analyze_if_else(cx, ab, seat, chosen, jump_pc, true).unwrap_or([0; unit::CELLS]),
         true,
     )
+}
+
+/// The per-key minimum of both arms, for a model that cannot hold the proved
+/// yield: one unit of one type only ([`super::alts`]). Never more than either
+/// arm, so it is still guaranteed (CR 605.3a).
+#[cold]
+#[inline(never)]
+fn branched_min<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) -> [u32; unit::CELLS] {
+    let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
+        return [0; unit::CELLS];
+    };
+    analyze_if_else(cx, ab, seat, chosen, jump_pc, false).unwrap_or([0; unit::CELLS])
 }
 
 /// Cold path for [`super::merge_all`] on branched abilities.
 #[cold]
 #[inline(never)]
-pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) {
-    let (guaranteed, _) = branched_guaranteed(ab, chosen);
+pub(super) fn merge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cells: &mut [u32; unit::CELLS],
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) {
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
     for c in guaranteed {
         merge_units(cells, unit::key_of(c), unit::count(c));
     }
@@ -213,12 +280,14 @@ pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, c
 /// Cold path for [`super::unmerge_all`] on branched abilities.
 #[cold]
 #[inline(never)]
-pub(super) fn unmerge_branched(
+pub(super) fn unmerge_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     cells: &mut [u32; unit::CELLS],
     ab: &Ability<'_>,
+    seat: u8,
     chosen: u8,
 ) -> bool {
-    let (guaranteed, _) = branched_guaranteed(ab, chosen);
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
     let mut next = *cells;
     for c in guaranteed {
         if !unmerge_units(&mut next, unit::key_of(c), unit::count(c)) {
@@ -230,12 +299,26 @@ pub(super) fn unmerge_branched(
 }
 
 /// Cold path for [`super::one_unit`] on branched abilities.
+///
+/// `Alts` can hold one unit of one type per ability and no more, so a proved
+/// arm worth two units falls back to the per-key minimum, which is still
+/// guaranteed and keeps the ability's colour (CR 605.3a).
 #[cold]
 #[inline(never)]
-pub(super) fn one_unit_branched(ab: &Ability<'_>, chosen: u8) -> Option<u16> {
-    let (guaranteed, _) = branched_guaranteed(ab, chosen);
+pub(super) fn one_unit_branched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+    seat: u8,
+    chosen: u8,
+) -> Option<u16> {
+    let (guaranteed, _) = branched_guaranteed(cx, ab, seat, chosen);
+    single_unit(&guaranteed).or_else(|| single_unit(&branched_min(cx, ab, seat, chosen)))
+}
+
+/// The one unit `cells` guarantees, when it holds exactly one unit of one type.
+fn single_unit(cells: &[u32; unit::CELLS]) -> Option<u16> {
     let mut out = None;
-    for c in guaranteed {
+    for &c in cells {
         let n = unit::count(c);
         if n == 0 {
             continue;
