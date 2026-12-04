@@ -1,7 +1,7 @@
 //! Phase 1's order of questions (CR 101.4; 07 "Decider"): the staged batch
 //! sorted by decider in APNAP order.
 
-use super::{Event, K, MAX_ROWS, ReplError, Rows, SEAT_NONE, decider, probe, repl_index};
+use super::{Event, K, MAX_ROWS, ReplError, Rows, decider, probe, repl_index};
 use gx_state::event::EmitStore;
 use gx_view::derive::{Buffer, PullCx, Source};
 
@@ -30,7 +30,7 @@ fn creator_rank<G: EmitStore + ?Sized>(
             (None, None) => None,
         },
         Some(K::TurnFaceDown) => made(g, ev.a),
-        Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => made(g, ev.a),
+        Some(K::AddCounters | K::Designate) if ev.a != 0 => made(g, ev.a),
         Some(K::LinkSet) if crate::act::entering::names_moved(ev) => made(g, ev.a),
         _ => None,
     }

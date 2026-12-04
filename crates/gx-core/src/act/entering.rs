@@ -420,20 +420,48 @@ where
     Ok(false)
 }
 
-/// Inserts one `AddCounters` row for object `me` at `at`.
+/// Inserts one `AddCounters` row for object `me` at `at`, naming the seat
+/// that puts the counters (CR 122.6, 122.6a): the row lands in the entering
+/// batch, so a trigger on the counters being put hears that player.
 fn insert_counter(
     rows: &mut Rows<'_>,
     at: usize,
     batch: u16,
     me: u32,
+    seat: u8,
     (id, n): (u8, u16),
 ) -> Result<(), ReplError> {
     let c = u32::from(id) | u32::from(n) << 8;
     insert(
         rows,
         at,
-        Event::new(K::AddCounters, batch).with_a(me).with_c(c),
+        Event::new(K::AddCounters, batch)
+            .with_a(me)
+            .with_c(c)
+            .with_seat(seat),
     )
+}
+
+/// The seat that puts the counters an entry stages (CR 122.6, 122.6a): the
+/// controller the object enters under, read from its slot before the move
+/// folds — the resolving spell's controller from the stack, the creator for a
+/// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
+#[inline]
+fn entry_seat<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, si: usize, ev: &Event) -> u8 {
+    if ev.cause == Cause::Create as u8 {
+        let ctl = (ev.b >> 24) as u8;
+        return prog.entry_counter_seat(ctl, ctl);
+    }
+    let r = g.regions();
+    let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
+        let ctl = if s.zone == zone::stack(r.n) {
+            s.controller()
+        } else {
+            s.owner()
+        };
+        (ctl, s.owner())
+    });
+    prog.entry_counter_seat(ctl, owner)
 }
 
 /// Rewrites every staged move of `rows` whose card has an own entry or that
@@ -478,6 +506,7 @@ where
             continue;
         }
         let me = made_ref_of(g, &ev, si);
+        let seat = entry_seat(g, pcx.prog, si, &ev);
         let mut at = i + 1;
         while rows.ev.get(at).is_some_and(|r| {
             at < rows.n && matches!(r.event_kind(), Some(K::Attach | K::TurnFaceDown)) && r.a == me
@@ -499,7 +528,7 @@ where
             if n == 0 {
                 break;
             }
-            insert_counter(rows, at, ev.batch, me, (id, n))?;
+            insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
             at += 1;
         }
         // CR 702.30a: an echo permanent is due for the controller it enters
@@ -536,7 +565,7 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
 pub(crate) fn names_moved(ev: &Event) -> bool {
     match ev.event_kind() {
         Some(K::Attach | K::TurnFaceDown) => true,
-        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
+        Some(K::AddCounters | K::Designate) => ev.a != 0,
         Some(K::LinkSet) => chosen::is_mark(ev) || echo::is_mark(ev),
         _ => false,
     }
@@ -553,7 +582,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     match ev.event_kind() {
         Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
-        Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => {
+        Some(K::AddCounters | K::Designate) if ev.a != 0 => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
         Some(K::LinkSet) if chosen::is_mark(ev) || echo::is_mark(ev) => {
@@ -574,7 +603,7 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
         matches!(ev.event_kind(), Some(K::Attach))
             || (ev.event_kind() == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
             || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
-                && ev.seat() == SEAT_NONE
+                && ev.a != 0
                 && made(g, rows, at, ev.a))
             || ((chosen::is_mark(ev) || echo::is_mark(ev)) && made(g, rows, at, ev.a))
     })

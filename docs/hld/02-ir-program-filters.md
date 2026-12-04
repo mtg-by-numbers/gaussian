@@ -1241,6 +1241,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `CHOOSE_VALUE` | 0x35 | `dst` | `choice` colour, name, type | `obj` chooser | `CONTROL` | `ChoiceMade` | [201](../rules/200-213-parts-of-a-card.md) | new |
 | `CHOOSE_RANDOM` | 0x36 | `dst` | `filter` | - | `ZONE`, `ORDER`, `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | new |
 | `MODE` | 0x3A | `dst` | - | - | `STACK` | none | [05](05-cast-resolve.md) | new |
+| `CHOOSE_HAND` | 0x3B | `dst` | `filter` | `obj` chooser | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [608](../rules/608-resolving.md) | new |
 | `MOVE` | 0x40 | `obj` | `zone` | `cause` | `ZONE`, `ORDER`, `CHARS_BASE` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `PUT_ONTO_BATTLEFIELD` | 0x41 | `obj` | `obj` controller | `index` flags | `ZONE`, `ORDER` | `ZoneMove` | [400](../rules/400-408-zones.md) | new |
 | `DESTROY` | 0x42 | `obj` | - | - | `ZONE`, `CHARS_ABILITIES` | `ZoneMove` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
@@ -1330,10 +1331,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 16, 12, 4]
+  bar [13, 16, 15, 9, 24, 12, 13, 16, 12, 4]
 ```
 
-133 ops, against the 120 target of the vocabulary chart below. Every op that
+134 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

@@ -26,7 +26,7 @@ use super::{Seen, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::{act_kind, face_change};
-use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::event::{EmitStore, EventKind as K, SEAT_NONE};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
@@ -185,10 +185,17 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
-    // The relation alone: an attack row's higher bits ([`seat::FIRST`],
-    // [`seat::EACH_PLAYER`], [`seat::DEFENDER`], [`seat::WALKERS`]) say which
-    // defence the row waits for, never which relation the object stands in.
-    if !seat_ok(t.seat & seat::RELATION, ch.controller(), ctl) {
+    // CR 122.6, 122.6a: the seat bits of a counters row the entry staged name
+    // the player who put the counters, which that row carries; every other
+    // row's seat is its subject's controller. The relation alone: an attack
+    // row's higher bits ([`seat::FIRST`], [`seat::EACH_PLAYER`],
+    // [`seat::DEFENDER`], [`seat::WALKERS`]) say which defence the row waits
+    // for, never which relation the object stands in.
+    let who = match ev.event_kind() {
+        Some(K::AddCounters) if ev.a != 0 && ev.seat() != SEAT_NONE => event_seat(g, ev),
+        _ => ch.controller(),
+    };
+    if !seat_ok(t.seat & seat::RELATION, who, ctl) {
         return false;
     }
     t.filter.is_any() || {

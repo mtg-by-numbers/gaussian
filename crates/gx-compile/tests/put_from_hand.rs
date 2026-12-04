@@ -1,0 +1,89 @@
+//! Compiling `Effect::PutFromHand` (CR 608.2d, 110.2, 614.1d): the controller
+//! picks a card of their hand that passes the filter with `CHOOSE_HAND`, and the
+//! pick goes onto the battlefield under their control, tapped when the effect
+//! says so.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{self, assemble_text};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter};
+
+/// A hand card that must be a land.
+fn land() -> Filter {
+    Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Land)])
+}
+
+fn body(effects: Vec<Effect>) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects,
+    }
+}
+
+fn put_from_hand(filter: Filter, upto: u8, tapped: bool) -> Effect {
+    Effect::PutFromHand {
+        filter,
+        upto,
+        tapped,
+    }
+}
+
+/// "You may put a land card from your hand onto the battlefield", untapped
+/// or (CR 614.1d: flag bit 0 of the put) tapped.
+#[test]
+fn a_may_put_from_hand_compiles_to_choose_hand_and_a_put_loop() {
+    for (tapped, flag) in [(false, 0), (true, 1)] {
+        let b = body(vec![put_from_hand(land(), 1, tapped)]);
+        let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+        let want = assemble_text(&format!(
+            "CHOOSE_HAND r0, #0, ctx.controller\n\
+             BATCH_OPEN\n\
+             FOR_EACH_IN r0, s0, #5\n\
+             PUT_ONTO_BATTLEFIELD r0, ctx.controller, #{flag}\n\
+             NEXT #2\n\
+             BATCH_CLOSE\n\
+             RET"
+        ))
+        .expect("expected text assembles");
+        assert_eq!(
+            format!("{:?}", got.ops),
+            format!("{want:?}"),
+            "tapped {tapped}"
+        );
+        assert_eq!(got.regs >> 4, 1, "one set register");
+    }
+}
+
+/// CR 608.2c: a second put in one body takes the next set register, so the
+/// first put's pick is not overwritten.
+#[test]
+fn a_second_put_uses_the_next_set_register() {
+    let one = put_from_hand(land(), 1, false);
+    let b = body(vec![one.clone(), one]);
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let picks = |reg: u8| {
+        got.ops
+            .iter()
+            .filter(|o| o.opcode == 0x3B && o.a == u16::from(reg))
+            .count()
+    };
+    assert_eq!((picks(0), picks(1)), (1, 1), "one pick per set register");
+    assert_eq!(got.regs >> 4, 2, "two set registers");
+}
+
+/// Every shape the compile does not build refuses by name.
+#[test]
+fn the_shapes_not_built_refuse_by_name() {
+    let refused =
+        |e: Effect| routine::compile(&body(vec![e]), &Subtypes::default()).expect_err("refuses");
+    assert_eq!(
+        refused(put_from_hand(land(), 2, false)),
+        "engine:put from hand count"
+    );
+    assert_eq!(
+        refused(put_from_hand(land(), 0, false)),
+        "engine:put from hand count"
+    );
+}

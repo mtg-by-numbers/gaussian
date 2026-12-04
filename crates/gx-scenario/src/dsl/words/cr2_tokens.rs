@@ -71,6 +71,8 @@ const POWERSTONE_CLASS: u8 = (3 << 3) | 1;
 /// that kind is.
 struct Kind {
     types: u16,
+    /// Keyword bits (CR 702) the token has printed, 0 for none.
+    keywords: u64,
     subtypes: &'static [&'static str],
     colours: u8,
     pt: Option<(i16, i16)>,
@@ -232,6 +234,7 @@ fn role_kind(name: &str) -> Option<Kind> {
     };
     Some(Kind {
         types: ENCHANTMENT,
+        keywords: 0,
         subtypes: &["Aura", "Role"],
         colours: 0,
         pt: None,
@@ -248,6 +251,7 @@ fn role_kind(name: &str) -> Option<Kind> {
 fn artifact_kind(subtypes: &'static [&'static str], abilities: Vec<Activated>) -> Kind {
     Kind {
         types: ARTIFACT,
+        keywords: 0,
         subtypes,
         colours: 0,
         pt: None,
@@ -338,27 +342,35 @@ fn sacrifice_artifact_kind(name: &str) -> Option<Kind> {
     }
 }
 
+/// The `{T}` ability that adds one restricted `{C}`: the Powerstone mana
+/// (CR 111.10h, 106.6).
+fn powerstone_mana() -> Activated {
+    let mut a = ability(
+        "",
+        true,
+        false,
+        "ADD_MANA ctx.controller, k0; RET",
+        &["{C}"],
+    );
+    a.class = POWERSTONE_CLASS;
+    a
+}
+
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium, Map,
-/// Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer,
-/// RoleVirtuous, RoleWicked or RoleYoungHero. Junk is not yet built in the
-/// scenario card table.
+/// Clue, Blood, Powerstone, Incubator, Heartwood, Shard, Vibranium,
+/// Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer,
+/// RoleVirtuous, RoleWicked or RoleYoungHero.
 fn kind(name: &str) -> Option<Kind> {
-    if let Some(r) = role_kind(name).or_else(|| sacrifice_artifact_kind(name)) {
-        return Some(r);
-    }
+    role_kind(name)
+        .or_else(|| sacrifice_artifact_kind(name))
+        .or_else(|| artifact_with_ability(name))
+        .or_else(|| face_kind(name))
+}
+
+/// The colourless artifact tokens whose one ability makes mana, gains life or
+/// draws a card (CR 111.10a, b, c, f, g, h, i, w).
+fn artifact_with_ability(name: &str) -> Option<Kind> {
     let draw = "DRAW ctx.controller, #1; RET";
-    let powerstone_mana = || {
-        let mut a = ability(
-            "",
-            true,
-            false,
-            "ADD_MANA ctx.controller, k0; RET",
-            &["{C}"],
-        );
-        a.class = POWERSTONE_CLASS;
-        a
-    };
     Some(match name {
         // CR 111.10a: "{T}, Sacrifice this token: Add one mana of any color."
         "Treasure" => artifact_kind(&["Treasure"], any_colour("", true)),
@@ -375,19 +387,6 @@ fn kind(name: &str) -> Option<Kind> {
         ),
         // CR 111.10c: "Sacrifice this token: Add one mana of any color."
         "Gold" => artifact_kind(&["Gold"], any_colour("", false)),
-        // CR 111.10d: a 2/2 black Zombie creature token named Walker.
-        "Walker" => Kind {
-            types: CREATURE,
-            subtypes: &["Zombie"],
-            colours: BLACK,
-            pt: Some((2, 2)),
-            attach: 0,
-            enchant: None,
-            abilities: Vec::new(),
-            statics: Vec::new(),
-            triggers: Vec::new(),
-            granted: Vec::new(),
-        },
         // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
         "Clue" => artifact_kind(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
         // CR 111.10g: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card."
@@ -413,10 +412,38 @@ fn kind(name: &str) -> Option<Kind> {
                 &[],
             )],
         ),
-        // Colourless Vibranium artifact with the same restricted mana ability.
-        "Vibranium" => artifact_kind(&["Vibranium"], vec![powerstone_mana()]),
+        // CR 111.10w: a colourless Vibranium artifact with indestructible
+        // and "{T}: Add {C}. This mana can't be spent to cast a nonartifact
+        // spell."
+        "Vibranium" => Kind {
+            keywords: gx_view::chars::kw::INDESTRUCTIBLE,
+            ..artifact_kind(&["Vibranium"], vec![powerstone_mana()])
+        },
+        _ => return None,
+    })
+}
+
+/// The predefined tokens that are a creature, a coloured artifact or an
+/// enchantment (CR 111.10d, e, x).
+fn face_kind(name: &str) -> Option<Kind> {
+    Some(match name {
+        // CR 111.10d: a 2/2 black Zombie creature token named Walker.
+        "Walker" => Kind {
+            types: CREATURE,
+            keywords: 0,
+            subtypes: &["Zombie"],
+            colours: BLACK,
+            pt: Some((2, 2)),
+            attach: 0,
+            enchant: None,
+            abilities: Vec::new(),
+            statics: Vec::new(),
+            triggers: Vec::new(),
+            granted: Vec::new(),
+        },
         // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
         "Heartwood" => Kind {
+            keywords: 0,
             colours: RED | GREEN,
             ..artifact_kind(
                 &["Heartwood"],
@@ -442,6 +469,7 @@ fn kind(name: &str) -> Option<Kind> {
         // token: Scry 1, then draw a card."
         "Shard" => Kind {
             types: ENCHANTMENT,
+            keywords: 0,
             subtypes: &["Shard"],
             colours: 0,
             pt: None,
@@ -477,6 +505,7 @@ fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         );
     };
     d.types |= k.types;
+    d.face.keywords |= k.keywords;
     d.face.colours |= k.colours;
     if k.pt.is_some() {
         d.pt = k.pt;

@@ -1,5 +1,6 @@
 //! `gx-core::control::cast::origin::turn_permit`: a card its controller may
-//! cast from the graveyard until the turn ends (CR 601.3).
+//! cast from the graveyard or from exile until the turn ends (CR 601.3,
+//! 406.3a).
 //!
 //! A resolving ability that says "you may cast that card from your graveyard
 //! this turn" marks the card for its controller (`MAY_CAST`,
@@ -39,8 +40,10 @@ use crate::legal::{Sink, class, code};
 use crate::marks::link::CAST_THIS_TURN;
 use crate::marks::used_rows;
 
-/// The graveyard slots of `seat` whose card a live `CAST_THIS_TURN` row
-/// marks for that seat, ascending (CR 601.3).
+/// The graveyard or exile slots of `seat` whose card a live `CAST_THIS_TURN`
+/// row marks for that seat, ascending (CR 601.3, 406.3a): the permission
+/// names the card, and a card an effect exiled for its holder to play this
+/// turn keeps it (`MAY_CAST` after the exile).
 pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -48,6 +51,7 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut walk = SlotWalk::empty();
     let r = cx.g.regions();
     let grave = zone::graveyard(usize::from(seat));
+    let exile = zone::exile(r.n);
     for i in used_rows(r.links_free, r.links.len()) {
         let Some(rec) = r.links.get(i) else {
             continue;
@@ -62,7 +66,7 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let Some(s) = r.slots.get(usize::from(o.slot)) else {
             continue;
         };
-        if s.incarnation == o.incarnation && s.zone == grave {
+        if s.incarnation == o.incarnation && (s.zone == grave || s.zone == exile) {
             walk.insert(o.slot);
         }
     }

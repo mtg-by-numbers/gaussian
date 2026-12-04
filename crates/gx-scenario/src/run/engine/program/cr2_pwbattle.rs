@@ -11,6 +11,7 @@ use crate::dsl::Def;
 use crate::dsl::GrantOn;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
+use crate::run::engine::mutant::pb13b::M as MPb;
 use gx_prog::enter::{Entry, Grant, flags, grant_flags};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, cond};
@@ -96,6 +97,17 @@ pub(super) fn row(
             *n
         };
         push_enters_with(&mut row.entry, name, n)?;
+    }
+    if let Some([a, b]) = w.enters_as_size {
+        // CR 208.2b, 614.12a: the controller chooses one of the sizes as it
+        // enters; the chosen one is the base power and toughness. The wrong
+        // engine gives the printed size the last listed one instead, so no
+        // choice is posed with the entry.
+        if mutation == Mutation::Pb13b(MPb::EntrySizeAfterEntry) {
+            (row.face.power, row.face.toughness) = b;
+        } else {
+            row.entry.sizes = [Some(a), Some(b)];
+        }
     }
     if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
         row.entry.flags |= flags::TAPPED;

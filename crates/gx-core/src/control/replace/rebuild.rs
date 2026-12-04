@@ -363,11 +363,11 @@ fn group_of_key(key: u128) -> (u8, u16) {
 /// `d` (CR 120.3): the damage marked on or counters put on the recipient, the
 /// life lost or poison counter of a seat, the source's lifelink gain.
 fn result_of(d: &Event, r: &Event) -> bool {
-    use gx_state::event::{EventKind as K, SEAT_NONE};
+    use gx_state::event::EventKind as K;
     match r.event_kind() {
         Some(K::MarkDamage) => r.a == d.b && r.b == d.a,
         Some(K::AddCounters | K::RemoveCounters) => {
-            if r.seat() == SEAT_NONE {
+            if r.a != 0 {
                 r.a == d.b
             } else {
                 u32::from(r.seat()) == d.b

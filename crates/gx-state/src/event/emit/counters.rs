@@ -36,7 +36,10 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let id = (ev.c() & 0xff) as u8;
         let n = ev.c() >> 8;
-        if ev.seat() != SEAT_NONE {
+        // CR 122.1: a counter row names its object in `a`, a seat in `seat`
+        // only (`a` is 0 there, and an object ref is never 0); an object row
+        // also carries the seat that puts the counters (CR 122.6, 122.6a).
+        if ev.a == 0 {
             let s = self.seat(ev, k)?;
             let off = match id {
                 counter::POISON => seat_at::POISON,

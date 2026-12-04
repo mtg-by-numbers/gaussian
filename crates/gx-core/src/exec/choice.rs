@@ -99,9 +99,10 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// Runs `CHOOSE_OBJ` (CR 608.2b, 101.4, 701.21): when the player operand
-    /// reads from a dead register (an illegal target), clears set register
-    /// `reg` and skips without suspending.
+    /// Runs `CHOOSE_OBJ` (CR 608.2b, 101.4, 701.21) or `CHOOSE_HAND`
+    /// (CR 608.2d, 400.3): when the player operand reads from a dead register
+    /// (an illegal target), clears set register `reg` and skips without
+    /// suspending.
     pub(super) fn choose_obj_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -115,6 +116,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let op = ins.op;
+        let from_hand = op == Opcode::ChooseHand;
         let [a, _, c] = ins.args;
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
@@ -127,6 +129,19 @@ impl Exec<'_> {
             self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
             return Ok(());
         };
+        // A hand choice is one seat's own cards, never an APNAP round, and
+        // "you may" may choose none (CR 608.2d).
+        if from_hand {
+            let seat = Self::seat(g, s, pc, op)?;
+            return Err(ExecError::Choose {
+                pc: pc.wrapping_add(1),
+                kind: kind::OBJECT | kind::HAND_ZONE,
+                seat,
+                min: 0,
+                max: 1,
+                reg,
+            });
+        }
         // `ALL_SEATS`: every live seat chooses, the active seat
         // first (CR 101.4); else the one seat named.
         let all = s == ALL_SEATS;
@@ -621,9 +636,14 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source, ctl, x)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
+    let posed = posed_filter(cx, f, last, Opcode::ChooseObj)
+        .or_else(|| posed_filter(cx, f, last, Opcode::ChooseHand));
+    let Some((filter, source, ctl, x)) = posed else {
         return Err(exec_error(e, last));
     };
+    // `CHOOSE_HAND` marks the chooser's own hand instead of its permanents
+    // (CR 608.2d, 400.3).
+    let from_hand = kind & kind::HAND_ZONE != 0;
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: kind & !crate::control::choose::APNAP,
@@ -636,7 +656,7 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    crate::control::choose::object::begin(cx, frame, &filter, (source, x), ctl)?;
+    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, from_hand)?;
     Ok(Flow::Continue)
 }
 

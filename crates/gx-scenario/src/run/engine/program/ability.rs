@@ -145,6 +145,7 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and its counter id.
+        // CR 122.6a: a counters-put row may name the player who puts them.
         "counters-put" => (On::Enter, seat::ANY),
         // CR 106.12a, 605.1b: an `On::Tapped` row carried by `FOR_MANA`, run
         // at once by `gx-core`'s tap-for-mana hook; the tapper is "you".
@@ -156,7 +157,16 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
 /// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
 /// test is dropped (CR 603.6a broken).
 fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
-    let (on, seat) = trigger_on(&t.on, mutation)?;
+    let (on, mut seat) = trigger_on(&t.on, mutation)?;
+    // CR 122.6, 122.6a: "whenever you put counters" hears only the counters
+    // that player put, which the entry names on the row it stages.
+    if t.on == "counters-put" {
+        seat = match t.by.as_deref() {
+            Some("you") => seat::YOU,
+            Some("opponent") => seat::OPPONENT,
+            _ => seat,
+        };
+    }
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;

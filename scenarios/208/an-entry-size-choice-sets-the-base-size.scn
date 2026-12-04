@@ -1,0 +1,76 @@
+# A creature whose entry lists sizes has its controller choose one as it
+# enters (CR 208.2b, 614.12a): the choice is made before it is on the
+# battlefield, exactly one of the listed sizes is offered, and the size chosen
+# is its base power and toughness from the moment it enters, so a trigger on
+# entering reads the chosen size, not the printed one (CR 614.12).
+scenario an-entry-size-choice-sets-the-base-size
+cites 208.2b 614.12a 614.12
+source cr-rule 208.2b
+seats 2
+format duel
+tag entry choice
+def "Stand-in Shifter" creature 3/3 cost {0} enters-as-size 2/2 5/5 triggered enters this "GET r0, ctx.self, #1; GAIN_LIFE ctx.controller, r0; RET"
+
+[setup]
+card p1 hand "Stand-in Shifter" as @small
+card p1 hand "Stand-in Shifter" as @large
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The first copy: the choice is posed while the card is still on the stack,
+# with exactly the two listed sizes and nothing else to pick.
+[actions]
+p1 cast @small
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+not-offered choose done
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @small battlefield
+new-object @small
+power @small 2
+toughness @small 2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+
+# The second copy answers the other way: the choice is per permanent, and the
+# size it chose is the one an entering trigger reads (CR 614.12).
+[actions]
+p1 cast @large
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @large battlefield
+new-object @large
+power @large 5
+toughness @large 5
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 27

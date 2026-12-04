@@ -106,6 +106,9 @@ macro_rules! forward_program {
         fn printed_defense(&$s, card: u16, face: u8) -> i16 {
             $inner.printed_defense(card, face)
         }
+        fn entry_counter_seat(&$s, ctl: u8, owner: u8) -> u8 {
+            $inner.entry_counter_seat(ctl, owner)
+        }
         fn has_entry_grants(&$s) -> bool {
             $inner.has_entry_grants()
         }

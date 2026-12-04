@@ -21,6 +21,7 @@ use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkPa
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod apnap;
+mod counters;
 mod entering;
 mod numbering;
 mod phase1;
@@ -30,6 +31,7 @@ mod regen;
 mod rider;
 mod shield;
 pub(crate) mod unearth;
+mod values;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
@@ -37,6 +39,7 @@ use qual::qual_ok;
 pub use shield::add_event;
 pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested};
 use shield::{shield_serves, use_shield};
+use values::{amount, redirect_zone, with_amount};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
@@ -235,9 +238,7 @@ pub fn affected(ev: &Event) -> Affected {
         Some(K::SeatLeaves) if ev.b.count_ones() == 1 => {
             Affected::Seat(ev.b.trailing_zeros() as u8)
         }
-        Some(K::AddCounters | K::RemoveCounters) if ev.seat() != SEAT_NONE => {
-            Affected::Seat(ev.seat())
-        }
+        Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
             Affected::Created((ev.b >> 24) as u8)
         }
@@ -508,45 +509,6 @@ pub fn narrow(idx: &ReplIndex<'_>, cand: &Bits) -> (Bits, bool) {
     (out, best == class::CANT)
 }
 
-/// The amount field of a row: damage, life, counters.
-fn amount(ev: &Event) -> u32 {
-    match ev.event_kind() {
-        Some(K::MarkDamage | K::DamageDealt) => ev.c(),
-        Some(K::GainLife | K::LoseLife) => ev.b,
-        Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
-        _ => 0,
-    }
-}
-
-fn with_amount(ev: &Event, n: u32) -> Event {
-    match ev.event_kind() {
-        Some(K::MarkDamage | K::DamageDealt) => ev.with_c(n.min(0xFF_FFFF)),
-        Some(K::GainLife | K::LoseLife) => ev.with_b(n),
-        Some(K::AddCounters | K::RemoveCounters) => {
-            ev.with_c((ev.c() & 0xFF) | (n.min(0xFFFF) << 8))
-        }
-        _ => *ev,
-    }
-}
-
-/// The zone number of exec zone code `code` for the moved object's owner.
-fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: u16) -> Option<u8> {
-    let si = slot_of(g, ev.a)?;
-    let r = g.regions();
-    let owner = r.slots.get(si)?.owner() as usize;
-    let n = r.n;
-    use crate::exec::zone_code as z;
-    Some(match u8::try_from(code).ok()? {
-        z::LIBRARY => zone::library(owner),
-        z::HAND => zone::hand(owner),
-        z::BATTLEFIELD => zone::battlefield(n),
-        z::GRAVEYARD => zone::graveyard(owner),
-        z::EXILE => zone::exile(n),
-        z::COMMAND => zone::command(n),
-        _ => return None,
-    })
-}
-
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -616,6 +578,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             }
             result::INSTEAD
         }
+        routine::COUNTER_INSTEAD => counters::remove_instead(rows, at, arg)?,
         routine::GAIN_INSTEAD => {
             let seat = match affected(&ev) {
                 Affected::Seat(s) => s,

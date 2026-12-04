@@ -393,6 +393,8 @@ ops! {
     ChooseValue = 0x35 "CHOOSE_VALUE" Choice [Dst Choice Obj] reads [CONTROL] chars [] emits [ChoiceMade];
     ChooseRandom = 0x36 "CHOOSE_RANDOM" Choice [Dst Filter None] reads [ZONE ORDER RNG] chars [] emits [Chance];
     Mode = 0x3A "MODE" Choice [Dst None None] reads [STACK] chars [] emits [];
+    ChooseHand = 0x3B "CHOOSE_HAND" Choice [Dst Filter Obj] reads [ZONE ORDER CONTROL] chars []
+        emits [ChoiceMade];
 
     Move = 0x40 "MOVE" Zone [Obj Zone Cause] reads [ZONE ORDER CHARS_BASE] chars [] emits [ZoneMove];
     PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];

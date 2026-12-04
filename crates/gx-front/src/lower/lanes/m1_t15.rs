@@ -4,6 +4,7 @@
 //! | Instruction pair | Lowers to |
 //! |---|---|
 //! | `ChooseObjects { player: you, objects: battlefield Permanent set (you control), count: AsManyAsCan 1 }` then `Move { Selected(r) -> OwnersHand }` | `Effect::ChooseMove { player: You, set, to: Hand }` |
+//! | `ChooseObjects { player: you, objects: your-hand Card set, count: AsManyAsCan 1 }` then `Move { Selected(r) -> Battlefield[tapped] (you control) }` | `Effect::PutFromHand { filter, upto: 1, tapped }` |
 //!
 //! The pair is matched in [`pair`] (asked from `ability::instructions`, before
 //! the single-instruction arms) and [`exempt`] lets `lower::judge` accept the
@@ -17,7 +18,7 @@ use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none, the
 /// pair is accepted through [`exempt`] so a lone `ChooseObjects` still refuses.
@@ -34,6 +35,11 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// Whether `v` is absent, `null`, or the empty array.
+fn empty(v: Option<&Value>) -> bool {
+    v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))
+}
+
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
 fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     if kind(inst) != Some("Effect") {
@@ -48,11 +54,65 @@ fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
 /// object set is lowered.
 struct Pair<'a> {
     objects: &'a Value,
+    /// Where the move sends the pick: to its owner's hand, or onto the
+    /// battlefield (tapped or not).
+    to: To,
+}
+
+/// What the pair's `Move` names.
+enum To {
+    /// `OwnersHand`.
+    Hand,
+    /// `Battlefield`, entering tapped when `true`.
+    Battlefield { tapped: bool },
+}
+
+/// Whether `objects` is a `Zone` set with the `Shared` scope `zone`.
+fn shared_zone(objects: &Value, zone: &str) -> bool {
+    kind(objects) == Some("Zone")
+        && field(args(objects), "scope")
+            .get("Shared")
+            .and_then(Value::str)
+            == Some(zone)
+}
+
+/// Whether `objects` is a `Zone` set over some players' `Hand`.
+fn players_hand(objects: &Value) -> bool {
+    kind(objects) == Some("Zone")
+        && field(field(args(objects), "scope"), "Players")
+            .get("zone")
+            .and_then(Value::str)
+            == Some("Hand")
+}
+
+/// A `Move` destination that is a plain arrival under the ability
+/// controller's control: `(tapped)`, or `None` for any other shape.
+fn plain_arrival(dest: &Value) -> Option<bool> {
+    let b = dest.get("Battlefield")?;
+    // CR 110.2a: under whose control it enters; only "the ability's
+    // controller" is a put from that player's own hand.
+    let ctl = field(b, "controller");
+    if kind(field(ctl, "Player")) != Some("AbilityController") {
+        return None;
+    }
+    let arrival = field(b, "arrival");
+    // A per-arrival controller overrides the destination's.
+    if !matches!(arrival.get("controller"), None | Some(Value::Null))
+        || !empty(arrival.get("counters"))
+        || !empty(arrival.get("states"))
+    {
+        return None;
+    }
+    match arrival.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => Some(false),
+        Some(Value::Bool(true)) => Some(true),
+        Some(_) => None,
+    }
 }
 
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
-/// one permanent the ability's controller picks from a battlefield set, then
-/// a move of that choice to its owner's hand.
+/// one object the ability's controller picks from a set, then a move of that
+/// choice to its owner's hand or onto the battlefield.
 fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
@@ -69,27 +129,42 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     if kind(count) != Some("Constant") || args(count).int() != Some(1) {
         return None;
     }
-    let objects = field(ca, "objects");
-    let scope = field(args(objects), "scope");
-    if kind(objects) != Some("Zone")
-        || scope.get("Shared").and_then(Value::str) != Some("Battlefield")
-    {
-        return None;
-    }
     let (_, "Move", ma) = effect_op(ins.get(at + 1)?)? else {
         return None;
     };
     let sel = field(ma, "objects");
-    let dest = field(ma, "destination").get("OwnersHand")?;
-    let plain = field(dest, "counters")
-        .arr()
-        .is_some_and(<[Value]>::is_empty)
-        && field(dest, "states").arr().is_some_and(<[Value]>::is_empty)
-        && field(ma, "qualifiers")
+    if kind(sel) != Some("Selected")
+        || args(sel).int() != Some(res)
+        || !field(ma, "qualifiers")
             .arr()
-            .is_some_and(<[Value]>::is_empty);
-    (kind(sel) == Some("Selected") && args(sel).int() == Some(res) && plain)
-        .then_some(Pair { objects })
+            .is_some_and(<[Value]>::is_empty)
+    {
+        return None;
+    }
+    let dest = field(ma, "destination");
+    let objects = field(ca, "objects");
+    // The set each destination is a pair with: a permanent the ability's
+    // controller controls, or a card of their own hand. Any other set keeps
+    // today's refusal by the instruction's kind.
+    let to = match dest.get("OwnersHand") {
+        Some(h) => {
+            if !empty(h.get("counters"))
+                || !empty(h.get("states"))
+                || !shared_zone(objects, "Battlefield")
+            {
+                return None;
+            }
+            To::Hand
+        }
+        None => {
+            let tapped = plain_arrival(dest)?;
+            if !players_hand(objects) {
+                return None;
+            }
+            To::Battlefield { tapped }
+        }
+    };
+    Some(Pair { objects, to })
 }
 
 /// Whether `f` holds only of permanents the ability's controller controls:
@@ -106,15 +181,32 @@ fn you_control(f: &Filter) -> bool {
 /// or `None` for any other instruction (CR 608.2d).
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     let p = matched(ins, at)?;
-    let lowered = set(p.objects).and_then(|s| match &s {
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            filter,
-        } if you_control(filter) => Ok(Effect::ChooseMove {
+    let lowered = set(p.objects).and_then(|s| match (&s, p.to) {
+        (
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            },
+            To::Hand,
+        ) if you_control(filter) => Ok(Effect::ChooseMove {
             player: PlayerRef::You,
             set: s.clone(),
             to: Destination::Hand,
+        }),
+        // CR 608.2d: the chooser picks one card of their own hand; CR 614.1d:
+        // it enters tapped when the move says so.
+        (
+            ObjSet::Zone {
+                zone: Zone::Hand,
+                players: Some(PlayerSet::One(PlayerRef::You)),
+                filter,
+            },
+            To::Battlefield { tapped },
+        ) => Ok(Effect::PutFromHand {
+            filter: filter.clone(),
+            upto: 1,
+            tapped,
         }),
         _ => Err(shape("choose objects set")),
     });

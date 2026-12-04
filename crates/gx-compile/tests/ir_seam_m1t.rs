@@ -3,7 +3,8 @@
 //! the exact `engine:` refusal of its stub, so a lane that fills one in
 //! starts from a red-first proof that the variant is wired to its own stub;
 //! M1T-7's `MayCastThisTurn`, M1T-8's `Effect::CreateShield`, and M1T-10's
-//! `PlayHidden` and `Library::Hideaway` now compile.
+//! `PlayHidden` and `Library::Hideaway` now compile, and M1T-15's
+//! `PutFromHand` compiles for one card.
 //!
 //! One test per variant: the six `Effect` appends (briefs M1T-7, -8, -10, -12,
 //! -15), the `Filter`, `ObjRef` and `Relation` appends (M1T-8, -15, -16) and
@@ -105,15 +106,17 @@ fn sacrifice_any_refuses() {
     );
 }
 
+/// M1T-15 filled `PutFromHand` in for one card; a count past one still
+/// refuses by name (CR 608.2d).
 #[test]
-fn put_from_hand_refuses() {
+fn put_from_hand_refuses_a_count_past_one() {
     assert_eq!(
         refusal(Effect::PutFromHand {
             filter: Filter::Any,
             upto: 2,
             tapped: false,
         }),
-        "engine:put from hand not built"
+        "engine:put from hand count"
     );
 }
 

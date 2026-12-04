@@ -220,7 +220,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
-    if spec.seat as usize >= cx.seats() || spec.kind > kind::LAST {
+    if spec.seat as usize >= cx.seats() || spec.kind & !(0x0f | kind::HAND_ZONE | APNAP) != 0 {
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];
@@ -243,8 +243,14 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let s = cx.g.regions().slots.len();
     // A `LIBRARY` choice keeps a second bitset after the pick set: its
-    // candidates, marked by the family when it poses the choice.
-    let sz = size(s) + if framed(spec.kind) { set_bytes(s) } else { 0 };
+    // candidates, marked by the family when it poses the choice. A flag above
+    // the low nibble ([`kind::HAND_ZONE`]) keeps the kind's own size.
+    let sz = size(s)
+        + if framed(spec.kind & 0x0f) {
+            set_bytes(s)
+        } else {
+            0
+        };
     cx.push_sized(FrameKind::Choose, sz, 0, 0, &body)
 }
 

@@ -136,7 +136,7 @@ struct CountLog {
 
 impl FullLog for CountLog {
     fn append(&mut self, ev: &Event) {
-        if ev.event_kind() == Some(K::AddCounters) && ev.seat() == gx_state::event::SEAT_NONE {
+        if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
             self.rows += 1;
             self.last_n = ev.c() >> 8;
         }

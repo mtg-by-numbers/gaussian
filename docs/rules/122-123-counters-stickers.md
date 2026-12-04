@@ -26,8 +26,10 @@ flowchart LR
   d --> v1[chars] & v2[sba_cand] & v3[repl_index] & v4[trig_index]
 ```
 
-The probe is keyed by `AddCounters`, so shield, stun and finality replacements
-see the proposed event first (122.1c, d, h). The dirty bit refreshes `chars`
+The probe is keyed by `AddCounters`, so stun counters see the proposed event first
+(122.1d). The shield and finality rules entries are re-listed whenever a counter
+moves on a battlefield permanent (`facet::COUNTERS` is a `repl_index` input). The
+dirty bit refreshes `chars`
 (layer 7c and keyword counters, 122.1a, b), `sba_cand` (the +1/+1 and -1/-1 pair,
 loyalty 0, defense 0) and `trig_index` (Nth-counter thresholds, 122.7) for that
 slot only; a seat's counters write `SEAT_COUNTERS` instead.
@@ -51,20 +53,20 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters; the object counter ids are `gx-view::sba_cand::counter` (`gx-compile::routine::counter` for the compiler) | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
-| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built: no shield-counter replacement entry exists, only the CR 615.7 prevention-shield rows) | `index` | follows; gx unbuilt |
+| 122.1c | Shield counters: one replacement for destruction and damage | `gx-core::replace::counters` `remove_instead`: the row becomes the removal of one counter, whatever the count; `gx-view::repl_index`'s counters module lists one damage entry and one destruction entry per battlefield permanent carrying a shield counter | `index` | follows: `scenarios/122/a-shield-counter-replaces-a-destruction.scn` |
 | 122.1d | Stun counters: one replacement for untapping | `gx-core::stun` `untap_or_unstun`, staged by the untap step (`gx-core::control::step::untap`, CR 502.3) and the `UNTAP` op (`gx-core::exec` `tap_untap`) | `event` | follows: `scenarios/122/a-stun-counter-replaces-an-untap.scn` |
 | 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
 | 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
-| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality-counter entry (not built: no finality-counter replacement entry exists) | `index` | follows; gx unbuilt |
+| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` counters module: a rules entry per battlefield permanent carrying one, a `ZoneMove` to a graveyard redirected to exile (`routine::REDIRECT`) | `index` | follows: `scenarios/122/a-finality-counter-exiles-instead.scn` |
 | 122.1i | Rad counters trigger at the precombat main phase | `gx-state::event::counter::RAD` (seat counter storage, read in `gx-core::exec`); `gx-view::trig_index` rule-defined rad trigger (not built: no precombat main-phase rad trigger) | `index` | follows; gx unproven |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
 | 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
 | 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |
-| 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N\|x`) and the counters permanents' grants add are `AddCounters` rows in the entering batch, one per counter kind, naming the object the move makes | `event` | follows |
-| 122.6a | Entering with counters, by the replacement's own text | `gx-core::act::entering`, as 122.6 | `event` | follows |
+| 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N` or `x`) and the counters permanents' grants add are `AddCounters` rows in the entering batch, one per counter kind, naming the object the move makes and the seat that puts them (`gx-core::trigger::program` reads that seat for a "whenever you put counters" row) | `event` | follows: `scenarios/122/an-entry-s-counters-are-put-by-its-controller.scn` |
+| 122.6a | Counters are put on an entering object by a player: by the effect that names one, else by the controller it enters under | `gx-core::act::entering` `entry_seat` (the seat the move makes the controller: the spell's controller from the stack, the creator for a token, else the owner) writes it on the entry's `AddCounters` rows; `gx-view::ce::part::Program::entry_counter_seat` names it; `gx-core::trigger::program` tests a counters row's seat bits against it (CR 614.12) | `event` | follows: `scenarios/122/an-entry-s-counters-are-put-by-its-controller.scn` |
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached; gx not-impl: no "Nth counter" trigger is lowered |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached; gx not-impl: no "put its counters on" effect is lowered (`Operation::PutCounters` puts new counters only) |
 | 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached; gx not-impl: no "put its counters on" activated effect is lowered |
@@ -92,12 +94,13 @@ None of the three cites CR 123; all three treat stickers as absent.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | A creature with two +1/+1 and three -1/-1 counters ends with one -1/-1 | 122.3 |
-| Shield counter: destroy is replaced and the counter removed; a second destroy succeeds (not built) | 122.1c |
+| Shield counter: damage and destruction are replaced, one counter each, and the last counter spent lets the next destroy through | 122.1c |
+| Finality counter: a destroyed permanent is exiled, and a move to a hand is still a move to the hand | 122.1h |
 | Stunned creature stays tapped during untap and loses the counter | 122.1d |
 | "{T}, remove a page counter: draw" is offered only with the counter, and paying removes it | 602.2b |
 | A creature with five counter kinds keeps all five (spill pool) | 122.1 |

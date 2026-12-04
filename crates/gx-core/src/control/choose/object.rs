@@ -1,15 +1,18 @@
 //! `gx-core::control::choose::object`: the object family's `Choose` kind
 //! ([`super::kind::OBJECT`]): the permanent a seat picks for `CHOOSE_OBJ`
-//! (CR 701.21, 101.4).
+//! (CR 701.21, 101.4), or the card it picks from its own hand for
+//! `CHOOSE_HAND` ([`super::kind::HAND_ZONE`], CR 608.2d).
 //!
-//! `CHOOSE_OBJ` (`exec::choice`) suspends the `Resolve` frame and
-//! `exec::choice::object_resolve` pushes a frame of this kind above it. Like
-//! the library kind it keeps a second slot bitset after the pick set, the
-//! **candidates**, which [`begin`] marks once, when the choice is posed:
-//! every battlefield permanent that passes the filter tested against the
+//! `CHOOSE_OBJ` and `CHOOSE_HAND` (`exec::choice`) suspend the `Resolve`
+//! frame and `exec::choice::object_resolve` pushes a frame of this kind
+//! above it. Like the library kind it keeps a second slot bitset after the
+//! pick set, the **candidates**, which [`begin`] marks once, when the choice
+//! is posed: every battlefield permanent (or, for a from-hand choice, every
+//! card of the chooser's hand) that passes the filter tested against the
 //! spell or ability's controller (`ctx.controller`, CR 109.5: "you" is the
 //! spell or ability's controller). [`member`] then restricts each choosing
-//! seat to the marked permanents it controls, phased in.
+//! seat to the marked permanents it controls (phased in), or to the marked
+//! cards of its own hand.
 //!
 //! With the frame's APNAP bit every live seat chooses, the active seat
 //! first (CR 101.4); the picks are held and delivered once, whole, into set
@@ -28,7 +31,7 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
-use super::{DEST, Pick, REG, SET, byte, set_bytes};
+use super::{CKIND, DEST, Pick, REG, SET, byte, set_bytes};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 /// The kind's picks are objects, not answers.
@@ -41,12 +44,26 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
     false
 }
 
+/// Whether the frame at `at` is a from-hand choice ([`kind::HAND_ZONE`]):
+/// its candidates are the chooser's own hand, not the permanents it controls.
+fn from_hand<G: EmitStore>(g: &mut G, at: usize) -> bool {
+    byte(g, at + CKIND) & super::kind::HAND_ZONE != 0
+}
+
 /// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
-/// by [`begin`], on the battlefield, phased in (CR 702.26b) and controlled
-/// by `seat` (layer 2's controller from `v`, CR 613.1b).
+/// by [`begin`], then either in the seat's hand (a from-hand choice) or on
+/// the battlefield, phased in (CR 702.26b) and controlled by `seat` (layer
+/// 2's controller from `v`, CR 613.1b).
 pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
     let s = g.regions().slots.len();
     let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
+    if from_hand(g, at) {
+        return marked
+            && g.regions()
+                .slots
+                .get(i)
+                .is_some_and(|sl| sl.zone == zone::hand(usize::from(seat)));
+    }
     let r = g.regions();
     marked
         && r.slots.get(i).is_some_and(|sl| {
@@ -78,20 +95,27 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// Marks the candidates of the frame at `at`: the battlefield permanents
 /// that pass `f`, tested against the spell or ability's controller `ctl`
 /// (`ctx.controller`, CR 109.5: "you" is the spell or ability's controller)
-/// and `source`, while [`member`] restricts each seat to permanents it
-/// controls.
+/// and `source`, while [`member`] restricts each seat to the permanents it
+/// controls, or to its own hand for a from-hand choice.
 pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
+    seat: u8,
     f: &pf::Filter,
     (source, x): (u32, i16),
     ctl: u8,
+    from_hand: bool,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
-    let bf = zone::battlefield(cx.g.regions().n);
+    // A from-hand choice marks the chooser's own hand (CR 608.2d, 400.3).
+    let field = if from_hand {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::battlefield(cx.g.regions().n)
+    };
     let attached = if f.reads_attached() {
         crate::trigger::attached_of(cx.g.regions().slots, source)
     } else {
@@ -132,7 +156,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                     slot: i as u16,
                     incarnation: sl.incarnation,
                 };
-                sl.zone == bf
+                sl.zone == field
                     && chars::get(&v, i).is_some_and(|e| {
                         let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
                         c.defender = defender;
