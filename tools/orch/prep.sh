@@ -77,23 +77,30 @@ if [ "$test" = 1 ] && [ -f Cargo.toml ]; then
 		echo "prep: CARD DATA MISSING in $name (.cards/oracle-grammar/manifest.json; set ORCH_CARD_DATA or run the setup)"
 		exit 4
 	}
-	mapfile -t datafiles < <(grep -lE 'default_dir|ABSENT|: SKIP:' crates/*/tests/*.rs 2>/dev/null | sort)
+	mapfile -t datafiles < <(grep -lE 'default_dir|ABSENT|: SKIP:' crates/*/tests/*.rs crates/*/tests/*/*.rs 2>/dev/null | sort)
 	mapfile -t datacrates < <(printf '%s\n' "${datafiles[@]+"${datafiles[@]}"}" | cut -d/ -f2 | sort -u)
 	skip_re='release absent|release is absent|no card release'
 	for dir in "${datacrates[@]}"; do
 		[ -n "$dir" ] || continue
 		targets=()
 		for f in "${datafiles[@]}"; do
-			[[ $f == crates/$dir/tests/* ]] && { f=${f##*/}; targets+=(--test "${f%.rs}"); }
+			# A file in a test subdirectory belongs to the target named by that directory.
+			if [[ $f == crates/$dir/tests/*/*.rs ]]; then
+				f=${f#crates/"$dir"/tests/}
+				targets+=(--test "${f%%/*}")
+			elif [[ $f == crates/$dir/tests/* ]]; then
+				f=${f##*/}
+				targets+=(--test "${f%.rs}")
+			fi
 		done
 		orch_run cargo test -q -p "$dir" "${targets[@]}" -- --nocapture >".spike/prep-data-$dir.log" 2>&1 || {
 			echo "prep: DATA TEST FAIL $dir in $name"
 			grep -E "panicked|FAILED|^error" ".spike/prep-data-$dir.log" | head -8
 			exit 4
 		}
-		if grep -v '^GX_ORACLE_REQUIRE=1 ' ".spike/prep-data-$dir.log" | grep -qE "$skip_re"; then
+		if grep -vE '^GX_ORACLE_REQUIRE( is set |=1 )' ".spike/prep-data-$dir.log" | grep -qE "$skip_re"; then
 			echo "prep: DATA TEST SKIPPED $dir in $name (release absent)"
-			grep -v '^GX_ORACLE_REQUIRE=1 ' ".spike/prep-data-$dir.log" | grep -E "$skip_re" | head -5
+			grep -vE '^GX_ORACLE_REQUIRE( is set |=1 )' ".spike/prep-data-$dir.log" | grep -E "$skip_re" | head -5
 			exit 4
 		fi
 	done
