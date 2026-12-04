@@ -53,18 +53,18 @@ struct Memory {
     mulled: bool,
     /// The turn a cast was abandoned in: nothing more is cast in it.
     no_cast: u32,
-    /// The turn the blocks below were declared in.
-    block_turn: u32,
-    /// The combat rows (first 64) this seat has blocked this turn.
+    /// The combat rows (first 64) this seat has blocked this combat.
     blocked: u64,
+    /// The attacking slots (first 64) this seat has blocked this combat.
+    blocked_atk: u64,
 }
 
 impl Memory {
     const NEW: Memory = Memory {
         mulled: false,
         no_cast: NEVER,
-        block_turn: NEVER,
         blocked: 0,
+        blocked_atk: 0,
     };
 }
 
@@ -204,6 +204,13 @@ impl Policy for Heuristic {
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
+        // CR 500.8: the block memory belongs to one combat, and a combat poses
+        // a DeclareAttackers decision before its DeclareBlockers decisions, so
+        // leaving the latter empties it.
+        if combat::row_resets(p.kind == DecisionKind::DeclareBlockers) {
+            self.m.blocked = 0;
+            self.m.blocked_atk = 0;
+        }
         let i = match p.kind {
             DecisionKind::Mulligan => {
                 let i = self.mulligan(v, p);
