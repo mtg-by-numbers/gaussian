@@ -22,6 +22,7 @@ fn spell_grant(keyword: Keyword) -> Card {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![Change::GrantKeyword(keyword)],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],

@@ -124,6 +124,7 @@ fn prowess() -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![Change::Pump {
                     power: Amount::Fixed(1),
                     toughness: Amount::Fixed(1),

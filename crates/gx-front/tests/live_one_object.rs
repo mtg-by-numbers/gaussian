@@ -39,6 +39,7 @@ fn rule() -> Vec<Change> {
 #[test]
 fn live_one_target_lowers_as_a_snapshot() {
     let want = Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
         changes: rule(),
         on: Recipient::Target(0),
     });
@@ -53,6 +54,7 @@ fn live_one_target_lowers_as_a_snapshot() {
 #[test]
 fn live_source_lowers_as_a_snapshot() {
     let want = Effect::Continuous(Continuous {
+        duration: gx_ir::continuous::Duration::EndOfTurn,
         changes: rule(),
         on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
     });

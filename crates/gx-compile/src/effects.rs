@@ -55,6 +55,10 @@ pub const MAX_EFFECTS: usize = 256 / SLOT;
 /// `ADD_EFFECT`'s duration code for "until end of turn" (gx-state
 /// `ce::dur::END_OF_TURN`, CR 611.2a, 514.2).
 pub const END_OF_TURN: u16 = 1;
+
+/// The `ADD_EFFECT` duration operand for no stated end (`ce::dur::INDEFINITE`,
+/// CR 611.2a, 611.2b, 400.7).
+pub const INDEFINITE: u16 = 0;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `CAST`'s `b` bit: cast without paying its mana cost
@@ -366,7 +370,10 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         return Err("engine:effect count".into());
     }
     let part = k * SLOT;
-    let dur = END_OF_TURN;
+    let dur = match x.duration {
+        gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
+        gx_ir::continuous::Duration::Indefinite => INDEFINITE,
+    };
     let emit_pump = |c: &mut Compiled, t: &mut Text<'_>| -> Result<(), Refusal> {
         if let Some(dp) = x_pump(x)? {
             let (rp, rt) = X_REGS;

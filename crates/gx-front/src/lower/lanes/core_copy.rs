@@ -53,8 +53,12 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
     let object = ca.get("object")?;
     let affected = a.get("affected")?;
     Some((|| {
-        effects::check_effect(a)?;
+        // A copy with no end keeps its refusal until its scenario lands.
+        if effects::check_effect(a)? != gx_ir::continuous::Duration::EndOfTurn {
+            return Err("Duration::Indefinite".into());
+        }
         Ok(Effect::Continuous(Continuous {
+            duration: gx_ir::continuous::Duration::EndOfTurn,
             changes: vec![Change::CopyOf(filter::obj_ref(object)?)],
             on: effects::on(affected)?,
         }))

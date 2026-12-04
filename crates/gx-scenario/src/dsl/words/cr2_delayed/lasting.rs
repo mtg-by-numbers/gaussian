@@ -1,7 +1,8 @@
 //! `lasting WHEN pump +P/+T|x`: a continuous effect an ability or spell makes on
 //! its first target with a duration that outlasts the turn (CR 611.2b).
 //! WHEN is `next-turn` (until its controller's next turn begins) or
-//! `while-here` (for as long as the ability's source stays on the battlefield).
+//! `while-here` (for as long as the ability's source stays on the battlefield)
+//! or `indefinite` (no stated end, CR 611.2a).
 //! The word belongs to the last `activated` word, or to the spell when none
 //! came. The engine writes the `ADD_EFFECT` routine and its layer part
 //! (`run::engine::program::cr2_delayed::lasting`).
@@ -17,6 +18,8 @@ pub enum Until {
     NextTurn,
     /// For as long as the source stays on the battlefield (CR 611.2b).
     WhileHere,
+    /// No stated end: it lasts as long as the game does (CR 611.2a).
+    Indefinite,
 }
 
 /// One `lasting` word.
@@ -35,9 +38,10 @@ pub struct Lasting {
 
 fn lasting(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let until = match c.word("next-turn or while-here")? {
+    let until = match c.word("next-turn, while-here or indefinite")? {
         "next-turn" => Until::NextTurn,
         "while-here" => Until::WhileHere,
+        "indefinite" => Until::Indefinite,
         w => return err(line, format!("lasting {w:?}")),
     };
     if c.word("pump")? != "pump" {
@@ -66,5 +70,5 @@ fn lasting(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub(super) const WORD: Word = Word {
     name: "lasting",
     parse: lasting,
-    help: "lasting next-turn|while-here pump +P/+T|x: an effect on the first target that lasts past the turn (CR 611.2b)",
+    help: "lasting next-turn|while-here|indefinite pump +P/+T|x: an effect on the first target that lasts past the turn (CR 611.2b)",
 };

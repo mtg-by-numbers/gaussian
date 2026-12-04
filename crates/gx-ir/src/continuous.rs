@@ -1,8 +1,8 @@
 //! `gx-ir::continuous`: the typed IR: a continuous effect a spell or an
 //! ability makes as it resolves (CR 611.2).
 //!
-//! Such an effect is made once, lasts until the end of the turn here (CR
-//! 611.2a, 514.2) and affects a fixed set of objects: one object, or the
+//! Such an effect is made once, lasts until the end of the turn or has no end (CR
+//! 611.2a, 514.2, 611.2b) and affects a fixed set of objects: one object, or the
 //! objects of a set as it stood when the effect was made (CR 611.2c). Its
 //! numbers, X among them, are fixed then too (CR 611.2d). The changes are
 //! the [`Change`]s a static ability makes.
@@ -16,9 +16,22 @@ use crate::change::Change;
 use crate::effect::Recipient;
 use crate::statics::key;
 
-/// A continuous effect made at resolution, until end of turn.
+/// How long a continuous effect lasts (CR 611.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Duration {
+    /// Until the cleanup step (CR 611.2a, 514.2).
+    #[default]
+    EndOfTurn,
+    /// No stated end: as long as the game lasts, or as long as the one object
+    /// it affects stays in its zone (CR 611.2a, 611.2b, 400.7).
+    Indefinite,
+}
+
+/// A continuous effect made at resolution, until end of turn or with no end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Continuous {
+    /// How long it lasts.
+    pub duration: Duration,
     /// What it does, in printed order.
     pub changes: Vec<Change>,
     /// Whom: a target, or the objects of a set when it is made (611.2c).
@@ -33,17 +46,21 @@ impl PartialOrd for Continuous {
 
 impl Ord for Continuous {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
-        self.on.cmp(&other.on).then_with(|| {
-            self.changes
-                .iter()
-                .map(key)
-                .cmp(other.changes.iter().map(key))
-        })
+        self.duration
+            .cmp(&other.duration)
+            .then_with(|| self.on.cmp(&other.on))
+            .then_with(|| {
+                self.changes
+                    .iter()
+                    .map(key)
+                    .cmp(other.changes.iter().map(key))
+            })
     }
 }
 
 impl core::hash::Hash for Continuous {
     fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        self.duration.hash(h);
         self.on.hash(h);
         self.changes.len().hash(h);
         for c in &self.changes {

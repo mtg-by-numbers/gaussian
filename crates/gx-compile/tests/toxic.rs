@@ -56,6 +56,7 @@ fn granted_toxic_refuses_in_effect_and_static() {
         abilities: vec![Ability::Spell(Body {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
+                duration: gx_ir::continuous::Duration::EndOfTurn,
                 changes: vec![Change::GrantKeyword(Keyword::Toxic(1))],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],

@@ -17,6 +17,8 @@ fn code(until: Until, m: Mutation) -> u8 {
         (_, Mutation::Cr2Delayed(M::DurationsNeverEnd)) => dur::INDEFINITE,
         (Until::NextTurn, _) => dur::UNTIL_YOUR_NEXT_TURN,
         (Until::WhileHere, _) => dur::WHILE_ON_BATTLEFIELD,
+        (Until::Indefinite, Mutation::Cr2Delayed(M::IndefiniteEndsAtTurn)) => dur::END_OF_TURN,
+        (Until::Indefinite, _) => dur::INDEFINITE,
     }
 }
 

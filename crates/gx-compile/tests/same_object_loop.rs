@@ -97,6 +97,7 @@ fn continuous_effect_excluding_target_compiles() {
             players: Players::All,
         }],
         effects: vec![Effect::Continuous(Continuous {
+            duration: gx_ir::continuous::Duration::EndOfTurn,
             on: Recipient::Objects(ObjSet::Zone {
                 zone: Zone::Battlefield,
                 players: None,

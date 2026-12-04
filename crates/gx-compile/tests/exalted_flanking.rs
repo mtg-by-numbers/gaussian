@@ -109,6 +109,7 @@ fn granted_exalted_and_flanking_compile_in_static_and_effect() {
             abilities: vec![Ability::Spell(Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Continuous(Continuous {
+                    duration: gx_ir::continuous::Duration::EndOfTurn,
                     changes: vec![Change::GrantKeyword(kw.clone())],
                     on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
                 })],

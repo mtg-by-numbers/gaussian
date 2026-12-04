@@ -40,6 +40,7 @@ fn token_with_targeted_ability() -> TokenFace {
                     players: Players::All,
                 }],
                 effects: vec![Effect::Continuous(Continuous {
+                    duration: gx_ir::continuous::Duration::EndOfTurn,
                     changes: vec![Change::Pump {
                         power: Amount::Fixed(1),
                         toughness: Amount::Fixed(0),
