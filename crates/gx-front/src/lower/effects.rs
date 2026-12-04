@@ -144,8 +144,10 @@ fn change(c: &Value) -> Result<Change, Refusal> {
     }
 }
 
-/// Whom: `EffectSubjects::Objects` of one target, the source or a set.
-fn on(affected: &Value) -> Result<Recipient, Refusal> {
+/// Whom: `EffectSubjects::Objects` of one target, the source or a set. A
+/// lane that lowers one change of the effect (`lanes::core_copy`) asks the
+/// same question here, so its recipient is the shared lowering's.
+pub(crate) fn on(affected: &Value) -> Result<Recipient, Refusal> {
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
     };
@@ -172,7 +174,7 @@ fn live_one(affected: &Value) -> bool {
 
 /// The effect's evaluation: a snapshot, or a live one on one object
 /// (`live_one`); any other live set refuses.
-fn evaluation(a: &Value) -> Result<(), Refusal> {
+pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
     let e = a.get("evaluation").unwrap_or(&Value::Null);
     match e.str() {
         Some("Snapshot") => Ok(()),
@@ -181,9 +183,9 @@ fn evaluation(a: &Value) -> Result<(), Refusal> {
     }
 }
 
-/// The arguments of one `CreateContinuousEffect`, expanding an
-/// `ObjectSet::Union` into one effect per arm.
-pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
+/// The parts of one `CreateContinuousEffect` that every change shares: an
+/// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
+pub(crate) fn check_effect(a: &Value) -> Result<(), Refusal> {
     let d = a.get("duration").unwrap_or(&Value::Null);
     if d.str() != Some("EndOfTurn") {
         return Err(format!("Duration::{}", tag(d)));
@@ -192,6 +194,13 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }
+    Ok(())
+}
+
+/// The arguments of one `CreateContinuousEffect`, expanding an
+/// `ObjectSet::Union` into one effect per arm.
+pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    check_effect(a)?;
     let affected = a.get("affected").unwrap_or(&Value::Null);
     let Some([(k, objs)]) = affected.obj() else {
         return Err(format!("EffectSubjects::{}", tag(affected)));
@@ -228,14 +237,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
-    let d = a.get("duration").unwrap_or(&Value::Null);
-    if d.str() != Some("EndOfTurn") {
-        return Err(format!("Duration::{}", tag(d)));
-    }
-    evaluation(a)?;
-    if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
-        return Err(shape("effect source"));
-    }
+    check_effect(a)?;
     let on = on(a.get("affected").unwrap_or(&Value::Null))?;
     let changes = a
         .get("changes")

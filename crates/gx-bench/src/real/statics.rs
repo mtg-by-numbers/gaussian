@@ -102,6 +102,9 @@ fn part_of(r: &PartRow) -> Part {
         COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1, false),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0, false),
+        // CR 707.2, 613.1a: a static copy refuses at compile
+        // (`statics::row`), so no static part ever names this op.
+        COp::Copy { .. } => (layer::L1A, Op::Copy, 0, 0, 0, false),
     };
     let s = r.scope;
     Part {

@@ -43,6 +43,9 @@ fn part_of(e: EffectPart) -> Part {
         COp::ModPtCount(a) => (layer::L7C, Op::ModPtCount, a, 1, 1),
         // CR 613.4c: the walk reads the object's own size, so no operand.
         COp::Double => (layer::L7C, Op::Double, 0, 0, 0),
+        // CR 707.2, 613.2a: the layer-1a part whose `p` and `t` name the
+        // registers the effect's `COPY_VALUE` filled (D-M2).
+        COp::Copy { p, t } => (layer::L1A, Op::Copy, 0, i16::from(p), i16::from(t)),
     };
     Part {
         layer,

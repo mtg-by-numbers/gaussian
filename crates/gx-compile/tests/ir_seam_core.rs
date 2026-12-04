@@ -61,29 +61,11 @@ fn exiled_with_refuses() {
     assert_eq!(got.as_deref(), Some("engine:exiled with not built"));
 }
 
-/// `Change::CopyOf` as a static (CR 707.2, 613.1a): the layer 1a part of
-/// CORE-4.
+/// `Change::CopyOf` as a static (CR 707.2, 613.1a): a walk part has no
+/// `COPY_VALUE`, so a static copy still refuses. CORE-4's own proof for the
+/// resolving effect is `tests/copy_of.rs`.
 #[test]
 fn copy_of_static_refuses() {
     let got = face(static_of(Scope::This, Change::CopyOf(ObjRef::Source)));
-    assert_eq!(got.as_deref(), Some("engine:copy of not built"));
-}
-
-/// `Change::CopyOf` as a resolving effect (CR 707.2, 613.2a).
-#[test]
-fn copy_of_effect_refuses() {
-    let effect = Effect::Continuous(Continuous {
-        changes: vec![Change::CopyOf(ObjRef::Source)],
-        on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
-    });
-    let card = Card {
-        types: vec![CardType::Artifact],
-        abilities: vec![Ability::Spell(Body {
-            targets: Vec::new(),
-            effects: vec![effect],
-        })],
-        ..Card::default()
-    };
-    let got = layout::compile(&card, &Subtypes::default()).err();
     assert_eq!(got.as_deref(), Some("engine:copy of not built"));
 }
