@@ -36,7 +36,11 @@
 //! - (r) two same-card permanents of which the actor sees a different public
 //!   state are two edges, one public state is one edge, the digest is the same
 //!   in every world, and `edge_state: false` is main's keys
-//!   (`tree/key_state.rs`).
+//!   (`tree/key_state.rs`);
+//! - (s) behind `Config::payment_plans`, a lead cast gets up to two more
+//!   payment plans as macro edges keyed by their leftover signature, playing
+//!   one pre-taps its sources and casts, two identical sources are one plan,
+//!   and the default is main (`tree/pay.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! tests take it for writing, because the scope counters they read are
@@ -60,6 +64,8 @@ mod key_state;
 mod macro_root;
 #[path = "tree/mana.rs"]
 mod mana;
+#[path = "tree/pay.rs"]
+mod pay;
 #[path = "tree/perm.rs"]
 mod perm;
 #[path = "tree/roots.rs"]
