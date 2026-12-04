@@ -677,6 +677,9 @@ pub(super) fn colour_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool 
 pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
     use crate::ce::part::COUNT_UNTAPPED;
     use gx_state::event::facet;
+    if !prog.has_part_filters() && !prog.has_count_status() {
+        return false;
+    }
     (0..n).any(|i| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
         e.record == NO_RECORD
