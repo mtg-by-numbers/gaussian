@@ -1,0 +1,82 @@
+# "Deals 3 damage to the player or planeswalker it's attacking" reads the
+# attack target when the ability resolves (CR 120.3, 506.3, 508.1b): the
+# attacker of a player hits that player, the attacker of a planeswalker takes
+# loyalty off it, an attacker removed from combat before the ability resolves
+# is attacking nothing and deals none (CR 506.4), and an attacker of a battle
+# deals none, for a battle is neither a player nor a planeswalker and the
+# recipient the words describe does not exist (CR 608.2b).
+scenario an-attacker-deals-damage-to-what-it-is-attacking
+cites 120.3 506.3 508.1b
+source cr-rule 120.3
+seats 4
+format commander
+tag combat damage trigger multiplayer
+def "Gear Marshal" creature 2/2 triggered attacks this "GET r0, ctx.self, #14; DEAL_DAMAGE ctx.self, r0, #3; RET"
+def "Ash Seer" planeswalker
+def "Frontline Hold" battle subtype Siege defense 4
+def "Recall Charm" artifact activated {T} "REMOVE_FROM_COMBAT r0; RET" target permanent
+
+[setup]
+card p1 battlefield "Gear Marshal" as @m1
+card p1 battlefield "Gear Marshal" as @m2
+card p1 battlefield "Gear Marshal" as @m3
+card p1 battlefield "Gear Marshal" as @m4
+card p1 battlefield "Recall Charm" as @charm
+card p3 battlefield "Ash Seer" as @seer counter loyalty 5
+card p2 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m1 p2
+p1 attack @m2 @seer
+p1 attack @m3 @hold
+p1 attack @m4 p4
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+# The fourth attacker is removed from combat while its trigger waits on the
+# stack: it attacks nothing when the trigger resolves.
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+p1 activate @charm target @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+counter @seer loyalty 2
+counter @hold defense 4
+life p4 40
+life p1 40
+out-of-combat @m4

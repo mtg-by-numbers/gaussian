@@ -40,7 +40,7 @@ mod codes;
 mod counters;
 mod damage;
 mod discard;
-pub(crate) mod each;
+pub mod each;
 mod effect;
 mod error;
 pub(crate) mod faces;

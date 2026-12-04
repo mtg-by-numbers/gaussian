@@ -29,6 +29,10 @@ use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, sea
 
 use prop::PIPS;
 
+/// The `GET` of `prop::ATTACKED` (M1Z-10, CR 120.3, 506.3).
+#[path = "attacked_by.rs"]
+pub mod attacked_by;
+
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
 pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
@@ -609,6 +613,8 @@ impl Exec<'_> {
             prop::POWER => e.map(|e| e.power as i32 as u32),
             prop::TOUGHNESS => e.map(|e| e.toughness as i32 as u32),
             prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
+            // CR 120.3, 506.3, 508.1b: whom the attacker attacks now.
+            prop::ATTACKED => attacked_by::of(g, &d.view(), si),
             _ => None,
         })
     }
