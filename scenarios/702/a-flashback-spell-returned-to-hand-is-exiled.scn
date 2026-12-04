@@ -1,0 +1,34 @@
+# A spell cast with flashback is exiled instead of being put anywhere else any
+# time it would leave the stack, so an effect that moves it from the stack to
+# its owner's hand (an instant's routine) exiles it instead (CR 702.34a).
+scenario a-flashback-spell-returned-to-hand-is-exiled
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag cast keyword flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+def "Bounce Snare" instant cost {U} target spell does "MOVE r0, #1, #0; RET"
+
+[setup]
+card p1 graveyard "Ember Verse" as @verse
+card p2 hand "Bounce Snare" as @bounce
+mana p2 {U}
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback target p2
+p1 pass
+p2 cast @bounce target @verse
+p2 pass
+p1 pass
+
+[expect]
+zone @verse exile
+count p1 hand 0
+zone @bounce graveyard
+life p2 20

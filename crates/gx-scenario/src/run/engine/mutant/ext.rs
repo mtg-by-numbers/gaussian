@@ -193,6 +193,7 @@ ext_groups! {
     pb8::Pb8,
     pb9::Pb9,
     pb12::Pb12,
+    stack_exits::StackExits,
 }
 
 #[cfg(test)]

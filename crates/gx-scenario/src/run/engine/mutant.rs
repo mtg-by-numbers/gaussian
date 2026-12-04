@@ -285,6 +285,7 @@ groups! {
     pb8::Pb8 + HOMES + SCOPED + PLAN,
     pb9::Pb9 + HOMES + SCOPED + PLAN,
     pb12::Pb12 + HOMES + SCOPED + PLAN,
+    stack_exits::StackExits + HOMES + SCOPED + PLAN,
 }
 
 mod ext;
