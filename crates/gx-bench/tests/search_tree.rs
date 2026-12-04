@@ -107,8 +107,19 @@ fn sixteen_roots_at_64_simulations_refuse_nothing_and_stall_nowhere() {
         "a search that silently refuses is worse than no search:\n{}",
         bad.join("\n")
     );
+    let mut searched = 0;
     for (r, o) in &outs {
-        assert!(o.searched, "root {r}: not searched: {o:?}");
+        // A root whose list holds one candidate once the priority mana
+        // abilities are filtered is decided without a search (cut, one root
+        // edge); every other root must be searched.
+        if !o.searched {
+            assert!(
+                o.cut == 1 && o.root_n == 1 && o.sims == 0,
+                "root {r}: not searched and not a single-candidate cut: {o:?}"
+            );
+            continue;
+        }
+        searched += 1;
         assert_eq!(o.sims, 64, "root {r}: not the whole budget");
         assert_eq!(
             o.scored + o.failures(),
@@ -116,4 +127,5 @@ fn sixteen_roots_at_64_simulations_refuse_nothing_and_stall_nowhere() {
             "root {r}: the simulations are unaccounted for"
         );
     }
+    assert!(searched > 0, "no root was searched at all");
 }

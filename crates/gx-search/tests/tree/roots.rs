@@ -3,6 +3,11 @@
 //! from it, plus the first decision of the first attack declaration with two
 //! or more options and the first `Topic::Target` decision with two or more.
 //!
+//! A root is a *searched* point, so a position whose only actions are a pass
+//! and priority mana abilities is not one (the tree never searches a mana
+//! ability, D1 (b)). The game poses such a position, and it is kept as
+//! [`Fixture::mana`] for the test that holds the filter.
+//!
 //! Copied from `tests/sim/roots.rs` (SR1B's builder): Bazel compiles each
 //! test's sources on its own, so a test cannot share a file with another.
 
@@ -13,7 +18,7 @@ use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, Topic, apply, commander,
     frame_at, step,
 };
-use gx_core::legal;
+use gx_core::legal::{self, class, class_of};
 use gx_policy::{Ctx as PolCtx, Heuristic, answer_with_names};
 use gx_prog::format::FormatId;
 use gx_state::event::EmitStore;
@@ -54,6 +59,10 @@ pub struct Fixture {
     pub attack: Root,
     /// A `Topic::Target` decision.
     pub target: Root,
+    /// A priority decision whose list holds a pass and mana abilities and
+    /// nothing else: not a searched point (D1 (b)), so it is not in
+    /// [`Fixture::all`].
+    pub mana: Root,
 }
 
 impl Fixture {
@@ -130,6 +139,7 @@ pub fn build() -> Option<Fixture> {
     let mut roots: Vec<Root> = Vec::new();
     let mut attack: Option<Root> = None;
     let mut target: Option<Root> = None;
+    let mut mana: Option<Root> = None;
     let mut x = Box::new(Scratch::ZERO);
     {
         let mut g = Box::new(St::EMPTY);
@@ -172,38 +182,40 @@ pub fn build() -> Option<Fixture> {
                 roots.len() >= ROOTS || (periodic >= ROOTS - STACK_ROOTS && stack >= STACK_ROOTS);
             if turn > TURN_CAP
                 || decisions >= MAX_DECISIONS
-                || (full && attack.is_some() && target.is_some())
+                || (full && attack.is_some() && target.is_some() && mana.is_some())
             {
                 break;
             }
             let n = list_codes(&mut x, &mut g, &mut d, book, &dec, &mut code_buf);
+            let list = &code_buf[..n];
+            if mana.is_none() && dec.kind == DecisionKind::Priority {
+                let has = |k: u8| list.iter().any(|&c| class_of(c) == k);
+                let mana_only = list
+                    .iter()
+                    .all(|&c| matches!(class_of(c), class::PASS | class::MANA));
+                if has(class::MANA) && mana_only {
+                    mana = Some(take(&g, &d, dec, list, format!("mana@{decisions}")));
+                }
+            }
             let first_attack = dec.kind == DecisionKind::DeclareAttackers
                 && dec.count >= 2
                 && prev != Some((dec.kind, dec.answerer, dec.frame));
             if first_attack && attack.is_none() {
-                attack = Some(take(
-                    &g,
-                    &d,
-                    dec,
-                    &code_buf[..n],
-                    format!("attack@{decisions}"),
-                ));
+                attack = Some(take(&g, &d, dec, list, format!("attack@{decisions}")));
             }
             if dec.kind == DecisionKind::Choose
                 && dec.topic == Topic::Target
                 && dec.count >= 2
                 && target.is_none()
             {
-                target = Some(take(
-                    &g,
-                    &d,
-                    dec,
-                    &code_buf[..n],
-                    format!("target@{decisions}"),
-                ));
+                target = Some(take(&g, &d, dec, list, format!("target@{decisions}")));
             }
             prev = Some((dec.kind, dec.answerer, dec.frame));
-            let posed = dec.count >= 2 && dec.kind != DecisionKind::Mulligan;
+            // A searched root holds two or more actions the tree may search; a
+            // pass beside mana abilities alone holds one (D1 (b)).
+            let posed = dec.count >= 2
+                && dec.kind != DecisionKind::Mulligan
+                && list.iter().filter(|&&c| class_of(c) != class::MANA).count() >= 2;
             let inside = posed && choose_in_resolution(&mut g, &dec);
             let by_period = posed && decisions >= next && periodic < ROOTS - STACK_ROOTS;
             let by_stack = inside && stack < STACK_ROOTS && decisions >= next_stack;
@@ -213,7 +225,7 @@ pub fn build() -> Option<Fixture> {
                     g: Box::new(*g),
                     d: Box::new(*d),
                     dec,
-                    codes: code_buf[..n].to_vec(),
+                    codes: list.to_vec(),
                 });
                 if by_period {
                     periodic += 1;
@@ -241,7 +253,7 @@ pub fn build() -> Option<Fixture> {
                 &mut *g,
                 chars,
                 &dec,
-                &code_buf[..n],
+                list,
                 &cx,
                 book.choosable_names(),
             );
@@ -270,6 +282,7 @@ pub fn build() -> Option<Fixture> {
         roots,
         attack: attack.expect("the game posed no attack declaration with two options"),
         target: target.expect("the game posed no target decision with two options"),
+        mana: mana.expect("the game posed no priority decision with a mana ability"),
     })
 }
 
