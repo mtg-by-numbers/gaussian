@@ -138,7 +138,8 @@ const FOUND: [Case; 5] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
-        expect: Expect::Unseen("Staging"),
+        // Card pool change (#2080): fills the slot table, no longer staging.
+        expect: Expect::Full("slots"),
     },
     Case {
         policy: Policy::Uniform,
