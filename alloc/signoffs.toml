@@ -63,3 +63,29 @@ pool = "ring"
 max_allocs_per_transition = 0
 max_bytes_per_transition = 0
 reason = "Full journal: one ring of 16 x N = 16 x 32,768 = 524,288 B allocated once when the log is built (it wraps over the oldest rows, no capacity stall) and freed with it; a replay record's action words (4 x 32,768 = 131,072 B), tape words (4 x 65,536 = 262,144 B) and staged words (2 x 32,768 = 65,536 B), and its rollback stamps, one per action (8 x 32,768 = 262,144 B), per tape entry (16 x 21,846 = 349,536 B) and per staged entry (16 x 10,923 = 174,768 B), all allocated once with it; nothing per transition"
+
+# gx-search's two scopes (docs/hld/14-speed-alloc.md `Cost and allocation`;
+# docs/hld/14-speed-alloc.md "Cost" row "search tree nodes" and row "fork for
+# search"): a searcher's node and edge slabs and its value vectors, and the
+# store plus `derived` block of each held world and the child it forks. Both
+# allocate when a search starts and never inside an engine transition, as the
+# `Full` journal allocates its ring once with the log; both are freed with the
+# searcher, and the node slabs are reused (grown only) by later searches.
+#
+# Signed: D-SG1 (12-04), formula D-SEARCH5 (a).
+
+[scope."search.node"]
+crate = "gx-search"
+owner = "operator"
+pool = "node-slab"
+max_allocs_per_transition = 0
+max_bytes_per_transition = 0
+reason = "search tree slabs, sized per search from its simulation budget S and allocated only when a search's budget exceeds the slabs already held (grow only): nodes = S + 2, edges = nodes x 6 (the candidate cap), value vectors = nodes x the build's seat count (one i64 each); reused by later searches, freed with the searcher; nothing per transition and nothing inside a simulation (D-SEARCH5 (a))"
+
+[scope."search.fork"]
+crate = "gx-search"
+owner = "operator"
+pool = "store-slab"
+max_allocs_per_transition = 0
+max_bytes_per_transition = 0
+reason = "search worlds: one store + derived block per held world plus one child, and from stage 4 a snapshot ring of at most 64 forks per held world (about 14 MB at four seats); allocated when a search starts, freed at its end or with the searcher; nothing per transition and nothing inside a simulation (D-SEARCH5 (a))"
