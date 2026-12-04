@@ -39,7 +39,7 @@
 //! # Modules
 //!
 //! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
-//! [`random`], [`replay`], [`fixed`] and [`heuristic`] are the baselines; [`registry`] finds the
+//! [`random`], [`replay`], [`fixed`], [`heuristic`] and [`hbot`] are the baselines; [`registry`] finds the
 //! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
 //! cheating trait and its call; [`obs`] is the generic observability sink and
 //! trace v2 record grammar.
@@ -50,6 +50,7 @@ pub mod clairvoyant;
 pub mod draw;
 pub mod first;
 pub mod fixed;
+pub mod hbot;
 pub mod heuristic;
 pub mod mode;
 pub mod obs;
@@ -68,6 +69,7 @@ pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant, answer_clairvoyant_
 pub use draw::draw;
 pub use first::First;
 pub use fixed::Fixed;
+pub use hbot::Hbot;
 pub use heuristic::Heuristic;
 pub use mode::ViewMode;
 pub use random::Random;

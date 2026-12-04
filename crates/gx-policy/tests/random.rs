@@ -121,17 +121,29 @@ fn the_view_is_the_answerers_and_the_answer_is_clamped() {
 fn the_registry_names_every_baseline() {
     assert_eq!(
         names(),
-        ["first", "random", "fixed", "fixed-commander", "heuristic"]
+        [
+            "first",
+            "random",
+            "fixed",
+            "fixed-commander",
+            "heuristic",
+            "hbot"
+        ]
     );
     for name in names() {
         let b = baseline(name).expect("registered");
         let i = info(name).expect("registered");
         assert_eq!(b.info().name, *name);
         assert!(std::ptr::eq(b.info(), i), "one Info per policy");
-        assert_eq!(i.tier, gx_policy::Tier::Baseline);
+        let tier = if *name == "hbot" {
+            gx_policy::Tier::Experimental
+        } else {
+            gx_policy::Tier::Baseline
+        };
+        assert_eq!(i.tier, tier);
         assert_eq!(
             i.memory_bytes == 0,
-            !name.starts_with("fixed") && *name != "heuristic"
+            !name.starts_with("fixed") && *name != "heuristic" && *name != "hbot"
         );
     }
     assert!(baseline("nope").is_none() && info("nope").is_none());

@@ -72,12 +72,21 @@ fn heuristic_plays_alone_as_in_a_series_shard_e() {
     plays_alone_as_in_a_series("heuristic");
 }
 
-/// Every registered baseline has its own test above.
+/// Every registered baseline has its own test above; `hbot` is Experimental
+/// and has its own series in `tests/hbot*.rs`, not a full game of the picker
+/// decks.
 #[test]
 fn every_baseline_has_a_series_test() {
     assert_eq!(
         names(),
-        &["first", "random", "fixed", "fixed-commander", "heuristic"]
+        &[
+            "first",
+            "random",
+            "fixed",
+            "fixed-commander",
+            "heuristic",
+            "hbot"
+        ]
     );
 }
 
