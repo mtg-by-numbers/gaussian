@@ -178,7 +178,7 @@ pub struct Pending<'a> {
     /// `Choose` frame of `kind::NAME` is pending (CR 201.4, 709.4a).
     pub names: &'a [u32],
     /// The format-legal card-name universe size (`Program::name_count`, ids
-    /// `0..name_count`, CR 201.4). When non-zero on a `kind::NAME` decision,
+    /// `1..=name_count`, CR 201.4). When non-zero on a `kind::NAME` decision,
     /// [`Options`] emits the shortlist followed by one [`Named::NameRange`]
     /// option record covering `[S, S + name_count)` instead of enumerating
     /// every name individually.
@@ -279,8 +279,8 @@ pub enum Named {
     },
     /// The format-legal card-name universe of a `kind::NAME` choice (CR 201.4,
     /// D-AP7): one option record covering `[first, first + count)` in the
-    /// `CHOOSE | idx` action space. Picking name id `id` (`0..count`) submits
-    /// `CHOOSE | (first + id)`.
+    /// `CHOOSE | idx` action space. Picking name id `id` (`1..=count`) submits
+    /// `CHOOSE | (first + id - 1)`.
     NameRange {
         /// First action index of the universe range (`S = choosable_names().len()`).
         first: u32,
@@ -291,12 +291,12 @@ pub enum Named {
 
 impl Named {
     /// For [`Named::NameRange`], builds the `CHOOSE | idx` action code for
-    /// choosing `name_id` (`0..count`), or `None` if `self` is not a range or
-    /// `name_id >= count`.
+    /// choosing `name_id` (`1..=count`, CR 201.4), or `None` if `self` is not a
+    /// range or `name_id` is 0 or above `count`.
     pub const fn pick_name_code(self, name_id: u32) -> Option<u32> {
         match self {
-            Named::NameRange { first, count } if name_id < count => {
-                Some(gx_core::legal::code(class::CHOOSE, first + name_id))
+            Named::NameRange { first, count } if name_id >= 1 && name_id <= count => {
+                Some(gx_core::legal::code(class::CHOOSE, first + name_id - 1))
             }
             _ => None,
         }
@@ -687,7 +687,7 @@ impl<'a> SeatView<'a> {
                     } else if let Some(off) = n.checked_sub(names.len() as u32)
                         && off < name_count
                     {
-                        a.value = off as i32;
+                        a.value = off as i32 + 1;
                     }
                 }
                 Operand::TapPay => {

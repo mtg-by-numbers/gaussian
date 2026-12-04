@@ -491,14 +491,14 @@ impl<G: Layout> Game<G> {
 
     /// The `CHOOSE` operand index for choosing card-name `id` in the pending
     /// `kind::NAME` decision: its shortlist index (`0..S`) if present in the
-    /// game, else its universe index (`S + id`) when `id < Program::name_count()`.
+    /// game, else its universe index (`S + id - 1`) when `1 <= id <= Program::name_count()`.
     fn name_choice_index(&self, id: u32) -> Option<u32> {
         let shortlist = gx_view::ce::part::Program::choosable_names(&self.prog);
         if let Some(idx) = shortlist.iter().position(|&x| x == id) {
             return Some(idx as u32);
         }
         let u = gx_view::ce::part::Program::name_count(&self.prog);
-        (id < u).then(|| shortlist.len() as u32 + id)
+        (id >= 1 && id <= u).then(|| shortlist.len() as u32 + id - 1)
     }
 
     /// Whether the pending `kind::NAME` decision offers the card named `name`.

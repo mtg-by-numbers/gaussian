@@ -18,7 +18,7 @@
 //! row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_blob::StoreCodec;
-use gx_core::control::{Outcome, game};
+use gx_core::control::{Decision, Outcome, game};
 
 use crate::real::{Missing, Real};
 use crate::real_cmdr::{self, SPELLS, link};
@@ -129,9 +129,9 @@ impl Fixture {
             .world
             .reset_commander(&libraries, &cmds, SEED, game::Options::DEFAULT)?;
         while self.world.stats.turns <= TURN_CAP {
-            match self.world.play(&d)? {
-                Outcome::Decision(next) => d = next,
-                _ => break,
+            match next_decision(self.world.play(&d)?)? {
+                Some(next) => d = next,
+                None => break,
             }
         }
         Ok(GameResult {
@@ -151,6 +151,16 @@ impl Fixture {
             .encode(buf)
             .map_err(Error::of("blob encode"))?;
         Ok(buf[..len].to_vec())
+    }
+}
+
+/// The next decision of a played step, or `None` when the game is over. A
+/// `Halt` (a frame with no handler yet) is an error, never a finished game.
+fn next_decision(o: Outcome) -> Result<Option<Decision>, Error> {
+    match o {
+        Outcome::Decision(next) => Ok(Some(next)),
+        Outcome::Halt(k) => Err(Error::at("real_cmdr_whole: halt", k)),
+        Outcome::Over => Ok(None),
     }
 }
 
@@ -221,4 +231,17 @@ pub fn verify_two_iterations() -> Result<Option<TwoGames>, Error> {
         first_store,
         second_store,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_core::control::FrameKind;
+
+    #[test]
+    fn next_decision_ends_on_over_and_rejects_halt() {
+        assert!(next_decision(Outcome::Over).unwrap().is_none());
+        let e = next_decision(Outcome::Halt(FrameKind::Subgame)).expect_err("Halt must fail");
+        assert_eq!(e.at, "real_cmdr_whole: halt");
+    }
 }

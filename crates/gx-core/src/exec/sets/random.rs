@@ -16,8 +16,9 @@
 //! (03 "Randomness").
 //!
 //! A member outside its owner's library (a random bottom from another zone) is
-//! not built: `Unsupported`. The register is left as it was: its members are
-//! still the same objects in the same zone.
+//! not built: `Unsupported`. The reordered cards become new objects (CR 701.20d,
+//! 400.7), so the fold clears their bits from every set register of the tail,
+//! this register included.
 //!
 //! Cost: none when absent (only position `RANDOM` routes here); present, one
 //! `Chance` row per card but the last and one `LibraryRandomBottom` row per

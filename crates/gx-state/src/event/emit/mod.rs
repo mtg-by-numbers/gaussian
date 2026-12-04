@@ -366,13 +366,13 @@ impl<'a, B: MarkOps> Regions<'a, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         // The set tail's stale-slot sweep (02 "Set registers", CR 400.7):
         // saved before the fold, written after it succeeds.
-        let swept = self.swept(kind, ev);
+        let swept = self.swept(kind, ev, payload);
         if matches!(swept, sets::Swept::Nothing) {
             return self.fold_kind(kind, ev, payload);
         }
-        self.sweep_save(swept, ev)?;
+        self.sweep_save(swept, ev, payload)?;
         let (o, mut t) = self.fold_kind(kind, ev, payload)?;
-        t.swept = self.sweep_put(swept, ev);
+        t.swept = self.sweep_put(swept, ev, payload);
         Ok((o, t))
     }
 

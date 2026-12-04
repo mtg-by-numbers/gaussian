@@ -24,7 +24,7 @@ p2 pass
 
 [expect]
 decision p1 choose
-name-choices 5
+name-choices 4
 offered choose "Name Rite"
 offered choose "Lead Captain"
 not-offered choose done

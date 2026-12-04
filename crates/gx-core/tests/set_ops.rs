@@ -604,3 +604,28 @@ RET";
         "red 2, green 3, all 5, white 0"
     );
 }
+
+/// `MOVE_SET` to the bottom in a random order (CR 701.20d, 400.7): the
+/// reordered cards become new objects, so every set register that held them
+/// forgets them, not only the register that was moved.
+#[test]
+fn random_bottom_sweeps_every_register_holding_the_cards() {
+    let text = "\
+TAKE_TOP s0, ctx.controller, #3
+TAKE_TOP s1, ctx.controller, #3
+MOVE_SET s1, #1024, #0
+COUNT_SET r2, s0, #0
+LOSE_LIFE ctx.controller, r2
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+RET";
+    let mut book = Book::new(text, &[]);
+    book.regs = 0x28;
+    let mut w = World::new(book);
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(w.life(caster), life, "both registers lost the new objects");
+}

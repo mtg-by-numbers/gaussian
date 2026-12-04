@@ -202,6 +202,7 @@ const ANY_OWED: FacetSet = OWED_READS[0] | OWED_READS[1] | OWED_READS[2];
 const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
     | EventKind::Draw.mask()
     | EventKind::Shuffle.mask()
+    | EventKind::LibraryRandomBottom.mask()
     | EventKind::PushSpell.mask()
     | EventKind::PushAbility.mask()
     | EventKind::PopStack.mask()
