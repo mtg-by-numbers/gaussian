@@ -325,16 +325,25 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
         );
     // CR 107.4e, 107.4f, 602.2b: each hybrid or Phyrexian symbol is a leg
     // the activator announces, in printed order, before the other legs.
-    let (fixed, flex) = super::pips::split_flex(&a.cost)?;
-    let mut legs: Vec<Leg> = flex
-        .iter()
-        .filter(|_| mutation != Mutation::FlexSymbolDropped)
-        .map(|f| Leg {
-            kind: leg::FLEX_PIP,
-            n: f.pack(),
+    let (fixed, flex, x) = super::pips::split_flex(&a.cost)?;
+    // CR 107.3a, 107.3k: the `{X}` symbols are one announced leg.
+    let mut legs: Vec<Leg> = (x > 0 && mutation != Mutation::ActivatedXDropped)
+        .then_some(Leg {
+            kind: leg::X_MANA,
+            n: x,
             filter: Filter::ANY,
         })
+        .into_iter()
         .collect();
+    legs.extend(
+        flex.iter()
+            .filter(|_| mutation != Mutation::FlexSymbolDropped)
+            .map(|f| Leg {
+                kind: leg::FLEX_PIP,
+                n: f.pack(),
+                filter: Filter::ANY,
+            }),
+    );
     legs.extend(words::legs(a, ids, mutation)?);
     Ok(AbilityRow {
         cost: pips(

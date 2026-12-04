@@ -1,0 +1,71 @@
+# X in an activated ability's cost (CR 107.3k): the activator announces X
+# as the activation begins (CR 602.2b, 601.2b), from 0 to what it can pay,
+# the total locked with that X is paid (CR 601.2f), and the ability's X is
+# the announced value when it resolves (CR 107.3a). Two {X} in one cost
+# take the same value twice (CR 107.3i is the spell's rule; the activation
+# pays X once per symbol).
+scenario x-in-an-activated-cost-is-announced-and-paid
+cites 107.3k
+source cr-rule 107.3k
+seats 4
+format commander
+tag activate cost x multiplayer
+def "Ember Keeper" creature 1/1 activated {X}{R} "GAIN_LIFE ctx.controller, ctx.x; RET"
+def "Twin Ember Keeper" creature 1/1 activated {X}{X} "GAIN_LIFE ctx.controller, ctx.x; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Ember Keeper" as @ember
+card p1 battlefield "Twin Ember Keeper" as @twin
+mana p1 {R}{1}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: with {R} and three more mana, X is 0 to 3; X = 2 pays {2}{R}, and
+# the resolving ability reads 2.
+[actions]
+p1 activate @ember
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 1
+life p1 42
+
+# Case 2: {X}{X} with one mana left: X is 0 only, which pays nothing.
+[actions]
+p1 activate @twin
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 1
+life p1 42

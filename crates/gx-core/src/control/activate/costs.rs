@@ -232,12 +232,13 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 }
 
 /// Whether `ab` carries a leg that records a number on its own stack object
-/// ([`power_x`], CR 400.7j): the frame keeps that object in [`targets`] for
-/// it, as it does for an ability with targets.
+/// ([`power_x`], CR 400.7j; the announced X, `super::xcost`, CR 107.3a): the
+/// frame keeps that object in [`targets`] for it, as it does for an ability
+/// with targets.
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
-        .any(|l| l.kind == leg::SACRIFICE_OTHER_POWER)
+        .any(|l| matches!(l.kind, leg::SACRIFICE_OTHER_POWER | leg::X_MANA))
 }
 
 /// The slots that may pay leg `l`, as a set.
@@ -348,7 +349,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             leg::ONCE_PER_TURN => once = true,
             // CR 118.13: its options are tested together by `flex::pays`.
-            leg::INSTANT_ONLY | leg::FLEX_PIP => {}
+            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -466,7 +467,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
         // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h).
-        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL => cx.set(at + PART, 1, next(i))?,
+        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL | leg::X_MANA => cx.set(at + PART, 1, next(i))?,
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {

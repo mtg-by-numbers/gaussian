@@ -28,9 +28,10 @@ pub fn pips(m: &str, generic_is_colourless: bool) -> Result<Pips, String> {
 }
 
 /// Splits a cost's hybrid and Phyrexian symbols (`{W/U}`, `{2/R}`, `{B/P}`,
-/// `{G/W/P}`; CR 107.4e, 107.4f) from its other symbols: the rest for
-/// [`pips`], and the symbols in printed order.
-pub fn split_flex(m: &str) -> Result<(String, Vec<FlexPip>), String> {
+/// `{G/W/P}`; CR 107.4e, 107.4f) and its `{X}` symbols (CR 107.3a) from its
+/// other symbols: the rest for [`pips`], the symbols in printed order, and
+/// the number of `{X}`.
+pub fn split_flex(m: &str) -> Result<(String, Vec<FlexPip>, u16), String> {
     let colour = |s: &str| match s {
         "W" => Ok(0),
         "U" => Ok(1),
@@ -39,9 +40,13 @@ pub fn split_flex(m: &str) -> Result<(String, Vec<FlexPip>), String> {
         "G" => Ok(4),
         _ => Err(format!("hybrid part {s:?} is not a colour")),
     };
-    let (mut rest, mut flex) = (String::new(), Vec::new());
+    let (mut rest, mut flex, mut x) = (String::new(), Vec::new(), 0);
     for sym in m.split('}').filter(|s| !s.is_empty()) {
         let sym = sym.trim_start_matches('{');
+        if sym == "X" {
+            x += 1;
+            continue;
+        }
         if !sym.contains('/') {
             rest.push_str(&format!("{{{sym}}}"));
             continue;
@@ -55,5 +60,5 @@ pub fn split_flex(m: &str) -> Result<(String, Vec<FlexPip>), String> {
             _ => return Err(format!("mana symbol {{{sym}}} is not built yet")),
         });
     }
-    Ok((rest, flex))
+    Ok((rest, flex, x))
 }

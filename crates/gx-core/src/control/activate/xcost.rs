@@ -1,0 +1,148 @@
+//! `gx-core::control::activate::xcost`: the `{X}` of an activated ability's
+//! mana cost (CR 107.3a, 107.3k, 602.2b, 601.2b, 601.2f), carried as one
+//! [`leg::X_MANA`] leg whose `n` counts the `{X}` symbols.
+//!
+//! The activator announces X first at stage [`super::stage::ANNOUNCE`],
+//! before any hybrid symbol (CR 601.2b), as one `Choose` decision listing
+//! 0 to the largest X it can pay ([`max`]). The answer is written as the
+//! cast's is: onto the ability's stack object as its `cast_x` (`StackWord`
+//! pool `stack_word::X`, which `resolve` reads into `ctx.x`), and onto the
+//! frame's cost plan `x`. Stage `TOTAL` adds `n` times X to the generic part
+//! (CR 601.2f). A mana ability never compiles with the leg (it has no
+//! announcement stage, CR 605.3b).
+//!
+//! Cost: an ability without the leg pays one scan of its legs.
+
+use gx_prog::spell::{Ability, GENERIC, Pips, leg};
+use gx_state::event::Event;
+use gx_state::event::EventKind as K;
+use gx_state::event::emit::stack_word;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+
+use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::afford::Afford;
+use super::{PLAN, X_AT, flex, targets};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+
+/// Whether X is announced yet (`CostPlan.legs[3]`'s low byte).
+const DONE_AT: usize = PLAN + 25;
+
+/// How many `{X}` symbols `ab`'s cost has; 0 for none.
+pub(super) fn count(ab: &Ability<'_>) -> u8 {
+    ab.costs
+        .iter()
+        .find(|l| l.kind == leg::X_MANA)
+        .map_or(0, |l| u8::try_from(l.n).unwrap_or(u8::MAX))
+}
+
+/// Whether X is still to be announced.
+pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> bool {
+    count(ab) > 0 && cx.read(f.at as usize + DONE_AT, 1) == 0
+}
+
+/// `ab`'s cost with X as `x` (CR 107.3a).
+fn with_x(ab: &Ability<'_>, x: u8) -> Pips {
+    let mut c = ab.cost;
+    if let Some(g) = c.get_mut(GENERIC) {
+        *g = g.saturating_add(count(ab).saturating_mul(x));
+    }
+    c
+}
+
+/// The largest X the activator can pay (CR 107.3a, 602.2b; 05 "X max"):
+/// a binary search over X, paying being monotone in it, each step the
+/// listing's own test with that X (its hybrid symbols' options included).
+fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> Result<u8, StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + super::SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32);
+    let mut af = Afford::new();
+    let n = count(ab).max(1);
+    let fixed = ab.cost.get(GENERIC).copied().unwrap_or(0);
+    let (mut lo, mut hi) = (0u8, (u8::MAX - fixed) / n);
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let one = Ability {
+            cost: with_x(ab, mid),
+            ..*ab
+        };
+        let ok = if flex::any(&one) {
+            flex::pays(cx, seat, src.slot, &one, &mut af)?
+        } else {
+            super::afford::pays(cx, seat, src.slot, &one, &mut af)?
+        };
+        if ok {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Ok(lo)
+}
+
+/// The announcement's list: X from 0 to [`max`], as `CHOOSE | X`.
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let hi = max(cx, f, ab)?;
+    for v in 0..=u32::from(hi).min(crate::legal::LIST as u32) {
+        if !sink.push(code(class::CHOOSE, v)) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Records the announced X on the frame and the ability's stack object.
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    action: u32,
+) -> Result<(), StepError> {
+    let v = arg_of(action);
+    if class_of(action) != class::CHOOSE || v > u32::from(max(cx, f, ab)?) {
+        return Err(StepError::OutOfRange);
+    }
+    let at = f.at as usize;
+    cx.set(at + X_AT, 2, u64::from(v))?;
+    cx.set(at + DONE_AT, 1, 1)?;
+    let o = targets::stack_obj(cx, f);
+    if o == ObjRef::NONE {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(v)
+        .with_c(stack_word::c(stack_word::X, 0, 1));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// The announced X added to `cost`'s generic part, once per `{X}` (CR 601.2f).
+pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    cost: &mut Pips,
+) {
+    let x = cx.read(f.at as usize + X_AT, 2) as u16;
+    let add = u16::from(count(ab)).saturating_mul(x);
+    if let Some(g) = cost.get_mut(GENERIC) {
+        *g = u8::try_from(u16::from(*g) + add).unwrap_or(u8::MAX);
+    }
+}

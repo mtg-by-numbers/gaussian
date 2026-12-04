@@ -603,3 +603,39 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     crate::replace::created_body(b, st, &mut row.created)?;
     Ok(())
 }
+
+/// The legs a mana cost's announced parts add (CR 602.2b, 601.2b): one
+/// `leg::X_MANA` counting its `{X}` symbols (CR 107.3a, 107.3k), then one
+/// `leg::FLEX_PIP` per hybrid or Phyrexian symbol in printed order (CR
+/// 107.4e, 107.4f).
+pub(super) fn announced(m: &gx_ir::cost::ManaCost, legs: &mut Vec<spell::Leg>) {
+    let leg = |kind, n| spell::Leg {
+        kind,
+        n,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    if m.x > 0 {
+        legs.push(leg(spell::leg::X_MANA, u16::from(m.x)));
+    }
+    for f in crate::mech::flex_pips(m) {
+        legs.push(leg(spell::leg::FLEX_PIP, f.pack()));
+    }
+}
+
+/// Refuses announced legs the `Activate` frame cannot take: a mana ability
+/// announces nothing, resolving inside a payment (CR 605.3b); eight flex
+/// symbols fill the frame's choices; a sacrificed power's X takes no second
+/// X (CR 107.3a).
+pub(super) fn check_announced(legs: &[spell::Leg], mana: bool, paid: bool) -> Result<(), Refusal> {
+    let flex = legs
+        .iter()
+        .filter(|l| l.kind == spell::leg::FLEX_PIP)
+        .count();
+    if (mana && flex > 0) || flex > super::MAX_FLEX {
+        return Err("engine:flex pip in ability cost".into());
+    }
+    if legs.iter().any(|l| l.kind == spell::leg::X_MANA) && (mana || paid) {
+        return Err("engine:activated X".into());
+    }
+    Ok(())
+}
