@@ -5,7 +5,10 @@ object legs, counters, energy and the rest), compiled to one `PAY_COST` op per
 part. `gx-core::cost` computes the total once (CR 601.2f), and the same parts
 are tested for payability by `mana_potential` and the object-leg check before
 any option is offered. Resolution-time costs ("if you do", "unless") run the
-same op inside a `Resolve` frame. Mechanism:
+same op inside a `Resolve` frame. A payment that is not optional (CR 118.12)
+is the same two ops with `PAY_MUST` on the ask: the engine pays it without
+posing a yes or no, and `Cond::Paid` says whether the cost could be paid.
+Mechanism:
 [casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
 [glossary](../glossary.md).
 
@@ -77,7 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.9d | Additional costs, increases and reductions apply on top of an alternative | `gx-core::cost` total order | `op` | follows |
 | 118.10 | One payment pays one cost | `gx-core::cost` each part consumes its own units and objects | `check` | unknown: not reached |
 | 118.11 | A modified payment still counts as paid | `gx-core::cost` records the part as paid after replacement | `index` | unknown: not reached |
-| 118.12 | "If you do" and "unless" costs at resolution | `gx-core::exec` `PAY_COST` (ask, then pay) inside `Resolve`; `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`) |
+| 118.12 | "If you do" and "unless" costs at resolution; a payment that is not optional | `gx-front::lower::pay` (`Effect::Pay`, `Effect::PayMust`); `gx-compile::routine::pay` (`line`, `line_must`: `PAY_COST` ask, then pay, `PAY_MUST` on a must ask); `gx-core::exec::pay` (inside `Resolve`: `max` 0 asks, 1 pays, 2 pays without asking); `gx-core::control::choose::pay`; the cost-only `Activate` frame | `op` | unknown: not reached (scenarios owed: an unpayable cost is not asked, mutant `AskUnpayable`) |
 | 118.12a | "Unless a player pays" | `gx-core::control::choose` payer decision, then `PAY_COST` | `decision` | follows |
 | 118.12b | Search, then act on the found cards, as a cost-like choice | `gx-core::exec` search op with optional follow-up | `op` | unknown: not reached |
 | 118.13 | Pips payable in several ways (hybrid, Phyrexian) | `gx-core::cost` pip split | `op` | follows |

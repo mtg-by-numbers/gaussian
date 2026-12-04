@@ -2,17 +2,23 @@
 //!
 //! "You may pay [cost]. If you do, ..." is two ops over one result
 //! register `rK` (`gx-compile` `routine::pay`): the **ask** op (`index`
-//! below 16) and the **pay** op (`index` 16 and up); the low bit of
-//! `index` numbers the payment in its routine (`j`, 0 or 1).
+//! below 16, or 32 and up when the payment is not optional) and the **pay**
+//! op (`index` 16 and up); the low bits of `index` number the payment in its
+//! routine (`j`, 0 or 1). The `max` of the `Choose` the op raises says which
+//! of the three it is: 0 asks (optional), 1 pays (the pay op, when `rK`
+//! says yes), 2 pays without asking (a payment that is not optional, CR
+//! 118.12).
 //!
 //! 1. Ask: [`Exec::pay_step`] zeroes `rK` and stops the run with
 //!    [`ExecError::Choose`] of kind `PAY` (`max` 0). The `Resolve` frame
 //!    ([`pay_resolve`]) suspends at the next op and looks up the payment's
 //!    cost entry, [`entry_key`]` = routine | j << 15`, through
 //!    `Program::cost_ability`. A cost the payer cannot pay now is not
-//!    offered (CR 118.12): `rK` stays 0 and the routine runs on. Otherwise
+//!    paid (CR 118.12): `rK` stays 0 and the routine runs on. Otherwise
 //!    a `PAY` `Choose` frame asks yes or no (`control::choose::pay`), whose
-//!    answer lands in `rK`; a seat that left first leaves 0 (CR 800.4a).
+//!    answer lands in `rK`; a seat that left first leaves 0 (CR 800.4a). A
+//!    **must** payment (the ask's index carries `PAY_MUST`, `max` 2) poses no
+//!    question: the run stops past the pair and [`pay_resolve`] pays at once.
 //! 2. Pay: with `rK` 0 the op does nothing. With 1 it zeroes `rK` and stops
 //!    the run again (`max` 1); [`pay_resolve`] suspends past the op, opens
 //!    an undo mark (D6) and writes 1 into `rK` **inside** it, then pushes
@@ -26,7 +32,8 @@
 //!    its "otherwise" branch. No stack object, no priority, no pass reset.
 //!
 //! Cost: none for a routine without the op. One affordability test per ask,
-//! one `Choose` frame; a yes adds one `Activate` frame and one mark.
+//! one `Choose` frame; a yes adds one `Activate` frame and one mark. A
+//! must payment has no `Choose` frame, so it costs one decision less.
 
 use core::mem::offset_of;
 
@@ -50,6 +57,9 @@ use super::{Exec, ExecError, Routine};
 
 /// The `index` operand's phase bit: set on the paying op.
 const PAY_PHASE: u16 = 16;
+/// The ask op's must bit: set on a payment that is not optional, which pays
+/// without asking (CR 118.12).
+pub const PAY_MUST: u16 = 32;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
@@ -83,7 +93,8 @@ impl Exec<'_> {
         if self.open {
             return Err(ExecError::BatchNested(pc));
         }
-        let paying = ix >= PAY_PHASE;
+        let paying = ix & PAY_PHASE != 0;
+        let must = ix & PAY_MUST != 0;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
@@ -121,12 +132,19 @@ impl Exec<'_> {
         let seat = Self::seat(g, ctl, pc, op)?;
         // No answer yet is "not paid": a seat that leaves first declines.
         self.set(a, 0);
+        // A must payment pays at the ask and resumes past its paired pay op
+        // (`pay_resolve`'s `max` 2); every other op resumes at the next one.
+        let next = if must {
+            pc.wrapping_add(2)
+        } else {
+            pc.wrapping_add(1)
+        };
         Err(ExecError::Choose {
-            pc: pc.wrapping_add(1),
+            pc: next,
             kind: kind::PAY,
             seat,
             min: (ix % PAY_PHASE) as u8,
-            max: u8::from(paying),
+            max: if must { 2 } else { u8::from(paying) },
             reg,
         })
     }

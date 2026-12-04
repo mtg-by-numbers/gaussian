@@ -21,6 +21,12 @@ fn pay(cost: Vec<CostPart>) -> Effect {
     }))
 }
 
+fn must(cost: Vec<CostPart>) -> Effect {
+    Effect::PayMust(Box::new(Pay {
+        cost: Cost { parts: cost },
+    }))
+}
+
 fn two() -> CostPart {
     CostPart::Mana(ManaCost {
         generic: 2,
@@ -81,6 +87,34 @@ fn a_payment_is_an_ask_and_a_pay_over_one_register() {
         o.iter().any(|i| i.op == Opcode::Max),
         "the condition reads a copy of the register"
     );
+}
+
+/// CR 118.12: a payment that is not optional is the same two ops over one
+/// register, the ask op carrying `PAY_MUST` (bit 5) so the engine pays at
+/// once instead of asking; `Cond::Paid` reads the same copy of the register
+/// as it does after an optional payment.
+#[test]
+fn a_mandatory_payment_asks_with_the_must_bit() {
+    let b = body(vec![must(vec![two()]), if_paid(0, vec![draw(2)])]);
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    let pays: Vec<&Instr> = o.iter().filter(|i| i.op == Opcode::PayCost).collect();
+    assert_eq!(pays.len(), 2);
+    let [ask, go] = [pays[0], pays[1]];
+    assert_eq!(ask.args[0], Arg::Reg(0), "the ask's result register");
+    assert_eq!(ask.args[1], Arg::Imm(32), "payment 0, a must ask");
+    assert_eq!(go.args[0], Arg::Reg(0), "one result register");
+    assert_eq!(go.args[1], Arg::Imm(16), "payment 0, paying");
+    assert_eq!(ask.args[2], go.args[2], "one cost entry");
+    // Everything after the pair, the condition's copy included, is the
+    // optional payment's own routine.
+    let optional = compile(
+        &body(vec![pay(vec![two()]), if_paid(0, vec![draw(2)])]),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    assert_eq!(c.ops[2..], optional.ops[2..]);
+    assert_eq!(c.words, optional.words);
 }
 
 /// A routine makes two payments at most (the entry key has one bit for it).

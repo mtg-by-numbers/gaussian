@@ -7,6 +7,12 @@
 //! PAY_COST rK, #(16+j), #F    pay: when rK says yes, the cost is paid, else rK is 0
 //! ```
 //!
+//! A payment that is not optional is the same pair with [`PAY_MUST`] (bit
+//! 5) added to the ask's index: `#(32+j)`. The ask then pays at once
+//! (neither op poses a question) and skips its paired pay op; `Cond::Paid`
+//! still reads the register, so "if you do" says whether the cost was paid
+//! (CR 118.12).
+//!
 //! `j` (0 or 1) numbers the payment among the routine's, in order, and `#F`
 //! is the offset of the payment's **cost entry** in the routine's constant
 //! pool: its words are written by [`entry`] and read back by the program
@@ -36,6 +42,9 @@ use gx_prog::spell::{self, GENERIC, Pips};
 pub const MAX_PER_ROUTINE: usize = 2;
 /// The pay op's phase bit in its `index` operand: set for the paying op.
 pub const PAY_PHASE: u16 = 16;
+/// The ask op's must bit in its `index` operand: set for a payment that is
+/// not optional, which pays at once (CR 118.12).
+pub const PAY_MUST: u16 = 32;
 
 /// The pips of a mana cost as the engine's eight bytes.
 fn pips(m: &ManaCost) -> Pips {
@@ -151,13 +160,25 @@ fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
             let mut it = rest.split(", ");
             let r: u8 = it.next()?.parse().ok()?;
             let ix: u16 = it.next()?.strip_prefix('#')?.parse().ok()?;
-            Some((r, ix >= PAY_PHASE, ix % PAY_PHASE))
+            Some((r, ix & PAY_PHASE != 0, ix % PAY_PHASE))
         })
         .collect()
 }
 
 /// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    pair(x, c, t, 0)
+}
+
+/// Compiles a payment `x` that is not optional into `t` (CR 118.12): the
+/// same ask op with [`PAY_MUST`], then the pay op the engine skips.
+pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    pair(x, c, t, PAY_MUST)
+}
+
+/// The pair of ops one payment is: the ask op whose `index` carries `bit`
+/// (0, or [`PAY_MUST`]), then the pay op.
+fn pair(x: &Pay, c: &mut Compiled, t: &mut Text<'_>, bit: u16) -> Result<(), Refusal> {
     let j = ops(t).iter().filter(|o| !o.1).count();
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
@@ -166,7 +187,10 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     let off = c.words.len();
     c.words.extend(words);
     let k = t.reg()?;
-    t.lines.push(format!("PAY_COST r{k}, #{j}, #@F{off}"));
+    t.lines.push(format!(
+        "PAY_COST r{k}, #{}, #@F{off}",
+        usize::from(bit) + j
+    ));
     t.lines.push(format!(
         "PAY_COST r{k}, #{}, #@F{off}",
         usize::from(PAY_PHASE) + j

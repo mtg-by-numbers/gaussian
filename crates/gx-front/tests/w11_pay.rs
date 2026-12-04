@@ -1,8 +1,9 @@
 //! The pay family's lowering (`gx_front::lower::pay`): a `PayCost` the
-//! controller makes optionally lowers to `Effect::Pay` with the activation
-//! cost's parts (CR 118.12, 608.2c), and `PaymentChosen` to `Cond::Paid`;
-//! another payer and a payment that is not optional refuse by name. The pay
-//! family edits this file alone.
+//! controller makes lowers to `Effect::Pay` when it is optional and to
+//! `Effect::PayMust` when it is not, with the activation cost's parts (CR
+//! 118.12, 608.2c), and `PaymentChosen` to `Cond::Paid`; another payer and a
+//! payment that says nothing about `optional` refuse by name. The pay family
+//! edits this file alone.
 
 gx_alloc::install!();
 
@@ -30,12 +31,12 @@ fn pay_registers_its_kinds() {
     for k in ["Operation::PayCost", "Condition::PaymentChosen"] {
         assert!(pay::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(pay::VERSION, "pay/1");
+    assert_eq!(pay::VERSION, "pay/2");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "pay")
         .expect("the family is registered");
-    assert_eq!(f.version, "pay/1");
+    assert_eq!(f.version, "pay/2");
     assert!(f.kinds.contains(&"Operation::PayCost"));
 }
 
@@ -64,17 +65,35 @@ fn a_discard_is_a_part() {
     ));
 }
 
-/// Another player's payment and a mandatory one are refused by name, so each
-/// is counted.
+/// CR 118.12: a payment that is not optional lowers to `Effect::PayMust`:
+/// no yes-or-no is posed and `Cond::Paid` says whether the cost was paid.
 #[test]
-fn another_payer_and_a_mandatory_payment_refuse() {
+fn a_mandatory_payment_by_the_controller_lowers() {
+    let e = ability::effect(&op(YOU, false, TWO)).expect("lowers");
+    let Effect::PayMust(p) = e else {
+        panic!("{e:?}")
+    };
+    let want = ManaCost {
+        generic: 2,
+        ..ManaCost::default()
+    };
+    assert_eq!(p.cost.parts, vec![CostPart::Mana(want)]);
+}
+
+/// Another player's payment and one that says nothing about `optional` are
+/// refused by name, so each is counted.
+#[test]
+fn another_payer_and_a_missing_optional_refuse() {
     let other = r#"{"args":{"kind":"All"},"kind":"FirstWilling"}"#;
     assert_eq!(
         ability::effect(&op(other, true, TWO)).err().as_deref(),
         Some("shape:pay other player")
     );
+    let silent = json(
+        r#"{"kind":"PayCost","args":{"cost":{"parts":[{"Mana":[{"Generic":2}]}]},"player":{"kind":"AbilityController"}}}"#,
+    );
     assert_eq!(
-        ability::effect(&op(YOU, false, TWO)).err().as_deref(),
+        ability::effect(&silent).err().as_deref(),
         Some("shape:pay mandatory")
     );
 }
