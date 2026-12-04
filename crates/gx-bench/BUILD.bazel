@@ -51,6 +51,7 @@ gx_tests(
     lib = ":gx_bench",
     card_data = [
         "autopay_real_game",
+        "fork_extent",
         "legal_alias",
         "legality_memo",
         "link",
