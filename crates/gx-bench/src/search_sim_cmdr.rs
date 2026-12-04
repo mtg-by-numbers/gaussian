@@ -530,6 +530,14 @@ pub fn search_sim_cmdr_d32_mark(n: u64) -> Result<Run, Error> {
 pub fn search_sim_cmdr_d32_fork(n: u64) -> Result<Run, Error> {
     search_sim_cmdr(n, 32, Child::Fork)
 }
+/// Depth 48, mark.
+pub fn search_sim_cmdr_d48_mark(n: u64) -> Result<Run, Error> {
+    search_sim_cmdr(n, 48, Child::Mark)
+}
+/// Depth 48, fork.
+pub fn search_sim_cmdr_d48_fork(n: u64) -> Result<Run, Error> {
+    search_sim_cmdr(n, 48, Child::Fork)
+}
 
 /// The sameness report (`gx-bench --search-sim-cmdr`): each root, then each
 /// simulation's leaf, and per (depth, child) the fold of every simulation of

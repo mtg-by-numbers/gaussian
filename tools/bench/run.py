@@ -89,6 +89,8 @@ COUNTS = {
     "search_sim_cmdr_d8_fork": (0, 528),
     "search_sim_cmdr_d32_mark": (0, 528),
     "search_sim_cmdr_d32_fork": (0, 528),
+    "search_sim_cmdr_d48_mark": (0, 528),
+    "search_sim_cmdr_d48_fork": (0, 528),
 }
 # Every (bench, seats) `gx-bench --list` prints, in its order (crates/gx-bench/src/suite.rs `all()`): the
 # pins workflow reads this where it cannot build gx-bench. tools/bench/test_run.py checks it against the list.
@@ -99,7 +101,8 @@ _SUITE = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replac
           "search_sim_d0_mark_autopay", "search_sim_d0_fork_autopay", "search_sim_d8_mark_autopay",
           "search_sim_d8_fork_autopay", "search_sim_d32_mark_autopay", "search_sim_d32_fork_autopay"]
 _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_sim_cmdr_d32_mark",
-                  "search_sim_cmdr_d32_fork", "statics_dirty1"]
+                  "search_sim_cmdr_d32_fork", "search_sim_cmdr_d48_mark", "search_sim_cmdr_d48_fork",
+                  "statics_dirty1"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
