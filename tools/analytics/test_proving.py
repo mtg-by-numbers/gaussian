@@ -95,6 +95,134 @@ class RatesFromFixture(unittest.TestCase):
         self.assertNotIn(p.NO_DATA, svg)
 
 
+class MeasuredRates(unittest.TestCase):
+    """A rate divides by the scenarios the check measured, never by the ones it could not."""
+
+    def setUp(self):
+        self.data = p.read_strength(os.path.join(FIXTURES, "strength-unrevertable.json"))
+
+    def test_vacuous_rate_divides_by_measured_scenarios(self):
+        rates = p.compute_rates(self.data["rows"])
+        self.assertEqual(rates["vacuous_rate"], 50.0)
+        self.assertEqual(rates["measured"], 2)
+
+    def test_every_scenario_share_divides_by_measured_and_unmeasured_does_not(self):
+        rates = p.compute_rates(self.data["rows"])
+        self.assertEqual((rates["red"], rates["absent"], rates["vacuous"], rates["unrevertable"]),
+                         (1, 0, 1, 8))
+        self.assertEqual(rates["happy_path_rate"], 0.0)
+        self.assertEqual(rates["red_scenario_rate"], 50.0)
+        self.assertEqual(rates["total"], 10)
+        self.assertEqual(rates["unrevertable_rate"], 80.0)
+
+    def test_all_unrevertable_leaves_no_measured_share(self):
+        row = p.normalize_row({"commit": "a" * 40, "date": "2026-12-02T09:00:00Z",
+                               "counts": {"unrevertable": 4}, "verdict": "unrevertable"})
+        rates = p.compute_rates([row])
+        self.assertEqual(rates["measured"], 0)
+        self.assertIsNone(rates["vacuous_rate"])
+        self.assertIsNone(rates["happy_path_rate"])
+        self.assertIsNone(rates["red_scenario_rate"])
+        self.assertEqual(rates["unrevertable_rate"], 100.0)
+
+    def test_partial_counts_get_their_own_keys_and_no_numerator(self):
+        row = p.normalize_row({
+            "commit": "a" * 40,
+            "date": "2026-12-02T09:00:00Z",
+            "counts": {"red": 1, "absent": 0, "vacuous": 0, "unrevertable": 0,
+                       "vacuous_partial": 3, "absent_partial": 2},
+        })
+        self.assertEqual((row["vacuous_partial"], row["absent_partial"]), (3, 2))
+        rates = p.compute_rates([row])
+        self.assertEqual((rates["vacuous_partial"], rates["absent_partial"]), (3, 2))
+        self.assertEqual(rates["measured"], 1)
+        self.assertEqual(rates["vacuous_rate"], 0.0)
+        self.assertEqual(rates["happy_path_rate"], 0.0)
+        self.assertEqual(rates["red_scenario_rate"], 100.0)
+
+    def test_no_partial_keys_when_no_row_carries_them(self):
+        rates = p.compute_rates(self.data["rows"])
+        self.assertNotIn("vacuous_partial", rates)
+        self.assertNotIn("absent_partial", rates)
+
+
+class RowKinds(unittest.TestCase):
+    """A row's kind comes from its skip reason; a reasonless old row is unknown, never guessed."""
+
+    def row(self, **raw):
+        base = {"commit": "a" * 40, "date": "2026-12-01T09:00:00Z", "pr": 1}
+        base.update(raw)
+        return p.normalize_row(base)
+
+    def test_each_skip_reason_maps_to_its_kind(self):
+        cases = [
+            ("no new or changed scenario", p.NO_SCENARIO),
+            ("no production change (scenario-only; its proof is the mutant)", p.SCENARIO_ONLY),
+            ("some other reason", p.OTHER_SKIP),
+        ]
+        for reason, kind in cases:
+            got = self.row(verdict="skip", skip=reason)
+            self.assertEqual(got["kind"], kind, reason)
+            self.assertEqual(got["verdict"], "skip")
+
+    def test_a_row_with_counts_is_measured_and_a_reasonless_old_row_is_unknown(self):
+        got = self.row(counts={"red": 1, "absent": 0, "vacuous": 0, "unrevertable": 0})
+        self.assertEqual(got["kind"], p.MEASURED)
+        # Both shapes of a row recorded before the reason was kept.
+        self.assertEqual(self.row(verdict="skip")["kind"], p.UNKNOWN)
+        self.assertEqual(self.row()["kind"], p.UNKNOWN)
+
+    def test_kind_survives_dump_and_read(self):
+        dumped = p.dump_strength({"rows": [self.row(verdict="skip", skip="no new or changed scenario")]})
+        self.assertIn('"kind": "no-scenario"', dumped)
+        self.assertIn('"kind": "no-scenario"', json.dumps(self.row(kind=p.NO_SCENARIO)))
+
+
+class KindsOnThePage(unittest.TestCase):
+    """The two new tiles count the scenarios and merges the check did not measure."""
+
+    ROWS = [
+        {"commit": "a" * 40, "date": "2026-12-02T09:00:00Z", "pr": 1,
+         "counts": {"red": 1, "absent": 0, "vacuous": 1, "unrevertable": 8}},
+        {"commit": "b" * 40, "date": "2026-12-02T08:00:00Z", "pr": 2,
+         "verdict": "skip", "skip": "no new or changed scenario"},
+        {"commit": "c" * 40, "date": "2026-12-02T07:00:00Z", "pr": 3, "verdict": "skip"},
+        {"commit": "d" * 40, "date": "2026-11-01T07:00:00Z", "pr": 4,
+         "verdict": "skip", "skip": "no production change (scenario-only; its proof is the mutant)"},
+    ]
+
+    def page(self):
+        tmp = make_scratch()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, p.STRENGTH_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"schema": 1, "rows": self.ROWS}, fh)
+        return p.generate(tmp)[os.path.join(tmp, p.PAGE_REL)]
+
+    def test_measured_and_unmeasured_tiles(self):
+        md = self.page()
+        self.assertIn('<span class="stat-q">Vacuous rate</span>'
+                      '<span class="stat-v">50.0%</span>'
+                      '<span class="stat-u">1 of 2 measured scenarios, last 7 days</span>', md)
+        self.assertIn('<span class="stat-q">Unmeasured (unrevertable)</span>'
+                      '<span class="stat-v">80.0%</span>'
+                      '<span class="stat-u">8 of 10 recorded scenarios, last 7 days</span>', md)
+
+    def test_no_scenario_tile_counts_named_skips_only(self):
+        md = self.page()
+        self.assertIn('<span class="stat-q">Production changes with no scenario</span>'
+                      '<span class="stat-v">1</span>'
+                      '<span class="stat-u">of 3 recorded merges (1 unknown), last 7 days</span>', md)
+
+    def test_per_merge_table_has_a_kind_column(self):
+        md = self.page()
+        self.assertIn("| Verdict | Kind |", md)
+        self.assertIn("| no-scenario |", md)
+        self.assertIn("| unknown |", md)
+        self.assertIn("| scenario-only |", md)
+
+
 class NoInputState(unittest.TestCase):
     def test_missing_inputs_render_no_data_yet_never_zero(self):
         tmp = make_scratch()
@@ -103,7 +231,7 @@ class NoInputState(unittest.TestCase):
         md = out[os.path.join(tmp, p.PAGE_REL)]
         svg = out[os.path.join(tmp, p.TREND_SVG_REL)]
 
-        self.assertEqual(md.count(f'<span class="stat-v">{p.NO_DATA}</span>'), 6)
+        self.assertEqual(md.count(f'<span class="stat-v">{p.NO_DATA}</span>'), 8)
         self.assertNotIn('<span class="stat-v">0</span>', md)
         self.assertNotIn('<span class="stat-v">0.0%</span>', md)
         self.assertIn(f"Per-merge red-first history: {p.NO_DATA}.", md)

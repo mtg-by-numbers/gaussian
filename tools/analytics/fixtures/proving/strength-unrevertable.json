@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "doc": "fixture strength.json for tools/analytics/test_proving.py: one merge whose units did not build",
+  "rows": [
+    {"absent": 0, "commit": "9999999999999999999999999999999999999999", "date": "2026-12-02T09:00:00+00:00", "pr": 1101, "red": 1, "unrevertable": 8, "vacuous": 1, "verdict": "none-red"}
+  ]
+}
