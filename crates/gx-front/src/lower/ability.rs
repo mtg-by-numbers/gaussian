@@ -12,7 +12,7 @@
 use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
+use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{
     Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
@@ -563,21 +563,7 @@ fn is_public_zone(z: gx_ir::filter::Zone) -> bool {
     }
 }
 
-pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
-    let l = l.unwrap_or(null_v());
-    if !(null(l.get("activators"))
-        && null(l.get("condition"))
-        && null(l.get("keyword"))
-        && empty(l.get("modifiers"))
-        && is_false(l.get("once")))
-    {
-        return Err(shape("activation limits"));
-    }
-    Ok(Limits {
-        sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
-        once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
-    })
-}
+pub(super) use super::act_cond::limits;
 
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
     Ok(match p {
@@ -713,8 +699,16 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                     field(x, "origin").str().unwrap_or("?")
                 ));
             }
+            let mut c = cost(field(x, "cost"))?;
+            if let Some(part) = super::act_mods::reduce(
+                x.get("limits")
+                    .and_then(|l| l.get("modifiers"))
+                    .unwrap_or(&Value::Null),
+            )? {
+                c.parts.push(part);
+            }
             Ok(Ability::Activated {
-                cost: cost(field(x, "cost"))?,
+                cost: c,
                 limits: limits(x.get("limits"))?,
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })

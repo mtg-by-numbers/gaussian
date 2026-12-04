@@ -39,7 +39,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, leg};
 use gx_state::event::emit::{close_mark_logged, open_mark_logged};
 use gx_state::event::{EmitStore, Event, EventKind as K, rollback};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
@@ -493,7 +493,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
-        stage::TOTAL => total(cx, f, seat, &ab),
+        stage::TOTAL => total(cx, f, seat, src.slot, &ab),
         stage::MANA => super::pay::open(cx, f, seat),
         stage::COSTS => {
             // Every cost leg reads `chars` (`costs::each`): pull once here so
@@ -522,15 +522,22 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// 602.2b, 601.2f: the cost into the plan, then the mana window (601.2g)
 /// for a non-mana ability whose total the pool does not pay, else straight
-/// to pay. The choice is made here, so an activation the pool pays writes
-/// the frame and events it always did.
+/// to pay. The total is locked here (601.2f): an activation that costs less
+/// per permanent counts them now, once ([`costs::reduce`], 118.7). The
+/// choice is made here, so an activation the pool pays writes the frame and
+/// events it always did.
 fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
+    slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
-    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(ab.cost))?;
+    if ab.costs.iter().any(|l| l.kind == leg::REDUCE_EACH) {
+        cx.pull(ViewId::Chars)?;
+    }
+    let cost = costs::reduce::cost(cx, seat, slot, ab);
+    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
     let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat)? {
         stage::MANA
     } else {

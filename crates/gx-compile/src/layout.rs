@@ -21,7 +21,7 @@
 //!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, ActCond};
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
@@ -257,6 +257,11 @@ fn ability_row(
             other => legs.push(leg(other, st)?),
         }
     }
+    // CR 602.5b: "activate only if you control ..." is a restriction leg the
+    // engine checks when the ability is offered and passes at the cost stage.
+    if let Some(ActCond::Controls { n, filter: f }) = &limits.cond {
+        legs.push(parts::requires_control(*n, f, st)?);
+    }
     if limits.once_each_turn {
         legs.push(spell::Leg {
             kind: spell::leg::ONCE_PER_TURN,
@@ -422,7 +427,7 @@ fn abilities<'a>(
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
-                    let r = ability_row(cost, *limits, b, st, id)?;
+                    let r = ability_row(cost, limits.clone(), b, st, id)?;
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }
