@@ -1,0 +1,18 @@
+# The M1 soak on the committed id lists: 8,000 games. By hand.
+[run]
+name = "m1-soak"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [1, 2000]
+cap = 20000
+out = "out/m1-soak.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0

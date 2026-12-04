@@ -1,0 +1,6 @@
+# The suites `crates/gx-bench/tests/play_suites.rs` embeds.
+filegroup(
+    name = "suites",
+    srcs = glob(["*.toml"]),
+    visibility = ["//crates/gx-bench:__pkg__"],
+)

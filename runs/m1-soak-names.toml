@@ -1,0 +1,19 @@
+# The M1 soak on the player's name lists (GX_DECKS_DIR/precons), all 24
+# seat orders: 7,200 games. By hand.
+[run]
+name = "m1-soak-names"
+decks = ["001", "002", "004", "005"]
+lists = "names"
+standins = true
+orders = "all"
+seeds = [1, 300]
+cap = 20000
+out = "out/m1-soak-names.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+loops = 0
+panics = 0
+errors = 0

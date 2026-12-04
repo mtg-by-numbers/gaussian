@@ -24,6 +24,9 @@ gx-log = { path = "../gx-log" }
 gx-policy = { path = "../gx-policy" }
 
 [dev-dependencies]
+# GP1 run files, owner 12-04: the `play` example and its test read TOML run files.
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
 gx-encode = { path = "../gx-encode" }
 gx-oracle = { path = "../gx-oracle" }
 
