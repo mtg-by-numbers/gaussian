@@ -119,13 +119,15 @@ impl EdgeBook {
         let mut cond_ops = Vec::with_capacity(unit::TYPES);
         let mut cond_consts = [0u32; 2 * unit::TYPES];
         for t in 0..unit::TYPES {
-            // A forward if/else the potential's branch analyzer reads: the
+            // A forward if/else the potential's branch analyzer reads, in the
+            // layout `Effect::If` compiles to since #1851 (`JUMP_IF` onto the
+            // `then` arm, `otherwise` as the fall-through; CR 608.2b): the
             // condition is constant (1 <= 0), so the ability always adds two
             // units and guarantees at least one.
             let text = format!(
-                "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k{}\nJUMP #6\nADD_MANA ctx.controller, k{}\nRET",
-                2 * t,
-                2 * t + 1
+                "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF r2, #5\nADD_MANA ctx.controller, k{}\nJUMP #6\nADD_MANA ctx.controller, k{}\nRET",
+                2 * t + 1,
+                2 * t
             );
             let mut ops = vec![Op::ZERO; 8];
             let n = gx_prog::op::assemble(&text, &mut ops).expect("conditional mana");
@@ -139,14 +141,14 @@ impl EdgeBook {
         // predicate is constant true, so this land adds its red arm.
         let mut split_ops = vec![Op::ZERO; 8];
         let sn = gx_prog::op::assemble(
-            "LOAD r1, #1\nLE r2, r1, #2\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nRET",
+            "LOAD r1, #1\nLE r2, r1, #2\nJUMP_IF r2, #5\nADD_MANA ctx.controller, k1\nJUMP #6\nADD_MANA ctx.controller, k0\nRET",
             &mut split_ops,
         )
         .expect("split mana");
         split_ops.truncate(sn);
         let mut branch_ops = vec![Op::ZERO; 8];
         let bn = gx_prog::op::assemble(
-            "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF_NOT r2, #5\nADD_MANA ctx.controller, k0\nJUMP #6\nADD_MANA ctx.controller, k1\nRET",
+            "LOAD r1, #1\nLE r2, r1, #0\nJUMP_IF r2, #5\nADD_MANA ctx.controller, k1\nJUMP #6\nADD_MANA ctx.controller, k0\nRET",
             &mut branch_ops,
         )
         .expect("branch mana");
