@@ -207,7 +207,7 @@ groups! {
     cr2_queries::Cr2Queries,
     cr2_tokens::Cr2Tokens + HOMES + SCOPED,
     cr2_keywords::Cr2Keywords + SCOPED,
-    cr2_layouts::Cr2Layouts,
+    cr2_layouts::Cr2Layouts + SCOPED,
     cr2_damage::Cr2Damage,
 }
 

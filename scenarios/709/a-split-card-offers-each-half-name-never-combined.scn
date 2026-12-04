@@ -29,7 +29,7 @@ p2 pass
 
 [expect]
 decision p1 choose
-name-choices 9
+name-choices 8
 offered choose "Name Rite"
 offered choose "Left Half"
 offered choose "Right Half"
@@ -41,7 +41,7 @@ not-offered choose done
 p1 choose "Left Half"
 
 [expect]
-life p1 23
+life p1 22
 zone @rite1 graveyard
 decision p1 priority main1
 
@@ -57,6 +57,6 @@ decision p1 choose
 p1 choose "Right Half"
 
 [expect]
-life p1 27
+life p1 25
 zone @rite2 graveyard
 decision p1 priority main1

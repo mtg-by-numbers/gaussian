@@ -239,3 +239,75 @@ fn name_choice_scenarios_and_mutants_fail_at_expected_facts() {
         );
     }
 }
+
+/// CR 201.4, 111.3: the name universe is dense over the defs that are cards.
+/// A combined split parent row and a def that only serves as a token's face
+/// are not card names, so they leave no gap in `1..=name_count`.
+#[test]
+fn the_name_universe_is_dense_and_skips_token_faces() {
+    let engine = setup_engine(
+        r#"scenario name-universe-dense
+cites 201.4 111.3
+source cr-rule 201.4
+seats 2
+def "Name Rite" sorcery cost {0} choose-name
+def "Spark Maker" sorcery cost {0} token 1 "Spark Token"
+def "Spark Token" creature 1/1
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R}
+def "Frost Half" instant cost {U}
+def "Late Bear" creature 2/2
+
+[setup]
+card p1 hand "Name Rite" as @rite
+turn p1 main1
+"#,
+    );
+    let prog = engine.program().expect("program after setup");
+    let mut ids: Vec<u32> = [
+        "Name Rite",
+        "Spark Maker",
+        "Ember Half",
+        "Frost Half",
+        "Late Bear",
+    ]
+    .iter()
+    .map(|n| prog.name_id(n).expect("a defined def"))
+    .collect();
+    ids.sort_unstable();
+    assert_eq!(prog.name_count(), 5, "five defs are card names: {ids:?}");
+    assert_eq!(ids, vec![1, 2, 3, 4, 5], "the universe is dense 1..=5");
+    let token = prog.name_id("Spark Token").expect("Spark Token id");
+    assert!(
+        token >= 0x10000,
+        "a token face is not in the universe: {token:#x}"
+    );
+}
+
+/// CR 201.4, 111.9: a def that is both a token's face and a card placed in
+/// the game keeps a name a player may choose — through the in-game shortlist,
+/// though its row is a token face and so out of the format universe.
+#[test]
+fn a_shared_name_card_stays_choosable_through_the_shortlist() {
+    let engine = setup_engine(
+        r#"scenario shared-name-token-and-card
+cites 201.4 111.9
+source cr-rule 111.9
+seats 2
+def "Whisker the Brave" legendary creature 1/1
+def "Rally the Brave" sorcery cost {R} token 1 "Whisker the Brave"
+
+[setup]
+card p1 battlefield "Whisker the Brave" as @card
+card p1 hand "Rally the Brave" as @rally
+turn p1 main1
+"#,
+    );
+    let prog = engine.program().expect("program after setup");
+    let whisker = prog.name_id("Whisker the Brave").expect("Whisker id");
+    assert!(
+        prog.choosable_names().contains(&whisker),
+        "a card in the game names its name: {whisker:#x} not in {:?}",
+        prog.choosable_names()
+    );
+}
