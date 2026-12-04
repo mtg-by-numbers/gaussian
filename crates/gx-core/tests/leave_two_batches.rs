@@ -381,3 +381,30 @@ fn a_dropped_concession_row_ceases_nothing() {
     assert!(r, "a batch was proposed");
     w.nothing_left(from, owned);
 }
+
+/// CR 800.4a: a departure batch for a seat that has nothing left to stage,
+/// proposed while another seat's tail is still owed, is empty, not a capacity
+/// stall; the other seat's rest is proposed by `leave_rest`.
+#[test]
+fn an_empty_batch_beside_an_owed_tail_is_not_a_stall() {
+    let mut w = W::new(10, 4);
+    w.step();
+    // Seat 1 departs whole (its objects cease, the bit ends clear).
+    let (r, _) = w.concede(1);
+    assert!(r);
+    assert_eq!(w.flags() & TAIL_OWED, 0);
+    // Seat 0 has left and owes its tail.
+    for ev in [
+        Event::new(K::SeatLeaves, 0).with_b(1 << 0),
+        Event::new(K::TailOwed, 0).with_b(1),
+    ] {
+        emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &ev, &[]).unwrap();
+    }
+    assert_ne!(w.flags() & TAIL_OWED, 0);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    // Seat 1's tail again: nothing of it is left.
+    let waits = gx_core::control::leave::tail_batch(&mut cx, 1 << 1, (0, 0));
+    assert_eq!(waits, Ok(false), "nothing staged is not a capacity stall");
+}
