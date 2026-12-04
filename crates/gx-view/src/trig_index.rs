@@ -276,6 +276,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         if t.this & gx_prog::spell::this::GROUP != 0 {
             f |= flags::GROUP;
         }
+        // CR 603.2h: "this ability triggers only once each turn".
+        if t.this & gx_prog::spell::this::ONCE_EACH_TURN != 0 {
+            f |= flags::ONCE_EACH_TURN;
+        }
     }
     let e = TrigEntry {
         source,

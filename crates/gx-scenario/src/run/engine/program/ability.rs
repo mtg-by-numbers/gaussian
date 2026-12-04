@@ -191,6 +191,9 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         if t.once && mutation != Mutation::CountersTriggerIgnoresItsLimit {
             this |= counters::ONCE;
         }
+    } else if t.once && mutation != Mutation::TriggerIgnoresOnceEachTurn {
+        // CR 603.2h: the wrong engine ignores the once-each-turn limit.
+        this |= this::ONCE_EACH_TURN;
     }
     let targets = if mutation == Mutation::TriggerTargetsDropped {
         Vec::new()

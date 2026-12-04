@@ -10,15 +10,30 @@ group! {
     /// The once-each-turn limit on a counters-put trigger is dropped: the
     /// row fires on every counters event (CR 603.2h broken).
     CountersTriggerIgnoresItsLimit,
+    /// The once-each-turn limit on any other trigger row is dropped: the
+    /// row fires on every event, and once per event of a batch (CR 603.2h
+    /// broken).
+    TriggerIgnoresOnceEachTurn,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[(M::CountersTriggerIgnoresItsLimit, &["603.2h"])];
+pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CountersTriggerIgnoresItsLimit,
+        &["603.2h"],
+        &["a-counters-put-trigger-fires-once-each-turn"],
+    ),
+    (
+        M::TriggerIgnoresOnceEachTurn,
+        &["603.2h"],
+        &["a-dies-trigger-fires-only-once-each-turn"],
+    ),
+];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[];

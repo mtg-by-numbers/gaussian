@@ -1,11 +1,20 @@
-//! `gx-compile::layout::nth`: the trigger-time condition of "the Nth time this
-//! turn" (CR 603.2), kept out of `layout.rs` so that file stays under the line
-//! cap as the trigger events grow.
+//! `gx-compile::layout::nth`: a triggered ability's "the Nth time this turn"
+//! and "this ability triggers only once each turn" (`TriggerEvent::
+//! NthEachTurn`, CR 603.2, 603.2h).
+//!
+//! A draw or a life gain counts the seat's tally of the event (CR 603.2,
+//! 121.2, 119.9). Any other event wrapped with a count of one is the release's
+//! "triggers only once each turn" limit (CR 603.2h): the row carries
+//! [`this::ONCE_EACH_TURN`], which `gx-view::trig_index` turns into the
+//! entry's once-each-turn flag and `gx-core::trigger` stamps when it fires.
+//!
+//! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use gx_ir::effect::Body;
+use gx_prog::spell::{self, On, this};
 
 use crate::filter::{Refusal, Subtypes};
 use crate::routine;
-use gx_ir::effect::Body;
-use gx_prog::spell::{self, On};
 
 /// The trigger-time condition of "the Nth time this turn" (CR 603.2): the
 /// seat's tally of the event, `gx_prog::spell::tally_nth`. A draw counts one
@@ -13,7 +22,7 @@ use gx_prog::spell::{self, On};
 /// gain counts its points (CR 119.9), so only `n == 1` — "the first time" —
 /// has a meaning (the tally equals the gain's own amount), and a body that
 /// already tests an intervening "if" keeps that one test (CR 603.4).
-pub(super) fn nth_cond(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refusal> {
+fn tally(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refusal> {
     if n == 0 {
         return Err("engine:nth each turn".into());
     }
@@ -29,4 +38,28 @@ pub(super) fn nth_cond(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spel
         return Err("engine:nth each turn with an intervening if".into());
     }
     Ok(spell::tally_nth(id, i16::from(n)))
+}
+
+/// A trigger row's condition and its extra `this` bits for the count `nth`
+/// of its event (`None` for a plain trigger). A counters row carries its own
+/// once-each-turn mark (`counters::ONCE`), so it adds no condition here.
+pub(super) fn cond(
+    on: On,
+    nth: Option<u8>,
+    counters: bool,
+    body: &Body,
+    st: &Subtypes,
+) -> Result<(spell::Cond, u8), Refusal> {
+    Ok(match nth {
+        // CR 603.2h: the once-each-turn mark is on the row, not a tally.
+        Some(_) if counters => (spell::Cond::NONE, 0),
+        Some(n) if matches!(on, On::Draw | On::GainLife) => (tally(on, n, body, st)?, 0),
+        // CR 603.2h, 603.4: once each turn, and any intervening "if" too.
+        Some(1) => (
+            routine::trigger_cond_on(body, on, st)?,
+            this::ONCE_EACH_TURN,
+        ),
+        Some(_) => return Err("engine:nth each turn".into()),
+        None => (routine::trigger_cond_on(body, on, st)?, 0),
+    })
 }

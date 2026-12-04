@@ -16,7 +16,7 @@ use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
-use gx_prog::spell::{On, cond, seat, tally};
+use gx_prog::spell::{On, cond, seat, tally, this};
 
 /// "You gain 1 life."
 fn you_gain_one() -> Body {
@@ -88,13 +88,13 @@ fn a_second_life_gain_each_turn_refuses() {
 }
 
 /// CR 603.2: only the events whose occurrences the engine counts, one per
-/// card or one per gain, carry this condition.
+/// card or one per gain, carry a count past one.
 #[test]
 fn another_event_each_turn_refuses() {
     assert_eq!(
         row_of(TriggerEvent::NthEachTurn(
             Box::new(TriggerEvent::LosesLife(PlayerSet::One(PlayerRef::You))),
-            1,
+            2,
         ))
         .err(),
         Some("engine:nth each turn".to_owned())
@@ -107,4 +107,28 @@ fn another_event_each_turn_refuses() {
         .err(),
         Some("engine:nth each turn".to_owned())
     );
+}
+
+/// CR 603.2h: "whenever another creature dies, ... This ability triggers only
+/// once each turn" is the plain dies row plus the once-each-turn mark, with no
+/// tally condition; a row without the limit has no mark.
+#[test]
+fn a_once_each_turn_trigger_carries_the_mark() {
+    let dies = || TriggerEvent::ZoneChange {
+        from: Some(gx_ir::filter::Zone::Battlefield),
+        to: gx_ir::filter::Zone::Graveyard,
+        objects: gx_ir::filter::Filter::Type(CardType::Creature),
+    };
+    let row = row_of(TriggerEvent::NthEachTurn(Box::new(dies()), 1)).expect("compiles");
+    assert_eq!(row.on, On::Die);
+    assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
+    assert_eq!(row.cond.kind, cond::NONE);
+    let plain = row_of(dies()).expect("compiles");
+    assert_eq!(plain.this & this::ONCE_EACH_TURN, 0);
+    let row = row_of(TriggerEvent::NthEachTurn(
+        Box::new(TriggerEvent::LosesLife(PlayerSet::One(PlayerRef::You))),
+        1,
+    ))
+    .expect("compiles");
+    assert_eq!(row.this & this::ONCE_EACH_TURN, this::ONCE_EACH_TURN);
 }
