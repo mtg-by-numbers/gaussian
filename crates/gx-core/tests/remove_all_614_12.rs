@@ -90,7 +90,7 @@ const fn atom_filter(kind: u8, cmp: u8, value: i16) -> ProgFilter {
         clauses: 0xff,
     };
     f.atoms_n = 1;
-    f
+    f.with_needs()
 }
 
 const fn clause_filter(mask: u128, want: u128) -> ProgFilter {

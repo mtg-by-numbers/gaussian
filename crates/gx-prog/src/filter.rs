@@ -341,24 +341,37 @@ impl Filter {
     }
 
     /// The [`needs`] word of the atoms.
-    fn atom_needs(&self) -> u16 {
-        self.atoms
-            .iter()
-            .take(usize::from(self.atoms_n))
-            .fold(0, |n, a| {
-                n | needs::of_atom(a.kind) | self.operand_needs(a.cmp)
-            })
+    const fn atom_needs(&self) -> u16 {
+        let (mut n, mut i) = (0, 0);
+        while i < self.atoms_n as usize && i < MAX_ATOMS {
+            let a = &self.atoms[i];
+            n |= needs::of_atom(a.kind) | self.operand_needs(a.cmp);
+            i += 1;
+        }
+        n
+    }
+
+    /// This filter with its [`needs`] word computed from its atoms, for a
+    /// filter built by hand rather than compiled ([`Filter::with_reads`]
+    /// sets it too, with the read-sets): `const`, so a hand-built constant
+    /// can call it.
+    #[must_use]
+    pub const fn with_needs(mut self) -> Self {
+        self.needs = self.atom_needs();
+        self
     }
 
     /// The [`needs`] of the operands a comparison code selects: the announced
     /// X (an unstored operand 0, or one of kind X) or a computed value.
-    fn operand_needs(&self, code: u8) -> u16 {
-        let mut n = 0;
-        for (i, flag) in [cmp::OPND0, cmp::OPND1].into_iter().enumerate() {
-            if code & flag != 0 {
-                let computed = i < usize::from(self.ops_n) && self.ops[i].is_computed();
+    const fn operand_needs(&self, code: u8) -> u16 {
+        let flags = [cmp::OPND0, cmp::OPND1];
+        let (mut n, mut i) = (0, 0);
+        while i < flags.len() {
+            if code & flags[i] != 0 {
+                let computed = i < self.ops_n as usize && self.ops[i].is_computed();
                 n |= if computed { needs::OPERANDS } else { needs::X };
             }
+            i += 1;
         }
         n
     }
