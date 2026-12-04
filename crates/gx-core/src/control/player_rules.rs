@@ -107,7 +107,7 @@ pub(crate) fn collect<'a, G: EmitStore + ?Sized>(
         if list.is_empty() {
             continue;
         }
-        let Some(e) = chars::get(&v, usize::from(si)) else {
+        let Some(e) = chars::get(v, usize::from(si)) else {
             continue;
         };
         if e.flags & ch_flag::LOST_ALL != 0 || e.controller() != seat {
