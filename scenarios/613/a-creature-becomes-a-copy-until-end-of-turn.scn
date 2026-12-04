@@ -1,0 +1,54 @@
+# A spell makes one creature a copy of another until end of turn: the first
+# target takes the second's copiable values — its name, colour, subtypes,
+# printed size and keyword (CR 707.2, 613.1a) — and keeps everything the copy
+# does not touch. A +1/+1 counter it already had still applies, because layer 7
+# comes after layer 1a (CR 613.1). In the cleanup step the effect ends and the
+# creature is itself again (CR 514.2).
+scenario a-creature-becomes-a-copy-until-end-of-turn
+cites 613.1a 707.2
+source cr-rule 707.2
+seats 2
+format duel
+tag layer copy
+def "Marsh Vole" creature 2/2 colour R
+def "Stand-in Hydra" creature 4/4 colour G subtype Hydra keywords flying
+def "Mirror Rite" instant cost {0} target creature target creature copy-of 1 eot
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole counter +1/+1 1
+card p2 battlefield "Stand-in Hydra" as @hydra
+card p1 hand "Mirror Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @rite target @vole target @hydra
+p1 pass
+p2 pass
+
+# The Vole is the Hydra: same name, green, a Hydra, 4/4 flying, plus its counter.
+[expect]
+same-name @vole @hydra
+colour @vole G
+subtype @vole Hydra
+has-keyword @vole flying
+power @vole 5
+toughness @vole 5
+counter @vole +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+
+# Cleanup ends the effect (CR 514.2): the Vole is red, no Hydra, 2/2 plus the
+# counter, and no longer flying.
+[expect]
+live @vole
+colour @vole R
+not-subtype @vole Hydra
+not-keyword @vole flying
+power @vole 3
+toughness @vole 3
+counter @vole +1/+1 1

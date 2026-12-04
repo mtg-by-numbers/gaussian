@@ -10,8 +10,9 @@ use gx_state::zone::{self, status};
 
 group! {
     Copies;
-    /// A token copy takes none of the copiable values: the card table's
-    /// `CREATE_TOKEN_COPY` makes a blank token (CR 707.2).
+    /// A copy takes none of the copiable values: the card table's
+    /// `CREATE_TOKEN_COPY` makes a blank token, and a resolving copy reads no
+    /// value at all, so its part makes a blank object (CR 707.2).
     CopyValuesLost,
     /// A spell copy is never made: the card table's `COPY_STACK_OBJECT`
     /// does nothing (CR 707.10, 707.10c).
