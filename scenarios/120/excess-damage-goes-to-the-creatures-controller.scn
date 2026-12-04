@@ -1,0 +1,82 @@
+# A source deals more damage than a creature's lethal damage: the part above
+# lethal is dealt to that creature's controller (CR 120.4a). Any object can be
+# the source (CR 120.2), and a deathtouch source's one point is lethal, so the
+# rest is excess (CR 702.2b).
+scenario excess-damage-goes-to-the-creatures-controller
+cites 120.2 120.4a 702.2b
+source cr-rule 120.4a
+seats 4
+format commander
+tag damage
+def "Splitting Blow" instant cost {0} target creature target creature does "GET r2, r0, #1; DEAL_DAMAGE_EXCESS r0, r1, r2; RET"
+def "Big Cat" creature 6/6
+def "Stone Ox" creature 2/4
+def "Venom Wisp" creature 1/1 keywords deathtouch
+def "Brass Urn" artifact
+
+[setup]
+card p1 hand "Splitting Blow" as @blow
+card p1 battlefield "Big Cat" as @cat
+card p1 battlefield "Venom Wisp" as @wisp
+card p1 battlefield "Brass Urn" as @urn
+card p2 battlefield "Stone Ox" as @ox
+card p2 battlefield "Stone Ox" as @ox2
+card p2 battlefield "Stone Ox" as @ox3
+card p2 battlefield "Stone Ox" as @ox4
+card p2 battlefield "Stone Ox" as @ox5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Six damage to a 2/4: four is lethal, two is excess to its controller.
+[actions]
+p1 op DEAL_DAMAGE_EXCESS @cat @ox 6
+
+[expect]
+damage @ox 4
+life p2 38
+
+# The same split for a second creature.
+[actions]
+p1 op DEAL_DAMAGE_EXCESS @cat @ox2 6
+
+[expect]
+damage @ox2 4
+life p2 36
+
+# A deathtouch source's one point is lethal, so a 2/4 dies and no damage is
+# excess.
+[actions]
+p1 op DEAL_DAMAGE_EXCESS @wisp @ox3 1
+
+[expect]
+damage @ox3 1
+life p2 36
+
+# Any object can be the source: an artifact deals the same six.
+[actions]
+p1 op DEAL_DAMAGE_EXCESS @urn @ox4 6
+
+[expect]
+damage @ox4 4
+life p2 34
+
+# The same through the card's own routine. The next state-based check also
+# destroys the creatures the two lethal marks above left.
+[actions]
+p1 cast @blow target @cat target @ox5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 32
+zone @ox graveyard
+zone @ox2 graveyard
+zone @ox3 graveyard
+zone @ox4 graveyard
+zone @ox5 graveyard

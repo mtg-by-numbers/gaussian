@@ -14,6 +14,7 @@ pub mod attach;
 pub mod cr2_choose;
 pub mod cr2_combat;
 pub mod cr2_costs;
+pub mod cr2_damage;
 pub mod cr2_delayed;
 pub mod cr2_game;
 pub mod cr2_keywords;
@@ -204,6 +205,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: cr2_layouts::TRIGGERS,
         words: cr2_layouts::WORDS,
         check: cr2_layouts::check,
+    },
+    WordGroup {
+        name: "cr2_damage",
+        triggers: cr2_damage::TRIGGERS,
+        words: cr2_damage::WORDS,
+        check: cr2_damage::check,
     },
     WordGroup {
         name: "repl",

@@ -146,7 +146,10 @@ impl<G: Layout> Game<G> {
             (Mutation::ZeroGainIsGain, Opcode::GainLife) if regs[1] == 0 => regs[1] = 1,
             (Mutation::ZeroLifeUnpayable, Opcode::PayLife) if regs[1] == 0 => regs[1] = u32::MAX >> 1,
             (Mutation::ZeroDamageIsDealt, Opcode::DealDamage) if regs[2] == 0 => regs[2] = 1,
-            (Mutation::NoncreatureSourceHarmless, Opcode::DealDamage) => {
+            (
+                Mutation::NoncreatureSourceHarmless,
+                Opcode::DealDamage | Opcode::DealDamageExcess,
+            ) => {
                 let slots = self.g.regions().slots;
                 let src = store::resolve(slots, ObjRef::from_u32(regs[0]));
                 let creature = src.is_some_and(|i| {

@@ -38,6 +38,7 @@ mod attach;
 pub(crate) mod choice;
 mod codes;
 mod counters;
+mod damage;
 mod discard;
 pub(crate) mod each;
 mod effect;
@@ -830,14 +831,9 @@ impl<'w> Exec<'w> {
                 );
                 self.exchange_life(g, d, [x, y], source, pc)?;
             }
-            // ---------------- damage marking (CR 120.3)
-            Opcode::DealDamage => {
-                let (src, to) = (get!(a), get!(b));
-                let n = amount(get!(c)).min(0xFF_FFFF);
-                if n == 0 {
-                    return Ok(None); // CR 120.8: 0 damage is not dealt
-                }
-                self.deal_damage(g, [src, to, n], pc)?;
+            // ---------------- damage marking (CR 120.3, 120.4a)
+            Opcode::DealDamage | Opcode::DealDamageExcess => {
+                return self.damage_step(g, d, routine, ins, pc);
             }
             Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)

@@ -144,6 +144,7 @@ ext_groups! {
     cr2_tokens::Cr2Tokens,
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
+    cr2_damage::Cr2Damage,
     cr_608_copy_token::Cr608CopyToken,
     cr_609_impossible::Cr609Impossible,
     cr_613_stamp_attach::Cr613StampAttach,

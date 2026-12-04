@@ -217,6 +217,17 @@ pub enum Effect {
     /// 118.12; `crate::pay`): no yes-or-no is posed, and `Cond::Paid` of this
     /// payment says whether the cost was paid.
     PayMust(Box<crate::pay::Pay>),
+    /// The object `source` deals `amount` damage to `to`, and the part of
+    /// `amount` above `to`'s lethal damage to `to`'s controller (CR 120.2,
+    /// 120.4a). `to` is one object, never a player.
+    DamageExcess {
+        /// Which object deals the damage.
+        source: ObjRef,
+        /// The damaged object.
+        to: ObjRef,
+        /// How much.
+        amount: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

@@ -215,7 +215,9 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::InZone",
     // Effects (CR 701, 119, 120, 121, 122).
     "Operation::DealDamage",
+    "Operation::DealDamageWith",
     "Operation::DealDamageParts",
+    "DamageRider::ExcessTo",
     "Operation::Destroy",
     "Operation::SetTapped",
     "Operation::Move",

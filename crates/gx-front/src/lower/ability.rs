@@ -350,13 +350,16 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let n = |k: &str| number(field(a, k));
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
-        Some("DealDamage") => {
+        Some("DealDamage" | "DealDamageWith") => {
             let source = obj_ref(field(a, "source"))?;
             if is_false(a.get("preventable")) {
                 return Err(shape("damage source"));
             }
             let to = recipient(field(a, "recipients"))?;
             let amount = n("amount")?;
+            if !null(a.get("rider")) {
+                return excess_rider(a, source, to, amount);
+            }
             match source {
                 ObjRef::Source => Effect::Damage { to, amount },
                 // CR 120.2, 120.3: the object itself deals the damage.
@@ -403,6 +406,39 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
+    })
+}
+
+/// CR 120.4a: a `DealDamageWith` whose `ExcessTo` rider sends the part above
+/// lethal damage to the damaged creature's controller. The recipient must be
+/// one target object and the rider's `ControllerOf` must name that same
+/// target; any other rider shape is refused.
+fn excess_rider(
+    a: &Value,
+    source: ObjRef,
+    to: Recipient,
+    amount: gx_ir::value::Value,
+) -> Result<Effect, Refusal> {
+    let Some(excess) = a.get("rider").and_then(|r| r.get("ExcessTo")) else {
+        return Err("DamageRider::ExcessTo".into());
+    };
+    if kind(excess) != Some("ControllerOf") {
+        return Err(format!("DamageRider::{}", kind(excess).unwrap_or("?")));
+    }
+    let Ok(rider) = obj_ref(args(excess)) else {
+        return Err("DamageRider::ExcessTo".into());
+    };
+    let (Recipient::Objects(ObjSet::One(ObjRef::Target(j))), ObjRef::Target(k)) = (&to, rider)
+    else {
+        return Err("DamageRider::ExcessTo".into());
+    };
+    if *j != k {
+        return Err("DamageRider::ExcessTo".into());
+    }
+    Ok(Effect::DamageExcess {
+        source,
+        to: ObjRef::Target(*j),
+        amount,
     })
 }
 

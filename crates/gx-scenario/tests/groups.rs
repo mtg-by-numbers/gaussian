@@ -157,9 +157,9 @@ fn an_unknown_word_names_its_line() {
 }
 
 /// The wave-2 lane keys (`CR-WAVE2.md`), in registration order.
-const LANES: [&str; 14] = [
+const LANES: [&str; 15] = [
     "game", "turns", "combat", "pwbattle", "status", "choose", "objects", "delayed", "layers",
-    "costs", "queries", "tokens", "keywords", "layouts",
+    "costs", "queries", "tokens", "keywords", "layouts", "damage",
 ];
 
 /// Every wave-2 lane has a mutant group (after the wave-1 ones) and a
