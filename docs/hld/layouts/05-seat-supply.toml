@@ -1,0 +1,22 @@
+[record]
+name = "05-seat-supply"
+title = "mana_potential: one cached Supply per seat, 368 bytes, after the activation sets (D-IL2)"
+size = 368
+offsets = true
+fields = [
+  { name = "key", bytes = 4, type = "u32", kind = "dirty", note = "sealed stamp of every facet but TURN, TURN_PLAN and CONTROL, plus CHARS_OUT; 0 = empty" },
+  { name = "flags", bytes = 1, type = "u8 bits", kind = "index", note = "bit 0 exact: no declared limit was counted; bit 1 the seat's sorcery-timing bit" },
+  { name = "reserve", bytes = 3, kind = "reserve" },
+  { name = "cells", bytes = 48, type = "u32 x 12", kind = "index", note = "the pool's cells with every fixed unit merged in (106.6)" },
+  { name = "flex_keys", bytes = 80, type = "u16 x 40", kind = "index", note = "each flexible bucket's key: restriction class and attributes" },
+  { name = "flex_masks", bytes = 40, type = "u8 x 40", kind = "index", note = "each flexible bucket's type mask: bit t when it can be type t" },
+  { name = "flex_counts", bytes = 40, type = "u8 x 40", kind = "index", note = "units held in each flexible bucket" },
+  { name = "flex_len", bytes = 1, type = "u8", kind = "index", note = "flexible buckets held, at most 40" },
+  { name = "multi_len", bytes = 1, type = "u8", kind = "index", note = "multi-unit buckets held, at most 8" },
+  { name = "multi_count", bytes = 8, type = "u8 x 8", kind = "index", note = "identical sources in each multi-unit bucket" },
+  { name = "multi_n_alts", bytes = 8, type = "u8 x 8", kind = "index", note = "alternatives in each multi-unit bucket, at most 4" },
+  { name = "multi_alt_key", bytes = 64, type = "u16 x 32", kind = "index", note = "mana key of each alternative, 4 per bucket" },
+  { name = "multi_alt_amt", bytes = 32, type = "u8 x 32", kind = "index", note = "units each alternative adds, 4 per bucket" },
+  { name = "multi_alt_mask", bytes = 32, type = "u8 x 32", kind = "index", note = "what each alternative's units pay: type bits, or the generic-only mark (702.51a, 702.126a)" },
+  { name = "reserve", bytes = 6, kind = "reserve" },
+]
