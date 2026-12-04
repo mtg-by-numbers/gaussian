@@ -102,6 +102,7 @@ COUNTS = {
     # reports.
     "search_tree_cmdr_s64": (0, 16),
     "search_tree_cmdr_s100": (0, 16),
+    "search_tree_cmdr_s100_held8": (0, 16),
     "search_tree_cmdr_s400": (0, 4),
     "search_redeal_cmdr": (0, 64),
 }
@@ -115,7 +116,8 @@ _SUITE = ["transition", "cast_resolve", "trigger_wipe", "trigger_wipe4", "replac
           "search_sim_d8_fork_autopay", "search_sim_d32_mark_autopay", "search_sim_d32_fork_autopay"]
 _REPORT_ONLY_4 = ["search_sim_cmdr_d8_mark", "search_sim_cmdr_d8_fork", "search_sim_cmdr_d32_mark",
                   "search_sim_cmdr_d32_fork", "search_sim_cmdr_d48_mark", "search_sim_cmdr_d48_fork",
-                  "search_tree_cmdr_s64", "search_tree_cmdr_s100", "search_tree_cmdr_s400",
+                  "search_tree_cmdr_s64", "search_tree_cmdr_s100", "search_tree_cmdr_s100_held8",
+                  "search_tree_cmdr_s400",
                   "search_redeal_cmdr",
                   "statics_dirty1"]
 ROWS = ([(n, 4) for n in _SUITE] + [(n, 4) for n in _REPORT_ONLY_4] + [(n, 8) for n in _SUITE])

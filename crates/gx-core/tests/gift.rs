@@ -37,6 +37,7 @@ const PLAYER: [Target; 1] = [Target {
     players: true,
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
+    kicked_only: false,
 }];
 
 struct Book {

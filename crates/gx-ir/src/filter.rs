@@ -127,6 +127,10 @@ pub enum ObjRef {
     SourceBecame,
     /// The object the trigger's event subject became (CR 400.7e, 603.6e).
     EventDestination,
+    // SK-E1 (seam 12-04)
+    /// The object the trigger's event is about, as it last existed when it
+    /// has left its zone (CR 603.2, 608.2h): "that creature".
+    EventSubject,
 }
 
 /// One player the ability names.
@@ -274,6 +278,10 @@ pub enum Filter {
     /// a reselect does not change it, a removal from combat does not erase it
     /// (CR 508.7a, 506.4).
     AttackedControllerThisCombat,
+    // SEAM-LAY-1 (LAY-T1, seam 12-04)
+    /// The permanent is transformed: its back face is up (CR 701.27a,
+    /// 712.11a).
+    Transformed,
 }
 
 /// A set of objects (CR 109).

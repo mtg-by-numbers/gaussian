@@ -264,7 +264,7 @@ record! {
         reserve, subtype, ability, ability2
     }
     Pile = Pile::ZERO => {
-        obj, len, flags, reserve, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5,
+        obj, len, flags, refs, comp_0_top, comp_1, comp_2, comp_3, comp_4, comp_5,
         comp_6, comp_7, comp_8, comp_9
     }
     Sticker = Sticker::ZERO => { obj, sticker, owner, sticker_kind, value, ts }

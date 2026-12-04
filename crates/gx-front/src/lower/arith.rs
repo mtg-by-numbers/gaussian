@@ -217,6 +217,8 @@ fn object_property(a: &Value) -> Option<Expr> {
         ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki | ObjRef::SourceCard => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::TargetBecame(_) | ObjRef::SourceBecame | ObjRef::EventDestination => return None,
+        // SK-E1 (seam 12-04): read above as the one-member event group.
+        ObjRef::EventSubject => return None,
     };
     Some(Expr::Of(p, o))
 }

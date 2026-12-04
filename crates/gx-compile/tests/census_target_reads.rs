@@ -105,7 +105,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
         ObjRef::TargetBecame(i) => seen.note(i, |_| {}),
-        ObjRef::SourceBecame | ObjRef::EventDestination => {}
+        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
     }
 }
 
@@ -208,7 +208,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ChosenColour
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
-        | Filter::DealtDamageToControllerBySource => {}
+        | Filter::DealtDamageToControllerBySource
+        | Filter::Transformed => {}
     }
 }
 
@@ -228,7 +229,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
-            | Expr::Devotion(_) => {}
+            | Expr::Devotion(_)
+            | Expr::TimesMutated => {}
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(_, o) => {
@@ -367,7 +369,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(others, seen);
         }
         Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => obj_set(s, seen),
-        Effect::Tap(s) | Effect::Untap(s) | Effect::Regenerate(s) => obj_set(s, seen),
+        Effect::Tap(s)
+        | Effect::Untap(s)
+        | Effect::Regenerate(s)
+        | Effect::Transform(s)
+        | Effect::Convert(s)
+        | Effect::UnlockDoor(s)
+        | Effect::LockOrUnlockDoor(s)
+        | Effect::Prepare(s)
+        | Effect::Unprepare(s) => obj_set(s, seen),
         Effect::ReselectAttack(o) => obj_ref(*o, seen),
         Effect::TapAnyNumber { set, .. } => obj_set(set, seen),
         Effect::AddCounters { on, count, .. } => {

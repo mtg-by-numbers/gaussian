@@ -91,6 +91,16 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Ward(_) => None,       // 702.21a: the ward mana cost
         K::WardLife(_) => None,   // 702.21a: the N of ward - pay N life
         K::Toxic(_) => None,      // 702.164a: the N of toxic N
+        // Seam 12-04: each arrives as a `Mechanic` node, not a
+        // `Keyword::<name>` kind; compile refuses each by name until its lane.
+        K::ReadAhead => None,       // 702.155a
+        K::Fuse => None,            // 702.102a
+        K::Aftermath => None,       // 702.127a
+        K::Daybound => None,        // 702.145a
+        K::Nightbound => None,      // 702.145a
+        K::Mutate(_) => None,       // 702.140a: the mutate mana cost
+        K::Unearth(_) => None,      // 702.84a: the unearth mana cost
+        K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
     }
 }
 

@@ -92,6 +92,7 @@ impl TestProg {
                 players: false,
                 filter: Filter::ANY,
                 gift_only: false,
+                kicked_only: false,
             }],
         }
     }

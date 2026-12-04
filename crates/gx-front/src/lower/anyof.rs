@@ -186,6 +186,14 @@ fn class(e: &TriggerEvent) -> Class {
         // Seam M1-IR2: each its own occurrence (CR 603.8, 717.2a).
         T::State(_) => Class::Other(11),
         T::ClassLevel { .. } => Class::Other(12),
+        // Seam 12-04 (SEAM-LAY-1): a chapter is never disjoint from another
+        // chapter of the same Saga (CR 715.2a); a transform or convert
+        // (701.27f, 701.28a), a door unlock (709.5h-i) and a mutate
+        // (702.140d) are each their own occurrence.
+        T::Chapter(_) => Class::Other(13),
+        T::Transforms(_) => Class::Other(14),
+        T::UnlocksThisDoor | T::FullyUnlocks(_) => Class::Other(15),
+        T::Mutates(_) => Class::Other(16),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) => class(inner),

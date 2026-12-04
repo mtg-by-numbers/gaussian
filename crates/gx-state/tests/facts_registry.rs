@@ -7,9 +7,14 @@
 
 gx_alloc::install!();
 
-use gx_state::event::designation as des;
-use gx_state::facts::{self, CARRY_MASK, Field, OBJECT, SEAT};
+use gx_state::event::Event;
+use gx_state::event::{EventKind as K, designation as des, emit, open_mark, rollback};
+use gx_state::facts::{self, At, CARRY_MASK, Field, OBJECT, SEAT};
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
 use gx_state::store::d01_store_identity_zones::{SeatFacts, SlotFacts};
+use gx_state::store::n4;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 /// The containers, in word order, with whether a stack-to-battlefield move
 /// carries them.
@@ -69,6 +74,8 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::DOOR_0,
         facts::DOOR_1,
         facts::PHASED_INDIRECT,
+        facts::PREPARED,
+        facts::PHASE_IN_AFTER_LEAVER,
     ];
     let mut seen = 0u64;
     for b in bits {
@@ -117,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&42));
+    assert_eq!(sorted.last(), Some(&44));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -230,5 +237,59 @@ fn the_registry_matches_the_generated_seat_facts_record() {
             );
         }
         assert_eq!(rec.reserve, 0);
+    }
+}
+
+/// CR 723.3a prepared (bit 43, id 43) and CR 702.26n phases in after a departed
+/// controller's turn would have begun (bit 44, id 44): battlefield flags in
+/// `desig`, not carried across zones.
+#[test]
+fn prepared_and_phase_in_after_leaver_are_uncarried_battlefield_flags() {
+    for (f, bit, id) in [
+        (facts::PREPARED, 43u8, 43u8),
+        (facts::PHASE_IN_AFTER_LEAVER, 44, 44),
+    ] {
+        assert_eq!((f.shift, f.width, f.carry), (bit, 1, false));
+        assert_eq!(mask(f) & mask(facts::DESIG), mask(f));
+        assert_eq!(mask(f) & CARRY_MASK, 0);
+        let e = facts::object_entry(id).expect("registered");
+        assert_eq!(e.at, At::Battlefield);
+        assert!(facts::seat_entry(id).is_none());
+    }
+    assert_eq!(des::PREPARED, 43);
+    assert_eq!(des::PHASE_IN_AFTER_LEAVER, 44);
+}
+
+#[test]
+fn designate_sets_and_clears_prepared_and_phase_in_after_leaver_and_undoes() {
+    type St = n4::Store;
+    type Dv = n4::Derived;
+    for (f, id) in [
+        (facts::PREPARED, des::PREPARED),
+        (facts::PHASE_IN_AFTER_LEAVER, des::PHASE_IN_AFTER_LEAVER),
+    ] {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(5));
+        let mut d = Box::new(Dv::ZERO);
+        let mv = Event::zone_move(
+            0,
+            0,
+            pack_dest(zone::battlefield(4), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(100);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mv, &[]).unwrap();
+        let o = g.obj(0).unwrap().to_u32();
+        let snap = *g;
+        let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+        let des_ev = |k| Event::new(k, 1).with_a(o).with_c(u32::from(id));
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &des_ev(K::Designate), &[]).unwrap();
+        assert_eq!(g.facts[0], mask(f));
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &des_ev(K::Undesignate), &[]).unwrap();
+        assert_eq!(g.facts[0], 0);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &des_ev(K::Designate), &[]).unwrap();
+        assert_eq!(g.facts[0], mask(f));
+        rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+        assert!(*g == snap, "rollback is byte-equal");
     }
 }

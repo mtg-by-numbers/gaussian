@@ -35,6 +35,8 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
+        // SEAM-LOW-1 (seam 12-04): built by the kicked-target lane.
+        TargetKind::KickedOnly(_) => return Err("engine:kicked target".into()),
         TargetKind::Object(z) => {
             let (types, rem) = filter::peel_types(&t.filter);
             spell::Target {
@@ -333,6 +335,9 @@ fn counter_id(c: gx_ir::effect::Counter) -> u8 {
         Counter::MinusOne => routine::counter::MINUS_ONE,
         Counter::Stun => routine::counter::STUN,
         Counter::Page => routine::counter::PAGE,
+        Counter::Lore => routine::counter::LORE,
+        Counter::Level => routine::counter::LEVEL,
+        Counter::Charge => routine::counter::CHARGE,
     }
 }
 
