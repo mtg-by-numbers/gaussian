@@ -287,6 +287,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             object_resolve(cx, f, e, regs, kept, last)
         }
         ExecError::Choose {
+            kind: kind::SET, ..
+        } => set_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose {
@@ -620,6 +623,46 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     crate::control::choose::object::begin(cx, frame, &filter, source, ctl)?;
+    Ok(Flow::Continue)
+}
+
+/// The set family's choice in a resolution (`CAST` with `ONE`, CR 608.2g):
+/// the `Resolve` frame suspends at the `CAST` op itself, since the op runs
+/// again once the pick lands, and a `SET` `Choose` frame above it offers the
+/// castable candidates the op left in set register `reg` (`choose::set`).
+/// The delivery replaces that register, so the re-run casts exactly the
+/// picked card; the register is left alone here.
+fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    regs: &Regs,
+    kept: [u64; 2],
+    last: u16,
+) -> Result<Flow, StepError> {
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let spec = crate::control::choose::Spec {
+        kind: kind & !crate::control::choose::APNAP,
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest: f.at,
+        reg,
+    };
+    let frame = crate::control::choose::push(cx, &spec)?;
+    crate::control::choose::set::begin(cx, frame, f.at, reg)?;
     Ok(Flow::Continue)
 }
 

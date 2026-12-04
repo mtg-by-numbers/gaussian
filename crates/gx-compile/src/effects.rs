@@ -57,6 +57,10 @@ pub const SET_SCOPE: u16 = 1 << 8;
 /// `CAST`'s `b` bit: cast without paying its mana cost
 /// (`gx_core::exec::cast_flag::FREE`, CR 118.9).
 pub const CAST_FREE: u16 = 1;
+/// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
+/// choice when there are two or more (`gx_core::exec::cast_flag::ONE`;
+/// CR 608.2g, 608.2d).
+pub const CAST_ONE: u16 = 64;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last
@@ -380,10 +384,11 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     Ok(())
 }
 
-/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 118.9): fills `s0`
-/// from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then emits
-/// `CAST s0, #flags, #65535` (`flags = CAST_FREE` when `free`, else `0`; never
-/// `MAY`, because "you may" is compiled by `Effect::May`).
+/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
+/// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
+/// emits `CAST s0, #flags, #65535` (`flags = CAST_FREE` when `free`, else `0`,
+/// always with `CAST_ONE`: one card is cast, its caster's choice among the
+/// candidate set; never `MAY`, because "you may" is compiled by `Effect::May`).
 pub(crate) fn play_cards(
     x: &gx_ir::play::PlayCards,
     c: &mut Compiled,
@@ -410,7 +415,7 @@ pub(crate) fn play_cards(
         *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
     }
     patch_skips(&mut t.lines, &skips, nx);
-    let flags = if x.free { CAST_FREE } else { 0 };
+    let flags = if x.free { CAST_FREE } else { 0 } | CAST_ONE;
     t.lines.push(format!("CAST s0, #{flags}, #65535"));
     Ok(())
 }

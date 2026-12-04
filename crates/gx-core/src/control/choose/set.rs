@@ -1,0 +1,116 @@
+//! `gx-core::control::choose::set`: the set family's `Choose` kind
+//! ([`super::kind::SET`]): the one card of a set register its caster casts
+//! (CR 608.2g, 608.2d).
+//!
+//! `CAST` with `cast_flag::ONE` (`exec::sets`) suspends the `Resolve` frame
+//! at the op, leaving set register `reg` holding exactly the castable
+//! candidates, and `exec::choice::set_resolve` pushes a frame of this kind
+//! above it. Like the library and object kinds it keeps a second slot bitset
+//! after the pick set, the **candidates**, which [`begin`] fills from the
+//! destination register: the register is the candidate list, so no filter
+//! runs here. [`member`] is that marked bit.
+//!
+//! The one pick replaces the register ([`deliver_picks`]), so the op's re-run
+//! over it tests that one card again and casts it; a candidate that changed
+//! zone in between is no longer castable and the re-run ends with nothing
+//! cast. A chooser that left delivers nothing (CR 800.4a: its cards left with
+//! it) and the register empties, so the op ends the same way.
+//!
+//! Cost: one 8-byte copy per 64 slots when the choice is posed, and the same
+//! on delivery; nothing on a resolution that poses no choice.
+
+use gx_state::event::emit::set_tail;
+use gx_state::event::{EmitStore, Event};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_view::derive::View;
+
+use super::{DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
+use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+
+/// The kind's picks are objects, not answers.
+pub(super) const ANSWERS: bool = false;
+
+/// Unused: the table's slot test has no frame. `choose::open_marked` asks
+/// [`member`] for this kind instead.
+pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usize) -> bool {
+    let _ = (g, v, seat, i);
+    false
+}
+
+/// Whether slot `i` is a candidate of the frame at `at`: a bit of the set
+/// register [`begin`] copied in, which the `CAST` op had already tested
+/// (CR 608.2g). No zone or controller test runs here.
+pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
+    let s = g.regions().slots.len();
+    byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0
+}
+
+/// The row an object pick of `seat` becomes at a destination of kind
+/// `dest`: none, the pick is delivered whole ([`deliver_picks`]).
+pub(super) fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
+    let _ = (seat, o);
+    Err(StepError::Unbuilt(dest))
+}
+
+/// Hands `seat`'s answer to the destination: none, the picks are objects.
+pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    seat: u8,
+    reg: u8,
+    pick: Pick,
+) -> Result<(), StepError> {
+    let _ = (seat, reg, pick);
+    let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    Err(StepError::Unbuilt(d.kind))
+}
+
+/// Copies set register `reg` of the destination `Resolve` frame into the
+/// frame's candidate bitset, where [`member`] reads it. The register's byte
+/// offset is computed as `control::resolve::put_set` computes it; a register
+/// past the destination frame's `k` is a bad frame.
+pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    dest: u16,
+    reg: u8,
+) -> Result<(), StepError> {
+    let tail = usize::from(dest) + FrameResolve::SIZE;
+    if usize::from(reg) >= cx.read(tail + set_tail::K, 1) as usize {
+        return Err(StepError::BadFrame(dest));
+    }
+    let s = cx.g.regions().slots.len();
+    let len = s / 8;
+    let src = tail + set_tail::SETS + usize::from(reg) * len;
+    let dst = usize::from(at) + SET + set_bytes(s);
+    for w in (0..len).step_by(8) {
+        let v = cx.read(src + w, 8);
+        // The frame was pushed zeroed; only a member's word is written.
+        if v != 0 {
+            cx.set(dst + w, 8, v)?;
+        }
+    }
+    Ok(())
+}
+
+/// Delivers the pick into set register `reg` of the destination `Resolve`
+/// frame: one member, or the empty set when the chooser has left (CR 800.4a)
+/// so the `CAST` op's re-run ends. Any other destination is `Unbuilt`.
+pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let dest = cx.read(at + DEST, 2) as u16;
+    let reg = byte(cx.g, at + REG);
+    let seat = byte(cx.g, at + SEAT);
+    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    if kind != FrameKind::Resolve {
+        return Err(StepError::Unbuilt(kind));
+    }
+    let src = has(cx.live_mask(), seat).then_some(at + SET);
+    crate::control::resolve::put_set(cx, dest, reg, src)
+}

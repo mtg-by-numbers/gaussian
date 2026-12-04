@@ -92,7 +92,7 @@ pub(super) fn with_does<'a>(d: &'a Def, m: Mutation) -> Cow<'a, Def> {
         owned.filters.insert(0, pf.filter.clone());
         owned.does = Some(
             "SET_OP s0, s0, #0; FOR_EACH_OBJ r1, #0, #4; SET_ADD s0, r1, #0; NEXT #1; \
-             CAST s0, #1, #65535; RET"
+             CAST s0, #65, #65535; RET"
                 .to_owned(),
         );
         return Cow::Owned(owned);

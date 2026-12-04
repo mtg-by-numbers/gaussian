@@ -50,15 +50,17 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
-// `DAMAGE`).
+// `DAMAGE`), and the kind table itself (`kind`).
 mod chosen;
 mod damage;
 mod flow;
+pub mod kind;
 pub(crate) mod library;
 mod modal;
 pub(crate) mod name;
 pub(crate) mod object;
 mod pay;
+pub(crate) mod set;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
 /// `$k`, or gives `$other` for a kind no family owns (`HAND`, `PERMANENT`,
@@ -95,6 +97,10 @@ macro_rules! family {
                 use self::name as $m;
                 $e
             }
+            kind::SET => {
+                use self::set as $m;
+                $e
+            }
             kind::TYPE => {
                 use self::chosen as $m;
                 $e
@@ -119,56 +125,6 @@ const PICKED: usize = offset_of!(FrameChoose, picked);
 const START: usize = offset_of!(FrameChoose, start);
 /// The pick set: one bit per slot, after the record.
 const SET: usize = FrameChoose::SIZE;
-
-/// Choice kinds (the low nibble of `ckind`).
-pub mod kind {
-    /// Cards in the chooser's hand (CR 514.1, 701.9).
-    pub const HAND: u8 = 0;
-    /// Permanents the chooser controls (CR 701.21).
-    pub const PERMANENT: u8 = 1;
-    /// Yes or no (an optional action, "you may").
-    pub const YES_NO: u8 = 2;
-    /// A choice the flow family poses inside a resolution ("you may",
-    /// `CHOOSE_MAY`, CR 608.2d): `exec::choice` routes the op's
-    /// `ExecError::Choose` on it, and the frame's handlers are in
-    /// `choose/flow.rs`.
-    pub const FLOW: u8 = 3;
-    /// A choice the library family poses (cards found by a search, a scry
-    /// or surveil split; CR 701.23, 701.22): routed by `exec::choice`,
-    /// handled in `choose/library.rs`.
-    pub const LIBRARY: u8 = 4;
-    /// A choice the modal family poses (a mode, CR 700.2a): routed by
-    /// `exec::choice`, handled in `choose/modal.rs`.
-    pub const MODAL: u8 = 5;
-    /// An amount of combat damage for one recipient (CR 510.1c, 702.19b):
-    /// handled in `choose/damage.rs`, over `combat::assign`.
-    pub const DAMAGE: u8 = 6;
-    /// A choice the pay family poses while an instruction makes a payment
-    /// (CR 118.1, 608.2c): routed by `exec::choice`, handled in
-    /// `choose/pay.rs`.
-    pub const PAY: u8 = 7;
-    /// Objects `CHOOSE_OBJ` poses (CR 701.21, 101.4): each chooser picks
-    /// one permanent it controls among the candidates the filter marked;
-    /// with [`APNAP`](super::APNAP) every live seat chooses in turn.
-    /// Handled in `choose/object.rs`.
-    pub const OBJECT: u8 = 8;
-    /// A card name `CHOOSE_VALUE` poses (CR 201.4 bounded approximation,
-    /// CR 101.3): one `CHOOSE | idx` per entry of `Program::choosable_names()`,
-    /// delivered as the name id into a `Resolve` register. Handled in
-    /// `choose/name.rs`.
-    pub const NAME: u8 = 9;
-    /// A creature type as an entering permanent's controller chooses it
-    /// (CR 614.1c, 614.12, 205.3m): one `CHOOSE | id` per creature-type
-    /// subtype id of the program, ascending. Posed by the `Replace` frame's
-    /// entry stage; handled in `choose/chosen.rs`.
-    pub const TYPE: u8 = 10;
-    /// A colour as an entering permanent's controller chooses it (CR 614.1c,
-    /// 614.12, 105.1): `CHOOSE | 0..4` for W U B R G. Handled in
-    /// `choose/chosen.rs`.
-    pub const COLOUR: u8 = 11;
-    /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = COLOUR;
-}
 
 /// The seat operand of `CHOOSE_OBJ` that names every live seat, the active
 /// seat first (CR 101.4).
@@ -295,10 +251,10 @@ fn open<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: us
     candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
 }
 
-/// Whether kind `k` keeps a second bitset, its candidates, marked by the
-/// family when it poses the choice (`LIBRARY`, `OBJECT`).
+/// Whether kind `k` keeps a second bitset, its candidates, marked when the
+/// choice is posed (`LIBRARY`, `OBJECT`, `SET`).
 const fn framed(k: u8) -> bool {
-    k == kind::LIBRARY || k == kind::OBJECT
+    k == kind::LIBRARY || k == kind::OBJECT || k == kind::SET
 }
 
 /// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
@@ -314,6 +270,8 @@ fn open_marked<G: EmitStore>(
 ) -> bool {
     let member = if k == kind::LIBRARY {
         library::member(g, at, seat, i)
+    } else if k == kind::SET {
+        set::member(g, at, i)
     } else {
         object::member(g, v, at, seat, i)
     };
@@ -535,6 +493,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::OBJECT {
         return object::deliver_picks(cx, f).map(|()| 0);
     }
+    if k == kind::SET {
+        return set::deliver_picks(cx, f).map(|()| 0);
+    }
     if k == kind::NAME {
         return name::deliver_picks(cx, f).map(|()| 0);
     }
@@ -613,10 +574,15 @@ pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object
-/// choices (`HAND`, `PERMANENT`, `OBJECT`), `0` for `LIBRARY` (not an object
-/// operand; `Operand::Library`).
+/// choices (`HAND`, `PERMANENT`, `OBJECT`), `0` for `LIBRARY` and `SET` (not
+/// object operands, `Operand::Library`: a card picked by slot, CR 701.23a,
+/// 608.2g).
 const fn slot_base(k: u8) -> u32 {
-    if k == kind::LIBRARY { 0 } else { OBJECT_BASE }
+    if k == kind::LIBRARY || k == kind::SET {
+        0
+    } else {
+        OBJECT_BASE
+    }
 }
 
 /// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | base + slot` adds

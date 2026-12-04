@@ -1,0 +1,300 @@
+//! `CAST` during a resolution (CR 608.2g, 118.9; 05 "Cast during
+//! resolution"): the set ops' cast, its single-candidate flag
+//! [`cast_flag::ONE`] and the candidate test they share.
+//!
+//! A candidate is a member of a set register whose face is castable, which
+//! has a spell (CR 305.9: never a land), whose mana value is at most the op's
+//! cap (CR 601.2h) and which, if it is a legendary instant or sorcery, has a
+//! controlled phased-in legend (CR 205.4e). Without `ONE` the first such
+//! member in slot order leaves the register and is cast (a "may" asks first).
+//! With `ONE` the op prunes the register to those candidates and casts at most
+//! one: none ends it, one is cast, and two or more ask the caster which
+//! (`Choose` kind `SET`, `control::choose::set`), the others staying where
+//! they are.
+
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::zone;
+use gx_view::derive::{Buffer, Source};
+
+use super::{Tail, cast_flag};
+use crate::exec::{Exec, ExecError, Routine};
+
+impl Exec<'_> {
+    /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
+    /// candidate, in slot order, whose mana value is at most the cap `c`
+    /// (`#0xFFFF` none) leaves the set and is cast: [`ExecError::Cast`]
+    /// asks the `Resolve` frame to push its `Cast` frame. With no candidate
+    /// left the op is done. Candidates over the cap stay in the set.
+    ///
+    /// With [`cast_flag::ONE`] the op casts at most one: it prunes the set
+    /// to the castable candidates and, when two or more are left, asks its
+    /// controller which one ([`ExecError::Choose`] of kind `SET`), whose
+    /// pick replaces the register so this op's re-run casts exactly it.
+    pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let flags = Self::imm(b);
+        let allowed = cast_flag::FREE | cast_flag::MAY | cast_flag::TRANSFORMED | cast_flag::ONE;
+        if flags & !allowed != 0 {
+            return Err(ExecError::Unsupported(op));
+        }
+        // "You may" is compiled by `Effect::May` (a `CHOOSE_MAY` before this
+        // op), so the flag pair has no meaning: refuse rather than guess.
+        if flags & cast_flag::ONE != 0 && flags & cast_flag::MAY != 0 {
+            return Err(ExecError::Unsupported(op));
+        }
+        self.need_flush(pc)?;
+        let Some(cap) = self.val(routine, c, pc, op)? else {
+            return Ok(());
+        };
+        let (t, reg) = self.set_reg(g, a, pc, op)?;
+        let opts = Cast {
+            cap,
+            transformed: flags & cast_flag::TRANSFORMED != 0,
+        };
+        if flags & cast_flag::ONE != 0 {
+            let one = One {
+                t,
+                reg,
+                a,
+                opts,
+                flags: flags & !cast_flag::ONE,
+                pc,
+                op,
+            };
+            return self.cast_one::<J, L, G>(g, d, log, one);
+        }
+        let may = flags & cast_flag::MAY != 0;
+        let mut from = 0;
+        while let Some(o) = Self::member_from(g, t, reg, from) {
+            let si = ObjRef::from_u32(o).slot as usize;
+            from = si + 1;
+            if !self.castable_now(g, d, o, opts, pc, op)? {
+                continue;
+            }
+            if may && self.aux == 0 {
+                let seat = self.controller_seat(g, pc, op)?;
+                self.aux = 1;
+                self.set(Arg::Reg(7), 0);
+                return Err(ExecError::Choose {
+                    pc,
+                    kind: crate::control::choose::kind::FLOW,
+                    seat,
+                    min: 1,
+                    max: 1,
+                    reg: 7,
+                });
+            }
+            let at = reg + si / 64 * 8;
+            let w = Self::word(g, at) & !(1u64 << (si % 64));
+            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            if may {
+                self.aux = 0;
+                if self.regs.r[7] == 0 {
+                    continue;
+                }
+            }
+            return Err(ExecError::Cast {
+                pc,
+                card: o,
+                flags: flags & !cast_flag::MAY,
+            });
+        }
+        Ok(())
+    }
+
+    /// `CAST` with [`cast_flag::ONE`] (CR 608.2g, 608.2d): one pass over the
+    /// set register clears every member that is not a castable candidate now
+    /// and counts the rest. None left ends the op; exactly one is cleared and
+    /// cast, so the op's re-run over an empty register ends it; two or more
+    /// ask the controller to pick one and leave the register whole for that
+    /// choice's delivery to overwrite.
+    fn cast_one<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        one: One,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let One {
+            t,
+            reg,
+            a,
+            opts,
+            flags,
+            pc,
+            op,
+        } = one;
+        let mut left = 0u8;
+        let mut from = 0;
+        while let Some(o) = Self::member_from(g, t, reg, from) {
+            let si = ObjRef::from_u32(o).slot as usize;
+            from = si + 1;
+            if self.castable_now(g, d, o, opts, pc, op)? {
+                left = left.saturating_add(1);
+                continue;
+            }
+            let at = reg + si / 64 * 8;
+            let w = Self::word(g, at) & !(1u64 << (si % 64));
+            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+        }
+        match left {
+            0 => Ok(()),
+            1 => {
+                let o = Self::member_from(g, t, reg, 0).ok_or(ExecError::Operand { pc, op })?;
+                for w in (0..t.len).step_by(8) {
+                    Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                }
+                Err(ExecError::Cast { pc, card: o, flags })
+            }
+            _ => {
+                let seat = self.controller_seat(g, pc, op)?;
+                Err(ExecError::Choose {
+                    pc,
+                    kind: crate::control::choose::kind::SET,
+                    seat,
+                    min: 1,
+                    max: 1,
+                    reg: Self::imm(a) as u8,
+                })
+            }
+        }
+    }
+
+    /// The seat that controls the resolving routine's controller slot.
+    fn controller_seat<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<u8, ExecError> {
+        let ctl = self
+            .ctx
+            .slots
+            .get(gx_prog::op::Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0);
+        Self::seat(g, ctl, pc, op)
+    }
+
+    /// Whether set member `o` may be cast right now: a castable face, a spell
+    /// (CR 305.9), a mana value at most `cap` (CR 601.2h) and, for a legendary
+    /// instant or sorcery, a controlled phased-in legend (CR 205.4e).
+    #[inline]
+    fn castable_now<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        o: u32,
+        opts: Cast,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let si = ObjRef::from_u32(o).slot as usize;
+        let prog = self.work.derive.prog;
+        let (card, face, st) = g
+            .regions()
+            .slots
+            .get(si)
+            .map_or((0, 0, 0), |s| (s.card, s.face, s.status));
+        let Some(cast_face) = cast_candidate_face(prog, card, face, st, opts.transformed) else {
+            return Ok(false);
+        };
+        // CR 305.9, 608.2g: a card with no spell (a land) is never cast; it
+        // stays in the set like one over the cap.
+        let Some(sp) = prog.spell(card, cast_face) else {
+            return Ok(false);
+        };
+        let mv: u32 = if opts.transformed {
+            u32::from(prog.face(card, 0).mana_value)
+        } else {
+            sp.cost.iter().map(|&p| u32::from(p)).sum()
+        };
+        if opts.cap != 0xFFFF && mv > opts.cap {
+            return Ok(false);
+        }
+        // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast
+        // without a controlled phased-in legendary creature or planeswalker,
+        // so do not pose the "may" choice or emit ExecError::Cast.
+        let printed = prog.face(card, cast_face);
+        if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
+            && !self.controls_legend(g, d, pc, op)?
+        {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+}
+
+/// One `CAST` op with [`cast_flag::ONE`] as [`Exec::cast_one`] reads it: the
+/// set register it walks, the register's index (the `Choose` error names it),
+/// the op's operands and where the instruction is.
+#[derive(Clone, Copy)]
+struct One {
+    /// The frame's set tail and the register's byte offset in it.
+    t: Tail,
+    /// Byte offset of the register.
+    reg: usize,
+    /// The op's `a` operand, the set index a `SET` choice delivers into.
+    a: Arg,
+    /// The cap and the transformed bit.
+    opts: Cast,
+    /// The op's flags without `ONE`: what the single candidate is cast with.
+    flags: u16,
+    /// The instruction's index in the routine.
+    pc: u16,
+    /// The op itself, for an operand error.
+    op: Opcode,
+}
+
+/// What a `CAST` op asks of each candidate besides the object: its
+/// mana-value cap (`0xFFFF` none, CR 601.2h) and whether it is cast
+/// transformed (CR 712.8a).
+#[derive(Clone, Copy)]
+struct Cast {
+    /// The cap from the op's `c` operand.
+    cap: u32,
+    /// The op's `TRANSFORMED` flag: face 1 is the one cast.
+    transformed: bool,
+}
+
+/// Face index a `CAST` candidate uses, or `None` when a transformed cast is
+/// impossible for this object (CR 712.8a, 310.12b).
+fn cast_candidate_face(
+    prog: &dyn gx_view::ce::part::Program,
+    card: u16,
+    face: u8,
+    st: u16,
+    transformed: bool,
+) -> Option<u8> {
+    if !transformed {
+        return Some(face);
+    }
+    if st & (zone::status::TOKEN | zone::status::COPY) != 0
+        || prog.layout(card) != gx_view::ce::part::layout::TRANSFORMING
+        || prog.face(card, 1).types & crate::control::cast::UNCASTABLE != 0
+    {
+        return None;
+    }
+    Some(1)
+}
