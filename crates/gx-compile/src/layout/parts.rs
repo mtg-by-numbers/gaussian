@@ -1,6 +1,6 @@
 //! Target and cost-leg compilation helpers for [`super::compile`].
 
-use gx_ir::ability::Step;
+use gx_ir::ability::{ActCond, Step};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Players, Target as IrTarget, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -208,6 +208,18 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         CostPart::ReduceGenericIf { .. } => return Err("engine:cost reduce if not built".into()),
         _ => return Err("engine:cost part".into()),
     })
+}
+
+/// The activation leg of condition `cond` (CR 602.5b): never paid, tested when
+/// the ability is begun. Seam M1-IR2: each lane (M1T-2, M1R-7, M1L-17)
+/// replaces its own arm.
+pub(super) fn act_cond(cond: &ActCond, _st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    Err(match cond {
+        ActCond::Controls { .. } => "engine:activation condition not built",
+        ActCond::SharedName { .. } => "engine:activation shared name not built",
+        ActCond::LifeAtLeastAboveStart(_) => "engine:activation life above start not built",
+    }
+    .into())
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].

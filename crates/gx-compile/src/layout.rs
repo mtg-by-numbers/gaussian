@@ -268,8 +268,8 @@ fn ability_row(
             other => legs.push(leg(other, st)?),
         }
     }
-    if limits.cond.is_some() {
-        return Err("engine:activation condition not built".into());
+    if let Some(cond) = &limits.cond {
+        legs.push(parts::act_cond(cond, st)?);
     }
     if limits.once_each_turn {
         legs.push(spell::Leg {

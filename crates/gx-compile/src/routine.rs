@@ -325,7 +325,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             ));
             Ok(format!("r{d}"))
         }
-        Value::Share(_) => Err("engine:divided share not built".into()),
+        Value::Share(i) => damage::share(*i, t),
     }
 }
 

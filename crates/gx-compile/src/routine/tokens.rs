@@ -104,6 +104,16 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     Ok(())
 }
 
+/// Seam M1-IR2 (M1L-21): "create tokens tapped" (CR 111.1, 614.1d), built by
+/// that lane.
+pub(super) fn line_tapped(
+    _k: &CreateTokens,
+    _c: &mut Compiled,
+    _t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    Err("engine:create tokens tapped not built".into())
+}
+
 /// Compiles creating one token and attaching the source to it (CR 702.92a).
 pub(super) fn line_and_attach(k: &CreateTokens, t: &mut Text<'_>) -> Result<(), Refusal> {
     if k.count != Value::Fixed(1) {
