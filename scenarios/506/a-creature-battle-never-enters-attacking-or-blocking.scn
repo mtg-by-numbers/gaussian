@@ -1,0 +1,47 @@
+# A permanent that is both a creature and a battle is never an attacking or
+# blocking creature (CR 506.3f, 506.3g): an effect that would make it attack
+# or block does nothing, and it stays on the battlefield in no combat role.
+scenario a-creature-battle-never-enters-attacking-or-blocking
+cites 506.3f 506.3g
+source cr-rule 506.3f
+seats 2
+format duel
+tag combat type
+def "Siege Hound" creature battle 2/2
+def "Field Hound" creature 2/2
+def "Muster Horn" artifact activated {T} "LOAD r1, #1; ENTER_ATTACKING r0, r1; RET" target creature
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Siege Hound" as @hound1 counter defense 3
+card p1 battlefield "Field Hound" as @atk
+card p1 battlefield "Muster Horn" as @horn
+card p2 battlefield "Siege Hound" as @hound2 counter defense 3
+card p2 battlefield "Shield Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 activate @horn target @hound1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+
+[expect]
+out-of-combat @hound1
+zone @hound1 battlefield
+attacking @atk
+
+[actions]
+p2 block done
+p1 pass
+p2 activate @bell target @hound2 target @atk
+
+[expect]
+out-of-combat @hound2
+zone @hound2 battlefield

@@ -1,0 +1,33 @@
+# A restriction is read only when attackers are declared (CR 506.4a): a
+# "creatures can't attack" static that enters after the declaration does not
+# pull the already-attacking creature out of combat.
+scenario a-declared-attacker-stays-when-a-restriction-appears
+cites 506.4a
+source cr-rule 506.4a
+seats 2
+format duel
+tag combat rules
+def "Field Hound" creature 2/2
+def "Calm Banner" enchantment cant-attack yours
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Calm Banner" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+
+[expect]
+attacking @hound
+
+[actions]
+p1 op MOVE @banner battlefield
+
+[expect]
+attacking @hound
+zone @banner battlefield

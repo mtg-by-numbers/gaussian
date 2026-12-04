@@ -80,7 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.4b | Effect stating a creature is attacking a gone target: does not attack | `ENTER_ATTACKING` op target resolve | `check` | follows |
 | 508.4c | Entering attacking ignores declaration requirements and restrictions | enter-attacking path does not call the solver | `op` | follows |
 | 508.4d | Entering attacking after declare attackers: unblocked | an entered `DeclareAttacker` sets `forced_unblocked` when blockers are declared | `event` | follows |
-| 508.4e | Several effects putting a creature onto the battlefield attacking: each one's choice of what it attacks still holds, whatever the order they apply in (new at the 2026-11-06 pin) | enter-attacking path keeps the attack target set by any applied effect | `check` | unknown: not located; gx follows (code read): `gx-core::exec::turns` enter_attacking keeps the chosen defender |
+| 508.4e | Several effects putting a creature onto the battlefield attacking: each one's choice of what it attacks still holds, whatever the order they apply in (new at the 2026-11-06 pin) | `gx-core::exec` `ENTER_ATTACKING` leaves an already-attacking creature's attacker row alone, so the first applied effect's defender holds (`scenarios/508/two-enter-attacking-effects-keep-their-own-choice.scn`) | `check` | unknown: not located; gx follows: the chosen defender stands |
 | 508.5 | "Defending player" of an attacker is the player it attacks or that player's permanent's controller | `gx-ir::value` `DefendingPlayer(obj)` reads `Combatant.target` | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.5a | Multiplayer: one defending player per attacker | `DefendingPlayer(obj)` is evaluated per attacker | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.6 | "Attacking a player" and "attacked a player" | `COMBAT` for attacking; `attacked_seats_turn` history for attacked | `filter` | follows |
@@ -102,7 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 16 rows</summary>
+<summary>Full numbers: scenarios, 17 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -119,6 +119,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Whenever you attack a player" triggers once for each player attacked: two creatures on one player and one on another fire the watcher twice | 508.3e |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
+| A second "enters attacking" effect naming another player leaves the first defender, so combat damage goes there | 508.4e |
 | Reselected attacker still counts as having attacked the first player (not built) | 508.7a |
 | No attackers: the game goes from declare attackers to end of combat | 508.8 |
 | "Attacking you" is the seat the creature attacks: three creatures attack the caster, one another seat, one the caster's planeswalker, and only the three are | 508.1b |

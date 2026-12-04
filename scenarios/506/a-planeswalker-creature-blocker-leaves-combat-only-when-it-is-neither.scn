@@ -1,0 +1,59 @@
+# A permanent that is both a blocking creature and a planeswalker that is being
+# attacked (CR 506.4d) leaves combat only when it stops being both. Losing the
+# creature type leaves the attacked row (it is still a planeswalker that is
+# being attacked); losing the planeswalker type as well removes it.
+scenario a-planeswalker-creature-blocker-leaves-combat-only-when-it-is-neither
+cites 506.4d
+source cr-rule 506.4d
+seats 2
+format duel
+tag combat type layer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 2/2
+def "Stone Seer" planeswalker creature 2/2
+def "Mute Rune" instant cost {0} target permanent set-type planeswalker target eot
+def "Blank Rune" instant cost {0} target permanent set-type artifact target eot
+
+[setup]
+card p1 battlefield "Field Hound" as @atk
+card p1 battlefield "Brush Bear" as @second
+card p2 battlefield "Stone Seer" as @seer counter loyalty 5
+card p1 hand "Mute Rune" as @mute
+card p1 hand "Blank Rune" as @blank
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk @seer
+p1 attack @second p2
+p1 pass
+p2 pass
+p2 block @seer @second
+
+[expect]
+attacking @atk
+blocking @seer
+events RemoveFromCombat 0
+
+[actions]
+p1 cast @mute target @seer
+p1 pass
+p2 pass
+
+# No longer a creature: still a planeswalker being attacked, so it stays.
+[expect]
+events RemoveFromCombat 0
+attacking @atk
+
+[actions]
+p1 cast @blank target @seer
+p1 pass
+p2 pass
+
+# No longer a planeswalker either: it leaves combat.
+[expect]
+events RemoveFromCombat 1
+attacking @atk

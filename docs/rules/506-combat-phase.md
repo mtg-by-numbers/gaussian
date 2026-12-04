@@ -54,12 +54,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-state::zone` enter-attacking path, target resolve | `check` | follows |
 | 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `DeclareAttacker` with the entered flag sets `forced_unblocked` | `event` | follows |
 | 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-core::exec` `ENTER_BLOCKING` `attacked_seat` checks the attacked seat (a battle's protector, a planeswalker's controller) | `check` | follows |
-| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-state::zone` enter paths and `gx-core::control::combat` combatant guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
+| 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-core::exec` `ENTER_ATTACKING` and `ENTER_BLOCKING` refuse a permanent that is also a battle, so a creature-battle stays on the battlefield in no combat role (`scenarios/506/a-creature-battle-never-enters-attacking-or-blocking.scn`) | `check` | follows: the enter paths never put a battle into combat |
 | 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-state::event` `RemoveFromCombat`, emitted in the event batch of a `ZoneMove`, `ControlChange`, `PhaseOut` or regeneration; the combat check of `act` runs on a batch that writes `PHASING`, so a phased-out combatant leaves in the batch of its `PhaseOut` | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
-| 506.4a | Restrictions read only at declaration; later effects do not remove | solver runs only in declaration frames | `check` | follows |
+| 506.4a | Restrictions read only at declaration; later effects do not remove | `gx-core::control::combat` declaration solver; a "can't attack" static that enters afterwards leaves the declared attacker in combat (`scenarios/506/a-declared-attacker-stays-when-a-restriction-appears.scn`) | `check` | follows |
 | 506.4b | Tapping or untapping a combatant changes nothing | `Tap` write-set excludes `COMBAT` | `event` | follows |
 | 506.4c | Attacker of a removed planeswalker or battle stays attacking nothing | `RemoveFromCombat` sets attackers' `target` to none | `event` | follows |
-| 506.4d-506.4e | Blocker-planeswalker and planeswalker-battle double roles leave only when both roles end | `derive` type refresh on combatant rows, then `RemoveFromCombat` | `view` | partial: blocker half via noncreature scan; attacked type loss not modelled |
+| 506.4d-506.4e | Blocker-planeswalker and planeswalker-battle double roles leave only when both roles end | `gx-core::control::combat` `leaves_as` reads each combat row's own types after a `derive` refresh: an attacked permanent stays while it is still a planeswalker or a battle, so losing the creature type keeps a planeswalker in combat and losing the planeswalker type keeps a battle (`scenarios/506/a-planeswalker-creature-blocker-leaves-combat-only-when-it-is-neither.scn`, `scenarios/506/an-attacked-planeswalker-battle-leaves-combat-only-when-it-is-neither.scn`) | `check` | follows: each row leaves on its own type loss |
 | 506.5 | Attacks alone, is attacking alone, blocks alone | `gx-core::control::combat::attack` `tap` counts declared attackers (skipping `ENTERED`) and calls `gx-core::trigger::keyword::exalted_attacks_alone` when one | `check` | follows |
 | 506.6 | Attacks a player alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
 | 506.7 | Had to attack: requirement active at declaration | `gx-state::event::emit::combat` `row_flag::HAD_TO` bit reserved on `Combatant.flags` (not built: `Combatant.had_to_attack` does not exist; `DeclareAttacker` never sets the bit and no query reads it) | `event` | follows; gx unbuilt |
@@ -81,13 +81,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Attacking creature regenerates: removed from combat, deals no damage | 506.4 |
 | Attacked planeswalker changes control: removed; attacker stays attacking, deals no damage unblocked | 506.4, 506.4c |
-| Blocking animated planeswalker that is also attacked stops being a creature: still attacked, no longer blocking | 506.4d |
+| Declared attacker stays attacking when a "can't attack" static enters afterwards | 506.4a |
+| An attacked planeswalker-creature that blocks stays in combat with only its planeswalker type left, and leaves when it loses that too | 506.4d |
+| An attacked planeswalker-battle stays in combat with only its battle type left, and leaves when it loses that too | 506.4e |
+| A creature-battle put onto the attack or the block stays on the battlefield in no combat role | 506.3f, 506.3g |
 | Tapping a blocker after blocks: still blocks, still deals damage | 506.4b |
 | Token put onto the battlefield attacking under an opponent's control: not attacking | 506.3b |
 | Second combat phase: "cast only before blockers" spell legal only in the first | 506.8d |

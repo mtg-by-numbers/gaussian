@@ -190,6 +190,7 @@ ext_groups! {
     cgap_costs::CgapCosts,
     pb1::Pb1,
     pb4b::Pb4b,
+    pb9::Pb9,
 }
 
 #[cfg(test)]

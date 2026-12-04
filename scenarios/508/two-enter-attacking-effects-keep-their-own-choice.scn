@@ -1,0 +1,75 @@
+# A creature put onto the attack keeps the defender the first applied effect
+# gave it (CR 508.4e): a second "enters attacking" effect that names another
+# player leaves the already-attacking creature's choice alone, so the combat
+# damage goes to the first player.
+scenario two-enter-attacking-effects-keep-their-own-choice
+cites 508.4e
+source cr-rule 508.4e
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 3/3
+def "Gate Guard" creature 0/4
+def "Muster Horn" artifact activated {T} "LOAD r1, #1; ENTER_ATTACKING r0, r1; RET" target creature
+def "War Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear
+card p1 battlefield "Muster Horn" as @first
+card p1 battlefield "War Horn" as @second
+card p2 battlefield "Gate Guard" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @hound
+
+[expect]
+blocking @wall
+decision p1 priority blockers
+
+[actions]
+p1 activate @first target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @bear
+
+[actions]
+p1 activate @second target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @bear
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 40
