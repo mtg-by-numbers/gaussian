@@ -45,7 +45,7 @@ use crate::determinise::{Redeal, world_seed};
 use super::leaf;
 use super::walk::{self, At, Tallies, WalkCfg};
 use super::world::{Refuse, World};
-use super::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop};
+use super::{Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop};
 
 /// The world simulation `j` plays over `n` candidates, with `worlds` worlds
 /// held: `j` when no world is held (one fresh world per simulation, D3's
@@ -116,6 +116,13 @@ pub struct Outcome {
     pub decisions: u64,
     /// Turn boundaries crossed over every simulation.
     pub turns: u64,
+    /// Decisions the leaf settles answered (`Config::leaf_settle`).
+    pub settled: u64,
+    /// Leaves scored with a non-empty stack.
+    pub leaf_stack: u32,
+    /// Settles that stalled (an apply error or a halt); the leaf is scored
+    /// where the settle stopped.
+    pub settle_stalled: u32,
 }
 
 impl Default for Outcome {
@@ -134,6 +141,9 @@ impl Default for Outcome {
             stopped: false,
             decisions: 0,
             turns: 0,
+            settled: 0,
+            leaf_stack: 0,
+            settle_stalled: 0,
         }
     }
 }
@@ -229,22 +239,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 out.base = self.root_answer(root, &root.dec, seat, seed0);
             }
         }
-        // Candidates: the base answer, then the other codes in list order.
-        let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
-        let mut cand = [0u16; MAX_CANDIDATES];
-        cand[0] = out.base;
-        let mut n_cand = 1;
-        for i in 0..root.codes.len() {
-            if n_cand >= cap {
-                break;
-            }
-            if i as u16 == out.base {
-                continue;
-            }
-            cand[n_cand] = i as u16;
-            n_cand += 1;
-        }
-        out.cut = (root.codes.len() - n_cand) as u16;
+        let (cand, n_cand) = candidates(root, cfg, &mut out);
         let walk_cfg = WalkCfg::at(seat, cfg.walk_cap);
         for j in 0..cfg.sims {
             if stop.stop(j) {
@@ -290,16 +285,11 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             if r.at == At::Capped {
                 out.capped += 1;
             }
-            let v = leaf::value(
-                &self.world.g,
-                &mut self.world.d,
-                self.program,
-                &mut self.world.x,
-            );
-            for (sum, x) in out.value[c].iter_mut().zip(v) {
-                *sum += x;
+            self.settle_at(r.at, r.tallies.decisions, cx, j, cfg, &mut out);
+            if !walk::stack_empty(&self.world) {
+                out.leaf_stack += 1;
             }
-            out.scored[c] += 1;
+            self.score(c, &mut out);
         }
         // No score, or a stop before the budget: the base answer, and the
         // partial statistics are dropped (D4 (a)).
@@ -327,6 +317,61 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         walk::ask(&mut self.world, self.program, pol, dec, root.codes, &cx)
     }
 
+    /// Answers the stack or the turn out at `at` when `cfg.leaf_settle` asks
+    /// for it (audit F9), spending the `spent` decisions the walk already used,
+    /// so the leaf is read after the settle instead of at the walk's point. A
+    /// settle that stalls is scored where it stalled; one the cap stopped
+    /// counts a capped leaf.
+    fn settle_at(
+        &mut self,
+        at: At,
+        spent: u32,
+        cx: &SearchCtx,
+        j: u32,
+        cfg: &Config,
+        out: &mut Outcome,
+    ) {
+        let At::Searched(dec) = at else {
+            return;
+        };
+        if cfg.leaf_settle == Settle::None {
+            return;
+        }
+        let seed = seed::stream(cx.seed, tag::SIMULATION, j as u64);
+        let cap = cfg.walk_cap.saturating_sub(spent);
+        let s = walk::settle(
+            &mut self.world,
+            &mut self.pols,
+            self.program,
+            seed,
+            dec,
+            cfg.leaf_settle,
+            cap,
+        );
+        spend(out, s.tallies);
+        out.settled += u64::from(s.tallies.decisions);
+        match s.at {
+            At::Capped => out.capped += 1,
+            At::Stalled => out.settle_stalled += 1,
+            _ => {}
+        }
+    }
+
+    /// Scores the leaf at candidate `c`: its value added to the candidate's
+    /// sum, and its count moved on.
+    fn score(&mut self, c: usize, out: &mut Outcome) {
+        let v = leaf::value(
+            &self.world.g,
+            &mut self.world.d,
+            self.program,
+            &mut self.world.x,
+        );
+        for (sum, x) in out.value[c].iter_mut().zip(v) {
+            *sum += x;
+        }
+        out.scored[c] += 1;
+    }
+
     /// Restores and resets every seat's policy for one simulation.
     fn reset(&mut self, seed: u64) {
         for (s, p) in self.pols.iter_mut().enumerate() {
@@ -341,6 +386,27 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             Refuse::List => out.refused_list += 1,
         }
     }
+}
+
+/// The root's candidates: the base answer first, then the other codes in list
+/// order, cut to `cfg.candidates`, and how many there are.
+fn candidates(root: &Root<'_>, cfg: &Config, out: &mut Outcome) -> ([u16; MAX_CANDIDATES], usize) {
+    let cap = usize::from(cfg.candidates.clamp(1, MAX_CANDIDATES as u8));
+    let mut cand = [0u16; MAX_CANDIDATES];
+    cand[0] = out.base;
+    let mut n = 1;
+    for i in 0..root.codes.len() {
+        if n >= cap {
+            break;
+        }
+        if i as u16 == out.base {
+            continue;
+        }
+        cand[n] = i as u16;
+        n += 1;
+    }
+    out.cut = (root.codes.len() - n) as u16;
+    (cand, n)
 }
 
 /// Adds one walk's counts to the run's.

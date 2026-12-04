@@ -22,7 +22,9 @@ use gx_view::ce::part::Program;
 use crate::determinise::{Redeal, world_seed};
 use crate::sim::walk::{self, At, WalkCfg};
 use crate::sim::world::{Refuse, World};
-use crate::sim::{CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Stop, leaf, world_index};
+use crate::sim::{
+    CODES, Config, MAX_CANDIDATES, Root, SEATS, SearchCtx, Settle, Stop, leaf, world_index,
+};
 
 use super::Outcome;
 use super::key::{Cand, Cands, candidates};
@@ -314,7 +316,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             };
             let child = self.tree.edge(e).child;
             if child == NONE {
-                let v = self.leaf();
+                let v = self.leaf_at(at, sim, out);
                 match self.tree.add(rs, rk, node, e) {
                     Some(c) => {
                         out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
@@ -335,7 +337,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             };
             let Some(c) = hit else {
                 out.diverged += 1;
-                let v = self.leaf();
+                let v = self.leaf_at(at, sim, out);
                 if sim.cfg.diverge_siblings {
                     // The world reached a different point than the edge's first
                     // child: give it a sibling child, so its value reaches the
@@ -518,6 +520,41 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             dec.tag,
             ans,
         )
+    }
+
+    /// The leaf where the world stands. When the simulation reached a searched
+    /// point and `cfg.leaf_settle` asks for it, the base policy answers on
+    /// through the stack (or the turn) first: the node's `(seat, kind)` was
+    /// decided before the settle, so only the value moves. A settle that
+    /// stalls is scored where it stalled (`Outcome::settle_stalled`).
+    fn leaf_at(&mut self, at: At, sim: &mut Sim, out: &mut Outcome) -> [i64; SEATS] {
+        if let At::Searched(dec) = at
+            && sim.cfg.leaf_settle != Settle::None
+        {
+            let cap = sim.cfg.walk_cap.saturating_sub(sim.spent);
+            let r = walk::settle(
+                &mut self.world,
+                &mut self.pols,
+                self.program,
+                sim.seed,
+                dec,
+                sim.cfg.leaf_settle,
+                cap,
+            );
+            sim.spent += r.tallies.decisions;
+            out.decisions += u64::from(r.tallies.decisions);
+            out.turns += u64::from(r.tallies.turns);
+            out.settled += u64::from(r.tallies.decisions);
+            match r.at {
+                At::Capped => out.capped += 1,
+                At::Stalled => out.settle_stalled += 1,
+                _ => {}
+            }
+        }
+        if !walk::stack_empty(&self.world) {
+            out.leaf_stack += 1;
+        }
+        self.leaf()
     }
 
     /// The leaf where the world stands.
