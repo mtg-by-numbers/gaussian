@@ -58,11 +58,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 113.2c | One ability per paragraph; keyword lines; each instance functions independently | `gx-front::ogram` (paragraph split), `gx-compile::keyword` instances column | `front` | follows |
 | 113.2d | One-shot and continuous effects, replacement and prevention | `gx-ir::effect` | `definition` | follows |
 | 113.3 | Four general categories | `gx-ir::ability` kinds | `definition` | follows |
-| 113.3a | Spell abilities | `gx-compile::routine` effect routine on the spell | `compile` | follows |
-| 113.3b | Activated abilities: cost and effect, activation instructions | `gx-core::control::activate`, cost and timing in `AbilityRec` | `frame` | follows |
-| 113.3c | Triggered abilities: trigger condition and effect | `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |
+| 113.3a | Spell abilities | `gx-compile::routine` effect routine on the spell (`scenarios/113/what-each-ability-category-does.scn`, `SpellAbilityDoesNothing`) | `compile` | follows |
+| 113.3b | Activated abilities: cost and effect, activation instructions | `gx-core::control::activate`, cost and timing in `AbilityRec` (`scenarios/113/what-each-ability-category-does.scn`, `ActivatedAbilityDoesNothing`) | `frame` | follows |
+| 113.3c | Triggered abilities: trigger condition and effect | `gx-core::trigger` with `gx-view::trig_index` (`scenarios/113/what-each-ability-category-does.scn`, `TriggeredAbilityDoesNothing`) | `index` | follows |
 | 113.3d | Static abilities create continuous effects | `gx-view::ce` from static records | `view` | follows |
-| 113.4 | Mana abilities follow special rules | `gx-core::mana` (CR 605) | `op` | follows |
+| 113.4 | Mana abilities follow special rules | `gx-core::mana` (CR 605; `scenarios/113/what-each-ability-category-does.scn`, `ManaAbilityUsesStack`) | `op` | follows |
 | 113.5 | Loyalty abilities follow special rules | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
 | 113.6 | Where abilities function by default | `gx-compile::layout` zone mask per `AbilityRec` | `compile` | partial: a spell's static functions on the battlefield unless it names the stack |
 | 113.6a | Characteristic-defining abilities function everywhere | `gx-compile::layout` zone mask all; `gx-view::chars` applies CDAs in every zone | `compile` | none: no row; gx follows: CDAs read in every zone (`gx-view::chars::base`, `ce::part::codes` every-zone); scenario `changeling-has-every-creature-type-in-all-zones` |

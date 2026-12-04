@@ -1,0 +1,26 @@
+# Mana of no type is not produced (CR 106.5): a mana ability whose
+# `ADD_MANA` names a count of zero adds nothing to the pool, though the
+# ability is still one and its source still taps.
+scenario an-undefined-mana-type-produces-nothing
+cites 106.5
+source cr-rule 106.5
+seats 2
+format duel
+tag mana
+def "Hollow Vessel" artifact activated {T} "ADD_MANA ctx.controller, #0; RET"
+
+[setup]
+card p1 battlefield "Hollow Vessel" as @vessel
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vessel
+
+[expect]
+tapped @vessel
+pool p1 0
+count p1 stack 0
+decision p1 priority main1
