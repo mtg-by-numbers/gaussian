@@ -156,7 +156,7 @@ fn tapped(w: &Where, c: &mut Clause) {
 
 /// The wrong engines that drop one `where` word's atom or status literal
 /// (CR 611.3a): a scope that reads nothing and so passes every object.
-fn dropped(w: &Where, m: Mutation) -> bool {
+fn where_dropped(w: &Where, m: Mutation) -> bool {
     matches!(
         (w, m),
         (
@@ -181,7 +181,7 @@ fn apply_where(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<(), String> {
-    if dropped(w, m) {
+    if where_dropped(w, m) {
         return Ok(());
     }
     match w {
