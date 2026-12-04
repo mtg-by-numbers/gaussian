@@ -429,7 +429,7 @@ fn tax_flags(s: &StaticAbility) -> Result<u8, Refusal> {
 
 /// The condition code and argument of a static ([`StaticRow::cond`]).
 fn cond_arg(
-    c: Option<StaticCond>,
+    c: Option<&StaticCond>,
     no_parts: bool,
     tax_flags: u8,
 ) -> Result<(u8, (u16, u8)), Refusal> {
@@ -444,11 +444,13 @@ fn cond_arg(
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
         Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
-        Some(StaticCond::ControlsAtLeast(t, n)) => (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n)),
+        Some(&StaticCond::ControlsAtLeast(t, n)) => {
+            (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n))
+        }
         Some(StaticCond::ControlsCommander) => (cond::CONTROLS_COMMANDER, (0, 0)),
-        Some(StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
-        Some(StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
-        Some(StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
+        Some(&StaticCond::LifeAtLeast(n)) => (cond::LIFE_AT_LEAST, (0, n)),
+        Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
+        Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
         Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
         // CR 726, 607.2a, 611.3a (seam M1Z-3): built by M1Z-4 and M1Z-5.
         Some(StaticCond::HostControllerIsMonarch) => {
@@ -459,6 +461,10 @@ fn cond_arg(
         }
         Some(StaticCond::LinkedCreatureCard(_)) => {
             return Err("engine:linked creature card not built".into());
+        }
+        // CR 611.3a, 109.4 (SEAM-FILT-2): a count over a filter is not built.
+        Some(StaticCond::ControlsWhere { .. }) => {
+            return Err("engine:static controls where".into());
         }
     })
 }
@@ -557,7 +563,7 @@ pub fn row(
         };
         parts.push(PartRow { op, scope: sc });
     }
-    let (cond, arg) = cond_arg(s.cond, parts.is_empty(), tax_flags)?;
+    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags)?;
     let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
     Ok(StaticRow {
         parts,
