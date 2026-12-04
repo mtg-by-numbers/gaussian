@@ -38,11 +38,11 @@ pub fn count() -> u32 {
 
 /// One slot copied and mutated by [`applies`].
 #[derive(Clone, Copy)]
-pub(super) struct Copy {
+pub(in crate::chars) struct Copy {
     /// Slot index in `walk`.
-    pub(super) slot: u16,
+    pub(in crate::chars) slot: u16,
     /// Working characteristics after the trial part applied.
-    pub(super) entry: ChEntry,
+    pub(in crate::chars) entry: ChEntry,
 }
 
 impl Copy {

@@ -338,6 +338,10 @@ struct Walk<'w, 'f> {
     /// Whether any static's scope carries a program filter, read once per
     /// walk (06 "Static scopes").
     pfs: bool,
+    /// Effects whose multi-part condition failed at its first layer, so no
+    /// later part applies (CR 611.3a, 613.6).
+    declined: [u16; 16],
+    ndeclined: usize,
 }
 
 impl Walk<'_, '_> {
@@ -349,24 +353,6 @@ impl Walk<'_, '_> {
             .map(|i| i + 1)
     }
 
-    /// Whether `e` applies in this walk: a record always; a static while
-    /// its source still has its abilities, or once started (613.6), and any
-    /// walk-time condition in `reserve` holds against the walk as it stands.
-    fn live(&self, e: &CeEntry) -> bool {
-        if e.record != ce::NO_RECORD || derive::has(self.started, e.effect as usize) {
-            return true;
-        }
-        let src = e.src as u16 as usize;
-        if !self
-            .walk
-            .get(src)
-            .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
-        {
-            return false;
-        }
-        e.reserve == 0 || self.cond_holds(e)
-    }
-
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
@@ -374,6 +360,7 @@ impl Walk<'_, '_> {
             return Ok(());
         };
         if !self.live(e) {
+            self.note_declined(e)?;
             return Ok(());
         }
         let started = derive::has(self.started, e.effect as usize);
@@ -651,6 +638,8 @@ fn walk_layers(
         fixed: [0; 63],
         nfixed: 0,
         pfs: r.prog.has_part_filters(),
+        declined: [0; 16],
+        ndeclined: 0,
     };
     if r_words <= SMALL_WORDS {
         let mut small = [0u32; SMALL_WORDS];

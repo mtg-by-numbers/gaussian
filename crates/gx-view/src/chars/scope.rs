@@ -12,9 +12,13 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
-use super::{ChEntry, Walk, effect_controller, field, has_subtype, r_slots, sig, sig_of};
+use super::dep::trial;
+use super::{
+    ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, r_slots, sig, sig_of,
+};
 use crate::ce::part::{COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit};
-use crate::derive;
+use crate::ce::{self, NO_RECORD};
+use crate::derive::{self, DeriveError};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
@@ -291,6 +295,58 @@ impl Walk<'_, '_> {
         false
     }
 
+    /// Whether `e` exists in this walk (CR 613.6): a record always, a static
+    /// once started, or while its source still has its abilities.
+    pub(super) fn present(&self, e: &CeEntry) -> bool {
+        if e.record != NO_RECORD || derive::has(self.started, e.effect as usize) {
+            return true;
+        }
+        let src = e.src as u16 as usize;
+        self.walk
+            .get(src)
+            .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
+    }
+
+    /// Whether `e` applies in this walk: it exists, and any walk-time
+    /// condition in `reserve` holds against the walk as it stands (CR 611.3a,
+    /// 613.6). A started effect keeps applying whatever its condition says.
+    pub(super) fn live(&self, e: &CeEntry) -> bool {
+        if !self.present(e) {
+            return false;
+        }
+        if e.record != NO_RECORD || e.reserve == 0 {
+            return true;
+        }
+        if derive::has(self.started, e.effect as usize) {
+            return true;
+        }
+        !self.declined_effect(e.effect) && self.cond_holds(e)
+    }
+
+    /// Records that a present multi-part effect's condition failed at its
+    /// first layer, so no later part applies (CR 611.3a, 613.6). A seventeenth
+    /// is a counted capacity stall, like the 63-set cap.
+    pub(super) fn note_declined(&mut self, e: &CeEntry) -> Result<(), DeriveError> {
+        if e.flags & ce::flag::MULTI == 0 || e.reserve == 0 || !self.present(e) {
+            return Ok(());
+        }
+        if self.declined_effect(e.effect) {
+            return Ok(());
+        }
+        let Some(slot) = self.declined.get_mut(self.ndeclined) else {
+            return Err(DeriveError::Capacity(ID));
+        };
+        *slot = e.effect;
+        self.ndeclined += 1;
+        Ok(())
+    }
+
+    fn declined_effect(&self, effect: u16) -> bool {
+        self.declined
+            .get(..self.ndeclined)
+            .is_some_and(|d| d.contains(&effect))
+    }
+
     /// Whether a walk-time static condition recorded in `e.reserve` holds
     /// against the walk as it stands (CR 611.3a, 613.1b, 613.1d, 702.131c,
     /// 903.3, 119.1, 103.4). Low byte is the condition code; for
@@ -338,6 +394,111 @@ impl Walk<'_, '_> {
                 // The seat's life total over the one it started at (CR 119.1,
                 // 103.4): `i32`, so a total below the start is negative and
                 // fails every `n` of one or more, never a wrapped positive.
+                self.f
+                    .seats
+                    .get(usize::from(ctl))
+                    .zip(self.f.seat_facts.get(usize::from(ctl)))
+                    .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
+            }
+            _ => true,
+        }
+    }
+
+    /// [`Self::count`] with a slot's trial entry replacing its walk entry
+    /// where `over` holds one (CR 613.8a): the count a layer-4 provider's
+    /// trial application would leave. Kept out of the hot `count`.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn count_over(
+        &self,
+        types_any: u16,
+        rel: u8,
+        ctl: u8,
+        subtype: u16,
+        over: &[trial::Copy],
+    ) -> i32 {
+        let mut n = 0i32;
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        for &si in bf {
+            let si = usize::from(si);
+            let Some(slot) = self.f.slots.get(si) else {
+                continue;
+            };
+            if slot.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let w = match over.iter().find(|c| usize::from(c.slot) == si) {
+                Some(c) => &c.entry,
+                None => match self.walk.get(si) {
+                    Some(w) => w,
+                    None => continue,
+                },
+            };
+            let s = sig_of(w);
+            if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
+                continue;
+            }
+            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
+                continue;
+            }
+            let ok = match rel {
+                1 => w.controller() == ctl,
+                2 => w.controller() != ctl,
+                _ => true,
+            };
+            if ok && (subtype == 0 || has_subtype(self.prog, w, subtype)) {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// [`Self::cond_holds`] against the walk a provider's trial application
+    /// would leave (CR 613.8a): only the card-type count changes.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn cond_holds_over(&self, e: &CeEntry, over: &[trial::Copy]) -> bool {
+        use crate::ce::part::static_cond;
+        let ctl = effect_controller(self.f, self.walk, e);
+        match e.reserve as u8 {
+            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
+            static_cond::CONTROLS_AT_LEAST => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (mask, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                n == 0 || self.count_over(mask, 1, ctl, 0, over) >= i32::from(n)
+            }
+            static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
+            static_cond::LIFE_AT_LEAST => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
+                self.f
+                    .seats
+                    .get(usize::from(ctl))
+                    .is_some_and(|s| s.life >= i32::from(n))
+            }
+            static_cond::LIFE_OVER_START => {
+                let src = e.src as u16 as usize;
+                let Some(slot) = self.f.slots.get(src) else {
+                    return false;
+                };
+                let face = super::printed_face(self.prog, slot.card, slot.face);
+                let idx = (e.reserve >> 8) as u8;
+                let (_, n) = self.prog.static_cond_arg(slot.card, face, idx);
                 self.f
                     .seats
                     .get(usize::from(ctl))
