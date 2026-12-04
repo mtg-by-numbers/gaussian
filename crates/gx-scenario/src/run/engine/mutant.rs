@@ -290,6 +290,7 @@ groups! {
     adventures::Adventures + SCOPED + PLAN,
     stack_exits::StackExits + HOMES + SCOPED + PLAN,
     aftermath::Aftermath + SCOPED + PLAN,
+    fuse::Fuse + SCOPED,
 }
 
 mod ext;

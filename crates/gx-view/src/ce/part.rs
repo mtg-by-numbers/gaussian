@@ -80,8 +80,8 @@ pub trait Program {
         let _ = card;
         layout::NORMAL
     }
-    /// The [`split`] bits of split card `card`: which half has aftermath
-    /// (CR 702.127a). Read for a split card only; zero by default.
+    /// The [`split`] bits of split card `card`: fuse (CR 702.102a) and which half
+    /// has aftermath (CR 702.127a). Read for a split card only; zero by default.
     fn split_flags(&self, card: u16) -> u8 {
         let _ = card;
         0

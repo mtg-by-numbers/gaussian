@@ -475,7 +475,7 @@ impl Program for ScenarioProgram {
             .flatten()
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
-        self.spell_row(self.face_row(card, face)?)
+        faces::spell(self, card, face)
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)

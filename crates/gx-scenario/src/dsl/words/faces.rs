@@ -15,6 +15,8 @@ pub struct FaceNames {
     pub layout: Option<String>,
     /// `aftermath`: a split card whose right half has aftermath (CR 702.127a).
     pub aftermath: bool,
+    /// `fuse`: a split card with fuse (CR 702.102a).
+    pub fuse: bool,
 }
 
 /// The layout words of `layout W` (gx-view `ce::part::layout`).
@@ -53,6 +55,11 @@ fn aftermath(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn fuse(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.faces.fuse = true;
+    Ok(())
+}
+
 /// The face words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -69,6 +76,11 @@ pub const WORDS: &[Word] = &[
         name: "aftermath",
         parse: aftermath,
         help: "aftermath: the right half of a split card has aftermath (CR 702.127a)",
+    },
+    Word {
+        name: "fuse",
+        parse: fuse,
+        help: "fuse: a split card whose halves may be cast together from a hand (CR 702.102a)",
     },
     Word {
         name: "layout",

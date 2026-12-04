@@ -1,0 +1,41 @@
+# A choice in the left half of a fused split spell suspends the resolution in
+# that half; once answered it finishes the left half and then resolves the
+# right half (CR 702.102d).
+scenario fuse-a-fused-spell-resumes-after-a-choice-in-its-left-half
+cites 702.102d
+source cr-rule 702.102d
+seats 2
+format duel
+tag faces cast fuse resolve
+def "Cull and Sting" instant cost {R}{B} half "Cull Half" half "Sting Half" layout split fuse
+def "Cull Half" instant cost {R} does "CHOOSE_OBJ r0, #0, ctx.controller; MOVE_SET s0, #3, #2; RET" filter "creature you-control"
+def "Sting Half" instant cost {B} target player does "LOSE_LIFE r0, #4; RET"
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
+
+[setup]
+card p1 hand "Cull and Sting" as @cs
+card p1 battlefield "Bramble Cub" as @first
+card p1 battlefield "Ridge Cub" as @second
+mana p1 {R}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cs face 0 as fused target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @second graveyard
+zone @first battlefield
+zone @cs graveyard
+life p2 16

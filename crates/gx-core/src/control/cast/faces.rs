@@ -72,7 +72,9 @@ pub(in crate::control) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
 /// `in_yard` is whether the card lies in a graveyard. A split card with an
 /// aftermath half (CR 702.127a) offers only that half, as
 /// [`origin::AFTERMATH`](super::origin::AFTERMATH), from a graveyard, and
-/// only its first half anywhere else.
+/// only its first half anywhere else. A split card with fuse also offers the
+/// fused cast (face 0, [`cast_as::FUSED`]) after its halves, never from a
+/// graveyard (CR 702.102a); [`list_card`] offers it from a hand only.
 pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3] {
     match lay {
         layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
@@ -85,7 +87,11 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
             None,
             None,
         ],
-        layout::SPLIT => [Some((1, cast_as::HALF)), Some((2, cast_as::HALF)), None],
+        layout::SPLIT => [
+            Some((1, cast_as::HALF)),
+            Some((2, cast_as::HALF)),
+            (flags & split::FUSE != 0 && !in_yard).then_some((0, cast_as::FUSED)),
+        ],
         layout::ADVENTURE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET)), None],
         layout::PROTOTYPE => [
             Some((0, cast_as::NORMAL)),
@@ -148,6 +154,10 @@ pub(super) fn list_card<
         0
     };
     for (face, mode) in options(lay, flags, false).into_iter().flatten() {
+        // CR 702.102a: fused only "from their hand".
+        if mode == cast_as::FUSED && !ok {
+            continue;
+        }
         if castable_card(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)
             && !sink.push(code(class::CAST, arg(slot, face, mode)))
         {

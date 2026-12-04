@@ -6,6 +6,8 @@
 use super::super::mutant::Mutation;
 use super::ScenarioProgram;
 use crate::dsl::{Def, FaceNames, LAYOUTS};
+use gx_prog::spell::Spell;
+use gx_view::ce::part::split;
 
 /// The row's layout (gx-view `ce::part::layout`).
 pub(super) fn layout(w: &FaceNames, mutation: Mutation) -> u8 {
@@ -17,13 +19,13 @@ pub(super) fn layout(w: &FaceNames, mutation: Mutation) -> u8 {
         })
 }
 
-/// The row's `split` bits: aftermath on a split def (CR 702.127a).
+/// The row's `split` bits: fuse and aftermath on a split def (CR 702.102a,
+/// 702.127a).
 pub(super) fn split_flags(w: &FaceNames, layout: u8) -> u8 {
-    if w.aftermath && layout == gx_view::ce::part::layout::SPLIT {
-        gx_view::ce::part::split::AFTERMATH
-    } else {
-        0
+    if layout != gx_view::ce::part::layout::SPLIT {
+        return 0;
     }
+    (u8::from(w.fuse) * split::FUSE) | (u8::from(w.aftermath) * split::AFTERMATH)
 }
 
 /// Faces name other defs: resolved once every def has a row.
@@ -60,7 +62,60 @@ pub(super) fn link(
             r.faces = faces;
         }
     }
+    fused(p, mutation);
     p.faced = p.rows.iter().any(|r| r.layout != 0);
     p.aftermath = p.rows.iter().any(|r| r.split != 0);
     Ok(())
+}
+
+/// CR 702.102b-d: the spell row of a split def with fuse is the fused spell
+/// a fused cast puts on the stack: the left half's target specs then the
+/// right's, a lone `RET` (the engine runs each half's own routine) and the
+/// larger of the halves' scalar and set register counts, so the `Resolve`
+/// frame has room for either half. Its cost and types are the def's own.
+fn fused(p: &mut ScenarioProgram, mutation: Mutation) {
+    let (fuse, none) = (
+        gx_view::ce::part::split::FUSE,
+        super::routine::routine(None),
+    );
+    for i in 0..p.rows.len() {
+        let r = &p.rows[i];
+        let [Some(l), Some(h)] = [0, 1].map(|k| r.faces.get(k).and_then(|&f| p.rows.get(f))) else {
+            continue;
+        };
+        if r.split & fuse == 0 {
+            continue;
+        }
+        let targets: Vec<_> = l.targets.iter().chain(&h.targets).copied().collect();
+        let regs = (l.regs & 0xf).max(h.regs & 0xf) | ((l.regs >> 4).max(h.regs >> 4) << 4);
+        let Ok(ops) = none.clone() else { continue };
+        let one_half = l.face.mana_value;
+        let row = &mut p.rows[i];
+        if mutation == Mutation::FusedOneHalfChars {
+            row.face.mana_value = one_half;
+        }
+        (row.targets, row.regs, row.ops, row.consts, row.spell) =
+            (targets, regs, ops, Vec::new(), true);
+    }
+}
+
+/// The spell of face `face` of `card`. Under `FusedRightFirst` the halves of
+/// a card with fuse swap routines (CR 702.102d); under `FusedSharedDeadMask`
+/// the left half reports no targets (CR 608.2b).
+pub(super) fn spell(p: &ScenarioProgram, card: u16, face: u8) -> Option<Spell<'_>> {
+    let s = p.spell_row(p.face_row(card, face)?)?;
+    let fuse = p.at(card).is_some_and(|r| r.split & split::FUSE != 0);
+    Some(match p.mutation {
+        Mutation::FusedRightFirst if fuse && (1..=2).contains(&face) => {
+            let o = p.spell_row(p.face_row(card, 3 - face)?)?;
+            Spell {
+                ops: o.ops,
+                consts: o.consts,
+                regs: o.regs,
+                ..s
+            }
+        }
+        Mutation::FusedSharedDeadMask if fuse && face == 1 => Spell { targets: &[], ..s },
+        _ => s,
+    })
 }
