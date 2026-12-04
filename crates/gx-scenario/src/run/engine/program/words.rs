@@ -543,7 +543,7 @@ fn move_leg(
 /// Whether the wrong engine `m` drops the leg of cost word `l`: a life
 /// payment, a loyalty cost or restriction, "once each turn", or an "activate
 /// only if you control ..." restriction, each named by its own mutation.
-fn leg_dropped(l: &LegWord, m: Mutation) -> bool {
+fn dropped(l: &LegWord, m: Mutation) -> bool {
     match l {
         LegWord::Life(_) | LegWord::LifeIdentity => {
             matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
@@ -570,7 +570,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
     let mut out: Vec<Leg> = a
         .costs
         .iter()
-        .filter(|l| !leg_dropped(l, m))
+        .filter(|l| !dropped(l, m))
         .map(|l| match l {
             LegWord::SacrificeThis => Ok(Leg {
                 kind: leg::SACRIFICE_SELF,
