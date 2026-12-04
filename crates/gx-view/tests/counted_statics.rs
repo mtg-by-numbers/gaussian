@@ -7,7 +7,7 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -16,7 +16,7 @@ use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::n4 as lay;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{
-    COUNT_PLUS_YARD, COUNT_YARD, Face, Filter, Op, Part, Program, Static, layer, zone_bit,
+    COUNT_PLUS_YARD, COUNT_YARD, Face, Filter, Op, Part, Program, Rel, Static, layer, zone_bit,
 };
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -37,6 +37,11 @@ const S_COUNT_BOTH: [Static; 1] = [Static {
 }];
 const S_COUNT_ANY_OF: [Static; 1] = [Static {
     routine: 3,
+    parts: 1,
+    zones: 0,
+}];
+const S_LAND_LORD: [Static; 1] = [Static {
+    routine: 4,
     parts: 1,
     zones: 0,
 }];
@@ -63,7 +68,10 @@ fn simple(layer: u8, op: Op, arg: u64, cda: bool) -> Part {
 /// - card 3: 2/2 creature, a body;
 /// - card 4: 1/1 creature with a layer-7c pump of +1/+1 per artifact and/or
 ///   enchantment its controller controls (CR 205.2a);
-/// - card 5: enchantment, a body for the any-of count.
+/// - card 5: enchantment, a body for the any-of count;
+/// - card 6: 1/1 creature whose creatures you control get +1/+1 for each land
+///   you control (a layer-7c counted pump, CR 604.3, 613.4c);
+/// - card 7: a land, a count input and no member of that pump's scope.
 struct Prog;
 
 impl Program for Prog {
@@ -97,6 +105,16 @@ impl Program for Prog {
                 types: ENCHANTMENT,
                 ..Face::default()
             },
+            6 => Face {
+                types: CREATURE,
+                power: 1,
+                toughness: 1,
+                ..Face::default()
+            },
+            7 => Face {
+                types: LAND,
+                ..Face::default()
+            },
             _ => Face {
                 types: ARTIFACT,
                 ..Face::default()
@@ -109,6 +127,7 @@ impl Program for Prog {
             1 => &S_COUNT_YARD,
             2 => &S_COUNT_BOTH,
             4 => &S_COUNT_ANY_OF,
+            6 => &S_LAND_LORD,
             _ => &[],
         }
     }
@@ -136,6 +155,19 @@ impl Program for Prog {
                 u64::from(ARTIFACT) | u64::from(ENCHANTMENT) | (1 << 16),
                 false,
             ),
+            4 => Part {
+                filter: Filter {
+                    types_any: CREATURE,
+                    ctl: Rel::You,
+                    ..Filter::default()
+                },
+                ..simple(
+                    layer::L7C,
+                    Op::ModPtCount,
+                    u64::from(LAND) | (1 << 16),
+                    false,
+                )
+            },
             _ => return None,
         })
     }
@@ -351,13 +383,132 @@ fn a_tap_on_a_counted_board_is_a_patch_and_the_count_stands() {
     assert_eq!(chars::power(&d.view(), 0), Some(4));
     assert_oracle(&g, &mut d, &mut x, "the counting creature taps");
 
-    // CR 800.4a: no slot moves, but seat 1's cards leave the game.
+    // CR 800.4a: no slot moves, but seat 1's cards leave the game: a count
+    // input moved, so the counting source is re-walked, not the battlefield.
     seat_leaves(&mut g, &mut d, 1);
-    assert!(retested(&g, &mut d, &mut x) > 1, "a departure walks");
+    assert!(
+        retested(&g, &mut d, &mut x) >= 1,
+        "a departure re-walks the source"
+    );
     assert_eq!(
         chars::power(&d.view(), 0),
         Some(2),
         "only seat 2's card counts"
     );
     assert_oracle(&g, &mut d, &mut x, "departure");
+}
+
+/// The board the counted-size tests use: slot 0 is `source`, two more
+/// creatures you control and 20 lands you control (the pump's count), pulled
+/// once. Under card 6 each creature is 21/21 (a 1/1 and 20 lands).
+fn board(source: u32) -> (Box<St>, Box<Dv>, Box<Scratch>) {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, source, 0);
+    create(&mut g, &mut d, 1, 3, 0);
+    create(&mut g, &mut d, 2, 3, 0);
+    for slot in 3..23 {
+        create(&mut g, &mut d, slot, 7, 0);
+    }
+    pull_chars(&g, &mut d, &mut x);
+    (g, d, x)
+}
+
+/// CR 604.3, 613.4c: with a counted size live, a refresh that moved a count
+/// input walks the slots the count's scope reaches (the three creatures you
+/// control) and the slots the count reads get their committed entry, so it
+/// does not walk the twenty non-member lands. Every step equals a rebuild.
+#[test]
+fn a_count_input_move_walks_the_members_not_the_battlefield() {
+    // The entries a refresh re-tests with no counted size on the board: the
+    // ordinary creature as slot 0, the same land entering.
+    let (mut g0, mut d0, mut x0) = board(3);
+    create(&mut g0, &mut d0, 23, 7, 0);
+    let seats = retested(&g0, &mut d0, &mut x0);
+
+    let (mut g, mut d, mut x) = board(6);
+    let _arm = gx_alloc::check::arm();
+    assert_eq!(chars::power(&d.view(), 0), Some(21), "1/1 and 20 lands");
+    create(&mut g, &mut d, 23, 7, 0);
+    let entries = retested(&g, &mut d, &mut x);
+    assert_eq!(chars::power(&d.view(), 0), Some(22), "21 lands");
+    assert!(
+        entries <= 3 + 1 + 1 + seats,
+        "one land moves the count: three members, the land, the source and the {seats} \
+         slots a refresh always re-tests, not the battlefield (24): {entries} re-tested"
+    );
+    assert_oracle(&g, &mut d, &mut x, "a land enters under a counted size");
+}
+
+/// CR 604.3, 613.4c: a tap moves no count input, so on a counted board it is
+/// a status patch even in the same batch as a count input's move: the tapped
+/// land is no member of the pump's scope, so it is not walked.
+#[test]
+fn a_tap_beside_a_count_input_move_is_a_patch() {
+    let (mut g0, mut d0, mut x0) = board(3);
+    let land0 = obj(&g0, 5);
+    emit::<NoJournal, (), St>(&mut g0, &mut d0, &mut (), &Event::tap(0, land0), &[]).expect("tap");
+    create(&mut g0, &mut d0, 23, 7, 0);
+    let seats = retested(&g0, &mut d0, &mut x0);
+
+    let (mut g, mut d, mut x) = board(6);
+    assert_eq!(chars::power(&d.view(), 0), Some(21));
+    let land = obj(&g, 5);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &Event::tap(0, land), &[]).expect("tap");
+    create(&mut g, &mut d, 23, 7, 0);
+    let entries = retested(&g, &mut d, &mut x);
+    assert_eq!(chars::power(&d.view(), 0), Some(22), "21 lands");
+    assert_eq!(
+        chars::types(&chars::get(&d.view(), 5).expect("land")),
+        LAND,
+        "the tapped slot is a land, no member of the pump's scope"
+    );
+    assert!(
+        entries <= 3 + 1 + 1 + 1 + seats,
+        "three members, the entering land, the source, one patch and the {seats} slots a \
+         refresh always re-tests: {entries} re-tested"
+    );
+    assert_oracle(&g, &mut d, &mut x, "a tap beside a land entering");
+}
+
+/// CR 604.3, 613.4c: a member leaving moves no count input, so the count
+/// stands and the other members keep their pump.
+#[test]
+fn a_member_leaving_keeps_the_count_and_the_other_members_pumped() {
+    let (mut g, mut d, mut x) = board(6);
+    let body = obj(&g, 1);
+    move_to(&mut g, &mut d, body, zone::graveyard(0));
+    let _arm = gx_alloc::check::arm();
+    pull_chars(&g, &mut d, &mut x);
+    assert_eq!(
+        chars::power(&d.view(), 0),
+        Some(21),
+        "the land count did not move"
+    );
+    assert_eq!(chars::power(&d.view(), 2), Some(22), "the other member");
+    assert_oracle(&g, &mut d, &mut x, "a member leaves");
+}
+
+/// CR 613.4a: a graveyard count reads a card that left the battlefield in an
+/// earlier batch and was not touched since (the walk holds its committed
+/// entry).
+#[test]
+fn a_graveyard_count_reads_an_untouched_graveyard_card() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 1, 0); // the Wight: +1/+1 per opponent's graveyard creature
+    create(&mut g, &mut d, 1, 3, 1); // an opponent's creature
+    pull_chars(&g, &mut d, &mut x);
+    let body = obj(&g, 1);
+    move_to(&mut g, &mut d, body, zone::graveyard(1));
+    pull_chars(&g, &mut d, &mut x);
+    assert_eq!(chars::power(&d.view(), 0), Some(2), "one card in the yard");
+
+    let _arm = gx_alloc::check::arm();
+    create(&mut g, &mut d, 2, 7, 0); // an unrelated land enters
+    pull_chars(&g, &mut d, &mut x);
+    assert_eq!(
+        chars::power(&d.view(), 0),
+        Some(2),
+        "the untouched graveyard card still counts"
+    );
+    assert_oracle(&g, &mut d, &mut x, "a batch that does not touch the yard");
 }

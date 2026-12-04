@@ -498,7 +498,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         let keep_links = pool && !r.full;
         let hi = r.parts.dr.high();
         let r_words = words.min(hi.div_ceil(32));
-        count += seed_walk(r, n_entries, r_words, hi);
+        count += seed_walk(r, n_entries, r_words, hi, seeded.counted);
         if n_entries != 0 {
             r.work.started.fill(0);
         }
