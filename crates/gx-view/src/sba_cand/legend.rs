@@ -16,9 +16,10 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
     legend.then_some((e.name, e.controller()))
 }
 
-/// The 704.5j legend groups (09-legend-group): rebuilt from the slots on
-/// every refresh. Returns the slot set's members through `set`. A full table
-/// is a capacity stall (09 "Failure modes").
+/// The 704.5j legend groups (09-legend-group): rebuilt from the slots when a
+/// re-tested slot is legendary now or was in a group of two or more. Returns
+/// the slot set's members through `set`. A full table is a capacity stall
+/// (09 "Failure modes").
 pub(super) fn legend_groups(
     f: &Facts<'_>,
     v: &View<'_>,
@@ -66,4 +67,14 @@ pub(super) fn group_key(groups: &[u8], g: usize) -> Option<(u16, u8)> {
         &[n0, n1, c, _] => Some((u16::from_le_bytes([n0, n1]), c)),
         _ => None,
     }
+}
+
+/// Whether slot `si`'s bit is set in the 704.5j set as the last rebuild left
+/// it: it was in a group of two or more, so a re-test of it may free its
+/// partners and owes a rebuild (09 "Refresh"). `put_slot` never writes the
+/// set, so this is the pre-refresh bit for the whole refresh.
+#[inline]
+pub(super) fn was_in_group(sc: &[u8], lay: Layout, si: usize) -> bool {
+    sc.get(lay.obj(obj::LEGEND) + si / 8)
+        .is_some_and(|&b| b & (1 << (si % 8)) != 0)
 }
