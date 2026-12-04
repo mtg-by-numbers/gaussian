@@ -376,6 +376,11 @@ pub enum Effect {
         /// Where the chosen permanent goes.
         to: Destination,
     },
+
+    /// Each object of the set gets a regeneration shield for the turn (CR 701.19a,
+    /// 614.8): the next time it would be destroyed this turn, it is tapped, its
+    /// damage removed and it leaves combat instead. Appended variant (D-AP6).
+    Regenerate(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.
