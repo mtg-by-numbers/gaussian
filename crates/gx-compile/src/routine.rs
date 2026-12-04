@@ -534,6 +534,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
         }
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
+        Effect::ChooseMove { .. } => sacrifice::choose_move(e, c, t)?,
         Effect::FightEach { fighters, others } => fight::line(fighters, others, c, t)?,
         Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
         Effect::MayCastThisTurn(_)
@@ -542,7 +543,6 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
         | Effect::Proliferate(_)
-        | Effect::ChooseMove { .. }
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,
