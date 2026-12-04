@@ -50,6 +50,7 @@ gx_census(
 gx_tests(
     lib = ":gx_bench",
     card_data = [
+        "activation_listing",
         "autopay_real_game",
         "fork_extent",
         "legal_alias",
@@ -100,6 +101,7 @@ gx_tests(
     ],
     # Every data test in this crate reads the lowered table through the cache.
     census_data = [
+        "activation_listing",
         "autopay_real_game",
         "legal_alias",
         "legality_memo",

@@ -10,7 +10,9 @@
 //! computed once per [`Afford`] and only when an ability's mana cost is
 //! more than the pool pays; an ability with `{T}` whose source is itself a
 //! mana source gets its own potential less that source, since a source
-//! tapped for mana cannot then pay `{T}` (CR 601.2h, 602.5a).
+//! tapped for mana cannot then pay `{T}` (CR 601.2h, 602.5a). That reduced
+//! potential is only computed for a cost the full one pays: paying is
+//! monotone in the supply, so the full potential rules an ability out first.
 
 use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
@@ -26,12 +28,18 @@ use crate::mana::{self, Supply};
 /// callers whose abilities need no potential never zero `Supply::flex`.
 pub(super) struct Afford {
     pot: Option<Supply>,
+    /// Whether `pot` is the whole potential with nothing dropped by a declared
+    /// limit (see [`is_exact`]).
+    exact: bool,
 }
 
 impl Afford {
     /// An empty cache: no potential computed yet.
     pub(super) const fn new() -> Self {
-        Self { pot: None }
+        Self {
+            pot: None,
+            exact: true,
+        }
     }
 }
 
@@ -70,6 +78,38 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// [`pays`] with the payment's restricted-mana `admit` mask given: a
 /// cost-only frame (CR 116.2b, 118.12, 708.7) is no activated ability, so it
 /// passes 0 and ability-only restrictions never admit a unit for it.
+///
+/// # Why the full potential rules an ability out first
+///
+/// Paying a total is an existence test over the supply — some assignment of
+/// the seat's units to the cost's pips, never a particular one (CR 601.2g) —
+/// and activating a mana ability only ever adds a unit (CR 605.3a), so
+/// [`mana::pays`] is monotone in the supply: more units of a given kind, or a
+/// unit that may pay more types (a flexible bucket's mask, a multi-unit
+/// alternative, a unit `admit` lets through, CR 106.6), never turn a payable
+/// cost unpayable. The full potential — every source the seat could activate,
+/// nothing barred — is therefore the largest supply it has, and the potential
+/// [`costs::lost`] then bars sources from is that same supply with units
+/// taken away (CR 601.2h leaves the reserved `{T}` source out, CR 602.2b bars
+/// the sources a chosen cost leg needs as candidates). A cost the full
+/// potential cannot pay is thus not payable by the reduced one either, which
+/// rules the ability out without paying `lost`'s per-source test and a second
+/// potential walk.
+///
+/// The monotonicity is the matching's, so it holds for every unit kind: fixed
+/// cells (per-type counts, or `mana::plan`'s matching when the cost has `{S}`
+/// pips), flexible buckets and multi-unit alternatives (a matching whose nodes
+/// are the supply's units, so a bucket with fewer units or a narrower mask can
+/// only lose assignments), snow units (`{S}` pips take a unit with the snow
+/// attribute) and restricted ones (`admit` masks a unit out of the matching; it
+/// never adds one, CR 106.6). The one place the argument does not hold is a
+/// potential the walk itself built short: past [`mana::FLEX`] flexible or
+/// [`mana::MULTI`] alternative buckets, a bucket at its count limit, or a
+/// thirteenth distinct mana key in the twelve pool cells, a source is recorded
+/// narrower than it is (`env.mana_approx`), and a walk that skips a source can
+/// then keep a unit the full one dropped. [`is_exact`] detects both, and the
+/// prefilter is skipped for such a potential: the listing then answers exactly
+/// as it did before.
 pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -90,6 +130,21 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if ab.mana {
         return Ok(false);
     }
+    // The largest supply the seat has: a cost it cannot pay no supply with
+    // sources removed pays (see this function's docs).
+    let pot = match af.pot.as_ref() {
+        Some(pot) => pot,
+        None => {
+            let approx = cx.env.mana_approx;
+            let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
+            try_potential_into(cx, seat, pot)?;
+            af.exact = is_exact(pot, approx, cx.env.mana_approx);
+            pot
+        }
+    };
+    if af.exact && !mana::pays(pot, &ab.cost, admit) {
+        return Ok(false);
+    }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost(cx, seat, slot, ab)?;
@@ -99,15 +154,22 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         try_potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s)?;
         return Ok(mana::pays(&s, &ab.cost, admit));
     }
-    let pot = match af.pot.as_ref() {
-        Some(pot) => pot,
-        None => {
-            let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            try_potential_into(cx, seat, pot)?;
-            pot
-        }
-    };
-    Ok(mana::pays(pot, &ab.cost, admit))
+    // Nothing barred: an exact `pot` already answered above, a built-short one
+    // answers now.
+    Ok(af.exact || mana::pays(pot, &ab.cost, admit))
+}
+
+/// Whether a walk that started at `mana_approx` `before` and ended at `after`
+/// wrote `pot` without dropping a unit: no declared limit is counted
+/// (`after == before`), and not every one of the twelve pool cells holds a
+/// distinct key, which is the only state in which `mana::merge` drops a
+/// thirteenth.
+fn is_exact(pot: &Supply, before: u32, after: u32) -> bool {
+    after == before
+        && pot
+            .cells
+            .iter()
+            .any(|&c| gx_state::event::mana::count(c) == 0)
 }
 
 /// Whether the permanent in `slot` is one of `seat`'s mana sources.
