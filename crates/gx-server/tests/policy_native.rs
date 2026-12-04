@@ -390,3 +390,107 @@ fn a_native_clairvoyant_seat_is_refused_at_table_build() {
     let ok = create(["human", "native-fixed", "native-random", "fixed"]).expect("accepted");
     assert_eq!(ok.seats[1], "native-fixed");
 }
+
+/// A finished four-seat game hosted as `id`, its seats of `kinds`.
+fn finished_game(
+    host: &mut Host<RealBook>,
+    id: &str,
+    kinds: [&str; N],
+    seed: u64,
+) -> gx_server::host::Key {
+    let mut s = table_of(1, seed, false);
+    native_game("finished", &mut s, "fixed");
+    finish("finished", &s);
+    let tokens: [String; N] = core::array::from_fn(|i| format!("t{i}"));
+    let k = host.add(id, s, tokens);
+    host.games.get_mut(&k).expect("held").kinds = core::array::from_fn(|i| kinds[i].to_string());
+    k
+}
+
+/// A finished game whose only joined seats are bots is freed: a `native-*`
+/// seat is not a person, whatever `join_bot` marked.
+#[test]
+fn reap_frees_a_finished_game_whose_bot_seats_joined() {
+    let mut host: Host<RealBook> = Host::default();
+    let kinds = ["human", "native-fixed", "native-fixed", "native-fixed"];
+    let k = finished_game(&mut host, "gbots", kinds, 3);
+    for seat in 1..N as u8 {
+        host.join_bot(k, seat);
+    }
+    // [expect] origin/main: 0, the game still held (the joined native seats
+    // read as people), so it holds a `Caps::games` slot forever.
+    assert_eq!(host.reap(), 1, "a finished all-bot game is reaped");
+    assert!(!host.has(k), "the finished all-bot game is freed");
+}
+
+/// A finished game with a joined human seat is kept: reaping did not start
+/// freeing live games.
+#[test]
+fn reap_keeps_a_finished_game_while_a_person_is_seated() {
+    let mut host: Host<RealBook> = Host::default();
+    let kinds = ["human", "native-fixed", "native-fixed", "native-fixed"];
+    let k = finished_game(&mut host, "ghumans", kinds, 3);
+    for seat in 0..N as u8 {
+        host.join_bot(k, seat);
+    }
+    assert_eq!(
+        host.reap(),
+        0,
+        "a person's finished game waits for its seat"
+    );
+    assert!(host.has(k), "the finished game with a person is kept");
+}
+
+/// A refused native answer (the `Caps::answers` limit) frees the game, so
+/// every other native seat's loop ends instead of waiting on a posed game
+/// nobody can answer.
+#[test]
+fn a_cap_refusal_frees_the_game_and_every_native_seat_ends() {
+    let seed = 3;
+    let mut host: Host<RealBook> = Host::default();
+    host.caps = Caps {
+        answers: 1,
+        ..Caps::DEFAULT
+    };
+    let tokens: [String; N] = core::array::from_fn(|i| format!("t{i}"));
+    let k = host.add("gcap", table_of(1, seed, false), tokens);
+    host.games.get_mut(&k).expect("held").kinds =
+        core::array::from_fn(|_| "native-fixed".to_string());
+    for seat in 0..N as u8 {
+        host.join_bot(k, seat);
+    }
+    let host = std::sync::Mutex::new(host);
+    // One loop per seat, as `native_loop` runs it. Bounded: a seat left in
+    // `Wait` (a leak) fails the test rather than hanging it; a `Wait` yields
+    // so the seat whose decision it is gets to answer.
+    let done = std::thread::scope(|scope| {
+        let handles: [std::thread::ScopedJoinHandle<'_, bool>; N] = core::array::from_fn(|seat| {
+            let host = &host;
+            scope.spawn(move || {
+                let mut b = registry::baseline("fixed").expect("registered");
+                gx_policy::Policy::reset(&mut b, seed, seat as u8);
+                for _ in 0..100_000 {
+                    let step = host
+                        .lock()
+                        .expect("host")
+                        .native_step(k, seat as u8, &mut b);
+                    match step {
+                        Native::Done => return true,
+                        Native::Wait => std::thread::yield_now(),
+                        Native::Answered => {}
+                    }
+                }
+                false
+            })
+        });
+        handles.map(|h| h.join().expect("seat loop"))
+    });
+    let host = host.into_inner().expect("host");
+    // [expect] origin/main: seats that did not answer stay in `Wait` with
+    // the game still posed, so not all end and the game stays held.
+    assert!(
+        done.iter().all(|&d| d),
+        "every native seat's loop ends: {done:?}"
+    );
+    assert!(!host.has(k), "the refused game is freed");
+}

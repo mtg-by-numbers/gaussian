@@ -177,7 +177,7 @@ impl<P: Program> Host<P> {
                 .kinds
                 .iter()
                 .zip(&g.joined)
-                .any(|(k, &j)| j && k.as_str() != "fixed" && k.as_str() != "random");
+                .any(|(k, &j)| j && k.as_str() == "human");
             let stale = g.table.is_some() && now.saturating_sub(g.born) > ttl;
             !((g.over() && !people) || stale)
         });
@@ -559,7 +559,13 @@ impl<P: Program> Host<P> {
         };
         match answer(s, seat, &a, cap) {
             Ok(()) => Native::Answered,
-            Err(_) => Native::Done,
+            Err(_) => {
+                // A refused answer (the caps) leaves the game posed with no
+                // seat that may answer: free it so every other native seat's
+                // next step finds no session and leaves.
+                self.games.remove(&k);
+                Native::Done
+            }
         }
     }
 
