@@ -12,7 +12,9 @@ use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
 use crate::dsl::{Activated, Def, LegWord, Triggered};
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Cond, Leg, On, Pips, Target, Timing, leg, mana_bit, seat, tally, this};
+use gx_prog::spell::{
+    Cond, FlexPip, Leg, On, Pips, Target, Timing, leg, mana_bit, seat, tally, this,
+};
 use gx_view::ce::part::zone_bit;
 
 /// One triggered ability of a row: event, player relation, object
@@ -295,6 +297,17 @@ fn mana_ability_of(ops: &[Op], targets: bool, loyalty: bool, mutation: Mutation)
     }
 }
 
+/// The symbol a hybrid or Phyrexian leg carries as the wrong engine reads it:
+/// [`Mutation::HybridSymbolOneColour`] compiles the first option as the
+/// second's colour, so an option the pool cannot pay reads as payable
+/// (CR 107.4e broken).
+const fn leg_symbol(f: FlexPip, mutation: Mutation) -> FlexPip {
+    match mutation {
+        Mutation::HybridSymbolOneColour => FlexPip { a: f.b, ..f },
+        _ => f,
+    }
+}
+
 fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<AbilityRow, String> {
     let ops = routine(Some(&words::text(&a.does, mutation)))?;
     // Under `RestrictionIgnored` every restricted unit carries class 0, so it
@@ -340,7 +353,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             .filter(|_| mutation != Mutation::FlexSymbolDropped)
             .map(|f| Leg {
                 kind: leg::FLEX_PIP,
-                n: f.pack(),
+                n: leg_symbol(*f, mutation).pack(),
                 filter: Filter::ANY,
             }),
     );

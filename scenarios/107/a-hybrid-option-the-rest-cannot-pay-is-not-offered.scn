@@ -1,0 +1,116 @@
+# An activation may only be begun when it can be completed (CR 602.2b applies
+# 601.2b to 601.2h): an option the player announces for a hybrid or Phyrexian
+# symbol is offered only while some assignment of the symbols after it, with
+# the rest of the cost, still pays (CR 107.4e, 107.4f, 727.2). An option that
+# leaves no full payment is never in the list, so nothing is announced and then
+# rolled back.
+scenario a-hybrid-option-the-rest-cannot-pay-is-not-offered
+cites 107.4e 107.4f 107.3k
+source cr-rule 107.4e
+seats 4
+format commander
+tag activate cost multiplayer x
+def "Twin Ledger" creature 1/1 activated {U}{U/W}{U/W} "GAIN_LIFE ctx.controller, #3; RET"
+def "Ichor Ledger" creature 1/1 activated {B}{B/P} "GAIN_LIFE ctx.controller, #5; RET"
+def "Ember Ledger" creature 1/1 activated {X}{R/G} "GAIN_LIFE ctx.controller, #7; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Twin Ledger" as @twin
+card p1 battlefield "Ichor Ledger" as @ichor
+card p1 battlefield "Ember Ledger" as @ember
+mana p1 {U}{W}{W}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: {U} plus two {U/W}. Only white, white pays (one {U} and two {W}),
+# so the first symbol's blue option is offered with no completion: it needs a
+# second {U} of the fixed cost and a {W} for the second symbol, and the pool
+# has one {U}.
+[actions]
+p1 activate @twin
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+# The second symbol is read with the first one's blue option now out: blue
+# again leaves two {U} to find and the pool has none (CR 601.2f).
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3
+life p1 43
+
+# Case 2: {B} plus {B/P} with one {B} left. The colour option needs a second
+# {B}; only the 2 life option completes, so only it is offered (CR 107.4f,
+# 119.4).
+[actions]
+p1 activate @ichor
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+life p1 46
+
+# Case 3: {X} and {R/G} with two red mana. X is 1, the largest that pays a
+# generic and a symbol (CR 107.3k); the green option then has no green mana
+# to complete it with, so only the red option is offered.
+[actions]
+p1 activate @ember
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+life p1 53
