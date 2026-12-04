@@ -54,9 +54,13 @@ filegroup(
     visibility = ["//crates/gx-state:__pkg__"],
 )
 
-# What gx-oracle's canon golden test reads (tools/xengine/parity/golden/*.tsv).
+# What gx-oracle's canon golden test reads, and what `gx-bench`'s `xengine` example test reads at
+# run time (tools/xengine/parity/golden/*.tsv).
 filegroup(
     name = "parity_golden",
     srcs = glob(["tools/xengine/parity/golden/*.tsv"]),
-    visibility = ["//crates/gx-oracle:__pkg__"],
+    visibility = [
+        "//crates/gx-bench:__pkg__",
+        "//crates/gx-oracle:__pkg__",
+    ],
 )
