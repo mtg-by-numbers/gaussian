@@ -403,6 +403,7 @@ fn live_game_multi_creature_declaration_and_missing_facts() {
         life: 40,
         format: FormatId::Commander as u8,
         record_trace: true,
+        pay_trace: false,
         verbose: true,
         max_turns: crate::MAX_TURNS,
         max_decisions: crate::MAX_DECISIONS,

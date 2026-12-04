@@ -34,7 +34,7 @@ use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::names::{self, Names, Resolved};
 use gx_bench::transition::n4::{Dv, St};
 use gx_oracle::canon::{FNV1A_OFFSET, fnv1a64_update};
-use gx_oracle::trace::{Header, ViewMode as TraceViewMode};
+use gx_oracle::trace::{Header, PayRole as TracePayRole, ViewMode as TraceViewMode};
 use gx_policy::ViewMode;
 use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
@@ -100,6 +100,8 @@ pub(crate) struct Args {
     pub facts: Option<PathBuf>,
     pub trace: Option<PathBuf>,
     pub trace_verbose: bool,
+    /// `--pay-trace`: gaussian leads every payment, one `M` per window (XPAY2a).
+    pub pay_trace: bool,
     pub policy: PolicyChoice,
     pub view: ViewMode,
     pub check: bool,
@@ -139,6 +141,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "facts" => a.facts = Some(val()?.into()),
             "trace" => a.trace = Some(val()?.into()),
             "trace-verbose" => a.trace_verbose = true,
+            "pay-trace" => a.pay_trace = true,
             "policy" => a.policy = PolicyChoice::parse(&val()?)?,
             "view" => {
                 let v = val()?;
@@ -179,6 +182,9 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
             "--trace requires a canonical policy (canon-fixed, canon-random, or canon-heuristic)"
                 .into(),
         );
+    }
+    if a.pay_trace && a.trace.is_none() {
+        return Err("--pay-trace requires --trace (the `M` records go into the trace)".into());
     }
     Ok(())
 }
@@ -419,6 +425,9 @@ struct RunTotals {
     lands: u64,
     casts: u64,
     attackers: u64,
+    /// `M` records written, and those with an unnamed part (`--pay-trace`).
+    pay: u64,
+    pay_unknown: u64,
 }
 
 fn run(a: &Args) -> Result<(), String> {
@@ -544,6 +553,7 @@ fn run_one_game(
                 format,
                 record_trace: a.trace.is_some(),
                 verbose: a.trace_verbose,
+                pay_trace: a.pay_trace,
                 max_turns: MAX_TURNS,
                 max_decisions: MAX_DECISIONS,
                 seats: seat_decks,
@@ -559,6 +569,8 @@ fn run_one_game(
             out.tot.lands += u64::from(r.lands);
             out.tot.casts += u64::from(r.casts);
             out.tot.attackers += u64::from(r.attackers);
+            out.tot.pay += u64::from(r.pay);
+            out.tot.pay_unknown += u64::from(r.pay_unknown);
             *out.fold = fnv1a64_update(*out.fold, &r.rolling.to_le_bytes());
             out.start_buf.push_str(&r.start_line);
             out.start_buf.push('\n');
@@ -637,6 +649,9 @@ fn write_outputs(
             },
             start: &start_sha,
             seats: a.seats as u8,
+            // XPAY2a: `--pay-trace` names gaussian the leader of each payment
+            // window, so the header says which role wrote the `M` records.
+            pay: a.pay_trace.then_some(TracePayRole::Lead),
             ..Header::default()
         };
         let _ = hdr.write(&mut out);
@@ -670,8 +685,18 @@ fn print_report(
     } else {
         String::new()
     };
+    // XPAY2a: `M` records written, and those with a part the record could not
+    // name (`~unknown`).
+    let pay_json = if a.pay_trace {
+        format!(
+            ",\"pay_records\":{},\"pay_unknown\":{}",
+            tot.pay, tot.pay_unknown
+        )
+    } else {
+        String::new()
+    };
     println!(
-        "{{\"engine\":\"gaussian\",\"policy\":\"{}\"{view_json},\"games\":{games},\"turns\":{},\"decisions\":{}{cpu},\"stalls\":{},\"lands\":{},\"casts\":{},\"attackers\":{}{canon_json}{kinds_json}}}",
+        "{{\"engine\":\"gaussian\",\"policy\":\"{}\"{view_json},\"games\":{games},\"turns\":{},\"decisions\":{}{cpu},\"stalls\":{},\"lands\":{},\"casts\":{},\"attackers\":{}{canon_json}{kinds_json}{pay_json}}}",
         a.policy.name(),
         tot.turns,
         tot.decisions,

@@ -596,6 +596,15 @@ impl TraceOut {
         hash
     }
 
+    /// Emits one `M` payment record (`--pay-trace`): a formatted line, so the
+    /// writer stays in `canon_follow.rs`. Side data: it never enters the
+    /// rolling digest.
+    pub fn pay_line(&mut self, line: &str) {
+        self.line.clear();
+        self.line.push_str(line);
+        self.emit_line();
+    }
+
     pub fn bot_view(&mut self, k: u32, view_hash: u64, bytes: &[u8]) {
         self.line.clear();
         let _ = BotViewRec {

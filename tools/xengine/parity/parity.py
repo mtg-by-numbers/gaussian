@@ -155,6 +155,8 @@ def _hexn(s, n):
 
 def _pay_step(step):
     """One mana step `RRRR/WUBRGC` or one `~tag` non-mana part of a payment."""
+    if step == "~unknown":
+        return True
     if step.startswith("~"):
         tag, sep, arg = step[1:].partition(":")
         if not sep:

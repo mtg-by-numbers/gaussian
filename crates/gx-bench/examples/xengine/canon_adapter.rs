@@ -5,9 +5,12 @@
 mod act_enc;
 #[path = "canon_decisions.rs"]
 mod decisions;
+#[path = "canon_follow.rs"]
+mod follow;
 #[path = "canon_mana.rs"]
 mod mana;
 
+use follow::PayLog;
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
@@ -98,6 +101,10 @@ pub struct CanonGameOut {
     pub rolling: u64,
     pub start_line: String,
     pub trace_lines: String,
+    /// `M` records written, and those with a part the record could not name
+    /// (only `--pay-trace` writes either).
+    pub pay: u32,
+    pub pay_unknown: u32,
 }
 
 /// Options for running one canonical game.
@@ -109,6 +116,8 @@ pub struct CanonRunCfg<'a> {
     pub format: u8,
     pub record_trace: bool,
     pub verbose: bool,
+    /// `--pay-trace`: write one `M` record per mana window (design XPAY2a).
+    pub pay_trace: bool,
     pub max_turns: u32,
     pub max_decisions: u64,
     pub seats: &'a [SeatDeck<'a>],
@@ -153,6 +162,9 @@ pub(super) struct CanonSession<'a, P: Program> {
     rng_after_deal: [u8; 32],
     pub(super) used_mana: Vec<u32>,
     mana_plan: ManaPlan,
+    /// What the open mana window is paying with, written as an `M` record when
+    /// it closes (`--pay-trace`; `canon_follow.rs`).
+    pub(super) pay: PayLog,
     /// The identity of the priority decision posed last: what a rolled-back
     /// answer is compared against.
     pub(super) last_answer: Option<Answered>,
@@ -241,6 +253,7 @@ pub fn play_canon<P: Program>(
         rng_after_deal: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
+        pay: PayLog::new(cfg.pay_trace),
         last_answer: None,
         fallback_answer: None,
         opts: Vec::new(),
@@ -586,6 +599,10 @@ impl<P: Program> CanonSession<'_, P> {
             }
             self.refs.sync_created(self.g);
             if d.topic != Topic::Mana {
+                // XPAY2a: the payment window is over (its cost is paid and
+                // the frame has moved on), so its `M` record closes with the
+                // pool this payment left.
+                self.pay_close();
                 self.used_mana.clear();
                 self.mana_plan.clear();
             }
@@ -626,6 +643,7 @@ impl<P: Program> CanonSession<'_, P> {
         };
         self.out
             .end(winner, turns, self.canon, self.native, self.elided);
+        let (pay, pay_unknown) = self.pay.counts();
         CanonGameOut {
             turns,
             canon: self.canon,
@@ -640,6 +658,8 @@ impl<P: Program> CanonSession<'_, P> {
             rolling: self.out.rolling,
             start_line,
             trace_lines: self.out.trace,
+            pay,
+            pay_unknown,
         }
     }
 }

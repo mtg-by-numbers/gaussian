@@ -33,6 +33,7 @@ and records the commit, toolchain, profile and sha256 in `bin/manifest.json`.
 | `--facts FILE` | Read card facts from `FILE` instead of building them in memory; stops with an error if any row for a loaded deck differs from gaussian's own compiled front face. |
 | `--trace FILE` | Write the TSV parity trace (requires `canon-fixed`, `canon-random`, or `canon-heuristic`). Without `--trace`, canonical runs operate in perf mode and report the run-level `trace_hash` and per-kind native decision counts in stdout JSON. |
 | `--trace-verbose` | Include `O` (sorted options), `P` (raw projection bytes), and under `canon-heuristic` `U` (raw bot view bytes) records in `--trace`. |
+| `--pay-trace` | Lead every payment window: write one `M` record per mana window gaussian pays through (the steps in activation order, the locked cost, and the pool the payment left), and name the role in the header (`pay=lead`). Requires `--trace`. `M` is side data: it never enters the rolling digest, so the same game answers identically with and without the flag. A payment part the record cannot name is written `~unknown` and counted in the stdout report's `pay_unknown`. |
 | `--digest FILE` | Write one per-game summary line (`seed`, turns, lands, casts, attackers, life totals, winner). |
 | `--kinds` | Include per-kind decision-size histograms in the stdout JSON report. |
 | `--check` | Report any refused cards per deck (`<deck>\t<card>\t<reason>`) without playing. |
@@ -52,10 +53,11 @@ start line records 0-based indices into the expanded deck list (`commanders`, `h
 `library` top first); card names never appear in start files, facts files, or traces.
 
 The TSV trace header (`# engine=gaussian commit=... policy=... view=masked start=<sha256> seats=<N> trace=2`)
-and record types (`D`, `S`, `B`, `E`, `X`, and verbose `O`/`P`/`U`) are specified in
-`crates/gx-oracle/src/trace.rs` and compared by `tools/xengine/parity/parity.py`. Under
-`canon-heuristic`, each canonical decision writes `B` (and verbose `U`) after any `S` at
-the same `k` and before `D`; neither enters the rolling hash.
+and record types (`D`, `S`, `B`, `E`, `X`, the `M` payment record `--pay-trace` writes, and
+verbose `O`/`P`/`U`) are specified in `crates/gx-oracle/src/trace.rs` and compared by
+`tools/xengine/parity/parity.py`. Under `canon-heuristic`, each canonical decision writes `B`
+(and verbose `U`) after any `S` at the same `k` and before `D`; neither enters the rolling hash,
+and neither does `M`.
 
 ## Example
 

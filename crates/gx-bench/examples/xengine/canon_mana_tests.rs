@@ -14,7 +14,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 
-use super::super::{CanonKind, CanonRunCfg, CanonSession, SeatPolicy};
+use super::super::{CanonKind, CanonRunCfg, CanonSession, PayLog, SeatPolicy};
 use super::ManaPlan;
 use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::ViewBuffers;
@@ -31,9 +31,18 @@ const CARD_FILLER: u16 = 7;
 /// the guaranteed unit, and automatic payment's mechanical test refuses it
 /// because its yield is not a single constant `ADD_MANA`.
 const CARD_COND: u16 = 8;
+/// A land that taps for one blue mana, for the `M` record's two-source fixture.
+const CARD_ISLE: u16 = 9;
+/// A land that taps for two green mana in one activation: one step, so the
+/// payment leaves its surplus in the pool.
+const CARD_PAIR: u16 = 10;
+/// An instant costing `{1}{U}`: the two-source payment the `M` fixture pays.
+const CARD_TIDE: u16 = 11;
 
 const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
+const BLUE_1: u32 = unit::word(unit::key(0, 1, unit::GENERIC), 1);
+const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
 
 /// The conditional land's ability routines start here, one per type.
 const COND_ROUTINE: u16 = 0x4300;
@@ -49,6 +58,8 @@ struct EdgeBook {
     cond_ops: Vec<Vec<Op>>,
     red_const: [u32; 1],
     green_const: [u32; 1],
+    blue_const: [u32; 1],
+    pair_const: [u32; 1],
     /// Per type `t`: one unit at `2 * t`, two at `2 * t + 1`.
     cond_consts: [u32; 2 * unit::TYPES],
 }
@@ -86,6 +97,8 @@ impl EdgeBook {
             cond_ops,
             red_const: [RED_1],
             green_const: [GREEN_1],
+            blue_const: [BLUE_1],
+            pair_const: [GREEN_2],
             cond_consts,
         }
     }
@@ -118,7 +131,7 @@ impl Program for EdgeBook {
                 mana_value: 1,
                 ..Face::default()
             },
-            CARD_GLADE | CARD_DUAL | CARD_COND => Face {
+            CARD_GLADE | CARD_DUAL | CARD_COND | CARD_ISLE | CARD_PAIR => Face {
                 types: types::LAND,
                 name,
                 ..Face::default()
@@ -145,6 +158,13 @@ impl Program for EdgeBook {
                 timing: Timing::Instant,
                 ops: &self.ret_ops,
                 routine: CARD_RG_BOLT,
+                ..Spell::EMPTY
+            }),
+            CARD_TIDE => Some(Spell {
+                cost: [0, 1, 0, 0, 0, 0, 0, 1],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_TIDE,
                 ..Spell::EMPTY
             }),
             _ => None,
@@ -186,6 +206,28 @@ impl Program for EdgeBook {
                     ops: &self.add_ops,
                     consts: &self.green_const,
                     routine: 0x4201 + 2 * CARD_DUAL,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_ISLE, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.blue_const,
+                    routine: 0x4200 + 2 * CARD_ISLE,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_PAIR, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.pair_const,
+                    routine: 0x4200 + 2 * CARD_PAIR,
                     ..Spell::EMPTY
                 },
                 ..Ability::default()
@@ -287,6 +329,7 @@ fn build_session<'a>(
         rng_after_deal: [0; 32],
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
+        pay: PayLog::new(false),
         last_answer: None,
         fallback_answer: None,
         opts: Vec::new(),
@@ -348,6 +391,7 @@ fn with_edge_cast<R>(
         life: 40,
         format: FormatId::Commander as u8,
         record_trace,
+        pay_trace: false,
         verbose: false,
         max_turns: 10,
         max_decisions: 1000,
@@ -571,3 +615,6 @@ fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
 
 #[path = "canon_mana_rollback_tests.rs"]
 mod rollback;
+
+#[path = "canon_follow_tests.rs"]
+mod follow;
