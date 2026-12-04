@@ -34,6 +34,10 @@ pub mod flags {
     /// As it enters, its controller chooses a colour (CR 614.1c, 614.12,
     /// 105.1), written as `gx_core::chosen::chosen_colour`.
     pub const CHOOSE_COLOUR: u8 = 32;
+    /// Its echo is due whenever it comes under a player's control (CR
+    /// 702.30a): entering and a control change write the "echo due" mark
+    /// (`gx_core::act::echo`) that `cond::ECHO` reads.
+    pub const ECHO: u8 = 64;
 }
 
 /// One face's entry: what its own replacement effects change as it enters.

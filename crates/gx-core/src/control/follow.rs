@@ -30,11 +30,12 @@
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
+use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::{Ctx, GameStore, StepError};
+use crate::act::echo;
 
 /// Rows gathered per walk; a longer list is finished by the next walk.
 const ROWS: usize = 32;
@@ -88,8 +89,25 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .with_seat(seat)
                 .with_flags(flags);
             cx.emit_with(&ev, &[])?;
+            // CR 702.30a: a permanent that comes under a new controller is
+            // due for that controller's echo.
+            if echo_face(cx, obj) {
+                cx.emit_with(&echo::mark_row(obj, seat, false, b), &[])?;
+            }
         }
     }
+}
+
+/// Whether the permanent `obj`'s face carries the echo entry flag.
+fn echo_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    store::resolve(r.slots, ObjRef::from_u32(obj))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| echo::is_echo(prog, s.card, s.face))
 }
 
 /// Fills `rows` with (object, layer-2 controller) for permanents whose

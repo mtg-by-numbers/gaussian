@@ -78,6 +78,10 @@ pub struct Cr2KeywordsWords {
     pub cycling: Option<String>,
     /// `amass N "NAME"`: amass N using token def NAME (CR 701.47).
     pub amass: Option<Amass>,
+    /// `echo-due`: the permanent is "echo due" for its controller from the
+    /// moment it comes under their control (CR 702.30a); the def's triggered
+    /// abilities test it (CR 603.4).
+    pub echo_due: bool,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -164,6 +168,11 @@ pub const WORDS: &[Word] = &[
         parse: amass,
         help: "amass N \"NAME\": create token NAME if you control no Army, then put N +1/+1 counters on an Army you control (CR 701.47)",
     },
+    Word {
+        name: "echo-due",
+        parse: echo_due,
+        help: "echo-due: marks the permanent \"echo due\" when it enters or changes controller, and gates its triggered abilities on it (CR 702.30a, 603.4)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `keywords` lane adds; the
@@ -191,5 +200,10 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             "scales, clash, proliferate and amass write the routine: no does, effect or token word",
         );
     }
+    Ok(())
+}
+
+fn echo_due(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_keywords.echo_due = true;
     Ok(())
 }

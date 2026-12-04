@@ -85,6 +85,7 @@ impl From<ReplError> for ActError {
 }
 
 mod combat_skip;
+pub mod echo;
 pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
