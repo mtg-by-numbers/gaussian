@@ -76,6 +76,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::TrampleOverPlaneswalkers => Some("TrampleOverPlaneswalkers"),
         K::Exalted => Some("Exalted"),
         K::Flanking => Some("Flanking"),
+        // Gift lowers from its own `Ability::Gift` node, not a keyword kind.
+        K::Gift => None,
         // The rest take a parameter, so the front end writes the argument after
         // the kind instead of naming a `Keyword::<name>` kind.
         K::Protection(_) => None, // 702.16a: the colours of a protection mask

@@ -52,6 +52,7 @@ fn flow_registers_its_kinds() {
         "Condition::Not",
         "Condition::AllOf",
         "Condition::AnyOf",
+        "Condition::GiftPromised",
         "EventSpec::Filtered",
         "ObjectFilter::State",
         "ObjectState::Kicked",
@@ -59,7 +60,7 @@ fn flow_registers_its_kinds() {
     ] {
         assert!(flow::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(flow::VERSION, "flow/3");
+    assert_eq!(flow::VERSION, "flow/4");
 }
 
 /// CR 608.2c: "if you control two or more creatures, draw a card" with no

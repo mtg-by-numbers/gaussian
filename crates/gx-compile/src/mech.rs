@@ -243,6 +243,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         }
         Keyword::Ward(m) => return ward(m, row),
         Keyword::WardLife(n) => return ward_life(n, row),
+        // CR 702.174a: the spell may promise a gift at 601.2b.
+        Keyword::Gift => {
+            row.gift = true;
+            return Ok(());
+        }
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {

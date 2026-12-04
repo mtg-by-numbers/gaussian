@@ -42,4 +42,7 @@ pub enum Cond {
     /// The source was kicked with its `n`th kicker cost (`n` 0 or 1, in card
     /// order), CR 702.33b, 702.33f.
     KickedWith(u8),
+    /// The source spell, or the permanent it became, had its gift promised
+    /// (CR 702.174k).
+    GiftPromised,
 }

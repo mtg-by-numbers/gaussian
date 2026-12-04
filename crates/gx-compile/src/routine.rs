@@ -202,6 +202,13 @@ pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         // puts in `ctx.event_a`. No other ability has an event.
         PlayerRef::EventSubject if t.trigger => "ctx.event_a".into(),
         PlayerRef::EventSubject => return Err("engine:event subject outside a trigger".into()),
+        // The gifted seat (CR 702.174a), read from the facts word.
+        PlayerRef::GiftedPlayer => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::GIFTED));
+            format!("r{r}")
+        }
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {
                 prop::OWNER

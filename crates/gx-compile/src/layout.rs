@@ -40,7 +40,7 @@ use colours::ability_colours;
 mod keyword;
 pub use keyword::keyword_bit;
 mod parts;
-use parts::{leg, seat_of, spell_routine, step_id, target, this_of, zone_change};
+use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
 /// Card type bits, 02-signature order.
 pub mod types;
 
@@ -163,6 +163,8 @@ pub struct Row {
     pub flex: Vec<spell::FlexPip>,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
+    /// Gift: the spell may promise a gift at 601.2b (CR 702.174a).
+    pub gift: bool,
     /// Instant or sorcery speed.
     pub timing: Timing,
     /// Target specifications.
@@ -270,11 +272,7 @@ fn ability_row(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = body
-        .targets
-        .iter()
-        .map(|t| target(t, Site::Other, st))
-        .collect::<Result<Vec<_>, _>>()?;
+    let targets = parts::targets(&body.targets, Site::Other, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -346,11 +344,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = body
-        .targets
-        .iter()
-        .map(|t| target(t, Site::Other, st))
-        .collect::<Result<Vec<_>, _>>()?;
+    let targets = parts::targets(&body.targets, Site::Other, st)?;
     let (mut this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;

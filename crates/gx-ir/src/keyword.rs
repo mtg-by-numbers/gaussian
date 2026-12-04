@@ -99,6 +99,8 @@ pub enum Keyword {
     Exalted,
     /// 702.25a: flanking.
     Flanking,
+    /// 702.174a: gift, the 601.2b option to promise an opponent a gift.
+    Gift,
 }
 
 impl Keyword {
