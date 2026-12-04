@@ -285,6 +285,7 @@ groups! {
     pb8::Pb8 + HOMES + SCOPED + PLAN,
     pb9::Pb9 + HOMES + SCOPED + PLAN,
     pb12::Pb12 + HOMES + SCOPED + PLAN,
+    pb13b::Pb13b + HOMES + SCOPED + PLAN,
 }
 
 mod ext;

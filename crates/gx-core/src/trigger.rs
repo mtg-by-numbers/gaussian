@@ -294,7 +294,7 @@ fn names_object(ev: &Event) -> bool {
     // CR 122.1a: counters on an object name it in `a`; counters on a seat
     // name the seat, not an object.
     if ev.event_kind() == Some(K::AddCounters) {
-        return ev.seat() == gx_state::event::SEAT_NONE && ev.a != 0;
+        return ev.a != 0;
     }
     matches!(
         ev.event_kind(),

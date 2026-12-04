@@ -37,6 +37,15 @@ pub use crate::marks::link::CHOSEN_COLOUR as CHOSEN_COLOUR_LINK;
 /// engine mark registry.
 pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
 
+/// `LinkSet` link id on an entering permanent holding the index of the size
+/// its controller chose for it (0 first; CR 208.2b, 614.12a), from the engine
+/// mark registry.
+pub use crate::marks::link::CHOSEN_SIZE as CHOSEN_SIZE_LINK;
+
+/// How many sizes an entering permanent's size choice offers (CR 208.2b):
+/// two, the first at index 0.
+pub const SIZE_COUNT: u8 = 2;
+
 /// How many words an entering permanent's choice offers: the front lowers only
 /// a two-word choice (CR 607.2f; `gx_ir::enter::Choose::Word`), so the engine
 /// offers exactly two, `0` first.

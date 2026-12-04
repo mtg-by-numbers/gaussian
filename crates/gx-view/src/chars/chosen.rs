@@ -26,6 +26,14 @@ pub const CHOSEN_TYPE_LINK: u16 = 0x7F46;
 /// equal `gx_core::chosen::CHOSEN_COLOUR_LINK` (CR 614.1c, 105.1).
 pub const CHOSEN_COLOUR_LINK: u16 = 0x7F47;
 
+/// `LinkSet` link id on an entering permanent holding the index of the size
+/// its controller chose for it; must equal `gx_core::chosen::CHOSEN_SIZE_LINK`
+/// (CR 208.2b, 614.12a).
+pub const CHOSEN_SIZE_LINK: u16 = 0x7F49;
+
+/// How many sizes a size choice offers (CR 208.2b).
+const SIZE_COUNT: u16 = 2;
+
 /// A value past every subtype id and colour, `gx_core::chosen::MARK_NONE`:
 /// the mark of a choice never made.
 const MARK_NONE: u16 = 0xFFFE;
@@ -45,6 +53,30 @@ pub struct Marks {
 impl Marks {
     /// No choice made: the source never chose, or left before answering.
     pub const EMPTY: Self = Self { ty: 0, col: None };
+}
+
+/// The chosen size index of the object `obj` (CR 208.2b, 614.12a), if it
+/// chose one as it entered: the mark's value, 0 for the first size. Cost: one
+/// bitmap test in a game with no live link, else one pass over the rows.
+pub fn size_index(facts: &Facts<'_>, obj: u32) -> Option<u8> {
+    if !has_live_links(facts.links_free, facts.links.len()) {
+        return None;
+    }
+    let v = facts
+        .links
+        .iter()
+        .enumerate()
+        .filter(|(i, rec)| {
+            !facts
+                .links_free
+                .get(i / 32)
+                .is_some_and(|w| w & (1 << (i % 32)) != 0)
+                && rec.owner == obj
+                && rec.link == CHOSEN_SIZE_LINK
+        })
+        .map(|(_, rec)| rec.value)
+        .next()?;
+    (v < SIZE_COUNT).then_some(v as u8)
 }
 
 /// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): one pass

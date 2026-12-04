@@ -31,7 +31,9 @@ use gx_state::store::ObjRef;
 use gx_view::derive::{Program, View};
 
 use super::{DEST, MAX, PICKED, SEAT, SET, byte, has, kind};
-use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour};
+use crate::chosen::{
+    CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, WORD_COUNT, colour,
+};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
@@ -79,12 +81,12 @@ fn is_type(prog: &dyn Program, id: u16) -> bool {
 
 /// Whether `prog` offers anything in the entry choice of `link`: a
 /// creature-type subtype (CR 205.3m), any colour (CR 105.1), or one of the two
-/// words of a word choice (CR 607.2f).
+/// listed options of a word choice (CR 607.2f) or a size choice (CR 208.2b).
 pub(super) fn any_candidate(prog: &dyn Program, link: u16) -> bool {
     if link == CHOSEN_COLOUR_LINK {
         return colour::COUNT != 0;
     }
-    if link == CHOSEN_WORD_LINK {
+    if link == CHOSEN_WORD_LINK || link == CHOSEN_SIZE_LINK {
         return WORD_COUNT > 0;
     }
     (1..type_end(prog)).any(|id| is_type(prog, id))
@@ -98,7 +100,7 @@ fn legal(prog: &dyn Program, link: u16, idx: u32) -> bool {
     if link == CHOSEN_COLOUR_LINK {
         return u8::try_from(idx).is_ok_and(|i| i < colour::COUNT);
     }
-    if link == CHOSEN_WORD_LINK {
+    if link == CHOSEN_WORD_LINK || link == CHOSEN_SIZE_LINK {
         return u8::try_from(idx).is_ok_and(|i| i < WORD_COUNT);
     }
     u32::from(idx) < u32::from(type_end(prog)) && is_type(prog, idx)

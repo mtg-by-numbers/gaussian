@@ -54,6 +54,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of marks::link::CHOSEN_COLOUR: gx-view is below gx-core",
     ),
     (
+        "gx-view/src/chars/chosen.rs",
+        "0x7F49",
+        "mirror of marks::link::CHOSEN_SIZE: gx-view is below gx-core",
+    ),
+    (
         "gx-view/src/repl_index/unearth.rs",
         "0x7F44",
         "mirror of marks::link::UNEARTHED: gx-view is below gx-core",

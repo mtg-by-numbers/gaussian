@@ -25,11 +25,15 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone;
 
-use crate::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING};
+use crate::chosen::{
+    CHOSEN_COLOUR_LINK, CHOSEN_SIZE_LINK, CHOSEN_TYPE_LINK, CHOSEN_WORD_LINK, MARK_PENDING,
+};
 
 /// The link ids the entry `e` asks for, one row each, in flag order
-/// (CR 614.1c, 614.12).
+/// (CR 614.1c, 614.12): a type, a colour or a word, and the size choice of
+/// CR 208.2b (614.12a) when the entry lists sizes.
 pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
+    let size = e.chooses_size();
     [
         (flags::CHOOSE_TYPE, CHOSEN_TYPE_LINK),
         (flags::CHOOSE_COLOUR, CHOSEN_COLOUR_LINK),
@@ -37,6 +41,7 @@ pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
     ]
     .into_iter()
     .filter_map(move |(bit, link)| (e.flags & bit != 0).then_some(link))
+    .chain(size.then_some(CHOSEN_SIZE_LINK))
 }
 
 /// The `LinkSet` row of a staged mark: object `me` (the one the move makes)
@@ -55,7 +60,7 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
     }
     matches!(
         ev.b as u16,
-        CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK | CHOSEN_WORD_LINK
+        CHOSEN_TYPE_LINK | CHOSEN_COLOUR_LINK | CHOSEN_WORD_LINK | CHOSEN_SIZE_LINK
     )
     .then_some(ev.b as u16)
 }

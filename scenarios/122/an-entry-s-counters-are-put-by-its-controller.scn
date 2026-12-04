@@ -1,0 +1,56 @@
+# A counter put on a permanent as it enters is put by a player like any other
+# (CR 122.6, 122.6a): the counter row the entry stages names the player who
+# put it, so "whenever you put one or more +1/+1 counters on this creature"
+# hears the player who controls the entering permanent — here the player who
+# cast a card it does not own — and not the card's owner.
+scenario an-entry-s-counters-are-put-by-its-controller
+cites 122.6a 122.6
+source cr-rule 122.6a
+seats 2
+format duel
+tag entry counters trigger cast
+def "Pale Reliquary" artifact cost {0} activated {0} "EXILE r0; MAY_CAST r0; RET" target graveyard-card
+def "Grave Bulwark" creature 2/2 cost {0} enters-with +1/+1 2 triggered-counters-put plus-one by you "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Pale Reliquary" as @reliquary
+card p2 graveyard "Grave Bulwark" as @bulwark
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# The reliquary exiles an opponent's creature card and lets p1 cast it this
+# turn (CR 406.3a): the card is p2's, and the spell is p1's.
+[actions]
+p1 activate @reliquary target @bulwark
+p1 pass
+p2 pass
+
+[expect]
+zone @bulwark exile
+castable-turn @bulwark
+count p1 library 6
+
+# It resolves under p1's control with two +1/+1 counters, which p1 put: the
+# creature's own "whenever you put a +1/+1 counter on this creature" trigger
+# fires for p1, and p1 draws (CR 122.6a).
+[actions]
+p1 cast @bulwark as turn
+p1 pass
+p2 pass
+
+[expect]
+zone @bulwark battlefield
+new-object @bulwark
+counter @bulwark +1/+1 2
+power @bulwark 4
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 library 5
+count p2 library 6

@@ -136,6 +136,9 @@ pub struct Triggered {
     pub counter: Option<String>,
     /// `once-each-turn`: this ability triggers only once each turn (CR 603.2h).
     pub once: bool,
+    /// `by you|opponent`: the player who must put the counters a counters-put
+    /// trigger hears (CR 122.6, 122.6a); `None` for any player.
+    pub by: Option<String>,
     /// `batch`: "one or more" batch trigger (CR 603.2c).
     pub batch: bool,
     /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
@@ -403,6 +406,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         nth,
         counter: None,
         once,
+        by: None,
         batch,
         this,
         filter,

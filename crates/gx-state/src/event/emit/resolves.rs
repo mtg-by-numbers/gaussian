@@ -70,7 +70,7 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::CastCommitted
             | K::StackWord => live(ev.a),
             K::Designate | K::Undesignate => ev.seat() != SEAT_NONE || live(ev.a),
-            K::AddCounters | K::RemoveCounters => ev.seat() != SEAT_NONE || live(ev.a),
+            K::AddCounters | K::RemoveCounters => ev.a == 0 || live(ev.a),
             K::MarkDamage => live(ev.a) && source(ev.b),
             K::DamageDealt => source(ev.a),
             K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),

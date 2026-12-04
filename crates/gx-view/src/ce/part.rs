@@ -205,6 +205,14 @@ pub trait Program {
     fn printed_defense(&self, card: u16, face: u8) -> i16 {
         printed_counter(self, card, face, crate::sba_cand::counter::DEFENSE)
     }
+    /// The seat that puts the counters an entering object receives as it
+    /// enters (CR 122.6, 122.6a): the controller it enters under, named on the
+    /// counter row the entry stages, so "whenever you put counters" hears that
+    /// player.
+    fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
+        let _ = owner;
+        ctl
+    }
     /// Whether some face grants entering counters to other permanents its
     /// controller puts onto the battlefield ([`entry_grants`](Self::entry_grants);
     /// CR 614.1c, 614.12). False by default, so entering pays one flag test
