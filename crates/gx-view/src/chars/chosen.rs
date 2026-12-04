@@ -46,26 +46,36 @@ impl Marks {
     pub const EMPTY: Self = Self { ty: 0, col: None };
 }
 
-/// The value of the live link row of `obj` with `link`, if it has one.
-fn mark(facts: &Facts<'_>, obj: u32, link: u16) -> Option<u16> {
+/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): one pass
+/// over the live link rows for both links.
+pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
     if !has_live_links(facts.links_free, facts.links.len()) {
-        return None;
+        return Marks::EMPTY;
     }
-    facts.links.iter().enumerate().find_map(|(i, rec)| {
+    let (mut ty, mut col) = (None, None);
+    for (i, rec) in facts.links.iter().enumerate() {
+        if rec.owner != obj || (rec.link != CHOSEN_TYPE_LINK && rec.link != CHOSEN_COLOUR_LINK) {
+            continue;
+        }
         let free = facts
             .links_free
             .get(i / 32)
             .is_some_and(|w| w & (1 << (i % 32)) != 0);
-        (!free && rec.owner == obj && rec.link == link).then_some(rec.value)
-    })
-}
-
-/// The marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2).
-pub fn marks(facts: &Facts<'_>, obj: u32) -> Marks {
-    let ty = mark(facts, obj, CHOSEN_TYPE_LINK)
-        .filter(|&v| v < MARK_NONE && v != 0)
-        .unwrap_or(0);
-    let col = mark(facts, obj, CHOSEN_COLOUR_LINK)
+        if free {
+            continue;
+        }
+        // The first live row of each link wins, as `mark` reads it.
+        if rec.link == CHOSEN_TYPE_LINK {
+            ty = ty.or(Some(rec.value));
+        } else {
+            col = col.or(Some(rec.value));
+        }
+        if ty.is_some() && col.is_some() {
+            break;
+        }
+    }
+    let ty = ty.filter(|&v| v < MARK_NONE && v != 0).unwrap_or(0);
+    let col = col
         .filter(|&v| v < MARK_NONE)
         .and_then(|v| u8::try_from(v).ok())
         .filter(|&v| v < COLOURS);
