@@ -5,8 +5,10 @@
 # The App key never reaches a self-hosted runner that pull requests share:
 #   census  self-hosted, no secrets: raises the census floors (GX_CENSUS_PIN=1) and uploads the
 #           change as a patch artifact. It also decides whether the bench is due (tools/bench/due.py):
-#           the census changed, a schedule or manual run, or a path the bench builds changed since
-#           the baseline's commit.
+#           a manual run always; any other run when the baseline's commit is at least four hours
+#           older than HEAD (git commit times) and the census changed, a path the bench builds
+#           changed since the baseline's commit, or that diff cannot be read; never while the bot's
+#           pull request that rewrites the baseline is open (that re-measure is pending).
 #   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --only <rows>`
 #           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
 #           A full run is far over the 10 minute cap, so no job runs it whole.
@@ -35,7 +37,9 @@
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code, every two hours as a backstop, and on
 # demand; one run of each kind at a time (push, and schedule or manual), a newer run waiting rather
-# than cancelling, so a steady stream of merges never starves the bench.
+# than cancelling, so a steady stream of merges never starves the bench. Whether the bench runs
+# depends on the baseline's age, not the hour, so a delayed or dropped schedule run costs nothing.
+# The bench jobs run on the report pool (GX_REPORT_RUNS_ON), not the merge queue's runners.
 name: pins
 
 on:
@@ -74,6 +78,9 @@ jobs:
   census:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    permissions:
+      contents: read
+      pull-requests: read  # due.py lists the bot's open pull request
     outputs:
       changed: ${{ steps.d.outputs.changed }}
       census: ${{ steps.d.outputs.census }}
@@ -127,6 +134,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           CENSUS_CHANGED: ${{ steps.d.outputs.census }}
           PINS_BENCH_SHARDS: ${{ vars.GX_PINS_BENCH_SHARDS }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"

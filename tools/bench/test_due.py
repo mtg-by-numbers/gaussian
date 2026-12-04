@@ -2,8 +2,10 @@
 
   python3 -m unittest tools/bench/test_due.py
 """
+import json
 import os
 import sys
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,43 +14,78 @@ import due  # noqa: E402
 PREFS = ["Cargo.toml", "tools/bench/", "crates/gx-core/"]
 
 
+STALE = 5.0
+FRESH = 1.0
+HIT = ["docs/x.md", "crates/gx-core/src/a.rs"]
+
+
 class Due(unittest.TestCase):
-    def test_census_change_is_due(self):
-        self.assertTrue(due.due("schedule", True, [], PREFS)[0])
-
-    def test_schedule_and_manual_runs_are_due(self):
-        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS)[0])
-        self.assertTrue(due.due("schedule", True, [], PREFS)[0])
-        self.assertFalse(due.due("schedule", False, [], PREFS)[0])
-
-    def test_unreadable_diff_is_due(self):
-        self.assertTrue(due.due("schedule", False, None, PREFS)[0])
-
-    def test_bench_path_is_due(self):
-        ok, why = due.due("schedule", False, ["docs/x.md", "crates/gx-core/src/a.rs"], PREFS)
+    def test_stale_with_benchmarked_path_is_due_on_push(self):
+        ok, why = due.due("push", False, HIT, PREFS, STALE)
         self.assertTrue(ok)
         self.assertIn("crates/gx-core/src/a.rs", why)
 
-    def test_other_paths_are_not(self):
-        self.assertFalse(due.due("schedule", False, ["docs/x.md", "web/a.ts"], PREFS)[0])
-        self.assertFalse(due.due("schedule", False, [], PREFS)[0])
+    def test_stale_with_benchmarked_path_is_due_on_schedule(self):
+        self.assertTrue(due.due("schedule", False, HIT, PREFS, STALE)[0])
+
+    def test_fresh_baseline_is_not_due_on_push(self):
+        self.assertFalse(due.due("push", True, HIT, PREFS, FRESH)[0])
+        self.assertFalse(due.due("push", False, None, PREFS, FRESH)[0])
+
+    def test_age_boundary(self):
+        self.assertTrue(due.due("push", False, HIT, PREFS, due.MIN_AGE_HOURS)[0])
+        self.assertFalse(due.due("push", False, HIT, PREFS, due.MIN_AGE_HOURS - 0.01)[0])
+
+    def test_stale_without_benchmarked_change_is_not_due(self):
+        self.assertFalse(due.due("push", False, ["docs/x.md", "web/a.ts"], PREFS, STALE)[0])
+        self.assertFalse(due.due("push", False, [], PREFS, STALE)[0])
+
+    def test_manual_run_is_always_due(self):
+        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, FRESH)[0])
+        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, None)[0])
+
+    def test_unreadable_diff_is_due_when_stale(self):
+        self.assertTrue(due.due("push", False, None, PREFS, STALE)[0])
+        self.assertTrue(due.due("push", False, None, PREFS, None)[0])
+
+    def test_census_change_is_due_when_stale(self):
+        self.assertTrue(due.due("push", True, [], PREFS, STALE)[0])
+
+    def test_pending_remeasure_is_not_due(self):
+        self.assertFalse(due.due("push", True, HIT, PREFS, STALE, True)[0])
+        self.assertFalse(due.due("schedule", False, None, PREFS, None, True)[0])
+
+    def test_manual_run_ignores_pending(self):
+        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, FRESH, True)[0])
+
+
+class Gh:
+    def __init__(self, rc=0, out="[]", exc=None):
+        self.rc, self.out, self.exc = rc, out, exc
+
+    def __call__(self, cmd, **kw):
+        if self.exc:
+            raise self.exc
+        return types.SimpleNamespace(returncode=self.rc, stdout=self.out)
+
+
+class Pending(unittest.TestCase):
+    def test_open_pr_touching_the_baseline_is_pending(self):
+        out = json.dumps([{"files": [{"path": due.BASELINE_PATH}]}])
+        self.assertTrue(due.pending("o/r", Gh(out=out)))
+
+    def test_open_pr_without_the_baseline_is_not(self):
+        out = json.dumps([{"files": [{"path": "docs/hld/spec/census.json"}]}])
+        self.assertFalse(due.pending("o/r", Gh(out=out)))
+
+    def test_no_open_pr_is_not_pending(self):
+        self.assertFalse(due.pending("o/r", Gh()))
+
+    def test_gh_failure_is_pending(self):
+        self.assertTrue(due.pending("o/r", Gh(rc=1)))
+        self.assertTrue(due.pending("o/r", Gh(out="not json")))
+        self.assertTrue(due.pending("o/r", Gh(exc=OSError("no gh"))))
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class QueueFriendly(unittest.TestCase):
-    def test_a_push_never_measures(self):
-        self.assertFalse(due.due("push", True, ["crates/gx-core/src/a.rs"], PREFS)[0])
-
-    def test_schedule_off_the_bench_hour_does_not_measure(self):
-        self.assertFalse(due.due("schedule", True, None, PREFS, hour=due.BENCH_HOUR + 2)[0])
-        self.assertFalse(due.due("schedule", True, None, PREFS, hour=due.BENCH_HOUR + 1)[0])
-
-    def test_schedule_measures_every_four_hours(self):
-        for h in (2, 6, 10, 14, 18, 22):
-            self.assertTrue(due.due("schedule", True, None, PREFS, hour=h)[0], h)
-
-    def test_manual_run_always_measures(self):
-        self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, hour=3)[0])

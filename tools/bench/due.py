@@ -1,66 +1,96 @@
 #!/usr/bin/env python3
 """Is the pins workflow's bench re-measurement due? Prints 1 or 0 and why.
 
-A full re-measurement is about two runner-hours over the bench shards, and the merge queue shares
-those runners, so it never runs on a push. It is due on a manual run, or on a schedule run at one of
-BENCH_HOURS (UTC, every four hours) when the census floors changed or the diff from the baseline's commit to HEAD
-touches a path the bench builds (tools/bench/paths.py) or cannot be read.
+It is due on a manual run. On a push or schedule run it is due when the published baseline is stale,
+its commit at least MIN_AGE_HOURS older than HEAD (both git commit times, never the wall clock, so a
+delayed or dropped schedule run changes nothing), and the census floors changed, or the diff from the
+baseline's commit to HEAD touches a path the bench builds (tools/bench/paths.py), or cannot be read.
+A baseline whose age cannot be read counts as stale. A push or schedule run is never due while the
+bot's pull request (head branch bot/pins) that rewrites the baseline is open, nor when `gh` cannot
+say: that re-measure is already pending, and measuring again would loop on the report pool. The bench runs on the report pool
+(GX_REPORT_RUNS_ON), and the workflow runs one push run at a time, so merges never stack measurements.
 
-  python3 tools/bench/due.py --event EVENT [--census-changed] [--hour H] [--baseline FILE]
+  python3 tools/bench/due.py --event EVENT [--census-changed] [--baseline FILE] [--repo OWNER/NAME]
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 
 BASELINE = os.path.join(paths.ROOT, "docs", "hld", "spec", "bench-baseline.json")
-# UTC pins cron hours ("41 */2"). Every four hours, not once a day: with a daily re-measure, drift from
-# many merges piled up until main itself sat past the tolerance and every merge group failed (12-01).
-# The bench runs on the report pool (GX_REPORT_RUNS_ON), not the queue's runners.
-BENCH_HOURS = (2, 6, 10, 14, 18, 22)
-BENCH_HOUR = 6  # kept for callers and tests that name one bench hour
+MIN_AGE_HOURS = 4
+PINS_BRANCH = "bot/pins"
+BASELINE_PATH = "docs/hld/spec/bench-baseline.json"
 
 
-def due(event, census_changed, files, prefs, hour=BENCH_HOUR):
-    """(due, why). `files` is the changed files since the baseline's commit, None when unknown."""
+def pending(repo, run=subprocess.run):
+    """True when the bot's open pull request rewrites the baseline, or when gh cannot say."""
+    cmd = ["gh", "pr", "list", "-R", repo, "--head", PINS_BRANCH, "--state", "open", "--json", "files"]
+    try:
+        p = run(cmd, capture_output=True, text=True)
+        if p.returncode != 0:
+            return True
+        prs = json.loads(p.stdout or "[]")
+        return any(f.get("path") == BASELINE_PATH for pr in prs for f in pr.get("files", []))
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def due(event, census_changed, files, prefs, age_hours=None, is_pending=False):
+    """(due, why). `files` is the changed files since the baseline's commit, None when unknown;
+    `age_hours` is HEAD's commit time minus the baseline commit's, None when unknown (stale)."""
     if event == "workflow_dispatch":
         return True, "a manual run"
-    if event != "schedule":
-        return False, f"a {event or 'push'} run never re-measures (the queue shares the runners)"
-    if hour not in BENCH_HOURS:
-        return False, f"schedule run at {hour:02d}Z; the bench runs at {', '.join('%02dZ' % h for h in BENCH_HOURS)}"
+    if is_pending:
+        return False, f"a re-measure is already pending (open {PINS_BRANCH} pull request, or gh cannot say)"
+    if age_hours is not None and age_hours < MIN_AGE_HOURS:
+        return False, f"the baseline is {age_hours:.1f} h behind HEAD, under {MIN_AGE_HOURS} h"
+    age = "of unknown age" if age_hours is None else f"{age_hours:.1f} h behind HEAD"
     if census_changed:
-        return True, "the census floors changed"
+        return True, f"the census floors changed and the baseline is stale ({age})"
     if files is None:
-        return True, "the diff since the baseline cannot be read"
+        return True, f"the diff since the baseline cannot be read and the baseline is stale ({age})"
     hit = paths.touched(files, prefs)
     if hit:
-        return True, f"{len(hit)} benchmarked paths changed, e.g. {hit[0]}"
+        return True, f"{len(hit)} benchmarked paths changed, e.g. {hit[0]}; the baseline is stale ({age})"
     return False, f"no benchmarked path changed ({len(files)} files)"
+
+
+def commit_time(ref, root=paths.ROOT):
+    """Unix commit time of `ref`, or None when git cannot say."""
+    p = subprocess.run(["git", "show", "-s", "--format=%ct", ref], cwd=root, capture_output=True, text=True)
+    try:
+        return int(p.stdout.strip()) if p.returncode == 0 else None
+    except ValueError:
+        return None
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--event", default="")
     ap.add_argument("--census-changed", action="store_true")
-    ap.add_argument("--hour", type=int, default=None, help="UTC hour (default: now)")
     ap.add_argument("--baseline", default=BASELINE)
+    ap.add_argument("--repo", default=os.environ.get("REPO", ""))
     a = ap.parse_args(argv)
-    import datetime
-    hour = a.hour if a.hour is not None else datetime.datetime.now(datetime.timezone.utc).hour
-    files = prefs = None
-    if a.event == "schedule" and hour in BENCH_HOURS and not a.census_changed:
+    files = prefs = age = None
+    wait = a.event != "workflow_dispatch" and pending(a.repo)
+    if a.event != "workflow_dispatch" and not wait:
         with open(a.baseline) as f:
             ref = json.load(f).get("commit")
-        files = paths.changed_files(ref) if ref else None
-        try:
-            prefs = paths.prefixes(paths.load_meta()) if files is not None else None
-        except (RuntimeError, OSError, ValueError):
-            files = None  # the cargo graph cannot be read: measure
-    ok, why = due(a.event, a.census_changed, files, prefs, hour)
+        if ref:
+            then, now = commit_time(ref), commit_time("HEAD")
+            age = (now - then) / 3600 if then is not None and now is not None else None
+        if age is None or age >= MIN_AGE_HOURS:
+            files = paths.changed_files(ref) if ref else None
+            try:
+                prefs = paths.prefixes(paths.load_meta()) if files is not None else None
+            except (RuntimeError, OSError, ValueError):
+                files = None  # the cargo graph cannot be read: measure
+    ok, why = due(a.event, a.census_changed, files, prefs, age, wait)
     print(f"{int(ok)} {why}")
     return 0
 
