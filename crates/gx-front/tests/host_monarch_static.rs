@@ -62,7 +62,7 @@ fn judge(ability: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
 
 fn cond_of(l: &lower::Lowered) -> Option<StaticCond> {
     match l.card.abilities.last() {
-        Some(Ability::Static(s)) => s.cond,
+        Some(Ability::Static(s)) => s.cond.clone(),
         other => panic!("not a static: {other:?}"),
     }
 }
