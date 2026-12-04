@@ -100,17 +100,30 @@ pub fn sha256_hex(data: &[u8]) -> String {
     out
 }
 
+/// The golden rows (`tools/xengine/parity/golden/*.tsv`): beside the source tree under Cargo
+/// (`cargo test --example xengine`), and in this test's runfiles under Bazel, where the data
+/// (`//:parity_golden`) sits under the main workspace's name in `TEST_SRCDIR`.
 fn golden_dir() -> Result<PathBuf, String> {
-    let candidates = [
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/xengine/parity/golden"),
-        PathBuf::from("tools/xengine/parity/golden"),
+    const REL: &str = "tools/xengine/parity/golden";
+    let mut candidates = vec![
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(REL),
     ];
+    let runfiles = gx_front::ogram::env_dir(std::env::var_os("TEST_SRCDIR"))
+        .or_else(|| gx_front::ogram::env_dir(std::env::var_os("RUNFILES_DIR")));
+    if let Some(dir) = runfiles {
+        let workspace = std::env::var("TEST_WORKSPACE").unwrap_or_else(|_| "gaussian".into());
+        candidates.push(dir.join(&workspace).join(REL));
+        candidates.push(dir.join(REL));
+    }
+    candidates.push(PathBuf::from(REL));
     for p in candidates {
         if p.join("policy.tsv").is_file() {
             return Ok(p);
         }
     }
-    Err("could not locate tools/xengine/parity/golden/".into())
+    Err(format!("could not locate {REL}/"))
 }
 
 fn check_policy_golden(dir: &Path) -> Result<usize, String> {
