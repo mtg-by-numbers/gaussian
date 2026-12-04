@@ -10,7 +10,10 @@ Runs without card data under `python3 -I`:
   in its crate's `census_data`, and
 - asserts a crate with a non-empty `census_data` declares the shared census
   (`gx_census(...)`, `tools/build/card_data.bzl`) that `gx_tests` points its
-  tests at.
+  tests at, and
+- asserts `crate_sources.bzl` lists one `//crates/<name>:test_sources` per crate
+  on disk, and that every crate exports it (`gx_tests`, `tests.bzl`): those are
+  the inputs Bazel reruns this check on when a test file is added.
 
 The readers below are the calls that reach `lower/cache.rs`'s `cache_path` and
 `verdicts_cache_path`, which is where `GX_CENSUS_RUNFILE` (`census_dir`) is read.
@@ -54,6 +57,10 @@ READERS = {
 READER_PATTERN = re.compile("|".join(re.escape(m) for m in READERS))
 CENSUS_DECL = "gx_census("
 
+# The list of `//crates/<name>:test_sources` this check reads (`gx_tests`,
+# tools/build/tests.bzl). A crate gets a line here when it gets a BUILD file.
+CRATE_SOURCES_BZL = "tools/build/crate_sources.bzl"
+
 # Crates whose data tests are scheduled for a later brief (part of #479): the
 # same crates as `oracle_pins_test.py`'s PENDING_CARD_DATA_CRATES, whose data
 # tests do not read the release through `@oracle_grammar` yet. Drop each entry
@@ -64,14 +71,35 @@ PENDING_CENSUS_CRATES = frozenset({
 
 
 def repo_root() -> pathlib.Path:
-    cwd = pathlib.Path.cwd()
-    if (cwd / "tools/build/card_data.bzl").is_file():
-        return cwd
+    """The workspace root to read: the checkout, else the runfiles tree.
+
+    Under `bazel test` the script is a runfiles symlink into the checkout, so
+    `__file__` resolves into the real tree; reading it means this check sees
+    every crate, including one `crate_sources.bzl` does not list yet, and can
+    name it. In a runfiles tree with no checkout beside it, `card_data.bzl` is
+    data of this test, so the working directory is the root and the files
+    `data` declares are what there is to read.
+    """
     here = pathlib.Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "tools/build/card_data.bzl").is_file():
-            return parent
+    for candidate in [*here.parents, pathlib.Path.cwd()]:
+        if (candidate / "tools/build/card_data.bzl").is_file():
+            return candidate
     raise RuntimeError(f"cannot locate workspace root from {here}")
+
+
+def crate_test_sources(root: pathlib.Path) -> list[str]:
+    """The `//crates/<name>:test_sources` labels `crate_sources.bzl` lists."""
+    tree = ast.parse((root / CRATE_SOURCES_BZL).read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(getattr(t, "id", None) == "CRATE_TEST_SOURCES" for t in node.targets):
+            continue
+        value = ast.literal_eval(node.value)
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise AssertionError("CRATE_TEST_SOURCES must be a list of labels")
+        return value
+    raise AssertionError(f"{CRATE_SOURCES_BZL} declares no CRATE_TEST_SOURCES")
 
 
 def parse_gx_tests(build_text: str) -> tuple[bool, set[str], set[str]]:
@@ -221,6 +249,37 @@ class CensusDataTest(unittest.TestCase):
             [],
             "`gx_tests(census_data = [...])` points its tests at `//<crate>:census_table/`, "
             "which the crate declares with `gx_census(...)`:\n  " + "\n  ".join(undeclared),
+        )
+
+    def test_every_crate_is_listed_for_the_check(self) -> None:
+        listed = crate_test_sources(self.root)
+        on_disk = [f"//crates/{crate}:test_sources" for crate, _ in crate_builds(self.crates_dir)]
+        for label in listed:
+            self.assertRegex(
+                label,
+                r"^//crates/[^:]+:test_sources$",
+                f"{CRATE_SOURCES_BZL}: not a crate's `test_sources` label",
+            )
+        self.assertEqual(
+            listed,
+            on_disk,
+            f"{CRATE_SOURCES_BZL} is what makes Bazel rerun this check when a crate's "
+            "BUILD file or test sources change, so it lists one line per crate on disk, "
+            "in the same order. Add what is missing, drop what is stale:\n  "
+            + "\n  ".join(sorted(set(listed) ^ set(on_disk))),
+        )
+
+    def test_every_crate_exports_its_test_sources(self) -> None:
+        missing = [
+            f"crates/{crate}/BUILD.bazel: no `gx_tests(...)`, so no `test_sources` to read"
+            for crate, build_path in crate_builds(self.crates_dir)
+            if "gx_tests(" not in build_path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual(
+            missing,
+            [],
+            "`gx_tests` (`tests.bzl`) declares the crate's `test_sources` filegroup, "
+            "the BUILD file and `tests/**/*.rs` this check reads:\n  " + "\n  ".join(missing),
         )
 
 
