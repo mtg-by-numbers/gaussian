@@ -57,6 +57,7 @@ pub(super) fn passes_part_filter(
         source: ce_e.src,
         attached,
         source_card: 0,
+        protector: crate::chosen::protector_of(rd.slots, ce_e.src),
         ..pf::FilterCx::default()
     };
     // CR 607.2: the static's own choice, read only for an atom that asks for

@@ -216,6 +216,7 @@ impl Exec<'_> {
             } else {
                 0
             },
+            protector: crate::chosen::protector_cx(g, f, source),
             // CR 107.3a: the X the spell or ability announced.
             x: self.ctx.slots.get(Ctx::X as usize).copied().unwrap_or(0) as i16,
             ..FilterCx::default()

@@ -216,6 +216,7 @@ fn apply_where(
         // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
         Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
+        Where::ProtectorControls => protector_where(f, c, m)?,
         // CR 400.7: the source's card, in whatever zone it is now, compared by
         // slot (`SourceCardComparesIncarnation` compares the whole reference).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
@@ -232,6 +233,18 @@ fn apply_where(
         Where::ChosenColour => push_atom(f, atom::CHOSEN_COLOUR, cmp::EQ, 1)?,
     }
     Ok(())
+}
+
+/// CR 310.9e: the candidate's controller is the player who protects the
+/// ability's source, which the tester reads from the source slot's `PROTECTOR`
+/// designation. `ProtectorAtomReadsController` reads the ability's own
+/// controller instead, as a plain `CTRL_EQ` patch.
+fn protector_where(f: &mut Filter, c: &mut Clause, m: Mutation) -> Result<(), String> {
+    if m == Mutation::Pb12(crate::run::engine::mutant::pb12::M::ProtectorAtomReadsController) {
+        c.patch = patch::CTRL_EQ;
+        return Ok(());
+    }
+    push_atom(f, atom::PROTECTOR, cmp::EQ, 1)
 }
 
 /// "Power X or less" or "mana value X" (CR 107.3a): the announced X, read

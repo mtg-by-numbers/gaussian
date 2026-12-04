@@ -224,6 +224,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             0
         },
         source_card: 0,
+        protector: crate::chosen::protector_cx(g, &c.filter, source),
         ..FilterCx::default()
     };
     // CR 607.2: the ability's source's own choice, read only for an atom that

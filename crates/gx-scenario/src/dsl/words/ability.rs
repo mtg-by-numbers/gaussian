@@ -248,6 +248,7 @@ fn where_of(
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
         ("commander", _) => Where::Commander,
+        ("protector-controls", _) => Where::ProtectorControls,
         ("chosen-type", _) => Where::ChosenType,
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,

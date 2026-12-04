@@ -435,6 +435,7 @@ fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut fx = gx_prog::filter::FilterCx {
         controller: a.controller,
         source: a.obj.to_u32(),
+        protector: crate::chosen::protector_of(cx.g.regions().slots, a.obj.to_u32()),
         ..Default::default()
     };
     // CR 607.2: the attacker's own entry choice, for a quality that asks.
