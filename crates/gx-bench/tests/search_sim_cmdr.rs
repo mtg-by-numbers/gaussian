@@ -34,7 +34,7 @@ fn mark_and_fork_agree_over_every_root_and_every_store_stays_live() {
     let mut fork: Vec<Leaf> = Vec::with_capacity(sims);
     let armed = gx_alloc::check::arm();
     let mut res = Ok(());
-    'depths: for depth in [8u32, 32] {
+    'depths: for depth in [8u32, 32, 48] {
         for how in [Child::Mark, Child::Fork] {
             let dst = if how == Child::Mark {
                 &mut mark

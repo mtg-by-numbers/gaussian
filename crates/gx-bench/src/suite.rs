@@ -295,8 +295,10 @@ static STATICS4: [Bench; 1] = [Bench {
 // over roots of the four-seat Commander game (`crates/gx-bench/src/search_sim_cmdr.rs`),
 // where the activated-ability listing is half of a decision instead of 7% of
 // one. Report-only: registered in `all()` so `tools/bench/run.py` can measure
-// them, but in no gate row and outside the committed baseline.
-static SIM4: [Bench; 4] = [
+// them, but in no gate row and outside the committed baseline. Depth 48
+// reaches the measured four-seat leaf depth (44 engine decisions with
+// opponents in the tree).
+static SIM4: [Bench; 6] = [
     Bench {
         name: "search_sim_cmdr_d8_mark",
         seats: 4,
@@ -327,6 +329,22 @@ static SIM4: [Bench; 4] = [
         per: 1,
         unit: "one search sim at D = 32 from a four-seat Commander root: fork the root, apply, roll out, read the leaf, discard; skips with no release",
         run: n4::search_sim_cmdr_d32_fork,
+        waiting: "",
+    },
+    Bench {
+        name: "search_sim_cmdr_d48_mark",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 48 from a four-seat Commander root: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release",
+        run: n4::search_sim_cmdr_d48_mark,
+        waiting: "",
+    },
+    Bench {
+        name: "search_sim_cmdr_d48_fork",
+        seats: 4,
+        per: 1,
+        unit: "one search sim at D = 48 from a four-seat Commander root: fork the root, apply, roll out, read the leaf, discard; skips with no release",
+        run: n4::search_sim_cmdr_d48_fork,
         waiting: "",
     },
 ];
