@@ -133,6 +133,7 @@ not listed here does not exist.
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
 | | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
+| | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |
 | | `chosen` | the creature type or colour an entering permanent chose, as a mark on the object (CR 614.1c, 614.12, 607.2, 205.3m, 105.1) | `event` |
 | | `trigger` | observe: events to triggered abilities, delayed triggers | `index` |

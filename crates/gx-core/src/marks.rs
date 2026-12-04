@@ -130,6 +130,10 @@ pub mod routine {
     /// The delayed end-step exile `UNEARTH` creates (CR 702.84a, 603.7);
     /// CEN-4b's.
     pub const UNEARTH_EXILE: u16 = 0x7F36;
+    /// The rad counters' inherent triggered ability (CR 122.1i): mill one card
+    /// per rad counter at the beginning of the seat's precombat main phase,
+    /// then lose 1 life and remove a rad counter per nonland milled.
+    pub const RAD_MILL: u16 = 0x7F37;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
@@ -152,6 +156,7 @@ pub mod routine {
         (EXALTED_PUMP, EXALTED_PUMP, "EXALTED_PUMP"),
         (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
+        (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (COST_KEY, COST_KEY, "COST_KEY"),
         (ROUTINE, ROUTINE, "ROUTINE"),

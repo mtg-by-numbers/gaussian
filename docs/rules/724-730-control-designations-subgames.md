@@ -99,7 +99,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 728.6 | Restarting a subgame leaves the main game | `gx-core::control::subgame` plus `gx-state::nest`: a subgame restart restarts only the innermost store; the suspended main game is untouched ([15](../hld/15-everything-in.md)) | `deferred` | follows |
 | 728.7 | Restart with limited range of influence | `gx-core::control::game` restart over range-of-influence seats ([801](801-805-multiplayer-options.md), [15](../hld/15-everything-in.md)) | `deferred` | follows |
 | 729 | Group title | none | `definition` | none |
-| 729.1 | Rad counters and their inherent trigger | `gx-prog::table` inherent triggered ability at precombat main | `table` | partial: sourceless trigger |
+| 729.1 | Rad counters and their inherent trigger | `gx-core::control::rad`, pended by the precombat main phase's turn-based actions (`gx-core::trigger::inherent::rad_precombat_main`); the seat's counters are `gx-state::event::counter::RAD`, not `gx-prog`'s table | `event` | follows: `scenarios/122/rad-counters-mill-at-the-precombat-main.scn` |
 | 729.1a | Life lost "from radiation" | `gx-state::event` `LoseLife` with cause Radiation | `event` | not-impl |
 | 730 | Group title | none | `definition` | none |
 | 730.1-730.6 | Subgames | `gx-core::control::subgame` plus `gx-state::nest`: the `Subgame` frame waits in the main game's control stack while a nested store, with its own zones, plays ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |

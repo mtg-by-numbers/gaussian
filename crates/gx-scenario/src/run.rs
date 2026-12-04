@@ -214,6 +214,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
             Setup::Tape(dsl::TapeEntry::Shuffle { seat: s, .. })
             | Setup::Tape(dsl::TapeEntry::Seating(s))
             | Setup::Life(s, _)
+            | Setup::Rad(s, _)
             | Setup::Priority(s) => {
                 if !seat_ok(*s) {
                     out.push(Problem {
@@ -378,6 +379,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Lost(s)
                 | Expect::Alive(s)
                 | Expect::Poison(s, _)
+                | Expect::Rad(s, _)
                 | Expect::Deck(s, _)
                 | Expect::Winner(Some(s)) => seats.push(*s),
                 Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {

@@ -73,6 +73,8 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             }
         }
         "priority" => Setup::Priority(c.seat()?),
+        // CR 122.1i: a seat's rad counters, a starting fact.
+        "rad" => Setup::Rad(c.seat()?, c.uint("rad counters")?),
         "mana" => {
             let s = c.seat()?;
             let m = c.word("mana")?;
@@ -425,6 +427,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "out-of-combat" => Expect::Combat(c.handle()?, CombatFact::OutOfCombat),
         "offered" | "not-offered" => offered(c, kw == "offered")?,
         "poison" => Expect::Poison(c.seat()?, c.uint("poison counters")?),
+        "rad" => Expect::Rad(c.seat()?, c.uint("rad counters")?),
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;

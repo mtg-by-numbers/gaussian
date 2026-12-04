@@ -170,7 +170,7 @@ TYPE      := artifact | battle | conspiracy | creature | dungeon | enchantment
 SUPERTYPE := basic | legendary | ongoing | snow | world
 SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
            | "import" STR | "fuzz" STR | "test" STR
-setup     := "life" SEAT INT
+setup     := "life" SEAT INT | "rad" SEAT N
            | "card" SEAT ZONE STR ["x" N] ["as" @h] FLAG*   library cards top first
            | "commander" SEAT STR [ZONE] ["chooses" COLOUR+] ["as" @h]   command zone by default; the choice joins its identity (CR 903.4b)
            | "turn" SEAT STEP ["number" N]
@@ -198,7 +198,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "picked" (@h | "hidden")*
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "castable" @h | "not-castable" @h
-           | ("offered" | "not-offered") OFFER | "poison" SEAT N
+           | ("offered" | "not-offered") OFFER | "poison" SEAT N | "rad" SEAT N
            | "cmd-damage" SEAT @h N
            | "attached" @h @h | "unattached" @h | "controller" @h SEAT
            | "winner" (SEAT | "none")
