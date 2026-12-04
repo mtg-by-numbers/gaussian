@@ -1,11 +1,11 @@
 //! Card-name choice universe (`Choose` kind `NAME`, CR 201.4, D-AP7):
 //! `S = Program::choosable_names().len()` shortlist entries followed by
-//! `U = Program::name_count()` release-table entries (`0..U`).
+//! `U = Program::name_count()` release-table entries (name ids `1..=U`, 0 is the no-name sentinel).
 //!
 //! 1. With `S = 3, U = 5`, the legal list is `S + U = 8` ascending `CHOOSE`
 //!    codes (`CHOOSE|0`..`CHOOSE|7`), with no `DONE`.
 //! 2. `Sink::nth(6)` stops at entry 6 (7 pushes total) and returns `CHOOSE|6`.
-//! 3. `idx >= S` delivers `idx - S` into the destination `Resolve` register;
+//! 3. `idx >= S` delivers `idx - S + 1` into the destination `Resolve` register;
 //!    replay from the decision log and event log is byte-equal.
 //! 4. `S + U == 0` skips cleanly with `r0 = 0`; `S == 0, U > 0` still poses
 //!    the universe choice.
@@ -338,7 +338,7 @@ fn universe_pick_delivers_offset_name_id_and_replays_byte_equal() {
     assert_eq!(ch.kind, DecisionKind::Choose);
     assert_eq!(ch.count, 8);
 
-    // Pick index 6 -> universe entry 6 - 3 = 3.
+    // Pick index 6 -> universe offset 6 - 3 = 3, name id 4.
     let idx6 = w
         .find(&ch, code(class::CHOOSE, 6))
         .expect("CHOOSE|6 offered");
@@ -347,14 +347,18 @@ fn universe_pick_delivers_offset_name_id_and_replays_byte_equal() {
     let Outcome::Decision(may) = w.apply_armed(&ch, idx6) else {
         panic!("expected CHOOSE_MAY after CHOOSE_VALUE");
     };
-    assert_eq!(w.resolve_reg(0), 3, "idx 6 - S 3 must deliver name id 3");
+    assert_eq!(
+        w.resolve_reg(0),
+        4,
+        "idx 6 - S 3 = offset 3 must deliver name id 4 (ids 1..=U)"
+    );
 
     picks.push(0);
     let Outcome::Decision(done) = w.apply_armed(&may, 0) else {
         panic!("expected priority after resolution");
     };
     assert_eq!(done.kind, DecisionKind::Priority);
-    assert_eq!(w.g.seats[0].life, 43, "r0 == 3 gained 3 life");
+    assert_eq!(w.g.seats[0].life, 44, "r0 == 4 gained 4 life");
 
     let want_choice = code(class::CHOOSE, 6);
     assert!(
@@ -412,7 +416,7 @@ fn empty_skips_and_universe_only_poses() {
     assert_eq!(after.kind, DecisionKind::Priority);
     assert_eq!(w.g.seats[0].life, 40);
 
-    // S = 0, U = 5 -> poses 5 universe options; picking 4 delivers name id 4.
+    // S = 0, U = 5 -> poses 5 universe options; picking 4 delivers name id 5, the last (ids 1..=U).
     let mut w2 = World::start(Book::new(routine, &[], 5), 43, NoLog);
     let spell2 = w2.create_in_hand(CARD_SPELL, 0);
     let mut picks2 = Vec::new();
@@ -423,7 +427,7 @@ fn empty_skips_and_universe_only_poses() {
         panic!("expected priority after resolution");
     };
     assert_eq!(after2.kind, DecisionKind::Priority);
-    assert_eq!(w2.g.seats[0].life, 44);
+    assert_eq!(w2.g.seats[0].life, 45);
 }
 
 /// Release-scale universe (`S = 3, U = 30_000` > `legal::LIST`): `posed` is
@@ -446,10 +450,10 @@ fn release_scale_universe_answers_lazily_without_alloc() {
         "count > legal::LIST must not cache a dense list"
     );
 
-    // Pick index 25_000 -> name id 25_000 - 3 = 24_997.
+    // Pick index 25_000 -> name id 25_000 - 3 + 1 = 24_998.
     let Outcome::Decision(may) = w.apply_armed(&ch, 25_000) else {
         panic!("expected CHOOSE_MAY after CHOOSE_VALUE");
     };
     assert_eq!(may.kind, DecisionKind::Choose);
-    assert_eq!(w.resolve_reg(0), 24_997);
+    assert_eq!(w.resolve_reg(0), 24_998);
 }

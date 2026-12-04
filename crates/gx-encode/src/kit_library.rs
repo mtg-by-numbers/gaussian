@@ -63,7 +63,7 @@ pub(crate) fn check_name_value(
     } else if let Some(off) = n.checked_sub(names.len() as u32)
         && off < name_count
     {
-        off as i32
+        off as i32 + 1
     } else {
         return Some(format!(
             "name choice {c:#x} index {n} is outside shortlist ({}) + universe ({name_count})",

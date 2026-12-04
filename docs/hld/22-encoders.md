@@ -107,7 +107,7 @@ resolved through `gx_core::legal::operand::object_base`, shared with `gx-server`
 | library | `choose/library.rs` (`Topic::Library`): a search's finds, a scry's or surveil's cards | the card the seat knows (its `LookAt` mark) as its card id and its place among its known copies, never a slot; `Unlisted` if unknown |
 | seat | the starting-seat choice in `game.rs`, `Topic::Plain` in `resolve`, and battle-protector choices in `sba.rs` | an absolute seat, made relative |
 | number | modes, X, shares; combat damage amounts (`Choose` kind `DAMAGE` in `combat/assign.rs`); yes or no; the 903.9a offer in `commander.rs`; a replacement entry in `replace.rs` | a value |
-| name | `choose/name.rs` (`Choose` kind `NAME`, CR 201.4, 709.4a, 710.5, 712.16, 716.5) | for `n < S`, the `u32` card-name id at index `n` of `Pending::names` (`Program::choosable_names`) as `value`; when `Pending::name_count` (`U = Program::name_count`) is non-zero, `Options` emits the `S` shortlist rows followed by one `Named::NameRange { first: S, count: U }` row (`subject_kind = NAME_RANGE (5)`, `subject = S`, `value = U`), and a pick of name id `id < U` submits `CHOOSE \| (S + id)` |
+| name | `choose/name.rs` (`Choose` kind `NAME`, CR 201.4, 709.4a, 710.5, 712.16, 716.5) | for `n < S`, the `u32` card-name id at index `n` of `Pending::names` (`Program::choosable_names`) as `value`; when `Pending::name_count` (`U = Program::name_count`) is non-zero, `Options` emits the `S` shortlist rows followed by one `Named::NameRange { first: S, count: U }` row (`subject_kind = NAME_RANGE (5)`, `subject = S`, `value = U`), and a pick of name id `1 <= id <= U` submits `CHOOSE \| (S + id - 1)` |
 | unknown | any other frame | names nothing listed (`Unlisted`), no value |
 
 </details>

@@ -61,7 +61,7 @@ impl ScenarioProgram {
             .rows
             .iter()
             .filter(|r| r.face.name > 0 && r.face.name < SYNTHETIC_NAME_BASE)
-            .map(|r| r.face.name + 1)
+            .map(|r| r.face.name)
             .max()
             .unwrap_or(0);
     }
