@@ -1,6 +1,6 @@
 # Reveal cards from the top of your library until you reveal a land card, put
 # it onto the battlefield tapped, and put the rest on the bottom of your
-# library in a random order (CR 701.20a, 401.4, 401.5). Every revealed card is
+# library in a random order (CR 701.20a, 401.4, 701.20d). Every revealed card is
 # shown to all players (`events Reveal`), the land enters tapped, and once the
 # revealed nonland cards go to the bottom in a random order no player knows
 # which card is where (`not-known`, `LibraryRandomBottom`). Revealing a

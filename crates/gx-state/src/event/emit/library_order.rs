@@ -1,6 +1,6 @@
 //! The library-order folds (03 "Event kinds", zone group): `LibraryOrder`
 //! (scry, CR 701.22a; surveil, CR 701.25a) and `LibraryRandomBottom`
-//! (put on the bottom in a random order, CR 401.4, 401.5). `LookAt` is folded
+//! (put on the bottom in a random order, CR 401.4, 701.20d, 701.20e). `LookAt` is folded
 //! in `known`.
 //!
 //! - `LibraryOrder seat, c`: the payload at `c` is a header word and `count`
@@ -17,9 +17,10 @@
 //!   (`1 <= count <= MAX_SHUFFLE`) followed by `count` slot ids (all in
 //!   `seat`'s library, none twice). It rotates the listed cards to the bottom
 //!   in listed order (first listed highest among the placed cards), clears
-//!   each placed card's `known` mask and `status::REVEALED` bit (CR 401.4,
-//!   401.5), and advances each placed card's `incarnation` (CR 400.7) so prior
-//!   knowledge or references cannot track them.
+//!   each placed card's `known` mask and `status::REVEALED` bit (CR 701.20d,
+//!   701.20e: reordered revealed or looked-at cards stop being so), and
+//!   advances each placed card's `incarnation` (CR 701.20d: they become new
+//!   objects) so prior knowledge or references cannot track them.
 
 use super::*;
 
@@ -205,7 +206,7 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `LibraryRandomBottom` (CR 401.4, 401.5, 400.7): see the module doc.
+    /// `LibraryRandomBottom` (CR 401.4, 701.20d, 701.20e, 400.7): see the module doc.
     #[inline(never)]
     pub(super) fn fold_library_random_bottom(
         &mut self,

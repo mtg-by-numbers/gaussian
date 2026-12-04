@@ -10,7 +10,8 @@
 //! a position: the drawn card of those left, counted top-down, goes next. One
 //! `LibraryRandomBottom` row then puts the list at the bottom, first listed
 //! highest (`gx-state::event::emit::library_order`), clears `known` and
-//! `status::REVEALED` (CR 401.4, 401.5), and advances `incarnation` (CR 400.7).
+//! `status::REVEALED` (CR 701.20d, 701.20e), and advances `incarnation` (CR
+//! 701.20d: the reordered cards become new objects).
 //! The rows record every draw, so a replay and a tape give the same order
 //! (03 "Randomness").
 //!
