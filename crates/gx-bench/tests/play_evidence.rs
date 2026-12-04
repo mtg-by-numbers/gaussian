@@ -295,3 +295,87 @@ fn replaying_every_ended_game_finds_no_difference() {
     assert_eq!(done.code, 0, "{:?}", done.failures);
     assert!(bundles(&dir).is_empty());
 }
+
+/// The one bundle of a forced panic at decision 30.
+fn panic_bundle(name: &str) -> Option<PathBuf> {
+    let dir = scratch(name);
+    let rf = run_file(1, 20_000, "[\"0123\"]", "stop_after_cycles = 1");
+    let mut o = opts(&dir);
+    o.fault_panic_at = Some(30);
+    run(&rf, &o)?;
+    let mut b = bundles(&dir);
+    assert_eq!(b.len(), 1, "one bundle");
+    b.pop()
+}
+
+#[test]
+fn a_bundle_holds_the_store_as_a_state_blob_that_decodes() {
+    use gx_blob::StoreCodec;
+    use gx_state::store::n4::Store;
+    let Some(b) = panic_bundle("blob") else {
+        return;
+    };
+    let blob = std::fs::read(b.join("state.blob")).expect("state.blob is in the bundle");
+    assert!(!blob.is_empty(), "the blob has bytes");
+    let mut s = Box::new(Store::EMPTY);
+    s.decode(&blob).expect("the blob decodes");
+    let mut again = vec![0u8; <Store as StoreCodec>::BYTES];
+    let n = s.encode(&mut again).expect("the decoded store encodes");
+    assert_eq!(
+        &again[..n],
+        &blob[..],
+        "decode then encode gives the same bytes"
+    );
+}
+
+#[test]
+fn decisions_carry_the_chosen_code_beside_the_option_count() {
+    let Some(b) = panic_bundle("chosen") else {
+        return;
+    };
+    let tsv = std::fs::read_to_string(b.join("decisions.tsv")).unwrap();
+    let mut lines = tsv.lines();
+    let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
+    let at = head
+        .iter()
+        .position(|h| *h == "chosen")
+        .expect("a chosen column");
+    assert_eq!(head.get(at + 1), Some(&"hash_after"), "{head:?}");
+    let answered: Vec<&str> = lines
+        .map(|l| l.split('\t').nth(at).expect("every row has the column"))
+        .collect();
+    assert_eq!(answered.len(), 31, "decisions 0 to 30 are listed");
+    // The decision that panicked was never answered.
+    assert_eq!(answered[30], "-");
+    for c in &answered[..30] {
+        let code: u32 = c.parse().unwrap_or_else(|_| panic!("a code, not {c:?}"));
+        assert_ne!(code, u32::MAX, "an answered decision names its code");
+    }
+    assert!(
+        answered[..30].iter().any(|c| *c != "0"),
+        "the codes are not all zero"
+    );
+}
+
+#[test]
+fn the_logged_rows_refold_to_the_recorded_chain_hash() {
+    let Some(b) = panic_bundle("refold") else {
+        return;
+    };
+    let log = std::fs::read(b.join("events.log")).unwrap();
+    let word = |i: usize| u64::from_le_bytes(log[8 * i..8 * i + 8].try_into().unwrap());
+    let (chain, first, n) = (word(0), word(1), word(2) as usize);
+    assert_eq!(first, 0, "a short game keeps every row");
+    assert!(n > 0 && log.len() == 24 + 16 * n);
+    let mut h = gx_log::log::SEED;
+    for r in log[24..].as_chunks::<16>().0 {
+        h = gx_log::log::step(h, r);
+    }
+    assert_eq!(h, chain, "the independent refold matches the header");
+    let note = std::fs::read_to_string(b.join("replay.txt")).expect("replay.txt is in the bundle");
+    assert!(
+        note.starts_with("match"),
+        "the soak's own check says match: {note}"
+    );
+    assert!(note.contains(&format!("{chain:016x}")), "{note}");
+}

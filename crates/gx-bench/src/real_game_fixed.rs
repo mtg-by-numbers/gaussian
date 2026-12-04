@@ -119,6 +119,14 @@ impl RealWorld {
         decision(o, "first step")
     }
 
+    /// The code at index `i` of the list posed for `d` (`u32::MAX`: not listed).
+    fn code_at(&self, d: &Decision, i: u16) -> u32 {
+        legal::posed(&*self.x, &*self.g, d)
+            .and_then(|c| c.get(usize::from(i)))
+            .copied()
+            .unwrap_or(u32::MAX)
+    }
+
     /// The live store (for blob encoding and equality checks).
     pub fn store(&self) -> &St {
         &self.g

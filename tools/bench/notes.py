@@ -117,13 +117,15 @@ must give the same journal rows and chain hash.
 
 Each bad game writes `evidence/<signature>/<commit>-<table>-<order>-<seed>/`:
 
-FOLD: Full numbers: the six files of a bundle, 6 rows
+FOLD: Full numbers: the eight files of a bundle, 8 rows
 | File | Contents |
 |---|---|
 | `repro.toml` | a run file for that one game; `play repro.toml` plays it and its `[expect]` states the bad outcome |
 | `meta.json` | commit, toolchain, run file, table, order, seed, seats, outcome, decisions, turns, wall time |
 | `events.log` | the `Full` journal rows: chain hash, first row index and row count (little-endian u64 each), then the 16-byte rows |
-| `decisions.tsv` | index, turn, seat, decision kind, topic, option count, game hash after it; all of a loop, else the last 2,000 |
+| `state.blob` | the store at the end of the game (at the panic, for a panic), as the state blob encodes it |
+| `replay.txt` | the chain hash refolded over `events.log`: `match` and the hash, or `unchecked` and why (a wrapped ring lost its first rows) |
+| `decisions.tsv` | index, turn, seat, decision kind, topic, option count, chosen code (`-` when unanswered), game hash after it; all of a loop, else the last 2,000 |
 | `panic.txt` | panics only: message, site and backtrace |
 | `cycle.txt` | loops only: the start and length of the shortest repeating window (period under 40, repeating for over five periods), or `none` |
 
