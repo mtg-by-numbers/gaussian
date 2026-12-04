@@ -1,0 +1,28 @@
+# An object is a creature only while its type line says so (CR 301.7, 301.7a,
+# 302.4): an artifact with a printed 3/3 that has not become a creature has no
+# power, while the same artifact with the creature type added reads that
+# printed 3/3 (CR 301.7b).
+scenario a-vehicle-without-a-crew-has-no-size
+cites 301.7 301.7a 302.4
+source cr-rule 301.7a
+seats 2
+format duel
+tag type
+def "Stand-in Cart" artifact 3/3
+def "Stand-in Hauler" artifact 3/3 add-type creature self
+
+[setup]
+card p1 battlefield "Stand-in Cart" as @cart
+card p1 battlefield "Stand-in Hauler" as @hauler
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @cart artifact
+not-type @cart creature
+power @cart 0
+has-type @hauler creature
+power @hauler 3
+toughness @hauler 3

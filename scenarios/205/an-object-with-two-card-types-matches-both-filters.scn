@@ -1,0 +1,61 @@
+# An object with two card types has both of them (CR 205.2a, 205.2b, 300.1):
+# an artifact creature is an artifact and a creature, so a filter on either
+# card type finds it and the effect destroys it. A token's face has card types
+# too (CR 205.2c), and a land that is also a creature is played only as a
+# land, never cast (CR 300.2a, 305.9).
+scenario an-object-with-two-card-types-matches-both-filters
+cites 205.2a 205.2b 205.2c 300.1 300.2 300.2a
+source cr-rule 205.2b
+seats 2
+format duel
+tag type filter
+def "Bronze Sentinel" artifact creature 2/2
+def "Iron Statue" artifact creature 1/4
+def "Sprout Token" artifact creature 1/1
+def "Woken Stones" land creature 2/2 cost {2}
+def "Smelt Wave" sorcery cost {0} filter "artifact opponent-controls" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+def "Hunt Wave" sorcery cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 hand "Smelt Wave" as @smelt
+card p1 hand "Hunt Wave" as @hunt
+card p1 hand "Woken Stones" as @stones-hand
+card p1 battlefield "Bronze Sentinel" as @sentinel
+card p2 battlefield "Iron Statue" as @statue
+card p2 battlefield "Sprout Token" as @sprout token
+card p2 battlefield "Woken Stones" as @stones
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-type @sentinel artifact
+has-type @sentinel creature
+has-type @statue artifact
+has-type @sprout artifact
+has-type @sprout creature
+not-castable @stones-hand
+
+[actions]
+p1 cast @smelt
+p1 pass
+p2 pass
+
+# The artifact filter finds an artifact creature and the token's face.
+[expect]
+zone @statue graveyard
+stale @sprout
+zone @sentinel battlefield
+zone @stones battlefield
+
+[actions]
+p1 cast @hunt
+p1 pass
+p2 pass
+
+# The creature filter finds the artifact creature that the artifact filter
+# did not reach.
+[expect]
+zone @sentinel graveyard
+zone @stones graveyard

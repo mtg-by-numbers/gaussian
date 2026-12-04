@@ -1,0 +1,34 @@
+# A spell printed with flash is cast any time its controller has priority
+# (CR 304.5, 702.8a): a sorcery with flash is castable in an opponent's end
+# step, and it resolves there as any spell does.
+scenario as-though-it-had-flash-lets-a-sorcery-be-cast-any-time
+cites 304.5
+source cr-rule 304.5
+seats 2
+format duel
+tag cast timing
+def "Swift Verdict" sorcery cost {B} keywords flash target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Swift Verdict" as @verdict
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority end
+castable @verdict
+
+[actions]
+p1 cast @verdict target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @verdict graveyard

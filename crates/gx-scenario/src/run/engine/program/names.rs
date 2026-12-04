@@ -22,6 +22,7 @@
 use super::ScenarioProgram;
 use crate::dsl::{Flag, Lined, Setup};
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr_2_3::M as Cr23;
 use crate::run::engine::mutant::cr2_layouts::M;
 use gx_view::ce::part::layout;
 
@@ -36,9 +37,19 @@ impl ScenarioProgram {
     /// numbers the nameable rows densely and sets `name_universe`
     /// (`Program::name_count`) to the last of them.
     pub(super) fn init_name_universe(&mut self) {
-        let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace);
+        let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace)
+            // `BackFacesUnnamed`: only a card's front face is a nameable name
+            // (CR 201.4c, 201.4d, 201.4f).
+            || self.mutation == Mutation::Cr23(Cr23::BackFacesUnnamed);
+        // `AnyNameAccepted`: every def row is a card name, so a row that is
+        // only a token's face or a split card's combined parent is nameable
+        // (CR 201.4, 201.4b).
+        let every_row = self.mutation == Mutation::Cr23(Cr23::AnyNameAccepted);
         let mut excluded = Vec::new();
         for (i, row) in self.rows.iter().enumerate() {
+            if every_row {
+                break;
+            }
             match row.layout {
                 layout::SPLIT | layout::ROOM => {
                     excluded.push(i);
@@ -59,7 +70,7 @@ impl ScenarioProgram {
         // A def a `token`, `amass`, `incubate` or `emblem` word names is that
         // object's face and no card of its own (CR 111.3, 114.1): its name is
         // not a card name the universe offers (CR 201.4).
-        if self.mutation != Mutation::Cr2Layouts(M::NameListsTokenFaces) {
+        if self.mutation != Mutation::Cr2Layouts(M::NameListsTokenFaces) && !every_row {
             excluded.extend(self.bound.values().copied());
         }
         for idx in excluded {
@@ -77,7 +88,13 @@ impl ScenarioProgram {
                 continue;
             }
             next += 1;
-            row.face.name = next;
+            // `SelfNameMeansAll`: every face reads one name, so text that
+            // names itself matches every object (CR 201.5).
+            row.face.name = if self.mutation == Mutation::Cr23(Cr23::SelfNameMeansAll) {
+                1
+            } else {
+                next
+            };
         }
         self.name_universe = next;
     }
