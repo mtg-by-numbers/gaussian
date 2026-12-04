@@ -27,10 +27,13 @@ mod deferred;
 mod deferred_tests;
 mod lines;
 mod native;
+mod search;
 mod snap;
 mod watch;
 
 use snap::Snap;
+
+pub use search::SearchJob;
 
 use crate::deal::{Deal, Dealt};
 use crate::json::Out;
@@ -188,6 +191,10 @@ pub struct Session<P: Program> {
     decisions: u64,
     /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
     ordinals: [u32; N],
+    /// The decision answered just before the posed one, if any: what tells a
+    /// declaration's first decision from a later one (a search seat reads it,
+    /// `session::search`).
+    prev: Option<Decision>,
     /// The fixed deal's source, when the table has one (else the store's).
     dealt: Option<Dealt>,
     /// Seats whose concession waits for another seat's open cast or
@@ -259,6 +266,7 @@ impl<P: Program> Session<P> {
             seq: 0,
             decisions: 0,
             ordinals: [0; N],
+            prev: None,
             dealt,
             deferred: 0,
             muted: 0,
@@ -664,10 +672,11 @@ impl<P: Program> Session<P> {
     /// Applies one id to the posed decision, which must still be seat
     /// `seat`'s and of kind `kind` (a declaration's later ids).
     fn apply_one(&mut self, seat: u8, kind: DecisionKind, id: u32) -> Result<(), Refusal> {
-        let (tag, index) = match &self.state {
+        let (tag, index, answered) = match &self.state {
             State::Posed(p) if p.decision.answerer == seat && p.decision.kind == kind => (
                 p.decision.tag,
                 p.index_of(id).ok_or(Refusal::NotListed { id })?,
+                p.decision,
             ),
             State::Posed(_) => return Err(Refusal::NotYours { seat }),
             _ => return Err(Refusal::Over),
@@ -677,6 +686,7 @@ impl<P: Program> Session<P> {
             .map_err(|e| Refusal::Engine(format!("{e:?}")))?;
         self.answers.push(id);
         self.decisions += 1;
+        self.prev = Some(answered);
         if let Some(n) = self.ordinals.get_mut(usize::from(seat)) {
             *n += 1;
         }

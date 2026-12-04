@@ -1,0 +1,294 @@
+//! A hosted search seat (`search[k=v]`): seat 0 roots `gx-search` at the
+//! decision posed to it and plays the search's choice, and every decision it
+//! does not search is its base policy's (`native-hbot`), answered as a native
+//! seat is. The seat plays a real-card game to its end; a value above a cap is
+//! refused by name; the game's simulations are spent and the seat answers with
+//! its base from then on; two runs of one seed answer alike; and a
+//! [`gx_server::session::SearchJob`] answers as `search_choose` does. Skips,
+//! saying so, when the card release is absent.
+
+gx_alloc::install!();
+
+use gx_bench::real::RealBook;
+use gx_policy::Policy as _;
+use gx_policy::registry::{self, Baseline};
+use gx_server::bot::{Policy, SearchSeat};
+use gx_server::record::Entry;
+use gx_server::search_settings::{self, SearchCaps, Strategy};
+use gx_server::session::{Answer, N, Session, State};
+
+/// Decisions a game may pose before a test gives up: a seat that stops
+/// answering fails the test instead of hanging.
+const LIMIT: u64 = 3_000;
+/// Seat 0's settings: small enough that a full game finishes quickly, and a
+/// tree search, so the macro-variant path is the one exercised.
+const SETTINGS: &str = "search[sims=8;max_steps=32;limit=4]";
+/// The same with the flat strategy, which has no tree and no macro edges.
+const FLAT: &str = "search[strategy=flat;sims=4;max_steps=16;limit=4]";
+
+/// The real-card game of `seed`, automatic payment on: the search seat's base
+/// is `hbot`, which pays for no spell itself (`Info::needs_autopay`).
+fn game(seed: u64) -> Option<(Session<&'static RealBook>, &'static RealBook, Vec<String>)> {
+    let r = gx_server::real::program().unwrap_or_else(|e| panic!("{e}"))?;
+    let setup = gx_server::real::setup(r, seed, true);
+    let s = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+    Some((s, &r.book, r.names.clone()))
+}
+
+/// Prints why a test played no game and reports that it skipped.
+fn skip(what: &str) {
+    println!("search_seat: SKIP {what}: {}", gx_front::ogram::ABSENT);
+}
+
+/// Seat 0's search seat and every seat's `native-hbot` baseline, reset for a
+/// game of `seed`.
+fn seats(seed: u64, text: &str, caps: &SearchCaps) -> (SearchSeat, [Baseline; N]) {
+    let search = match Policy::search(text, caps, seed, 0) {
+        Ok(Policy::Search(b)) => *b,
+        Ok(_) => panic!("`{text}` is a search policy"),
+        Err(e) => panic!("{e}"),
+    };
+    let bases: [Baseline; N] = core::array::from_fn(|i| {
+        let mut b = registry::baseline("hbot").expect("hbot is registered");
+        b.reset(seed, i as u8);
+        b
+    });
+    (search, bases)
+}
+
+/// Answers the posed decision: seat 0 through its search seat, every other
+/// seat through its baseline.
+fn step<P: gx_view::ce::part::Program>(
+    s: &mut Session<P>,
+    search: &mut SearchSeat,
+    bases: &mut [Baseline; N],
+) -> (u8, Answer) {
+    let seat = s.posed().expect("a posed decision").decision.answerer;
+    let a = if seat == 0 {
+        s.search_choose(0, search).expect("seat 0's search answers")
+    } else {
+        s.native_choose(seat, &mut bases[usize::from(seat)])
+            .expect("a native answer")
+    };
+    (seat, a)
+}
+
+/// Plays `s` to its end or `LIMIT` decisions, answering with `search` and
+/// `bases`; a refusal panics with the decision it was at.
+fn play<P: gx_view::ce::part::Program>(
+    s: &mut Session<P>,
+    search: &mut SearchSeat,
+    bases: &mut [Baseline; N],
+) -> u64 {
+    let mut n = 0;
+    while n < LIMIT && s.posed().is_some() {
+        let (seat, a) = step(s, search, bases);
+        s.answer(seat, &a)
+            .unwrap_or_else(|e| panic!("decision {n}: seat {seat} refused: {}", e.reason()));
+        n += 1;
+    }
+    n
+}
+
+#[test]
+fn a_search_seat_plays_a_game_to_the_end() {
+    let Some((mut s, _book, _names)) = game(5) else {
+        return skip("a search seat plays a game");
+    };
+    let seed = s.setup().seed;
+    let (mut search, mut bases) = seats(seed, SETTINGS, &SearchCaps::DEFAULT);
+    let n = play(&mut s, &mut search, &mut bases);
+    match s.state() {
+        State::Over => {}
+        State::Halt(why) => panic!("the game halted after {n} decisions: {why}"),
+        State::Posed(_) => assert_eq!(n, LIMIT, "the loop stopped at a posed decision"),
+    }
+    assert!(
+        search.used > 0,
+        "the seat searched: {} simulations over {n} decisions",
+        search.used
+    );
+    println!(
+        "search_seat: seed {seed}: {n} decisions, {} simulations, {} decisions answered",
+        search.used,
+        s.decisions()
+    );
+}
+
+/// The other strategy the settings name: the flat search plays a game too,
+/// and its answers go through the same checks.
+#[test]
+fn a_flat_search_seat_plays_a_game_to_the_end() {
+    let Some((mut s, _book, _names)) = game(5) else {
+        return skip("a flat search seat plays a game");
+    };
+    let seed = s.setup().seed;
+    let (mut search, mut bases) = seats(seed, FLAT, &SearchCaps::DEFAULT);
+    assert_eq!(search.settings.strategy, Strategy::Flat);
+    let n = play(&mut s, &mut search, &mut bases);
+    match s.state() {
+        State::Over => {}
+        State::Halt(why) => panic!("the game halted after {n} decisions: {why}"),
+        State::Posed(_) => assert_eq!(n, LIMIT, "the loop stopped at a posed decision"),
+    }
+    assert!(
+        search.used > 0,
+        "the seat searched: {} simulations",
+        search.used
+    );
+    println!(
+        "search_seat: flat, seed {seed}: {n} decisions, {} simulations",
+        search.used
+    );
+}
+
+#[test]
+fn the_settings_refuse_a_value_above_the_cap() {
+    let e = search_settings::parse("search[sims=128]", &SearchCaps::DEFAULT)
+        .expect_err("sims is above the cap");
+    assert!(e.contains("sims"), "{e}");
+    assert!(e.contains("64"), "the cap is named: {e}");
+    let ok = search_settings::parse("search[sims=64]", &SearchCaps::DEFAULT).expect("at the cap");
+    assert_eq!(ok.sims, 64);
+    // The other two caps, by the same rule.
+    for (text, name) in [
+        ("search[max_steps=512]", "max_steps"),
+        ("search[limit=8]", "limit"),
+    ] {
+        let e = search_settings::parse(text, &SearchCaps::DEFAULT).expect_err(text);
+        assert!(e.contains(name), "{text}: {e}");
+    }
+}
+
+/// The game budget: with 16 simulations and 8 per searched decision, the seat
+/// searches twice and answers with its base from then on, and each of those
+/// answers is the base policy's for the same position.
+#[test]
+fn the_game_budget_falls_back_to_the_base() {
+    let Some((mut s, _book, _names)) = game(5) else {
+        return skip("the game budget falls back to the base");
+    };
+    let seed = s.setup().seed;
+    let caps = SearchCaps {
+        game_sims: 16,
+        ..SearchCaps::DEFAULT
+    };
+    let (mut search, mut bases) = seats(seed, SETTINGS, &caps);
+    // The base policy, answering the same decisions the seat's base answers,
+    // from the same seed and seat: its answers are the ones to compare.
+    let mut compare = bases[0];
+    let mut fell_back = 0u64;
+    let mut n = 0;
+    while n < LIMIT {
+        let Some(p) = s.posed() else { break };
+        let seat = p.decision.answerer;
+        let a = if seat == 0 {
+            let spent = search.used >= search.caps.game_sims;
+            let a = s.search_choose(0, &mut search).expect("seat 0 answers");
+            if spent {
+                let b = s.native_choose(0, &mut compare).expect("a native answer");
+                assert_eq!(
+                    a.ids, b.ids,
+                    "decision {n}, after {} simulations: the base's answer",
+                    search.used
+                );
+                fell_back += 1;
+            }
+            a
+        } else {
+            s.native_choose(seat, &mut bases[usize::from(seat)])
+                .expect("a native answer")
+        };
+        s.answer(seat, &a)
+            .unwrap_or_else(|e| panic!("decision {n}: seat {seat} refused: {}", e.reason()));
+        n += 1;
+    }
+    assert!(
+        search.used >= caps.game_sims,
+        "the budget was spent: {} of {} simulations",
+        search.used,
+        caps.game_sims
+    );
+    assert!(
+        fell_back > 0,
+        "an answer after the budget was compared with the base"
+    );
+    println!(
+        "search_seat: seed {seed}: {} simulations, {fell_back} answers after the budget, {n} decisions",
+        search.used
+    );
+}
+
+/// Two runs of one seed and one setting give the same answers: the search
+/// reads no clock and draws only from the table's bot seed.
+#[test]
+fn a_search_seat_is_deterministic() {
+    let played = |seed: u64| -> Option<Vec<Entry>> {
+        let (mut s, _book, _names) = game(seed)?;
+        let bot_seed = s.setup().seed;
+        let (mut search, mut bases) = seats(bot_seed, SETTINGS, &SearchCaps::DEFAULT);
+        play(&mut s, &mut search, &mut bases);
+        Some(s.entries())
+    };
+    let (Some(a), Some(b)) = (played(5), played(5)) else {
+        return skip("a search seat is deterministic");
+    };
+    assert!(!a.is_empty(), "the game was played");
+    assert_eq!(a, b, "two runs of seed 5");
+    println!("search_seat: seed 5: {} identical entries", a.len());
+}
+
+/// A [`gx_server::session::SearchJob`] answers as `search_choose` does: the two
+/// sessions are in step, and at the first searched decision the job's answer
+/// and the session's own search agree.
+#[test]
+fn a_job_answers_like_search_choose() {
+    let (Some((mut a, book, _names)), Some((mut b, _book_b, _names_b))) = (game(5), game(5)) else {
+        return skip("a job answers like search_choose");
+    };
+    let seed = a.setup().seed;
+    let (mut sa, mut bases) = seats(seed, SETTINGS, &SearchCaps::DEFAULT);
+    let (mut sb, mut sbases) = seats(seed, SETTINGS, &SearchCaps::DEFAULT);
+    let mut compared = 0u64;
+    let mut n = 0;
+    while n < LIMIT {
+        let Some(p) = a.posed() else { break };
+        let seat = p.decision.answerer;
+        assert_eq!(
+            a.posed().map(|q| q.decision),
+            b.posed().map(|q| q.decision),
+            "decision {n}: the two sessions are in step"
+        );
+        let ans = if seat == 0 {
+            match a.search_job(0, &sa) {
+                Some(job) => {
+                    let from_job = job.run(book, &mut sa);
+                    let from_session = b.search_choose(0, &mut sb).expect("seat 0 answers");
+                    assert_eq!(
+                        from_job, from_session,
+                        "decision {n}: the job and the session's search"
+                    );
+                    compared += 1;
+                    from_job
+                }
+                None => a.search_choose(0, &mut sa).expect("seat 0 answers"),
+            }
+        } else {
+            let x = a
+                .native_choose(seat, &mut bases[usize::from(seat)])
+                .expect("a native answer");
+            let y = b
+                .native_choose(seat, &mut sbases[usize::from(seat)])
+                .expect("a native answer");
+            assert_eq!(x, y, "decision {n}: seat {seat}'s native answers");
+            x
+        };
+        a.answer(seat, &ans)
+            .unwrap_or_else(|e| panic!("decision {n}: seat {seat} refused: {}", e.reason()));
+        b.answer(seat, &ans)
+            .unwrap_or_else(|e| panic!("decision {n}: seat {seat} refused: {}", e.reason()));
+        n += 1;
+    }
+    assert!(compared > 0, "a searched decision was compared");
+    println!("search_seat: seed {seed}: {compared} searched decisions, {n} decisions");
+}

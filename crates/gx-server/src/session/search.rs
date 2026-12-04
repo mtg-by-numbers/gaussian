@@ -1,0 +1,199 @@
+//! `gx-server::session::search`: a hosted search seat answers from the live
+//! position.
+//!
+//! A search seat ([`crate::bot::Policy::Search`]) roots `gx-search` at the
+//! decision posed to it and plays the search's choice: the tree
+//! ([`gx_search::tree`]) or the flat strategy
+//! ([`gx_search::sim::flat`]), with its checked settings
+//! ([`crate::search_settings`]) and a decision seed that is a child of the
+//! table's bot seed, never of the game seed
+//! (`gx_policy::seed::decision_seed`). Every decision it does not search —
+//! a decision the walk never scores, a declaration's later decision, and
+//! every decision once the game's simulations are spent — is its base
+//! policy's, answered exactly as a native seat answers
+//! ([`Session::native_choose`]).
+//!
+//! A declaration is one macro edge in the tree, so the tree chooses its
+//! variant at the declaration's first decision and the seat plays the rest of
+//! the declaration with [`macro_step`], as the play runner's search seat does
+//! (`crates/gx-bench/examples/play/seat.rs`).
+//!
+//! A search must run without the caller's lock (one lock serves every table in
+//! `gx-web`): [`Session::search_job`] copies what the search reads out of the
+//! session under the lock and [`SearchJob::run`] searches over the copy.
+//! [`Session::search_choose`] is that pair when the decision is searched. A
+//! late answer is refused as stale by [`Session::answer`] like any other.
+//!
+//! Design: [18-production-service.md](../../../../docs/hld/18-production-service.md),
+//! [14-speed-alloc.md](../../../../docs/hld/14-speed-alloc.md); module map row
+//! in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use gx_core::control::{Decision, DecisionKind};
+use gx_policy::seed::decision_seed;
+use gx_search::sim::walk::searched;
+use gx_search::sim::{Never, Root, SearchCtx, flat};
+use gx_search::tree;
+use gx_search::tree::macros::{self, NO_STEP, Variant};
+use gx_view::ce::part::Program;
+
+use crate::bot::SearchSeat;
+use crate::search_settings::Strategy;
+
+use super::{Answer, Dv, N, Session, St, State};
+
+/// The previous decision as the walk's `searched` reads it.
+fn prev_triple(prev: Option<Decision>) -> Option<(DecisionKind, u8, u16)> {
+    prev.map(|p| (p.kind, p.answerer, p.frame))
+}
+
+/// Whether `d` continues the declaration `prev` was part of.
+fn continues(d: &Decision, prev: Option<&Decision>) -> bool {
+    macros::declaration(d)
+        && prev.is_some_and(|p| (p.kind, p.answerer, p.frame) == (d.kind, d.answerer, d.frame))
+}
+
+/// What a search reads, copied out of the session so the search runs without
+/// it: the store and its `derived` by value (as a snapshot copies them), the
+/// decision and its legal list, the decision answered before it, the seat's
+/// decision ordinal and the posed tag the answer carries
+/// ([`Session::search_job`]).
+pub struct SearchJob {
+    g: Box<St>,
+    d: Box<Dv>,
+    decision: Decision,
+    codes: Vec<u32>,
+    prev: Option<Decision>,
+    ordinal: u32,
+    seat: u8,
+    tag: u32,
+}
+
+impl SearchJob {
+    /// Runs the seat's strategy over the copied position with `prog`, adds the
+    /// simulations to the seat's game budget, and answers the posed decision.
+    pub fn run(&self, prog: &dyn Program, s: &mut SearchSeat) -> Answer {
+        let cx = SearchCtx {
+            seed: decision_seed(s.seed, self.seat, u64::from(self.ordinal)),
+        };
+        let cfg = s.settings.config();
+        let root = Root::new(&self.g, &self.d, prog, self.decision, &self.codes);
+        let (choice, sims) = match s.settings.strategy {
+            Strategy::Flat => {
+                let o = flat::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never);
+                (o.choice, o.sims)
+            }
+            Strategy::Tree => {
+                let root = root.after(self.prev.as_ref());
+                let o = tree::Searcher::new(prog).run(&root, &cx, &cfg, &mut Never);
+                if macros::declaration(&self.decision) && o.searched {
+                    s.decl = o.variant;
+                }
+                (o.choice, o.sims)
+            }
+        };
+        s.used = s.used.saturating_add(u64::from(sims));
+        let id = self
+            .codes
+            .get(usize::from(choice))
+            .or(self.codes.first())
+            .copied()
+            .unwrap_or(0);
+        Answer {
+            tag: self.tag,
+            ids: vec![id],
+        }
+    }
+}
+
+impl<P: Program> Session<P> {
+    /// The search seat `seat`'s answer to the posed decision, when it is the
+    /// seat's; `None` otherwise. A decision the seat does not search, and
+    /// every decision after the game's simulations are spent, is the base
+    /// policy's ([`Session::native_choose`]). Nothing changes in the session:
+    /// apply the answer with [`Session::answer`].
+    pub fn search_choose(&mut self, seat: u8, s: &mut SearchSeat) -> Option<Answer> {
+        let State::Posed(p) = &self.state else {
+            return None;
+        };
+        let d = p.decision;
+        if d.answerer != seat {
+            return None;
+        }
+        // A declaration's later decisions are not searched again: the tree
+        // chose the declaration's macro variant at its first decision, and
+        // the seat plays the rest of it with that variant (the play runner's
+        // `choose`).
+        if s.settings.strategy == Strategy::Tree && continues(&d, self.prev.as_ref()) {
+            let Some(v) = s.decl else {
+                return self.native_choose(seat, &mut s.base);
+            };
+            if v == Variant::Base {
+                return self.native_choose(seat, &mut s.base);
+            }
+            let Some(i) = self.macro_answer(&d, v) else {
+                return self.native_choose(seat, &mut s.base);
+            };
+            return Some(Answer {
+                tag: d.tag,
+                ids: vec![i],
+            });
+        }
+        s.decl = None;
+        let Some(job) = self.search_job(seat, s) else {
+            return self.native_choose(seat, &mut s.base);
+        };
+        Some(job.run(&self.prog, s))
+    }
+
+    /// Option id of the first legal step of macro variant `v` at `d`, or
+    /// `None` when the variant has none here.
+    fn macro_answer(&self, d: &Decision, v: Variant) -> Option<u32> {
+        let step = {
+            let State::Posed(p) = &self.state else {
+                return None;
+            };
+            macros::macro_step(v, &self.g, d, &p.codes, NO_STEP)
+        };
+        if step == NO_STEP {
+            return None;
+        }
+        match &self.state {
+            State::Posed(p) => p.codes.get(usize::from(step)).copied(),
+            _ => None,
+        }
+    }
+
+    /// What a search of the posed decision reads, copied out of the session so
+    /// the search may run without its lock: `None` when the decision is not
+    /// seat `seat`'s, is not a searched decision, or the game's simulations
+    /// are spent (the caller then uses [`Session::search_choose`], which
+    /// answers with the base).
+    pub fn search_job(&mut self, seat: u8, s: &SearchSeat) -> Option<SearchJob> {
+        let (decision, codes) = match &self.state {
+            State::Posed(p) if p.decision.answerer == seat => (p.decision, p.codes.clone()),
+            _ => return None,
+        };
+        if s.used >= s.caps.game_sims || !searched(&decision, prev_triple(self.prev)) {
+            return None;
+        }
+        let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
+        // The derived view is pulled before the copy, as `native_choose`
+        // pulls it for the base: the search reads the same view the seat's
+        // policy would.
+        self.pull_chars();
+        let mut g = Box::new(St::EMPTY);
+        *g = *self.g;
+        let mut d = Box::new(Dv::ZERO);
+        *d = *self.d;
+        Some(SearchJob {
+            g,
+            d,
+            decision,
+            codes,
+            prev: self.prev,
+            ordinal,
+            seat,
+            tag: decision.tag,
+        })
+    }
+}

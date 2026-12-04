@@ -7,7 +7,7 @@
 //!
 //! Design: [18-production-service.md](../../../../docs/hld/18-production-service.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use gx_core::control::{Env, StoreRng};
+use gx_core::control::{Decision, Env, StoreRng};
 use gx_core::legal;
 use gx_view::ce::part::Program;
 
@@ -23,6 +23,7 @@ pub(super) struct Snap {
     state: State,
     decisions: u64,
     ordinals: [u32; N],
+    prev: Option<Decision>,
     dealt: Option<Dealt>,
     deferred: u8,
 }
@@ -43,6 +44,7 @@ impl<P: Program> Session<P> {
             state: self.state.clone(),
             decisions: self.decisions,
             ordinals: self.ordinals,
+            prev: self.prev,
             dealt: self.dealt.clone(),
             deferred: self.deferred,
         }
@@ -59,6 +61,7 @@ impl<P: Program> Session<P> {
         self.state = s.state;
         self.decisions = s.decisions;
         self.ordinals = s.ordinals;
+        self.prev = s.prev;
         self.dealt = s.dealt;
         self.deferred = s.deferred;
         // A store copied in place clears the legal list's tag (04 "Flow").
