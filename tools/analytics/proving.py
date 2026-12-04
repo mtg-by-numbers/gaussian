@@ -145,11 +145,15 @@ def normalize_row(raw, commit=None, date=None, pr=None):
 
 
 def order_rows(rows):
-    """Sort rows deterministically by merge date then commit; undated rows last by commit."""
-    return sorted(
-        rows,
-        key=lambda r: (0 if r.get("date") else 1, r.get("date") or "", r.get("commit") or ""),
-    )
+    """Sort rows by merge instant (UTC) then commit; undated or unparseable dates last by commit."""
+
+    def key(r):
+        dt = parse_date(r.get("date"))
+        if dt is None:
+            return (1, 0.0, r.get("commit") or "")
+        return (0, dt.timestamp(), r.get("commit") or "")
+
+    return sorted(rows, key=key)
 
 
 def dump_strength(data):
