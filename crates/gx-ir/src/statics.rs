@@ -13,7 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::change::{Amount, Change};
-use crate::filter::{CardType, ObjSet};
+use crate::filter::{CardType, Filter, ObjSet};
 use crate::keyword::Keyword;
 
 /// Whom a static ability affects.
@@ -34,7 +34,7 @@ pub enum Scope {
 /// static's continuous effects do nothing.
 ///
 /// Grown only by appending variants (additive IR).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StaticCond {
     /// Applies only while some player is the monarch (CR 726.5).
     Monarch,
@@ -77,6 +77,16 @@ pub enum StaticCond {
     /// Applies only while a card exiled under link `n` by an ability of the
     /// source is a creature card (CR 607.2a, 611.3a).
     LinkedCreatureCard(u8),
+    // SEAM-FILT-2 (D-FILT-3 (a)): a filter owns its subtype names, so this
+    // enum is not `Copy`.
+    /// Applies only while the static's controller controls at least `n`
+    /// permanents the filter accepts (CR 611.3a, 109.4).
+    ControlsWhere {
+        /// The permanents counted.
+        filter: Box<Filter>,
+        /// The least count.
+        n: u8,
+    },
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
