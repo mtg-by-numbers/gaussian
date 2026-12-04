@@ -6,7 +6,7 @@ Each bench runs in the `gx-bench` binary at two counts; the per-unit count is
 
 Backends, picked automatically (`--backend` overrides):
   callgrind  `valgrind --tool=callgrind --cache-sim=yes` Ir, D1 and LL misses
-             (the primary backend, 14); each count runs twice and must agree.
+             (the primary backend, 14); each count runs once (`--repeats N` for more, which must agree).
              `--no-cache-sim` drops the cache simulation: Ir only, much faster (the gate's mode).
   perf       `perf stat -x, -e instructions:u` (the fallback when valgrind is
              missing); each count runs five times and the spread is reported.
@@ -23,7 +23,7 @@ in the workspace), never /tmp.
 
   python3 tools/bench/run.py [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
                              [--compare OLD.json] [--backend callgrind|perf] [--no-build]
-                             [--fallback PERF.json] [--no-top] [--no-cache-sim]
+                             [--fallback PERF.json] [--no-top] [--no-cache-sim] [--repeats N]
   python3 tools/bench/run.py --show FILE.json [--compare OLD.json]
 
 Report-only: it never fails on a number (14 "Budgets").
@@ -83,7 +83,8 @@ COUNTS = {
 }
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
-CALLGRIND_REPEATS = 2
+# One run per count: `Ir` is exact, so a repeat only checks it. `--repeats 2` brings the check back.
+CALLGRIND_REPEATS = 1
 # Callgrind simulates the caches (D1 and LL misses) unless this is False; `Ir` is the same either way.
 # regress.py (the gate) sets it False; --no-cache-sim does so for a run.
 CACHE_SIM = True
@@ -330,8 +331,14 @@ def measure(bench, backend):
     units, d1, ll = [], [], []
     works = []
     for _ in range(reps):
-        a, err, out_a = count(name, seats, lo)
-        b, err2, out = count(name, seats, hi)
+        if backend == "callgrind":
+            # The two counts are independent processes: run them at once (same numbers as in turn).
+            with ThreadPoolExecutor(max_workers=2) as pair:
+                fa, fb = pair.submit(count, name, seats, lo), pair.submit(count, name, seats, hi)
+                (a, err, out_a), (b, err2, out) = fa.result(), fb.result()
+        else:
+            a, err, out_a = count(name, seats, lo)
+            b, err2, out = count(name, seats, hi)
         works.append((parse_work(out_a), parse_work(out)))
         if a is None or b is None:
             row["error"] = " ".join(err or err2)
@@ -468,11 +475,13 @@ def main():
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--no-top", action="store_true")
     ap.add_argument("--no-cache-sim", action="store_true", help="callgrind without --cache-sim=yes: Ir only")
+    ap.add_argument("--repeats", type=int, default=1, help="callgrind runs per count (default 1)")
     ap.add_argument("--show")
     ap.add_argument("--fallback", help="a perf-backend run whose spreads to embed (the baseline's fallback rows)")
     a = ap.parse_args()
-    global CACHE_SIM
+    global CACHE_SIM, CALLGRIND_REPEATS
     CACHE_SIM = not a.no_cache_sim
+    CALLGRIND_REPEATS = a.repeats
     base = None
     if a.compare:
         with open(a.compare) as f:

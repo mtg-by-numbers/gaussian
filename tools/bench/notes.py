@@ -58,7 +58,7 @@ divides the difference by the difference in units, so process start and setup ca
 
 | Backend | When | Repeats | Determinism |
 |---|---|---|---|
-| Callgrind `Ir`, with `--cache-sim=yes` | `valgrind` on `PATH` (the primary backend, 14) | 2 per count | the two runs must agree exactly |
+| Callgrind `Ir`, with `--cache-sim=yes` | `valgrind` on `PATH` (the primary backend, 14) | 1 per count (`--repeats N`) | repeats, when asked for, must agree exactly |
 | `perf stat -e instructions:u` | no `valgrind` | 5 per count | spread reported; above 0.1% is flagged |
 | none | neither counter | none | `bench: skipped (no counter)`, exit 0 |
 
