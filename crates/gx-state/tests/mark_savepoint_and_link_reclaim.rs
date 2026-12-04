@@ -82,19 +82,19 @@ fn move_to(g: &mut St, d: &mut Dv, obj: ObjRef, dest: u8) -> ObjRef {
 }
 
 /// #1458 item 25 (CR 400.7): flickering a permanent with a chosen-type mark
-/// (`0x7F46`) 200 times in one turn without `TurnBegin` reclaims dead
-/// engine-mark rows past the 160-row `links` pool, and rollback across the
-/// 161st `LinkSet` restores the reclaimed dead row byte-equally.
+/// (`0x7F46`) 400 times in one turn without `TurnBegin` reclaims dead
+/// engine-mark rows past the 320-row `links` pool (S/2, D-ARCH1), and rollback
+/// across the 321st `LinkSet` restores the reclaimed dead row byte-equally.
 #[test]
 fn link_set_reclaims_dead_engine_marks_past_pool_capacity() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut obj = create_on_bf(&mut g, &mut d);
     let pool_len = g.links.len();
-    assert_eq!(pool_len, 160);
+    assert_eq!(pool_len, 320);
 
     let armed = gx_alloc::check::arm();
-    for i in 0..200u32 {
+    for i in 0..400u32 {
         let ev = Event::new(K::LinkSet, 1)
             .with_a(obj.to_u32())
             .with_b(CHOSEN_TYPE_LINK | ((i + 1) << 16));

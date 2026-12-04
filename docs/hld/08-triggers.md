@@ -230,10 +230,12 @@ the effect (a damage event's amount, "that much", is the exception:
 
 **Built-in keyword triggered abilities.** Exalted (CR 702.83a), flanking
 (CR 702.25a) and ward (CR 702.21a) are served by the engine rather than
-compiled: each is one ability code in `gx_core::trigger::keyword` -
-`EXALTED_PUMP` `0x7F34`, `FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00`
-with the mana cost packed into its low byte, and `WARD_LIFE_BASE` `0x7D00`
-with the life amount there. Those codes live in the engine's own region,
+compiled: each is one ability code registered in `gx_core::marks::routine`
+and re-exported by `gx_core::trigger::keyword` - `EXALTED_PUMP` `0x7F34`,
+`FLANKING_DEBUFF` `0x7F35`, `WARD_BASE` `0x7E00` with the mana cost packed
+into its low byte, and `WARD_LIFE_BASE` `0x7D00` with the life amount
+there. `marks` is the one place an inherent routine id is written as a
+number (D-ARCH1), and no two of its ids or blocks overlap. Those codes live in the engine's own region,
 `ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
 real-card program's four windows all end below it - spells are card ids,
 statics `0x0800`, abilities `0x2800`, triggers `0x4800`, 8 ids per card

@@ -53,11 +53,13 @@ pub const OBJ_EXERT: u8 = 14;
 /// `DESIGNATE` or `UNDESIGNATE` object id that marks or unmarks a permanent
 /// monstrous (CR 701.37b).
 pub const OBJ_MONSTROUS: u8 = 15;
-/// `LinkSet` link id on a seat's Ring emblem holding its tempt count (CR 701.54c).
-pub const RING_LEVEL_LINK: u16 = 0x7F54;
 /// `LinkSet` link id on an exerted permanent holding the bitmask of seats
-/// whose next untap step skips untapping it (CR 701.43a).
-pub const EXERT_LINK: u16 = 0x7F43;
+/// whose next untap step skips untapping it (CR 701.43a), from the engine mark
+/// registry.
+pub use crate::marks::link::EXERT as EXERT_LINK;
+/// `LinkSet` link id on a seat's Ring emblem holding its tempt count (CR 701.54c),
+/// from the engine mark registry.
+pub use crate::marks::link::RING_LEVEL as RING_LEVEL_LINK;
 
 /// Whether `p` is part of a suspect designation (CR 701.60).
 #[inline]
@@ -102,8 +104,10 @@ pub fn ring_level<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -
         return 0;
     }
     let cmd = gx_state::zone::command(r.n);
-    for (i, rec) in r.links.iter().enumerate() {
-        if is_ring_emblem_row(&r, cmd, i, rec, Some(seat)) {
+    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
+        if let Some(rec) = r.links.get(i)
+            && is_ring_emblem_row(&r, cmd, i, rec, Some(seat))
+        {
             return rec.value;
         }
     }
@@ -120,10 +124,11 @@ pub fn any_ring_emblem<G: gx_state::event::EmitStore + ?Sized>(g: &mut G) -> boo
         return false;
     }
     let cmd = gx_state::zone::command(r.n);
-    r.links
-        .iter()
-        .enumerate()
-        .any(|(i, rec)| is_ring_emblem_row(&r, cmd, i, rec, None))
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links
+            .get(i)
+            .is_some_and(|rec| is_ring_emblem_row(&r, cmd, i, rec, None))
+    })
 }
 
 /// Seats a goad or Ring-bearer set can name.

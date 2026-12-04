@@ -58,8 +58,11 @@ pub fn find_for_delay(
     value: u16,
 ) -> Option<(usize, u32)> {
     let mut fallback = None;
-    for (i, rec) in links.iter().enumerate() {
-        if !used(links_free, i) || rec.link != link || rec.value != value {
+    for i in crate::marks::used_rows(links_free, links.len()) {
+        let Some(rec) = links.get(i) else {
+            continue;
+        };
+        if rec.link != link || rec.value != value {
             continue;
         }
         fallback = Some((i, rec.owner));

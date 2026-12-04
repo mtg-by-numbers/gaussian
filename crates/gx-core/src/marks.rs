@@ -1,0 +1,179 @@
+//! `gx-core::marks`: the engine's own link ids (the links pool's namespace)
+//! and its inherent routine ids (the ability word's), in one registry
+//! (D-ARCH1, the placement rule's row 3: an id is never picked by grep).
+//!
+//! Design: [01-store-identity-zones.md](../../../docs/hld/01-store-identity-zones.md#facts-word)
+//! and [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#linked-ability-record).
+//!
+//! Two namespaces, two lists:
+//!
+//! - [`link`] is a `LinkedAbilityRecord.link` value in the store's links pool
+//!   (05 "Linked-ability record"). CR 607 card-ability ids come from the
+//!   program; every id the engine mints lies in `ENGINE` (permanent for as
+//!   long as the object it marks, CR 400.7) or `PER_TURN` (freed when any
+//!   turn begins), or is `LOYALTY`; the once-each-turn key also sets
+//!   `ACT_LIMIT_BIT`.
+//! - [`routine`] is an ability word the engine mints for a built-in routine
+//!   (`trig_index::ABILITY_RECORD` clear). Every id lies in `0x7E00..=0x7FFF`,
+//!   the region D-1459-29 reserves for engine codes below
+//!   `keyword::ENGINE_BASE`.
+//!
+//! A caller imports the id from the module that owns the mark
+//! (`require::EXERT_LINK`, `inherent::MONARCH_STEAL_BASE`,
+//! `keyword::WARD_BASE`); those names are re-exports of this registry, so this
+//! module is the one place an id is written as a number.
+//! `tests/marks_registry.rs` holds both lists to their ranges, rejects an
+//! overlap, and scans the crate sources for a literal written anywhere else.
+
+/// The links-pool namespace of `LinkedAbilityRecord.link` (05).
+pub mod link {
+    /// CR 607 card-ability link ids, from the program's `LINK` op immediate.
+    pub const CARD: (u16, u16) = (0x0000, 0x00FF);
+    /// Engine marks that live as long as the object they name (CR 400.7).
+    pub const ENGINE: (u16, u16) = (0x7F00, 0x7FFF);
+    /// Engine marks freed when any turn begins: this-turn classes only.
+    pub const PER_TURN: (u16, u16) = (0x7E00, 0x7EFF);
+    /// Bit 15 of `link`: the once-each-turn activation key
+    /// (`ACT_LIMIT_BIT | routine`, CR 602.5b), disjoint from card ids and from
+    /// `ENGINE`. A bit, not an id.
+    pub const ACT_LIMIT_BIT: u16 = 0x8000;
+    /// The one id shared by every loyalty ability of one permanent (CR 606.3).
+    pub const LOYALTY: u16 = 0xFFFF;
+
+    /// `LinkSet` id on an exerted permanent holding the seat bitmask whose
+    /// next untap step skips untapping it (CR 701.43a).
+    pub const EXERT: u16 = 0x7F43;
+    /// Id on an unearthed permanent (CR 702.84a); CEN-4b's.
+    pub const UNEARTHED: u16 = 0x7F44;
+    /// Id on a permanent with an echo payment mark (CR 702.30a); CEN-5a's.
+    pub const ECHO: u16 = 0x7F45;
+    /// Id on an entering permanent holding its chosen creature type
+    /// (CR 614.1c, 205.3m); M1L-4a's.
+    pub const CHOSEN_TYPE: u16 = 0x7F46;
+    /// Id on an entering permanent holding its chosen colour (CR 614.1c,
+    /// 105.1); M1L-4a's.
+    pub const CHOSEN_COLOUR: u16 = 0x7F47;
+    /// Id on a seat's Ring emblem holding its tempt count (CR 701.54c).
+    pub const RING_LEVEL: u16 = 0x7F54;
+
+    /// Every link id, with the name the registry test prints.
+    pub const ALL: &[(u16, &str)] = &[
+        (EXERT, "EXERT"),
+        (UNEARTHED, "UNEARTHED"),
+        (ECHO, "ECHO"),
+        (CHOSEN_TYPE, "CHOSEN_TYPE"),
+        (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
+        (RING_LEVEL, "RING_LEVEL"),
+        (LOYALTY, "LOYALTY"),
+    ];
+
+    /// Whether `id` is a per-turn mark, freed when any turn begins.
+    #[inline]
+    pub const fn is_per_turn(id: u16) -> bool {
+        id >= PER_TURN.0 && id <= PER_TURN.1
+    }
+}
+
+/// The ability-word namespace of the engine's inherent routine ids (08).
+pub mod routine {
+    /// Base code of a Ward trigger (CR 702.21a): the low byte holds the cost.
+    pub const WARD_BASE: u16 = 0x7E00;
+    /// The Ward trigger block (`WARD_BASE..=0x7EFF`).
+    pub const WARD: (u16, u16) = (WARD_BASE, 0x7EFF);
+    /// The monarch's end-step draw (CR 726.2).
+    pub const MONARCH_DRAW: u16 = 0x7F01;
+    /// Base of the monarch's combat-damage trigger (CR 726.2): the low 3 bits
+    /// hold the attacking creature's controller seat.
+    pub const MONARCH_STEAL_BASE: u16 = 0x7F10;
+    /// The monarch's steal block (`MONARCH_STEAL_BASE..=0x7F17`).
+    pub const MONARCH_STEAL: (u16, u16) = (MONARCH_STEAL_BASE, 0x7F17);
+    /// Base of the initiative's combat-damage trigger (CR 727.2): the low 3
+    /// bits hold the attacker's controller seat.
+    pub const INITIATIVE_STEAL_BASE: u16 = 0x7F20;
+    /// The initiative's steal block (`INITIATIVE_STEAL_BASE..=0x7F27`).
+    pub const INITIATIVE_STEAL: (u16, u16) = (INITIATIVE_STEAL_BASE, 0x7F27);
+    /// Ring level 2, the Ring-bearer's attack loot (CR 701.54c).
+    pub const RING_ATTACK_LOOT: u16 = 0x7F30;
+    /// Ring level 4, the Ring-bearer's combat damage (CR 701.54c).
+    pub const RING_DAMAGE_LOSE3: u16 = 0x7F31;
+    /// Ring level 3, the Ring-bearer's blocked trigger (CR 701.54c).
+    pub const RING_BLOCKED_SAC: u16 = 0x7F32;
+    /// The Ring level 3 delayed end-of-combat sacrifice (CR 701.54c).
+    pub const RING_EOC_SAC: u16 = 0x7F33;
+    /// Exalted pump (CR 702.83a).
+    pub const EXALTED_PUMP: u16 = 0x7F34;
+    /// Flanking debuff (CR 702.25a).
+    pub const FLANKING_DEBUFF: u16 = 0x7F35;
+    /// The delayed end-step exile `UNEARTH` creates (CR 702.84a, 603.7);
+    /// CEN-4b's.
+    pub const UNEARTH_EXILE: u16 = 0x7F36;
+    /// The Siege defeat trigger (CR 310.12b).
+    pub const SIEGE_DEFEAT: u16 = 0x7F40;
+    /// Synthetic cost-ability key of a turn-face-up special action (CR 708.7).
+    pub const COST_KEY: u16 = 0x7F60;
+    /// Mask of a routine operand: a routine id is 15 bits (below
+    /// `trig_index::ABILITY_RECORD`).
+    pub const ROUTINE: u16 = 0x7FFF;
+
+    /// Every routine id and block, as `(first, last, name)`; a single id is a
+    /// block of one. The registry test rejects an overlap.
+    pub const ALL: &[(u16, u16, &str)] = &[
+        (WARD.0, WARD.1, "WARD"),
+        (MONARCH_DRAW, MONARCH_DRAW, "MONARCH_DRAW"),
+        (MONARCH_STEAL.0, MONARCH_STEAL.1, "MONARCH_STEAL"),
+        (INITIATIVE_STEAL.0, INITIATIVE_STEAL.1, "INITIATIVE_STEAL"),
+        (RING_ATTACK_LOOT, RING_ATTACK_LOOT, "RING_ATTACK_LOOT"),
+        (RING_DAMAGE_LOSE3, RING_DAMAGE_LOSE3, "RING_DAMAGE_LOSE3"),
+        (RING_BLOCKED_SAC, RING_BLOCKED_SAC, "RING_BLOCKED_SAC"),
+        (RING_EOC_SAC, RING_EOC_SAC, "RING_EOC_SAC"),
+        (EXALTED_PUMP, EXALTED_PUMP, "EXALTED_PUMP"),
+        (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
+        (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
+        (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
+        (COST_KEY, COST_KEY, "COST_KEY"),
+        (ROUTINE, ROUTINE, "ROUTINE"),
+    ];
+
+    /// The first and last id the region above the reserved keyword codes holds.
+    pub const REGION: (u16, u16) = (0x7E00, 0x7FFF);
+}
+
+/// The rows of a pool free mask that are in use, lowest first (05, 01: a pool
+/// finder walks the used rows, never every row). `rows` is the pool's row
+/// count; a mask that stops short of it leaves the rest unused.
+pub fn used_rows(free: &[u32], rows: usize) -> impl Iterator<Item = usize> + '_ {
+    let words = rows.div_ceil(32).min(free.len());
+    free.get(..words)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .flat_map(move |(w, &word)| LiveRows {
+            live: !word,
+            at: w * 32,
+            rows,
+        })
+}
+
+/// The set bits of one free mask word, as row indices below `rows`.
+struct LiveRows {
+    live: u32,
+    at: usize,
+    rows: usize,
+}
+
+impl Iterator for LiveRows {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        while self.live != 0 {
+            let b = self.live.trailing_zeros() as usize;
+            self.live &= self.live - 1;
+            let i = self.at + b;
+            if i < self.rows {
+                return Some(i);
+            }
+        }
+        None
+    }
+}

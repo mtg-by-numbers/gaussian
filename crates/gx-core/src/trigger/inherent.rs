@@ -22,40 +22,46 @@ use gx_prog::spell::{Spell, Timing};
 use gx_state::event::designation;
 
 /// The `ability` word of the monarch's end-step draw: a stub index no card
-/// definition uses (`ABILITY_RECORD` clear, so it is never read as a routine).
-pub const MONARCH_DRAW: u16 = 0x7F01;
+/// definition uses (`ABILITY_RECORD` clear, so it is never read as a routine),
+/// from the engine mark registry.
+pub use crate::marks::routine::MONARCH_DRAW;
 
-/// Base `ability` word of the monarch's combat-damage trigger (`0x7F10..=0x7F17`,
-/// low 3 bits hold the attacking creature's controller seat).
-pub const MONARCH_STEAL_BASE: u16 = 0x7F10;
+/// Base `ability` word of the monarch's combat-damage trigger
+/// (`0x7F10..=0x7F17`, low 3 bits hold the attacking creature's controller
+/// seat), from the engine mark registry.
+pub use crate::marks::routine::MONARCH_STEAL_BASE;
 
 /// Base `ability` word of the initiative's combat-damage trigger
-/// (`0x7F20..=0x7F27`, low 3 bits hold the attacking creatures' controller seat).
-pub const INITIATIVE_STEAL_BASE: u16 = 0x7F20;
+/// (`0x7F20..=0x7F27`, low 3 bits hold the attacking creatures' controller
+/// seat), from the engine mark registry.
+pub use crate::marks::routine::INITIATIVE_STEAL_BASE;
 
 /// Mask for matching `MONARCH_STEAL_BASE` / `INITIATIVE_STEAL_BASE`.
 pub const STEAL_MASK: u16 = 0xFFF8;
 
 /// Ring level 2 (CR 701.54c): "Whenever your Ring-bearer attacks, draw a card,
-/// then discard a card."
-pub const RING_ATTACK_LOOT: u16 = 0x7F30;
+/// then discard a card." From the engine mark registry.
+pub use crate::marks::routine::RING_ATTACK_LOOT;
 
 /// Ring level 4 (CR 701.54c): "Whenever your Ring-bearer deals combat damage
-/// to a player, each opponent loses 3 life."
-pub const RING_DAMAGE_LOSE3: u16 = 0x7F31;
+/// to a player, each opponent loses 3 life." From the engine mark registry.
+pub use crate::marks::routine::RING_DAMAGE_LOSE3;
 
 /// Ring level 3 (CR 701.54c): "Whenever your Ring-bearer becomes blocked by a
 /// creature, that creature's controller sacrifices it at end of combat."
-/// `stack_source` carries the blocker's exact `ObjRef`.
-pub const RING_BLOCKED_SAC: u16 = 0x7F32;
+/// `stack_source` carries the blocker's exact `ObjRef`. From the engine mark
+/// registry.
+pub use crate::marks::routine::RING_BLOCKED_SAC;
 
 /// Delayed end-of-combat sacrifice trigger created by [`RING_BLOCKED_SAC`]
-/// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`.
-pub const RING_EOC_SAC: u16 = 0x7F33;
+/// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`. From the
+/// engine mark registry.
+pub use crate::marks::routine::RING_EOC_SAC;
 
 /// Delayed end-step exile trigger created by `UNEARTH` (CR 702.84a, 603.7).
-/// `stack_source` carries the unearthed permanent's exact `ObjRef`.
-pub const UNEARTH_EXILE: u16 = 0x7F36;
+/// `stack_source` carries the unearthed permanent's exact `ObjRef`. From the
+/// engine mark registry.
+pub use crate::marks::routine::UNEARTH_EXILE;
 
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]

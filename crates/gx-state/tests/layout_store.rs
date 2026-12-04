@@ -58,13 +58,14 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("targets", 1_320, 2_640),
     ("counter_spill", 976, 1_944),
     ("choices", 664, 1_320),
-    ("links", 1_304, 2_600),
+    ("links", 2_600, 5_200),
     ("patches", 968, 1_936),
     ("piles", 968, 1_928),
     ("stickers", 516, 1_032),
     ("history", 512, 1_024),
-    // Re-measured after the turn plan grew to 56 B (#225, #870): the end pad absorbs it.
-    ("pad_end", 48, 24),
+    // Re-measured after the links pool doubled to S/2 (D-ARCH1): the end pad
+    // absorbs 16 B of it at four seats and 24 B of it at eight.
+    ("pad_end", 32, 48),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
@@ -83,15 +84,15 @@ fn store_rows8() -> Vec<(&'static str, usize)> {
         stickers, history, pad_end)
 }
 
-/// Store total: 127,680 B at four seats (3,392 B under the 128 KB ceiling,
-/// D17), 254,400 B at eight (measured, D17). Four seats is 5,184 B over the
-/// 122,496 B before D-ARCH1: the facts word (8 B x S) and the seat facts (16 B
-/// x N); no padding row moved.
+/// Store total: 128,960 B at four seats (2,112 B under the 128 KB ceiling,
+/// D17), 257,024 B at eight (measured, D17). Four seats is 1,280 B over the
+/// 127,680 B before this step of D-ARCH1: the links pool at S/2 rows (1,296 B)
+/// less 16 B the end pad absorbs.
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 640>>(), 127_680);
-    assert_eq!(size_of::<Store<8, 1280>>(), 254_400);
-    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 3_392);
+    assert_eq!(size_of::<Store<4, 640>>(), 128_960);
+    assert_eq!(size_of::<Store<8, 1280>>(), 257_024);
+    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 2_112);
     const { assert!(size_of::<Store<4, 640>>() <= 131_072) };
 }
 
@@ -104,18 +105,18 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 127_680);
-    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 254_400);
-    // Padding rows: 180 B at four seats, 84 B at eight (re-measured with
-    // the 56-byte turn plan, #225, #870).
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 128_960);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 257_024);
+    // Padding rows: 164 B at four seats, 108 B at eight (re-measured with the
+    // S/2 links pool, D-ARCH1).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        180
+        164
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
-        84
+        108
     );
 }
 
@@ -156,17 +157,17 @@ fn derived_rows_match_the_ledger() {
     assert_eq!(size_of::<Derived<8, 1280>>(), 199_256);
 }
 
-/// A fork copies the store and `derived`: 227,496 B at four seats, 453,656 B at eight
-/// (D-ARCH1: the facts word and seat facts).
+/// A fork copies the store and `derived`: 228,776 B at four seats, 456,280 B at eight
+/// (D-ARCH1: the facts word, the seat facts and the S/2 links pool).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        227_496
+        228_776
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        453_656
+        456_280
     );
 }
 

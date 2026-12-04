@@ -47,20 +47,22 @@ mod ward_life;
 
 /// Exalted trigger ability code (CR 702.83a), in the engine's reserved
 /// `0x7C00..=0x7FFF` (D-1459-29): `stack_source` holds the lone attacking
-/// creature's `ObjRef`.
-pub const EXALTED_PUMP: u16 = 0x7F34;
+/// creature's `ObjRef`. From the engine mark registry.
+pub use crate::marks::routine::EXALTED_PUMP;
 
 /// Flanking trigger ability code (CR 702.25a), in the reserved region:
-/// `stack_source` holds the blocking creature's `ObjRef`.
-pub const FLANKING_DEBUFF: u16 = 0x7F35;
+/// `stack_source` holds the blocking creature's `ObjRef`. From the engine mark
+/// registry.
+pub use crate::marks::routine::FLANKING_DEBUFF;
 
 /// Base ability code for Ward triggers (`0x7E00..=0x7EFF`, CR 702.21a), in the
 /// reserved region: bit 7 of the low byte clear: bits 0..4 hold generic pips
 /// (0..=15), bits 4..7 an optional single non-generic pip index + 1 (`1..=7` for
 /// W, U, B, R, G, C, S; `0` none), each with count 1; bit 7 set: bits 0..7 index
 /// the program's `Program::ward_costs` table (at most 128 entries).
-/// `stack_source` holds the targeting spell or ability's `ObjRef`.
-pub const WARD_BASE: u16 = 0x7E00;
+/// `stack_source` holds the targeting spell or ability's `ObjRef`. From the
+/// engine mark registry.
+pub use crate::marks::routine::WARD_BASE;
 
 /// Base ability code for a Ward trigger whose cost is N life (`0x7D00..=0x7DFF`,
 /// CR 702.21a, 119.4), in the reserved region: the low byte holds N (1..=15).

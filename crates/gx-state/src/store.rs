@@ -218,8 +218,8 @@ macro_rules! layout {
                 + 4 * mask_words(S / 8)
                 + 4 * (S / 4)
                 + 4 * mask_words(S / 4)
-                + size_of::<[LinkedAbilityRecord; S / 4]>()
-                + 4 * mask_words(S / 4)
+                + size_of::<[LinkedAbilityRecord; S / 2]>()
+                + 4 * mask_words(S / 2)
                 + size_of::<[Patch; S / 16]>()
                 + 4 * mask_words(S / 16)
                 + size_of::<[Pile; S / 32]>()
@@ -323,10 +323,11 @@ macro_rules! layout {
                 pub choices: [u32; S / 4],
                 /// Choice free mask.
                 pub choices_free: [u32; mask_words(S / 4)],
-                /// Linked-ability records, CR 607 (05): 8 B x S/4.
-                pub links: [LinkedAbilityRecord; S / 4],
+                /// Linked-ability records, CR 607, shared with the engine's
+                /// own marks (05, D-ARCH1): 8 B x S/2.
+                pub links: [LinkedAbilityRecord; S / 2],
                 /// Linked-ability free mask.
-                pub links_free: [u32; mask_words(S / 4)],
+                pub links_free: [u32; mask_words(S / 2)],
                 /// Patch pool: copy exceptions (11): 24 B x S/16.
                 pub patches: [Patch; S / 16],
                 /// Patch free mask.
@@ -441,8 +442,8 @@ macro_rules! layout {
                         counter_free: free_mask(S / 8),
                         choices: [0; S / 4],
                         choices_free: free_mask(S / 4),
-                        links: [LinkedAbilityRecord::ZERO; S / 4],
-                        links_free: free_mask(S / 4),
+                        links: [LinkedAbilityRecord::ZERO; S / 2],
+                        links_free: free_mask(S / 2),
                         patches: [Patch::ZERO; S / 16],
                         patches_free: free_mask(S / 16),
                         piles: [Pile::ZERO; S / 32],

@@ -895,7 +895,7 @@ xychart-beta
 |---|---|---|---|
 | where it lives | the frame's set tail, inside the control stack's 6 x S bytes | a new store row, lists of 4-byte ObjRefs | nothing per set; a 4-byte batch id per slot, or the log |
 | bytes, worst case at four seats | 488 (6 live sets of any size) | a pool of 5,120 (two sets of S members), stalls beyond | 2,560 (one u32 per slot) |
-| new store bytes against D17's 3,392 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
+| new store bytes against D17's 2,112 B left | 0 | 5,120 | 2,560, or 4 of the slot's 5 reserve bytes (D8) |
 | membership test | 1 load, shift, and: about 3 instructions | a scan: about 2n | 1 compare of the slot's batch id |
 | iterate m members | S/64 word loads plus 4 per member: 58 for m = 12 | 3 per member: 36 | a scan of every slot: about 1,280 |
 | stale objects (400.7) | the incarnation fold clears the bit, as for locked sets (06) | native: the ObjRef's incarnation fails to resolve | native for moved-this-way; nothing for chosen sets |
