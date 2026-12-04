@@ -29,6 +29,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub mod source_cache;
+
 /// The pinned release tag.
 pub const TAG: &str = "faces-oracle-20261126100203-s235-g0.14.0-r2";
 /// SHA-256 of the pinned release's `faces.jsonl.gz`.
@@ -186,7 +188,7 @@ pub fn locate(env: Env<'_>) -> Option<PathBuf> {
 }
 
 /// Directory for derived caches (`lowered-*.jsonl`, `lowered-*.idx`,
-/// `verdicts-*.tsv`) of a release opened from `release_dir`.
+/// `verdicts-*.tsv`, `source-*.jsonl`) of a release opened from `release_dir`.
 ///
 /// When the release comes from [`RUNFILE_ENV`] (a read-only Bazel runfiles
 /// tree, with [`DIR_ENV`] unset) and `TEST_TMPDIR` is set, returns
@@ -340,6 +342,13 @@ impl Release {
         {
             return Ok(v);
         }
+        if let Some(index) = source_cache::read(&self.dir) {
+            let index = Arc::new(index);
+            MEMO.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((self.dir.clone(), Arc::clone(&index)));
+            return Ok(index);
+        }
         let mut pool = BTreeSet::new();
         let mut legalities = BTreeMap::new();
         let mut rules_text = BTreeMap::new();
@@ -378,12 +387,14 @@ impl Release {
             }
             Ok(())
         })?;
-        let index = Arc::new(SourceIndex {
+        let index = SourceIndex {
             pool,
             legalities,
             rules_text,
             color_identities,
-        });
+        };
+        source_cache::write(&self.dir, &index);
+        let index = Arc::new(index);
         MEMO.lock()
             .unwrap_or_else(|e| e.into_inner())
             .push((self.dir.clone(), Arc::clone(&index)));
