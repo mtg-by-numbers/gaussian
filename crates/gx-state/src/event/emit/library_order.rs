@@ -206,7 +206,7 @@ impl<B: MarkOps> Regions<'_, B> {
         ))
     }
 
-    /// `LibraryRandomBottom` (CR 401.4, 701.20d, 701.20e, 400.7): see the module doc.
+    /// `LibraryRandomBottom` (CR 401.4, 701.20d, 701.20e): see the module doc.
     #[inline(never)]
     pub(super) fn fold_library_random_bottom(
         &mut self,
