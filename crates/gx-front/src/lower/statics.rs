@@ -11,14 +11,16 @@
 //! source and whose only change is a base size lowers in `lower::cda`:
 //! a counted size becomes a `CdaChange::SetBasePtCount` there (CR 604.3a,
 //! 613.4a) and every other shape of that kind keeps its own refusal.
-//! A `Conditional` (CR 611.3a) lowers through [`conditional`] to its one
+//! A `Conditional` (CR 611.3a) lowers through [`conditional`] to the one
 //! `Static` carrying the one condition it names (CR 110.5, 611.3a, 903.3,
-//! 119.1); an "unless" on that static's own attack and block restrictions is
+//! 119.1); a `then` of two or more statics is one static per item, each
+//! carrying that same condition, through [`conditional_list`] (one printed
+//! sentence with several static effects under one condition, CR 611.3a);
+//! an "unless" on that static's own attack and block restrictions is
 //! [`StaticCond::NoOtherPower`] (CR 508.1c, 509.1b), and a `Compare` of the
 //! controller's life against their `StartingLife` plus a constant is
-//! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4). A second static in its
-//! `then`, any `otherwise` branch and every condition this module does not
-//! read keep their refusals.
+//! [`StaticCond::LifeOverStart`] (CR 119.1, 103.4). Any `otherwise` branch and
+//! every condition this module does not read keep their refusals.
 //! Everything else refuses by its kind name:
 //! another static kind (`StaticKind::*`), players or rules as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
@@ -303,8 +305,9 @@ fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
 }
 
 /// The arguments of one `Ability::Conditional` (CR 611.3a): its `then` holds
-/// exactly one `Static`, which carries the condition it names; every other
-/// arrangement refuses.
+/// exactly one `Static`, which carries the condition it names. A `then` of two
+/// or more is the card path's [`conditional_list`]; what reaches here is one
+/// item, or an empty list, which keeps `shape:conditional list`.
 pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     cond_keys(x, &["condition", "then", "otherwise"])?;
     if !is_inert(x.get("otherwise").unwrap_or(&Value::Null)) {
@@ -322,6 +325,53 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     };
     s.cond = Some(cond(x.get("condition").unwrap_or(&Value::Null), &s)?);
     Ok(Ability::Static(s))
+}
+
+/// The abilities one printed ability `a` lowers to when it is a `Conditional`
+/// whose `then` holds two or more statics (CR 611.3a): one static per item,
+/// each carrying the one condition the `Conditional` names, in `then` order.
+/// One printed sentence with several static effects under one condition says
+/// exactly what that many statics with that condition say. `None` for today's
+/// path: not a `Conditional`, or a `then` of fewer than two items (one item is
+/// [`conditional`]'s, and an empty list stays its `shape:conditional list`).
+/// Any item that is not a `Static`, and the condition on each item, refuse as
+/// [`conditional`] refuses them.
+pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("Conditional") {
+        return None;
+    }
+    let x = args(a);
+    let then = x.get("then").and_then(Value::arr).unwrap_or(&[]);
+    if then.len() < 2 {
+        return None;
+    }
+    Some(split_list(x, then))
+}
+
+/// One static per item of a `Conditional`'s `then` list, each with the
+/// `Conditional`'s condition computed for its own static (CR 611.3a: the
+/// condition reads the static, so it is never shared from another item).
+fn split_list(x: &Value, then: &[Value]) -> Result<Vec<Ability>, Refusal> {
+    cond_keys(x, &["condition", "then", "otherwise"])?;
+    if !is_inert(x.get("otherwise").unwrap_or(&Value::Null)) {
+        return Err(shape("conditional otherwise"));
+    }
+    let mut out = Vec::with_capacity(then.len());
+    for one in then {
+        if kind(one) != Some("Static") {
+            return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
+        }
+        let Ability::Static(mut s) = super::ability::ability(one)? else {
+            return Err(shape("conditional then"));
+        };
+        s.cond = Some(cond(x.get("condition").unwrap_or(&Value::Null), &s)?);
+        out.push(Ability::Static(s));
+    }
+    Ok(out)
 }
 
 /// The one condition `c` lowers to, or its `Condition::` kind refusal; a kind
