@@ -85,6 +85,7 @@ use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
 use gx_view::derive::{Buffer, Program, PullCx, Source};
 
+use super::echo;
 use crate::replace::{ReplError, Rows};
 
 pub(crate) mod chosen;
@@ -501,6 +502,14 @@ where
             insert_counter(rows, at, ev.batch, me, (id, n))?;
             at += 1;
         }
+        // CR 702.30a: an echo permanent is due for the controller it enters
+        // under, after its counters.
+        if own_entry.is_some_and(|e| e.flags & gx_prog::enter::flags::ECHO != 0)
+            && let Some(seat) = chosen::chooser_in(g, rows.rows(), at, me)
+        {
+            insert(rows, at, echo::mark_row(me, seat, false, ev.batch))?;
+            at += 1;
+        }
         i = at;
     }
     Ok(choosing)
@@ -528,7 +537,7 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
     match ev.event_kind() {
         Some(K::Attach | K::TurnFaceDown) => true,
         Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
-        Some(K::LinkSet) => chosen::is_mark(ev),
+        Some(K::LinkSet) => chosen::is_mark(ev) || echo::is_mark(ev),
         _ => false,
     }
 }
@@ -547,7 +556,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
-        Some(K::LinkSet) if chosen::is_mark(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
+        Some(K::LinkSet) if chosen::is_mark(ev) || echo::is_mark(ev) => {
+            live(g, ev.a) || made(g, rows, at, ev.a)
+        }
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -565,6 +576,6 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
                 && ev.seat() == SEAT_NONE
                 && made(g, rows, at, ev.a))
-            || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
+            || ((chosen::is_mark(ev) || echo::is_mark(ev)) && made(g, rows, at, ev.a))
     })
 }

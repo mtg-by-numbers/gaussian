@@ -171,6 +171,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),
+        cond::ECHO => crate::act::echo::due(g, source, ctl),
         _ => false,
     }
 }

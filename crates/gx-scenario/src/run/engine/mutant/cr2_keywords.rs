@@ -130,6 +130,12 @@ group! {
     /// A face's protection from a quality its filters name is never read: the
     /// `PROTECTION_FILTERED` bit stays clear (CR 702.16a).
     ProtectionFiltersIgnored,
+    /// An echo trigger's "echo is due" test is dropped: every upkeep of the
+    /// controller triggers it (CR 702.30a, 603.4).
+    EchoDueIgnored,
+    /// Putting an echo trigger does not record that the question was asked:
+    /// a countered trigger leaves the echo due at the next upkeep (CR 702.30a).
+    EchoAskedNotRecorded,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -173,6 +179,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::CyclingHandIgnored, &["702.29a"]),
     (M::AmassNoCounters, &["701.47", "701.47a"]),
+    (M::EchoDueIgnored, &["702.30a"]),
+    (M::EchoAskedNotRecorded, &["702.30a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -321,6 +329,21 @@ impl M {
             .map(|(i, _)| i);
         if let Some(si) = victim {
             g.write_slot(si, |s| s.set_controller(to));
+        }
+    }
+
+    /// Clears the "asked" bit of every live echo mark, as if putting the echo
+    /// trigger recorded nothing (CR 702.30a broken).
+    fn unask_echo<G: Layout>(g: &mut Game<G>) {
+        let r = g.g.regions();
+        for k in 0..r.links.len() {
+            let is_free = r
+                .links_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            if !is_free && r.links[k].link == gx_core::control::activate::ECHO_LINK {
+                r.links[k].value &= !gx_core::act::echo::ASKED;
+            }
         }
     }
 
@@ -543,6 +566,7 @@ impl Hooks for M {
             M::ExchangeControlIgnored => Self::undo_exchange_control(g, b),
             M::ExchangeControlPartial => Self::partial_exchange_control(g, b),
             M::ExertUntapsAnyway => Self::clear_exert(g),
+            M::EchoAskedNotRecorded => Self::unask_echo(g),
             _ => {}
         }
         Ok(())

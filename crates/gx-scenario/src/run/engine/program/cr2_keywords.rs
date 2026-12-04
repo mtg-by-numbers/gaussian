@@ -10,12 +10,14 @@ mod clash;
 mod proliferate;
 
 use super::ability::{ABILITIES, AbilityRow};
-use super::{Ids, Row, ScenarioProgram, TriggerWord, pips, regs_of, routine, words};
+use super::{
+    Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, pips, regs_of, routine, words,
+};
 use crate::dsl::{Def, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_keywords::M;
 use gx_prog::filter::{Atom, Filter as ProgFilter, MAX_WORDS, atom, cmp};
-use gx_prog::spell::{Leg, leg};
+use gx_prog::spell::{Cond, Leg, cond, leg};
 use gx_state::event::counter::POISON as POISON_ID;
 use gx_view::ce::part::{Filter, Op, Part, layer, zone_bit};
 use gx_view::sba_cand::counter::PLUS_ONE;
@@ -232,6 +234,7 @@ pub(super) fn row(
         let bad = t.replace("SUB r5, r3, r4;", "LOAD r5, r3;");
         row.ops = routine(Some(&bad))?;
     }
+    echo_entry(d, row);
     Ok(())
 }
 
@@ -323,6 +326,7 @@ pub(super) fn link(
 ) -> Result<(), (usize, String)> {
     let w = wrong(mutation);
     link_amass(p, defs, ids, w)?;
+    link_echo(p, defs, mutation);
     for (i, d) in defs.iter().enumerate() {
         if !d
             .cr2_keywords
@@ -387,4 +391,35 @@ fn link_protection(
         }
     }
     Ok(())
+}
+
+/// CR 702.30a: an `echo-due` def's face carries the echo entry flag, so the
+/// engine writes its "echo due" mark as it enters and when it changes hands.
+fn echo_entry(d: &Def, row: &mut Row) {
+    if d.cr2_keywords.echo_due {
+        row.entry.flags |= gx_prog::enter::flags::ECHO;
+    }
+}
+
+/// CR 603.4, 702.30a: each triggered ability of an `echo-due` def tests that
+/// its echo is due (`cond::ECHO`), unless `EchoDueIgnored` drops the test.
+fn link_echo(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
+    if mutation == Mutation::Cr2Keywords(M::EchoDueIgnored) {
+        return;
+    }
+    for (i, d) in defs.iter().enumerate() {
+        if !d.cr2_keywords.echo_due {
+            continue;
+        }
+        for k in 0..d.triggered.len() {
+            let rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+            p.conds.insert(
+                rid,
+                Cond {
+                    kind: cond::ECHO,
+                    ..Cond::NONE
+                },
+            );
+        }
+    }
 }

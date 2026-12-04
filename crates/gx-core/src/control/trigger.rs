@@ -277,6 +277,11 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
+    // CR 702.30a: putting the echo trigger asks the question for this gain,
+    // whatever becomes of the trigger.
+    if program && cx.env.derive.prog.trigger_cond(p.ability).kind == gx_prog::spell::cond::ECHO {
+        crate::act::echo::ask(cx, p.source, b)?;
+    }
     if program && let Some(t) = targets::trigger_of(cx, p.ability) {
         // CR 603.3c, 700.2a: a modal trigger chooses its mode first, even
         // with no target of its own; 603.3d: then it chooses its targets.

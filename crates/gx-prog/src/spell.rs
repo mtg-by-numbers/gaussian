@@ -458,6 +458,9 @@ pub mod cond {
     pub const RING_BEARER: u8 = 3;
     /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
     pub const ATTACHED: u8 = 4;
+    /// The source is on the battlefield under the controller's control and its
+    /// echo is due for that controller (CR 702.30a, 603.4).
+    pub const ECHO: u8 = 5;
     /// The source is a live object whose spell was kicked at least once (CR
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).

@@ -1,0 +1,112 @@
+# A permanent's echo is due at the beginning of its controller's next upkeep
+# when it came under that player's control since their last upkeep (CR
+# 702.30a), and the trigger checks that again as it is put (CR 603.4). It
+# asks once per gain: a cast permanent, one put onto the battlefield by an
+# effect, and one that changed controller each ask at their controller's
+# next upkeep, and not again at the one after. The stand-in's payment is out
+# of scope here: its trigger costs its controller one life.
+scenario echo-triggers-after-control-is-gained
+cites 702.30a
+source cr-rule 702.30a
+seats 4
+format commander
+tag trigger control multiplayer
+def "Echo Beast" creature 2/2 cost {1} keywords defender triggered upkeep "LOSE_LIFE ctx.controller, #1; RET" echo-due
+def "Quick Tether" enchantment aura cost {U} target creature control-enchanted keywords flash
+
+[setup]
+card p1 battlefield "Echo Beast" as @old
+card p1 hand "Echo Beast" as @cast
+card p1 hand "Echo Beast" as @put
+card p2 hand "Quick Tether" as @tether
+mana p1 {1}
+mana p2 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @tether target @old
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 40
+zone @cast battlefield
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+# Case B: p2 gained control of @old; p1's @cast is not p2's to echo.
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 39
+life p1 40
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+# Case A: @cast came under p1's control since p1's last upkeep. @old, now
+# p2's, does not trigger for p1: one more trigger in all (counts run from
+# the first action).
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+
+[actions]
+p1 pass-to p1 main1
+p1 op MOVE @put battlefield
+
+[expect]
+zone @put battlefield
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+# @old was asked at p2's last upkeep and @cast at p1's: nothing is due.
+events TriggerPend 2
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+# Case C: @put, put onto the battlefield without being cast, is due once.
+events TriggerPend 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
