@@ -9,6 +9,7 @@
 
 gx_alloc::install!();
 
+use gx_core::mana::multi::GEN_ONLY;
 use gx_core::mana::{self, ALTS, MULTI, Multi, Supply, pays};
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana as unit;
@@ -262,8 +263,8 @@ fn push_merges_equal_buckets_and_refuses_the_ninth() {
     fn assert_copy<T: Copy>() {}
     assert_copy::<Multi>();
     assert_copy::<Supply>();
-    assert_eq!(core::mem::size_of::<Multi>(), 114);
-    assert_eq!(core::mem::size_of::<Supply>(), 324);
+    assert_eq!(core::mem::size_of::<Multi>(), 146);
+    assert_eq!(core::mem::size_of::<Supply>(), 356);
 }
 
 /// CR 601.2g, 106.1, 106.6: twelve cells of restricted mana the payment does
@@ -341,4 +342,81 @@ fn types_that_share_one_bucket_are_refused_without_enumerating_splits() {
     );
     // A payable cost over the same supply still pays.
     assert!(pays(&s, &cost([0, 0, 0, 1, 0, 0], 0), 0));
+}
+
+/// CR 702.51a, 601.2h: an alternative can be one flexible unit (a tap-pay
+/// unit that pays any of its mask's types) instead of fixed mana. A source
+/// with `{R}{R}` or a flexible green-or-white unit pays `{G}`, but not `{R}{G}`.
+#[test]
+fn flexible_alternative_pays_as_any_of_its_types() {
+    let mut s = Supply::of([0; unit::CELLS]);
+    let g_or_w = [key(W_TY), key(G_TY)];
+    assert!(
+        s.multi
+            .push_with(&[key(R_TY), g_or_w[0]], &[2, 1], &[0, W_BIT | (1 << G_TY)])
+    );
+    assert!(
+        pays(&s, &cost([0, 0, 0, 0, 1, 0], 0), 0),
+        "flex unit pays G"
+    );
+    assert!(pays(&s, &cost([0, 0, 0, 2, 0, 0], 0), 0), "RR alternative");
+    assert!(
+        !pays(&s, &cost([0, 0, 0, 1, 1, 0], 0), 0),
+        "one source is one alternative, never R and G"
+    );
+}
+
+/// CR 702.126a: a `GEN_ONLY` alternative pays a generic pip and never a
+/// coloured or colourless one.
+#[test]
+fn generic_only_alternative_pays_generic_never_colourless() {
+    let mut s = Supply::of([0; unit::CELLS]);
+    assert!(s.multi.push_with(&[key(C_TY), 0], &[2, 1], &[0, GEN_ONLY]));
+    assert!(pays(&s, &cost([0; 6], 1), 0), "the unit pays {{1}}");
+    assert!(
+        pays(&s, &cost([0, 0, 0, 0, 0, 2], 0), 0),
+        "the CC alternative"
+    );
+    assert!(
+        !pays(&s, &cost([0, 0, 0, 0, 0, 2], 1), 0),
+        "one source is {{C}}{{C}} or {{1}}, never {{C}}{{C}}{{1}} together"
+    );
+    let mut t = Supply::of([0; unit::CELLS]);
+    assert!(t.multi.push_with(&[0], &[1], &[GEN_ONLY]));
+    assert!(pays(&t, &cost([0; 6], 1), 0));
+    assert!(
+        !pays(&t, &cost([0, 0, 0, 0, 0, 1], 0), 0),
+        "the generic-only unit never pays {{C}}"
+    );
+}
+
+/// `remove_one` decrements an equal bucket, removes it at 0 and keeps the
+/// order of the later buckets; masks take part in equality.
+#[test]
+fn remove_one_decrements_removes_and_keeps_order() {
+    let mut m = Multi::NONE;
+    let (a, b, c) = ([key(R_TY), key(G_TY)], [key(U_TY), key(W_TY)], [key(C_TY)]);
+    assert!(m.push(&a, &[2, 2]));
+    assert!(m.push(&a, &[2, 2]));
+    assert!(m.push(&b, &[1, 1]));
+    assert!(m.push(&c, &[2]));
+    assert_eq!((m.len, m.count[0]), (3, 2));
+    assert!(!m.remove_one(&a, &[2, 2], &[1, 0]), "masks must match");
+    assert!(!m.remove_one(&a, &[2, 3], &[0, 0]), "amounts must match");
+    assert!(m.remove_one(&a, &[2, 2], &[0, 0]));
+    assert_eq!((m.len, m.count[0]), (3, 1));
+    assert!(m.remove_one(&a, &[2, 2], &[0, 0]));
+    assert_eq!(m.len, 2);
+    assert_eq!(
+        (m.alt_key[0][0], m.count[0]),
+        (key(U_TY), 1),
+        "b shifted down"
+    );
+    assert_eq!(
+        (m.alt_key[1][0], m.count[1]),
+        (key(C_TY), 1),
+        "c kept order"
+    );
+    assert_eq!((m.count[2], m.n_alts[2], m.alt_key[2][0]), (0, 0, 0));
+    assert!(!m.remove_one(&a, &[2, 2], &[0, 0]), "gone");
 }
