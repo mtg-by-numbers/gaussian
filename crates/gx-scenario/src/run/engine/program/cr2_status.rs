@@ -129,7 +129,8 @@ pub(super) fn row(
 }
 
 /// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
-/// (`SOURCE_UNTAPPED`), `while-controls-at-least` (`CONTROLS_AT_LEAST`
+/// (`SOURCE_UNTAPPED`), `while-attacking` (`SOURCE_ATTACKING`),
+/// `while-controls-at-least` (`CONTROLS_AT_LEAST`
 /// with its `(type_mask, n)` argument), `while-controls-commander`
 /// (`CONTROLS_COMMANDER`), `while-life-at-least` (`LIFE_AT_LEAST` with
 /// its `(0, n)` argument, CR 119.1) and `while-life-over-start`
@@ -138,6 +139,7 @@ pub(super) fn row(
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     let w = &d.cr2_status;
     if w.untapped_statics.is_empty()
+        && w.attacking_statics.is_empty()
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
@@ -159,6 +161,16 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
     for &idx in &w.untapped_statics {
         if let Some(cell) = row.static_conds.get_mut(off + idx) {
             *cell = untapped;
+        }
+    }
+    let attacking = if mutation == Mutation::Cr2Status(M::AttackingGateIgnored) {
+        static_cond::NONE
+    } else {
+        static_cond::SOURCE_ATTACKING
+    };
+    for &idx in &w.attacking_statics {
+        if let Some(cell) = row.static_conds.get_mut(off + idx) {
+            *cell = attacking;
         }
     }
     let extra = u8::from(mutation == Mutation::Cr2Status(M::ControlsCountOffByOne));

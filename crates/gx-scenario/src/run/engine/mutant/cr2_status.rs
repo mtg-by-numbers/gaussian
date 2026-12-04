@@ -118,6 +118,12 @@ group! {
     /// An "as long as this is untapped" static applies whether or not its
     /// source is tapped: the condition is written as none (CR 611.3a).
     UntappedGateIgnored,
+    /// An "as long as it's attacking" static applies whether or not its
+    /// source attacks: the condition is written as none (CR 611.3a, 506.4).
+    AttackingGateIgnored,
+    /// "Attacking creatures you control" reads as "creatures you control":
+    /// the scope filter's attacking literal is dropped (CR 611.3a, 506.4).
+    AttackingScopeIgnored,
     /// An "as long as you control N or more" static needs one more permanent
     /// than it says (CR 611.3a).
     ControlsCountOffByOne,
@@ -238,6 +244,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::UntappedGateIgnored,
         &["611.3a", "604.1"],
         &["a-static-applies-only-while-its-source-is-untapped"],
+    ),
+    (
+        M::AttackingGateIgnored,
+        &["611.3a"],
+        &["a-static-applies-only-while-its-source-is-attacking"],
+    ),
+    (
+        M::AttackingScopeIgnored,
+        &["611.3a"],
+        &["a-static-reaches-only-attacking-creatures"],
     ),
     (
         M::ControlsCountOffByOne,

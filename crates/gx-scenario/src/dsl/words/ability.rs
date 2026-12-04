@@ -238,6 +238,7 @@ fn where_of(
         ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
         ("attacking-you", _) => Where::AttackingYou,
+        ("attacking", _) => Where::Attacking,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
         ("with", _) => {

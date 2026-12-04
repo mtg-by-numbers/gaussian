@@ -10,6 +10,7 @@
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Activated, Def, FilterWords, LegWord, TargetKind, Where};
+use crate::run::engine::mutant::cr2_status::M as Cr2StatusM;
 use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, defender, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
 use gx_view::ce::part::zone_bit;
@@ -200,6 +201,14 @@ fn apply_where(
         }
         Where::AttackingYou => {
             push_atom(f, atom::ATTACKING_SEAT, cmp::EQ, i16::from(defender::YOU))?;
+        }
+        // CR 506.4, 611.3a: the signature's attacking status bit
+        // (`AttackingScopeIgnored` drops the literal: every object passes).
+        Where::Attacking if m == Mutation::Cr2Status(Cr2StatusM::AttackingScopeIgnored) => {}
+        Where::Attacking => {
+            let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::ATTACKING);
+            c.mask |= bit;
+            c.want |= bit;
         }
         // CR 903.3: the object's commander marker, which the tester reads from
         // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).

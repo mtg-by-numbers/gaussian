@@ -103,6 +103,9 @@ pub enum Where {
     /// atom, `EQ`, read from the combat table. A creature attacking a
     /// planeswalker that player controls is not attacking the player.
     AttackingYou,
+    /// Is an attacking creature (CR 506.4, 611.3a): the signature's
+    /// attacking status bit.
+    Attacking,
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
 }

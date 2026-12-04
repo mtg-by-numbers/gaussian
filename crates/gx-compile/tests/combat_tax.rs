@@ -237,10 +237,11 @@ fn an_attacking_tax_sets_the_source_attacking_flag() {
     assert_eq!(r.cond, cond::NONE);
 }
 
-/// CR 611.3a: the layer walk has no "while attacking" condition, so a static
-/// that would need one for a part of its own refuses rather than drop it.
+/// CR 611.3a, 506.4: a static whose own layer part needs "while attacking"
+/// keeps the condition for the layer walk (`cond::SOURCE_ATTACKING`), and
+/// its tax still reads it off the check's flags.
 #[test]
-fn an_attacking_condition_over_a_layer_part_refuses() {
+fn an_attacking_condition_over_a_layer_part_is_kept() {
     let stat = StaticAbility {
         scope: every_creature(),
         changes: vec![
@@ -253,10 +254,9 @@ fn an_attacking_condition_over_a_layer_part_refuses() {
         cond: Some(StaticCond::SourceAttacking),
     };
     let mut out = Vec::new();
-    assert_eq!(
-        gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect_err("refused"),
-        "engine:static cond"
-    );
+    let r = gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect("compiles");
+    assert_eq!(r.cond, cond::SOURCE_ATTACKING);
+    assert_eq!(out[0].flags, gx_prog::combat::flags::SOURCE_ATTACKING);
 }
 
 /// `{X}` has no served pips: the check would charge nothing.

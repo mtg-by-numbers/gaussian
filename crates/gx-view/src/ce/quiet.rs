@@ -121,6 +121,11 @@ fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
             facet::TAPPED
         } else {
             0
+        }
+        | if codes & dyn_code::SOURCE_ATTACKING != 0 {
+            facet::COMBAT
+        } else {
+            0
         };
     derive::any_dirty(dr, slot_f, |_| true)
 }

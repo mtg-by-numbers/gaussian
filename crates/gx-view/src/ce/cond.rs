@@ -33,7 +33,8 @@ pub(super) fn walk_reserve(code: u8, idx: u8) -> u16 {
 /// (`Program::static_cond_arg`) holds for the static whose source is `slot`
 /// (slot index `si`) now (CR 611.3a). An unknown code holds.
 ///
-/// `SOURCE_UNTAPPED`: the source is untapped (CR 110.5). `CONTROLS_AT_LEAST`,
+/// `SOURCE_UNTAPPED`: the source is untapped (CR 110.5). `SOURCE_ATTACKING`:
+/// the source is attacking (CR 506.4). `CONTROLS_AT_LEAST`,
 /// `CONTROLS_COMMANDER`, `LIFE_AT_LEAST` and `LIFE_OVER_START`: kept by `ce`
 /// via [`walk_reserve`] and decided inside the layer walk (`chars::Walk::live`)
 /// because the store controller only follows layer 2 after `follow::sync`
@@ -53,6 +54,8 @@ pub(super) fn dynamic_holds(
     let _ = (f, si, arg);
     match code {
         static_cond::SOURCE_UNTAPPED => slot.status & status::TAPPED == 0,
+        // CR 506.4: an attacking creature until it is removed from combat.
+        static_cond::SOURCE_ATTACKING => slot.status & status::ATTACKING != 0,
         static_cond::CONTROLS_AT_LEAST
         | static_cond::CONTROLS_COMMANDER
         | static_cond::LIFE_AT_LEAST

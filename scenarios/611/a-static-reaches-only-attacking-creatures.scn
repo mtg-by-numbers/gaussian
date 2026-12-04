@@ -1,0 +1,60 @@
+# "Attacking creatures you control get +1/+0" affects the creatures that are
+# attacking at each moment (CR 611.3a): its set is not locked in. Before
+# attackers are declared no creature gets the bonus; the declared attacker
+# gets it at once while the creature that stays home and the opponent's
+# creature do not; ending combat removes the attacker from combat and the
+# bonus with it.
+scenario a-static-reaches-only-attacking-creatures
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag layers combat
+def "War Banner" artifact static pump +1/+0 yours where attacking
+def "Vanguard Bear" creature 2/2
+def "Truce Charm" artifact activated {T} "END_COMBAT; RET"
+
+[setup]
+card p1 battlefield "War Banner" as @banner
+card p1 battlefield "Vanguard Bear" as @raider
+card p1 battlefield "Vanguard Bear" as @home
+card p2 battlefield "Vanguard Bear" as @theirs
+card p1 battlefield "Truce Charm" as @charm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+power @raider 2
+power @home 2
+power @theirs 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+
+[expect]
+attacking @raider
+power @raider 3
+toughness @raider 2
+power @home 2
+power @theirs 2
+
+[actions]
+p1 attack done
+p1 activate @charm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+out-of-combat @raider
+power @raider 2
+power @home 2
