@@ -118,10 +118,15 @@ pub(super) fn statics(
             ),
             SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
             SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
-            SubOp::PumpPer(p, t, types, rel) => (
+            // CR 613.4c, 107.1a: a counted pump; `CountSkipsYards` reads the
+            // battlefield alone, so a count of graveyard cards is 0.
+            SubOp::PumpPer(p, t, arg) => (
                 layer::L7C,
                 Op::ModPtCount,
-                u64::from(types) | (u64::from(rel) << 16),
+                match m {
+                    Mutation::CountSkipsYards => arg & !gx_view::ce::part::COUNT_YARDS,
+                    _ => arg,
+                },
                 p,
                 t,
             ),

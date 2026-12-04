@@ -182,7 +182,7 @@ fn role_kind(name: &str) -> Option<Kind> {
         // CR 111.10p (alphabetical guess): Virtuous Role, "+1/+1 for each enchantment you control."
         "RoleVirtuous" => (
             vec![SubStatic {
-                op: SubOp::PumpPer(1, 1, ENCHANTMENT, 1),
+                op: SubOp::PumpPer(1, 1, u64::from(ENCHANTMENT) | 1 << 16),
                 name: String::new(),
                 scope: Scope::Attached,
                 wheres: Vec::new(),

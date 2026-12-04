@@ -4,8 +4,10 @@
 //!
 //! `set-pt P/T SCOPE`, `switch-pt SCOPE`, `colour-set C... SCOPE`,
 //! `colour-add C... SCOPE`, `add-type TYPE SCOPE`, `set-type TYPE SCOPE`, `lose-abilities SCOPE`,
-//! each optionally ending `eot`; `cda-set-pt P/T` and `cda-colour C...`: a
-//! characteristic-defining ability of the card itself (CR 604.3, 613.3).
+//! each optionally ending `eot`; `cda-set-pt P/T`, `cda-colour C...` and
+//! `cda-pt-count WHAT [yours|opponents] [in-graveyards|plus-graveyards]`: a
+//! characteristic-defining ability of the card itself (CR 604.3, 613.3,
+//! 613.4a, 107.1a).
 //! A static's SCOPE is a `static` scope (`self`, `creatures`, `your-creatures`,
 //! `attached`...); an effect's is `target`, `each-yours` or `each`.
 
@@ -153,27 +155,7 @@ fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     )
 }
 fn cda_pt_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let line = c.line;
-    let w = c.word("a card type or hand")?;
-    let arg = if w == "hand" {
-        gx_view::ce::part::COUNT_HAND
-    } else {
-        let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
-            return err(line, format!("cda-pt-count {w:?}"));
-        };
-        let rel: u64 = match c.peek_word() {
-            Some("yours") => {
-                c.i += 1;
-                1
-            }
-            Some("opponents") => {
-                c.i += 1;
-                2
-            }
-            _ => 0,
-        };
-        (1u64 << i) | (rel << 16)
-    };
+    let arg = super::statics::count_arg(c)?;
     push(
         d,
         LayerOp::SetPtCount(arg),
@@ -236,7 +218,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "cda-pt-count",
         parse: cda_pt_count,
-        help: "cda-pt-count WHAT [yours|opponents]: counted characteristic-defining size (CR 604.3, 613.4a)",
+        help: "cda-pt-count WHAT [yours|opponents] [in-graveyards|plus-graveyards]: counted characteristic-defining size (CR 604.3, 613.4a)",
     },
     Word {
         name: "cda-colour",
