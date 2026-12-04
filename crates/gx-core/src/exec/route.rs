@@ -120,6 +120,8 @@ impl Exec<'_> {
                 self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
             Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
+            // CR 701.19a: a regeneration shield (`effect`).
+            Opcode::Regenerate => self.effect_step(g, routine, ins, pc)?,
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers
