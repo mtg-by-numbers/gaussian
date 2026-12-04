@@ -80,6 +80,39 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     pays_with_admit(cx, seat, slot, ab, af, admit)
 }
 
+/// Whether the listing's cached full potential already rules `ab` out: a
+/// non-mana ability with a non-zero mana cost, in a program with no
+/// restricted mana, that the cached, exact potential cannot pay.
+/// No potential is computed here: `false` when none is cached yet.
+///
+/// # Why it is exact
+///
+/// For an ability this accepts, [`super::try_ready_in`] returns `Ok(false)`
+/// on every path without it, so the prefilter costs an ability nothing it
+/// would have been listed for. Either one of the tests before [`pays`] is
+/// false (they return `bool`, no error: `targets::ready` maps a candidate
+/// error to "no candidate"), or [`pays`] runs, takes `admit = 0` (no
+/// restricted mana, [`crate::control::admit::listing`]), finds that the
+/// pool does not pay (the cached potential starts from the pool's cells and
+/// only adds units, so a pool that paid would make the potential pay:
+/// CR 601.2g, 605.3a; `exact` rules out a potential that dropped a unit),
+/// and returns `false` at [`pays_with_admit`]'s test on the same cached
+/// supply. Within one listing nothing writes the store, so the pool and the
+/// cache are what they were when it was filled. This test computes nothing
+/// and has no error path, so no new capacity stall can surface; an
+/// [`Afford::new`] (single tests) has no cache and behaves exactly as
+/// before.
+pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Afford) -> bool {
+    ab.cost != [0; 8]
+        && !ab.mana
+        && !restricted_mana
+        && af.exact
+        && af
+            .pot
+            .as_ref()
+            .is_some_and(|pot| !mana::pays(pot, &ab.cost, 0))
+}
+
 /// [`pays`] with the payment's restricted-mana `admit` mask given: a
 /// cost-only frame (CR 116.2b, 118.12, 708.7) is no activated ability, so it
 /// passes 0 and ability-only restrictions never admit a unit for it.
