@@ -529,20 +529,3 @@ fn a_seat_that_leaves_in_a_playout_scores_zero() {
         assert_eq!(p.value[i][..3], [each; 3], "option {i}: a life split");
     }
 }
-
-/// D-SEARCH8: the clairvoyant planner is reachable only from this crate: no
-/// other crate may depend on `gx-search` until determinised worlds exist.
-#[test]
-fn no_seat_or_host_crate_depends_on_the_clairvoyant_planner() {
-    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for e in std::fs::read_dir(crates).expect("crates dir").flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if name == "gx-search" {
-            continue;
-        }
-        let Ok(toml) = std::fs::read_to_string(e.path().join("Cargo.toml")) else {
-            continue;
-        };
-        assert!(!toml.contains("gx-search"), "{name} depends on gx-search");
-    }
-}

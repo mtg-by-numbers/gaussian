@@ -17,7 +17,10 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = DEPS,
-    visibility = ["//visibility:public"],
+    # D-SEARCH8: the clairvoyant planner is reachable only from this package
+    # until determinised worlds exist; a seat or host crate that adds it as a
+    # dependency fails to build.
+    visibility = ["//crates/gx-search:__pkg__"],
 )
 
 # The shared census (D-AP12): the playout test plays a real-card Commander
