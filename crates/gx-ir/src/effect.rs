@@ -438,6 +438,10 @@ pub enum Effect {
         /// How many each player sacrifices (2 or more; one is `Sacrifice`).
         count: u8,
     },
+    // #2146 (seam NOREGEN)
+    /// Destroy, and the permanents can't be regenerated: no regeneration
+    /// shield applies to this destruction (CR 701.8, 701.19c).
+    DestroyNoRegen(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.
