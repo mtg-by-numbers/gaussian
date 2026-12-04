@@ -1,8 +1,10 @@
 //! `gx-scenario::run::engine::mutant::cr2_queries`: the wrong engines of the
-//! wave-2 `queries` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `queries` lane. A lane adds its variants to `group!`, its rows to
+//! `ALL` and overrides of the [`Hooks`](super::hooks::Hooks) it needs; a
+//! routine-text rewrite is a helper here that
+//! `program::cr2_queries::rewrite` calls, since this lane's `row` rebuilds
+//! `row.ops` from the def's text and so `Hooks::text` does not reach it. Only
+//! this group's hooks run while one of its mutations is active.
 
 use super::super::{Game, Layout};
 use crate::dsl::{Action, Arg, Verb};
@@ -37,6 +39,10 @@ group! {
     UnionArmsSplit,
     /// A spell that left the stack stops resolving (CR 608.2m).
     StopsWhenGone,
+    /// A `FOR_EACH_SEAT` loop draws for the first seat it visits only, so the
+    /// first of two one-step actions over several players has not run for
+    /// every player before the second asks (CR 608.2e).
+    EachStepPerSeat,
     /// A cast naming one object for two instances of "target" is not made
     /// (CR 115.3).
     SameTargetRefused,
@@ -75,6 +81,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EquipUntargeted, &["115.1e"]),
     (M::SameTargetRefused, &["115.3"]),
     (M::StopsWhenGone, &["608.2m"]),
+    (M::EachStepPerSeat, &["608.2e"]),
     (M::UntargetedNeedsTarget, &["115.10", "115.10a", "115.10b"]),
     (M::RevealToFirstSeat, &["701.20", "701.20a"]),
     (M::RevealMovesCard, &["701.20b"]),
@@ -82,6 +89,36 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LookAtFirstSeat, &["701.20e"]),
     (M::ShuffleKeepsReveal, &["701.20d"]),
 ];
+
+/// [`M::EachStepPerSeat`]: the `FOR_EACH_SEAT` loop whose body draws exits
+/// past the loop after its first seat, so a `DRAW` inside the loop draws for
+/// the first seat the loop visits and no other (CR 608.2e). A `JUMP` in place
+/// of the `NEXT` keeps every op count and jump target of the routine valid.
+pub(in crate::run::engine) fn first_seat_only(t: &str) -> String {
+    let mut lines: Vec<String> = t.split(';').map(|s| s.trim().to_string()).collect();
+    for h in 0..lines.len() {
+        let Some(rest) = lines[h].strip_prefix("FOR_EACH_SEAT ") else {
+            continue;
+        };
+        let args: Vec<&str> = rest.split(',').map(str::trim).collect();
+        let Some(end) = args.get(2).and_then(|e| e.strip_prefix('#')) else {
+            continue;
+        };
+        let Ok(end) = end.parse::<usize>() else {
+            continue;
+        };
+        // The body is `h + 1 .. end`, its last line the `NEXT` back to the head.
+        let (Some(body), Some(next)) = (lines.get(h + 1..end), lines.get(end.wrapping_sub(1)))
+        else {
+            continue;
+        };
+        if !body.iter().any(|l| l.starts_with("DRAW ")) || *next != format!("NEXT #{h}") {
+            continue;
+        }
+        lines[end - 1] = format!("JUMP #{end}");
+    }
+    lines.join("; ")
+}
 
 impl super::hooks::Hooks for M {
     fn regs<G: Layout>(self, _g: &mut Game<G>, code: Opcode, mut regs: [u32; 8]) -> [u32; 8] {
