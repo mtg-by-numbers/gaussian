@@ -144,7 +144,7 @@ gx_tests(
     ],
     oracle = ORACLE,
     deps = DEPS,
-    compile_data = ["src/lib.rs", "tests/stream_hash.pins"],
+    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["tests/m1/*.ids.tsv"]),
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "real_attached": ["a", "b"],

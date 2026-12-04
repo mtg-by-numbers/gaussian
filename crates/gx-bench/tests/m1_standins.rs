@@ -20,7 +20,18 @@ use gx_bench::real_cmdr::standins::{Stock, StoodIn, stand_in};
 
 const LISTS: [&str; 4] = ["001", "002", "004", "005"];
 const TURNS: u32 = 240;
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/m1");
+/// The lists are embedded, so the test reads no path at run time (a Bazel sandbox
+/// holds only declared inputs; BUILD.bazel lists these as compile data).
+const TEXTS: [&str; 4] = [
+    include_str!("m1/001.ids.tsv"),
+    include_str!("m1/002.ids.tsv"),
+    include_str!("m1/004.ids.tsv"),
+    include_str!("m1/005.ids.tsv"),
+];
+
+fn text(stem: &str) -> &'static str {
+    TEXTS[LISTS.iter().position(|&s| s == stem).expect("an M1 list")]
+}
 
 /// One list's report before and after its stand-ins.
 struct Table {
@@ -73,9 +84,7 @@ fn data() -> Option<&'static Data> {
         let tables = LISTS
             .iter()
             .map(|&stem| {
-                let path = format!("{DIR}/{stem}.ids.tsv");
-                let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-                let lines = resolved(&text);
+                let lines = resolved(text(stem));
                 let before = Reporter::new(&pool).report(stem, &lines);
                 let stood = stand_in(&lines, &pool, &stock);
                 let after = Reporter::new(&pool).report(stem, &stood.lines);
@@ -158,8 +167,7 @@ fn m1_lists_stand_in_and_pass_the_deck_check() {
             t.size,
             "{stem}: compiled + stood in != size"
         );
-        let text = std::fs::read_to_string(format!("{DIR}/{stem}.ids.tsv")).expect("list reads");
-        let again = stand_in(&resolved(&text), &d.pool, &stock);
+        let again = stand_in(&resolved(text(stem)), &d.pool, &stock);
         assert_eq!(again.pairs, t.stood.pairs, "{stem}: not deterministic");
         println!(
             "m1_standins: {} compiled={}/{} stood_in={} commander_stood_in={}",
