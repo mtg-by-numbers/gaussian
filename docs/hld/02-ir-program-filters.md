@@ -599,6 +599,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 `cond::GIFT_PROMISED` (a leaves trigger may keep it, 702.174k, ARCH1-a2);
 `PlayerRef::GiftedPlayer` is the seat `GET ctx.self, #prop::GIFTED`.
 
+**Kicked-only targets** (`gx-front::lower::kicker_branch`, `gx-compile::layout::kicked`; CR 702.33g, 601.2c). A kicker `CostBranch` lowers to `Casting::Kicker` and a spell whose effects are `If(Kicked, paid, unpaid)`; the unpaid targets come first and each extra paid target is `TargetKind::KickedOnly(TargetBase)` (`shape:kicker branch targets` when the unpaid targets are not a prefix of the paid ones). It compiles as its base with `Target.kicked_only`, read only inside a `Cond::Kicked` then-branch (`compile:kicked target outside kick`; `engine:kicked target with` under `KickedWith`), never before an always target, in modes, divided, beside a gift-only target or outside a spell. A plain target read only when kicked still refuses `engine:kicked target`.
+
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
 links-pool record (`ECHO_LINK`, value `seat + 1 | ASKED << 4`) is written,
