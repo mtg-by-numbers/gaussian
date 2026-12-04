@@ -96,7 +96,7 @@ fn granted_exalted_and_flanking_compile_in_static_and_effect() {
     for kw in [Keyword::Exalted, Keyword::Flanking] {
         let static_card = creature_with(vec![Ability::Static(StaticAbility {
             scope: Scope::This,
-            changes: vec![Change::GrantKeyword(kw)],
+            changes: vec![Change::GrantKeyword(kw.clone())],
             cond: None,
         })]);
         assert!(
@@ -109,7 +109,7 @@ fn granted_exalted_and_flanking_compile_in_static_and_effect() {
             abilities: vec![Ability::Spell(Body {
                 targets: Vec::new(),
                 effects: vec![Effect::Continuous(Continuous {
-                    changes: vec![Change::GrantKeyword(kw)],
+                    changes: vec![Change::GrantKeyword(kw.clone())],
                     on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
                 })],
             })],

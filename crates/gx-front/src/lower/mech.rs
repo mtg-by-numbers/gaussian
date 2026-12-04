@@ -168,10 +168,54 @@ fn filter_colours(f: &Value) -> Option<u8> {
     }
 }
 
+/// The filter of a protection quality that is not colours (CR 702.16a): the
+/// quality's object filter, or one quality of an "each" list each, as their
+/// union (a permanent protected from each of several qualities is protected
+/// from any object matching one of them). A shape the front end cannot lower
+/// refuses `engine:protection quality`.
+fn qualities(p: &Value) -> Result<Filter, Refusal> {
+    let (k, v) = match p.obj() {
+        Some([(k, v)]) => (k.as_str(), v),
+        _ => return Err("engine:protection quality".into()),
+    };
+    let f = match k {
+        // "Protection from A and from B": the union of the qualities.
+        "Each" => {
+            let xs = v.arr().ok_or("engine:protection quality")?;
+            if xs.is_empty() {
+                return Err("engine:protection quality".into());
+            }
+            Filter::AnyOf(xs.iter().map(qualities).collect::<Result<Vec<_>, _>>()?)
+        }
+        "Objects" if kind(v) == Some("Any") => {
+            let q = v.get("filter").ok_or("engine:protection quality")?;
+            filter(q)?
+        }
+        _ => return Err("engine:protection quality".into()),
+    };
+    if empty_choice(&f) {
+        return Err("engine:protection quality".into());
+    }
+    Ok(f)
+}
+
+/// Whether a lowered quality is an empty choice: "from any of nothing" names
+/// no quality, and a compiled filter with no clause matches every object.
+fn empty_choice(f: &Filter) -> bool {
+    match f {
+        Filter::AnyOf(xs) | Filter::AllOf(xs) => xs.is_empty() || xs.iter().any(empty_choice),
+        Filter::Not(x) => empty_choice(x),
+        _ => false,
+    }
+}
+
 fn protection(p: &Value) -> Result<Keyword, Refusal> {
-    colours(p)
-        .map(Keyword::Protection)
-        .ok_or_else(|| "engine:protection quality".into())
+    if let Some(m) = colours(p) {
+        return Ok(Keyword::Protection(m));
+    }
+    qualities(p)
+        .map(|f| Keyword::ProtectionFrom(Box::new(f)))
+        .map_err(|_| "engine:protection quality".into())
 }
 
 /// The basic land types, landwalk mask order (CR 205.3i).

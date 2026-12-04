@@ -4,6 +4,14 @@
 //! - Protection from colours (CR 702.16a) and landwalk (702.14a): the
 //!   signature bit plus the face byte the engine reads with it
 //!   ([`Mech::protection`], [`Mech::landwalk`]).
+//! - Protection from a quality that is not a colour (702.16a): the same
+//!   signature bit, bit 6 of the face byte ([`PROTECTED_BY_FILTER`], equal to
+//!   `gx_view::chars::PROTECTION_FILTERED`), and the quality compiled to
+//!   [`Row::protection_filters`] at [`Site::Other`] (matched in any zone), at
+//!   most [`MAX_PROTECTION_FILTERS`] a face: a further one refuses
+//!   `engine:protection quality`, as does a quality whose filter reads the
+//!   ability's source or entry choice. A quality matching every object sets
+//!   [`PROTECTED_FROM_EVERYTHING`] instead (702.16j).
 //! - Enchant (702.5a, 303.4a): the face is an Aura, its enchant restriction
 //!   is the hosts' card types, and the Aura spell targets such a permanent
 //!   (303.4a, 608.3c). A controller relation refuses `engine:enchant
@@ -37,10 +45,11 @@
 use gx_ir::card::Card;
 use gx_ir::filter::Zone;
 use gx_ir::keyword::Keyword;
+use gx_prog::filter::atom;
 use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 use gx_prog::spell::{self, Pips, Target};
 
-use crate::filter::{Refusal, zone_code};
+use crate::filter::{Refusal, Site, Subtypes, compile, zone_code};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
@@ -55,6 +64,19 @@ pub mod attach {
     /// A Fortification (CR 301.6).
     pub const FORTIFICATION: u8 = 3;
 }
+
+/// Bit 6 of a face's protection byte: the face also has protection from what
+/// its [`Row::protection_filters`] match (CR 702.16a). Equal to
+/// `gx_view::chars::PROTECTION_FILTERED`, which the engine tests.
+pub const PROTECTED_BY_FILTER: u8 = 1 << 6;
+
+/// Bit 5 of a face's protection byte: protection from everything (CR
+/// 702.16j). Equal to `gx_view::chars::PROTECTION_EVERYTHING`.
+pub const PROTECTED_FROM_EVERYTHING: u8 = 1 << 5;
+
+/// How many compiled protection filters one face holds: a card with more
+/// printed protection abilities than this refuses `engine:protection quality`.
+pub const MAX_PROTECTION_FILTERS: usize = 4;
 
 /// The face bytes a program serves in `Face` (`gx_view::ce::part::Face`
 /// fields of the same names).
@@ -86,7 +108,7 @@ pub struct Mech {
 /// The signature bit of a parameterised keyword, 0 for one with none.
 pub fn bit(k: Keyword) -> u64 {
     match k {
-        Keyword::Protection(_) => kw::PROTECTION,
+        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => kw::PROTECTION,
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
@@ -146,8 +168,8 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
 
 /// CR 702.83b, 702.25b: each instance of exalted or flanking triggers
 /// separately, and one signature bit cannot count two.
-fn check_instances(k: Keyword, bits: u64) -> Result<(), Refusal> {
-    if matches!(k, Keyword::Exalted | Keyword::Flanking) && bits & keyword_bit(k) != 0 {
+fn check_instances(k: &Keyword, bits: u64) -> Result<(), Refusal> {
+    if matches!(k, Keyword::Exalted | Keyword::Flanking) && bits & keyword_bit(k.clone()) != 0 {
         return Err("engine:keyword instances".into());
     }
     Ok(())
@@ -184,18 +206,57 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// CR 702.16a, 702.16j: a printed "protection from [quality]" that is not a
+/// colour. A quality that matches every object is protection from everything
+/// ([`PROTECTED_FROM_EVERYTHING`], tested inline, no filter). Any other
+/// quality is compiled onto [`Row::protection_filters`] with bit 6 set; one
+/// whose atoms read the ability's source, attachment, event group or entry
+/// choice refuses, because every protection check fills only the protected
+/// permanent's controller (`FilterCx::controller`) and such a filter would
+/// silently match nothing. A face past [`MAX_PROTECTION_FILTERS`] refuses.
+fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
+    let compiled = compile(f, Site::Other, st)?;
+    if compiled == gx_prog::filter::Filter::ANY {
+        row.mech.protection |= PROTECTED_FROM_EVERYTHING;
+        return Ok(());
+    }
+    let contextual = compiled
+        .atoms
+        .iter()
+        .take(usize::from(compiled.atoms_n))
+        .any(|a| {
+            !matches!(
+                a.kind,
+                atom::POWER
+                    | atom::TOUGHNESS
+                    | atom::MANA_VALUE
+                    | atom::SUBTYPE
+                    | atom::TYPE_ANY
+                    | atom::COMMANDER
+            )
+        });
+    if contextual || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
+        return Err("engine:protection quality".into());
+    }
+    row.mech.protection |= PROTECTED_BY_FILTER;
+    row.protection_filters.push(compiled);
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
-/// parameterised ones expand into.
-pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
-    check_instances(k, row.keywords)?;
-    row.keywords |= keyword_bit(k);
-    let ability = match k {
+/// parameterised ones expand into. `st` numbers the subtypes a filter names
+/// (CR 205.3).
+pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
+    check_instances(&k, row.keywords)?;
+    row.keywords |= keyword_bit(k.clone());
+    let ability = match &k {
         Keyword::Protection(m) => {
-            row.mech.protection |= m;
+            row.mech.protection |= *m;
             return Ok(());
         }
+        Keyword::ProtectionFrom(f) => return protection_from(f, row, st),
         Keyword::Landwalk(m) => {
-            row.mech.landwalk |= m;
+            row.mech.landwalk |= *m;
             return Ok(());
         }
         Keyword::Devoid => {
@@ -208,7 +269,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
             return Ok(());
         }
         Keyword::Toxic(n) => {
-            row.mech.toxic = row.mech.toxic.saturating_add(n);
+            row.mech.toxic = row.mech.toxic.saturating_add(*n);
             return Ok(());
         }
         Keyword::Enchant(h) => {
@@ -223,11 +284,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         }
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             row.mech.attach = attach::EQUIPMENT;
-            attach_row(&m, types::CREATURE)?
+            attach_row(m, types::CREATURE)?
         }
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
             row.mech.attach = attach::FORTIFICATION;
-            attach_row(&m, types::LAND)?
+            attach_row(m, types::LAND)?
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
@@ -238,11 +299,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
             if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
                 return Err("engine:morph variant".into());
             }
-            row.mech.morph = Some((pips(&m), matches!(k, Keyword::Disguise(_))));
+            row.mech.morph = Some((pips(m), matches!(k, Keyword::Disguise(_))));
             return Ok(());
         }
-        Keyword::Ward(m) => return ward(m, row),
-        Keyword::WardLife(n) => return ward_life(n, row),
+        Keyword::Ward(m) => return ward(*m, row),
+        Keyword::WardLife(n) => return ward_life(*n, row),
         // CR 702.174a: the spell may promise a gift at 601.2b.
         Keyword::Gift => {
             row.gift = true;

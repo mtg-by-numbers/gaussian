@@ -119,7 +119,7 @@ fn parts(
     x.changes
         .iter()
         .map(|c| {
-            Ok(match *c {
+            Ok(match c.clone() {
                 Change::Pump {
                     power: Amount::Fixed(p),
                     toughness: Amount::Fixed(t),
@@ -141,6 +141,11 @@ fn parts(
                     match k {
                         Keyword::Devoid => return Err("engine:granted devoid".to_owned()),
                         Keyword::Toxic(_) => return Err("engine:granted toxic".to_owned()),
+                        // A layer-6 part carries a colours mask, not a filter: a
+                        // granted non-colour protection quality has no home yet.
+                        Keyword::ProtectionFrom(_) => {
+                            return Err("engine:granted protection quality".to_owned());
+                        }
                         _ => {}
                     }
                     let m = keyword_bit(k);
