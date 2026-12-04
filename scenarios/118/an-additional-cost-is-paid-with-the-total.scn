@@ -1,0 +1,42 @@
+# The total cost the caster pays is the mana cost plus every additional cost
+# (CR 118.8a), and a cost with X adds X to it (CR 118.4). Paying the total
+# opens the mana window, so a caster whose pool is short activates a mana
+# ability during the payment (CR 118.2): the source taps and its mana goes
+# into the total, leaving the pool empty.
+scenario an-additional-cost-is-paid-with-the-total
+cites 118.2 118.4 118.8a
+source cr-rule 118.8a
+seats 2
+format duel
+tag cast cost additional
+def "Costly Lantern" artifact cost {1}{R} additional "{1}"
+def "Kindled Rite" instant cost {R} x target player does "LOSE_LIFE r0, #1; RET"
+def "Twin Ember" artifact activated {T} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k1; RET" adds {R} adds {R}
+
+[setup]
+card p1 hand "Costly Lantern" as @lantern
+card p1 hand "Kindled Rite" as @rite
+card p1 battlefield "Twin Ember" as @first
+card p1 battlefield "Twin Ember" as @second
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lantern pay @first
+
+[expect]
+tapped @first
+pool p1 0
+zone @lantern stack
+
+[actions]
+p1 cast @rite x 1 target p2 pay @second
+
+[expect]
+tapped @second
+pool p1 0
+zone @rite stack
+count p1 stack 2

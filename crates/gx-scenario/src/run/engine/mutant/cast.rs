@@ -45,6 +45,19 @@ group! {
     OnePassEndsStep,
     /// Every spell has instant timing: a sorcery is cast at any priority (CR 307.1).
     SorceryAnyTime,
+    /// A mana ability's mana leaves the pool again after the action that
+    /// activated it, so a mana ability pays a cost only when it is activated
+    /// inside the payment itself (CR 117.1d).
+    ManaAbilityAtPriorityProducesNothing,
+    /// An additional cost is left out of the total: the generic mana it takes
+    /// comes back to the pool after the cast (CR 118.8a, 601.2f).
+    AdditionalCostSkipped,
+    /// The mana window takes its mana without activating anything: the
+    /// source named for the payment is still untapped afterwards (CR 118.2).
+    ManaWindowIgnoresSources,
+    /// A cast that cannot be paid for is reversed but its payment is not: the
+    /// mana the abandoned activation added stays in the pool (CR 601.6).
+    RollbackNotUndone,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -58,10 +71,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ResolvePassesPriority, &["117.3b"]),
     (M::NoTargetRecheck, &["608.2b"]),
     (M::StepPassesPriority, &["117.3a", "117.3"]),
-    (M::PassSkipsSeat, &["117.3d", "117.3"]),
+    (M::PassSkipsSeat, &["117.3d", "117.3", "117.1"]),
     (M::OnePassEndsStep, &["500.2"]),
     (M::SorceryAnyTime, &["307.1", "505.6a"]),
-    (M::AnnounceIgnored, &["107.3a"]),
+    (M::AnnounceIgnored, &["107.3a", "118.4"]),
+    (M::ManaAbilityAtPriorityProducesNothing, &["117.1d"]),
+    (M::AdditionalCostSkipped, &["118.8a"]),
+    (M::ManaWindowIgnoresSources, &["118.2"]),
+    (M::RollbackNotUndone, &["601.6"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
@@ -83,11 +100,56 @@ pub(in crate::run::engine) struct OnStack {
 }
 
 impl<G: Layout> Game<G> {
-    /// [`Mutation::XLeftOut`]: X colourless units back after the cast.
+    /// The cost mutations' post-cast hook, run after every `cast`:
+    /// [`Mutation::XLeftOut`], [`Mutation::AdditionalCostSkipped`] and
+    /// [`Mutation::ManaWindowIgnoresSources`].
     pub(in crate::run::engine) fn x_refund(&mut self, a: &Action) -> Result<(), Refusal> {
-        if self.mutation != Mutation::XLeftOut {
-            return Ok(());
+        match self.mutation {
+            Mutation::XLeftOut => self.x_left_out(a),
+            Mutation::AdditionalCostSkipped => self.generic_back(a, 1),
+            Mutation::ManaWindowIgnoresSources => self.untap_payers(a),
+            _ => Ok(()),
         }
+    }
+
+    /// [`Mutation::AdditionalCostSkipped`]: `n` colourless units back to the
+    /// caster's pool, as an engine that never added the additional cost to the
+    /// total would leave them there.
+    fn generic_back(&mut self, a: &Action, n: u8) -> Result<(), Refusal> {
+        let key = mana::key(0, 5, mana::GENERIC);
+        let ev = Event::new(EventKind::AddMana, 0)
+            .with_seat(a.seat.0)
+            .with_c(mana::word(key, n));
+        self.emit(ev).map(|_| ())
+    }
+
+    /// [`Mutation::ManaWindowIgnoresSources`]: every source the cast named for
+    /// its payment is untapped again, so the mana window's activation never
+    /// happened.
+    fn untap_payers(&mut self, a: &Action) -> Result<(), Refusal> {
+        let slots: Vec<usize> = a
+            .args
+            .windows(2)
+            .filter_map(|w| match w {
+                [Arg::Word(k), Arg::Handle(h)] if k == "pay" => self.live_slot(h),
+                _ => None,
+            })
+            .collect();
+        for slot in slots {
+            let Some(s) = self.g.regions().slots.get(slot).copied() else {
+                continue;
+            };
+            let obj = ObjRef {
+                slot: slot as u16,
+                incarnation: s.incarnation,
+            };
+            self.emit(Event::untap(0, obj.to_u32()))?;
+        }
+        Ok(())
+    }
+
+    /// [`Mutation::XLeftOut`]: X colourless units back after the cast.
+    fn x_left_out(&mut self, a: &Action) -> Result<(), Refusal> {
         let x = a
             .args
             .windows(2)
@@ -106,6 +168,46 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
+    /// [`Mutation::ManaAbilityAtPriorityProducesNothing`]: the mana a seat's
+    /// mana ability just added is taken out of the pool again, so an engine
+    /// that credits a mana ability only inside a cost payment (CR 117.1d)
+    /// pays nothing for an ability activated with priority.
+    pub(in crate::run::engine) fn priority_produced_nothing(&mut self) -> Result<(), Refusal> {
+        if self.mutation != Mutation::ManaAbilityAtPriorityProducesNothing {
+            return Ok(());
+        }
+        let Some(d) = self.pending()? else {
+            return Ok(());
+        };
+        let seat = d.answerer;
+        for c in self.pool_cells(seat as usize) {
+            let n = mana::count(c);
+            if n == 0 {
+                continue;
+            }
+            let ev = Event::new(EventKind::SpendMana, 0)
+                .with_seat(seat)
+                .with_c(mana::word(mana::key_of(c), n.min(255) as u8));
+            self.emit(ev)?;
+        }
+        Ok(())
+    }
+
+    /// [`Mutation::RollbackNotUndone`]: the mana an activation added is left
+    /// in the pool even when the cast that asked for it was reversed, so the
+    /// pool is no longer what it was before the cast (CR 601.6).
+    fn rollback_not_undone(&mut self) -> Result<(), Refusal> {
+        let Some(d) = self.pending()? else {
+            return Ok(());
+        };
+        let key = mana::key(0, 5, mana::GENERIC);
+        let ev = Event::new(EventKind::AddMana, 0)
+            .with_seat(d.answerer)
+            .with_c(mana::word(key, 1));
+        self.emit(ev)?;
+        Ok(())
+    }
+
     /// [`Mutation::CastPassesPriority`] after a cast, and
     /// [`Mutation::ResolvePassesPriority`] after a pass that resolved: the
     /// seat given priority passes it at once.
@@ -117,6 +219,14 @@ impl<G: Layout> Game<G> {
         let now = self.stack_len();
         let began = self.log.of(EventKind::StepBegin as u8) as usize > steps;
         let active = self.g.regions().turn_plan.active;
+        if self.mutation == Mutation::ManaAbilityAtPriorityProducesNothing && verb == Verb::Activate {
+            self.priority_produced_nothing()?;
+            return Ok(());
+        }
+        if self.mutation == Mutation::RollbackNotUndone && verb == Verb::Activate {
+            self.rollback_not_undone()?;
+            return Ok(());
+        }
         let hit = match self.mutation {
             Mutation::StepPassesPriority => began,
             Mutation::CastPassesPriority => {
