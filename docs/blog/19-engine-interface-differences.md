@@ -1,8 +1,7 @@
 # How players and bots talk to an engine
 
 Every rules engine stops, lists what a player may do and waits for an answer. This
-page surveys how that exchange looks in gaussian, gorge and one other open-source
-Rust engine, then covers the harness that lines gaussian up with gorge decision by
+page surveys how that exchange looks in gaussian, gorge and three other open interfaces, then covers the harness that lines gaussian up with gorge decision by
 decision: every interface difference it has to bridge, what bridges it on main today,
 what is still open and what is planned.
 
@@ -12,7 +11,7 @@ The three engines differ in the unit of the exchange and in what the client sees
 rest of the table, not in the loop. A page on [gaussian's wire](10-wire-protocol-and-clients.md)
 and one on [its reference server](11-anatomy-of-a-reference-server.md) cover gaussian in depth.
 
-<div class="stats cols3"><a class="stat" href="#4-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-fixed</span><span class="stat-v">17</span><span class="stat-u">of 200 seeds, end to end</span><span class="stat-c">gaussian vs gorge, 9c41c8e36</span></a><a class="stat" href="#4-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-heuristic</span><span class="stat-v">2</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#4-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-random</span><span class="stat-v">0</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#3-what-is-planned-and-what-is-open"><span class="stat-q">Planned bridge briefs</span><span class="stat-v">5</span><span class="stat-u">queued, none merged</span><span class="stat-c">read 12-04</span></a><a class="stat" href="#2-the-bridge-difference-by-difference"><span class="stat-q">Canonical decision kinds</span><span class="stat-v">9</span><span class="stat-u">priority, mulligan, attack, block, choose, order, arrange, division, unless</span><span class="stat-c">docs/hld/26-policies.md</span></a></div>
+<div class="stats cols3"><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-fixed</span><span class="stat-v">17</span><span class="stat-u">of 200 seeds, end to end</span><span class="stat-c">gaussian vs gorge, 9c41c8e36</span></a><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-heuristic</span><span class="stat-v">2</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#5-how-close-the-two-engines-play"><span class="stat-q">Identical games, canon-random</span><span class="stat-v">0</span><span class="stat-u">of 200 seeds</span><span class="stat-c">same run</span></a><a class="stat" href="#4-what-is-planned-and-what-is-open"><span class="stat-q">Planned bridge briefs</span><span class="stat-v">5</span><span class="stat-u">queued, none merged</span><span class="stat-c">read 12-04</span></a><a class="stat" href="#3-the-bridge-difference-by-difference"><span class="stat-q">Canonical decision kinds</span><span class="stat-v">9</span><span class="stat-u">priority, mulligan, attack, block, choose, order, arrange, division, unless</span><span class="stat-c">docs/hld/26-policies.md</span></a></div>
 
 Read from gaussian `origin/main` at `1193a218d` (2026-12-04) for the code, tooling and
 design pages. Agreement numbers are from the 12-04e cross-engine run at gaussian
@@ -22,46 +21,76 @@ their sources and documentation on 12-04 and ran nothing.
 
 ## 1. How each engine is driven
 
-A **decision** is a moment the engine hands one seat a list of options. Engines differ in how
-big that unit is.
+A **decision** is a moment the engine hands one seat a list of options. Five interfaces
+compared: gaussian, gorge, a two-seat Rust kernel built for training (mtg-kernel),
+cantrip-rs, and SpellBench v2, a published agent protocol gorge speaks. ManaBrew, a
+published client protocol for humans, is a sixth way in to gorge.
 
-| | gaussian | gorge | cantrip-rs |
-|---|---|---|---|
-| Unit | one decision, 6 kinds, `Choose` has topics | one decision, 13 kinds | one request: `Priority`, `PayCosts`, cards, targets... |
-| Answer | an index into the listed codes | an `Intent` of option indices | an `Answer` value: `Act`, `Pass`, `Cards`, `Attack`... |
-| Combat | one creature per decision | one declaration, built from picks | one list of attackers or blocks |
-| Paying | engine autopay, or a mana window | offered plans, or announce then pay | a pay window of assign, confirm, cancel |
-| Client sees | its masked seat view | a `view.View` per seat | a seat's state over a socket |
-| Bot plugs in | `Policy::choose`, one `u16` | `Seat.Decide(view, decision)` | an AI crate, a host crate |
+| | gaussian | gorge | mtg-kernel | cantrip-rs | SpellBench v2 |
+|---|---|---|---|---|---|
+| Unit | one decision, 6 kinds | one decision, 13 kinds | one `Action` per step | one typed request | one candidate id per step |
+| Multi-picks | one pick each | a set of indices | one pick each | a set | substeps, then finish |
+| Option identity | action code | index plus `seq` | index plus stable id | request id | dense id plus echo |
+| Paying | autopay or window | plans or window | at priority | pay window | engine autopay |
+| Seats | 2 to 4 | 2 to N | 2 | 2 to 8 | 2 |
+| Wire | JSON lines, HTTP | HTTP, stdio | JSONL, WASM | stdio, WebSocket | NDJSON |
 
 <details>
-<summary>Full table: the three engines side by side, 12 rows</summary>
+<summary>Full table: 16 aspects by engine and protocol (column order: gorge, SpellBench v2, mtg-kernel, cantrip-rs, gaussian)</summary>
 
-| Question | gaussian | gorge | cantrip-rs |
-|---|---|---|---|
-| Unit of interaction | A decision with a kind and a legal list in canonical order (CR 117 priority, 603.3b trigger order, 508.1 attackers, 509.1 blockers, 103.5 mulligan, a `Choose` frame) | A decision with a kind (priority, target, attackers, blockers, mulligan, modes, trigger order, optional trigger, commander zone, choose, replacement, arrange, starting player) | A request kind with a payload (priority options, a pay window, cost-payment choice, cards, targets, modes, colours, yes/no, attack, block, player) |
-| How a choice is posed | Option codes with stable ids; the answer is an index | Options with indices; `Intent.Choices`, plus `Rest` for an arrange order | Typed prompts; `Answer` is a variant per prompt shape |
-| Combat | Asked one creature at a time (decision 16) | Whole declaration | Whole list |
-| Payment | `autopay` option; or one `Action::Mana` per step in a window | Plans (`PaymentSelection`) or an announce-then-pay window (`Announce`) | Pay window with assign-mana, confirm, cancel, X up and down |
-| "Unless" and divided damage | Yes/no ask; division through a `Choose` topic | `unless` option pair; `divide` ask | `PayCost` and `DeclineCost` actions; `DamageDivision` |
-| What a client sees | `SeatView`, hidden cards left out; refused if not the answerer | `view.View` for one seat; a full `gameView` per ManaBrew message | Seat-scoped state; private prompts go only to their seat |
-| Hidden information | Masked by type; clairvoyant is a separate trait | Seat is handed a view, never the game | The client assembly cannot reach the rules |
-| Timing | A priority decision per window | Stops at every priority window, so far more prompts than a ManaBrew client expects | Priority request; the client can auto-pass |
-| Randomness | `ChanceSource` in the driver; policies draw from a pure function | Seeded engine; `RNGDraws` counted | Not read |
-| Bots | `first`, `random`, `fixed`, `heuristic`, `hbot`, plus search | A registry of bots, search seats, a paired bot | An AI crate with search, belief and worlds modules |
-| Wire | `hello`, answer, `resync`; refused answers | JSON frames over HTTP and server-sent events; the ManaBrew wire; two others | MessagePack prompts over a WebSocket |
-| Who validates | The server, against the listed ids | The engine, against the decision | The server; client checks are convenience |
+| Aspect | gorge | SpellBench v2 (as gorge speaks it) | mtg-kernel | cantrip-rs | gaussian |
+|---|---|---|---|---|---|
+| Entry points | Go: `game.Engine`/`game.Game` (`New`, `Pending`, `Submit`, `Fork`, `Replay*`); `seat.Seat.Decide(ctx, view.View, decision.Decision)`; `bots.Register` | NDJSON roles: engine (`hello`, `reset`, `step`, `validate_deck`), agent (`hello`, `game_start`, `choose`, `game_over`) | Rust: `engine::step(&mut GameState, Action)`, `advance_until_decision`; JSONL `reset`/`step` binaries (`kernel_rl_env`, `kernel_limited_env`); `agent_bridge_v1` (SpellBench v1); WASM reactor | Rust: `deal_with(...) -> Game`, `Game::run`, `pending`, `answer(request, player, Answer)`; native host JSON over stdio (`NewGame`, `Answer`, `Check*`, `View`); C# server over WebSocket | Rust: `gx_core::control` `step`/`apply`; `gx_policy::Policy::choose`; JSON lines over TCP (`gx-server`); HTTP+SSE (`gx-web`) |
+| Unit of interaction | prompted decision, answered by an `Intent` of option indices (pull: `Pending` then `Submit`) | prompted decision, one `candidate_id` per `step`/`choose` | prompted decision; `Action` value in-process, `selected_index` + `stable_id` on the wire | prompted request (several may be outstanding), typed `Answer` | prompted decision, one action code (core); several ids for a declaration (wire) |
+| Decision vocabulary | 13 kinds + option-kind words (`engine/decision/decision.go`) | 29 candidate kinds, closed `vocab_*` words | 33 `Action` variants; ~25 neutral semantics in v1 bridge | 29 `RequestKind`, 21 `Answer` variants | 6 `DecisionKind` x 10 `Topic`; canon: 9 kinds |
+| Grain of multi-picks | one decision, set answer (`choices[]` within `min`/`max`; `rest` for arrange) | split into a group of substeps, one pick each, `finish_*` to stop | one pick per step (`remaining`, `can_finish`); groups of substeps on the wire | set answers (`Cards`, `Targets`, `Attack`, `Block`), partial selections judged by `Check` | one pick per decision in the core (D16); a declaration may be answered all-or-none on the wire |
+| Option identity | index into `options`, guarded by `seq` | `candidate_id` (dense index) + `semantic_echo`, guarded by `expected_step` | `selected_index` + `stable_id` hash, guarded by `expected_step` | `RequestId`; `OptionId` for priority/payment rows | engine action code (stable across lists), guarded by `tag` |
+| Mana payment | auto-pay plans (`PaymentActions`, `Intent.Payment`/`Announce`) or a manual mana window | `engine_autopay`, or `activate_mana_ability` candidates | mana abilities offered at priority; pool-based | `PayCosts` prompt, X/kicker by `AnnounceAnswer`; unpayable announce is taken back (CR 601.2h, 733.1) | autopay, or a mana window (`Topic::Mana`, `DONE`) |
+| State a client sees | `view.View` per seat (+ omniscient/public visibilities); event log redacted per seat | `observation` of the acting seat only, at its decisions; no events | `ObservationV5` (redacted, versioned per card family); v1 bridge sends counts only + raw extension | `PlayerView` per seat each step, `Events` per seat; optional public view | `view` + `defs` (card definitions once per seat) + per-seat `update` events |
+| Hidden info | `view.ProjectFor`, `RedactEvents` (state-aware) | per-viewer HMAC object ids that change on zone change and on every look; hidden candidates sorted by (name, id) | redacted observations; native arena ids leak identity, so the upstream v2 adapter re-mints ids | per-seat handles; a cast in progress is told to nobody until done (CR 601.2i) | one rule, `view::visible` over the `known` mask; slot only for a hidden object |
+| Randomness / replay | `Config.Seed`; event log + accepted intents replay to a golden hash chain | `game_secret` seeds the engine; host computes a SHA-256 digest chain over the engine channel | `env_seed`, SplitMix64 in state; same-seed transcripts byte-identical | seed + answers; "nothing in it is a snapshot" | setup seed + answers (`export`); session event hash chain |
+| Undo / fork | `Fork()` (engine clone); undo = rewind by `ReplayTo` | `rewind: false` (gorge); HTTP seat has `undo` | `GameState::snapshot`/`restore` (full clone, copy-on-write arena) | `fork_for_search`, `checkpoint`/`goto`/`rollback` tree, `reseed`, `rebind_hidden` + `ask_again` | journal marks (`UndoTarget`), `gx-search::fork`, `determinise::Redeal`; no undo on the wire |
+| Bots and search | `seat.Seat` in-process; registry with caps (`Env`, `Search`, `NeedsAutoPay`, `MaxSeats`); out-of-process via HTTP, SpellBench, `gorge-agent/1` | an agent is a process per seat | Python RL client over JSONL; native trainer in-process | `cantrip-ai-host` mirrors games, searches forks; C# bots via `GameClient` | `Policy` trait over `SeatView`; `ClairvoyantPolicy` separate; `gx-search` |
+| Timing / priority | stops at every priority window; ManaBrew `pass until` rule is server-side auto-pass | whatever the engine poses | schema 1 suppresses priority windows; schema 2+ engine windows | every window; client-side `AutoPass` presentation | every window; single-option decisions elided only in canon traces |
+| Transport | in-process Go; HTTP+SSE; ManaBrew HTTP+SSE; SpellBench stdio and HTTP; `gorge-agent/1` stdio/unix socket | stdio NDJSON (HTTP extension in gorge) | stdio JSONL; WASM `engine_call` | in-process Rust; native host stdio JSON; WebSocket + MessagePack (C#) | in-process Rust; TCP JSON lines; HTTP/1.1 + SSE |
+| Versioning | `protocol.Version` 1, closed kinds, golden files; Go API unversioned | protocol string + `protocol_minor`; `x_` extensions | `schema_version` 1..6 chosen by process flag; nested policy V5 | protocol version integer (230+ in docs), handshake refuses older clients | `v` 1; action-code layout and IR schema not on the wire |
+| Seats | 2..N; Commander 4 | exactly 2 (`p0`, `p1`) | exactly 2 (`players: [PlayerState; 2]`) | 2..8 (`MAX_SEATS`), Commander flag | four-seat store headline; 2 or 4 in the xengine driver |
+| Card data | Forge scripts compiled to IR (corpus outside the repo) | card names, NFC; `card_pool_identity` | hand-written registry (`KERNEL_CARDDB_HASH`) | hand-written card crates (`cantrip-cards`) | IR from the oracle-grammar front end; names only at the edge (`defs`) |
 
 </details>
 
-Two of those rows matter for the rest of the page. Gorge keeps a **payment plan** the
-engine ranked and refuses any plan it did not offer, so a client can only pay by the engine's
-choice unless it announces first. Gaussian's harness runs with autopay off and pays one
-source at a time. And **ManaBrew** is a client protocol published by someone else: gorge serves
-a seat over it (`gorged -manabrew`), with one `prompt` message per open decision and a full
+Pins read, all read-only: gorge `28d54c578e`, mtg-kernel `15f551ce0a`, cantrip-rs
+`bf480c7c26`, gaussian `e11d4d05b`. ManaBrew is a protocol published by someone else: gorge
+serves a seat over it (`gorged -manabrew`), with one `prompt` per open decision and a full
 `gameView` each time, never a patch. Gaussian does not speak it.
 
-## 2. The bridge: difference by difference
+## 2. What every engine shares, and where they split
+
+All of them run the shared loop in the picture above: setup, the engine poses a closed
+list to one answerer, the client answers with a reference into that list plus a guard against a
+stale answer, and a refused answer changes nothing. Each client sees a redacted per-seat
+projection and never the store. A whole game is (setup, seed, ordered answers), which every
+engine replays.
+
+Where they split, and why it matters to a bot, a human client or a lockstep run:
+
+- **Grain.** Neutral and search engines pose one pick per step; human-facing ones answer a whole
+  declaration at once. Lockstep needs the first, so the canonical form forces it.
+- **Option identity.** A stable code lets traces and bot features carry across engines; a bare
+  index needs a staleness guard.
+- **Payment** is the least portable part. Each engine hides it behind autopay or poses its own
+  window, and two legal payments leave different states.
+- **Seats.** Neutral surfaces are two-seat; gorge, cantrip-rs and gaussian are N-seat.
+- **Hidden identity** is where interfaces leak: a stable id lets an observer follow a card
+  across a shuffle, so SpellBench mints ids per viewer.
+- **Undo and forks** matter to search and are absent on gaussian's wire.
+
+SpellBench v2 is close to a minimal common interface, with the two-seat limit lifted: a session
+with a capability profile, a decision of a kind with candidates, a per-seat projection and a digest.
+Gaussian's canonical form is the lockstep subset of it. It lacks a handshake, names and
+per-viewer ids; those are a front end away, not an engine change.
+
+## 3. The bridge: difference by difference
 
 The harness plays the same deal on both engines and compares each side's trace. Both
 engines translate every decision into one **canonical** form: a sorted list of 64-bit
@@ -97,7 +126,7 @@ cast and drives the mana window to the same set, instead of taking the engine's 
 `--payment follow` mode instead replays the leader's payments exactly. Residue is still open:
 20 / 1 / 69 first differences in the newer run, which a diagnosis brief (XE-P1) will read.
 
-## 3. What is planned and what is open
+## 4. What is planned and what is open
 
 Another team is implementing these briefs now. None is merged on origin/main at the commit above.
 
@@ -117,7 +146,7 @@ alternative cost that gaussian offers and gorge omits (CR 107.1b, 601.2f), `{X}`
 gorge's planner prices differently, creatures leaving combat at the start of the end-of-combat
 step (CR 511.3), and the commander zone while an ask is pending (CR 903.9a).
 
-## 4. How close the two engines play
+## 5. How close the two engines play
 
 Counted over the first difference in each game, at the newer gorge driver (200 games per
 policy, none excluded). A game with no difference is identical. Tagged `9c41c8e36`.
@@ -145,16 +174,16 @@ that driver had no encoder. The newer driver has the encoders (#1644, #1739, #18
 
 </details>
 
-## 5. Other engines
+## 6. Other engines
 
 - **gorge's own second engine, dirac**, is gorge's machine-learning engine. It is compared
   alongside gorge in the same harness and speaks the same canonical form.
-- **cantrip-rs** is a public-domain Rust engine. This page only read its source and docs. It is
-  not compared decision by decision by main's tooling.
-- **A third-party Rust engine** has a two-seat driver and a canonical adapter under
-  `tools/xengine/third-party/`. It builds only in a quarantine box, never on a development
-  machine, and it accepts the fixed and random policies but not the heuristic. A pair run is
-  open and quarantine-only.
+- **cantrip-rs**, a public-domain Rust engine, is the third-party engine of the harness: a
+  two-seat driver and canonical adapter live under `tools/xengine/third-party/`. It builds only in
+  a quarantine box, never on a development machine, and it accepts the fixed and random policies
+  but not the heuristic. A pair run against it is open and quarantine-only.
+- **mtg-kernel and SpellBench v2** are surveyed above from their sources. Main's tooling does not
+  drive either in lockstep; gorge speaks SpellBench v2, and gaussian does not yet.
 - **Forge and XMage** appear only as gorge's own oracles, which gorge's documentation
   describes. Main's tooling does not drive them.
 
