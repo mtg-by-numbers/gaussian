@@ -1,6 +1,7 @@
 //! `gx-core::control::activate::costs::power_x`: the sacrificed permanent's
 //! power as the ability's X (`leg::SACRIFICE_OTHER_POWER`, CR 602.2b,
-//! 400.7j).
+//! 400.7j), or its toughness or mana value (the other recording legs,
+//! [`records`]).
 //!
 //! The cost moved the object, so the effect may find what the cost moved
 //! (CR 400.7j), and the quantity it names is the power the object had as it
@@ -30,19 +31,45 @@ use gx_view::derive::{Buffer, ViewId};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
-/// Writes the power of the object in slot `si`, as it is sacrificed, as the
-/// ability's X (CR 400.7j, 107.3a) — onto its stack object, or onto the frame
-/// for a mana ability, which has none (CR 605.3b); a negative power is 0
-/// (CR 107.1b).
+/// The number a recording leg of kind `k` writes as X, as a
+/// `gx_prog::filter::prop` code, and whether it may not take the source
+/// (CR 109.2); `None` for a leg that records nothing.
+pub(in crate::control::activate) const fn records(k: u8) -> Option<(u8, bool)> {
+    use gx_prog::filter::prop;
+    use gx_prog::spell::leg;
+    Some(match k {
+        leg::SACRIFICE_OTHER_POWER => (prop::POWER, true),
+        gx_prog::spell_legs::SACRIFICE_POWER => (prop::POWER, false),
+        gx_prog::spell_legs::SACRIFICE_TOUGHNESS => (prop::TOUGHNESS, false),
+        gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS => (prop::TOUGHNESS, true),
+        gx_prog::spell_legs::SACRIFICE_MANA_VALUE => (prop::MANA_VALUE, false),
+        _ => return None,
+    })
+}
+
+/// Writes the power (or the toughness or mana value a leg of kind `k`
+/// records, [`records`]) of the object in slot `si`, as it is sacrificed, as
+/// the ability's X (CR 400.7j, 107.3a) — onto its stack object, or onto the
+/// frame for a mana ability, which has none (CR 605.3b); a negative number
+/// is 0 (CR 107.1b).
 pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     si: usize,
+    k: u8,
 ) -> Result<(), StepError> {
+    use gx_prog::filter::prop;
     // The cost stage pulled `chars` before the leg ran; a miss is no object,
     // which reads 0 (CR 208.5).
     cx.pull(ViewId::Chars)?;
-    let power = gx_view::chars::power(&cx.d.view(), si).unwrap_or(0);
+    let v = cx.d.view();
+    let power = match records(k) {
+        Some((prop::TOUGHNESS, _)) => gx_view::chars::toughness(&v, si).unwrap_or(0),
+        Some((prop::MANA_VALUE, _)) => gx_view::chars::get(&v, si).map_or(0, |e| {
+            i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
+        }),
+        _ => gx_view::chars::power(&v, si).unwrap_or(0),
+    };
     // CR 107.1b: a negative power is 0. The power is an `i16`, so a
     // non-negative one always fits the announcement's `u16`.
     let x = u16::try_from(power.max(0)).unwrap_or(0);

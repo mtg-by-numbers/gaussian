@@ -24,9 +24,11 @@ struct Seen {
     moved: u8,
     returned: u8,
     info_after_return: u8,
-    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(Power, Paid(k))`
+    /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
     /// (CR 400.7j).
     paid: u8,
+    /// The one property `p` those reads name.
+    paid_prop: Option<Prop>,
     /// A `Paid` reference in any other position: no engine form (CR 400.7j).
     paid_other: bool,
 }
@@ -102,6 +104,13 @@ pub(crate) fn paid_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid
+}
+
+/// The property the body reads of a paid object ([`paid_mask`]).
+pub(crate) fn paid_prop(b: &Body) -> Option<Prop> {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.paid_prop
 }
 
 /// Whether the body names a paid object anywhere but a power read: such a
@@ -256,10 +265,12 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(p, o) => match *o {
-                // CR 400.7j, 608.2h: the power of the object a cost paid.
+                // CR 400.7j, 608.2h: the power, toughness or mana value of
+                // the object a cost paid; two different ones have no form.
                 ObjRef::Paid(k) => {
-                    if *p == Prop::Power && k < 8 {
+                    if k < 8 && seen.paid_prop.is_none_or(|q| q == *p) {
                         seen.paid |= 1 << k;
+                        seen.paid_prop = Some(*p);
                     } else {
                         seen.paid_other = true;
                     }

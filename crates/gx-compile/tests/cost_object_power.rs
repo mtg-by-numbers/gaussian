@@ -154,12 +154,16 @@ fn a_sacrifice_of_the_source_itself_is_refused() {
     assert_eq!(refused(&card), "compile:paid object");
 }
 
-/// CR 400.7j: only the paid object's power is an engine form; its toughness
-/// is not.
+/// CR 400.7j: the paid object's toughness is the other recording leg's
+/// (`paid_numbers` has the rest).
 #[test]
-fn a_paid_objects_toughness_is_refused() {
+fn a_paid_objects_toughness_marks_the_toughness_leg() {
     let card = activated(cost(true), token_body(ObjRef::Paid(2), Prop::Toughness));
-    assert_eq!(refused(&card), "compile:paid object");
+    let row = compile(&card, &Subtypes::default()).expect("the ability compiles");
+    assert_eq!(
+        row.abilities[0].legs[0].kind,
+        gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS
+    );
 }
 
 /// CR 400.7j: the paid object is the sacrifice, not a `{T}` part.

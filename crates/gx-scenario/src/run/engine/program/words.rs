@@ -484,6 +484,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::SacrificeAnotherAsX(fw) => {
                 object_leg(leg::SACRIFICE_OTHER_POWER, 1, fw, ids, m)
             }
+            LegWord::SacrificeAsX(k, fw) => object_leg(m.recording_leg(*k), 1, fw, ids, m),
             LegWord::Tap(n, fw) => object_leg(leg::TAP_UNTAPPED, *n, fw, ids, m),
             LegWord::TapPower(n, fw) => object_leg(leg::TAP_POWER, *n, fw, ids, m),
             // CR 118.3, 602.2b, 122.6: the counters ride in `n` (amount in

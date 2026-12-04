@@ -19,5 +19,6 @@ pub mod format;
 pub mod op;
 pub mod player_rule;
 pub mod spell;
+pub mod spell_legs;
 pub mod subtype_kinds;
 pub mod table;

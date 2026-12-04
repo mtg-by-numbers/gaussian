@@ -1,0 +1,66 @@
+# A cost that sacrifices a permanent can make X another number of it than
+# its power (CR 400.7j, 602.2b): "sacrifice a creature: you gain life equal to
+# the sacrificed creature's toughness" and "sacrifice an artifact: you gain
+# life equal to the sacrificed artifact's mana value". The number is the
+# object's as it is sacrificed (CR 608.2h). Neither cost says "another", so
+# a source that passes the filter may pay it itself: the creature that
+# sacrifices a creature, and the artifact that sacrifices an artifact, are
+# each offered as their own cost.
+scenario x-is-the-sacrificed-objects-toughness-or-mana-value
+cites 400.7j
+source cr-rule 400.7j
+seats 2
+format duel
+tag activate cost
+def "Bone Hulk" creature 2/4 activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost sacrifice-as-x toughness "creature"
+def "Rust Shrine" artifact cost {2} activated {0} "GAIN_LIFE ctx.controller, ctx.x; RET" cost sacrifice-as-x mana-value "artifact"
+def "Mire Cub" creature cost {1} 1/3
+def "Iron Idol" artifact cost {4}
+
+[setup]
+card p1 battlefield "Bone Hulk" as @hulk
+card p1 battlefield "Rust Shrine" as @shrine
+card p1 battlefield "Mire Cub" as @cub
+card p1 battlefield "Iron Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The Hulk may pay with itself; the 1/3 pays its toughness, 3, not its
+# power.
+[actions]
+p1 activate @hulk
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @hulk
+
+[actions]
+p1 choose @cub
+p1 pass
+p2 pass
+
+[expect]
+zone @cub graveyard
+life p1 23
+
+# The Shrine may sacrifice itself too; the Idol pays its mana value, 4.
+[actions]
+p1 activate @shrine
+
+[expect]
+decision p1 choose
+offered choose @shrine
+offered choose @idol
+
+[actions]
+p1 choose @idol
+p1 pass
+p2 pass
+
+[expect]
+zone @idol graveyard
+zone @shrine battlefield
+life p1 27

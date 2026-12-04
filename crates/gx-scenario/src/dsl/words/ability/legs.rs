@@ -17,6 +17,7 @@ pub(super) fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
 }
 
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
+/// sacrifice-as-x WHAT "F" |
 /// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" | add-counter
 /// KIND N | remove-counter KIND N`.
 pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
@@ -28,6 +29,18 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         }
         "sacrifice-another-as-x" => {
             LegWord::SacrificeAnotherAsX(filter_words(line, &c.string("a filter")?)?)
+        }
+        // CR 400.7j: the sacrificed object's number, the source allowed.
+        "sacrifice-as-x" => {
+            use gx_prog::spell_legs as leg;
+            let k = match c.word("power, toughness, mana-value or another-toughness")? {
+                "power" => leg::SACRIFICE_POWER,
+                "toughness" => leg::SACRIFICE_TOUGHNESS,
+                "mana-value" => leg::SACRIFICE_MANA_VALUE,
+                "another-toughness" => leg::SACRIFICE_OTHER_TOUGHNESS,
+                w => return err(line, format!("sacrifice-as-x {w:?}")),
+            };
+            LegWord::SacrificeAsX(k, filter_words(line, &c.string("a filter")?)?)
         }
         "sacrifice" => {
             let n = count(c, "a sacrifice count")?;

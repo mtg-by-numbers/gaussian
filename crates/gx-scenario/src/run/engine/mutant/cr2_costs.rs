@@ -111,6 +111,12 @@ group! {
     /// The gift-promised condition reads only a live source: a departed
     /// source's kept word is forgotten (CR 702.174b broken).
     GiftForgottenOnLeaving,
+    /// A sacrifice that records the sacrificed object's toughness or mana
+    /// value records its power instead (CR 400.7j, 208.1 broken).
+    SacrificeRecordsPower,
+    /// A recording sacrifice that may take the source never offers it
+    /// (CR 400.7j, 701.21a broken).
+    SacrificeAsXNeverSelf,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -154,6 +160,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SacrificeRecordsPower,
+        &["400.7j"],
+        &["x-is-the-sacrificed-objects-toughness-or-mana-value"],
+    ),
+    (
+        M::SacrificeAsXNeverSelf,
+        &["400.7j"],
+        &["x-is-the-sacrificed-objects-toughness-or-mana-value"],
+    ),
     (
         M::GenericReducesColour,
         &["118.7a"],
@@ -386,6 +402,26 @@ fn first_mode_only(t: &str) -> String {
         }
     }
     out.join("; ")
+}
+
+impl super::Mutation {
+    /// The recording sacrifice leg kind `k` as this engine reads it.
+    pub(in crate::run::engine) fn recording_leg(self, k: u8) -> u8 {
+        use gx_prog::spell::leg;
+        match (self, k) {
+            (Self::SacrificeRecordsPower, gx_prog::spell_legs::SACRIFICE_TOUGHNESS | gx_prog::spell_legs::SACRIFICE_MANA_VALUE) => {
+                gx_prog::spell_legs::SACRIFICE_POWER
+            }
+            (Self::SacrificeRecordsPower, gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS) => {
+                leg::SACRIFICE_OTHER_POWER
+            }
+            (Self::SacrificeAsXNeverSelf, gx_prog::spell_legs::SACRIFICE_POWER) => leg::SACRIFICE_OTHER_POWER,
+            (Self::SacrificeAsXNeverSelf, gx_prog::spell_legs::SACRIFICE_TOUGHNESS) => {
+                gx_prog::spell_legs::SACRIFICE_OTHER_TOUGHNESS
+            }
+            _ => k,
+        }
+    }
 }
 
 #[cfg(test)]
