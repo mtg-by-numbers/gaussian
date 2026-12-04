@@ -195,6 +195,7 @@ fn spec() -> Target {
         types: LAND,
         players: false,
         filter: f.with_reads(),
+        gift_only: false,
     }
 }
 

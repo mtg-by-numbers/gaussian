@@ -245,6 +245,7 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 ) -> bool {
     spell.modes > 0
         || spell.x
+        || spell.gift
         || super::kick::has_kicker(cx.g, cx.env.derive.prog, o.slot)
         || super::origin::wants_announce(cx, o)
         || wants_announce(cx, f, o)

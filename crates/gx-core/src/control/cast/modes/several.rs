@@ -46,7 +46,7 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     chosen: u32,
     v: u32,
 ) -> Result<bool, StepError> {
-    if !super::feasible_mode(cx, prog, spell, slot, seat, v)? {
+    if !super::feasible_mode(cx, prog, spell, slot, seat, v, None)? {
         return Ok(false);
     }
     if spell.divide == 0 {
@@ -66,7 +66,7 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let mut buckets = [0u8; 9];
     for m in (0..count(spell)).filter(|m| word & 1 << m == 0) {
-        if super::feasible_mode(cx, prog, spell, slot, seat, m)? {
+        if super::feasible_mode(cx, prog, spell, slot, seat, m, None)? {
             let t = super::target_range(offsets, n_tgt, m).len();
             if let Some(b) = buckets.get_mut(t) {
                 *b = b.saturating_add(1);

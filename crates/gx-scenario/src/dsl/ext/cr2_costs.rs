@@ -21,10 +21,31 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         parse: handle,
         help: "not-castable-yard @h: the pending decision does not list casting the card from its owner's graveyard (CR 601.3)",
     },
+    ExtWord {
+        name: "gift-promised",
+        parse: handle,
+        help: "gift-promised @h: the object's spell had its gift promised (CR 702.174b)",
+    },
+    ExtWord {
+        name: "not-gift-promised",
+        parse: handle,
+        help: "not-gift-promised @h: the object's spell did not have its gift promised (CR 702.174b)",
+    },
+    ExtWord {
+        name: "gifted",
+        parse: gifted,
+        help: "gifted @h pN: the gift was promised to that seat (CR 702.174a)",
+    },
 ];
 
 fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
+}
+
+fn gifted(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let h = c.handle()?;
+    let s = c.seat()?;
+    Ok(vec![Arg::Handle(h), Arg::Seat(s)])
 }
 
 fn mana_value(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {

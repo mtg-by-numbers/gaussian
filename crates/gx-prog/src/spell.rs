@@ -151,6 +151,8 @@ pub struct Target {
     /// What an object target must also be (CR 115.1, 109.2, 109.5), tested
     /// after the zone and type tests; [`Filter::ANY`] for none.
     pub filter: Filter,
+    /// Chosen only if the gift was promised (CR 702.174m).
+    pub gift_only: bool,
 }
 
 impl Target {
@@ -161,6 +163,7 @@ impl Target {
             types,
             players,
             filter: Filter::ANY,
+            gift_only: false,
         }
     }
 }
@@ -237,6 +240,9 @@ pub struct Spell<'a> {
     /// The amount divided among its targets at 601.2d (CR 601.2d); 0 for
     /// none.
     pub divide: u16,
+    /// The spell has gift: 601.2b may promise a gift to an opponent (CR
+    /// 702.174a).
+    pub gift: bool,
 }
 
 impl Spell<'_> {
@@ -254,6 +260,7 @@ impl Spell<'_> {
         modes: 0,
         x: false,
         divide: 0,
+        gift: false,
     };
 }
 
@@ -448,6 +455,8 @@ pub mod cond {
     /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
     /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
     pub const KICKED: u8 = 6;
+    /// The source's spell had its gift promised (CR 702.174b, 603.4).
+    pub const GIFT_PROMISED: u8 = 7;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

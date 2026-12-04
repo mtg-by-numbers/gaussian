@@ -395,6 +395,7 @@ impl ScenarioProgram {
             modes: r.modes,
             x: r.x,
             divide: r.divide,
+            gift: r.gift,
         })
     }
 

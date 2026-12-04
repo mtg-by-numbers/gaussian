@@ -91,6 +91,7 @@ impl TestProg {
                 types: TY_CREATURE,
                 players: false,
                 filter: Filter::ANY,
+                gift_only: false,
             }],
         }
     }
@@ -122,6 +123,7 @@ impl TestProg {
             modes: 0,
             x: false,
             divide: 0,
+            gift: false,
         })
     }
 }
@@ -241,6 +243,7 @@ impl Program for TestProg {
                 modes: 0,
                 x: false,
                 divide: 0,
+                gift: false,
             },
             costs: &[],
             identity: 0,

@@ -31,6 +31,7 @@ const PLAYER: Target = Target {
     types: 0,
     players: true,
     filter: gx_prog::filter::Filter::ANY,
+    gift_only: false,
 };
 const ONE: [Target; 1] = [PLAYER];
 const TWO: [Target; 2] = [PLAYER, PLAYER];
@@ -71,6 +72,7 @@ impl Book {
             modes: self.modes,
             x: self.x,
             divide: self.divide,
+            gift: false,
         }
     }
 }

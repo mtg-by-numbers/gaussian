@@ -46,6 +46,7 @@ pub(super) fn row(
             filter,
         });
     }
+    row.gift = w.gift;
     push_casting(d, ids, row)?;
     if let Some((min, max)) = w.modes_pick {
         row.mode_pick = ModePick {
@@ -180,6 +181,18 @@ pub(super) fn link(
                 yard_subtype: id.saturating_add(1),
                 ..Default::default()
             });
+        }
+        if w.if_gift && mutation != Mutation::InterveningOnResolveOnly {
+            for k in 0..d.triggered.len() {
+                let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+                p.conds.insert(
+                    trig_rid,
+                    Cond {
+                        kind: cond::GIFT_PROMISED,
+                        ..Cond::NONE
+                    },
+                );
+            }
         }
         if (w.if_kicked || w.if_kicked_with.is_some())
             && !matches!(
@@ -363,7 +376,9 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::ModesRunFirstOnly
         | M::FlashbackStaysInGraveyard
         | M::IdentityLifeIsFixed
-        | M::YardCastIgnoresCondition => {}
+        | M::YardCastIgnoresCondition
+        | M::GiftNeverPromised
+        | M::GiftForgottenOnLeaving => {}
     }
     Ok(())
 }

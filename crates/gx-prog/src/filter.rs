@@ -696,6 +696,11 @@ pub mod prop {
     /// The object this permanent is attached to now (CR 301.5, 303.4): live
     /// only, with no last-known fallback when unattached or departed.
     pub const ATTACHED: u8 = 10;
+    /// 1 if the object's spell had its gift promised, else 0 (CR 702.174b).
+    pub const GIFT_PROMISED: u8 = 11;
+    /// The gifted seat (the facts word's `ref_seat` less 1), `SEAT_NONE` when
+    /// none (CR 702.174a).
+    pub const GIFTED: u8 = 12;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

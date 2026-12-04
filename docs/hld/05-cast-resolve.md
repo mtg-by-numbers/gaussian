@@ -98,11 +98,21 @@ stateDiagram-v2
 
 `cast_cand` has already checked the 601.3 permission. The undo mark is opened
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
-Announce walks modes, alternative and additional costs, X and hybrid splits
-(601.2b); targets (601.2c) and division (601.2d) follow; Check is 601.2e and
-601.6; Total locks the cost (601.2f); mana abilities run inline (605.3b); Pay
-follows 601.2h's order; `CastCommitted` (601.2i) closes the mark, fires
-triggers and gives the caster priority.
+Announce walks kickers, gift, modes, alternative and additional costs, X and
+hybrid splits (601.2b); targets (601.2c) and division (601.2d) follow; Check
+is 601.2e and 601.6; Total locks the cost (601.2f); mana abilities run inline
+(605.3b); Pay follows 601.2h's order; `CastCommitted` (601.2i) closes the mark,
+fires triggers and gives the caster priority.
+
+Gift (CR 702.174a) is an optional additional cost announced after the kickers
+and before modes and X: `cast::gift` asks the caster to promise a gift to one
+opponent still in the game, and writes the promise as the `gift` and `ref_seat`
+facts on the stack object under the cast's undo mark (D-ARCH1), so a rollback
+takes both back and the carry keeps them on the permanent. A target marked
+`Target::gift_only` is listed and asked only once that `gift` bit is set
+(CR 702.174m): a declined promise ends the target list at the first gift-only
+slot, and a gift-only slot after any other target is a program error at the
+cast.
 
 ```mermaid
 sequenceDiagram

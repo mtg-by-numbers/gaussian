@@ -39,6 +39,49 @@ fn compare(n: i32, c: u8, value: i16) -> bool {
     }
 }
 
+/// Whether the gift was promised for the source (CR 702.174b, 603.4): a fact
+/// of the source, live or kept when it departed (D-ARCH1).
+fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
+}
+
+/// Whether the source is the Ring-bearer: a live battlefield permanent with
+/// the designation (CR 701.54e).
+fn ring_bearer<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    source: u32,
+    ctl: u8,
+) -> bool {
+    let r = g.regions();
+    let bf = zone::battlefield(r.n);
+    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+        .and_then(|si| {
+            let s = r.slots.get(usize::from(si))?;
+            (s.zone == bf && s.status & status::PHASED_OUT == 0)
+                .then(|| chars::get(v, usize::from(si)))
+                .flatten()
+        })
+        .is_some_and(|e| e.controller() == ctl);
+    ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
+}
+
+/// Whether the source's spell was kicked, or kicked with a named kicker cost
+/// (CR 702.33d-f): `value` is a kick mask, 0 for any kick.
+fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+    let r = g.regions();
+    gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| {
+            let k = crate::act::lki::slot_kicks(s);
+            match value {
+                0 => gx_prog::casting::kick::total(k) > 0,
+                m => k & (m as u16) != 0,
+            }
+        })
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never.
@@ -125,32 +168,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     pf::test(&c.filter, &k, &cx)
                 })
         }
-        cond::RING_BEARER => {
-            let r = g.regions();
-            let bf = zone::battlefield(r.n);
-            let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-                .and_then(|si| {
-                    let s = r.slots.get(usize::from(si))?;
-                    (s.zone == bf && s.status & status::PHASED_OUT == 0)
-                        .then(|| chars::get(&v, usize::from(si)))
-                        .flatten()
-                })
-                .is_some_and(|e| e.controller() == ctl);
-            ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
-        }
-        cond::KICKED => {
-            let r = g.regions();
-            gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .is_some_and(|s| {
-                    let k = crate::act::lki::slot_kicks(s);
-                    // CR 702.33f: a mask names the kicker costs; 0 is any kick.
-                    match c.value {
-                        0 => gx_prog::casting::kick::total(k) > 0,
-                        m => k & (m as u16) != 0,
-                    }
-                })
-        }
+        cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
+        cond::GIFT_PROMISED => gift_promised(g, source),
+        cond::KICKED => kicked(g, source, c.value),
         _ => false,
     }
 }

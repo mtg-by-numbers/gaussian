@@ -49,6 +49,7 @@ const PLAYER_TARGET: Target = Target {
     types: 0,
     players: true,
     filter: ProgFilter::ANY,
+    gift_only: false,
 };
 
 struct NoLog;
@@ -356,6 +357,7 @@ fn choose_obj_dead_register_clears_prior_set_contents() {
                 types: CREATURE,
                 players: false,
                 filter: ProgFilter::ANY,
+                gift_only: false,
             },
             PLAYER_TARGET,
         ],

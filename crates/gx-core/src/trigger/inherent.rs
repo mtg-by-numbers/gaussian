@@ -115,6 +115,7 @@ pub fn ring_loot_spell() -> Spell<'static> {
         modes: 0,
         x: false,
         divide: 0,
+        gift: false,
     }
 }
 

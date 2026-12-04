@@ -1,0 +1,53 @@
+# A target of a part that says "if the gift was promised" is chosen only when
+# the gift was promised (CR 702.174m, 601.2c). The gift-only target comes after
+# every other target of the spell, so a declined gift still casts: the spell
+# asks only for the player, and the graveyard card stays put.
+scenario a-gift-only-target-is-chosen-only-when-promised
+cites 702.174m 601.2c
+source cr-rule 702.174m
+seats 2
+format duel
+tag cast gift target
+def "Grave Offer" sorcery cost {0} gift target player target graveyard-card where you-own gift-only does "GET r2, ctx.self, #11; EQ r3, r2, #1; JUMP_IF_NOT r3, #5; MOVE r1, #1, #0; RET; RET"
+
+[setup]
+card p1 hand "Grave Offer" as @grave
+card p1 hand "Grave Offer" as @plain
+card p1 graveyard "Gloom Hound" as @corpse
+card p1 graveyard "Gloom Hound" as @corpse2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: promised, so the gift-only target is asked and the card returns.
+[actions]
+p1 cast @grave gift p2 target p2 target @corpse
+
+[expect]
+gift-promised @grave
+gifted @grave p2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @corpse hand
+zone @grave graveyard
+
+# Case 2: no promise. The cast is legal with the player target alone, and the
+# gift-only target is not asked or moved.
+[actions]
+p1 cast @plain gift none target p2
+
+[expect]
+not-gift-promised @plain
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @corpse2 graveyard
+zone @plain graveyard

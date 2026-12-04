@@ -142,6 +142,7 @@ impl RealBook {
             modes: r.modes,
             x: r.x,
             divide: 0,
+            gift: false,
         })
     }
 

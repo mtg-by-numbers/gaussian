@@ -227,6 +227,10 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return super::modes::feasible(cx, spell, slot, seat);
     }
     for t in spell.targets {
+        // 702.174m: a gift-only target is only chosen after a promise.
+        if t.gift_only {
+            continue;
+        }
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {
             return Ok(false);
         }

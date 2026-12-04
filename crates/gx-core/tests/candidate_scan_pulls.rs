@@ -319,6 +319,7 @@ const CREATURE_ON_BF: Target = Target {
     types: types::CREATURE,
     players: false,
     filter: Filter::ANY,
+    gift_only: false,
 };
 
 const CREATURE_BF_OR_GY: Target = Target {
@@ -326,6 +327,7 @@ const CREATURE_BF_OR_GY: Target = Target {
     types: types::CREATURE,
     players: false,
     filter: Filter::ANY,
+    gift_only: false,
 };
 
 /// Board 1 (no legal slot): non-creature permanents, opponent hexproof

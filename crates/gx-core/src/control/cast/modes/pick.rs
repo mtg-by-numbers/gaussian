@@ -79,6 +79,11 @@ impl Picked {
         self.0.count_ones() as usize
     }
 
+    /// This mask without the bits of `mask`.
+    pub(crate) const fn without(self, mask: u8) -> Self {
+        Self(self.0 & !mask)
+    }
+
     /// Whether target `i` is one of them.
     pub(crate) const fn has(self, i: usize) -> bool {
         i < 8 && self.0 & (1 << i) != 0

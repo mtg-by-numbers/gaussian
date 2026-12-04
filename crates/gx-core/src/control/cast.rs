@@ -53,6 +53,7 @@ mod costmods;
 mod facedown;
 mod faces;
 mod flex;
+mod gift;
 mod kick;
 pub(crate) mod legend;
 mod list_help;
@@ -449,6 +450,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             {
                 return Ok(flow);
             }
+            if let Some(flow) = gift::advance(cx, f, &spell, seat)? {
+                return Ok(flow);
+            }
             let part = cx.read(at + PART, 1) as u8;
             if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
                 return Ok(ask(seat));
@@ -538,6 +542,14 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(new) = new else {
         return abandon(cx, f);
     };
+    // 601.2c, 702.174m: a gift-only target only follows a promise, which
+    // stage 1 may still take; `gift::answer` writes the final count.
+    if (spell.gift || spell.targets.last().is_some_and(|t| t.gift_only))
+        && gift::check_order(spell).is_err()
+    {
+        abandon(cx, f)?;
+        return Err(StepError::OutOfRange);
+    }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
     cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
     let next = if flex::needs_announce(cx, f, o, spell) {

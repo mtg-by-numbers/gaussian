@@ -86,6 +86,7 @@ fn ability_for(cost: Pips) -> Ability<'static> {
             modes: 0,
             x: false,
             divide: 0,
+            gift: false,
         },
         costs: &[],
         identity: 0,
