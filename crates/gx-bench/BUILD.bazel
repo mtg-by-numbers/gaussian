@@ -104,6 +104,7 @@ gx_tests(
         "real_wiring",
         "replay_cmdr",
         "replay_game",
+        "revisit_rate",
         "search_sim_cmdr",
         "search_tree",
         "seat_balance",
@@ -160,6 +161,7 @@ gx_tests(
         "real_wiring",
         "replay_cmdr",
         "replay_game",
+        "revisit_rate",
         "search_sim_cmdr",
         "search_tree",
         "seat_balance",
@@ -169,7 +171,7 @@ gx_tests(
     ],
     oracle = ORACLE,
     deps = DEPS + DEV_DEPS,
-    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["tests/m1/*.ids.tsv"]) + [
+    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["src/*.rs"], exclude = ["src/lib.rs"]) + glob(["tests/m1/*.ids.tsv"]) + [
         "//runs:suites",
     ],
     extra_srcs = {
