@@ -1,0 +1,68 @@
+# "Whenever you gain life for the first time each turn" triggers once, on the
+# first life gain of a turn, and not on a later gain (CR 603.2, 119.9): the
+# event's own points are counted, so one gain of two is the first gain.
+scenario first-life-gain-each-turn
+cites 603.2
+source cr-rule 603.2
+seats 4
+format duel
+tag trigger life
+
+def "Dawn Sentinel" creature 3/3 triggered nth-each-turn 1 gains-life you "LOAD r1, #1; LOSE_LIFE r1, #1; RET"
+def "Mend" sorcery cost {0} does "GAIN_LIFE ctx.controller, #2; RET"
+def "Mend Again" sorcery cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Dawn Sentinel"
+card p1 hand "Mend" as @first
+card p1 hand "Mend Again" as @later
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+# The first gain of the turn: two points in one event, one trigger.
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 22
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 19
+
+# A second gain of the turn, even of another amount, does not trigger again.
+[actions]
+p1 cast @later
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 23
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 23
+life p2 19
+count p1 stack 0

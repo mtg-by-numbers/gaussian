@@ -18,8 +18,8 @@
 //! observe step does before it tests a subject.
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
-use gx_prog::spell::{Cond, cond};
-use gx_state::event::EmitStore;
+use gx_prog::spell::{Cond, cond, tally};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::chars;
@@ -84,7 +84,10 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
 
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
-/// a count or source test as the module says, an unknown kind never.
+/// a count or source test as the module says, an unknown kind never. `ev` is
+/// the event that raised the trigger, `None` where a condition is tested with
+/// no event (an enters condition): a [`cond::TALLY_NTH`] on a life gain reads
+/// that gain's amount.
 pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -92,6 +95,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     c: &Cond,
     ctl: u8,
     source: u32,
+    ev: Option<&Event>,
 ) -> bool {
     let mut cx = FilterCx {
         controller: ctl,
@@ -172,6 +176,34 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
+        // CR 603.2: "the Nth time this turn", counted after the event's own
+        // fold. A draw is one card (121.2), so the tally is the count; life
+        // gained is the event's points (119.9), so a first gain (n = 1) holds
+        // when nothing was gained before it, i.e. when the tally is this
+        // gain's own amount.
+        cond::TALLY_NTH => {
+            let Some(id) = c.tally_id().map(usize::from) else {
+                return false;
+            };
+            let counted = g
+                .regions()
+                .history
+                .get(usize::from(ctl))
+                .and_then(|row| row.get(id))
+                .copied();
+            let Some(counted) = counted else { return false };
+            match id as u16 {
+                tally::DRAWS => i32::from(counted) == i32::from(c.value),
+                tally::LIFE_GAINED => ev.is_some_and(|e| {
+                    // CR 119.9: a gain of 0 is no gain event, so it is never
+                    // "the first time" either.
+                    e.event_kind() == Some(K::GainLife)
+                        && e.b != 0
+                        && i32::from(counted) == e.b.min(i32::MAX as u32) as i32
+                }),
+                _ => false,
+            }
+        }
         _ => false,
     }
 }

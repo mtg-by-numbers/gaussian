@@ -450,6 +450,22 @@ the declaration's target (`gx-core::trigger::attack`). In its body "its
 controller" lowers to `PlayerRef::ActivePlayer` (CR 102.1, 508.1a), the
 `ctx.active` seat; elsewhere it keeps its refusal.
 
+**An Nth occurrence in a turn** (`gx-front::lower::ability::event`,
+M1L-14; CR 603.2, 119.9, 121.2). "Whenever you draw your second card each
+turn" and "whenever you gain life for the first time each turn" are
+`EventSpec::NthEachTurn` (its `test` an equal-to count) and
+`EventSpec::FirstEachTurn` (count 1) around a player event; they lower to
+`TriggerEvent::NthEachTurn(inner, n)`, and any other inner event, or a player
+set that is not the ability's controller, refuses by shape
+(`shape:nth each turn`). `gx-compile::layout::nth_cond` compiles the inner
+event's row and adds a trigger-time `cond::TALLY_NTH` whose filter slot
+carries the tally id (`gx_prog::spell::tally`, the seat's `history` row that
+`GET_TALLY` reads) and whose value is `n`; `gx-core::trigger::cond::holds`
+reads that tally after the event's fold, so a draw counts one per card
+(CR 121.2) and the card that makes the count fires it, while the life tally
+counts points, so count `1` holds when the tally is the gain's own amount and
+a higher count refuses `engine:nth life gain`.
+
 **Static abilities.** The IR's
 `Ability::Static` holds a `StaticAbility`: a scope (`This`, `Attached`
 for "enchanted" or "equipped", CR 301.5f, 303.4m, or `Objects(ObjSet)`,

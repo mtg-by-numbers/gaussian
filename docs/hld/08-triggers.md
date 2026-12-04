@@ -254,7 +254,7 @@ apart.
 "if", or its event's own condition, as a `gx_prog::spell::Cond`:
 
 <details>
-<summary>Full numbers: condition kinds, 6 rows</summary>
+<summary>Full numbers: condition kinds, 7 rows</summary>
 
 | kind | holds when |
 |---|---|
@@ -264,11 +264,13 @@ apart.
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
+| `TALLY_NTH` | the controller's this-turn tally whose id its filter slot carries, counted after the event, equals its value: the cards drawn this turn (CR 121.2, one per card, so the card that makes the count fires it) or the life gained this turn (CR 119.9, its points, so `1` — "the first time" — holds when the tally is the gain's own amount); "the Nth time each turn", built by `spell::tally_nth` |
 
 </details>
 
 The program entry's subject test calls `trigger::cond::holds` last, with
-the ability's controller and source; false, the ability does not trigger.
+the ability's controller, its source and the event (a `TALLY_NTH` reads the
+event's amount); false, the ability does not trigger.
 A look-back event counts the pre-batch state (603.10a). An intervening "if"
 is also the routine's first test, so it is checked again on resolution
 (608.2a); an event's own condition is not.

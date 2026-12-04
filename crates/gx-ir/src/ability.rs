@@ -91,6 +91,11 @@ pub enum TriggerEvent {
         /// Also a planeswalker the attacked player controls.
         walkers: bool,
     },
+    /// The Nth time this turn the inner event occurs, `1` for "the first time
+    /// each turn" (CR 603.2): "whenever you draw your second card each turn",
+    /// "whenever you gain life for the first time each turn". A count of one
+    /// event's own points (life gained) is that gain's amount (CR 119.9).
+    NthEachTurn(Box<TriggerEvent>, u8),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

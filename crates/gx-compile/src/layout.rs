@@ -324,6 +324,30 @@ fn ability_row(
     })
 }
 
+/// The trigger-time condition of "the Nth time this turn" (CR 603.2): the
+/// seat's tally of the event, `gx_prog::spell::tally_nth`. A draw counts one
+/// per card (CR 121.2), so the card that makes the count `n` fires it; a life
+/// gain counts its points (CR 119.9), so only `n == 1` — "the first time" —
+/// has a meaning (the tally equals the gain's own amount), and a body that
+/// already tests an intervening "if" keeps that one test (CR 603.4).
+fn nth_cond(on: On, n: u8, body: &Body, st: &Subtypes) -> Result<spell::Cond, Refusal> {
+    if n == 0 {
+        return Err("engine:nth each turn".into());
+    }
+    let id = match on {
+        On::Draw => spell::tally::DRAWS,
+        On::GainLife if n == 1 => spell::tally::LIFE_GAINED,
+        // No M1 card gains life a second or later time in a turn: the tally
+        // counts points, so "the second time" is not the tally's `2`.
+        On::GainLife => return Err("engine:nth life gain".into()),
+        _ => return Err("engine:nth each turn".into()),
+    };
+    if routine::trigger_cond_on(body, on, st)?.kind != spell::cond::NONE {
+        return Err("engine:nth each turn with an intervening if".into());
+    }
+    Ok(spell::tally_nth(id, i16::from(n)))
+}
+
 /// Compiles one triggered ability (CR 603.1): event, relations, filter and
 /// routine. A trigger never reaches here from a mana-ability event (the front
 /// lowers none), so a routine that adds mana is an ordinary triggered ability
@@ -331,7 +355,17 @@ fn ability_row(
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
-    let ev = if let T::Batch(inner) = ev { inner } else { ev };
+    let ev = if let T::Batch(inner) = ev {
+        inner.as_ref()
+    } else {
+        ev
+    };
+    // CR 603.2: "the Nth time this turn" is the inner event's row plus a
+    // trigger-time count of the seat's this-turn tally.
+    let (ev, nth) = match ev {
+        T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n)),
+        other => (other, None),
+    };
     let any = Filter::Any;
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
@@ -355,6 +389,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
+        T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
     };
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -396,7 +431,10 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
-        cond: routine::trigger_cond_on(body, on, st)?,
+        cond: match nth {
+            Some(n) => nth_cond(on, n, body, st)?,
+            None => routine::trigger_cond_on(body, on, st)?,
+        },
         batch,
         modes,
         mode_targets,

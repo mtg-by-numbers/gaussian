@@ -75,6 +75,11 @@ impl Mutation {
             // CR 508.3a, 603.2: an attack row reads as a blocks row, as the
             // per-recipient damage words already do.
             (Self::TriggerEventMisread, On::Attacks) => On::Blocks,
+            // CR 603.2: a player event reads as the other player event it is
+            // easy to confuse, so a draw trigger waits on a life gain and the
+            // other way round.
+            (Self::TriggerEventMisread, On::Draw) => On::GainLife,
+            (Self::TriggerEventMisread, On::GainLife) => On::Draw,
             _ => on,
         }
     }

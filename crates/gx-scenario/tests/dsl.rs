@@ -332,3 +332,36 @@ fn modes_pick_words_are_checked() {
         assert_eq!(line_of(&def(bad)), 5, "{bad}");
     }
 }
+
+/// CR 603.2: `triggered nth-each-turn N draws|gains-life you "ASM"` reads the
+/// event word and its count, and refuses a count below 1, another event, a
+/// player that is not the ability's controller and the plain trigger's
+/// `batch`, `this` and `from` words, which a player event does not take.
+#[test]
+fn an_nth_each_turn_trigger_parses_and_its_shape_is_checked() {
+    let head = "scenario x\ncites 603.2\nsource cr-rule 603.2\nseats 2\n";
+    let def = |w: &str| {
+        format!("{head}def \"Bell\" artifact triggered {w} \"RET\"\n[setup]\nturn p1 main1\n")
+    };
+    let sc = dsl::parse(&def("nth-each-turn 2 draws you")).expect("parses");
+    let d = &sc.defs.first().expect("one def").item;
+    assert_eq!(d.triggered.len(), 1);
+    assert_eq!(d.triggered[0].on, "draw");
+    assert_eq!(d.triggered[0].nth, Some(2));
+    let sc = dsl::parse(&def("nth-each-turn 1 gains-life you")).expect("parses");
+    assert_eq!(sc.defs[0].item.triggered[0].on, "gain-life");
+    assert_eq!(sc.defs[0].item.triggered[0].nth, Some(1));
+    // A plain trigger keeps no count.
+    let sc = dsl::parse(&def("draw")).expect("parses");
+    assert_eq!(sc.defs[0].item.triggered[0].nth, None);
+    for bad in [
+        "nth-each-turn 0 draws you",
+        "nth-each-turn 2 cast you",
+        "nth-each-turn 2 draws them",
+        "nth-each-turn 2 draws you batch",
+        "nth-each-turn 2 draws you this",
+        "nth-each-turn 2 draws you from \"creature\"",
+    ] {
+        assert_eq!(line_of(&def(bad)), 5, "{bad}");
+    }
+}
