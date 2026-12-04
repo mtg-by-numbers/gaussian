@@ -88,6 +88,8 @@ pub(super) struct Row {
     pub(super) mode_pick: gx_prog::spell::ModePick,
     /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
     pub(super) repl_defs: Vec<ReplDef>,
+    /// The token card id of each exile rider (`Program::repl_token`).
+    pub(super) rider_tokens: Vec<u16>,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.

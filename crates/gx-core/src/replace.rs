@@ -27,6 +27,7 @@ mod phase1;
 mod protection;
 mod qual;
 mod regen;
+mod rider;
 mod shield;
 pub(crate) mod unearth;
 pub use apnap::apnap_order;
@@ -340,6 +341,9 @@ fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8>) -> bool 
 /// (CR 615.7).
 fn affected_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
     let you = you_of(g, ch, e);
+    if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
+        return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
+    }
     let (itself, seat) = match affected(ev) {
         Affected::Seat(s) => (e.source == u32::from(s), Some(s)),
         Affected::Obj(v) => (v == e.source, controller_of(g, ch, v)),
@@ -541,6 +545,12 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         }
         routine::REDIRECT => {
             if let Some(to) = redirect_zone(g, &ev, arg) {
+                set(rows, ev.with_c(pack_dest(to, Pos::Top)));
+            }
+            result::MODIFIED
+        }
+        routine::EXILE_RIDER => {
+            if let Some(to) = redirect_zone(g, &ev, u16::from(crate::exec::zone_code::EXILE)) {
                 set(rows, ev.with_c(pack_dest(to, Pos::Top)));
             }
             result::MODIFIED

@@ -11,7 +11,8 @@ use gx_view::repl_index::{ReplDef, flags, routine};
 /// replacement at all under `NoReplacements` (no card is a source) and
 /// `ProgramReplDefsIgnored` (a program's definitions are dropped), none that
 /// prevent under `PreventionIgnored` (CR 615.1) and none that modify an
-/// amount under `ModifyIgnored` (CR 614.1a). A fixture, never a game.
+/// amount under `ModifyIgnored` (CR 614.1a), and no "instead" exile rider under
+/// `InsteadIgnored` (CR 614.1a). A fixture, never a game.
 pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
     match m {
         Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored => Vec::new(),
@@ -28,6 +29,13 @@ pub(super) fn defs(d: &Def, m: Mutation) -> Vec<ReplDef> {
             .iter()
             .copied()
             .filter(|x| !matches!(routine::form(x.routine), routine::ADD | routine::MULTIPLY))
+            .collect(),
+        Mutation::InsteadIgnored => d
+            .repl
+            .defs
+            .iter()
+            .copied()
+            .filter(|x| routine::form(x.routine) != routine::EXILE_RIDER)
             .collect(),
         _ => d.repl.defs.clone(),
     }
@@ -55,4 +63,18 @@ pub(super) fn routine(p: &ScenarioProgram, routine: u16) -> Option<ReplDef> {
         return None;
     }
     Some(def)
+}
+
+/// The token card id of rider `rider` of card `card` (`Program::repl_token`;
+/// CR 614.1a, 111.1). None under `ExileInsteadNoToken`: the card is exiled and
+/// no token is created.
+pub(super) fn token(p: &ScenarioProgram, card: u16, rider: u16) -> u16 {
+    if p.mutation == Mutation::ExileInsteadNoToken {
+        return 0;
+    }
+    p.face_row(card, 0)
+        .and_then(|r| p.rows.get(r))
+        .and_then(|r| r.rider_tokens.get(usize::from(rider)))
+        .copied()
+        .unwrap_or(0)
 }

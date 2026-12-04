@@ -1,0 +1,95 @@
+//! `gx-core::replace::rider`: "if a nontoken creature an opponent controls
+//! would die, instead exile it and create a token" (CR 614.1a, 614.6, 111.1).
+//!
+//! The entry is a `ZoneMove` of the `Die` class whose affected filter is
+//! `filter::OPPONENT_NONTOKEN_CREATURE` and whose routine is
+//! `routine::EXILE_RIDER`: [`super::rewrite`] sends the move to exile, and
+//! [`after`] stages the creation of the rider's token as a child row of that
+//! move, so the exile and the creation are one modified event (not a trigger).
+//! The token's card id is `Program::repl_token(source card, rider index)`, it
+//! is made under the source's controller (CR 111.2), and a controller who has
+//! left the game makes none (CR 800.4b).
+
+use super::{Event, K, ReplEntry, ReplError, Rows, controller_of, slot_of};
+use gx_state::event::EmitStore;
+use gx_state::event::emit::CREATE_TOKEN;
+use gx_state::free_scan;
+use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
+use gx_view::ce::part::Program;
+use gx_view::derive::View;
+use gx_view::repl_index::{EMPTY, routine};
+
+/// Whether `ev`'s object is a nontoken creature controlled by a player other
+/// than `you` (the `OPPONENT_NONTOKEN_CREATURE` affected filter).
+pub(super) fn nontoken_opponent_creature<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    obj: u32,
+    you: Option<u8>,
+) -> bool {
+    let (Some(si), Some(you)) = (slot_of(g, obj), you) else {
+        return false;
+    };
+    let Some(seat) = controller_of(g, ch, obj) else {
+        return false;
+    };
+    let token = g
+        .regions()
+        .slots
+        .get(si)
+        .is_none_or(|s| s.status & status::TOKEN != 0);
+    let creature = gx_view::chars::get(ch, si)
+        .is_some_and(|e| gx_view::chars::types(&e) & gx_view::trig_index::TYPE_CREATURE != 0);
+    seat != you && creature && !token
+}
+
+/// After entry `e` applied to row `at`: for an `EXILE_RIDER` entry whose move
+/// now ends in exile, stages the creation of its token right after it.
+#[cold]
+#[inline(never)]
+pub(super) fn after<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    if routine::form(e.routine) != routine::EXILE_RIDER {
+        return Ok(());
+    }
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let n = g.regions().n;
+    if ev.event_kind() != Some(K::ZoneMove) || unpack_dest(ev.c()).0 != zone::exile(n) {
+        return Ok(());
+    }
+    let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
+        return Ok(());
+    };
+    let card = g.regions().slots.get(src).map_or(0, |s| s.card);
+    let token = prog.repl_token(card, routine::arg(e.routine));
+    if token == 0 || crate::exec::each::left(g, seat) {
+        return Ok(());
+    }
+    // Staged creations carry a pre-picked free slot: start past every one a
+    // row of this batch already holds (CR 111.1).
+    let floor = rows
+        .rows()
+        .iter()
+        .filter(|r| r.event_kind() == Some(K::ZoneMove) && r.cause == Cause::Create as u8)
+        .map(|r| (r.a & 0xFFFF) as usize + 1)
+        .max()
+        .unwrap_or(0);
+    let r = g.regions();
+    let slot = free_scan::first_set_from(r.free, floor, r.slots.len()).ok_or(ReplError::Staging)?;
+    let make = Event::zone_move(
+        ev.batch,
+        slot as u32 | u32::from(token) << 16,
+        pack_dest(zone::battlefield(n), Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(token) | u32::from(seat) << 24)
+    .with_flags(CREATE_TOKEN);
+    rows.insert_child(at, make)?;
+    rows.set_applied(at + 1, EMPTY)
+}

@@ -517,7 +517,7 @@ fn abilities<'a>(
                 ea.push(e);
             }
             Ability::Prototype { .. } => {}
-            Ability::Replacement(r) => crate::replace::row(*r, &mut row.repl)?,
+            Ability::Replacement(r) => crate::replace::row(r, &mut row.repl)?,
             // "Can't be countered" (CR 101.2) is lowered by no family yet: its
             // `COUNTER` reader lands with M1L-16d, so the ability refuses.
             Ability::CantBeCountered => return Err("engine:cant be countered".into()),

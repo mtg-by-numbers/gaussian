@@ -9,7 +9,7 @@
 
 use super::{
     Chosen, DECLINE, Phase1, PullCx, ReplError, Rows, advance, apply_entry, decider, narrow,
-    owner_of, probe, protection, result, shield_answer_ok,
+    owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
@@ -50,7 +50,9 @@ where
         }
         let cand = probe(g, &idx, &ch, &ev, &rows.applied_of(cursor), rows.rows());
         if let Some(c) = chosen.take() {
-            answer_row(g, &idx, &ch, rows, cursor, &cand, c)?;
+            if let Some(i) = answer_row(g, &idx, &ch, rows, cursor, &cand, c)? {
+                rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(i))?;
+            }
             continue;
         }
         if repl_index::is_empty(&cand) {
@@ -68,6 +70,7 @@ where
             && !super::shield_contested(g, &idx, &ch, rows, cursor, first);
         if cant || lone {
             apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
+            rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(first))?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
@@ -97,7 +100,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     at: usize,
     cand: &Bits,
     c: Chosen,
-) -> Result<(), ReplError> {
+) -> Result<Option<usize>, ReplError> {
     let (sub, _) = narrow(idx, cand);
     let i = usize::from(c.entry & !DECLINE);
     if !repl_index::has(&sub, i) || !shield_answer_ok(g, idx, ch, rows, at, i, c) {
@@ -107,7 +110,8 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
         if let Some(a) = rows.applied.get_mut(at) {
             repl_index::insert(a, i);
         }
-        return Ok(());
+        return Ok(None);
     }
-    apply_entry(g, idx, ch, rows, at, i, c.amount)
+    apply_entry(g, idx, ch, rows, at, i, c.amount)?;
+    Ok(Some(i))
 }

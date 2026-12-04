@@ -35,7 +35,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Heartwood and Shard are scenario-proven faces in the scenario card table; the gx-compile IR has no predefined-token words |
 | 110.5-110.5d | Status: tapped, flipped, face down, phased out; not a characteristic; defaults at entry; only permanents | `gx-state::store` slot `status` bits, reset by `ZoneMove` | `table` | follows |
 | 111 | Group title | none | `definition` | none |
-| 111.1 | Effects create tokens | `gx-state::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows; gx follows (1 scn) |
+| 111.1 | Effects create tokens | `gx-state::zone` `ZoneMove{cause Create}` from zone `NONE`; a replacement rider (`gx-core::replace::rider`) stages the creation as a child row | `event` | follows; gx follows (1 scn) |
 | 111.2 | The creator owns the token; it enters under the creator's control | `gx-state::zone` `ZoneMove{cause Create}` owner and controller | `event` | follows; gx follows (1 scn) |
 | 111.3-111.4 | The effect sets the token's characteristics, name and subtypes | `gx-compile::routine` token definitions in the program | `compile` | follows; gx follows (1 scn) |
 | 111.5 | A token that can't enter (or copies an instant or sorcery) isn't created | `gx-core::replace` probe on `ZoneMove{cause Create}`; `gx-core::exec` spell-type check | `index` | follows; gx follows (1 scn) |

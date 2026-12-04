@@ -501,6 +501,12 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
+    /// The card id of the token face the `EXILE_RIDER` replacement of `card`
+    /// with rider index `rider` creates (CR 111.1, 614.1a); `0` for none.
+    fn repl_token(&self, card: u16, rider: u16) -> u16 {
+        let _ = (card, rider);
+        0
+    }
     /// Whether any routine serves a created replacement def (D-M1S-3).
     fn has_repl_routines(&self) -> bool {
         false

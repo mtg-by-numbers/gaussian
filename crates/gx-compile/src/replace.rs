@@ -12,6 +12,7 @@
 
 use crate::filter::Refusal;
 use gx_ir::ability::Repl;
+use gx_ir::filter::{CardType, Filter, Relation};
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -19,6 +20,8 @@ pub mod kind {
     pub const DAMAGE_DEALT: u8 = 25;
     /// A life gain (`GainLife`).
     pub const GAIN_LIFE: u8 = 21;
+    /// A zone move (`ZoneMove`).
+    pub const ZONE_MOVE: u8 = 0;
 }
 
 /// The replacement classes (`gx_view::repl_index::class`).
@@ -49,6 +52,8 @@ pub mod filter {
     pub const SELF: u16 = 1;
     /// The source's controller.
     pub const YOU: u16 = 2;
+    /// A nontoken creature a player other than the source's controller controls.
+    pub const OPPONENT_NONTOKEN_CREATURE: u16 = 4;
 }
 
 /// The entry routines (`gx_view::repl_index::routine`).
@@ -57,6 +62,8 @@ pub mod routine {
     pub const PREVENT: u8 = 2;
     /// Add `arg` to the amount (a modified event, CR 614.1a).
     pub const ADD: u8 = 4;
+    /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
+    pub const EXILE_RIDER: u8 = 10;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -88,10 +95,40 @@ pub struct ReplDef {
     pub source: u16,
 }
 
+/// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
+/// CR 700.4).
+pub const DIE: u16 = 1 << 1;
+
 /// Compiles `r` into `out`, a face's replacement definitions in printed
-/// order (CR 614.1, 615.1).
-pub fn row(r: Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
+/// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
+/// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
+pub fn row(r: &Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
     out.push(match r {
+        Repl::DiesExileInstead { objects, .. } => {
+            let want = Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::Opponent),
+                Filter::Not(Box::new(Filter::Token)),
+            ]);
+            if *objects != want {
+                return Err("engine:replacement objects".into());
+            }
+            let rider = out
+                .iter()
+                .filter(|d| (d.routine >> 12) as u8 == routine::EXILE_RIDER)
+                .count();
+            let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
+            ReplDef {
+                kind: kind::ZONE_MOVE,
+                zq: DIE,
+                qualifier: qual::ANY,
+                class: class::OTHER,
+                flags: 0,
+                routine: routine::code(routine::EXILE_RIDER, rider),
+                affected: filter::OPPONENT_NONTOKEN_CREATURE,
+                source: filter::ANY,
+            }
+        }
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,
@@ -108,7 +145,7 @@ pub fn row(r: Repl, out: &mut Vec<ReplDef>) -> Result<(), Refusal> {
             qualifier: qual::ANY,
             class: class::OTHER,
             flags: 0,
-            routine: routine::code(routine::ADD, u16::from(n)),
+            routine: routine::code(routine::ADD, u16::from(*n)),
             affected: filter::YOU,
             source: filter::ANY,
         },
