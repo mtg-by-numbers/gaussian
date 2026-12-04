@@ -39,15 +39,36 @@ fn pf_reads_cand_ctl(pf: Option<&ProgFilter>) -> bool {
     })
 }
 
-/// Whether static control entry `e` reads its source's controller (CR 613.8a):
-/// its output uses `EFFECT_CONTROLLER`, its scope filter reads "you", or its
-/// existence depends on a walk-time condition in `reserve`.
-fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bool {
-    e.record == NO_RECORD
-        && (p.arg == Part::EFFECT_CONTROLLER
-            || p.filter.ctl != Rel::Any
-            || e.reserve != 0
-            || pf_reads_you(pf))
+/// How static control entry `e` reads its source's controller (CR 613.8a).
+#[derive(PartialEq)]
+enum SourceRead {
+    /// Not at all.
+    No,
+    /// Only through a walk-time `CITYS_BLESSING` condition: a different
+    /// controller matters only if its blessing status differs.
+    Blessing,
+    /// Its output uses `EFFECT_CONTROLLER`, its scope filter reads "you", or
+    /// another walk-time condition in `reserve` counts the controller's board.
+    Controller,
+}
+
+/// How static control entry `e` reads its source's controller (CR 613.8a).
+fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> SourceRead {
+    use crate::ce::part::static_cond;
+    if e.record != NO_RECORD {
+        return SourceRead::No;
+    }
+    if p.arg == Part::EFFECT_CONTROLLER
+        || p.filter.ctl != Rel::Any
+        || pf_reads_you(pf)
+        || (e.reserve != 0 && e.reserve as u8 != static_cond::CITYS_BLESSING)
+    {
+        SourceRead::Controller
+    } else if e.reserve != 0 {
+        SourceRead::Blessing
+    } else {
+        SourceRead::No
+    }
 }
 
 /// Whether control entry `e` filters its members by candidate controller
@@ -141,9 +162,20 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
         .then(|| w.prog.part_filter(x.ce.routine, x.ce.part))
         .flatten();
     // Case A: source-controller dependency (changes `x`'s "you", existence, or output).
-    if reads_source_controller(&x.ce, &px, pf_x) {
+    let read = reads_source_controller(&x.ce, &px, pf_x);
+    if read != SourceRead::No {
         let src = x.ce.src as u16 as usize;
-        if w.walk.get(src).is_some_and(|e| e.controller() != seat) && reaches(w, &y.ce, &py, src) {
+        // CR 613.8a: a blessing-only read changes nothing when the blessing
+        // status under the new controller equals the current one.
+        let differs = |cur: u8| {
+            read == SourceRead::Controller
+                || crate::ce::seat_blessed(w.f, cur) != crate::ce::seat_blessed(w.f, seat)
+        };
+        if w.walk
+            .get(src)
+            .is_some_and(|e| e.controller() != seat && differs(e.controller()))
+            && reaches(w, &y.ce, &py, src)
+        {
             return Ok(true);
         }
     }

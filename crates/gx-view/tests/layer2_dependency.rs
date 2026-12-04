@@ -16,7 +16,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer, static_cond};
 use gx_view::derive::{self, Buffer, ViewId};
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
@@ -40,6 +40,7 @@ fn special(d: &Dv) -> u32 {
 /// - 14: a control Aura (613.1b)
 /// - 15: a Creature Enchantment giving all creatures to literal seat 2
 /// - 16: an Enchantment stealing creatures opponents control (`Rel::Opponent`)
+/// - 18: card 15 gated on the city's blessing (CR 702.131c)
 ///
 /// Routines:
 /// - 101: a control record on its source
@@ -97,7 +98,7 @@ impl Program for Prog {
                 name,
                 ..Face::default()
             },
-            15 => Face {
+            15 | 18 => Face {
                 types: CREATURE | ENCHANTMENT,
                 power: 2,
                 toughness: 2,
@@ -122,7 +123,7 @@ impl Program for Prog {
         match card {
             6 => &EQUIP,
             14 => &CTL_AURA,
-            15 => &CTL_LITERAL_2,
+            15 | 18 => &CTL_LITERAL_2,
             16 => &CTL_OPP_CREATURES,
             _ => &[],
         }
@@ -170,6 +171,16 @@ impl Program for Prog {
             },
             _ => return None,
         })
+    }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, card: u16, face: u8, i: u8) -> u8 {
+        if card == 18 && face == 0 && i == 0 {
+            static_cond::CITYS_BLESSING
+        } else {
+            static_cond::NONE
+        }
     }
 }
 
@@ -641,4 +652,55 @@ fn single_controller_filtered_control_entry_leaves_control_reached_clear() {
         0,
         "single part_filter CTRL_NE Layer-2 control entry leaves CONTROL_REACHED clear"
     );
+}
+
+/// Gives `seat` the city's blessing (CR 702.131c).
+fn bless(g: &mut St, d: &mut Dv, seat: u8) {
+    let ev = Event::new(K::Designate, 0)
+        .with_seat(seat)
+        .with_c(u32::from(gx_state::event::designation::CITYS_BLESSING));
+    em::<NoJournal>(g, d, ev, &[]);
+}
+
+/// CR 613.8a: a blessing-gated literal-seat control static holds under both
+/// the source's seat and the seat a newer Aura would give it to (both hold the
+/// city's blessing), so the Aura changes neither its existence nor what it
+/// does: no dependency, timestamp order, and the Aura applies last.
+#[test]
+fn blessing_gated_static_with_unchanged_blessing_does_not_depend_on_aura() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    bless(&mut g, &mut d, 0);
+    bless(&mut g, &mut d, 3);
+    let x = create(&mut g, &mut d, 0, 18, 0);
+    let y = create(&mut g, &mut d, 1, 14, 3);
+    attach_to(&mut g, &mut d, y, x);
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(
+        entry(&d, 0).controller(),
+        3,
+        "CR 613.8a: same blessing under both seats, y applies last"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
+}
+
+/// CR 613.8a guard: when the Aura's seat lacks the blessing, the static would
+/// stop applying, so it does depend on the Aura and applies after it.
+#[test]
+fn blessing_gated_static_depends_on_aura_that_changes_the_blessing() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    bless(&mut g, &mut d, 0);
+    let x = create(&mut g, &mut d, 0, 18, 0);
+    let y = create(&mut g, &mut d, 1, 14, 3);
+    attach_to(&mut g, &mut d, y, x);
+    pull_all(&g, &mut d, &mut w);
+    assert_eq!(
+        entry(&d, 0).controller(),
+        3,
+        "CR 613.8a: x is unblessed once y applies, so it stays under seat 3"
+    );
+    assert!(rebuilt_same(&g, &d, &mut w));
 }
