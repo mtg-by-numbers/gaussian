@@ -11,9 +11,14 @@
 //! does not know is shown as [`redact_slot`] leaves it: the unknown card,
 //! with its zone, owner, controller, counters, damage and public status.
 //!
+//! The control stack names hidden cards too (CR 400.2): a `Choose` frame's
+//! pick set, and for a framed kind its candidate set, and a `Resolve` frame's
+//! set registers are slot bitsets. [`redact_frames`] clears the bit of every
+//! hidden slot in them; every other frame byte is public (12 "Redact").
+//!
 //! [`sees`] and [`hidden`] are the per-slot query a session calls;
-//! [`redact_slot`] is the store-side half of 12's agreement check, whose
-//! blob-side half is `gx-blob::redact`. Both read only `KNOWN` and `ZONE`
+//! [`redact_slot`], [`redact_links`] and [`redact_frames`] are the store-side
+//! half of 12's agreement check, whose blob-side half is `gx-blob::redact`. Both read only `KNOWN` and `ZONE`
 //! and write nothing in the store. Cost: one byte test per slot asked; no
 //! game state, no derived buffer, nothing per event: a game with no
 //! session pays nothing.
@@ -22,7 +27,9 @@
 //! is computed on demand, not kept per transition.
 
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
+use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame, set_tail};
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone::{self, ZoneKind, status};
 
@@ -113,6 +120,81 @@ pub fn redact_links(
         }
     }
     k
+}
+
+/// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`;
+/// returns how many.
+fn clear_hidden(set: &mut [u8], slots: &[Slot], seat: u8, n: usize) -> usize {
+    let mut k = 0;
+    for (i, s) in slots.iter().enumerate() {
+        if let Some(b) = set.get_mut(i / 8)
+            && *b & (1 << (i % 8)) != 0
+            && hidden(s, seat, n)
+        {
+            *b &= !(1 << (i % 8));
+            k += 1;
+        }
+    }
+    k
+}
+
+/// Clears the bit of every slot hidden from `seat` in the control stack's
+/// slot bitsets (12 "Redact"): the pick set, and for a framed kind the
+/// candidate set, of every `Choose` frame of an object kind, and the set
+/// registers of every `Resolve` frame (CR 400.2). Answer kinds, headers and
+/// every other frame are public and stay. Walks `below` from the top frame,
+/// at most `depth` frames, and stops at a header that runs past `used`; works
+/// on a copy the caller owns. Returns how many bits it cleared.
+pub fn redact_frames(
+    frames: &mut [u8],
+    control: &Control,
+    slots: &[Slot],
+    seat: u8,
+    n: usize,
+) -> usize {
+    let used = usize::from(control.used).min(frames.len());
+    let mut at = usize::from(control.top);
+    let mut cleared = 0;
+    for _ in 0..control.depth {
+        let Some(&[kind, _, s0, s1, _, _, b0, b1]) = frames.get(at..at + frame::HEADER) else {
+            break;
+        };
+        let size = usize::from(u16::from_le_bytes([s0, s1]));
+        let below = u16::from_le_bytes([b0, b1]);
+        let end = at + size;
+        if size < frame::HEADER || end > used {
+            break;
+        }
+        let mut sets = None;
+        if kind == CHOOSE_KIND && size >= FrameChoose::SIZE {
+            let k = frames
+                .get(at + core::mem::offset_of!(FrameChoose, ckind))
+                .map_or(0x0f, |c| c & 0x0f);
+            let bytes = slots.len().div_ceil(8).next_multiple_of(8);
+            let count = 1 + usize::from(choose_pick::FRAMED_KINDS >> k & 1);
+            if choose_pick::OBJECT_KINDS >> k & 1 != 0 {
+                sets = Some((at + FrameChoose::SIZE, bytes, count));
+            }
+        } else if kind == RESOLVE_KIND && size > FrameResolve::SIZE {
+            let t = at + FrameResolve::SIZE;
+            let k = usize::from(frames.get(t + set_tail::K).copied().unwrap_or(0)).min(MAX_SETS);
+            sets = Some((t + set_tail::SETS, slots.len() / 8, k));
+        }
+        if let Some((from, bytes, count)) = sets
+            && bytes > 0
+            && from + count * bytes <= end
+            && let Some(sets) = frames.get_mut(from..from + count * bytes)
+        {
+            for set in sets.chunks_mut(bytes) {
+                cleared += clear_hidden(set, slots, seat, n);
+            }
+        }
+        if below == frame::NONE_BELOW {
+            break;
+        }
+        at = usize::from(below);
+    }
+    cleared
 }
 
 /// Pulls the view current; reports [`DeriveError::NotBuilt`]: the seat view

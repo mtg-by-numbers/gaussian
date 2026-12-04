@@ -22,6 +22,23 @@ use crate::store::d04_control_stack::{FrameResolve, FrameResolveSets};
 /// (gx-core `control::FrameKind::Resolve`, which a gx-core test pins equal).
 pub const RESOLVE_KIND: u8 = 6;
 
+/// The `Choose` frame's kind byte (gx-core `control::FrameKind::Choose`,
+/// pinned equal by a gx-core test). A seat blob redacts its pick sets.
+pub const CHOOSE_KIND: u8 = 7;
+
+/// Which `Choose` kinds (the low nibble of `ckind`) hold slots in their pick
+/// sets, as bitmasks over the kind number (CR 400.2: a seat blob must not tell
+/// which hidden cards were offered or chosen). Pinned against gx-core's kinds
+/// by a gx-core test.
+pub mod choose_pick {
+    /// Kinds whose picks are slots: HAND 0, PERMANENT 1, LIBRARY 4, MODAL 5,
+    /// OBJECT 8, SET 12. The others answer with masks, an index or an amount.
+    pub const OBJECT_KINDS: u16 = 1 << 0 | 1 << 1 | 1 << 4 | 1 << 5 | 1 << 8 | 1 << 12;
+    /// Kinds that keep a second slot bitset, their candidates, after the pick
+    /// set: LIBRARY 4, OBJECT 8, SET 12.
+    pub const FRAMED_KINDS: u16 = 1 << 4 | 1 << 8 | 1 << 12;
+}
+
 /// The `Resolve` frame's `obj` field byte offset (04-frame-resolve.toml):
 /// the resolving stack object a `TargetLki` fold names in `b` (CR 608.2h).
 pub const RESOLVE_OBJ: usize = core::mem::offset_of!(FrameResolve, obj);

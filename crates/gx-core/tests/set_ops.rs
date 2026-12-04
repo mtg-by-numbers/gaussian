@@ -246,6 +246,22 @@ fn the_sweep_finds_the_resolve_frame_kind() {
     );
 }
 
+/// A seat blob redacts a `Choose` frame by the kind tables of `gx-state`
+/// (`CHOOSE_KIND`, `choose_pick`); they match gx-core's kinds: a kind's picks
+/// are slots exactly when it is not an answer, and its candidate set exists
+/// exactly when it is framed.
+#[test]
+fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
+    use gx_core::control::choose::{kind, pick_shape};
+    use gx_state::event::emit::{CHOOSE_KIND, choose_pick};
+    assert_eq!(CHOOSE_KIND, gx_core::control::FrameKind::Choose as u8);
+    for k in 0..=kind::LAST {
+        let (objects, framed) = pick_shape(k);
+        assert_eq!(choose_pick::OBJECT_KINDS >> k & 1 != 0, objects, "kind {k}");
+        assert_eq!(choose_pick::FRAMED_KINDS >> k & 1 != 0, framed, "kind {k}");
+    }
+}
+
 /// "Destroy them; you lose 1 life for each put into a graveyard this way"
 /// (CR 400.7, 400.7j, 608.2c, 614.1a; 02 "Set registers"). Three invented
 /// permanents go into `s0`; one, "Stub Destroy Self To Exile", is exiled instead.

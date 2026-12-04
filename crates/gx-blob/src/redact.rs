@@ -10,7 +10,10 @@
 //! copiable values, no commander marker, no subgame origin and the public
 //! status bits only; then blanks the value of every linked-ability record
 //! (CR 607) whose owner is so hidden (702.106b), and seals the header's hash
-//! again. Zone, owner, controller, position and counters stay. It reads the
+//! again. In the control stack it clears the bit of every hidden slot in a
+//! `Choose` frame's object picks and candidates and in a `Resolve` frame's
+//! set registers (CR 400.2: they name hidden cards); every other frame byte is
+//! public (12 "Redact"). Zone, owner, controller, position and counters stay. It reads the
 //! blob's bytes only, never `gx-view`: `gx-view::seat_view` is the other
 //! half of 12's agreement check, and tests hold the two equal.
 //!
@@ -18,14 +21,19 @@
 //! re-canonicalisation, both wait on `canon` (the slot order is the
 //! identity today, so a slot's index is still in the seat blob).
 //!
-//! Cost: one pass over the slot and link sections; no allocation.
+//! Cost: one pass over the slot and link sections and a walk of at most
+//! `depth` frame headers; no allocation.
 
 use core::mem::offset_of;
 
 use crate::codec::{CodecError, Reader, check_blob, seal};
 use crate::schema::d12_state_blob::BlobHeader;
 use crate::schema::{Section, Wire, frame};
+use gx_state::event::emit::{
+    CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame as fr, set_tail,
+};
 use gx_state::store::d01_store_identity_zones::slot_at;
+use gx_state::store::d04_control_stack::{Control, FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone::{self, ZoneKind, status};
 
@@ -163,6 +171,21 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
             );
         }
     }
+    let (c0, c1) = payload(layout.sections, "control").ok_or(CodecError::Hash)?;
+    let (f0, f1) = payload(layout.sections, "frames").ok_or(CodecError::Hash)?;
+    let (head, tail) = dst
+        .split_at_mut_checked(f0)
+        .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
+    let ctl = head
+        .get(c0..c1)
+        .ok_or(CodecError::Truncated { at: c0, need: c1 })?;
+    let slots = head
+        .get(s0..s1)
+        .ok_or(CodecError::Truncated { at: s0, need: s1 })?;
+    let frames = tail
+        .get_mut(..f1 - f0)
+        .ok_or(CodecError::Truncated { at: f0, need: f1 })?;
+    blank_frames(frames, ctl, slots, seat, n);
     if let Some(at) = c.mark {
         blank_marks(dst.get_mut(at..).unwrap_or(&mut []));
     }
@@ -170,6 +193,70 @@ pub fn redact(layout: &Layout, blob: &[u8], seat: u8, out: &mut [u8]) -> Result<
     h.get(&mut Reader::new(out))?;
     seal(out, end, h)?;
     Ok(end)
+}
+
+/// Clears, in the slot bitset `set`, the bit of every slot hidden from `seat`.
+fn clear_hidden(set: &mut [u8], slots: &[u8], seat: u8, n: usize) {
+    for (b, byte) in set.iter_mut().enumerate() {
+        for k in 0..8 {
+            let i = b * 8 + k;
+            if *byte & (1 << k) != 0
+                && slots
+                    .get(i * slot_at::SIZE..(i + 1) * slot_at::SIZE)
+                    .is_some_and(|r| hidden(r, seat, n))
+            {
+                *byte &= !(1 << k);
+            }
+        }
+    }
+}
+
+/// Clears the hidden slots' bits in the control stack's slot bitsets: the
+/// pick set (and, for a framed kind, the candidate set) of a `Choose` frame
+/// of an object kind, and the set registers of a `Resolve` frame (12
+/// "Redact"). Walks `below` from the top frame, at most `depth` frames, and
+/// stops at a header that runs past `used` or the section.
+fn blank_frames(frames: &mut [u8], ctl: &[u8], slots: &[u8], seat: u8, n: usize) {
+    let used = usize::from(u16_at(ctl, offset_of!(Control, used))).min(frames.len());
+    let depth = ctl.get(offset_of!(Control, depth)).copied().unwrap_or(0);
+    let mut at = usize::from(u16_at(ctl, offset_of!(Control, top)));
+    let per = slots.len() / slot_at::SIZE;
+    for _ in 0..depth {
+        let Some(h) = frames.get(at..at + fr::HEADER) else {
+            return;
+        };
+        let size = usize::from(u16_at(h, fr::SIZE));
+        let below = u16_at(h, fr::BELOW);
+        let end = at + size;
+        if size < fr::HEADER || end > used {
+            return;
+        }
+        if h[fr::KIND] == CHOOSE_KIND && size >= FrameChoose::SIZE {
+            let k = frames[at + offset_of!(FrameChoose, ckind)] & 0x0f;
+            let bytes = per.div_ceil(8).next_multiple_of(8);
+            let from = at + FrameChoose::SIZE;
+            let sets = 1 + usize::from(choose_pick::FRAMED_KINDS >> k & 1);
+            if choose_pick::OBJECT_KINDS >> k & 1 != 0 && from + sets * bytes <= end {
+                for set in frames[from..from + sets * bytes].chunks_mut(bytes) {
+                    clear_hidden(set, slots, seat, n);
+                }
+            }
+        } else if h[fr::KIND] == RESOLVE_KIND && size > FrameResolve::SIZE {
+            let t = at + FrameResolve::SIZE;
+            let k = usize::from(frames.get(t + set_tail::K).copied().unwrap_or(0)).min(MAX_SETS);
+            let bytes = per / 8;
+            let from = t + set_tail::SETS;
+            if bytes > 0 && from + k * bytes <= end {
+                for set in frames[from..from + k * bytes].chunks_mut(bytes) {
+                    clear_hidden(set, slots, seat, n);
+                }
+            }
+        }
+        if below == fr::NONE_BELOW {
+            return;
+        }
+        at = usize::from(below);
+    }
 }
 
 /// Zeroes the saved bytes of every undo record in a mark section (cursor,

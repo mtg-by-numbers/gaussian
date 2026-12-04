@@ -264,6 +264,13 @@ const fn framed(k: u8) -> bool {
     k == kind::LIBRARY || k == kind::OBJECT || k == kind::SET
 }
 
+/// What a `Choose` frame of kind `k` keeps after its record: whether its picks
+/// are objects (not answers), and whether it has a candidate set. A seat blob's
+/// redaction (`gx_state::event::emit::choose_pick`) is pinned to this.
+pub fn pick_shape(k: u8) -> (bool, bool) {
+    (!answers(k), framed(k))
+}
+
 /// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
 /// candidate set. The per-slot loops choose between this and [`open`] once,
 /// before the loop, so the hand and permanent choices pay nothing for it.

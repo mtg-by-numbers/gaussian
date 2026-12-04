@@ -3,7 +3,7 @@
 //!
 //! For every seat in the game, `gx_blob::redact::redact` on the encoded store
 //! must match the encoding of a store copy redacted through
-//! `gx_view::seat_view::{redact_slots, redact_links}`. Buffers live on
+//! `gx_view::seat_view::{redact_slots, redact_links, redact_frames}`. Buffers live on
 //! [`Game`] so checking allocates nothing after setup.
 
 use super::{Game, Layout};
@@ -59,6 +59,7 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
             let r = g.copy.regions();
             seat_view::redact_slots(r.slots, seat, r.n);
             seat_view::redact_links(r.links, r.slots, seat, r.n);
+            seat_view::redact_frames(r.frames, r.control, r.slots, seat, r.n);
         }
         let e2 = g
             .copy
