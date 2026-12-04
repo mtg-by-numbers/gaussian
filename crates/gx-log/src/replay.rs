@@ -557,7 +557,7 @@ pub fn replay_into<St: ReplayStore>(
     for r in rec.log.rows() {
         let ev = Event::from_bytes(r);
         let logged = if is_mark_row(&ev) {
-            mark_row(st, index, u64::from(index), hash, &ev)?
+            mark_row(st, index, rec.base_tail + u64::from(index), hash, &ev)?
         } else {
             apply(st, d, &mut cx, index, &ev)?
         };
