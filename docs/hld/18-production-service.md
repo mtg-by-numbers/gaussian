@@ -50,7 +50,12 @@ The default table is a Commander table. `gx-web` seats the four decks of
 carries `bot_commanders` by seat, which `real::commander_lobby` fills and
 `Host::create` seats for a format row with the commander rule only (a
 constructed row starts a plain game); a table that cannot start is released
-at once, not left to age out. The browser's lobby ([21](21-web-client.md)) starts
+at once, not left to age out. A seat kind whose policy pays for no spell
+itself (`Info::needs_autopay`: `native-random`, `native-heuristic`) needs
+the table's automatic payment, asked by one rule
+([`table::check_autopay`](../../crates/gx-server/src/table.rs)) at table
+build and at the command line `gx-server --seats ...` alike. The browser's
+lobby ([21](21-web-client.md)) starts
 tables beside the default one: a deck by id (built in or imported), one
 person and three bots, each table with its own program linked from the card
 pool, at most `--tables N` of them.

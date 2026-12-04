@@ -63,7 +63,7 @@ gx_tests(
         "wire_golden",
     ],
     oracle = ORACLE,
-    compile_data = ["src/lib.rs", "tests/golden/wire.txt"],
+    compile_data = ["src/lib.rs", "src/bin/gx-server.rs", "tests/golden/wire.txt"],
     deps = DEPS + [
         "//crates/gx-encode:gx_encode",
     ],
