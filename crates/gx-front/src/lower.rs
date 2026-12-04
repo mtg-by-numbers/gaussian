@@ -14,6 +14,7 @@
 
 pub mod ability;
 pub mod cache;
+pub mod case;
 mod census;
 pub mod census_out;
 pub mod class;
@@ -64,6 +65,7 @@ use crate::census::{Census, Schema};
 use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::verdicts_cache_path;
+pub use case::CaseMarks;
 use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
 pub use census_out::census_into;
 pub use class::ClassLevel;
@@ -87,6 +89,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::WithPresentation",
     "Ability::Triggered",
     "Ability::Class",
+    "Ability::Mystery",
     "Ability::Prototype",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
@@ -400,39 +403,46 @@ fn intrinsic(card: &mut Card) {
     }
 }
 
-fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
+/// A lowered face: the card, its layout, its Class levels and its Case marks.
+type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
+
+fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
 }
 
 /// [`lower_face`] with the face's kicker costs known to the flow family, its
 /// card types known to the statics lowering (CR 205.2).
-fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
+fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt, cda::cda_size(f))?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     let self_types = card.types.clone();
-    let lowered: Result<(Layout, Vec<ClassLevel>), Refusal> =
+    let lowered: Result<(Layout, Vec<ClassLevel>, Option<CaseMarks>), Refusal> =
         statics::with_self_types(self_types, || {
             if f.layout == "class" {
                 Ok((
                     Layout::Class,
                     class::flatten_face(&mut card, one_shot, abs)?,
+                    None,
                 ))
+            } else if f.layout == "case" {
+                let marks = case::flatten_face(&mut card, one_shot, abs)?;
+                Ok((Layout::Case, Vec::new(), Some(marks)))
             } else if f.layout == "prototype" {
                 for a in abs {
                     push_ability(&mut card, one_shot, a)?;
                 }
                 proto::check_lowered(&card)?;
-                Ok((Layout::Prototype, Vec::new()))
+                Ok((Layout::Prototype, Vec::new(), None))
             } else {
                 for a in abs {
                     push_ability(&mut card, one_shot, a)?;
                 }
-                Ok((Layout::Normal, Vec::new()))
+                Ok((Layout::Normal, Vec::new(), None))
             }
         });
-    let (layout, levels) = lowered?;
+    let (layout, levels, case) = lowered?;
     if one_shot
         && !card
             .abilities
@@ -445,12 +455,12 @@ fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal
         return Err(shape("land with a cost"));
     }
     intrinsic(&mut card);
-    Ok((card, layout, levels))
+    Ok((card, layout, levels, case))
 }
 
 /// Lowers one face whose kinds all lower.
 pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
-    lower_face(f).map(|(card, _, _)| card)
+    lower_face(f).map(|(card, ..)| card)
 }
 
 /// One lowered pool card.
@@ -464,10 +474,13 @@ pub struct Lowered {
     pub kinds: BTreeSet<String>,
     /// The card.
     pub card: Card,
-    /// Card-frame layout (`Layout::Normal` unless Class or Prototype, CR 717.1, 719.1).
+    /// Card-frame layout (`Layout::Normal` unless Class, Case or Prototype, CR 717.1, 719.1).
     pub layout: Layout,
     /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
     pub levels: Vec<ClassLevel>,
+    /// Where a Case's to-solve trigger and solved abilities sit in
+    /// `card.abilities` (CR 720.3a, 720.3c); `None` for any other layout.
+    pub case: Option<CaseMarks>,
 }
 
 /// Per-card front-end refusal kinds by Oracle id (empty when lowered).
@@ -584,6 +597,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     }
     if !(f.layout == "normal"
         || (f.layout == "class" && class::is_class_face(&f.card))
+        || (f.layout == "case" && case::is_case_face(&f.card))
         || (f.layout == "prototype" && proto::is_prototype_face(&f.card)))
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
@@ -634,13 +648,14 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         return Err(missing);
     }
     lower_face(f)
-        .map(|(card, layout, levels)| Lowered {
+        .map(|(card, layout, levels, case)| Lowered {
             oracle_id: f.oracle_id.clone(),
             name: f.name.clone(),
             kinds,
             card,
             layout,
             levels,
+            case,
         })
         .map_err(|r| vec![r])
 }
