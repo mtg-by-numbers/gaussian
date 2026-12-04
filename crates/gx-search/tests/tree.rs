@@ -15,7 +15,9 @@
 //!   formula, and a second run allocates nothing (`tree/cost.rs`);
 //! - (i) a declaration root's candidates are macro variants and `macro_step`
 //!   plays them (`tree/macro_root.rs`);
-//! - (j) 100 simulations of every root fit the test budget (`tree/cost.rs`).
+//! - (j) 100 simulations of every root fit the test budget (`tree/cost.rs`);
+//! - (k) a priority mana ability is never a candidate or an edge, and a root
+//!   it empties to one candidate plays the base answer (`tree/mana.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! test takes it for writing, because the scope counters it reads are
@@ -31,6 +33,8 @@ mod fair;
 mod hand;
 #[path = "tree/macro_root.rs"]
 mod macro_root;
+#[path = "tree/mana.rs"]
+mod mana;
 #[path = "tree/perm.rs"]
 mod perm;
 #[path = "tree/roots.rs"]

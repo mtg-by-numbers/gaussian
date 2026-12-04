@@ -26,8 +26,12 @@
 //! (the base answer first, then ascending by key, at most six), count each
 //! existing edge's availability, add new edges while `v` has fewer than six,
 //! pick one by PUCT, apply it (a code, or the macro's steps), and walk to the
-//! next point of any seat. A missing child is created there and the leaf
-//! scored once; a child whose `(acting seat, kind)` is not the point this
+//! next point of any seat. A priority mana ability is never a candidate (D1
+//! (b): the base policy pays mana, and activating one keeps priority, so an
+//! edge for it would spend the budget without reaching the opponents), which
+//! leaves a point holding only a pass and mana abilities with one candidate:
+//! it is applied, never searched. A missing child is created there and the
+//! leaf scored once; a child whose `(acting seat, kind)` is not the point this
 //! world reached ends the simulation with a leaf too (`diverged`); otherwise
 //! the simulation descends. A searched point with one candidate is not a
 //! node: it is applied and the walk goes on.

@@ -25,12 +25,18 @@
 //!
 //! Two codes with one key (two copies of one basic land in hand) are one
 //! action: the first listed is kept.
+//!
+//! A priority mana ability (class [`class::MANA`]) is never a candidate: the
+//! base policy pays mana (D1 (b)), and activating a mana ability keeps
+//! priority, so an edge for one spends the simulation without ever reaching
+//! the opponents' actions. `pass` is never filtered, so a priority list always
+//! keeps at least that one edge.
 
 use core::fmt;
 
 use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::operand::{Action, Ref, decode, target};
-use gx_core::legal::{arg_of, class_of};
+use gx_core::legal::{arg_of, class, class_of};
 use gx_view::seat_view;
 
 use crate::determinise::St;
@@ -167,7 +173,7 @@ pub struct Cands {
     pub n: u8,
     /// The candidates: the base answer first, then ascending by key.
     pub c: [Cand; MAX_CANDIDATES],
-    /// Codes whose key the cut left out.
+    /// Codes the cap or the mana-ability filter left out.
     pub cut: u16,
     /// Codes keyed by their raw operand.
     pub raw: u16,
@@ -190,11 +196,44 @@ impl Cands {
     }
 }
 
+/// Whether `code` is a priority mana ability: class [`class::MANA`], never a
+/// searched candidate (D1 (b): the base policy pays mana).
+pub const fn unsearched(code: u32) -> bool {
+    class_of(code) == class::MANA
+}
+
+/// The index of the code the candidate list leads with: the base answer, or,
+/// when that is a priority mana ability and so never a candidate, the kept
+/// code with the smallest key -- a priority list's pass, which no filter
+/// removes; `None` when the base answer is not in the list or every code in it
+/// is a mana ability.
+fn lead(g: &St, dec: &Decision, searching: u8, codes: &[u32], base: u16) -> Option<usize> {
+    let b = usize::from(base);
+    let &bc = codes.get(b)?;
+    if !unsearched(bc) {
+        return Some(b);
+    }
+    let mut best: Option<(EdgeKey, usize)> = None;
+    for (i, &c) in codes.iter().enumerate() {
+        if unsearched(c) {
+            continue;
+        }
+        let k = key(g, dec, searching, c).0;
+        if best.is_none_or(|(bk, _)| k < bk) {
+            best = Some((k, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// The candidates at a searched point that is not a declaration: the key of
-/// `codes[base]` (the base policy's answer) first, then the other distinct
-/// keys ascending, cut to `cap` (clamped to `1..=MAX_CANDIDATES`).
+/// the leading code (the base policy's answer, or the kept code with the
+/// smallest key when the answer is a priority mana ability) first, then the
+/// other distinct keys ascending, cut to `cap` (clamped to
+/// `1..=MAX_CANDIDATES`). A priority mana ability is never a candidate (D1
+/// (b)), so a list holding only pass and mana abilities has exactly one.
 ///
-/// The order is a function of the key set and the base answer's key, never of
+/// The order is a function of the key set and the leading code's key, never of
 /// the list's order: a shuffled list gives the same keys (the code indices
 /// name each key's first listed code).
 pub fn candidates(
@@ -207,13 +246,13 @@ pub fn candidates(
 ) -> Cands {
     let cap = cap.clamp(1, MAX_CANDIDATES);
     let mut out = Cands::default();
-    let Some(&bc) = codes.get(usize::from(base)) else {
+    let Some(li) = lead(g, dec, searching, codes, base) else {
         return out;
     };
-    let (bk, braw) = key(g, dec, searching, bc);
+    let (bk, braw) = key(g, dec, searching, codes[li]);
     out.c[0] = Cand {
         key: bk,
-        code: base,
+        code: li as u16,
         variant: None,
     };
     out.n = 1;
@@ -224,8 +263,12 @@ pub fn candidates(
     let mut kept_base = 0u16;
     out.raw = u16::from(braw);
     for (i, &c) in codes.iter().enumerate() {
-        if i == usize::from(base) {
+        if i == li {
             kept_base += 1;
+            continue;
+        }
+        // A mana ability is never a candidate; `cut` counts it as left out.
+        if unsearched(c) {
             continue;
         }
         let (k, raw) = key(g, dec, searching, c);
