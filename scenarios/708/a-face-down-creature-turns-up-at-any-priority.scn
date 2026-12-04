@@ -4,7 +4,7 @@
 # with a spell on the stack: the special action needs neither an empty stack
 # nor a pass, and it uses no stack object of its own.
 scenario a-face-down-creature-turns-up-at-any-priority
-cites 708.7 116.2b
+cites 708.7 116.2b 117.1c
 source cr-rule 116.2b
 seats 2
 format duel

@@ -69,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 117.1 | Priority decides who may act unless an effect instructs | `gx-core::control::priority` | `frame` | follows |
 | 117.1a | Instant any time with priority; others main phase, empty stack | `gx-view::cast_cand` timing column | `view` | follows |
 | 117.1b | Activated abilities any time with priority | `gx-view::cast_cand` activation rows | `view` | follows |
-| 117.1c | Special-action timing | `gx-core::legal` per-action timing flag | `decision` | follows |
+| 117.1c | Special-action timing | `gx-core::legal` per-action timing flag; the turn-face-up special action is offered with a spell on the stack (`scenarios/708/a-face-down-creature-turns-up-at-any-priority.scn`) | `decision` | follows |
 | 117.1d | Mana abilities with priority, while paying, or when asked | `gx-core::mana` mana-ability rows in Priority and Cast payment decisions | `decision` | follows: no manual mana abilities at priority |
 | 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows |
 | 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records; `control::trigger` | `index` | follows |

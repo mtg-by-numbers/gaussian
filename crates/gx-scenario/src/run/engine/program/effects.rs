@@ -1,14 +1,18 @@
 //! A def's `effect` words (w7-effect; CR 611.2): one continuous effect
-//! until end of turn that its spell makes, with its layer parts and, when
-//! the def has no `does`, the routine that makes it (`ADD_EFFECT`; 02 "Op
+//! until end of turn, or until end of combat when the word ends `eoc`
+//! (CR 500.5a), that its spell makes, with its layer parts and, when the
+//! def has no `does`, the routine that makes it (`ADD_EFFECT`; 02 "Op
 //! catalogue"). Scope `target` is the spell's target `r0`; `each-yours`
 //! and `each` fill set register `s0` from the def's first `filter` and
-//! lock it (CR 611.2c). Mutations (`mutant::effects`): `EffectNeverEnds`
-//! makes it with no duration, `PumpIgnored` zeroes its layer-7c pump parts.
+//! lock it (CR 611.2c). Mutations: `EffectNeverEnds` (`mutant::effects`)
+//! makes it with no duration, `PumpIgnored` zeroes its layer-7c pump parts,
+//! `EocIsEndOfTurn` (`mutant::pb1`) gives an `eoc` effect the end-of-turn
+//! duration.
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
 use crate::run::engine::mutant::cr2_layers::M;
+use gx_state::event::emit::dur;
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
 use std::borrow::Cow;
 
@@ -72,7 +76,14 @@ pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
     if d.does.is_some() {
         return None;
     }
-    let dur = if m == Mutation::EffectNeverEnds { 0 } else { 1 };
+    let dur = if m == Mutation::EffectNeverEnds {
+        dur::INDEFINITE
+    } else if first.eoc && m != Mutation::EocIsEndOfTurn {
+        // CR 500.5a: until end of combat, ended as the combat phase ends.
+        dur::END_OF_COMBAT
+    } else {
+        dur::END_OF_TURN
+    };
     Some(match first.scope {
         EffectScope::Target => format!("ADD_EFFECT #0, r0, #{dur}; RET"),
         EffectScope::EachYours | EffectScope::Each => format!(

@@ -67,7 +67,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows |
 | 500.4 | Effects lasting until a step or phase end as it begins | `gx-core::control::step` Begin: `CeEnd` by duration | `frame` | partial: until-your-next-turn expiry timing |
 | 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool` | `frame` | follows |
-| 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase | `frame` | follows |
+| 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase; `ADD_EFFECT`'s `dur::END_OF_COMBAT` (`scenarios/500/until-end-of-combat-lasts-through-the-end-of-combat-step.scn`) | `frame` | follows |
 | 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows |
 | 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows |
 | 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows |

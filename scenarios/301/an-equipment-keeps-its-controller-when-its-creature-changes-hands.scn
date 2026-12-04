@@ -1,0 +1,42 @@
+# An Equipment's controller is its own, not its host creature's (CR 301.5d):
+# a control effect on the equipped creature moves the creature, and the
+# Equipment stays with the seat that controls it, still attached.
+scenario an-equipment-keeps-its-controller-when-its-creature-changes-hands
+cites 301.5d
+source cr-rule 301.5d
+seats 4
+format duel
+tag attach control multiplayer
+def "Field Hound" creature 2/2
+def "Iron Spur" artifact equipment equip {1}
+def "Borrowed Will" instant cost {0} target creature effect control target eot
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @hound
+card p2 hand "Borrowed Will" as @will
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+controller @hound p1
+controller @spur p1
+attached @spur @hound
+
+[actions]
+p1 pass
+p2 cast @will target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @hound p2
+controller @spur p1
+attached @spur @hound
+decision p1 priority main1

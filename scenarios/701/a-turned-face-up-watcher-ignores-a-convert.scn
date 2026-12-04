@@ -1,0 +1,44 @@
+# Converting a double-faced permanent is not turning it face up or face down
+# (CR 701.28b): a permanent that watches for a permanent being turned face up
+# does not trigger, while the converted face's own "transforms" trigger does.
+# The watcher is another seat's, so the two triggers need no order.
+scenario a-turned-face-up-watcher-ignores-a-convert
+cites 701.28b
+source cr-rule 701.28b
+seats 2
+format duel
+tag faces triggers
+def "Dusk Herald" creature 1/1 back "Night Herald" layout transforming
+def "Night Herald" creature 3/3 triggered transforms "GAIN_LIFE ctx.controller, #3; RET"
+def "Dawn Watcher" enchantment triggered turned-face-up "GAIN_LIFE ctx.controller, #5; RET"
+def "Moon Rite" sorcery cost {0} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Dusk Herald" as @h
+card p2 battlefield "Dawn Watcher" as @watcher
+card p1 hand "Moon Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite target @h
+p1 pass
+p2 pass
+
+[expect]
+power @h 3
+back-face-up @h
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+life p2 20
+events SetFace 1
+events TurnFaceUp 0
