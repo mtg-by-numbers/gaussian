@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-03T18:27",
+  "as_of": "2026-12-04T02:40",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -10,508 +10,784 @@
   ],
   "sections": [
     {
-      "name": "Foundation",
+      "name": "Milestones and owner gates",
       "rows": [
         {
-          "name": "Design docs: a home for every rule id",
-          "start": "2026-11-29T03:04",
-          "end": "2026-11-29T05:30",
-          "state": "done",
-          "measure": "3,329 rule ids homed"
+          "id": "GATE-FLOW",
+          "name": "Flow gate: landing, overlap, issue changes in",
+          "start": "2026-12-06",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "F1 to F4 merged; lanes at target, 8 ready",
+          "after": [
+            "F1",
+            "F2",
+            "F3",
+            "F4"
+          ],
+          "gate": "signed (D-AUD-3, D-AUD-4, D-AUD-5)",
+          "done_when": "two days running: lanes at target, a finished lane has a pull request inside 30 minutes, no open issue holds two findings"
         },
         {
-          "name": "Workspace, gate and CI",
-          "start": "2026-11-29T05:30",
-          "end": "2026-11-29T05:45",
-          "state": "done",
-          "measure": "one required check"
+          "id": "LOCK-ON",
+          "name": "Lockstep on: every decision compared, all day",
+          "start": "2026-12-08",
+          "end": "2026-12-08",
+          "state": "planned",
+          "measure": "two hand runs; 26 to 48 of 200 excluded",
+          "after": [
+            "X-ADAPT",
+            "X-LOCK"
+          ],
+          "gate": "signed (D-AUD-5e), report-only",
+          "done_when": "a standing run compares every decision with the reference engine on the substituted lists, excludes no game, and files each new first difference once"
         },
         {
-          "name": "Merge queue: gate groups, batches, lab",
-          "start": "2026-11-29T23:53",
-          "end": "2026-12-04",
-          "state": "active",
-          "measure": "gate groups, lab, pins; pins skipped, pages gated"
+          "id": "M1B",
+          "name": "M1b: all 400 cards of four decks compile",
+          "start": "2026-12-10",
+          "end": "2026-12-10",
+          "state": "planned",
+          "measure": "308 of 400; 90 cards blocked by 121 kinds",
+          "after": [
+            "M1-TAIL",
+            "M1-CMDR"
+          ],
+          "gate": "none",
+          "done_when": "the per-merge measure prints blocked_cards=0 and four of four commanders, with no stand-in and no stripped line"
         },
         {
-          "name": "Derived pins: one writer, the pins workflow",
-          "start": "2026-12-01T01:00",
-          "end": "2026-12-01T02:03",
-          "state": "done",
-          "measure": "pins workflow finds cargo"
+          "id": "M1",
+          "name": "M1: verdict MET, owner closes issue #1548",
+          "start": "2026-12-12",
+          "end": "2026-12-12",
+          "state": "planned",
+          "measure": "verdict NOT MET; issue #1548 open",
+          "after": [
+            "M1B",
+            "M1-VERDICT",
+            "M1-STALL"
+          ],
+          "gate": "owner closes issue #1548 (D-AUD-9)",
+          "done_when": "the verdict and replay tests exit 0 on main: 400 cards real, lists link, CR 903.5 holds, seeds 1 to 8 end in 240 turns with no stall and no allocation, each game repeats and replays byte-equal"
         },
         {
-          "name": "Store, events, journal, program",
-          "start": "2026-11-29T05:37",
-          "end": "2026-11-29T07:12",
-          "state": "done",
-          "measure": "waves 1 and 2"
+          "id": "M2",
+          "name": "M2: four decks agree across engines",
+          "start": "2026-12-19",
+          "end": "2026-12-19",
+          "state": "planned",
+          "measure": "0 of 174 compared games identical",
+          "after": [
+            "M1",
+            "X-LOCK",
+            "X-DIAG",
+            "X-PAY"
+          ],
+          "gate": "bar signed (D-AUD-9)",
+          "done_when": "on the M1 decks every compared cross-engine game is identical or its first difference has an issue citing the deciding rule; zero stalls over 200 seeds per policy"
         },
         {
-          "name": "Control stack and turn structure",
-          "start": "2026-11-29T07:30",
-          "end": "2026-11-29T08:20",
-          "state": "done",
-          "measure": "wave 3"
-        },
-        {
-          "name": "Replay of whole logs: every folded kind",
-          "start": "2026-12-02T18:00",
-          "end": "2026-12-03T05:09",
-          "state": "done",
-          "measure": "every folded kind & open undo marks replay"
-        },
-        {
-          "name": "Subgames: Nest layout (gx-state)",
-          "start": "2026-12-15",
+          "id": "M3",
+          "name": "M3: rule decks, bots, search and net, a person",
+          "start": "2026-12-31",
           "end": "2026-12-31",
           "state": "planned",
-          "open": true,
-          "measure": "gx-state::nest stub"
-        },
-        {
-          "name": "Facts word and engine link registry (D-ARCH1)",
-          "start": "2026-12-03",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "facts word, monstrous & phasing bits, canon; links pending"
-        },
-        {
-          "name": "Runtime target LKI: frame tail, one kind (D-LKI1 A)",
-          "start": "2026-12-03",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "frame tail, TargetLki, readers & guards in; scenarios next"
-        },
-        {
-          "name": "Card data as a Bazel repository rule (#479)",
-          "start": "2026-12-03",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "oracle.bzl, front, bench & compile; gate & census next"
+          "measure": "0 of 4 parts met; deck count not named",
+          "after": [
+            "RULE-DECKS-V",
+            "P-STORIES",
+            "BOT-H",
+            "S5",
+            "S6",
+            "HUM-2"
+          ],
+          "gate": "bar signed (D-AUD-10); the owner names the deck count",
+          "done_when": "several real decks chosen for the rules they exercise pass the verdict and every rule their games reach follows in the ledger; heuristic bots play them; a search seat with a network leaf plays them; a person plays a seat through the reference web client"
         }
       ]
     },
     {
-      "name": "Rules machinery",
+      "name": "Rules first: ledger and lockstep",
       "rows": [
         {
-          "name": "Replacement, layers, triggers, SBA, casting",
-          "start": "2026-11-29T08:30",
-          "end": "2026-11-29T11:25",
-          "state": "done",
-          "measure": "fixes in review round"
-        },
-        {
-          "name": "Combat, keywords, players leaving",
-          "start": "2026-11-29T10:56",
-          "end": "2026-11-29T11:45",
-          "state": "done",
-          "measure": "48 keyword bits"
-        },
-        {
-          "name": "Leaving the game, deathtouch mark",
-          "start": "2026-11-29T23:31",
-          "end": "2026-11-30T08:49",
-          "state": "done",
-          "measure": "800.4a batches, 704.5h mark"
-        },
-        {
-          "name": "Departure chain and deferred concessions",
-          "start": "2026-12-02T22:30",
-          "end": "2026-12-03T18:27",
-          "state": "done",
-          "measure": "two-batch leave, shields first, bounded, deferred concede"
-        },
-        {
-          "name": "Commander",
-          "start": "2026-11-29T12:02",
-          "end": "2026-12-03",
-          "state": "active",
-          "measure": "identity & life cost, mana, filter, LKI, costmods"
-        },
-        {
-          "name": "Attachments, control change, protection",
-          "start": "2026-11-29T13:40",
-          "end": "2026-11-29T21:56",
-          "state": "done",
-          "measure": "attach, protect, control change in"
-        },
-        {
-          "name": "Combat requirements and costs",
-          "start": "2026-12-01T20:00",
-          "end": "2026-12-01T20:29",
-          "state": "done",
-          "measure": "block-requirement solver, attack and block costs"
-        },
-        {
-          "name": "Exchange control",
-          "start": "2026-12-01T20:00",
-          "end": "2026-12-01T20:29",
-          "state": "done",
-          "measure": "two layer-2 control effects"
-        },
-        {
-          "name": "Prevention and regeneration shields",
-          "start": "2026-12-02T19:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "shields, split floor, regen, prog repls; lowering pending"
-        },
-        {
-          "name": "Copies, faces, the remaining keywords",
-          "start": "2026-11-29T13:50",
-          "end": "2026-12-31",
-          "state": "active",
-          "measure": "morph, ward life, convoke, unearth, monstrous, phasing",
-          "open": true
-        },
-        {
-          "name": "Class, Case and Prototype layouts",
-          "start": "2026-11-30",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "prototype & class compiled, copy tests; case pending"
-        },
-        {
-          "name": "Monarch and initiative designations",
-          "start": "2026-11-30",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "monarch statics compiled; initiative lowering pending"
-        },
-        {
-          "name": "MDFC lands and DFC transform",
-          "start": "2026-11-30",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "engine + restamps in; card lowering pending"
-        },
-        {
-          "name": "Battles and Sieges",
-          "start": "2026-12-01T20:00",
-          "end": "2026-12-01T22:06",
-          "state": "done",
-          "measure": "stored protector, zero-defense SBA, defeat trigger"
-        },
-        {
-          "name": "Layer dependency order (CR 613.8)",
-          "start": "2026-12-02T23:00",
-          "end": "2026-12-03T04:52",
-          "state": "done",
-          "measure": "layers 2, 4, 6 and 7a to 7d in dependency order"
-        }
-      ]
-    },
-    {
-      "name": "Cards",
-      "rows": [
-        {
-          "name": "Front end: proof of concept",
-          "start": "2026-11-29T11:30",
-          "end": "2026-11-29T12:21",
-          "state": "done",
-          "measure": "parser release read"
-        },
-        {
-          "name": "Lowering card text, family by family",
-          "start": "2026-11-29T12:21",
-          "end": "2026-12-31",
-          "state": "active",
-          "open": true,
-          "from": "{compiled:,} of {cards:,} cards compile"
-        },
-        {
-          "name": "Triggered abilities from real cards",
-          "start": "2026-11-29T14:29",
-          "end": "2026-11-29T15:01",
-          "state": "done",
-          "measure": "through the trigger path"
-        },
-        {
-          "name": "Ability targets and costs",
-          "start": "2026-11-29T15:08",
-          "end": "2026-11-29T15:09",
-          "state": "done",
-          "measure": "sacrifice, discard, life costs"
-        },
-        {
-          "name": "Subtypes in faces, filters, layer 4",
-          "start": "2026-11-29T15:41",
-          "end": "2026-11-29T15:47",
-          "state": "done",
-          "measure": "another-target filters in"
-        },
-        {
-          "name": "Static abilities from card text",
-          "start": "2026-11-29T16:45",
-          "end": "2026-11-29T17:31",
-          "state": "done",
-          "measure": "pump and keyword grants"
-        },
-        {
-          "name": "Token making from card text",
-          "start": "2026-11-29T19:20",
-          "end": "2026-11-29T19:34",
-          "state": "done",
-          "measure": "fixed, counted and X recipes"
-        },
-        {
-          "name": "Continuous effects a spell makes",
-          "start": "2026-11-29T19:34",
-          "end": "2026-11-29T19:53",
-          "state": "done",
-          "measure": "until end of turn, targets"
-        },
-        {
-          "name": "Wave 10 families: enter, any-of, arith, if and may",
-          "start": "2026-11-30T05:30",
-          "end": "2026-11-30T21:59",
-          "state": "done",
-          "measure": "enter, any-of, arith, if/may, library"
-        },
-        {
-          "name": "Wave 11 phase 0: pay from the pool, fixes",
-          "start": "2026-11-30T05:49",
-          "end": "2026-11-30T21:38",
-          "state": "done",
-          "measure": "nine items in, refs designed; real lists with stand-ins"
-        },
-        {
-          "name": "Precon decks: card families and substitution",
-          "start": "2026-12-02T07:18",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "choices, escalate, CDA parts, dies-target, trigger player"
-        },
-        {
-          "name": "Milestone M1: four precon decks, every card real",
-          "start": "2026-12-02T05:54",
-          "end": "2026-12-16",
-          "state": "active",
-          "measure": "verdict tests; CDA parts, identity life, event player in"
-        }
-      ]
-    },
-    {
-      "name": "Wave 11 and 12",
-      "rows": [
-        {
-          "name": "Seams: nine families in their own files",
-          "start": "2026-11-30T20:00",
-          "end": "2026-11-30T21:59",
-          "state": "done",
-          "measure": "nine files, no behaviour change"
-        },
-        {
-          "name": "Cycling: abilities from a hand",
-          "start": "2026-11-30T20:00",
-          "end": "2026-12-01T01:17",
-          "state": "done",
-          "measure": "cycling and hand abilities in"
-        },
-        {
-          "name": "Characteristic-defining and type-changing",
-          "start": "2026-11-30T20:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "counted P/T CDAs & static parts compiled; other CDAs next"
-        },
-        {
-          "name": "Optional payments",
-          "start": "2026-11-30T20:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "kicker, multikicker, kicked reads; targets pending"
-        },
-        {
-          "name": "Entry grants: other permanents enter with counters",
-          "start": "2026-12-02T17:00",
-          "end": "2026-12-02T19:59",
-          "state": "done",
-          "measure": "engine, lowering, real-card wiring"
-        },
-        {
-          "name": "Entry choices: as this enters, choose",
-          "start": "2026-12-03T03:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "entry choices, APNAP, 614.12 projection; lowering pending"
-        },
-        {
-          "name": "Conditional statics and activation conditions",
-          "start": "2026-12-02T19:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "untapped, controls-N walk, cmdr, life, unless; lowering"
-        },
-        {
-          "name": "Library looks: look, take, reveal until",
-          "start": "2026-12-02T20:00",
-          "end": "2026-12-03T01:46",
-          "state": "done",
-          "measure": "look, take, reveal-until ops, lowering & compile"
-        },
-        {
-          "name": "Casting from other zones, flashback",
-          "start": "2026-11-30T20:00",
-          "end": "2026-11-30T23:02",
-          "state": "done",
-          "measure": "flashback, own reductions"
-        },
-        {
-          "name": "For each player",
-          "start": "2026-11-30T20:00",
-          "end": "2026-11-30T23:04",
-          "state": "done",
-          "measure": "each player, each opponent"
-        },
-        {
-          "name": "More mana, restricted mana",
-          "start": "2026-11-30T20:00",
-          "end": "2026-12-01T01:17",
-          "state": "done",
-          "measure": "chosen type, restricted mana"
-        },
-        {
-          "name": "Damage triggers",
-          "start": "2026-11-30T23:00",
-          "end": "2026-11-30T23:52",
-          "state": "done",
-          "measure": "combat damage as a trigger"
-        },
-        {
-          "name": "Damage triggers per recipient",
-          "start": "2026-12-02T20:00",
-          "end": "2026-12-02T21:58",
-          "state": "done",
-          "measure": "one trigger per damaged recipient"
-        },
-        {
-          "name": "Discard",
-          "start": "2026-11-30T23:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "routine ops in; discard trigger stub"
-        },
-        {
-          "name": "Rule-changing statics",
-          "start": "2026-11-30T23:00",
-          "end": "2026-12-01T00:25",
-          "state": "done",
-          "measure": "can't attack, block, be blocked"
-        },
-        {
-          "name": "Event references",
-          "start": "2026-12-01",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "player & object subjects compiled, group sum; amount next"
-        },
-        {
-          "name": "Object properties",
-          "start": "2026-12-01",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "attached-to, host, LKI host, group sum, target damage"
-        },
-        {
-          "name": "Target opponent",
-          "start": "2026-11-30T23:00",
-          "end": "2026-12-01T02:21",
-          "state": "done",
-          "measure": "opponent and planeswalker targets"
-        },
-        {
-          "name": "Modal spells",
-          "start": "2026-12-01",
-          "end": "2026-12-01T19:31",
-          "state": "done",
-          "measure": "choose one with a target per mode"
-        },
-        {
-          "name": "Several modes, escalate and trigger modes",
-          "start": "2026-12-03T00:00",
-          "end": "2026-12-03T01:58",
-          "state": "done",
-          "measure": "multi-mode cast, escalate surcharge, trigger modes"
-        }
-      ]
-    },
-    {
-      "name": "Proof",
-      "rows": [
-        {
+          "id": "P-LEDGER",
           "name": "Scenario ledger: rules proven by mutants",
           "start": "2026-11-29T05:54",
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "from": "{follows:,} of {ids:,} rule ids"
+          "from": "{follows:,} of {ids:,} rule ids",
+          "after": [],
+          "gate": "none",
+          "done_when": "the primary measure: counted on every merge, never falls, and rises every day a rules lane runs"
         },
         {
-          "name": "CR compliance wave 1: twelve lanes",
-          "start": "2026-11-30T23:00",
-          "end": "2026-12-01T01:59",
-          "state": "done",
-          "measure": "273 more rule ids follow"
-        },
-        {
-          "name": "CR compliance wave 2: fourteen lanes",
-          "start": "2026-12-01T02:05",
-          "end": "2026-12-05",
-          "state": "active",
-          "measure": "CR bundles, rule-map gx status, expect & mutant sweeps"
-        },
-        {
-          "name": "Proof strength: red-first, scoped & prod mutants",
-          "start": "2026-12-02T02:23",
-          "end": "2026-12-02T09:11",
-          "state": "done",
-          "measure": "red-first gate, scoped & prod mutants, proving page"
-        },
-        {
-          "name": "Corpus line coverage (tools/coverage)",
-          "start": "2026-12-02T05:00",
-          "end": "2026-12-02T11:07",
-          "state": "done",
-          "measure": "LCOV, ever-covered ratchet, mutant join, pins & page"
-        },
-        {
-          "name": "Reviews and audits of main",
-          "start": "2026-11-29T08:00",
+          "id": "P-STORIES",
+          "name": "Rule stories: reached rules first",
+          "start": "2026-12-04",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "review bundles, audit sweeps, freeze & seat-view checks",
-          "open": true
+          "open": true,
+          "measure": "96 story issues open, unranked",
+          "after": [],
+          "gate": "a rules lane now; the largest share after M1",
+          "done_when": "stories are ranked by rules a lockstep difference cites, then rules real-deck games reach; each closes with a scenario and a mutant; rules nothing reaches wait"
         },
         {
+          "id": "X-STATE",
           "name": "Cross-engine state comparison",
           "start": "2026-11-29T22:16",
-          "end": "2026-12-17",
+          "end": "2026-12-19",
           "state": "active",
-          "measure": "canonical order, facts/ring_bearer canon, facet diff"
+          "measure": "0 of 174 compared games identical",
+          "after": [],
+          "gate": "none",
+          "done_when": "milestone M2"
         },
         {
-          "name": "Cross-engine harness (gx-oracle)",
-          "start": "2026-12-02",
-          "end": "2026-12-17",
+          "id": "X-ADAPT",
+          "name": "Adapters encode every decision",
+          "start": "2026-12-04",
+          "end": "2026-12-08",
           "state": "active",
-          "measure": "adapters, parity runner, mode 9, attack-tax & Go canon"
+          "measure": "26 to 48 of 200 games excluded",
+          "after": [],
+          "gate": "none",
+          "done_when": "zero games excluded on the substituted lists over 200 seeds per policy"
         },
         {
-          "name": "Portable heuristic and BotView (xengine)",
-          "start": "2026-12-02T10:16",
+          "id": "X-LOCK",
+          "name": "Lockstep with the reference engine, standing",
+          "start": "2026-12-04",
+          "end": "2026-12-31",
+          "state": "active",
+          "open": true,
+          "measure": "run by hand twice; patched build in work",
+          "after": [],
+          "gate": "signed (D-AUD-5e), report-only",
+          "done_when": "a standing run plays fresh seeds decision by decision against the fast reference engine, on the substituted lists now and on each real list as it clears; identical share, depth and difference classes are published daily"
+        },
+        {
+          "id": "X-DIAG",
+          "name": "Each first difference diagnosed by rule",
+          "start": "2026-12-04",
+          "end": "2026-12-19",
+          "state": "active",
+          "measure": "11 difference classes named on Dec 04",
+          "after": [
+            "X-ADAPT"
+          ],
+          "gate": "none",
+          "done_when": "no difference class is older than 48 hours without an issue citing the deciding rule and naming the engine that is wrong; each fix here has a scenario and a mutant"
+        },
+        {
+          "id": "X-PAY",
+          "name": "One written payment rule, every engine",
+          "start": "2026-12-05",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "payment is the largest difference class",
+          "after": [
+            "X-ADAPT"
+          ],
+          "gate": "signed (the written payment rule stands)",
+          "done_when": "the payment class is zero in the lockstep report"
+        },
+        {
+          "id": "P-STRENGTH",
+          "name": "Proof strength: red-first, coverage ratchet",
+          "start": "2026-12-02T02:23",
+          "end": "2026-12-12",
+          "state": "active",
+          "measure": "red-first in; ratchet report-only",
+          "after": [],
+          "gate": "signed; the ratchet arms after a report-only week",
+          "done_when": "the coverage ratchet is armed and a refusal-only proof is rejected"
+        }
+      ]
+    },
+    {
+      "name": "Rules correctness",
+      "rows": [
+        {
+          "id": "B0",
+          "name": "Review rounds of main so far",
+          "start": "2026-11-29T08:00",
+          "end": "2026-12-04T02:40",
+          "state": "done",
+          "measure": "84 of 98 bug issues closed",
+          "after": [],
+          "gate": "none",
+          "done_when": "done"
+        },
+        {
+          "id": "B1",
+          "name": "Open findings burned down, engine first",
+          "start": "2026-12-04",
+          "end": "2026-12-08",
+          "state": "active",
+          "measure": "about 28 items open in 14 issues",
+          "after": [
+            "F3"
+          ],
+          "gate": "at most 3 of 15 lanes until M1 (D-AUD-2)",
+          "done_when": "no open engine finding older than 48 hours without a merged fix or a queued brief; each fix has a scenario that fails without it and a mutant"
+        },
+        {
+          "id": "B2",
+          "name": "Shipped limits get their finishing briefs",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "four shipped limits have no brief",
+          "after": [],
+          "gate": "none",
+          "done_when": "every partial row of the rule map and every declared limit in a merged pull request names a queued brief"
+        },
+        {
+          "id": "B3",
+          "name": "Class guards: a check closes a defect class",
+          "start": "2026-12-05",
+          "end": "2026-12-10",
+          "state": "planned",
+          "measure": "label check in; three classes open",
+          "after": [
+            "B1"
+          ],
+          "gate": "signed (D-AUD-5b, 5f, 5g)",
+          "done_when": "the protected list fails closed in the merge group; a new scenario must fail with production files put back; a changed public IR type must bump the IR version"
+        },
+        {
+          "id": "B4",
+          "name": "Control returning at turn start (#426)",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "reorder merged; CR 302.6 scenario owed",
+          "after": [],
+          "gate": "signed (D-AUD-8)",
+          "done_when": "a scenario shows a permanent whose control returns at its owner's turn start can attack that turn; if it is red, one lane fixes it"
+        },
+        {
+          "id": "ST1",
+          "name": "Structure owed: link registry, LKI, features",
+          "start": "2026-12-03",
+          "end": "2026-12-12",
+          "state": "active",
+          "measure": "facts word, frame tail in; rest queued",
+          "after": [],
+          "gate": "signed (standing architecture rule)",
+          "done_when": "the queued chains merge; no card family brief waits on them"
+        }
+      ]
+    },
+    {
+      "name": "M1: four precon decks, every card real",
+      "rows": [
+        {
+          "id": "M1-BASE",
+          "name": "Verdict and replay tests, lists, substitutes",
+          "start": "2026-12-02T05:54",
+          "end": "2026-12-02T20:30",
+          "state": "done",
+          "measure": "tests in; games end with substitutes",
+          "after": [],
+          "gate": "none",
+          "done_when": "done"
+        },
+        {
+          "id": "M1-FAM",
+          "name": "Card families lowered and compiled so far",
+          "start": "2026-12-02T07:18",
+          "end": "2026-12-04T02:40",
+          "state": "done",
+          "measure": "254 to 308 of 400 in two days",
+          "after": [
+            "M1-BASE"
+          ],
+          "gate": "none",
+          "done_when": "done"
+        },
+        {
+          "id": "M1-SHARED",
+          "name": "Shared pieces: kinds blocking 3 or more cards",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "active",
+          "measure": "19 kinds block three or more cards",
+          "after": [],
+          "gate": "none",
+          "done_when": "no refusal kind blocks three or more cards in the four lists"
+        },
+        {
+          "id": "M1-CMDR",
+          "name": "Commanders: four of four compile",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "active",
+          "measure": "3 of 4",
+          "after": [],
+          "gate": "none",
+          "done_when": "the measure prints cmdrs_compile=4/4"
+        },
+        {
+          "id": "M1-STALL",
+          "name": "No stall: rollback loop, pool capacity",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "active",
+          "measure": "3 loops, 1 capacity stall in 200 games",
+          "after": [],
+          "gate": "none",
+          "done_when": "200 seeds per policy on the substituted lists end with zero decision-cap aborts and zero capacity stalls (CR 601.2, 106.4, 732.1)"
+        },
+        {
+          "id": "M1-TAIL",
+          "name": "Long tail: items ranked by cards cleared",
+          "start": "2026-12-06",
+          "end": "2026-12-10",
+          "state": "planned",
+          "measure": "80 kinds block one card each",
+          "after": [
+            "M1-SHARED",
+            "F2"
+          ],
+          "gate": "order kept (D-AUD-1); at least 9 of 15 lanes (D-AUD-2)",
+          "done_when": "milestone M1b"
+        },
+        {
+          "id": "M1-VERDICT",
+          "name": "Link, deck check, seeds end, repeat, replay",
+          "start": "2026-12-08",
+          "end": "2026-12-12",
+          "state": "planned",
+          "measure": "not run on real lists yet",
+          "after": [
+            "M1-TAIL"
+          ],
+          "gate": "none",
+          "done_when": "the verdict runs on the substituted lists on every merge and on each real list the hour it clears; refusals hidden behind front-end kinds are counted as lists clear"
+        }
+      ]
+    },
+    {
+      "name": "Flow: from brief to merge",
+      "rows": [
+        {
+          "id": "F0",
+          "name": "Built: gate, merge queue, pins, brief queue",
+          "start": "2026-11-29T05:30",
+          "end": "2026-12-04T02:40",
+          "state": "done",
+          "measure": "one required check, batches, file queue",
+          "after": [],
+          "gate": "none",
+          "done_when": "done"
+        },
+        {
+          "id": "F1",
+          "name": "Landing by script, no agent per landing",
+          "start": "2026-12-04",
+          "end": "2026-12-05",
+          "state": "planned",
+          "measure": "finished lanes wait for an agent to land",
+          "after": [],
+          "gate": "none (fleet tool change)",
+          "done_when": "a lane that ends green has an armed pull request within 5 minutes with no agent run; an agent is called only for a conflict or a red check"
+        },
+        {
+          "id": "F2",
+          "name": "Overlap by hunk: shared files stop blocking",
+          "start": "2026-12-04",
+          "end": "2026-12-05",
+          "state": "planned",
+          "measure": "62 of 68 briefs blocked; 6 of 15 lanes run",
+          "after": [],
+          "gate": "signed (D-AUD-3)",
+          "done_when": "small edits to the named shared registration files run side by side and the later lane rebases; a lane's files stop blocking once its pull request is open; no chain lanes until then"
+        },
+        {
+          "id": "F3",
+          "name": "One finding, one issue; review before merge",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "16 grouped issues open; 40 findings unfiled",
+          "after": [],
+          "gate": "signed (D-AUD-4)",
+          "done_when": "review runs on the open pull request (report-only two days, then blocking for engine crates); a script files one issue per finding; the grouped issues are split and closed"
+        },
+        {
+          "id": "F4",
+          "name": "M1 count measured on every merge, and gated",
+          "start": "2026-12-04",
+          "end": "2026-12-05",
+          "state": "planned",
+          "measure": "local script today; not published",
+          "after": [],
+          "gate": "signed (D-AUD-5a)",
+          "done_when": "each merge writes the four deck counts and blocked cards to the per-merge measure; a pull request that lowers a deck count fails; the site shows the curve"
+        },
+        {
+          "id": "F5",
+          "name": "Runner floor: never zero runners",
+          "start": "2026-12-04",
+          "end": "2026-12-06",
+          "state": "planned",
+          "measure": "one 8 hour gap with no runner, Dec 03",
+          "after": [],
+          "gate": "signed (D-AUD-6)",
+          "done_when": "the remote runners serve both pools; a fallback pool starts by itself after 15 minutes with jobs waiting and no runner online, and stops when a remote runner is back"
+        },
+        {
+          "id": "F6",
+          "name": "Pins reach main once per batch",
+          "start": "2026-12-06",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "one merge in four is a pins pull request",
+          "after": [
+            "F4"
+          ],
+          "gate": "signed (D-AUD-5d)",
+          "done_when": "pins take under 5% of merges"
+        },
+        {
+          "id": "F7",
+          "name": "Coordinator loop as a script",
+          "start": "2026-12-06",
+          "end": "2026-12-10",
+          "state": "planned",
+          "measure": "ten rungs read by an agent each tick",
+          "after": [
+            "F1",
+            "F2"
+          ],
+          "gate": "none (fleet tool change)",
+          "done_when": "dispatch, landing, reaping, issue sync, measures and the status page run from a timer; a tick that changes nothing costs no agent run"
+        },
+        {
+          "id": "F8",
+          "name": "Briefs in issues; fleet tools in own repo",
+          "start": "2026-12-10",
+          "end": "2026-12-16",
+          "state": "planned",
+          "measure": "designed; not started",
+          "after": [
+            "F3",
+            "M1B"
+          ],
+          "gate": "signed (D-AUD-7): after all 400 compile",
+          "done_when": "a brief is an issue with front matter; the dispatcher reads issues; the file queue is read-only history"
+        }
+      ]
+    },
+    {
+      "name": "Decks chosen for the rules they exercise",
+      "rows": [
+        {
+          "id": "RULE-DECKS",
+          "name": "Next decks picked by unproven rules reached",
+          "start": "2026-12-10",
+          "end": "2026-12-12",
+          "state": "planned",
+          "measure": "117 lists measured for kinds, not rules",
+          "after": [
+            "M1B"
+          ],
+          "gate": "the owner names the deck count for M3",
+          "done_when": "candidate lists are ranked by the rule ids their cards exercise that do not follow yet; the M3 set is committed as id lists with the rules each adds"
+        },
+        {
+          "id": "RULE-DECKS-C",
+          "name": "Card families the chosen decks need",
+          "start": "2026-12-12",
+          "end": "2026-12-29",
+          "state": "planned",
+          "open": true,
+          "from": "{compiled:,} of {cards:,} cards compile",
+          "after": [
+            "M1",
+            "RULE-DECKS"
+          ],
+          "gate": "none",
+          "done_when": "every card of the M3 deck set compiles; a family is briefed only when a chosen deck or a rule story needs it"
+        },
+        {
+          "id": "RULE-DECKS-V",
+          "name": "Verdict and lockstep on each added deck",
+          "start": "2026-12-15",
+          "end": "2026-12-30",
+          "state": "planned",
+          "measure": "four decks in the verdict test",
+          "after": [
+            "RULE-DECKS-C",
+            "X-LOCK"
+          ],
+          "gate": "none",
+          "done_when": "every deck of the M3 set passes the M1 verdict at four seats and runs in the standing lockstep; every rule its games reach follows in the ledger"
+        }
+      ]
+    },
+    {
+      "name": "Bots, search and nets",
+      "rows": [
+        {
+          "id": "BOT-BASE",
+          "name": "Baseline policies and the portable bot view",
+          "start": "2026-12-02T04:59",
           "end": "2026-12-02T15:19",
           "state": "done",
-          "measure": "BotView v1, Rust & Go xcanon, 3 adapters, parity row"
+          "measure": "five baselines, bot view, three adapters",
+          "after": [],
+          "gate": "none",
+          "done_when": "done"
         },
         {
-          "name": "Analytics: ledger, reach, speed over time",
-          "start": "2026-11-29T14:40",
-          "end": "2026-12-02",
+          "id": "BOT-H",
+          "name": "Heuristic bots play the real decks",
+          "start": "2026-12-02T10:16",
+          "end": "2026-12-17",
+          "state": "active",
+          "measure": "plays substituted lists; real lists wait",
+          "after": [
+            "M1"
+          ],
+          "gate": "none",
+          "done_when": "four heuristic seats finish 200 seeds on every real deck set with no stall; win share by seat is published"
+        },
+        {
+          "id": "S0",
+          "name": "Search S0: tree-simulation bench and counters",
+          "start": "2026-12-06",
+          "end": "2026-12-09",
+          "state": "planned",
+          "measure": "three empty modules",
+          "after": [],
+          "gate": "owner accepts the search plan; else after M1",
+          "done_when": "bench rows for a tree simulation at three budgets are in the committed bench data and repeat exactly"
+        },
+        {
+          "id": "S1",
+          "name": "Search S1: redeal by known masks, leak test",
+          "start": "2026-12-06",
+          "end": "2026-12-10",
+          "state": "planned",
+          "measure": "known masks exist; no redeal yet",
+          "after": [],
+          "gate": "owner accepts the search plan; else after M1",
+          "done_when": "the swap test passes at four seats over hands, libraries and face-down cards; zero refusals on the real-card game"
+        },
+        {
+          "id": "S2",
+          "name": "Search S2: tree core with a heuristic leaf",
+          "start": "2026-12-08",
+          "end": "2026-12-14",
+          "state": "planned",
+          "measure": "not started",
+          "after": [
+            "S0",
+            "S1"
+          ],
+          "gate": "allocation sign-off for the search pools",
+          "done_when": "a search seat plays full four-seat games; zero allocations outside the two search scopes; byte-identical results on fixed roots"
+        },
+        {
+          "id": "S3",
+          "name": "Search S3: first strength gates on M1 decks",
+          "start": "2026-12-14",
+          "end": "2026-12-19",
+          "state": "planned",
+          "measure": "waits on M1 and S2",
+          "after": [
+            "S2",
+            "M1"
+          ],
+          "gate": "none",
+          "done_when": "committed results with intervals for each arm: search against the heuristic, opponent models, worlds per decision"
+        },
+        {
+          "id": "S4",
+          "name": "Search S4: held worlds, resume, early stop",
+          "start": "2026-12-15",
+          "end": "2026-12-23",
+          "state": "planned",
+          "measure": "waits on S2 and S3",
+          "after": [
+            "S2",
+            "S3"
+          ],
+          "gate": "none",
+          "done_when": "instructions per simulation fall at byte-identical results for exact changes; other changes pass the S3 gate at equal instructions"
+        },
+        {
+          "id": "NET-IF",
+          "name": "Evaluator interface with a heuristic body",
+          "start": "2026-12-08",
+          "end": "2026-12-12",
+          "state": "planned",
+          "measure": "stub and header check only",
+          "after": [],
+          "gate": "owner accepts the search plan; else after M1",
+          "done_when": "prior over candidates and a value per seat plus nobody-wins, behind one trait, with a heuristic implementation"
+        },
+        {
+          "id": "NETS",
+          "name": "Int8 net, SIMD kernels, batch driver",
+          "start": "2026-12-12",
+          "end": "2026-12-22",
+          "state": "planned",
+          "measure": "eight briefs held",
+          "after": [
+            "M1",
+            "NET-IF"
+          ],
+          "gate": "owner lifts the network hold after M1 (D-AUD-10)",
+          "done_when": "an int8 net evaluates inside the allocation rule; the portability gate step passes; bench rows are in"
+        },
+        {
+          "id": "NET-TRAIN",
+          "name": "First net from heuristic and search games",
+          "start": "2026-12-17",
+          "end": "2026-12-26",
+          "state": "planned",
+          "measure": "no training data yet",
+          "after": [
+            "BOT-H",
+            "NETS",
+            "S2"
+          ],
+          "gate": "owner lifts the network hold after M1 (D-AUD-10)",
+          "done_when": "a net file loads through the evaluator and passes the header check; it is promoted only by a play gate, never by loss"
+        },
+        {
+          "id": "S5",
+          "name": "Search S5: network leaf and prior",
+          "start": "2026-12-22",
+          "end": "2026-12-29",
+          "state": "planned",
+          "measure": "waits on S3, nets and a first net",
+          "after": [
+            "S3",
+            "NETS",
+            "NET-TRAIN"
+          ],
+          "gate": "owner lifts the network hold after M1 (D-AUD-10)",
+          "done_when": "a network-leaf search seat plays the real decks end to end; its paired gate against the heuristic-leaf search at equal instructions is published"
+        },
+        {
+          "id": "S6",
+          "name": "Search S6: hosted search seat",
+          "start": "2026-12-22",
+          "end": "2026-12-29",
+          "state": "planned",
+          "measure": "waits on S3, S4 and the human seat",
+          "after": [
+            "S3",
+            "S4",
+            "HUM-2"
+          ],
+          "gate": "none",
+          "done_when": "a server game seats it at four seats; a wall cap falls back to the base policy and the fallback rate is published"
+        },
+        {
+          "id": "S7",
+          "name": "Search S7: self-play loop and value target",
+          "start": "2026-12-29",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "waits on S5",
+          "after": [
+            "S5"
+          ],
+          "gate": "none",
+          "done_when": "a learning curve over three generations with a gate each, or a recorded stop"
+        },
+        {
+          "id": "OBS",
+          "name": "Observation sinks, lab CLI, decision replay",
+          "start": "2026-12-12",
+          "end": "2026-12-24",
+          "state": "planned",
+          "measure": "first sink in; three briefs held",
+          "after": [
+            "M1"
+          ],
+          "gate": "owner closes issue #1548",
+          "done_when": "a recorded game can be shown, summarised and replayed from any decision"
+        }
+      ]
+    },
+    {
+      "name": "A person at the table",
+      "rows": [
+        {
+          "id": "SVC-BUILT",
+          "name": "Server and web client, built early",
+          "start": "2026-11-29T13:00",
+          "end": "2026-11-30T21:00",
           "state": "done",
-          "measure": "tiles per measure, keyed rows, proving & coverage"
+          "measure": "lobby, tables, bot seats; parked",
+          "after": [],
+          "gate": "none",
+          "done_when": "done"
+        },
+        {
+          "id": "HUM-1",
+          "name": "Server and web findings fixed, unparked",
+          "start": "2026-12-12",
+          "end": "2026-12-17",
+          "state": "planned",
+          "measure": "13 issues parked; no lane until M1",
+          "after": [
+            "M1"
+          ],
+          "gate": "signed (D-AUD-2): no lane until M1 closes",
+          "done_when": "every open finding in the server and web crates that gives a wrong answer at a table is fixed with a test"
+        },
+        {
+          "id": "HUM-2",
+          "name": "Reference web client seats a person",
+          "start": "2026-12-15",
+          "end": "2026-12-22",
+          "state": "planned",
+          "measure": "client served; no real-deck game tried",
+          "after": [
+            "HUM-1",
+            "BOT-H"
+          ],
+          "gate": "none",
+          "done_when": "a person plays a full four-seat game on real decks through the reference web client against three heuristic seats; every decision kind those decks pose can be answered in the client"
+        },
+        {
+          "id": "SVC",
+          "name": "Service phases, spectator, WASM client",
+          "start": "2026-12-31",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "parked",
+          "after": [
+            "M3"
+          ],
+          "gate": "owner unparks",
+          "done_when": "not before the owner's decision"
+        },
+        {
+          "id": "VARIANTS",
+          "name": "Everything in: subgames, team variants",
+          "start": "2026-12-31",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "landing plans written; stub only",
+          "after": [
+            "M3"
+          ],
+          "gate": "owner orders it",
+          "done_when": "each landing plan in the design page has its rule ids following"
         }
       ]
     },
@@ -519,118 +795,40 @@
       "name": "Speed",
       "rows": [
         {
-          "name": "Bench suite and structural passes",
+          "id": "SP-BENCH",
+          "name": "Bench suite, gate on instruction counts",
           "start": "2026-11-29T10:32",
           "end": "2026-12-31",
           "state": "active",
+          "open": true,
           "from": "{transition_4:,.0f} instr. per decision",
-          "open": true
+          "after": [],
+          "gate": "none",
+          "done_when": "counted on every merge; a gated row never regresses past its tolerance"
         },
         {
-          "name": "Scale rows: layers, clear kinds, 10 v 10 combat",
-          "start": "2026-12-02T21:00",
-          "end": "2026-12-02T22:20",
-          "state": "done",
-          "measure": "layers, clear-kind, 10 v 10 combat"
-        },
-        {
-          "name": "Search sim and random play",
-          "start": "2026-11-29T12:30",
-          "end": "2026-11-29T13:45",
-          "state": "done",
-          "measure": "measured on both engines"
-        },
-        {
-          "name": "Automatic mana payment",
-          "start": "2026-11-29T12:30",
-          "end": "2026-11-29T13:20",
-          "state": "done",
-          "measure": "per-game option, off by default"
-        },
-        {
-          "name": "Merge gate on instruction counts",
-          "start": "2026-11-29T15:18",
-          "end": "2026-11-30T20:34",
-          "state": "done",
-          "measure": "15 rows, Ir only, in queue"
-        },
-        {
-          "name": "Bench baseline over the wave-11 families",
-          "start": "2026-11-30T23:53",
-          "end": "2026-12-01T02:14",
-          "state": "done",
-          "measure": "new baseline; real_cmdr_game@4 gated"
-        },
-        {
-          "name": "Cross-engine performance comparison",
-          "start": "2026-12-02T02:30",
-          "end": "2026-12-02T04:58",
-          "state": "done",
-          "measure": "tools/xengine harness; four-engine wall-clock doc"
-        },
-        {
-          "name": "Profiling and lazy card loading",
-          "start": "2026-12-02T06:09",
-          "end": "2026-12-09",
+          "id": "SP-PAYBACK",
+          "name": "Accepted costs paid back",
+          "start": "2026-12-03",
+          "end": "2026-12-12",
           "state": "active",
-          "measure": "profilers, lazy index, whole & statics_dirty1 rows"
+          "measure": "one payback merged; no list of costs",
+          "after": [],
+          "gate": "owner signs each cost",
+          "done_when": "every signed cost has a merged lane that recovers at least as much; the list is a file in the repository"
         },
         {
-          "name": "Structural speed passes (PF queue)",
-          "start": "2026-12-02T23:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "free bitmap, flex buckets, replace sizing, bounded leave"
-        },
-        {
-          "name": "Search tree and determinisation (gx-search)",
-          "start": "2026-12-05",
-          "end": "2026-12-31",
+          "id": "SP-PASSES",
+          "name": "Structural passes from the game profile",
+          "start": "2026-12-12",
+          "end": "2026-12-24",
           "state": "planned",
-          "open": true,
-          "measure": "determinise, fork, tree stubs"
-        },
-        {
-          "name": "Nets and SIMD kernels",
-          "start": "2026-12-17",
-          "end": "2026-12-31",
-          "state": "planned",
-          "open": true,
-          "measure": "evaluator trait, int8 net, SIMD; after M1"
-        }
-      ]
-    },
-    {
-      "name": "Play",
-      "rows": [
-        {
-          "name": "Server and browser client",
-          "start": "2026-11-29T13:00",
-          "end": "2026-12-03",
-          "state": "active",
-          "measure": "lobby, art, convoke labels, bots, deferred concede"
-        },
-        {
-          "name": "Bot policies (gx-policy)",
-          "start": "2026-12-02T04:59",
-          "end": "2026-12-02T12:15",
-          "state": "done",
-          "measure": "five baselines, fixed-deck test, obs sinks, hub docs"
-        },
-        {
-          "name": "Browser WASM client (gx-client)",
-          "start": "2026-12-05",
-          "end": "2026-12-31",
-          "state": "planned",
-          "open": true,
-          "measure": "term.rs built; wasm.rs stub"
-        },
-        {
-          "name": "Four-seat Commander games, real decks",
-          "start": "2026-11-29T18:22",
-          "end": "2026-12-31",
-          "state": "active",
-          "measure": "fixed 4-deck bench, M1 verdict & sub lists, browser"
+          "measure": "held behind M1 except paybacks",
+          "after": [
+            "M1"
+          ],
+          "gate": "none",
+          "done_when": "the ten top rows of the real-deck profile each have a merged pass or a written reason"
         }
       ]
     },
@@ -638,12 +836,18 @@
       "name": "Docs",
       "rows": [
         {
-          "name": "Site pages in step with main",
+          "id": "DOCS",
+          "name": "Site and this roadmap in step with main",
           "start": "2026-11-29T03:04",
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "synced each wave"
+          "measure": "roadmap edited by a lane every 6 hours",
+          "after": [
+            "F4"
+          ],
+          "gate": "none",
+          "done_when": "measures come from the data on every publish; rows change only when a milestone, a gate or a dependency changes"
         }
       ]
     }
