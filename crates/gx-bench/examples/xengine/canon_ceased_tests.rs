@@ -194,6 +194,8 @@ fn with_session<R>(
         record_trace: true,
         pay_trace: false,
         pay_follow: None,
+        ls: None,
+        lslog: false,
         verbose: true,
         max_turns: 2,
         max_decisions: 2000,

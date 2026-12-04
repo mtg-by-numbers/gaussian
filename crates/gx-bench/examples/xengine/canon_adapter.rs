@@ -9,6 +9,8 @@ mod decisions;
 mod follow;
 #[path = "canon_follow_script.rs"]
 mod follow_script;
+#[path = "ls_script.rs"]
+mod ls;
 #[path = "canon_mana.rs"]
 mod mana;
 #[path = "canon_mana_follow.rs"]
@@ -19,6 +21,9 @@ mod offer;
 use follow::PayLog;
 use follow_script::FollowLog;
 pub(crate) use follow_script::PayScript;
+pub(crate) use ls::{FOOTER, LEADER_EXTRA, LsLog, STATUS_NAMES, STATUSES, Script};
+#[cfg(test)]
+pub(crate) use ls::{NO_ROW, OPTIONS};
 use mana::{Answered, ManaPlan};
 
 use gx_bench::transition::n4::{Dv, N, St};
@@ -121,6 +126,10 @@ pub struct CanonGameOut {
     /// driver writes to `<trace>.offer.tsv`.
     pub pay_offer_diff: u32,
     pub offer_lines: String,
+    /// `--script`/`--lslog`: the `L` rows of this game and what each status
+    /// counted (`ls_script.rs`).
+    pub ls_lines: String,
+    pub ls_counts: [u32; STATUSES],
 }
 
 /// Options for running one canonical game.
@@ -137,6 +146,13 @@ pub struct CanonRunCfg<'a> {
     /// `--pay-follow`: the leader's `M` records, read once and shared by every
     /// game of the run (design XPAY2b).
     pub pay_follow: Option<&'a PayScript>,
+    /// `--script`: the leader's `D` records, read once and shared by every game
+    /// of the run; the follower submits the leader's answer at each posed
+    /// decision (`ls_script.rs`, D13).
+    pub ls: Option<&'a Script>,
+    /// `--lslog`: write one `L` row per posed decision even with no script, so
+    /// a run without one says how much it would have followed.
+    pub lslog: bool,
     pub max_turns: u32,
     pub max_decisions: u64,
     pub seats: &'a [SeatDeck<'a>],
@@ -192,6 +208,9 @@ pub(super) struct CanonSession<'a, P: Program> {
     /// The leader's payment script this run follows, and the open window's
     /// state (`--pay-follow`; `canon_mana_follow.rs`).
     pub(super) follow: FollowLog,
+    /// The leader's answer script and this game's log (`--script`, `--lslog`;
+    /// `ls_script.rs`).
+    pub(super) ls: LsLog,
     opts: Vec<u64>,
     /// The candidate list of the decision being posed, reused across calls.
     pub(super) cands: Vec<Cand>,
@@ -281,6 +300,10 @@ pub fn play_canon<P: Program>(
         follow: FollowLog::new(
             cfg.pay_follow.is_some(),
             cfg.pay_follow.cloned().unwrap_or_default(),
+        ),
+        ls: LsLog::new(
+            cfg.ls.is_some() || cfg.lslog,
+            cfg.ls.cloned().unwrap_or_default(),
         ),
         opts: Vec::new(),
         cands: Vec::new(),
@@ -594,6 +617,15 @@ impl<P: Program> CanonSession<'_, P> {
         if let Some(vh) = view_hash {
             self.out.bot_view(self.k, vh, &self.views.bytes);
         }
+        // D13: with `--script` the leader's answer replaces the policy's at
+        // this posed decision (`ls_script.rs`); without one the policy's own
+        // answer is submitted unchanged, so every existing trace is identical.
+        let chosen = if self.ls.on() {
+            self.ls
+                .answer(self.out.game_idx, self.k, dec_kind, purpose, opts, chosen)
+        } else {
+            chosen
+        };
         self.out
             .decision(self.k, seat, dec_kind, purpose, opts, chosen);
         self.k += 1;
@@ -676,6 +708,8 @@ impl<P: Program> CanonSession<'_, P> {
         let pay_policy_diff = self.follow.policy_diff();
         let pay_offer_diff = self.follow.offer_diff();
         let offer_lines = self.follow.offer_lines().join("\n");
+        let ls_counts = self.ls.counts();
+        let ls_lines = self.ls.lines().to_owned();
         CanonGameOut {
             turns,
             canon: self.canon,
@@ -695,6 +729,8 @@ impl<P: Program> CanonSession<'_, P> {
             pay_policy_diff,
             pay_offer_diff,
             offer_lines,
+            ls_lines,
+            ls_counts,
         }
     }
 }
