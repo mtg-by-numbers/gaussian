@@ -24,3 +24,11 @@ gx_py_test(
     src = "tests/oracle_path_test.py",
     data = [":oracle.bzl"],
 )
+
+# The BUILD lists that hand the shared census to the tests that read it: the
+# crate BUILD files and their test sources are read from the workspace tree,
+# which the test action's working directory holds (also under the sandbox).
+gx_py_test(
+    name = "census_data_test",
+    src = "tests/census_data_test.py",
+)

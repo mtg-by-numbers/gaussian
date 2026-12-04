@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE")
+load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -17,6 +17,14 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
+# The shared census (D-AP12): the conformance test loads the release through
+# `gx-bench`'s `real_cmdr::load`, which reads the lowered table cache.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl); the conformance tests
 # play the real Commander decks of gx-bench through the pinned release.
 gx_tests(
@@ -25,6 +33,7 @@ gx_tests(
         "conformance",
         "convoke_and_name_decode",
     ],
+    census_data = ["conformance"],
     oracle = ORACLE,
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",

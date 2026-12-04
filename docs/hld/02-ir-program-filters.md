@@ -1859,8 +1859,15 @@ census made at another key is ignored and the test derives its own into
 `TEST_TMPDIR` as before; under `GX_ORACLE_REQUIRE` a stale census panics naming
 both keys, since a stale table under the gate is an error, not a silent
 re-derive. Nothing writes into the shared census: its directory is read-only
-runfiles, where the cache writes ignore their failure. `gx-front` is the first
-crate migrated; the others follow in I479e.
+runfiles, where the cache writes ignore their failure. Every crate whose
+lowering tests read the table names them in `census_data` — `gx-front`,
+`gx-bench`, `gx-compile`, `gx-server`, `gx-web`, `gx-policy` and `gx-encode` —
+and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a
+test whose sources call the cache's readers (`lower::cached`,
+`lower::verdicts`, `Index::open`, and the `gx-bench` and `gx-server` loaders
+that reach them) must be listed, a listed test must also be a card-data test,
+and its crate must declare the `census_table` it points at. `gx-client`'s
+card-data tests are the ones still to migrate.
 
 ### Failure modes
 

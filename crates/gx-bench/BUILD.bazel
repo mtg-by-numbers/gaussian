@@ -1,5 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
-load("//tools/build:card_data.bzl", "ORACLE")
+load("//tools/build:card_data.bzl", "ORACLE", "gx_census")
 load("//tools/build:tests.bzl", "gx_tests")
 
 DEPS = [
@@ -36,10 +36,66 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# The shared census (D-AP12): every data test here lowers the release, through
+# `real::load` or `lower::cached` and through `real_cmdr::link::Pool::load`'s
+# index and verdicts, so all of them read `//crates/gx-front:census_table`
+# instead of deriving their own.
+gx_census(
+    name = "census_table",
+    tool = "//crates/gx-front:gx_census",
+    oracle = ORACLE,
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_bench",
     card_data = [
+        "autopay_real_game",
+        "legal_alias",
+        "legality_memo",
+        "link",
+        "m1_precons",
+        "playable",
+        "policy_cost",
+        "real_act_pay",
+        "real_anyof",
+        "real_attached",
+        "real_casting",
+        "real_cmdr_mana",
+        "real_combat_tax",
+        "real_commander",
+        "real_costred",
+        "real_cycling",
+        "real_discard",
+        "real_dmgtrig",
+        "real_effects",
+        "real_enter",
+        "real_families",
+        "real_filters",
+        "real_flow",
+        "real_game",
+        "real_gaps",
+        "real_library",
+        "real_mana",
+        "real_mana_more",
+        "real_mech",
+        "real_modal",
+        "real_pay",
+        "real_players",
+        "real_replace",
+        "real_rule",
+        "real_sac_mana",
+        "real_statics",
+        "real_tokens",
+        "real_wiring",
+        "replay_cmdr",
+        "replay_game",
+        "standins",
+        "suite",
+        "whole_game",
+    ],
+    # Every data test in this crate reads the lowered table through the cache.
+    census_data = [
         "autopay_real_game",
         "legal_alias",
         "legality_memo",

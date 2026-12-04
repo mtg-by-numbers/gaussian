@@ -55,7 +55,11 @@ gx_tests(
     ],
     # Tests that read the lowered table through the cache: they get the shared
     # census in `data` and `GX_CENSUS_RUNFILE` instead of deriving it per binary.
+    # `census_out` reads it with `cached_with_verdicts` to check the census it
+    # writes, `ir_version` through `Index::open`.
     census_data = [
+        "census_out",
+        "ir_version",
         "lower_index",
         "w10_anyof",
         "w10_costred",
