@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use gx_bench::real::{Real, RealBook};
 use gx_server::bot::Policy;
-use gx_server::host::{Caps, Host};
+use gx_server::host::{Caps, Closed, Host};
 use gx_server::net::{self, Shared};
 use gx_server::record;
 use gx_server::session::{N, Session};
@@ -498,7 +498,8 @@ fn host_create(host: &mut Host<P>, seats: &[&str]) -> (String, Vec<String>) {
 /// (CR 800.4a: the human seat concedes, then its connection drops). The
 /// three bot seats stay joined to the end, as the server's bot threads do,
 /// so a game that counted a native bot would never be freed and
-/// `Caps::games` would fill.
+/// `Caps::games` would fill. A joined seat is no reason to hold it either
+/// once every line it was queued has been taken (`Host::reap`).
 #[test]
 fn a_finished_game_with_a_native_bot_and_no_person_is_reaped() {
     let Some(r) = real() else { return };
@@ -559,6 +560,89 @@ fn a_finished_game_with_a_native_bot_and_no_person_is_reaped() {
     }
     assert!(conceded, "the human seat conceded");
     assert!(!host.games[&k].joined[0], "the human seat left");
+    // Every seat takes the `over` the last transition queued, as its writer
+    // does: a line nobody has taken holds the game (`Host::reap`).
+    for seat in 0..N as u8 {
+        let _ = host.take(k, seat);
+    }
     assert_eq!(host.reap(), 1, "the finished game is still held");
     assert!(!host.has(k), "the finished game is gone");
+}
+
+/// 17, "Failure modes": a finished game is not freed while a seat still has
+/// lines nobody has taken, so a seat is never refused with "game closed"
+/// for a line it was about to be sent. The flake this fixes: four seats on
+/// sockets, the first to receive its `over` says `bye` and leaves, and the
+/// host freed the game under the other three.
+#[test]
+fn a_finished_game_holds_until_every_seat_has_its_lines() {
+    let Some(r) = real() else { return };
+    let lobby = gx_server::real::lobby(r, None, false);
+    let mut host: Host<P> = Host::with_lobby(lobby, Caps::DEFAULT);
+    let (game, _tokens) = host_create(&mut host, &["fixed", "fixed", "fixed", "fixed"]);
+    let k = host.key(&game).unwrap_or_else(|| panic!("held"));
+    // The seats the server would start threads for, stepped here.
+    let mut bots: [Option<Policy>; N] = Default::default();
+    for (kb, seat, p) in host.take_bots() {
+        assert_eq!(kb, k);
+        host.join_bot(k, seat);
+        bots[usize::from(seat)] = Some(p);
+    }
+    // Played to the end: the loop stops at the answer that ends the game, so
+    // every seat's last `update` and `over` are still queued.
+    let mut n = 0;
+    'game: while !host.games[&k].over() {
+        n += 1;
+        assert!(n < 100_000, "no end in {n} steps");
+        for seat in 0..N as u8 {
+            let pol = bots[usize::from(seat)]
+                .as_mut()
+                .unwrap_or_else(|| panic!("seat {seat} is a bot"));
+            for line in host.take(k, seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                if wire::kind(&v) != "decision" {
+                    continue;
+                }
+                let ask = wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"));
+                host.handle(k, seat, &wire::answer(&pol.choose(&ask)));
+                if host.games[&k].over() {
+                    break 'game;
+                }
+            }
+        }
+    }
+    assert!(
+        (0..N).all(|s| host.waiting(k, s as u8) > 0),
+        "the game ended with every seat's `over` still queued"
+    );
+    // The seat that read its result first leaves; the others have not been
+    // sent theirs, so the game's place is theirs to finish with.
+    host.leave(k, 0);
+    assert!(
+        host.has(k),
+        "a seat leaving does not free a game the rest are owed"
+    );
+    assert_eq!(
+        host.reap(),
+        0,
+        "nor does a reap: a line is still to deliver"
+    );
+    for seat in 0..N as u8 {
+        let _ = host.take(k, seat);
+    }
+    host.leave(k, 1);
+    assert!(
+        !host.has(k),
+        "freed once every seat has been sent its lines"
+    );
+    assert_eq!(
+        host.closed(k),
+        Some(&Closed::Over),
+        "the host kept why it went, for a seat that asks after it"
+    );
+    assert!(
+        host.why_closed(k).contains("reaped"),
+        "the reason a seat is told: {}",
+        host.why_closed(k)
+    );
 }

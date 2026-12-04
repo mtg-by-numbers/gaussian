@@ -17,34 +17,36 @@ use gx_server::session::{N, Session};
 use gx_server::wire;
 
 /// One bot client: joins, answers every decision with the fixed policy,
-/// returns the `over` line and the bytes it received.
-fn client(addr: std::net::SocketAddr, seat: u8) -> (String, usize) {
-    let mut w = TcpStream::connect(addr).unwrap_or_else(|e| panic!("{e}"));
+/// returns the `over` line and the bytes it received, or why it stopped.
+fn client(addr: std::net::SocketAddr, seat: u8) -> Result<(String, usize), String> {
+    let mut w = TcpStream::connect(addr).map_err(|e| format!("seat {seat}: {e}"))?;
     let _ = w.set_nodelay(true);
-    let r = BufReader::new(w.try_clone().unwrap_or_else(|e| panic!("{e}")));
+    let r = BufReader::new(w.try_clone().map_err(|e| format!("seat {seat}: {e}"))?);
     writeln!(w, "{}", wire::hello("g1", seat, &format!("token-{seat}")))
-        .unwrap_or_else(|e| panic!("{e}"));
+        .map_err(|e| format!("seat {seat}: {e}"))?;
     let mut bot = Policy::fixed();
     let mut bytes = 0;
     for line in r.lines() {
-        let line = line.unwrap_or_else(|e| panic!("{e}"));
+        let line = line.map_err(|e| format!("seat {seat}: {e}"))?;
         bytes += line.len() + 1;
-        let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+        let v = wire::read(&line).map_err(|e| format!("seat {seat}: {e}"))?;
         match wire::kind(&v) {
             "decision" => {
-                let ask = wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"));
+                let ask = wire::read_ask(&v).map_err(|e| format!("seat {seat}: {e}"))?;
                 writeln!(w, "{}", wire::answer(&bot.choose(&ask)))
-                    .unwrap_or_else(|e| panic!("{e}"));
+                    .map_err(|e| format!("seat {seat}: {e}"))?;
             }
-            "refused" => panic!("seat {seat} refused: {line}"),
+            "refused" => return Err(format!("seat {seat} refused: {line}")),
             "over" => {
                 let _ = writeln!(w, "{}", wire::bare("bye"));
-                return (line, bytes);
+                return Ok((line, bytes));
             }
             _ => {}
         }
     }
-    panic!("seat {seat}: connection closed before the game ended")
+    Err(format!(
+        "seat {seat}: connection closed before the game ended"
+    ))
 }
 
 #[test]
@@ -63,7 +65,7 @@ fn four_bot_clients_over_tcp_match_the_driver() {
     let session = Session::new(book, names, setup).unwrap_or_else(|e| panic!("{e}"));
     let mut host = Host::default();
     let tokens: [String; N] = core::array::from_fn(|i| format!("token-{i}"));
-    host.add("g1", session, tokens);
+    let k = host.add("g1", session, tokens);
     let shared = Shared::new(host);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
     let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
@@ -72,10 +74,27 @@ fn four_bot_clients_over_tcp_match_the_driver() {
     let clients: Vec<_> = (0..N as u8)
         .map(|seat| std::thread::spawn(move || client(addr, seat)))
         .collect();
-    let results: Vec<(String, usize)> = clients
+    let results: Vec<Result<(String, usize), String>> = clients
         .into_iter()
-        .map(|c| c.join().unwrap_or_else(|_| panic!("a client failed")))
+        .map(|c| {
+            c.join()
+                .unwrap_or_else(|e| Err(format!("a client thread panicked: {e:?}")))
+        })
         .collect();
+    if let Some(e) = results.iter().find_map(|r| r.as_ref().err()) {
+        // The server's own reason, so the next flake carries its evidence.
+        let (why, over, joined) = {
+            let h = shared.lock();
+            let g = h.games.get(&k);
+            (
+                h.closed(k).cloned(),
+                g.is_some_and(gx_server::host::Game::over),
+                g.map(|g| g.joined),
+            )
+        };
+        panic!("{e}; the server's reason is {why:?} (game over: {over}, joined: {joined:?})");
+    }
+    let results: Vec<(String, usize)> = results.into_iter().filter_map(Result::ok).collect();
     let over = wire::read(&results[0].0).unwrap_or_else(|e| panic!("{e}"));
     let life: Vec<i64> = over
         .get("life")

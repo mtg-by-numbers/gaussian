@@ -286,9 +286,14 @@ fn a_handler_panic_closes_the_game_and_every_connection() {
     writeln!(w, "{}", wire::answer(&answer)).unwrap_or_else(|e| panic!("{e}"));
     read_to_end(&mut r);
     let told = read_to_end(&mut ro);
+    let why = told
+        .iter()
+        .find(|l| l.contains("game closed"))
+        .unwrap_or_else(|| panic!("the other seat is told the game closed: {told:?}"));
     assert!(
-        told.iter().any(|l| l.contains("game closed")),
-        "the other seat is told the game closed: {told:?}"
+        why.contains(&format!("seat {seat} handler panicked"))
+            && why.contains("the armed program panics"),
+        "the refusal names the seat and the panic's message: {why}"
     );
     assert!(!held(&shared, k), "the game's place is freed");
     assert!(
