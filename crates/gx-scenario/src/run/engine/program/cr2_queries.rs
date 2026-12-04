@@ -64,13 +64,17 @@ fn rewrite(m: M, t: &str) -> String {
             .replace("BATCH_OPEN;", "LOAD r5, #0;")
             .replace("BATCH_CLOSE;", "LOAD r5, #0;"),
         M::UnionArmsSplit => split_union_batch(t),
-        // A routine's `REVEAL o, mask` looks at the card for the first seat
-        // only instead of revealing it to all players (an `op` action's mask
+        // A routine's `REVEAL o, mask` looks at the card for the routine's
+        // controller only instead of revealing it to all players (a seat
+        // operand, so the routine assembles; an `op` action's mask
         // is the mutation's `regs` hook).
         M::RevealToFirstSeat => t
             .split(';')
             .map(|s| match s.trim_start().strip_prefix("REVEAL ") {
-                Some(rest) => format!(" LOOK_AT {}, #0", rest.split(',').next().unwrap_or("")),
+                Some(rest) => format!(
+                    " LOOK_AT {}, ctx.controller",
+                    rest.split(',').next().unwrap_or("")
+                ),
                 None => s.to_string(),
             })
             .collect::<Vec<_>>()
