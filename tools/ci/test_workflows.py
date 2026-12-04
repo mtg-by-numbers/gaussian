@@ -81,6 +81,18 @@ def step_run_block(job_text, step_name):
 
 
 class WorkflowRegressionTests(unittest.TestCase):
+    def test_pins_bench_shards_come_from_a_variable_without_cache_sim(self):
+        text = PINS_YML.read_text(encoding="utf-8")
+        job = job_block(text, "bench")
+        self.assertIn("fromJSON(needs.census.outputs.bench_shards)", job)
+        self.assertNotRegex(job, r'shard: \["1/')
+        run = step_run_block(job, "measure this shard")
+        self.assertIn("--no-cache-sim", run)
+        self.assertIn("timeout-minutes: 10", job)
+        census = job_block(text, "census")
+        self.assertIn("vars.GX_PINS_BENCH_SHARDS", census)
+        self.assertIn("shard.py bench-matrix", census)
+
     def test_pins_coverage_skips_pins_only_head_on_schedule(self):
         job = job_block(PINS_YML.read_text(encoding="utf-8"), "coverage")
         run = step_run_block(job, "measure coverage")

@@ -84,5 +84,26 @@ class Merge(unittest.TestCase):
             self.assertEqual(merge.main([out, paths[0], "--expect", base]), 1)
 
 
+class NoCacheSim(unittest.TestCase):
+    """The bot's shards run `run.py --no-cache-sim`: rows carry no d1_misses/ll_misses; the page prints '-'."""
+
+    def test_rows_without_miss_columns_merge_and_render(self):
+        import copy
+        import page  # noqa: E402
+        a = shard([("legal", 4, 2.0)])
+        b = shard([("transition", 4, 1.0)])
+        doc = merge.merge([a, b], ["transition@4", "legal@4"])
+        for r in doc["results"]:
+            self.assertNotIn("d1_misses", r)
+        with open(page.BASELINE) as fh:
+            base = copy.deepcopy(json.load(fh))
+        for r in base["results"]:
+            r.pop("d1_misses", None)
+            r.pop("ll_misses", None)
+        out = "\n".join(page.results_sections(base))
+        row = next(ln for ln in out.splitlines() if ln.startswith("| `transition`"))
+        self.assertTrue(row.rstrip().endswith("| - | - | %s |" % row.rsplit("|", 2)[1].strip()), row)
+
+
 if __name__ == "__main__":
     unittest.main()

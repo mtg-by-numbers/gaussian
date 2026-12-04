@@ -29,7 +29,7 @@ Findings by severity per report, newest first:
 ![Findings by severity per report](img/findings-by-severity.svg)
 
 <details>
-<summary>Full numbers: every report, 23 rows</summary>
+<summary>Full numbers: every report, 24 rows</summary>
 
 | Filed | Report | Verdict | Blockers | Findings | Target |
 |---|---|---|---|---|---|
@@ -56,6 +56,7 @@ Findings by severity per report, newest first:
 | 2026-11-29 07:52 UTC | [Independent review: PR #216](review-pr-216.md) | FIX FIRST | 2 | 10 | [PR #216](https://github.com/mtg-by-numbers/gaussian/pull/216): gx-view: pull-based derive and sba_cand seat checks |
 | 2026-11-29 07:45 UTC | [Independent review: main at 01ea550](review-main-01ea550.md) | NOT READY | 6 | 21 | main at [`01ea550`](https://github.com/mtg-by-numbers/gaussian/commit/01ea550) |
 | 2026-11-29 07:19 UTC | [Wave audit: wave 2](audit-wave-2.md) | NOT READY | 1 | 22 | main at [`805e1147`](https://github.com/mtg-by-numbers/gaussian/commit/805e1147), PRs #200 to #212 |
+|  | [Games on real hardware](wall-clock-2026-12-02.md) |  | 0 | 0 |  |
 
 </details>
 <!-- reports-index:end -->

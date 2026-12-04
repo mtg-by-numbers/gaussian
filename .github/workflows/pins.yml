@@ -78,6 +78,7 @@ jobs:
       changed: ${{ steps.d.outputs.changed }}
       census: ${{ steps.d.outputs.census }}
       bench: ${{ steps.due.outputs.bench }}
+      bench_shards: ${{ steps.due.outputs.bench_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,6 +126,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           CENSUS_CHANGED: ${{ steps.d.outputs.census }}
+          PINS_BENCH_SHARDS: ${{ vars.GX_PINS_BENCH_SHARDS }}
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
@@ -135,6 +137,8 @@ jobs:
           line=$(python3 tools/bench/due.py "${args[@]}")
           echo "pins: bench due: $line"
           echo "bench=${line%% *}" >> "$GITHUB_OUTPUT"
+          # The bot's shard count is a repository variable (default 48), not a PR (D-BENCH-PAGE Q2).
+          echo "bench_shards=$(python3 tools/ci/shard.py bench-matrix "$PINS_BENCH_SHARDS")" >> "$GITHUB_OUTPUT"
       - name: upload
         if: steps.d.outputs.changed == '1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -151,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/32", "2/32", "3/32", "4/32", "5/32", "6/32", "7/32", "8/32", "9/32", "10/32", "11/32", "12/32", "13/32", "14/32", "15/32", "16/32", "17/32", "18/32", "19/32", "20/32", "21/32", "22/32", "23/32", "24/32", "25/32", "26/32", "27/32", "28/32", "29/32", "30/32", "31/32", "32/32"]
+        shard: ${{ fromJSON(needs.census.outputs.bench_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -173,7 +177,8 @@ jobs:
           rows=$(python3 tools/ci/shard.py bench-all "$SHARD")
           echo "pins: shard $SHARD measures: $rows"
           mkdir -p .spike
-          timeout --signal=TERM --kill-after=20 540 python3 tools/bench/run.py --only "$rows" --out .spike/shard.json
+          # --no-cache-sim: instruction counts only (the gate's mode; Ir is the same), about a third of the time.
+          timeout --signal=TERM --kill-after=20 540 python3 tools/bench/run.py --no-cache-sim --only "$rows" --out .spike/shard.json
       - name: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
