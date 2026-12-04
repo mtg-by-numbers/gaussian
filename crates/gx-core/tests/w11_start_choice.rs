@@ -9,7 +9,7 @@ gx_alloc::install!();
 
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, apply, commander, step};
-use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag};
+use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, designation};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource, Xoshiro256};
 use gx_state::scratch::n4::Scratch;
@@ -126,7 +126,9 @@ fn start(choosing: bool) -> (Started, Fixed) {
         .ev
         .iter()
         .take(log.n)
-        .filter(|e| e.event_kind() == Some(K::Designate))
+        .filter(|e| {
+            e.event_kind() == Some(K::Designate) && (e.c() & 0xff) as u8 == designation::COMMANDER
+        })
         .count();
     (
         Started {

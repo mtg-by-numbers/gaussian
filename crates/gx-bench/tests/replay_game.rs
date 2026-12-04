@@ -63,7 +63,6 @@ const NEVER_LOGGED: &[&str] = &[
     "Attach",
     "Unattach",
     "ControlChange",
-    "Designate",
     "Undesignate",
     "AddCounters",
     "RemoveCounters",

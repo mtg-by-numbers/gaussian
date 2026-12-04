@@ -232,6 +232,8 @@ pub mod id {
     pub const EXPERIENCE: u8 = 39;
     /// Seat fact: ticket counters.
     pub const TICKETS: u8 = 40;
+    /// Seat fact: the starting life total (CR 103.4, 119.1).
+    pub const START_LIFE: u8 = 42;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -343,12 +345,13 @@ pub const SEAT: &[SeatField] = &[
     sf(id::ROOM, 5, 1),
     sf(id::DUNGEON, 6, 2),
     sf(id::DUNGEONS_DONE, 8, 1),
+    sf(id::START_LIFE, 9, 1),
     sf(id::EXPERIENCE, 10, 2),
     sf(id::TICKETS, 12, 2),
 ];
 
-/// The record's reserve bytes as (offset, length): `reserve0` and `reserve`.
-pub const SEAT_RESERVE: &[(u8, u8)] = &[(9, 1), (14, 2)];
+/// The record's reserve bytes as (offset, length): `reserve`.
+pub const SEAT_RESERVE: &[(u8, u8)] = &[(14, 2)];
 
 /// The seat entry of designation `id`.
 pub fn seat_entry(id: u8) -> Option<&'static SeatField> {
@@ -377,7 +380,7 @@ pub const fn seat_facts_to_bytes(s: &SeatFacts) -> [u8; SEAT_BYTES] {
     b[6] = e[0];
     b[7] = e[1];
     b[8] = s.dungeons_done;
-    b[9] = s.reserve0;
+    b[9] = s.start_life;
     b[10] = k[0];
     b[11] = k[1];
     let (i, v) = (s.tickets.to_le_bytes(), s.reserve.to_le_bytes());
@@ -397,7 +400,7 @@ pub const fn seat_facts_from_bytes(b: &[u8; SEAT_BYTES]) -> SeatFacts {
         room: b[5],
         dungeon: u16::from_le_bytes([b[6], b[7]]),
         dungeons_done: b[8],
-        reserve0: b[9],
+        start_life: b[9],
         experience: u16::from_le_bytes([b[10], b[11]]),
         tickets: u16::from_le_bytes([b[12], b[13]]),
         reserve: u16::from_le_bytes([b[14], b[15]]),

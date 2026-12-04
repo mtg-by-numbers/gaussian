@@ -10,7 +10,7 @@ fields = [
   { name = "room", bytes = 1, type = "u8", kind = "counters", note = "the current room of the seat's dungeon" },
   { name = "dungeon", bytes = 2, type = "u16", kind = "identity", note = "the card id of the dungeon the seat is in, 0 none" },
   { name = "dungeons_done", short = "done", bytes = 1, type = "u8", kind = "counters", note = "dungeons completed" },
-  { name = "reserve0", bytes = 1, type = "u8", kind = "status", note = "reserve" },
+  { name = "start_life", short = "start", bytes = 1, type = "u8", kind = "counters", note = "the seat's starting life total, set once by GameSetup (CR 103.4, 119.1)" },
   { name = "experience", short = "exp", bytes = 2, type = "u16", kind = "counters", note = "experience counters" },
   { name = "tickets", bytes = 2, type = "u16", kind = "counters", note = "ticket counters" },
   { name = "reserve", bytes = 2, type = "reserve", kind = "status", note = "reserve" },

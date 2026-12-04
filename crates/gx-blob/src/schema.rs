@@ -218,7 +218,7 @@ record! {
         team, range, hand_mod, life_mod, lands_played, adventures
     }
     SeatFacts = SeatFacts::ZERO => {
-        turns_taken, ring_bearer, ring_level, room, dungeon, dungeons_done, reserve0,
+        turns_taken, ring_bearer, ring_level, room, dungeon, dungeons_done, start_life,
         experience, tickets, reserve
     }
     Slot = Slot::ZERO => {

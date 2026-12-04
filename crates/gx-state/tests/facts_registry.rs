@@ -117,7 +117,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&41));
+    assert_eq!(sorted.last(), Some(&42));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -125,7 +125,7 @@ fn designation_ids_are_unique_and_appended() {
 
 #[test]
 fn seat_fields_tile_the_record() {
-    // The two reserve ranges: `reserve0` at 9, `reserve` at 14.
+    // The one reserve range: `reserve` at 14.
     let mut covered = [false; 16];
     for (off, len) in facts::SEAT_RESERVE
         .iter()
@@ -195,6 +195,7 @@ fn the_registry_matches_the_generated_seat_facts_record() {
         (des::ROOM, at::ROOM),
         (des::DUNGEON, at::DUNGEON),
         (des::DUNGEONS_DONE, at::DUNGEONS_DONE),
+        (des::START_LIFE, at::START_LIFE),
         (des::EXPERIENCE, at::EXPERIENCE),
         (des::TICKETS, at::TICKETS),
     ];
@@ -217,6 +218,7 @@ fn the_registry_matches_the_generated_seat_facts_record() {
             (des::ROOM, u32::from(rec.room)),
             (des::DUNGEON, u32::from(rec.dungeon)),
             (des::DUNGEONS_DONE, u32::from(rec.dungeons_done)),
+            (des::START_LIFE, u32::from(rec.start_life)),
             (des::EXPERIENCE, u32::from(rec.experience)),
             (des::TICKETS, u32::from(rec.tickets)),
         ];
@@ -227,6 +229,6 @@ fn the_registry_matches_the_generated_seat_facts_record() {
                 "field {id}, view {other}"
             );
         }
-        assert_eq!(rec.reserve0 | rec.reserve as u8, 0);
+        assert_eq!(rec.reserve, 0);
     }
 }
