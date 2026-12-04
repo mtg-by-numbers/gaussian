@@ -7,22 +7,28 @@
 //! The view lists every object a seat may know, in four fixed zones then the
 //! graveyards and the seat's hand. [`Board::priority`] walks that list once
 //! and keeps what the priority stages read: the seat's hand cards (their
-//! printed pips and land production), the mana in its pool, and every
-//! battlefield permanent that produces mana. [`Board::combat`] walks it once
-//! and keeps the battlefield creatures only ([`Creature`], the census HB5
-//! reads). [`Board::target`] (HB7) walks it once and keeps the creatures, the
+//! printed pips and land production), the mana in its pool, every battlefield
+//! permanent that produces mana, and every battlefield permanent that prints
+//! an activated ability ([`Source`], HB4's ability stage, with the creature
+//! census rule A1's attach tests read). [`Board::combat`] walks it once and
+//! keeps the battlefield creatures only ([`Creature`], the census HB5 reads).
+//! [`Board::target`] (HB7) walks it once and keeps the creatures, the
 //! constant damage the stack names and which positions are the seat's own;
 //! [`Board::trigger`] (HB7) walks it once and keeps the worth of each listed
 //! `ORDER` code's source. Nothing here allocates; a table that fills up sets
 //! [`Board::overflow`] and the caller answers with [`Heuristic`] instead.
 //!
+//! One fill per decision: a stage reads the table, never the object list, so
+//! no stage walks the list once per listed option.
+//!
 //! [`Heuristic`]: crate::Heuristic
 
-use gx_compile::layout::types::CREATURE;
+use gx_compile::layout::types::{CREATURE, PLANESWALKER};
 use gx_core::legal::class;
-use gx_encode::facts::produce;
+use gx_encode::facts::{ABILITIES, AbilityFacts, produce};
 use gx_encode::view::{Named, Object, Place};
 use gx_encode::{Pending, SeatView};
+use gx_view::sba_cand::counter::LOYALTY;
 
 /// The hand cards the priority fill keeps: a hand is seven cards, and a
 /// mulligan or a wheel can push it past ten, never past this in these decks.
@@ -44,6 +50,87 @@ const POSITIONS: usize = gx_state::store::n8::S;
 
 /// The words of [`Board::own`].
 const OWN_WORDS: usize = POSITIONS.div_ceil(64);
+
+/// The battlefield permanents that print an activated ability the priority
+/// fill keeps (HB4). A board past it sets [`Board::overflow`]: the ability
+/// stage answers with [`Heuristic`] rather than guess which sources it holds.
+///
+/// [`Heuristic`]: crate::Heuristic
+pub(super) const SOURCES: usize = 32;
+
+/// The seat's own battlefield creatures the priority fill keeps, by list
+/// position: rule A1's two attach tests (is there a creature of the seat's at
+/// all, and is the attachment on one). A board past it keeps the first
+/// [`OWN_CREATURES`]; a creature the table drops only makes an attachment
+/// look unattached to the seat, which declines nothing.
+pub(super) const OWN_CREATURES: usize = 32;
+
+/// One battlefield permanent that prints an activated ability, as the
+/// ability stage reads it (CR 602.1).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Source {
+    /// Its position in [`SeatView::objects`], so an activation option finds it.
+    pub at: u16,
+    /// Its controller, relative to the viewer (0 the seat; CR 109.5).
+    pub controller: u8,
+    /// Its card types after layer 4 (CR 613.1d).
+    pub types: u16,
+    /// Its keywords after layer 6 (CR 613.1f): the A1 grant read.
+    pub keywords: u64,
+    /// Its loyalty counters (CR 306.5c), 0 for a permanent that is not a
+    /// planeswalker: the walker's whole loyalty, the A7 bands' yardstick. Read
+    /// from the object's inline counter cells, where a planeswalker's loyalty
+    /// always sits (a spent loyalty counter would spill past the three).
+    pub loyalty: u32,
+    /// The position of the permanent it is attached to, if any (CR 301.5).
+    pub attached: Option<u16>,
+    /// A1: [`Source::attached`] names a creature the seat controls.
+    pub bearer_own: bool,
+    /// Its printed abilities' facts, in printed order (CR 602.1).
+    pub ab: [AbilityFacts; ABILITIES],
+    /// How many of [`Source::ab`] are set.
+    pub n_ab: u8,
+}
+
+impl Source {
+    /// The empty row: no ability of any kind.
+    pub const NONE: Source = Source {
+        at: 0,
+        controller: 0,
+        types: 0,
+        keywords: 0,
+        loyalty: 0,
+        attached: None,
+        bearer_own: false,
+        ab: [AbilityFacts::NONE; ABILITIES],
+        n_ab: 0,
+    };
+
+    /// Whether it is a planeswalker (CR 306.1): every one of its abilities is
+    /// a loyalty ability (CR 306.5d), so A7 ranks it.
+    pub fn walker(&self) -> bool {
+        self.types & PLANESWALKER != 0
+    }
+
+    /// Its loyalty cost this ability prints (CR 606.2), or 0 when it is not a
+    /// loyalty ability.
+    pub fn loyalty_cost(&self, ability: u8) -> i8 {
+        if !self.walker() {
+            return 0;
+        }
+        self.ab.get(usize::from(ability)).map_or(0, |a| a.loyalty)
+    }
+
+    /// A7: the most negative loyalty cost this walker prints, its ultimate
+    /// (CR 606.2): the printed band rule needs no other fact.
+    pub fn ultimate(&self) -> i8 {
+        self.ab[..usize::from(self.n_ab)]
+            .iter()
+            .map(|a| a.loyalty)
+            .min()
+            .unwrap_or(0)
+    }
+}
 
 /// One hand card's printed facts, read once by the priority fill.
 #[derive(Clone, Copy, Debug, Default)]
@@ -120,6 +207,14 @@ pub(super) struct Board {
     pub prod: [Producer; PRODUCERS],
     /// How many of [`Board::prod`] are set.
     pub n_prod: usize,
+    /// The battlefield's ability sources (HB4).
+    pub src: [Source; SOURCES],
+    /// How many of [`Board::src`] are set (HB4).
+    pub n_src: usize,
+    /// The seat's own battlefield creatures, by list position (HB4).
+    pub own_cre: [u16; OWN_CREATURES],
+    /// How many of [`Board::own_cre`] are set (HB4).
+    pub n_own: usize,
     /// The battlefield's creatures (HB5).
     pub cre: [Creature; CREATURES],
     /// How many of [`Board::cre`] are set (HB5).
@@ -154,6 +249,10 @@ impl Board {
             any: false,
         }; PRODUCERS],
         n_prod: 0,
+        src: [Source::NONE; SOURCES],
+        n_src: 0,
+        own_cre: [0; OWN_CREATURES],
+        n_own: 0,
         cre: [Creature {
             at: 0,
             controller: 0,
@@ -172,9 +271,10 @@ impl Board {
         overflow: false,
     };
 
-    /// The priority fill: the seat's pool, its hand cards' printed facts, and
-    /// the battlefield permanents that produce mana, in one pass over
-    /// [`SeatView::objects`].
+    /// The priority fill: the seat's pool, its hand cards' printed facts, the
+    /// battlefield permanents that produce mana, and the battlefield
+    /// permanents that print an activated ability, with the creature census
+    /// rules A1 and A7 read, in one pass over [`SeatView::objects`].
     pub(super) fn priority(v: &SeatView<'_>, p: &Pending<'_>) -> Board {
         let mut b = Board::EMPTY;
         let f = v.seat_facts(0);
@@ -202,24 +302,71 @@ impl Board {
                     b.n_hand += 1;
                 }
                 Place::Battlefield => {
+                    // The creature census needs no printed facts: a token
+                    // prints none, and it is still a creature the seat can
+                    // attach to (CR 111.1, 701.3a).
+                    if o.types & CREATURE != 0
+                        && o.controller == 0
+                        && let Some(cell) = b.own_cre.get_mut(b.n_own)
+                    {
+                        *cell = o.at;
+                        b.n_own += 1;
+                    }
                     let Some(ff) = v.facts_of(&o, p) else {
                         continue;
                     };
-                    if ff.produces == 0 && !ff.produces_any {
+                    if ff.produces != 0 || ff.produces_any {
+                        if b.n_prod >= PRODUCERS {
+                            b.overflow = true;
+                        } else {
+                            b.prod[b.n_prod] = Producer {
+                                colours: ff.produces & produce::COLOURS,
+                                any: ff.produces_any,
+                            };
+                            b.n_prod += 1;
+                        }
+                    }
+                    // Only a permanent with a non-mana ability is a source an
+                    // activation option can name (CR 602.1): a land's mana
+                    // abilities are paid by the engine and never listed here.
+                    if !ff.abilities[..usize::from(ff.n_abilities)]
+                        .iter()
+                        .any(|a| !a.mana)
+                    {
                         continue;
                     }
-                    if b.n_prod >= PRODUCERS {
+                    if b.n_src >= SOURCES {
                         b.overflow = true;
                         continue;
                     }
-                    b.prod[b.n_prod] = Producer {
-                        colours: ff.produces & produce::COLOURS,
-                        any: ff.produces_any,
+                    b.src[b.n_src] = Source {
+                        at: o.at,
+                        controller: o.controller,
+                        types: o.types,
+                        keywords: o.keywords,
+                        loyalty: o
+                            .counters
+                            .iter()
+                            .find(|c| c.0 == LOYALTY)
+                            .map_or(0, |c| c.1),
+                        attached: o.attached,
+                        bearer_own: false,
+                        ab: ff.abilities,
+                        n_ab: ff.n_abilities,
                     };
-                    b.n_prod += 1;
+                    b.n_src += 1;
                 }
                 _ => {}
             }
+        }
+        // A1: an attachment's bearer is a creature of the seat's when its
+        // position is one of the seat's own creatures. Read after the pass,
+        // because the bearer may be listed before or after the attachment.
+        for i in 0..b.n_src {
+            let Some(at) = b.src[i].attached else {
+                continue;
+            };
+            b.src[i].bearer_own = b.own_cre[..b.n_own].contains(&at);
         }
         b
     }
@@ -235,6 +382,11 @@ impl Board {
             b.push_creature(&o);
         }
         b
+    }
+
+    /// The source listed at `at`, if the fill kept it.
+    pub(super) fn source_at(&self, at: u16) -> Option<&Source> {
+        self.src[..self.n_src].iter().find(|s| s.at == at)
     }
 
     /// The census row of the creature listed at `at`, its identity for the

@@ -93,6 +93,7 @@ gx_tests(
         "tests/fixtures/policy_decks.tsv",
         "tests/fixtures/game_decks.tsv",
         "tests/fixtures/land_decks.tsv",
+        "tests/fixtures/ability_decks.tsv",
     ],
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
