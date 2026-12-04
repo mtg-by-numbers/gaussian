@@ -9,21 +9,16 @@
 //! its size, how full it got over the game, and — for the pool that ran out —
 //! what was in it.
 //!
-//! A recorded stall holds only for the card pool it was recorded on:
-//! [`POOL`] fingerprints the four decks' linked cards. While the pool's
-//! fingerprint is [`POOL`], every game must match its recorded outcome
-//! exactly. When a card PR changes the pool, a game whose outcome differs
-//! prints `stall_repro: DRIFT` and passes, and one line `stall_repro: POOL
-//! CHANGED` names both fingerprints; a panic, a game that neither ends nor
-//! stalls, or two runs of one seed that differ still fail. To re-record
-//! (at main, in its own PR): `STALL_RECORD=1 cargo test --release -p gx-bench
-//! --test stall_repro -- --nocapture`, then paste the `POOL` line and each
-//! `expect:` line the run prints into this file.
+//! [`POOL`] fingerprints the four decks' linked cards and is information only:
+//! every game must match its recorded outcome exactly, under any pool. When
+//! the fingerprint differs from [`POOL`] one line `stall_repro: POOL CHANGED`
+//! names both, and a mismatch still fails. A card change that moves a recorded
+//! game re-records in its own PR: `STALL_RECORD=1 cargo test --release -p
+//! gx-bench --test stall_repro -- --nocapture`, then paste the `POOL` line and
+//! each `expect:` line the run prints into this file. A panic, a game that
+//! neither ends nor stalls, or two runs of one seed that differ also fail.
 //!
-//! It asserts what each game runs out of. A game that now ends without a stall
-//! is reported as drift, not failed: card-pool changes (a stand-in replaced by a
-//! newly compiled card) change the game a seed plays, and made every card PR red
-//! (12-04, #2065). Every cause is a capacity at its
+//! It asserts what each game runs out of. Every cause is a capacity at its
 //! size: a store layout — the locked-set pool (`06-locked-set.toml`), the slot
 //! table and the combatant rows (`crates/gx-state/src/store.rs`) — a
 //! `derived` pool (`store-map.toml`) or a `Scratch` staging buffer
@@ -65,7 +60,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "1d6be8b1b51cd840";
+const POOL: &str = "07ee30be3d15a033";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -126,13 +121,9 @@ enum Expect {
     /// while every store pool has a free row: the buffer that ran out is one
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
-    // No recorded seed stalls this way on the current pool; a re-record may again.
-    #[allow(dead_code)]
     Unseen(&'static str),
     /// It stops because a `derived` view's own pool ran out, which is not in
     /// the store: the view's name.
-    // No recorded seed stalls this way on the current pool; a re-record may again.
-    #[allow(dead_code)]
     View(&'static str),
 }
 
@@ -186,10 +177,11 @@ const NAMED: [Case; 5] = [
     },
 ];
 
-/// The sweep's other stalls on main `144e4cec85` (uniform policy, seeds 1 to
-/// 2,500 of `runs/m1-soak.toml`): one game per cause. The rest of each kind
+/// The sweep's other stalls (uniform policy, `runs/m1-soak.toml`'s decks, seeds 1 to
+/// 2,500 on main `144e4cec85`; the staging and view stalls re-found at seeds 1 to
+/// 4,000 on this pool): one game per cause. The rest of each kind
 /// are counted in `.agy-pr.md`.
-const FOUND: [Case; 5] = [
+const FOUND: [Case; 7] = [
     Case {
         policy: Policy::Uniform,
         order: "0123",
@@ -219,6 +211,18 @@ const FOUND: [Case; 5] = [
         order: "0123",
         seed: 2140,
         expect: Expect::Ends,
+    },
+    Case {
+        policy: Policy::Uniform,
+        order: "0123",
+        seed: 95,
+        expect: Expect::Unseen("Staging"),
+    },
+    Case {
+        policy: Policy::Uniform,
+        order: "2301",
+        seed: 1620,
+        expect: Expect::View("chars"),
     },
 ];
 
@@ -540,10 +544,9 @@ fn the_sweeps_capacity_stalls_replay() {
     let orders = play::runfile::Orders::Cyclic.list();
     let record = std::env::var_os("STALL_RECORD").is_some();
     let now = fingerprint(&prep.pool, &prep.lists);
-    let same = now == POOL;
     if record {
         println!("POOL: {now}");
-    } else if !same {
+    } else if now != POOL {
         println!(
             "stall_repro: POOL CHANGED recorded={POOL} now={now}; re-record with \
              STALL_RECORD=1 cargo test --release -p gx-bench --test stall_repro -- --nocapture"
@@ -590,16 +593,18 @@ fn the_sweeps_capacity_stalls_replay() {
             Expect::Unseen(n) => format!("Unseen({n})"),
             Expect::View(n) => format!("View({n})"),
         };
-        // Under the recorded pool the outcome must match exactly. Under another pool
-        // (a card PR compiled a card, so the seed plays a different game) a differing
-        // outcome is drift, not a failure.
+        // The outcome must match exactly, under any pool.
         if got != want {
-            if same {
-                bad.push(format!("{name}: {got}, wanted {want}"));
-            } else {
-                println!("stall_repro: DRIFT {name}: now {got}, wanted {want}");
-            }
+            bad.push(format!("{name}: {got}, wanted {want}"));
         }
+    }
+    if !bad.is_empty() {
+        bad.push(
+            "an outcome moved: re-record with `STALL_RECORD=1 cargo test --release -p gx-bench \
+             --test stall_repro -- --nocapture` and paste the POOL and `expect:` lines; a card \
+             change that moves a recorded game re-records in its own PR"
+                .to_owned(),
+        );
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
