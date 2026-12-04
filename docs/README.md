@@ -40,6 +40,16 @@ The site has five sections: Design, Compliance, Roadmap, Articles and Benchmarks
 The build fails on a nav title over the limit, on a `<details>` and `<summary>`
 written on one line, and on a `## ` heading missing from its built page.
 
+The living pages sit beside the design:
+
+| Page | What it shows |
+|---|---|
+| [roadmap](roadmap.md) | the buildout chart, one row per workstream, as of the newest merge |
+| [analytics](analytics.md), [proving](proving.md), [coverage](coverage.md) | rule ids followed, proof strength, census and coverage floors |
+| [policies](policies.md), [policy-cost](policy-cost.md), [seeding](seeding.md) | bot policies, what each costs per decision, how seeds are drawn |
+| [state-encoding](state-encoding.md), [compliance](compliance.md) | the state blob and the cross-engine comparison |
+| [bench](bench/README.md), [profiling](bench/profiling.md) | instruction counts, the engine comparison and the profiling tools |
+
 ## Rules for every doc
 
 <details>

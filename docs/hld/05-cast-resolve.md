@@ -544,6 +544,12 @@ with `generic` (CR 702.51a), an untapped artifact an improvise unit of no type
 with `generic` (CR 702.126a); their planes count only for a spell with the
 keyword.
 
+A permanent that adds two or more mana for its `{T}` and can also convoke or
+improvise offers either its mana or its tap unit, never both: its alternatives
+and the tap unit form one `Multi` bucket of exclusive alternatives
+(`gx-core::mana::multi`), so a `{T}: Add {R}{R}` green creature still convokes
+`{G}`.
+
 One object pays one tap, so an object that is both a mana source and a convoke
 or improvise candidate is **dual use**: when its mana unit is unrestricted and
 its mask covers its colours (a Forest-coloured elf making G, a Birds of

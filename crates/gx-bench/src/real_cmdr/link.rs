@@ -1,15 +1,15 @@
-//! A program linked per game from its deck lists (CR 100.2a, 903.5).
+//! A program linked per table from its deck lists (CR 100.2a, 903.5).
 //!
 //! A program holds at most [`ID_SPACE`] cards (its routine ids: triggers at
 //! `0x4800 + card * 8`, below the engine's reserved `0x7C00`), so the whole
-//! compiled pool is never one program. A game's program is the cards its lists
-//! name:
+//! compiled pool is never one program. A table's program is the cards its lists
+//! name, and every seed of the table is seated from that one link ([`table::play`]):
 //!
 //! 1. [`Pool::load`], once per process: the lowered-cache index, the
 //!    front end's verdicts (the refusal kinds of the rest) and the legality
 //!    status codes, by Oracle id. It lowers and compiles nothing: a card is
 //!    lowered on first use ([`Pool::lowered`]), once.
-//! 2. [`link`], once per game: resolve each list line (an Oracle id, or the
+//! 2. [`link`], once per table: resolve each list line (an Oracle id, or the
 //!    name of a lowered card) in the pool, refuse the lists when the
 //!    distinct cards pass [`ID_SPACE`] (`link:id space`) or any card is
 //!    blocked (its [`Pool::reasons`]), else compile the chosen cards through

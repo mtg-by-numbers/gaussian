@@ -598,6 +598,10 @@ refreshes `ce` before `chars` (`derive::dynamic`). A program with no dynamic con
 never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its code and
 static index into `CeEntry.reserve`, so `chars` widens R to the battlefield and decides
 the condition inside `Walk::live` against layer-4 types and layer-2 control.
+A layer-4 effect gated on the count is a dependent of every layer-4 provider whose trial
+application would make the count hold: it waits for them whatever the timestamps (CR 613.8a),
+the condition is final after layer 4 (CR 611.3a), a loop of such waits falls back to timestamp
+order (CR 613.8b), and a multi-part effect whose first part failed the count applies no later part.
 `LIFE_AT_LEAST` and `LIFE_OVER_START` are packed the same way and read a seat, not a
 slot: the first compares the controller's life total with `n`, the second compares it
 with `n` over the starting life total the seat facts record (`START_LIFE`,

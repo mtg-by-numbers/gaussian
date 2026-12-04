@@ -696,7 +696,11 @@ snapshot's `legalities` per card (legal 1, restricted 2, banned 3, anything else
 gets the empty word. The deck check (`format::deck::check`) then refuses a card
 banned or not legal in its row's field (CR 100.2a). A game's program is linked
 from its deck lists (`gx-bench::real_cmdr::link`: the pool loaded once, the
-lists' cards compiled per game, at most 1,023 cards).
+lists' cards compiled once per table, at most 1,023 cards). A `--play N` run
+links its four lists once and seats every seed from that link: the per-table
+facts are cloned per seed and the compiled program, which a game only reads,
+is handed back by each finished world to seat the next, so a seed after the
+first costs no re-link.
 
 ```mermaid
 flowchart LR
@@ -730,7 +734,11 @@ decks it touches and the cards it alone blocks, and gives a greedy fix order
 (most further decks, then cards, unblocked per step). `--play N` seats the first
 four lists that are fit to play (fewer repeat), links one program and plays N
 seeds with the
-Commander policy under the armed allocator: turns, decisions, casts, commander
+Commander policy under the armed allocator (the policy remembers, for the rest
+of the turn, each cast the engine rolled back and that it answered the attack
+declaration, so a payment or an attack cost the seat cannot meet is not
+re-picked for ever: CR 601.2h, 508.1d, 734.1; a game past 200,000 decisions
+stops and counts one capacity stall): turns, decisions, casts, commander
 casts, winners and how each seat lost, stalls (a failure line each) and census
 families reached. A list that failed the deck check is not played (one line
 says why; `--strip` plays the compiling lines of a failed list as a smoke test),
