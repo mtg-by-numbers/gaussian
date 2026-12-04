@@ -29,6 +29,8 @@ use super::{Before, TrigError, stage};
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
 /// event and must not phase in at its controller's untap step (CR 610.4a).
 pub const PHASE_UNTIL: u8 = 2;
+/// The record is an "until" return, made by `DELAY` from a link row (CR 610.3).
+pub const UNTIL: u8 = 4;
 
 /// Packs a source `ObjRef` into the 16-bit `value` field of a link record:
 /// all 12 bits of the slot (up to 4,095; eight-seat S is 1,280) and the low 4
@@ -114,9 +116,14 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
     if e.flags & flags::DELAYED == 0 {
         return 0;
     }
-    let named = g.facts().delayed.get(e.row as usize).map_or(0, |d| d.named);
+    let d = g.facts().delayed.get(e.row as usize).copied();
+    let named = d.map_or(0, |d| d.named);
     if named != 0 {
         p.subject = named;
+        // CR 610.3: an "until" return is a one-shot effect, done at once.
+        if d.is_some_and(|d| d.flags & UNTIL != 0) {
+            p.flags |= pflag::ONE_SHOT;
+        }
     }
     named
 }

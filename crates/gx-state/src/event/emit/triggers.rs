@@ -75,6 +75,9 @@ pub mod pflag {
     /// "This ability triggers only once each turn" (CR 603.2h): the fold
     /// stamps the trigger record's `last_turn`; `gx-core::trigger` reads it.
     pub const ONCE_EACH_TURN: u8 = 64;
+    /// An "until" return (CR 610.3, 610.4): a one-shot effect done at once
+    /// after the event, never waiting on the stack for priority.
+    pub const ONE_SHOT: u8 = 128;
 }
 
 /// "No LKI row" in a pending or delayed record (08-pending.toml).

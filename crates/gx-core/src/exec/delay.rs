@@ -107,6 +107,9 @@ impl Exec<'_> {
             (found.map(|(row, _)| row), named, phased)
         };
         let mut flags = ((key >> 7) & 1) as u8;
+        if named != 0 {
+            flags |= link::UNTIL;
+        }
         if phase_until {
             flags |= link::PHASE_UNTIL;
         }

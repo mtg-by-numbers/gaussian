@@ -1,6 +1,7 @@
 # Exiling a creature until an artifact leaves the battlefield moves it to exile
 # while the artifact stays, and returns it to the battlefield under its owner's
-# control once the artifact leaves (CR 610.3, 610.3c).
+# control once the artifact leaves (CR 610.3, 610.3c). The return is a one-shot effect
+# done at once: no ability waits on the stack for priority (CR 610.3).
 scenario exile-until-source-leaves-returns-the-card
 cites 610.3 610.3c
 source cr-rule 610.3
@@ -40,13 +41,10 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 pass
-p2 pass
-p3 pass
-p4 pass
 
 [expect]
 zone @seal graveyard
+count p1 stack 0
 zone @hound battlefield
 controller @hound p2
 count p2 battlefield 1

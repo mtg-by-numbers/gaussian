@@ -47,8 +47,8 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 pass
 
 [expect]
 zone @lantern graveyard
+count p1 stack 0
 phased-in @hound

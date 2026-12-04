@@ -144,7 +144,7 @@ fn link_and_delay_populates_named_and_fires_when_source_leaves() {
     assert_eq!(w.g.slots[victim.slot as usize].zone, zone::exile(4));
     assert_eq!(w.g.delayed[0].source, src.to_u32());
     assert_eq!(w.g.delayed[0].named, exiled.to_u32());
-    assert_eq!(w.g.delayed[0].flags, 1);
+    assert_eq!(w.g.delayed[0].flags, 1 | 4, "once, until");
 
     // Destroying `src` triggers the look-back delayed record with `subject = named`.
     let die = Event::zone_move(
