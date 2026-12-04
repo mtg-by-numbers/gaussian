@@ -17,7 +17,12 @@
 //!   plays them (`tree/macro_root.rs`);
 //! - (j) 100 simulations of every root fit the test budget (`tree/cost.rs`);
 //! - (k) a priority mana ability is never a candidate or an edge, and a root
-//!   it empties to one candidate plays the base answer (`tree/mana.rs`).
+//!   it empties to one candidate plays the base answer (`tree/mana.rs`);
+//! - (l) the exact gap stop never changes a choice and skips about 40% of the
+//!   simulations (`tree/gap.rs`);
+//! - (m) a diverged simulation adds a sibling child whose value reaches the
+//!   edge's Q, and with the rule off the lost visits are the diverged count
+//!   (`tree/sibling.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
 //! test takes it for writing, because the scope counters it reads are
@@ -29,6 +34,8 @@ gx_alloc::install!();
 mod cost;
 #[path = "tree/fair.rs"]
 mod fair;
+#[path = "tree/gap.rs"]
+mod gap;
 #[path = "tree/hand.rs"]
 mod hand;
 #[path = "tree/macro_root.rs"]
@@ -39,6 +46,8 @@ mod mana;
 mod perm;
 #[path = "tree/roots.rs"]
 mod roots;
+#[path = "tree/sibling.rs"]
+mod sibling;
 
 use std::sync::RwLock;
 

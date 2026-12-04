@@ -122,6 +122,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return out;
         };
         for j in 0..cfg.sims {
+            if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
+                out.stopped_early = true;
+                break;
+            }
             if stop.stop(j) {
                 out.stopped = true;
                 break;
@@ -155,6 +159,25 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         }
         self.choose(r0, &rc, &mut out);
         out
+    }
+
+    /// Whether the exact gap stop holds before simulation `j`: the most
+    /// visited root edge leads the runner-up by more visits than the
+    /// simulation budget has left, so no remaining simulation can overtake it
+    /// (each adds at most one visit to one edge, and a tie goes to candidate
+    /// order).
+    fn gap_holds(&self, r0: u32, cfg: &Config, j: u32) -> bool {
+        let (mut first, mut second) = (0u32, 0u32);
+        for e in self.tree.edges_of(r0) {
+            let n = self.tree.edge(e).n;
+            if n > first {
+                second = first;
+                first = n;
+            } else if n > second {
+                second = n;
+            }
+        }
+        first - second > cfg.sims - j
     }
 
     /// The base answer and the root's candidates, read in world 0 (or a
@@ -301,22 +324,44 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 }
                 return true;
             }
-            let cn = *self.tree.node(child);
-            if (cn.seat, cn.kind) != (rs, rk) {
+            // The child this world's reached point belongs in: with siblings on,
+            // the one with the reached `(seat, kind)`; otherwise the edge's
+            // first child, which must match.
+            let hit = if sim.cfg.diverge_siblings {
+                self.tree.child_for(e, rs, rk)
+            } else {
+                let cn = *self.tree.node(child);
+                ((cn.seat, cn.kind) == (rs, rk)).then_some(child)
+            };
+            let Some(c) = hit else {
                 out.diverged += 1;
                 let v = self.leaf();
-                self.tree.backup_edge(node, e, &v);
+                if sim.cfg.diverge_siblings {
+                    // The world reached a different point than the edge's first
+                    // child: give it a sibling child, so its value reaches the
+                    // edge's Q instead of a visit the child never sees.
+                    match self.tree.add(rs, rk, node, e) {
+                        Some(c) => {
+                            out.siblings += 1;
+                            out.max_depth = out.max_depth.max(u32::from(self.tree.node(c).depth));
+                            self.tree.backup(c, &v);
+                        }
+                        None => self.tree.backup_edge(node, e, &v),
+                    }
+                } else {
+                    self.tree.backup_edge(node, e, &v);
+                }
                 return true;
-            }
-            if cn.leaf() {
+            };
+            if self.tree.node(c).leaf() {
                 let v = self.leaf();
-                self.tree.backup(child, &v);
+                self.tree.backup(c, &v);
                 return true;
             }
             let At::Searched(d) = at else {
                 return false;
             };
-            (node, dec) = (child, d);
+            (node, dec) = (c, d);
         }
     }
 
@@ -542,6 +587,10 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             return out;
         };
         for j in 0..cfg.sims {
+            if cfg.stop_early && j > 0 && self.gap_holds(r0, cfg, j) {
+                out.stopped_early = true;
+                break;
+            }
             if stop.stop(j) {
                 out.stopped = true;
                 break;

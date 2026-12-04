@@ -89,6 +89,8 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `max_steps` | `MaxSteps` | Decisions one simulation's walks answer before the leaf is scored where it stopped (`Config::walk_cap`) | `256` | built |
 | `limit` | `Limit` | Candidates per searched point, the base policy's answer first (`Config::candidates`), 1 to 6 | `6` | built |
 | `cpuct` | `CPUCT` | PUCT's exploration constant, applied after each node's values are rescaled to their span; stored in Q16; the flat strategy ignores it | `1.25` | built |
+| `stop_early` | `StopEarly` | The exact gap stop: the tree ends once the most-visited root edge leads the runner-up by more visits than remain, so no simulation left could change the choice (`Config::stop_early`); the flat strategy ignores it | `true` | built |
+| `diverge_siblings` | none (gorge keeps one child per key path) | A world that reaches a point whose `(seat, kind)` differs from an edge's child adds a sibling child under that edge, so its value reaches the edge's Q instead of counting a visit the edge never sees (`Config::diverge_siblings`); `false` is the single-child rule; the flat strategy ignores it | `true` | built |
 | `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
 | `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes. Always on in the tree | `true` | built (`true` only) |
 | `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |

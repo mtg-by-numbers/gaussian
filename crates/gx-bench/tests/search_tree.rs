@@ -120,7 +120,10 @@ fn sixteen_roots_at_64_simulations_refuse_nothing_and_stall_nowhere() {
             continue;
         }
         searched += 1;
-        assert_eq!(o.sims, 64, "root {r}: not the whole budget");
+        assert!(
+            o.sims <= 64 && (o.sims == 64 || o.stopped_early),
+            "root {r}: neither the whole budget nor the gap stop: {o:?}"
+        );
         assert_eq!(
             o.scored + o.failures(),
             o.sims,

@@ -13,7 +13,7 @@
 //! integers (`i128`), for the node's acting seat `s` alone:
 //!
 //! ```text
-//! q     = child.sum[s] / child.visits           (Q16 of the pot)
+//! q     = sum(children.sum[s]) / sum(children.visits)  (Q16 of the pot)
 //!         or, unvisited, the node's own mean for s (first-play value)
 //! Q     = (q - lo) x 65_536 / (hi - lo)         (lo, hi: the least and
 //!         greatest q among the available edges; 0 when they are equal)
@@ -30,6 +30,11 @@
 //! tree). `avail` is the edge's availability count: the visits in which it was
 //! legal, not its parent's visits (the availability rule). Ties go to the
 //! candidate order.
+//!
+//! An edge has one child until a simulation reaches a different point than
+//! the edge's child: then it appends a *sibling* child (`Node::next`), and `q`
+//! is the visit-weighted mean over the chain, so that simulation's value
+//! reaches the edge. One child gives the single child's mean bit for bit.
 //!
 //! **Backup** is max-n (D2 (c)): the leaf's whole value vector is added to
 //! every node on the path, so each node's selection reads its own seat's
@@ -71,6 +76,9 @@ pub struct Node {
     pub via: u32,
     /// Simulations backed up through this node.
     pub visits: u32,
+    /// The next child under the same parent edge (a sibling reached by a
+    /// different `(seat, kind)`), or [`NONE`].
+    pub next: u32,
 }
 
 impl Node {
@@ -84,6 +92,7 @@ impl Node {
         parent: NONE,
         via: NONE,
         visits: 0,
+        next: NONE,
     };
 
     /// Whether the node is a terminal or capped leaf.
@@ -206,8 +215,32 @@ impl Tree {
         n.first_edge..n.first_edge + u32::from(n.n_edges)
     }
 
+    /// Edge `e`'s children, the first one first, then its siblings in the
+    /// order they were added.
+    pub fn children(&self, e: u32) -> impl Iterator<Item = u32> + '_ {
+        let mut next = self.edges[e as usize].child;
+        core::iter::from_fn(move || {
+            let c = next;
+            if c == NONE {
+                return None;
+            }
+            next = self.nodes[c as usize].next;
+            Some(c)
+        })
+    }
+
+    /// Edge `e`'s child acting for `(seat, kind)`, if it has one.
+    pub fn child_for(&self, e: u32, seat: u8, kind: u8) -> Option<u32> {
+        self.children(e).find(|&c| {
+            let n = &self.nodes[c as usize];
+            (n.seat, n.kind) == (seat, kind)
+        })
+    }
+
     /// Adds a node acting for `seat` at `kind`, under `via` of `parent` (or
-    /// [`NONE`] for the root); `None` when the slab is full.
+    /// [`NONE`] for the root); `None` when the slab is full. Under an edge
+    /// that already has a child, the node is appended as a sibling instead of
+    /// becoming the edge's child.
     pub fn add(&mut self, seat: u8, kind: u8, parent: u32, via: u32) -> Option<u32> {
         let i = self.len;
         if i as usize >= self.nodes.len() {
@@ -227,13 +260,27 @@ impl Tree {
             parent,
             via,
             visits: 0,
+            next: NONE,
         };
         self.sums[i as usize] = [0; SEATS];
         for e in self.edges_of_slots(i) {
             self.edges[e as usize] = Edge::EMPTY;
         }
         if via != NONE {
-            self.edges[via as usize].child = i;
+            let first = self.edges[via as usize].child;
+            if first == NONE {
+                self.edges[via as usize].child = i;
+            } else {
+                let mut c = first;
+                loop {
+                    let next = self.nodes[c as usize].next;
+                    if next == NONE {
+                        break;
+                    }
+                    c = next;
+                }
+                self.nodes[c as usize].next = i;
+            }
         }
         self.len += 1;
         Some(i)
@@ -295,14 +342,24 @@ impl Tree {
         i128::from(self.sums[i as usize][seat]) / i128::from(n.visits)
     }
 
-    /// Edge `e`'s value for node `i`'s acting seat in Q16 of the pot: its
-    /// child's mean, or, with no visits yet, the node's own mean (first-play
-    /// value).
+    /// Edge `e`'s value for node `i`'s acting seat in Q16 of the pot: the
+    /// visit-weighted mean over its children (one child gives that child's
+    /// mean, as before), or, with no child visit yet, the node's own mean
+    /// (first-play value).
     pub fn q(&self, i: u32, e: u32) -> i128 {
         let seat = usize::from(self.nodes[i as usize].seat) % SEATS;
-        match self.edges[e as usize].child {
-            c if c != NONE && self.nodes[c as usize].visits > 0 => self.mean(c, seat),
-            _ => self.mean(i, seat),
+        if self.edges[e as usize].child == NONE {
+            return self.mean(i, seat);
+        }
+        let (mut sum, mut visits) = (0i128, 0i128);
+        for c in self.children(e) {
+            sum += i128::from(self.sums[c as usize][seat]);
+            visits += i128::from(self.nodes[c as usize].visits);
+        }
+        if visits > 0 {
+            sum / visits
+        } else {
+            self.mean(i, seat)
         }
     }
 
