@@ -56,5 +56,11 @@ pub const COLOUR: u8 = 11;
 /// the register holds two or more castable candidates, and the pick replaces
 /// that register. Handled in `choose/set.rs`.
 pub const SET: u8 = 12;
+/// One of `n` options a resolving instruction offers (CR 608.2d, 700.2):
+/// `CHOOSE_VALUE dst, #(OPTION_BASE + n), seat` poses `CHOOSE | 0..n`, option
+/// `i` being the `i`-th instruction list of the card's text, and delivers the
+/// index into register `dst`. The count is the decision's `count`. Handled in
+/// `choose/option.rs`.
+pub const OPTION: u8 = 13;
 /// The last kind: [`push`](super::push) refuses any past it.
-pub const LAST: u8 = SET;
+pub const LAST: u8 = OPTION;

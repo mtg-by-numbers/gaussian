@@ -40,6 +40,7 @@ use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod name;
+pub mod option;
 
 impl Exec<'_> {
     /// Runs `TEST` or `CHOOSE_MAY`.
@@ -295,6 +296,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::NAME, ..
         } => name::name_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose {
+            kind: kind::OPTION, ..
+        } => option::option_resolve(cx, f, e, regs, kept, last),
         _ => Err(exec_error(e, last)),
     }
 }
