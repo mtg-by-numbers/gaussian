@@ -8,6 +8,7 @@
 
 use super::Word;
 mod counters;
+mod once;
 mod tapped;
 use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
@@ -452,20 +453,6 @@ fn as_instant(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
-/// `once-each-turn`: the last activated ability once per turn per permanent
-/// (CR 602.5b).
-fn once_each_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    match d.last {
-        Owner::Activated(i) => {
-            if let Some(a) = d.activated.get_mut(i) {
-                a.costs.push(LegWord::OncePerTurn);
-            }
-            Ok(())
-        }
-        _ => err(c.line, "once-each-turn follows an activated ability"),
-    }
-}
-
 /// Parses a loyalty cost word: `+N`, `-N`, or `0` (CR 209.2, 606.2, 606.4).
 fn loyalty_cost(line: u32, w: &str) -> Result<LegWord, Problem> {
     if w == "0" {
@@ -675,7 +662,7 @@ pub const WORDS: &[Word] = &[
     },
     Word {
         name: "once-each-turn",
-        parse: once_each_turn,
+        parse: once::once_each_turn,
         help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
     },
     Word {

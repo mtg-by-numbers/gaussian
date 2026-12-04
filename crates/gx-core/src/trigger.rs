@@ -464,7 +464,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return EntryMatch::None;
     }
-    // CR 603.2h: a once-each-turn row that already fired this turn is spent.
+    // CR 603.2h: a once-each-turn row that fired this turn is spent (once a batch below).
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let turn = turn_no(g);
         if turn != 0 && last_turn(g, e.source, e.ability) == Some(turn) {
@@ -477,7 +477,6 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let is_batch = e.flags & flags::BATCH != 0;
     let is_once = e.flags & flags::ONCE != 0;
-    // CR 603.2h: a once-each-turn row also triggers once for a whole batch.
     if is_batch || is_once || e.flags & flags::ONCE_EACH_TURN != 0 {
         if batch_in_pending(g, e, batch) {
             return EntryMatch::None;
