@@ -56,7 +56,8 @@ struct Scan {
     seen: Seen,
     mulled: [bool; N],
     no_cast: [Option<u32>; N],
-    blocked: [(u32, u64); N],
+    blocked: [u64; N],
+    blocked_atk: [u64; N],
 }
 
 fn pw(o: &Object) -> i32 {
@@ -98,6 +99,12 @@ impl Scan {
     fn decision(&mut self, v: &SeatView<'_>, p: &Pending<'_>, i: u16) {
         let i = usize::from(i);
         let s = usize::from(v.seat());
+        // CR 500.8: the block memory is the combat's, so leaving the block
+        // decision empties it.
+        if p.kind != DecisionKind::DeclareBlockers {
+            self.blocked[s] = 0;
+            self.blocked_atk[s] = 0;
+        }
         let code = p.codes.get(i).copied();
         let cls = code.map(class_of);
         match p.kind {
@@ -290,26 +297,45 @@ impl Scan {
     fn block(&mut self, v: &SeatView<'_>, p: &Pending<'_>, s: usize, i: usize) {
         let o = v.options(p).expect("list");
         let acts: Vec<Act> = o.iter().collect();
-        if self.blocked[s].0 != v.turn() {
-            self.blocked[s] = (v.turn(), 0);
-        }
         let row = |a: &Act| u32::try_from(a.value).ok().filter(|&r| r < 64);
         let free = |a: &Act| {
-            a.class == class::BLOCK && row(a).is_some_and(|r| self.blocked[s].1 >> r & 1 == 0)
+            a.class == class::BLOCK && row(a).is_some_and(|r| self.blocked[s] >> r & 1 == 0)
         };
-        let force: Vec<Object> = v
-            .objects()
-            .filter(|b| b.place == Place::Battlefield && b.controller != 0)
-            .filter(|b| b.status & status::ATTACKING != 0)
-            .collect();
+        let at = |a: &Act| match a.attacker {
+            Named::Object(at) => Some(at),
+            _ => None,
+        };
+        let done = |at: u16| {
+            self.blocked_atk[s]
+                .checked_shr(u32::from(at))
+                .is_some_and(|x| x & 1 == 1)
+        };
+        // CR 509.1: the unblocked force is one power per distinct attacker
+        // the open rows name, minus the ones this seat has already blocked.
+        let mut seen: Vec<u16> = Vec::new();
+        let mut unblocked = 0i32;
+        for a in acts.iter().filter(|a| free(a)) {
+            let Some(at) = at(a).filter(|&at| !done(at)) else {
+                continue;
+            };
+            if seen.contains(&at) {
+                continue;
+            }
+            seen.push(at);
+            unblocked += obj(v, a.attacker).map_or(0, |b| apw(&b));
+        }
+        let left = |b: &Object| i32::from(b.toughness).saturating_sub(i32::from(b.damage));
+        let attacking = |x: &Object| {
+            x.place == Place::Battlefield && x.controller != 0 && x.status & status::ATTACKING != 0
+        };
         let kills = |a: &Act| {
             let (Some(b), Some(atk)) = (obj(v, a.subject), obj(v, a.attacker)) else {
                 return false;
             };
-            i32::from(b.toughness) > pw(&atk) && pw(&b) >= i32::from(atk.toughness)
+            apw(&atk) < left(&b) && apw(&b) > 0 && apw(&b) >= left(&atk)
         };
-        let atk_pw = |a: &Act| obj(v, a.attacker).map_or(0, |b| pw(&b));
-        let blk_pw = |a: &Act| obj(v, a.subject).map_or(0, |b| pw(&b));
+        let atk_pw = |a: &Act| obj(v, a.attacker).map_or(0, |b| apw(&b));
+        let blk_pw = |a: &Act| obj(v, a.subject).map_or(0, |b| apw(&b));
         match acts.get(i) {
             Some(a) if a.class == class::BLOCK => {
                 let forced = first_done_missing(p);
@@ -323,17 +349,19 @@ impl Scan {
                 if kills(a) {
                     self.seen.block_kill += 1;
                     if let Some(b) = obj(v, a.subject)
-                        && force.iter().any(|x| {
-                            pw(x) >= i32::from(b.toughness) || i32::from(x.toughness) > pw(&b)
+                        && v.objects().filter(|x| attacking(x)).any(|x| {
+                            apw(&x) >= i32::from(b.toughness) || i32::from(x.toughness) > apw(&b)
                         })
                     {
                         self.seen.block_kill_with_larger += 1;
                     }
                 } else {
-                    // A chump: the whole attacking force is at least lethal,
+                    // A chump: the damage still unblocked is at least lethal,
                     // against the biggest open attacker with the weakest blocker for it.
-                    let sum: i32 = force.iter().map(pw).sum();
-                    assert!(sum >= v.seat_facts(0).life, "a chump block only for lethal");
+                    assert!(
+                        unblocked >= v.seat_facts(0).life,
+                        "a chump block only for lethal"
+                    );
                     let top_atk = acts
                         .iter()
                         .filter(|act| free(act))
@@ -358,7 +386,12 @@ impl Scan {
                     );
                     self.seen.block_chump += 1;
                 }
-                self.blocked[s].1 |= 1 << row(a).expect("row");
+                self.blocked[s] |= 1 << row(a).expect("row");
+                if let Some(at) = at(a)
+                    && let Some(bit) = 1u64.checked_shl(u32::from(at))
+                {
+                    self.blocked_atk[s] |= bit;
+                }
             }
             _ => {
                 assert!(
@@ -429,7 +462,8 @@ fn each_rule_holds_on_real_decisions() {
     for seed in 1..=8u64 {
         scan.mulled = [false; N];
         scan.no_cast = [None; N];
-        scan.blocked = [(u32::MAX, 0); N];
+        scan.blocked = [0; N];
+        scan.blocked_atk = [0; N];
         play(&c, seed, true, &mut team([true; N]), &mut |v, p, i| {
             scan.decision(v, p, i)
         });

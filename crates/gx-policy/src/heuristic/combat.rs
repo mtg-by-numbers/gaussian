@@ -8,21 +8,20 @@
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::legal::class;
-use gx_encode::view::{Act, MAX_SEATS, Named, Object, Options, Place};
+use gx_encode::view::{Act, MAX_SEATS, Named, Options, Place};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 
 use super::rows::{Row, Rows};
-use super::{Memory, first, object};
+use super::{Memory, first};
 use crate::Ctx;
 
 /// Combat rows the block memory covers.
 const ROWS: u32 = 64;
 
-/// The creature's power (0 when the seat cannot read it).
-fn power(o: Option<Object>) -> i32 {
-    o.map_or(0, |o| i32::from(o.power))
-}
+/// The listed attacker slots the block memory covers, one bit each (the same
+/// 64 as [`ROWS`]).
+const SLOTS: usize = 64;
 
 /// The damage a creature with `power` deals: printed power, never below 0
 /// (CR 510.1a).
@@ -54,9 +53,9 @@ fn controls(r: &Row, seat: u8) -> bool {
     r.place == Place::Battlefield && r.controller == seat && r.types & CREATURE != 0
 }
 
-/// The row of an option's subject, if the seat lists it as an object.
-fn listed_subject(rows: &Rows<'_, '_>, a: &Act) -> Option<Row> {
-    match a.subject {
+/// The row a name points at, if the seat lists it as an object.
+fn listed(rows: &Rows<'_, '_>, n: Named) -> Option<Row> {
+    match n {
         Named::Object(at) => rows.get(at),
         _ => None,
     }
@@ -100,16 +99,16 @@ pub(super) fn attack(v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> Option<usiz
         .filter(|r| controls(r, 0) && r.status & status::ATTACKING != 0)
         .map(|r| attacker_power(r.power))
         .sum();
-    let listed: i32 = o
+    let offered: i32 = o
         .iter()
         .filter(|a| a.class == class::ATTACK && a.target == Named::Seat(t))
-        .map(|a| listed_subject(&rows, &a).map_or(0, |r| attacker_power(r.power)))
+        .map(|a| listed(&rows, a.subject).map_or(0, |r| attacker_power(r.power)))
         .sum();
-    let lethal = declared + listed >= low;
+    let lethal = declared + offered >= low;
     let pick = o.iter().position(|a| {
         a.class == class::ATTACK
             && a.target == Named::Seat(t)
-            && (lethal || listed_subject(&rows, &a).is_some_and(|b| safe(&rows, b, t)))
+            && (lethal || listed(&rows, a.subject).is_some_and(|b| safe(&rows, b, t)))
     });
     pick.or(done)
 }
@@ -131,26 +130,47 @@ pub(super) fn safe(rows: &Rows<'_, '_>, a: Row, t: u8) -> bool {
         || !blockers().any(|b| kills_attacker(attacker_power(b.power), a.toughness, a.damage))
 }
 
-/// How many of the strongest attackers the lethal sum counts at most.
-const TOP: usize = 8;
+/// The damage still unblocked: the sum of `powers` over the slots that are
+/// not `blocked` (CR 509.1).
+fn unblocked(powers: &[i32], blocked: &[bool]) -> i32 {
+    powers
+        .iter()
+        .zip(blocked)
+        .filter(|(_, done)| !**done)
+        .map(|(p, _)| *p)
+        .sum()
+}
+
+/// Whether a decision leaves the `DeclareBlockers` decision, so the block
+/// memory is empty again (CR 500.8, 509.1).
+pub(super) fn row_resets(kind_is_block: bool) -> bool {
+    !kind_is_block
+}
+
+/// Whether blocker `blk` lives through the damage attacker `atk` deals it:
+/// its toughness less its marked damage, against a power never below 0
+/// (CR 510.1a, 704.5g).
+fn survives(blk: Row, atk: Row) -> bool {
+    i32::from(blk.toughness).saturating_sub(i32::from(blk.damage)) > attacker_power(atk.power)
+}
 
 /// Whether block option `a` kills its own attacker and survives it
-/// (CR 509.1, 120.3). False when either creature is unlisted.
-fn kills(v: &SeatView<'_>, a: &Act) -> bool {
-    let (Some(blk), Some(atk)) = (object(v, a.subject), object(v, a.attacker)) else {
+/// (CR 509.1, 510.1a, 704.5g). False when either creature is unlisted.
+fn kills(rows: &Rows<'_, '_>, a: &Act) -> bool {
+    let (Some(blk), Some(atk)) = (listed(rows, a.subject), listed(rows, a.attacker)) else {
         return false;
     };
-    i32::from(blk.toughness) > i32::from(atk.power)
-        && i32::from(blk.power) >= i32::from(atk.toughness)
+    survives(blk, atk) && kills_attacker(attacker_power(blk.power), atk.toughness, atk.damage)
 }
 
 /// The lethal chump block: among open options, the attacker with the greatest
 /// power (ties: first listed), and for that attacker the blocker with the
 /// least power (ties: first listed).
-fn chump(v: &SeatView<'_>, o: &Options<'_, '_>, open: impl Fn(&Act) -> bool) -> Option<usize> {
+fn chump(rows: &Rows<'_, '_>, o: &Options<'_, '_>, open: impl Fn(&Act) -> bool) -> Option<usize> {
+    let power = |n: Named| listed(rows, n).map_or(0, |r| attacker_power(r.power));
     let mut target: Option<(i32, i32)> = None;
     for a in o.iter().filter(|a| open(a)) {
-        let ap = power(object(v, a.attacker));
+        let ap = power(a.attacker);
         if target.is_none_or(|(p, _)| ap > p) {
             target = Some((ap, a.value));
         }
@@ -162,7 +182,7 @@ fn chump(v: &SeatView<'_>, o: &Options<'_, '_>, open: impl Fn(&Act) -> bool) -> 
         .enumerate()
         .filter(|(_, a)| open(a) && a.value == row)
     {
-        let w = power(object(v, a.subject));
+        let w = power(a.subject);
         if best.is_none_or(|(x, _)| w < x) {
             best = Some((w, i));
         }
@@ -176,48 +196,45 @@ fn chump(v: &SeatView<'_>, o: &Options<'_, '_>, open: impl Fn(&Act) -> bool) -> 
 /// the weakest blocker for it. Else `done`.
 ///
 /// Blocks are judged against the attacker each option names; the unblocked
-/// damage is still bounded by the strongest attackers, as many as there are
-/// open rows.
+/// damage is the distinct attackers named by the open rows, minus the ones
+/// this seat has already blocked this combat.
 pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> Option<usize> {
     let pending: Pending<'_> = *p;
     let o = v.options(&pending).ok()?;
-    if m.block_turn != v.turn() {
-        m.block_turn = v.turn();
-        m.blocked = 0;
-    }
+    let rows = Rows::new(v);
     let row_of = |a: &Act| u32::try_from(a.value).ok().filter(|&r| r < ROWS);
     let open =
         |a: &Act| a.class == class::BLOCK && row_of(a).is_some_and(|r| m.blocked >> r & 1 == 0);
-    let rows = o
-        .iter()
-        .filter(|a| open(a))
-        .filter_map(|a| row_of(&a))
-        .fold(0u64, |acc, r| acc | 1 << r);
-    // The attacking force: the strongest powers.
-    let mut tops = [0i32; TOP];
-    for b in v
-        .objects()
-        .filter(|b| b.place == Place::Battlefield && b.controller != 0)
-        .filter(|b| b.status & status::ATTACKING != 0)
-    {
-        let mut x = i32::from(b.power);
-        for t in &mut tops {
-            if x > *t {
-                core::mem::swap(&mut x, t);
-            }
-        }
+    // The attacking force, in one pass: one power per distinct attacker the
+    // open rows name, and the slots this seat has already blocked.
+    let mut powers = [0i32; SLOTS];
+    let mut blocked = [false; SLOTS];
+    for a in o.iter().filter(|a| open(a)) {
+        let Named::Object(at) = a.attacker else {
+            continue;
+        };
+        let Some(slot) = powers.get_mut(usize::from(at)) else {
+            continue;
+        };
+        *slot = listed(&rows, a.attacker).map_or(0, |r| attacker_power(r.power));
+        blocked[usize::from(at)] = m.blocked_atk >> at & 1 == 1;
     }
-    let k = (rows.count_ones() as usize).min(TOP);
-    let unblocked: i32 = tops.iter().take(k).sum();
-    let lethal = unblocked >= v.seat_facts(0).life;
+    let lethal = unblocked(&powers, &blocked) >= v.seat_facts(0).life;
     let pick = o
         .iter()
-        .position(|a| open(&a) && kills(v, &a))
-        .or_else(|| lethal.then(|| chump(v, &o, open)).flatten());
+        .position(|a| open(&a) && kills(&rows, &a))
+        .or_else(|| lethal.then(|| chump(&rows, &o, open)).flatten());
     match pick {
         Some(i) => {
-            if let Some(r) = o.get(i).as_ref().and_then(row_of) {
-                m.blocked |= 1 << r;
+            if let Some(a) = o.get(i) {
+                if let Some(r) = row_of(&a) {
+                    m.blocked |= 1 << r;
+                }
+                if let Named::Object(at) = a.attacker
+                    && let Some(bit) = 1u64.checked_shl(u32::from(at))
+                {
+                    m.blocked_atk |= bit;
+                }
             }
             Some(i)
         }
@@ -227,7 +244,44 @@ pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx
 
 #[cfg(test)]
 mod tests {
-    use super::{attacker_power, kills_attacker, tied_opponent};
+    use super::{attacker_power, kills_attacker, row_resets, tied_opponent, unblocked};
+
+    /// CR 509.1: the unblocked sum counts every distinct attacker the open
+    /// rows name, not as many as there are rows (or eight).
+    #[test]
+    fn nine_attackers_are_all_counted() {
+        let powers = [2; 9];
+        assert_eq!(
+            unblocked(&powers, &[false; 9]),
+            18,
+            "nine attackers of power 2 leave 18 damage unblocked (CR 509.1)"
+        );
+    }
+
+    /// CR 509.1: an attacker this seat has already blocked is out of the sum.
+    #[test]
+    fn a_blocked_attacker_is_out_of_the_sum() {
+        let powers = [2, 3];
+        assert_eq!(
+            unblocked(&powers, &[false, true]),
+            2,
+            "only the unblocked attacker's power counts (CR 509.1)"
+        );
+    }
+
+    /// CR 500.8: the block memory is the combat's, so a new combat (which
+    /// poses a `DeclareAttackers` decision first) starts with none of it.
+    #[test]
+    fn leaving_the_block_decision_empties_the_memory() {
+        assert!(
+            !row_resets(true),
+            "a second block decision in the same combat keeps the rows (CR 509.1)"
+        );
+        assert!(
+            row_resets(false),
+            "a DeclareAttackers decision empties the block memory (CR 500.8)"
+        );
+    }
 
     /// CR 510.1a: negative power deals 0 damage, so the lethal sum counts 0.
     #[test]
