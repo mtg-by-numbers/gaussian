@@ -156,6 +156,16 @@ fn clear<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// CR 122.1d: a permanent with a stun counter that would become untapped
+/// has one stun counter removed instead; otherwise it untaps (CR 701.26a).
+fn untap_event<G: GameStore>(g: &mut G, o: ObjRef) -> Event {
+    let r = g.regions();
+    r.slots.get(usize::from(o.slot)).map_or_else(
+        || Event::untap(0, o.to_u32()),
+        |s| crate::stun::untap_or_unstun(o.slot, r.counter_spill, s),
+    )
+}
+
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
 /// (one event batch); control is the layer-2 controller from `chars` (D12,
 /// CR 613.1b; REVIEW-main F7). Phased-out permanents are treated as though
@@ -194,7 +204,8 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if exerted.any && exerted.has(o.slot) {
             continue;
         }
-        stage(cx, n, Event::untap(0, o.to_u32()))?;
+        let ev = untap_event(cx.g, o);
+        stage(cx, n, ev)?;
         n += 1;
     }
     propose(cx, f, n)?;

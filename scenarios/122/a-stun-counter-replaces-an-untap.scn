@@ -1,0 +1,52 @@
+# A stun counter replaces the untap (CR 122.1d): a tapped creature with two
+# stun counters is still tapped after its controller's untap step, with one
+# counter removed. An untap effect is a would-be untap too, so it removes a
+# counter instead of untapping; with no counter left the next untap step and
+# the untap effect both untap it.
+scenario a-stun-counter-replaces-an-untap
+cites 122.1d
+source cr-rule 122.1d
+seats 2
+format duel
+tag counters status
+def "Frost Idol" creature 0/4
+def "Thaw Order" sorcery cost {0} target creature does "UNTAP r0; RET"
+
+[setup]
+card p1 battlefield "Frost Idol" as @idol tapped counter stun 2
+card p1 hand "Thaw Order" as @thaw
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+# The untap step removes one stun counter and leaves it tapped.
+[actions]
+p2 pass
+p1 pass-to p1 main1
+
+[expect]
+tapped @idol
+counter @idol stun 1
+events Untap 0
+
+# An untap effect on a stunned permanent removes a counter instead.
+[actions]
+p1 cast @thaw target @idol
+p1 pass
+p2 pass
+
+[expect]
+tapped @idol
+counter @idol stun 0
+events Untap 0
+
+# With no stun counter left, the next untap step untaps it.
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+untapped @idol
+events Untap 1

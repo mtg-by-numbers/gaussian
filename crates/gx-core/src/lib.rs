@@ -18,6 +18,7 @@ pub mod mana;
 pub mod marks;
 pub mod replace;
 pub(crate) mod rollback;
+pub mod stun;
 pub mod target;
 pub mod trigger;
 pub mod verify;

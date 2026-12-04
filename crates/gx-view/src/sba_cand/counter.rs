@@ -10,6 +10,11 @@ pub const MINUS_ONE: u8 = 2;
 pub const LOYALTY: u8 = 3;
 /// Defense (CR 310.4c).
 pub const DEFENSE: u8 = 4;
+/// Stun (CR 122.1d): a permanent that would become untapped has one removed
+/// instead.
+pub const STUN: u8 = 5;
+/// Page (CR 122.1: a counter with no rules meaning of its own).
+pub const PAGE: u8 = 6;
 
 /// The count of counter kind `id` on a slot (CR 122): its inline cells,
 /// then its spill chain in the store's counter pool (01; F16).
