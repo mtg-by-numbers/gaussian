@@ -90,6 +90,11 @@ fn redact_equals_the_seat_view_for_every_seat() {
         *copy = *g;
         let hid = seat_view::redact_slots(&mut copy.slots, seat, N);
         let links = seat_view::redact_links(&mut copy.links, &copy.slots, seat, N);
+        // No frames are pushed here: nothing to clear.
+        assert_eq!(
+            seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N),
+            0
+        );
         // 3 hands of 3 and 4 libraries of 5; the face-down permanent for
         // all but its controller.
         assert_eq!(hid, 9 + 20 + usize::from(seat != 1), "seat {seat}");

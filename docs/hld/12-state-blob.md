@@ -391,6 +391,10 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   summoning sick, attacking, blocking; flipped and transformed name a face,
   so they go); its card becomes the unknown card (id 0), and its face,
   copiable values (`base`), commander marker and subgame origin are cleared.
+  The control stack is redacted by one rule (CR 400.2): object picks and
+  candidates of a `Choose` frame and a `Resolve` frame's set registers lose
+  hidden slots' bits; every other frame byte is public (`gx-view::seat_view::redact_frames`
+  is the store-side half).
   A mark section's saved bytes are zeroed in a seat blob (record headers
   stay): a record can hold a hidden card's prior identity, and a seat view
   is never rolled back. The library count with known positions and the re-canonicalisation are
@@ -413,7 +417,7 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
 |---|---|---|
 | export (`canon` + `codec::encode`) | all facets; `chars` only for summoning-sick and copy status | none |
 | import (`codec::decode`) | none | all facets, through import events; a new game epoch, generations from zero |
-| redact | `KNOWN`, `ZONE`, `FACE_DOWN` | none (a new blob) |
+| redact | `KNOWN`, `ZONE`, `FACE_DOWN`, control frames | none (a new blob) |
 | `rng` under `Tape` | the tape cursor | `RNG` and `ORDER` through `Chance` and `Shuffle` |
 | differ, per sync point | blob hash only | none |
 

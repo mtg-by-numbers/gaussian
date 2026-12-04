@@ -85,7 +85,10 @@ pub use marks::{
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
-pub use sets::{COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, tail as set_tail};
+pub use sets::{
+    CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
+    tail as set_tail,
+};
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
 };
