@@ -24,7 +24,7 @@ use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
 use gx_log::log as gxlog;
-use gx_policy::{Baseline, Ctx as PolCtx, Policy, Replay, answer, baseline};
+use gx_policy::{Baseline, Ctx as PolCtx, Policy, Replay, answer_with_names, baseline};
 use gx_prog::format::FormatId;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal};
@@ -308,6 +308,9 @@ fn finish_result(
 
 /// The one non-inlined policy-call seam so Callgrind `--toggle-collect`
 /// isolates policy cost (including `chars::pull` when `needs_chars` is set).
+/// Answers with `book.choosable_names()` attached (CR 201.4, 709.4a), as the
+/// engine's own driver does, so a `Choose` (`kind::NAME`) decision decodes to
+/// its stable `u32` card-name id.
 #[inline(never)]
 fn policy_call(
     pol: &mut Baseline,
@@ -324,7 +327,15 @@ fn policy_call(
     } else {
         None
     };
-    Ok(answer(pol, &mut *bufs.g, chars, dec, codes, cx))
+    Ok(answer_with_names(
+        pol,
+        &mut *bufs.g,
+        chars,
+        dec,
+        codes,
+        cx,
+        book.choosable_names(),
+    ))
 }
 
 /// Plays one four-seat Commander game with all four seats under `base_pol`,
@@ -443,7 +454,15 @@ fn play_replay_game(
             turn,
         };
         ords[s] = ords[s].saturating_add(1);
-        let ans = answer(&mut replay, &mut *bufs.g, None, &dec, codes, &cx);
+        let ans = answer_with_names(
+            &mut replay,
+            &mut *bufs.g,
+            None,
+            &dec,
+            codes,
+            &cx,
+            cmdr.book.choosable_names(),
+        );
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &cmdr.book, &mut *bufs.x);
         o = match apply::<Full, ChainLog, St, StoreRng>(
