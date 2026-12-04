@@ -202,9 +202,10 @@ impl FullRing {
         self.tail
     }
 
-    /// True with no rows.
+    /// True with no rows held: a ring resumed at a checkpoint holds none
+    /// until the next append, though its tail is past 0 (#1640).
     pub fn is_empty(&self) -> bool {
-        self.tail == 0
+        self.tail == self.floor
     }
 
     /// The oldest row the ring still holds: 0 until the first wrap. It only

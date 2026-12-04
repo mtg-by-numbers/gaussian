@@ -264,3 +264,15 @@ fn restore_after_a_wrap_keeps_the_window() {
             .is_err()
     );
 }
+
+/// #1640: a ring resumed at a checkpoint holds no rows, so it is empty, until
+/// the next append.
+#[test]
+fn a_resumed_ring_is_empty_until_a_row_is_appended() {
+    let mut r = FullRing::resume(SEED, 40);
+    assert!(r.is_empty());
+    assert_eq!(r.len(), 40);
+    r.append(&ev(0));
+    assert!(!r.is_empty());
+    assert!(FullRing::new().is_empty());
+}
