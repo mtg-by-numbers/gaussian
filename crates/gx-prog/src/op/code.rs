@@ -217,8 +217,8 @@ impl OpGroup {
 
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
-/// "Planned ops": `IN_SET` 0xA0 and `TALLY` 0xA2 are taken).
-pub const FREE: (u8, u8) = (0xA4, 0xBF);
+/// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2 and `REGENERATE` 0xA4 are taken).
+pub const FREE: (u8, u8) = (0xA5, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -505,6 +505,8 @@ ops! {
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
     CopyValue = 0xA3 "COPY_VALUE" Overflow [Dst Obj None] reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [];
+    Regenerate = 0xA4 "REGENERATE" Overflow [Obj Index None] reads [SHIELDS INCARNATION] chars []
+        emits [ShieldAdd];
 }
 
 const NO_ROW: u8 = 0xFF;

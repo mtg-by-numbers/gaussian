@@ -1321,6 +1321,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 | `COPY_VALUE` | 0xA3 | `dst` | `obj` | - | `LKI`, `CHARS_BASE`, `CHARS_COPY` | none | [707](../rules/707-copying.md) | new |
+| `REGENERATE` | 0xA4 | `obj` | `index` shield duration code (0 = this turn) | - | `SHIELDS`, `INCARNATION` | `ShieldAdd` | [701](../rules/701-moving-cards.md) | new |
 
 </details>
 
@@ -1329,10 +1330,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 16, 12, 3]
+  bar [13, 16, 15, 8, 24, 12, 13, 16, 12, 4]
 ```
 
-132 ops, against the 120 target of the vocabulary chart below. Every op that
+133 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

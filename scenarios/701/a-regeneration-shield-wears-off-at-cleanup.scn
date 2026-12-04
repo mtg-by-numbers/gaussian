@@ -1,0 +1,39 @@
+# A regeneration shield lasts for the turn: it ends in the cleanup step
+# (CR 514.2, 701.19a), so a destruction on the next turn kills the creature.
+scenario a-regeneration-shield-wears-off-at-cleanup
+cites 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace zone activate
+def "Mire Thrasher" creature 2/2 activated {0} "REGENERATE ctx.self, #0; RET"
+
+[setup]
+card p1 battlefield "Mire Thrasher" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 activate @bear
+p1 pass
+p2 pass
+
+[expect]
+events ShieldAdd 1
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 op DESTROY @bear
+
+[expect]
+zone @bear graveyard
+events ShieldUse 0

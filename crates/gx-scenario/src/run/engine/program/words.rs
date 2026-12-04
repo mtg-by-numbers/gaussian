@@ -584,6 +584,9 @@ pub(super) fn text(t: &str, m: Mutation) -> String {
     if let Some(s) = m.life_text(t) {
         return s;
     }
+    if let Some(s) = m.regenerate_text(t) {
+        return s;
+    }
     if m == Mutation::AttachedFilterIgnored {
         let needle = format!(", ctx.self, #{}", gx_prog::filter::prop::ATTACHED);
         return t

@@ -1,0 +1,31 @@
+# A resolving "regenerate" makes a regeneration shield on its permanent for
+# the turn: the next destruction this turn is replaced, so the creature stays
+# on the battlefield tapped (CR 701.19a, 614.8).
+scenario a-regenerate-effect-protects-the-permanent-for-the-turn
+cites 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace zone activate
+def "Mire Thrasher" creature 2/2 activated {0} "REGENERATE ctx.self, #0; RET"
+
+[setup]
+card p1 battlefield "Mire Thrasher" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bear
+p1 pass
+p2 pass
+p2 op DESTROY @bear
+
+[expect]
+zone @bear battlefield
+live @bear
+tapped @bear
+events ShieldAdd 1
+events ShieldUse 1
+events ZoneMove 0

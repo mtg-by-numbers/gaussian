@@ -364,7 +364,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(others, seen);
         }
         Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => obj_set(s, seen),
-        Effect::Tap(s) | Effect::Untap(s) => obj_set(s, seen),
+        Effect::Tap(s) | Effect::Untap(s) | Effect::Regenerate(s) => obj_set(s, seen),
         Effect::AddCounters { on, count, .. } => {
             obj_set(on, seen);
             value(count, seen);

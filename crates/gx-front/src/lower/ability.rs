@@ -396,6 +396,8 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             }
         }
         Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),
+        // CR 701.19a: "regenerate" makes a regeneration shield for the turn.
+        Some("CreateRegenerationShields") => Effect::Regenerate(set(field(a, "objects"))?),
         Some("SetTapped") => {
             let s = set(field(a, "objects"))?;
             match a.get("tapped") {
