@@ -15,9 +15,13 @@
 //! Names: `search-flat` and `search-tree` are [`Config::DEFAULT`];
 //! `search-flat-<sims>` and `search-tree-<sims>` set the simulations and a
 //! 48-decision walk (the depth of the report-only search-sim rows).
-//! `search-tree-tt` and `search-tree-tt-<sims>` are the same tree with
-//! [`Config::tt`] on: the searcher reserves [`TT_ENTRIES`] positions once when
-//! it is built, before any search (experiment X1).
+//! The tree takes suffixes after its simulations, in this order and each at
+//! most once: `-tt` ([`Config::tt`]: the searcher reserves [`TT_ENTRIES`]
+//! positions once when it is built, before any search, experiment X1),
+//! `-skip` (`skip_pass`), `-opp<N>` (`opponent_limit` N in 1..=6; `-opp0` is
+//! `opponent_nodes` off) and `-pay<N>` (`payment_plans` N in 1..=3), as in
+//! `search-tree-100-skip-opp2-pay3`. `search-tree-tt-<sims>` is an alias of
+//! `search-tree-<sims>-tt`. The flat strategy takes no suffix.
 //!
 //! Every tree search adds to process-wide counters that [`report`] prints at
 //! the end of a run (the cost row: searches, nodes, decisions walked and
@@ -45,7 +49,9 @@ const TT_ENTRIES: u32 = 4096;
 
 /// The accepted forms, for an error text.
 pub const FORMS: &str = "search-flat, search-flat-<sims>, search-tree, search-tree-<sims>, \
-     search-tree-tt, search-tree-tt-<sims>";
+     and on the tree after the simulations the suffixes -tt, -skip, -opp<N> (0..=6), -pay<N> \
+     (1..=3), in that order, each once; search-tree-tt[-<sims>] is an alias of \
+     search-tree[-<sims>]-tt";
 
 /// Which search an arm runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +93,12 @@ static TT_PROBES: AtomicU64 = AtomicU64::new(0);
 static TT_HITS: AtomicU64 = AtomicU64::new(0);
 /// The summed depth of every search's deepest node.
 static DEPTHS: AtomicU64 = AtomicU64::new(0);
+/// The knob counters of every tree search: passes skipped (`skip_pass`), and
+/// the payment-plan edges merged, short and floating (`payment_plans`).
+static SKIPPED: AtomicU64 = AtomicU64::new(0);
+static PLAN_MERGED: AtomicU64 = AtomicU64::new(0);
+static PLAN_SHORT: AtomicU64 = AtomicU64::new(0);
+static PLAN_FLOAT: AtomicU64 = AtomicU64::new(0);
 /// Searches whose choice is not the heuristic's, by the high nibble of the
 /// base code's class and of the chosen code's class (`legal::class`).
 static CHANGED: [[AtomicU64; 16]; 16] = [const { [const { AtomicU64::new(0) }; 16] }; 16];
@@ -103,34 +115,75 @@ pub fn config(name: &str) -> Option<Result<(Kind, Config), String>> {
     } else {
         return Some(Err(bad()));
     };
-    // `-tt` asks for the transposition table, after the tree's name and before
-    // the simulations; the flat strategy has no table, so it is not an option
-    // there.
-    let (tt, n) = match n.strip_prefix("-tt") {
-        Some(n) if kind == Kind::Tree => (true, n),
-        _ => (false, n),
-    };
-    Some(match n {
-        "" => Ok((
-            kind,
-            Config {
-                tt,
-                ..Config::DEFAULT
-            },
-        )),
-        n => match n.strip_prefix('-').and_then(|s| s.parse::<u32>().ok()) {
-            Some(sims) if sims > 0 && !n[1..].starts_with('+') => Ok((
-                kind,
-                Config {
-                    sims,
-                    walk_cap: WALK_CAP,
-                    tt,
-                    ..Config::DEFAULT
-                },
-            )),
-            _ => Err(bad()),
-        },
-    })
+    Some(parse(kind, n).ok_or_else(bad))
+}
+
+/// A count of digits only (`u32::from_str` also takes a `+`).
+fn digits(s: &str) -> Option<u32> {
+    s.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// The settings behind `rest`, what follows `flat` or `tree`: `-<sims>`, then
+/// on the tree `-tt`, `-skip`, `-opp<N>`, `-pay<N>`, each at most once and in
+/// that order. `-tt` before `-<sims>` is the one alias.
+fn parse(kind: Kind, rest: &str) -> Option<(Kind, Config)> {
+    let mut cfg = Config::DEFAULT;
+    let mut toks = rest.split('-');
+    if toks.next() != Some("") {
+        return None;
+    }
+    // The tree's options rank in the order the grammar fixes; a token must rank
+    // above the one before it.
+    let mut rank = 0u8;
+    let mut sims = false;
+    for t in toks {
+        let r = match t {
+            "tt" if kind == Kind::Tree => {
+                cfg.tt = true;
+                1
+            }
+            "skip" if kind == Kind::Tree => {
+                cfg.skip_pass = true;
+                2
+            }
+            _ if kind == Kind::Tree && t.starts_with("opp") => {
+                let n = u8::try_from(digits(&t[3..])?).ok()?;
+                match n {
+                    0 => cfg.opponent_nodes = false,
+                    1..=6 => cfg.opponent_limit = n,
+                    _ => return None,
+                }
+                3
+            }
+            _ if kind == Kind::Tree && t.starts_with("pay") => {
+                let n = u8::try_from(digits(&t[3..])?).ok()?;
+                if !(1..=3).contains(&n) {
+                    return None;
+                }
+                cfg.payment_plans = n;
+                4
+            }
+            _ => {
+                // The simulations: first, or right after an aliased `-tt`.
+                let n = digits(t).filter(|&n| n > 0)?;
+                if sims || rank > 1 {
+                    return None;
+                }
+                sims = true;
+                cfg.sims = n;
+                cfg.walk_cap = WALK_CAP;
+                continue;
+            }
+        };
+        if r <= rank {
+            return None;
+        }
+        rank = r;
+    }
+    Some((kind, cfg))
 }
 
 /// A fresh search arm called `name` over `program`, or `None` for a name that
@@ -171,7 +224,8 @@ pub fn report() -> Option<String> {
         format!(
             "pair: tree cost: {n} searches; per search {:.1} nodes, {:.1} decisions walked, \
          {:.1} replayed, {:.2} diverged, {:.1} deep; {} declaration steps played by macro; \
-         transposition: {} probes, {} hits ({:.1}%)",
+         transposition: {} probes, {} hits ({:.1}%); knobs per search: {:.2} skipped, \
+         {:.2} plans merged, {:.2} plans short, {:.2} plans floating",
             per(&NODES),
             per(&WALKED),
             per(&REPLAYED),
@@ -181,6 +235,10 @@ pub fn report() -> Option<String> {
             TT_PROBES.load(Ordering::Relaxed),
             TT_HITS.load(Ordering::Relaxed),
             hit_rate(),
+            per(&SKIPPED),
+            per(&PLAN_MERGED),
+            per(&PLAN_SHORT),
+            per(&PLAN_FLOAT),
         ) + &changed(),
     )
 }
@@ -223,6 +281,10 @@ fn count(o: &tree::Outcome) {
     TT_PROBES.fetch_add(u64::from(o.tt_probes), Ordering::Relaxed);
     TT_HITS.fetch_add(u64::from(o.tt_hits), Ordering::Relaxed);
     DEPTHS.fetch_add(u64::from(o.max_depth), Ordering::Relaxed);
+    SKIPPED.fetch_add(u64::from(o.skipped), Ordering::Relaxed);
+    PLAN_MERGED.fetch_add(u64::from(o.plan_merged), Ordering::Relaxed);
+    PLAN_SHORT.fetch_add(u64::from(o.plan_short), Ordering::Relaxed);
+    PLAN_FLOAT.fetch_add(u64::from(o.plan_float), Ordering::Relaxed);
 }
 
 /// Whether `dec` continues the declaration `prev` was part of.
@@ -361,6 +423,64 @@ mod tests {
             "search-tree-tt-0",
             "search-tree-tt-+5",
             "search-tree-ttx",
+        ] {
+            let e = config(bad).unwrap().unwrap_err();
+            assert!(e.contains(FORMS), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn knob_suffixes() {
+        let (k, c) = config("search-tree-100-skip-opp2-pay3").unwrap().unwrap();
+        assert_eq!(k, Kind::Tree);
+        assert_eq!(
+            c,
+            Config {
+                sims: 100,
+                walk_cap: 48,
+                skip_pass: true,
+                opponent_limit: 2,
+                payment_plans: 3,
+                ..Config::DEFAULT
+            }
+        );
+        let (_, c) = config("search-tree-100-opp0").unwrap().unwrap();
+        assert_eq!(
+            c,
+            Config {
+                sims: 100,
+                walk_cap: 48,
+                opponent_nodes: false,
+                ..Config::DEFAULT
+            }
+        );
+        let (_, c) = config("search-tree-tt-100").unwrap().unwrap();
+        assert_eq!(config("search-tree-100-tt").unwrap().unwrap().1, c);
+        let (_, c) = config("search-tree-skip").unwrap().unwrap();
+        assert_eq!(
+            c,
+            Config {
+                skip_pass: true,
+                ..Config::DEFAULT
+            }
+        );
+        let (_, c) = config("search-tree-100-tt-skip-opp6-pay1")
+            .unwrap()
+            .unwrap();
+        assert!(c.tt && c.skip_pass && c.opponent_limit == 6 && c.payment_plans == 1);
+        for bad in [
+            "search-tree-100-opp2-skip",
+            "search-tree-100-skip-tt",
+            "search-tree-100-opp7",
+            "search-tree-100-opp",
+            "search-tree-100-opp+2",
+            "search-tree-100-pay0",
+            "search-tree-100-pay4",
+            "search-tree-100-pay2-opp2",
+            "search-tree-100-skip-skip",
+            "search-flat-100-skip",
+            "search-flat-100-opp2",
+            "search-flat-100-pay2",
         ] {
             let e = config(bad).unwrap().unwrap_err();
             assert!(e.contains(FORMS), "{bad}: {e}");
