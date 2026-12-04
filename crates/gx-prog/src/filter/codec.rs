@@ -52,8 +52,18 @@ impl Filter {
             put(u32::from(a.kind) | u32::from(a.cmp) << 8 | u32::from(a.clauses) << 16);
             put(a.value as u16 as u32);
         }
-        for pair in self.subs[..usize::from(self.subs_n)].chunks(2) {
-            put(u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16);
+        for pair in self
+            .subs
+            .get(..usize::from(self.subs_n))
+            .unwrap_or(&[])
+            .chunks(2)
+        {
+            let (lo, hi) = match *pair {
+                [lo, hi] => (lo, hi),
+                [lo] => (lo, 0),
+                _ => (0, 0),
+            };
+            put(u32::from(lo) | u32::from(hi) << 16);
         }
         for o in self.ops.iter().take(usize::from(self.ops_n)) {
             put(u32::from(o.kind) | u32::from(o.prop) << 8 | u32::from(o.reg) << 16);
@@ -92,11 +102,12 @@ impl Filter {
             (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
             a.value = it.next()? as u16 as i16;
         }
-        for k in 0..sn.div_ceil(2) {
+        for (k, pair) in f.subs.chunks_mut(2).take(sn.div_ceil(2)).enumerate() {
             let w = it.next()?;
-            f.subs[2 * k] = w as u16;
-            if let Some(hi) = f.subs.get_mut(2 * k + 1).filter(|_| 2 * k + 1 < sn) {
-                *hi = (w >> 16) as u16;
+            for (j, cell) in pair.iter_mut().enumerate() {
+                if 2 * k + j < sn {
+                    *cell = (w >> (16 * j)) as u16;
+                }
             }
         }
         for o in f.ops.iter_mut().take(on) {

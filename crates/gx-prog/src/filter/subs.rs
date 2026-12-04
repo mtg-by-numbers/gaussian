@@ -13,8 +13,10 @@ impl Filter {
     /// The run an atom `value` names; empty for a value that names none.
     pub fn subs_run(&self, value: i16) -> &[u16] {
         let (start, len) = ((value as u16 & 0xff) as usize, (value as u16 >> 8) as usize);
-        let used = &self.subs[..usize::from(self.subs_n)];
-        used.get(start..start + len).unwrap_or(&[])
+        self.subs
+            .get(..usize::from(self.subs_n))
+            .and_then(|used| used.get(start..start + len))
+            .unwrap_or(&[])
     }
 
     /// Adds the run of `ids` (sorted, deduplicated) and returns the atom
@@ -22,28 +24,25 @@ impl Filter {
     /// [`MAX_SUBS`] ids or `ids` holds a 0 (the empty cell) or is empty.
     pub fn push_subs(&mut self, ids: &[u16]) -> Option<i16> {
         let mut buf = [0u16; MAX_SUBS];
-        buf.get_mut(..ids.len())?.copy_from_slice(ids);
-        let sorted = &mut buf[..ids.len()];
+        let sorted = buf.get_mut(..ids.len())?;
+        sorted.copy_from_slice(ids);
         sorted.sort_unstable();
         let mut len = 0;
         for i in 0..sorted.len() {
-            if i == 0 || sorted[i] != sorted[i - 1] {
-                sorted[len] = sorted[i];
+            let x = *sorted.get(i)?;
+            if len == 0 || sorted.get(len - 1) != Some(&x) {
+                *sorted.get_mut(len)? = x;
                 len += 1;
             }
         }
-        let run = &buf[..len];
-        if run.is_empty() || run[0] == 0 {
+        let run = buf.get(..len)?;
+        if run.first().is_none_or(|&id| id == 0) {
             return None;
         }
         let used = usize::from(self.subs_n);
         // An equal run already placed.
-        let mut start = 0;
-        while start + len <= used {
-            if self.subs[start..start + len] == *run {
-                return Some((start | len << 8) as i16);
-            }
-            start += 1;
+        if let Some(start) = self.subs.get(..used)?.windows(len).position(|w| w == run) {
+            return Some((start | len << 8) as i16);
         }
         let dest = self.subs.get_mut(used..used + len)?;
         dest.copy_from_slice(run);

@@ -342,11 +342,13 @@ impl Filter {
 
     /// The [`needs`] word of the atoms.
     const fn atom_needs(&self) -> u16 {
-        let (mut n, mut i) = (0, 0);
-        while i < self.atoms_n as usize && i < MAX_ATOMS {
-            let a = &self.atoms[i];
+        let (mut n, mut left) = (0, self.atoms_n);
+        let mut rest: &[Atom] = &self.atoms;
+        while let [a, tail @ ..] = rest
+            && left > 0
+        {
             n |= needs::of_atom(a.kind) | self.operand_needs(a.cmp);
-            i += 1;
+            (rest, left) = (tail, left - 1);
         }
         n
     }
@@ -364,14 +366,16 @@ impl Filter {
     /// The [`needs`] of the operands a comparison code selects: the announced
     /// X (an unstored operand 0, or one of kind X) or a computed value.
     const fn operand_needs(&self, code: u8) -> u16 {
-        let flags = [cmp::OPND0, cmp::OPND1];
-        let (mut n, mut i) = (0, 0);
-        while i < flags.len() {
-            if code & flags[i] != 0 {
-                let computed = i < self.ops_n as usize && self.ops[i].is_computed();
+        let mut n = 0;
+        let mut rest: &[Operand] = &self.ops;
+        let mut i = 0u8;
+        while let [o, tail @ ..] = rest {
+            let flag = if i == 0 { cmp::OPND0 } else { cmp::OPND1 };
+            if code & flag != 0 {
+                let computed = i < self.ops_n && o.is_computed();
                 n |= if computed { needs::OPERANDS } else { needs::X };
             }
-            i += 1;
+            (rest, i) = (tail, i + 1);
         }
         n
     }
