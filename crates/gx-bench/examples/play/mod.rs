@@ -1,0 +1,354 @@
+//! `play`: batched four-seat play from a TOML run file (see
+//! `docs/bench/methods.md`, "Batched play"). Shared by the `play` example and
+//! `tests/play_suites.rs`.
+#![allow(dead_code)]
+
+mod decks;
+mod game;
+mod report;
+mod rows;
+mod runfile;
+mod runner;
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+use std::process::ExitCode;
+
+// The test reads `prepare`; the example does not.
+#[allow(unused_imports)]
+pub use decks::{IdsSource, PrepError, prepare};
+pub use rows::Row;
+pub use runfile::RunFile;
+
+use runner::{Item, Shared, play_items};
+
+/// The policies a `[[seat]]` may name. One today: the Commander policy that
+/// `gx-bench --decks --play` plays. Others register here by name.
+pub const POLICIES: &[&str] = &["commander"];
+
+/// Items replayed for `same_at_workers`.
+const SAME_ITEMS: usize = 40;
+
+/// Options of a run.
+pub struct Opts {
+    pub workers: usize,
+    pub resume: bool,
+}
+
+/// A run that could not finish: its exit code (2 bad run file or out file, 3
+/// card data missing, 1 otherwise) and message.
+#[derive(Debug)]
+pub struct Fail {
+    pub code: u8,
+    pub msg: String,
+}
+
+fn fail<T>(code: u8, msg: impl Into<String>) -> Result<T, Fail> {
+    Err(Fail {
+        code,
+        msg: msg.into(),
+    })
+}
+
+/// A finished run.
+pub struct Done {
+    /// 0 when every expectation held, else 1.
+    pub code: u8,
+    /// Each expectation that failed, with its value.
+    pub failures: Vec<String>,
+    /// The one-line JSON summary.
+    pub summary: String,
+    pub rows: Vec<Row>,
+}
+
+/// The short commit of the checkout holding `dir`, or `unknown`.
+fn commit_of(dir: &Path) -> String {
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--short=10", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map_or_else(|| "unknown".to_owned(), |s| s.trim().to_owned())
+}
+
+/// The run's items in canonical order: by order, then seed.
+fn items_of(n_orders: usize, seeds: (u64, u64)) -> Vec<Item> {
+    let per = (seeds.1 - seeds.0 + 1) as usize;
+    (0..n_orders)
+        .flat_map(|o| (0..per).map(move |s| (o, seeds.0 + s as u64)))
+        .enumerate()
+        .map(|(idx, (order, seed))| Item { idx, order, seed })
+        .collect()
+}
+
+/// Reads `out`'s rows for `--resume`; a row of another commit or seats, or
+/// outside this run, is refused rather than mixed in.
+fn existing_rows(
+    out: &Path,
+    commit: &str,
+    seats: &str,
+    keys: &BTreeMap<(String, u64), usize>,
+) -> Result<BTreeMap<usize, Row>, Fail> {
+    let text = match std::fs::read_to_string(out) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return fail(2, format!("{}: {e}", out.display())),
+    };
+    let mut have = BTreeMap::new();
+    for (i, line) in text.lines().enumerate() {
+        let at = |m: String| Fail {
+            code: 2,
+            msg: format!("{}:{}: {m}", out.display(), i + 1),
+        };
+        let r = Row::parse(line).map_err(at)?;
+        let at = |m: &str| Fail {
+            code: 2,
+            msg: format!("{}:{}: {m}; move the file aside", out.display(), i + 1),
+        };
+        if r.commit != commit || r.seats != seats {
+            return Err(at("a row of another commit or seats"));
+        }
+        let Some(&idx) = keys.get(&(r.order.clone(), r.seed)) else {
+            return Err(at("a row outside this run"));
+        };
+        if have.insert(idx, r).is_some() {
+            return Err(at("a game twice"));
+        }
+    }
+    Ok(have)
+}
+
+/// Plays the run and checks its expectations. The summary's wall time is the
+/// one clock read: rows carry none.
+#[allow(clippy::disallowed_methods)]
+pub fn execute(rf: &RunFile, opts: &Opts, ids: IdsSource<'_>) -> Result<Done, Fail> {
+    let started = std::time::Instant::now();
+    let prep = match decks::prepare(&rf.run, ids) {
+        Ok(p) => p,
+        Err(PrepError::Absent) => {
+            return fail(3, format!("card data missing: {}", gx_front::ogram::ABSENT));
+        }
+        Err(PrepError::Bad(m)) => return fail(2, m),
+    };
+    let orders = rf.run.orders.list();
+    let order_names: Vec<String> = orders.iter().map(runfile::order_name).collect();
+    let commit = commit_of(rf.path.parent().unwrap_or(Path::new(".")));
+    let seats = rf
+        .seats
+        .iter()
+        .map(|s| s.policy.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let sh = Shared {
+        prep: &prep,
+        orders: &orders,
+        order_names: &order_names,
+        cap: rf.run.cap,
+        commit: &commit,
+        seats: &seats,
+    };
+    let items = items_of(orders.len(), rf.run.seeds);
+    let keys: BTreeMap<(String, u64), usize> = items
+        .iter()
+        .map(|it| ((order_names[it.order].clone(), it.seed), it.idx))
+        .collect();
+
+    let out = &rf.run.out;
+    let have = if opts.resume {
+        existing_rows(out, &commit, &seats, &keys)?
+    } else {
+        BTreeMap::new()
+    };
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Fail {
+            code: 1,
+            msg: format!("{}: {e}", dir.display()),
+        })?;
+    }
+    let io = |e: std::io::Error| Fail {
+        code: 1,
+        msg: format!("{}: {e}", out.display()),
+    };
+    let file = if have.is_empty() {
+        std::fs::File::create(out)
+    } else {
+        std::fs::OpenOptions::new().append(true).open(out)
+    }
+    .map_err(io)?;
+    let mut w = std::io::BufWriter::new(file);
+    let pending: Vec<Item> = items
+        .iter()
+        .copied()
+        .filter(|it| !have.contains_key(&it.idx))
+        .collect();
+    let mut write_err = None;
+    let fresh = play_items(&sh, &pending, opts.workers, &mut |r| {
+        if let Err(e) = writeln!(w, "{}", r.to_json()) {
+            write_err.get_or_insert(e);
+        }
+    });
+    if let Some(e) = write_err.or_else(|| w.flush().err()) {
+        return Err(io(e));
+    }
+    drop(w);
+    let mut by_idx = have;
+    let resumed = !by_idx.is_empty();
+    for (it, r) in pending.iter().zip(fresh) {
+        by_idx.insert(it.idx, r);
+    }
+    let rows: Vec<Row> = by_idx.into_values().collect();
+    if resumed {
+        // Resumed rows were appended out of canonical order: rewrite in order.
+        let tmp = out.with_extension("jsonl.tmp");
+        let text: String = rows.iter().map(|r| r.to_json() + "\n").collect();
+        std::fs::write(&tmp, text)
+            .and_then(|()| std::fs::rename(&tmp, out))
+            .map_err(io)?;
+    }
+
+    let same = rf.expect.same_at_workers.as_ref().map(|counts| {
+        let first = &items[..SAME_ITEMS.min(items.len())];
+        let want: Vec<String> = rows.iter().take(first.len()).map(Row::to_json).collect();
+        for &n in counts {
+            let got: Vec<String> = play_items(&sh, first, n, &mut |_| {})
+                .iter()
+                .map(Row::to_json)
+                .collect();
+            if let Some(i) = got.iter().zip(&want).position(|(a, b)| a != b) {
+                return Err(format!("item {i} differs at {n} workers"));
+            }
+        }
+        Ok(())
+    });
+    let verdicts = report::verdicts(rf, &rows, same);
+    let failures: Vec<String> = verdicts
+        .iter()
+        .filter(|v| !v.held)
+        .map(|v| format!("FAIL {}: got {}", v.line, v.value))
+        .collect();
+    let summary = report::summary(
+        rf,
+        &commit,
+        &rows,
+        opts.workers,
+        started.elapsed().as_millis(),
+        &verdicts,
+    );
+    Ok(Done {
+        code: u8::from(!failures.is_empty()),
+        failures,
+        summary,
+        rows,
+    })
+}
+
+/// The ids list of `stem` from the committed lists directory (or
+/// `GX_DECKS_DIR`), found by walking up from the run file.
+fn ids_from_disk(run_file: &Path) -> impl Fn(&str) -> Result<String, String> {
+    let from = run_file.parent().map(Path::to_path_buf).unwrap_or_default();
+    move |stem: &str| {
+        let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("GX_DECKS_DIR")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from)
+            .into_iter()
+            .collect();
+        let start = from.canonicalize().unwrap_or_else(|_| from.clone());
+        dirs.extend(
+            start
+                .ancestors()
+                .map(|a| a.join("crates/gx-bench/tests/m1")),
+        );
+        let file = format!("{stem}.ids.tsv");
+        dirs.iter()
+            .map(|d| d.join(&file))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("no {file} (set GX_DECKS_DIR or run inside the repository)"))
+            .and_then(|p| std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display())))
+    }
+}
+
+const USAGE: &str =
+    "usage: play RUNFILE.toml [--workers N] [--resume]\n       play --check RUNFILE.toml...";
+
+/// The command line; the exit code.
+pub fn cli(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) == Some("--check") {
+        if args.len() < 2 {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        let mut bad = false;
+        for f in &args[1..] {
+            match RunFile::read(Path::new(f), POLICIES) {
+                Ok(_) => println!("ok {f}"),
+                Err(e) => {
+                    eprintln!("{e}");
+                    bad = true;
+                }
+            }
+        }
+        return ExitCode::from(if bad { 2 } else { 0 });
+    }
+    let mut file = None;
+    let mut opts = Opts {
+        workers: std::thread::available_parallelism()
+            .map_or(1, |n| n.get().saturating_sub(2).max(1)),
+        resume: false,
+    };
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--resume" => opts.resume = true,
+            "--workers" => match it
+                .next()
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|&n| n >= 1)
+            {
+                Some(n) => opts.workers = n,
+                None => {
+                    eprintln!("--workers wants a number, at least 1");
+                    return ExitCode::from(2);
+                }
+            },
+            f if !f.starts_with("--") && file.is_none() => file = Some(f.to_owned()),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(file) = file else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    let path = Path::new(&file);
+    let rf = match RunFile::read(path, POLICIES) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    match execute(&rf, &opts, &ids_from_disk(path)) {
+        Ok(done) => {
+            for f in &done.failures {
+                println!("{f}");
+            }
+            println!("{}", done.summary);
+            ExitCode::from(done.code)
+        }
+        Err(f) => {
+            eprintln!("play: {}", f.msg);
+            ExitCode::from(f.code)
+        }
+    }
+}

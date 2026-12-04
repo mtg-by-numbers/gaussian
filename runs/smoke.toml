@@ -1,0 +1,18 @@
+# A small validation suite: the test plays it, well under a minute.
+[run]
+name = "smoke"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+orders = "cyclic"
+seeds = [1, 16]
+cap = 20000
+out = "out/smoke.jsonl"
+
+[[seat]]
+policy = "commander"
+
+[expect]
+loops = 0
+panics = 0
+same_at_workers = [1, 4]

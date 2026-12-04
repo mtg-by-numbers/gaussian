@@ -15,6 +15,12 @@ DEPS = [
     "//crates/gx-view:gx_view",
 ]
 
+# The run-file reader of the `play` example and its test (GP1, owner 12-04).
+DEV_DEPS = [
+    "@crates//:serde",
+    "@crates//:toml",
+]
+
 rust_library(
     name = "gx_bench",
     srcs = glob(
@@ -58,6 +64,7 @@ gx_tests(
         "link",
         "m1_precons",
         "m1_standins",
+        "play_suites",
         "playable",
         "policy_cost",
         "real_act_pay",
@@ -108,6 +115,7 @@ gx_tests(
         "link",
         "m1_precons",
         "m1_standins",
+        "play_suites",
         "playable",
         "policy_cost",
         "real_act_pay",
@@ -150,8 +158,11 @@ gx_tests(
         "whole_game",
     ],
     oracle = ORACLE,
-    deps = DEPS,
-    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["tests/m1/*.ids.tsv"]),
+    deps = DEPS + DEV_DEPS,
+    compile_data = ["src/lib.rs", "tests/stream_hash.pins"] + glob(["tests/m1/*.ids.tsv"]) + [
+        "//runs:suites",
+    ],
+    extra_srcs = {"play_suites": glob(["examples/play/*.rs"])},
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],
         "real_attached": ["a", "b"],
