@@ -169,10 +169,11 @@ fn filter_colours(f: &Value) -> Option<u8> {
 }
 
 /// The filter of a protection quality that is not colours (CR 702.16a): the
-/// quality's object filter, or one quality of an "each" list each, as their
-/// union (a permanent protected from each of several qualities is protected
-/// from any object matching one of them). A shape the front end cannot lower
-/// refuses `engine:protection quality`.
+/// quality's object filter over the objects it names (any object, or only
+/// permanents, spells or cards), or one quality of an "each" list each, as
+/// their union (a permanent protected from each of several qualities is
+/// protected from any object matching one of them). A shape the front end
+/// cannot lower refuses `engine:protection quality`.
 fn qualities(p: &Value) -> Result<Filter, Refusal> {
     let (k, v) = match p.obj() {
         Some([(k, v)]) => (k.as_str(), v),
@@ -187,9 +188,11 @@ fn qualities(p: &Value) -> Result<Filter, Refusal> {
             }
             Filter::AnyOf(xs.iter().map(qualities).collect::<Result<Vec<_>, _>>()?)
         }
-        "Objects" if kind(v) == Some("Any") => {
+        "Objects" => {
             let q = v.get("filter").ok_or("engine:protection quality")?;
-            filter(q)?
+            // CR 109.2: the objects the quality names, and what they are.
+            let objs = v.get("kind").unwrap_or(&Value::Null);
+            super::filter::and(super::filter::object_kind(objs)?, filter(q)?)
         }
         _ => return Err("engine:protection quality".into()),
     };

@@ -182,7 +182,7 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 702.16a: protection from a subtype, card type or mana value.
         if prot & chars::PROTECTION_FILTERED != 0
             && let Some(entry) = e
-            && filter_protection_blocks(cx, &entry, lc, q)?
+            && filter_protection_blocks(cx, &entry, lc, (si, q))?
         {
             return Ok(false);
         }
@@ -350,21 +350,34 @@ fn source_colours_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// Whether `prot`'s protection from a printed quality filter (CR 702.16a)
 /// forbids targeting by `q`, read as a stack object, an ability's source or
 /// a card about to be cast ([`source_entry`]); `ctl` is the protected
-/// permanent's controller.
+/// permanent's controller and `protected` its slot (whose entry choice a
+/// quality that asks for it reads, CR 607.2).
 #[inline(never)]
 fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prot: &gx_state::store::d06_layers::ChEntry,
     ctl: u8,
-    q: u32,
+    (slot, q): (usize, u32),
 ) -> Result<bool, StepError> {
     let Some((src, obj)) = source_entry(cx, q)? else {
         return Ok(false);
     };
-    let fx = FilterCx {
+    let me = cx.g.regions().slots.get(slot).map_or(0, |s| {
+        ObjRef {
+            slot: slot as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32()
+    });
+    let mut fx = FilterCx {
         controller: ctl,
+        source: me,
         ..FilterCx::default()
     };
+    // CR 607.2: the protected permanent's own entry choice.
+    if chars::protection(prot) & chars::PROTECTION_CHOSEN != 0 {
+        crate::chosen::fill_cx(cx.g, &mut fx);
+    }
     Ok(chars::protected_from(
         cx.env.derive.prog,
         prot,

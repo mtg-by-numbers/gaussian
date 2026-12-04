@@ -432,10 +432,15 @@ fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ) else {
         return false;
     };
-    let fx = gx_prog::filter::FilterCx {
+    let mut fx = gx_prog::filter::FilterCx {
         controller: a.controller,
+        source: a.obj.to_u32(),
         ..Default::default()
     };
+    // CR 607.2: the attacker's own entry choice, for a quality that asks.
+    if a.protection & gx_view::chars::PROTECTION_CHOSEN != 0 {
+        crate::chosen::fill_cx(cx.g, &mut fx);
+    }
     gx_view::chars::protected_from(cx.env.derive.prog, &ae, &be, b.obj.to_u32(), &fx)
 }
 

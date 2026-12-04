@@ -130,6 +130,9 @@ group! {
     /// A face's protection from a quality its filters name is never read: the
     /// `PROTECTION_FILTERED` bit stays clear (CR 702.16a).
     ProtectionFiltersIgnored,
+    /// A face's protection from a quality that reads its own entry choice is
+    /// never read: the `PROTECTION_CHOSEN` bit stays clear (CR 702.16a, 607.2).
+    ProtectionChosenIgnored,
     /// An echo trigger's "echo is due" test is dropped: every upkeep of the
     /// controller triggers it (CR 702.30a, 603.4).
     EchoDueIgnored,
@@ -208,6 +211,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProtectionFiltersIgnored,
         &["702.16a"],
         &["protection-from-a-creature-type"],
+    ),
+    (
+        M::ProtectionChosenIgnored,
+        &["702.16a", "607.2"],
+        &["protection-from-the-chosen-type"],
     ),
 ];
 

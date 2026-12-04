@@ -641,13 +641,19 @@ flowchart LR
   the face bytes of `Row::mech` (`attach`, `enchant`, `protection`,
   `landwalk`, served as `Face` fields): protection from colours (702.16a) as a
   mask, and protection from a quality that is not a colour (702.16a: a subtype,
-  a card type, a mana value, or a union of them) as the quality's object filter,
-  compiled at `Site::Other` (it holds in any zone) onto `Row::protection_filters`
-  with bit 6 of the byte set (`gx_view::chars::PROTECTION_FILTERED`, read on a
-  cold path); a quality that matches every object sets bit 5 instead
-  (702.16j); a quality the front end cannot read, a compiled quality that
-  reads the ability's source, attachment or entry choice (the protection
-  checks fill only the protected permanent's controller), or more than four
+  a card type, a mana value, a colour count (multicoloured, monocoloured), an
+  object kind (permanent, spell, card), the chosen creature type or colour, or a
+  union of them) as the quality's object filter, compiled at `Site::Other` (it
+  holds in any zone) onto `Row::protection_filters` with bit 6 of the byte set
+  (`gx_view::chars::PROTECTION_FILTERED`, read on a cold path); a quality that
+  matches every object sets bit 5 instead (702.16j); one whose filter reads the
+  protected permanent's entry choice sets bit 7 as well
+  (`gx_view::chars::PROTECTION_CHOSEN`), and each of the four protection checks
+  fills `FilterCx`'s chosen marks from the protected permanent before it tests
+  (607.2); a quality the front end cannot read (players, a chosen card type, a
+  colour shared with another object), a compiled quality that reads the
+  ability's source, attachment or event group (the protection checks fill only
+  the protected permanent's controller and choice), or more than four
   qualities on one face refuses `engine:protection quality`; landwalk for a basic land
   type (702.14a; `engine:landwalk variant` otherwise), enchant (702.5a: the
   hosts' card types become the face's enchant restriction and the Aura spell's

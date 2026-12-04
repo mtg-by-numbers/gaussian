@@ -210,7 +210,10 @@ fn host_fits_public_wrapper_reads_face_once() {
         (&plain, &host_a, false),
     ] {
         prog.reset();
-        assert_eq!(sba_cand::attach::host_fits(&prog, att, host), want);
+        assert_eq!(
+            sba_cand::attach::host_fits(&prog, att, host, gx_view::chars::chosen::Marks::EMPTY),
+            want
+        );
         assert_eq!(prog.total.get(), 1);
     }
     assert_eq!(armed.disarm(), 0);
