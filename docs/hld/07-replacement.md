@@ -141,7 +141,10 @@ ops of those that pass, then one more probe per application.
 A slot's definitions are the program's for a real card: `Program::repl_defs(card,
 face)` (`gx-view::repl_index::defs`), read only when the program answers
 `has_repl_defs` true, so a program that serves none pays one flag test per slot
-visited and a real card lists no entry. A reserved stub card id
+visited and a real card lists no entry. A real card's own shapes are lowered by
+`gx-front::lower::replace` and compiled by `gx-compile::replace`; the two M1
+shapes are the combat-damage prevention of the source and a gain-life amount
+plus a constant. A reserved stub card id
 (`repl_index::stub::FIRST` up) keeps its hand-built definitions in the stub
 table instead, for the scenarios and the test card set. The slot's card and face
 are what the entry is built from; the other tests (zone, phasing, face-down,

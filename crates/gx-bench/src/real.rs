@@ -27,6 +27,7 @@ pub mod mech;
 pub mod modal;
 pub mod pay;
 mod poc;
+pub mod replace;
 pub mod rule;
 pub mod statics;
 pub mod tokens;
@@ -94,6 +95,9 @@ pub struct RealBook {
     rules: rule::Rules,
     /// Combat checks (`Program::has_combat_checks`, `Program::combat_checks`).
     combat: rule::Combat,
+    /// Replacement and prevention definitions (`Program::has_repl_defs`,
+    /// `Program::repl_defs`).
+    replace: replace::Replaces,
 }
 
 /// The decks and the program they are built from.
@@ -323,6 +327,12 @@ impl Program for RealBook {
     fn has_combat_checks(&self) -> bool {
         self.combat.any()
     }
+    fn has_repl_defs(&self) -> bool {
+        self.replace.any()
+    }
+    fn repl_defs(&self, card: u16, _: u8) -> &[gx_view::repl_index::ReplDef] {
+        self.replace.of_card(card)
+    }
     fn combat_checks(&self, card: u16, _: u8) -> &[gx_prog::combat::Check] {
         self.row(card).map_or(&[], |r| &r.combat)
     }
@@ -402,6 +412,7 @@ impl RealBook {
             rule::Rules::of(&rows),
         );
         let combat = rule::Combat::of(&rows);
+        let replace = replace::Replaces::of(&rows)?;
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
@@ -439,6 +450,7 @@ impl RealBook {
             mana,
             rules,
             combat,
+            replace,
         })
     }
 

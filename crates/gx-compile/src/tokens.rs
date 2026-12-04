@@ -133,7 +133,8 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::CostMod(_)
             | Ability::Scoped(_)
             | Ability::Casting(_)
-            | Ability::Prototype { .. } => {}
+            | Ability::Prototype { .. }
+            | Ability::Replacement(_) => {}
         }
     }
     Ok(r)

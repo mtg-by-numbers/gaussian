@@ -192,7 +192,8 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::CostMod(_)
             | IrAbility::Scoped(_)
             | IrAbility::Casting(_)
-            | IrAbility::Prototype { .. } => return false,
+            | IrAbility::Prototype { .. }
+            | IrAbility::Replacement(_) => return false,
         }
     }
     if activated - intrinsic > 1 {

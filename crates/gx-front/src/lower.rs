@@ -50,6 +50,8 @@ pub mod pay;
 pub mod players;
 pub mod rule;
 pub mod sacrifice;
+// M1L.
+pub mod replace;
 // Wave 12.
 pub mod yard_cast;
 
@@ -574,6 +576,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
+        let replace_ok = replace::lowers_battlefield(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {
@@ -589,7 +592,7 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
-                && !(grant_ok && k == "ReplacementActive::Battlefield")
+                && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
             {
                 missing_set.insert(k.clone());
             }

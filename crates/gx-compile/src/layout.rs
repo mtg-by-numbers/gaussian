@@ -191,6 +191,9 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
+    /// Its replacement and prevention definitions (CR 614.1, 615.1;
+    /// [`crate::replace`]).
+    pub repl: Vec<crate::replace::ReplDef>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
     /// Its ways to cast (CR 601.2b; [`crate::casting`]).
@@ -451,6 +454,7 @@ fn abilities<'a>(
                 ea.push(e);
             }
             Ability::Prototype { .. } => {}
+            Ability::Replacement(r) => crate::replace::row(*r, &mut row.repl)?,
         }
         on_ability(idx, s0, t0, a0, row);
     }

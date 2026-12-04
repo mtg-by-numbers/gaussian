@@ -23,6 +23,7 @@ pub mod link;
 pub mod mech;
 pub mod pay;
 pub mod proto;
+pub mod replace;
 pub mod routine;
 pub mod rule;
 pub mod statics;
@@ -57,6 +58,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("mech.rs", include_str!("mech.rs")),
     ("pay.rs", include_str!("pay.rs")),
     ("proto.rs", include_str!("proto.rs")),
+    ("replace.rs", include_str!("replace.rs")),
     ("routine.rs", include_str!("routine.rs")),
     ("routine/arith.rs", include_str!("routine/arith.rs")),
     ("routine/damage.rs", include_str!("routine/damage.rs")),

@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 95 rows</summary>
+<summary>Full numbers: module map, 96 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -92,6 +92,7 @@ not listed here does not exist.
 | | `family` | the census family of a compiled card, the newest pipeline family it needs | `compile` |
 | | `pay` | the synthetic cost entries of payments made as an instruction resolves (CR 118.1, 608.2c) | `compile` |
 | | `proto` | compiling a card's `Ability::Prototype` into a `Proto` inset row (CR 719.1, 719.2, 719.5) | `compile` |
+| | `replace` | a face's replacement and prevention definitions (CR 614.1, 614.1a, 615.1) as `ReplDef` rows | `compile` |
 | | `rule` | rule-changing static effects, such as what may attack or block (CR 613.11, 508.1), as layer parts | `compile` |
 | | `statics` | static abilities (CR 604) to layer parts | `compile` |
 | | `tokens` | the token faces a card's routines create (CR 111.3, 111.4) | `compile` |
