@@ -967,7 +967,7 @@ F 01-seat-facts ring_level off=32 bits=8 kind=counters
 F 01-seat-facts room off=40 bits=8 kind=counters
 F 01-seat-facts dungeon off=48 bits=16 kind=identity
 F 01-seat-facts dungeons_done off=64 bits=8 kind=counters
-F 01-seat-facts reserve0 off=72 bits=8 kind=status
+F 01-seat-facts start_life off=72 bits=8 kind=counters
 F 01-seat-facts experience off=80 bits=16 kind=counters
 F 01-seat-facts tickets off=96 bits=16 kind=counters
 F 01-seat-facts reserve off=112 bits=16 kind=status

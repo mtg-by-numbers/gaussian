@@ -17,7 +17,9 @@
 //! pushes the frame, records seat count and format (`GameSetup`), brings
 //! every deck card into its owner's library (`ZoneMove` cause `Create`, CR
 //! 103.2); `GameSetup` also sets each seat's starting life (103.4: a set,
-//! not a `GainLife`, CR 119.1). It writes nothing when
+//! not a `GainLife`, CR 119.1), and one `Designate` a seat records that
+//! number in the seat facts record's `start_life` byte (D-ARCH1), where a card
+//! that reads "your starting life total" finds it. It writes nothing when
 //! the setup does not fit (Neon-218 F10). All writes go through `emit`.
 //!
 //! The frame's two reserve bytes hold the mulligan stage's kept-seat mask
@@ -98,7 +100,8 @@ pub struct Setup<'a> {
 
 /// Starts a game: checks the setup (seat count, slots for every card),
 /// then pushes the `Game` frame at [`pc::DEAL`], emits `GameSetup`, creates
-/// every deck card in its owner's library and sets starting life. A store
+/// every deck card in its owner's library, sets starting life and records it
+/// in each seat's facts record. A store
 /// that already has frames, or a setup that does not fit, is refused with
 /// nothing written (Neon-218 F10).
 pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -163,6 +166,11 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if i32::try_from(life).is_err() {
         return Err(StepError::BadSetup);
     }
+    // The seat facts record keeps the starting life in one byte (D-ARCH1 row 4:
+    // per-seat game facts go to the seat facts record). CR 103.4 and 119.1
+    // number 20, 30 and 40, so only a setup no format row produces is refused
+    // here, before anything is written.
+    let start = u8::try_from(life).map_err(|_| StepError::BadSetup)?;
     cx.push(FrameKind::Game, pc::DEAL, &[])?;
     let b = cx.batch()?;
     // Starting life is set, not gained (CR 103.4, 119.1): `GameSetup`
@@ -171,6 +179,17 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // a nonzero `setup.life` stays an explicit override.
     let ev = game_setup(b, n, 0, setup.format, life, options.autopay);
     cx.emit_with(&ev, &[])?;
+    // The number every card that reads "your starting life total" wants (CR
+    // 103.4, 119.1): `GameSetup` sets each seat's life, and this writes the same
+    // number to the seat facts record's `start_life` byte, once per seat. It
+    // comes after `GameSetup` so the fold sees the seats, and before the deck's
+    // `ZoneMove` loop so a store that fails later leaves a refused setup.
+    for s in 0..n {
+        let ev = Event::new(gx_state::event::EventKind::Designate, b)
+            .with_seat(s as u8)
+            .with_c(u32::from(gx_state::facts::id::START_LIFE) | (u32::from(start) << 8));
+        cx.emit_with(&ev, &[])?;
+    }
     for (s, deck) in setup.decks.iter().enumerate() {
         for &card in deck.iter() {
             let slot = free_slot(cx.g).ok_or_else(no_slot)?;
