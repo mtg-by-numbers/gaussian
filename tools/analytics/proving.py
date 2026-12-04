@@ -391,11 +391,46 @@ def parse_survivors(text):
     return {"tried": tried, "survived": total_survived, "by_file": by_file}
 
 
-def read_survivors(path):
-    if not os.path.isfile(path):
+SUMMARY_NAME = "mutants-summary.txt"
+UNKNOWN_SWEEP = {
+    "baseline-failed": "baseline failed, no mutants tested",
+    "none-tested": "no mutants tested",
+}
+
+
+def read_summary(path):
+    """The sweep's sidecar (`key=value` lines next to the TSV), or None."""
+    side = os.path.join(os.path.dirname(path), SUMMARY_NAME)
+    if not os.path.isfile(side):
         return None
-    with open(path, encoding="utf-8") as fh:
-        return parse_survivors(fh.read())
+    out = {}
+    with open(side, encoding="utf-8") as fh:
+        for line in fh:
+            key, _, val = line.strip().partition("=")
+            out[key] = val
+    return out
+
+
+def read_survivors(path):
+    """The latest sweep: the TSV's survivors plus the sidecar's tried count. A
+    sweep whose baseline failed or that tested no mutant has no survivors
+    because it has no result, so it reads as `status` unknown, never as clean."""
+    summary = read_summary(path)
+    if summary is not None and summary.get("status") in UNKNOWN_SWEEP:
+        return {"tried": None, "survived": 0, "by_file": [], "status": summary["status"]}
+    got = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            got = parse_survivors(fh.read())
+    if summary is not None:
+        tried = _parse_int(summary.get("tried"))
+        if got is None:
+            got = {"tried": None, "survived": 0, "by_file": []}
+        if got["tried"] is None:
+            got["tried"] = tried
+        if not got["survived"]:
+            got["survived"] = _parse_int(summary.get("survived")) or 0
+    return got
 
 
 def _const_rows(text, const_name):
@@ -518,7 +553,10 @@ def tiles(inputs):
         vac_val, vac_unit, vac_cap = NO_DATA, "new scenarios", "pass without the change"
         hp_val, hp_unit, hp_cap = NO_DATA, "new scenarios", "fail only because base cannot run them"
 
-    if survivors is not None:
+    if survivors is not None and survivors.get("status") in UNKNOWN_SWEEP:
+        pm_val, pm_unit = "unknown", "latest sweep"
+        pm_cap = UNKNOWN_SWEEP[survivors["status"]]
+    elif survivors is not None:
         surv_n = survivors["survived"]
         tried_n = survivors["tried"]
         if tried_n is not None and tried_n > 0:
@@ -608,6 +646,8 @@ def survivors_table(survivors):
     """Production mutant survivors grouped by file; folded when over five rows."""
     if survivors is None:
         return [f"Latest production mutant sweep: {NO_DATA}.", ""]
+    if survivors.get("status") in UNKNOWN_SWEEP:
+        return [f"The latest production mutant sweep has no result: {UNKNOWN_SWEEP[survivors['status']]}.", ""]
     by_file = survivors["by_file"]
     if not by_file:
         if survivors["tried"] is not None:

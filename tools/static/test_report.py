@@ -166,6 +166,10 @@ class ReportMutants(unittest.TestCase):
             timeout=60,
         )
 
+    def read_summary(self):
+        with open(os.path.join(self.out, "mutants-summary.txt"), encoding="utf-8") as f:
+            return dict(line.split("=", 1) for line in f.read().splitlines())
+
     def read_tsv(self):
         tsv = os.path.join(self.out, "mutants-survivors.tsv")
         with open(tsv, encoding="utf-8") as f:
@@ -247,6 +251,7 @@ class ReportMutants(unittest.TestCase):
         self.assertIn("mutants: BASELINE FAILED; 0 mutants tested", p.stdout)
         self.assertIn("corpus_check_damage", p.stdout)
         self.assertNotIn("no survivors", p.stdout)
+        self.assertEqual(self.read_summary()["status"], "baseline-failed")
 
     def test_baseline_failed_in_cargo_test_never_reports_no_survivors(self):
         p = self.run_report(STUB_CARGO_TEST_FAIL="1")
@@ -274,6 +279,7 @@ class ReportMutants(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("mutants: 0 tested, 0 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
         self.assertNotIn("no survivors", p.stdout)
+        self.assertEqual(self.read_summary(), {"status": "none-tested", "tried": "0", "survived": "0"})
 
     def test_two_missed_written_to_tsv_and_grouped_by_file(self):
         outcomes = self.write_file(
@@ -344,6 +350,7 @@ class ReportMutants(unittest.TestCase):
         self.assertIn("mutants: 3 tested, 3 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
         self.assertIn("mutants: no survivors", p.stdout)
         self.assertEqual(self.read_tsv(), [["file", "line", "operator", "shard"]])
+        self.assertEqual(self.read_summary(), {"status": "ok", "tried": "3", "survived": "0"})
 
     def test_sweep_shard_is_deterministic_from_stub_head_date(self):
         outcomes = self.write_file(
