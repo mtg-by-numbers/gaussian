@@ -9,6 +9,10 @@
 # commit (or the two-hourly backstop) measures again. When main moves between the fetch and the
 # push, nothing is pushed either.
 #
+# The open bot/pins is not discarded: its changes to the kinds this run has no patch for (12-04: a run whose
+# bench was not due wiped the bench rewrite a run a minute older had pushed) are carried onto the tip first,
+# and this run's own patches then win for their kind. A carry that does not apply is dropped.
+#
 # Unchanged rules: never push over the bot's pull request while it is in the merge queue (a push takes
 # it out); push with the App's token (a push with the workflow's own token starts no checks); while
 # GX_QUEUE_HOLD is set, push and open but leave auto-merge off.
@@ -18,6 +22,25 @@
 # test points it at a local repository). The patches are in the working directory:
 # pins.patch, bench.patch, coverage.patch, analytics.patch.
 set -euo pipefail
+
+# carry PATCH PART PATH...: when this run has no PATCH, the open bot/pins's change to PATH... (since its base on
+# main) goes onto the tip. Needs $base, $pending, $tip and $what from main.
+carry() {
+	local patch=$1 part=$2
+	shift 2
+	[ ! -f "$patch" ] && [ -n "$base" ] || return 0
+	git diff --binary --no-renames "$base" "$pending" -- "$@" >carry.patch
+	if [ -s carry.patch ]; then
+		if git apply --3way carry.patch; then
+			what="${what:+$what and }$part (carried)"
+		else
+			echo "::notice title=pins carry dropped::the open bot/pins's change to $part does not apply to main's tip ${tip::10}; earlier carries go with it; a newer run measures again"
+			git reset -q --hard "$tip"
+			what=""
+		fi
+	fi
+	rm -f carry.patch
+}
 
 # One function, read whole before it runs: the checkout of main's tip below may change this file.
 main() {
@@ -44,6 +67,22 @@ main() {
 	git checkout -q --detach "$tip"
 
 	what=""
+	# The open bot/pins carries changes of kinds this run did not re-measure (a run whose bench was not due
+	# once force-pushed over the bench rewrite a run a minute older had pushed, 12-04). Carry those forward
+	# onto the tip first; this run's own patches then win for their kind. A carry that does not apply is
+	# dropped: a newer run measures that kind again.
+	if [ -n "$(git ls-remote "$remote" refs/heads/bot/pins)" ] && git fetch -q --depth=200 "$remote" main &&
+		git fetch -q --depth=200 "$remote" bot/pins; then
+		pending=$(git rev-parse FETCH_HEAD)
+		base=$(git merge-base "$tip" "$pending" || true)
+		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
+			docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
+			docs/bench docs/blog
+		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
+		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
+			docs/roadmap.md docs/img/roadmap.svg
+	fi
 	for f in pins.patch bench.patch coverage.patch analytics.patch; do
 		[ -f "$f" ] || continue
 		if ! git apply --3way "$f"; then
