@@ -45,6 +45,7 @@ dependencies = [
  "gx-oracle",
  "gx-policy",
  "gx-prog",
+ "gx-search",
  "gx-state",
  "gx-view",
  "serde",

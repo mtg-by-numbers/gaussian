@@ -17,10 +17,13 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = DEPS,
-    # D-SEARCH8: the clairvoyant planner is reachable only from this package
-    # until determinised worlds exist; a seat or host crate that adds it as a
-    # dependency fails to build.
-    visibility = ["//crates/gx-search:__pkg__"],
+    # D-SEARCH8 (b): a bench may reach the crate (`//crates/gx-bench:__pkg__`),
+    # so `gx-bench` can measure the tree, the flat strategy and the redeal. A
+    # seat or host crate that names it directly still fails to build.
+    visibility = [
+        "//crates/gx-search:__pkg__",
+        "//crates/gx-bench:__pkg__",
+    ],
 )
 
 # The shared census (D-AP12): the playout test plays a real-card Commander

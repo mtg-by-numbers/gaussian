@@ -349,10 +349,53 @@ static SIM4: [Bench; 6] = [
     },
 ];
 
+// The tree at a simulation budget, over roots of the four-seat Commander game
+// (`crates/gx-bench/src/search_tree.rs`): one searched decision at 64, 100 and
+// 400 simulations, and the determinised world every simulation pays first.
+// The root game is the sim's, answered by `Heuristic` (D-SR4) rather than
+// `Fixed`, so the decision is measured in the game search plays. Report-only:
+// registered in `all()` so `tools/bench/run.py` can measure them, but in no
+// gate row and outside the committed baseline.
+static TREE4: [Bench; 4] = [
+    Bench {
+        name: "search_tree_cmdr_s64",
+        seats: 4,
+        per: 1,
+        unit: "one searched decision at 64 simulations from a four-seat Commander root (the tree built once, outside the unit); skips with no release",
+        run: n4::search_tree_cmdr_s64,
+        waiting: "",
+    },
+    Bench {
+        name: "search_tree_cmdr_s100",
+        seats: 4,
+        per: 1,
+        unit: "one searched decision at 100 simulations from a four-seat Commander root (the tree built once, outside the unit); skips with no release",
+        run: n4::search_tree_cmdr_s100,
+        waiting: "",
+    },
+    Bench {
+        name: "search_tree_cmdr_s400",
+        seats: 4,
+        per: 1,
+        unit: "one searched decision at 400 simulations from a four-seat Commander root (the tree built once, outside the unit); skips with no release",
+        run: n4::search_tree_cmdr_s400,
+        waiting: "",
+    },
+    Bench {
+        name: "search_redeal_cmdr",
+        seats: 4,
+        per: 1,
+        unit: "one determinised world of a four-seat Commander root (the redeal every simulation of every budget pays first); skips with no release",
+        run: n4::search_redeal_cmdr,
+        waiting: "",
+    },
+];
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
     N4.iter()
         .chain(SIM4.iter())
+        .chain(TREE4.iter())
         .chain(STATICS4.iter())
         .chain(N8.iter())
 }

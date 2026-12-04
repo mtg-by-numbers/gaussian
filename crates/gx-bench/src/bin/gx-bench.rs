@@ -6,6 +6,9 @@
 //! `gx-bench --scale <op> <n> <seats> <perms> <effects> <triggers>
 //! <replacements> <yard>` runs one scaling op at one board point
 //! (docs/bench/scaling.md); `--list-scale` lists the registered base points.
+//! `--search-sim-cmdr` prints the Commander search sim's sameness report, and
+//! `--search-tree-cmdr` the tree's: per root and budget its counters and an
+//! `Outcome` hash.
 //! `gx-bench --decks <list>... [--play N] [--turns T] [--json <path>]
 //! [--counts] [--top K] [--strip | --standins]` reports whether each Commander deck list (names,
 //! pasted form) is playable and why not, and plays the first four at one
@@ -99,6 +102,12 @@ fn main() -> ExitCode {
         return report(
             gx_bench::transition::n4::search_sim_cmdr_report(),
             "search_sim_cmdr",
+        );
+    }
+    if args.first().map(String::as_str) == Some("--search-tree-cmdr") {
+        return report(
+            gx_bench::transition::n4::search_tree_cmdr_report(),
+            "search_tree_cmdr",
         );
     }
     let (Some(name), Some(n)) = (

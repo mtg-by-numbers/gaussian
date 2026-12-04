@@ -22,6 +22,9 @@ gx-compile = { path = "../gx-compile" }
 gx-front = { path = "../gx-front" }
 gx-log = { path = "../gx-log" }
 gx-policy = { path = "../gx-policy" }
+# D-SEARCH8 (b): a bench may reach the search tree it measures; the search's
+# own visibility fence is open to this package only.
+gx-search = { path = "../gx-search" }
 
 [dev-dependencies]
 # GP1 run files, owner 12-04: the `play` example and its test read TOML run files.
