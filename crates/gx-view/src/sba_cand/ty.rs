@@ -9,3 +9,5 @@ pub const PLANESWALKER: u16 = 1 << 11;
 pub const PERMANENT: u16 = 1 | 1 << 1 | 1 << 3 | 1 << 5 | 1 << 8 | 1 << 11;
 /// Legendary, in the signature's supertype byte.
 pub const LEGENDARY: u8 = 1 << 1;
+/// Basic, in the signature's supertype byte (CR 205.4a): a basic land.
+pub const BASIC: u8 = 1 << 0;

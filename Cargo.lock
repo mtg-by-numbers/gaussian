@@ -99,6 +99,7 @@ dependencies = [
  "gx-bench",
  "gx-core",
  "gx-front",
+ "gx-prog",
  "gx-state",
  "gx-view",
 ]

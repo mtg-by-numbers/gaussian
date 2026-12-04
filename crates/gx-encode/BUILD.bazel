@@ -6,6 +6,7 @@ DEPS = [
     "//crates/gx-state:gx_state",
     "//crates/gx-view:gx_view",
     "//crates/gx-core:gx_core",
+    "//crates/gx-prog:gx_prog",
     "//crates/gx-alloc:gx_alloc",
 ]
 
@@ -30,6 +31,7 @@ gx_census(
 gx_tests(
     lib = ":gx_encode",
     card_data = [
+        "card_facts",
         "conformance",
         "convoke_and_name_decode",
         "object_keywords",
@@ -39,6 +41,11 @@ gx_tests(
         "object_keywords",
     ],
     oracle = ORACLE,
+    # `tests/card_facts.rs` reads the four fixed policy decks (HB1b).
+    compile_data = [
+        "src/lib.rs",
+        "//crates/gx-policy:tests/fixtures/policy_decks.tsv",
+    ],
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
         "//crates/gx-front:gx_front",
