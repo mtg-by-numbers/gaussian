@@ -1,6 +1,6 @@
 //! (o) the transposition table, behind `Config::tt` (experiment X1, part a).
 //!
-//! Three properties, over the fixture roots:
+//! Five properties, over the fixture roots:
 //! - the switch off is main: a reserved table changes nothing, no counter
 //!   moves, and a table asked for but not reserved says so (`tt_unarmed`)
 //!   without changing the search;
@@ -9,17 +9,23 @@
 //!   give equal outcomes (the table is cleared once per run, so nothing
 //!   carries over);
 //! - `backup_path` is `backup`: with no transposition linked the two write the
-//!   same bytes, so the switch off is main node for node.
+//!   same bytes, so the switch off is main node for node;
+//! - a node's key is the seat-masked position: the eight redealt worlds of one
+//!   root give one key for the searching seat, and a public change (one point
+//!   of life) gives another;
+//! - a position the path already holds ends the simulation there, and that
+//!   simulation is still scored and backed up.
 //!
-//! Nothing here is on by default; the switch is X1b's and X1c's to measure. The
-//! key against the redeal and the loop that ends a simulation on its own path
-//! are SRCH-X1a-2's (`agy-srch-x1a-2`).
+//! Nothing here is on by default; the switch is X1b's and X1c's to measure.
 
+use gx_search::determinise::{Dv, Redeal, St, world_seed};
 use gx_search::sim::leaf::POT;
 use gx_search::sim::{Config, MAX_CANDIDATES};
 use gx_search::tree::key::EdgeKey;
 use gx_search::tree::node::{NONE, Tree};
+use gx_search::tree::tt::Tt;
 use gx_search::tree::{Outcome, Searcher};
+use gx_state::event::EmitStore;
 
 use super::roots;
 use super::{GATE, SEED, outcome};
@@ -163,4 +169,97 @@ fn tt_on_links_transpositions() {
         hits += one.tt_hits;
     }
     assert!(hits > 0, "no transposition was linked in any root");
+}
+
+/// (o) The key is the seat-masked position, not the world's deal.
+#[test]
+fn key_ignores_the_redeal() {
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let mut tt = Tt::new(64);
+    let mut redeal = Redeal::new();
+    let mut worlds = 0u32;
+    for (i, r) in fx.all().enumerate() {
+        let seat = r.dec.answerer;
+        let mut keys: Vec<u64> = Vec::new();
+        for w in 0..8 {
+            let mut g = Box::new(St::EMPTY);
+            let mut d = Box::new(Dv::ZERO);
+            if redeal
+                .world(&r.g, &r.d, &mut g, &mut d, seat, world_seed(SEED, w))
+                .is_err()
+            {
+                continue;
+            }
+            keys.push(tt.key(&g, seat));
+            worlds += 1;
+        }
+        assert!(
+            keys.len() >= 2,
+            "root {i} ({}): {} worlds",
+            r.label,
+            keys.len()
+        );
+        assert!(
+            keys.iter().all(|&k| k == keys[0]),
+            "root {i} ({}): the redeal moved the key: {keys:?}",
+            r.label
+        );
+        // A public change moves it: one point of life for the searching seat.
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        if redeal
+            .world(&r.g, &r.d, &mut g, &mut d, seat, world_seed(SEED, 0))
+            .is_err()
+        {
+            continue;
+        }
+        let at = keys[0];
+        g.regions().seats[usize::from(seat)].life += 1;
+        let moved = tt.key(&g, seat);
+        assert_ne!(
+            moved, at,
+            "root {i} ({}): a point of life did not move the key",
+            r.label
+        );
+    }
+    assert!(worlds >= 16, "only {worlds} worlds were built");
+}
+
+/// (o) A position the path already holds ends the simulation there
+/// (`tt_cycles`), and that simulation is still scored and backed up.
+#[test]
+fn a_repeated_position_on_the_path_ends_the_simulation() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config {
+        sims: 400,
+        worlds: 4,
+        candidates: 2,
+        tt: true,
+        ..Config::DEFAULT
+    };
+    let mut s = Searcher::new(fx.program());
+    s.tt_reserve(4096);
+    let mut cycles = 0u32;
+    for (i, r) in fx.all().enumerate() {
+        let one = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        if !one.searched {
+            continue;
+        }
+        let two = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        eprintln!(
+            "tree: (o) cycle root {i} ({}): probes {} hits {} cycles {} scored {}",
+            r.label, one.tt_probes, one.tt_hits, one.tt_cycles, one.scored
+        );
+        let visits: u32 = one.root_visits[..usize::from(one.root_n)].iter().sum();
+        assert_eq!(visits, one.scored, "root {i} ({}): {one:?}", r.label);
+        assert_eq!(s.tree().node(0).visits, one.scored, "root {i}",);
+        assert_eq!(one, two, "root {i} ({}): the same searcher, twice", r.label);
+        cycles += one.tt_cycles;
+    }
+    assert!(cycles > 0, "no simulation met its own path");
 }
