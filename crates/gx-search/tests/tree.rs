@@ -22,10 +22,13 @@
 //!   simulations (`tree/gap.rs`);
 //! - (m) a diverged simulation adds a sibling child whose value reaches the
 //!   edge's Q, and with the rule off the lost visits are the diverged count
-//!   (`tree/sibling.rs`).
+//!   (`tree/sibling.rs`);
+//! - (n) a search deals each held world once and copies it after, the copy
+//!   plays exactly as a rebuilt world, and the ring allocates only when a
+//!   search starts (`tree/held.rs`).
 //!
 //! Every test that runs a tree takes [`GATE`] for reading; the allocation
-//! test takes it for writing, because the scope counters it reads are
+//! tests take it for writing, because the scope counters they read are
 //! process-wide.
 
 gx_alloc::install!();
@@ -38,6 +41,8 @@ mod fair;
 mod gap;
 #[path = "tree/hand.rs"]
 mod hand;
+#[path = "tree/held.rs"]
+mod held;
 #[path = "tree/macro_root.rs"]
 mod macro_root;
 #[path = "tree/mana.rs"]

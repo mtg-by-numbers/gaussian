@@ -95,10 +95,21 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         &self.tree
     }
 
-    /// Searches `root`. Allocates only when the slabs held are smaller than
-    /// `cfg.sims` needs (inside `alloc_scope!(search.node)`); reads no clock.
-    /// The exact gap stop (`cfg.stop_early`) may end it before the budget, in
-    /// which case `stopped_early` says so and the choice is the tree's.
+    /// The world of the last run, and its held-world counters.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// The world buffers, for a test that switches the hold off.
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
+    /// Searches `root`. Allocates only when the tree slabs or the held-world
+    /// ring grow (inside `alloc_scope!(search.node)` and
+    /// `alloc_scope!(search.fork)`); reads no clock. The exact gap stop
+    /// (`cfg.stop_early`) may end it before the budget, in which case
+    /// `stopped_early` says so and the choice is the tree's.
     pub fn run(
         &mut self,
         root: &Root<'_>,
@@ -111,6 +122,8 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
             return out;
         }
+        // Each world this search plays is dealt once and copied after.
+        self.world.hold(cfg.worlds);
         self.tree.set_cpuct(cfg.cpuct);
         self.tree.reserve(cfg.sims);
         let Some(rc) = self.root_point(root, cx, cfg, &mut out) else {

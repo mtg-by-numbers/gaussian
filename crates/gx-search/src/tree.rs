@@ -49,9 +49,11 @@
 //! without setting `stopped`.
 //!
 //! Slabs are sized from the budget and allocated inside
-//! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]). Not
-//! built here, by the brief: transpositions, tree reuse across decisions,
-//! progressive widening, a learned prior, paranoid backup.
+//! `alloc_scope!(search.node)`, grown only ([`node::Tree::reserve`]); the
+//! held-world ring grows inside `alloc_scope!(search.fork)`
+//! ([`World::hold`](crate::sim::world::World::hold)). Not built here, by the
+//! brief: transpositions, tree reuse across decisions, progressive widening, a
+//! learned prior, paranoid backup.
 
 pub mod key;
 pub mod macros;

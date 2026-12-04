@@ -128,6 +128,14 @@ pub(crate) fn list_codes(
     n
 }
 
+/// The three working buffers of a world, lent together so [`ask_parts`] takes
+/// one argument and a caller can still lend its `codes`.
+pub(crate) struct Parts<'a> {
+    pub(crate) g: &'a mut St,
+    pub(crate) d: &'a mut Dv,
+    pub(crate) x: &'a mut Scratch,
+}
+
 /// Asks `pol` for one decision, pulling `chars` first when the policy reads
 /// derived numbers.
 #[inline(never)]
@@ -139,9 +147,29 @@ pub(crate) fn ask<P: Policy + ?Sized>(
     codes: &[u32],
     cx: &PolCtx,
 ) -> u16 {
+    let parts = Parts {
+        g: &mut w.g,
+        d: &mut w.d,
+        x: &mut w.x,
+    };
+    ask_parts(parts, program, pol, dec, codes, cx)
+}
+
+/// [`ask`] over the three buffers separately, so a caller holding a [`World`]
+/// can lend its `codes` while it asks.
+#[inline(never)]
+pub(crate) fn ask_parts<P: Policy + ?Sized>(
+    parts: Parts<'_>,
+    program: &dyn Program,
+    pol: &mut P,
+    dec: &Decision,
+    codes: &[u32],
+    cx: &PolCtx,
+) -> u16 {
+    let Parts { g, d, x } = parts;
     let chars = if pol.info().needs_chars {
-        match gx_view::chars::pull(&*w.g, &mut *w.d, &program, &mut *w.x) {
-            Ok(_) => Some(gx_view::derive::Buffer::view(&*w.d)),
+        match gx_view::chars::pull(&*g, &mut *d, &program, &mut *x) {
+            Ok(_) => Some(gx_view::derive::Buffer::view(&*d)),
             Err(_) => None,
         }
     } else {
@@ -149,7 +177,7 @@ pub(crate) fn ask<P: Policy + ?Sized>(
     };
     answer_with_names(
         pol,
-        &mut *w.g,
+        &mut *g,
         chars,
         dec,
         codes,
@@ -280,15 +308,25 @@ pub fn walk<P: Policy>(
                 tallies,
             };
         };
-        let mut codes = [0u32; CODES];
-        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut codes);
+        let n = list_codes(&mut w.g, &mut w.d, &mut w.x, program, &dec, &mut w.codes);
         let pcx = PolCtx {
             seed,
             seat: dec.answerer,
             ordinal: tallies.decisions,
             turn,
         };
-        let ans = ask(w, program, pol, &dec, &codes[..n], &pcx);
+        let ans = ask_parts(
+            Parts {
+                g: &mut w.g,
+                d: &mut w.d,
+                x: &mut w.x,
+            },
+            program,
+            pol,
+            &dec,
+            &w.codes[..n],
+            &pcx,
+        );
         prev = Some((dec.kind, dec.answerer, dec.frame));
         tallies.decisions += 1;
         o = match answer(&mut w.g, &mut w.d, &mut w.x, program, dec.tag, ans) {
