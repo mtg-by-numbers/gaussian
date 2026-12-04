@@ -27,10 +27,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
 
-/// `GET`'s property code for the mana symbols of the colours in the mask the
-/// operand's high byte holds (CR 700.5); `gx-compile::routine::arith` emits
-/// the same code.
-pub(crate) const PIPS: u8 = 13;
+use prop::PIPS;
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]

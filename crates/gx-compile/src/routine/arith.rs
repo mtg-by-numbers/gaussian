@@ -247,9 +247,8 @@ fn life(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
 }
 
 /// `GET`'s property code for the mana symbols of the colours in the mask held
-/// in the operand's high byte (CR 700.5): one past `gx_prog::filter::prop`'s
-/// last code, which `gx-core::exec::each` reads the same.
-pub(crate) const PIPS: u16 = 13;
+/// in the operand's high byte (CR 700.5).
+pub(crate) const PIPS: u16 = prop::PIPS as u16;
 
 /// Devotion to the colours of `mask` (WUBRG bits 0 to 4; CR 700.5): the sum of
 /// those colours' mana symbols over the permanents the controller controls.
