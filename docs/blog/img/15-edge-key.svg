@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="f15i" viewBox="0 0 460 476" width="460" height="476" role="img" aria-label="Edge keys for same-card objects. Today two creatures of one card share one key, so the one with a counter, tapped, summoning sick or attached is never searched. Planned: a 16-bit public-state digest in bits 8 to 23 splits them into two edges while identical copies still merge."><title>Edge keys for same-card objects. Today two creatures of one card share one key, so the one with a counter, tapped, summoning sick or attached is never searched. Planned: a 16-bit public-state digest in bits 8 to 23 splits them into two edges while identical copies still merge.</title><style>.f15i text{paint-order:stroke;stroke:var(--svg-bg,#ffffff);stroke-width:3px;stroke-linejoin:round;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}.f15i .t{fill:var(--svg-fg,#1c2128);font-size:14px}.f15i .tm{fill:var(--svg-muted,#5d6570);font-size:13px}.f15i .tb{fill:var(--svg-fg,#1c2128);font-size:14px;font-weight:700}.f15i .th{fill:var(--svg-fg,#1c2128);font-size:16px;font-weight:700}.f15i .tv{fill:var(--svg-fg,#1c2128);font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.f15i .tme{fill:#2f6fd6;font-weight:700}.f15i .ta{fill:#c9432c;font-weight:700}.f15i .tbb{fill:#1f8a4c;font-weight:700}.f15i .tc{fill:#b07d00;font-weight:700}.f15i .n-me{fill:#2f6fd6}.f15i .n-a{fill:#c9432c}.f15i .n-b{fill:#1f8a4c}.f15i .n-c{fill:#b07d00}.f15i .n-mes{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.5}.f15i .n-as{fill:color-mix(in srgb,#c9432c 16%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.5}.f15i .n-bs{fill:color-mix(in srgb,#1f8a4c 16%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.5}.f15i .n-cs{fill:color-mix(in srgb,#b07d00 18%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.5}.f15i .n-grey{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 14%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.5}.f15i .n-new{fill:#ffd400;stroke:#121315;stroke-width:1.5;stroke-dasharray:3 2}.f15i .e{stroke:var(--svg-rule,#dedbd4);stroke-width:1.6;fill:none}.f15i .ei{stroke:var(--svg-fg,#1c2128);stroke-width:1.6;fill:none}.f15i .ed{stroke:var(--svg-muted,#5d6570);stroke-width:1.5;stroke-dasharray:5 4;fill:none}.f15i .eh{stroke:#ffd400;stroke-width:10;stroke-linecap:round;fill:none}.f15i .box{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 6%,var(--svg-bg,#ffffff));stroke:var(--svg-rule,#dedbd4);stroke-width:1.2}.f15i .boxme{fill:color-mix(in srgb,#2f6fd6 16%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-width:1.2}.f15i .boxa{fill:color-mix(in srgb,#c9432c 14%,var(--svg-bg,#ffffff));stroke:#c9432c;stroke-width:1.2}.f15i .boxb{fill:color-mix(in srgb,#1f8a4c 14%,var(--svg-bg,#ffffff));stroke:#1f8a4c;stroke-width:1.2}.f15i .boxc{fill:color-mix(in srgb,#b07d00 16%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.2}.f15i .boxk{fill:color-mix(in srgb,#ffd400 24%,var(--svg-bg,#ffffff));stroke:#b07d00;stroke-width:1.6}.f15i .hl{fill:none;stroke:#ffd400;stroke-width:3;stroke-dasharray:6 4}.f15i .rule{stroke:var(--svg-rule,#dedbd4);stroke-width:1}.f15i .bme{fill:#2f6fd6}.f15i .ba{fill:#c9432c}.f15i .bb{fill:#1f8a4c}.f15i .bc{fill:#b07d00}.f15i .bg{fill:color-mix(in srgb,var(--svg-fg,#1c2128) 30%,var(--svg-bg,#ffffff))}.f15i .bgh{fill:color-mix(in srgb,#2f6fd6 28%,var(--svg-bg,#ffffff));stroke:#2f6fd6;stroke-dasharray:4 3}.f15i .ahp{fill:var(--svg-fg,#1c2128)}.f15i .ahm{fill:var(--svg-muted,#5d6570)}@media (prefers-color-scheme: dark){.f15i text{stroke:#161a1e}.f15i .t,.f15i .tb,.f15i .th,.f15i .tv{fill:#dde2e7}.f15i .tm{fill:#9aa3ad}.f15i .ei,.f15i .ahp{stroke:#dde2e7;fill:#dde2e7}.f15i .ei{fill:none}.f15i .e,.f15i .rule{stroke:#353c43}}</style><defs><marker id="f15i-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ahp"/></marker><marker id="f15i-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ahm"/></marker></defs>
+<text class="th" x="20" y="22">Today</text>
+<rect class="box" x="20" y="36" width="190" height="40" rx="8"/>
+<text class="t" x="115.0" y="60.0" text-anchor="middle">creature, plain</text>
+<rect class="box" x="20" y="88" width="190" height="52" rx="8"/>
+<text class="t" x="115.0" y="109.0" text-anchor="middle">same card, a counter,</text>
+<text class="tm" x="115.0" y="127.0" text-anchor="middle">tapped or attached</text>
+<rect class="boxk" x="290" y="62" width="150" height="52" rx="8"/>
+<text class="tb" x="365.0" y="83.0" text-anchor="middle">one edge</text>
+<text class="tv" x="365.0" y="101.0" text-anchor="middle">key K</text>
+<polyline class="ei" points="212,56 288,82" marker-end="url(#f15i-ah)"/>
+<polyline class="ei" points="212,114 288,94" marker-end="url(#f15i-ah)"/>
+<text class="ta" x="20" y="162">The second action is never searched.</text>
+<text class="th" x="20" y="204">Planned</text>
+<rect class="box" x="20" y="218" width="190" height="40" rx="8"/>
+<text class="t" x="115.0" y="242.0" text-anchor="middle">creature, plain</text>
+<rect class="box" x="20" y="270" width="190" height="52" rx="8"/>
+<text class="t" x="115.0" y="291.0" text-anchor="middle">same card, a counter,</text>
+<text class="tm" x="115.0" y="309.0" text-anchor="middle">tapped or attached</text>
+<rect class="boxb" x="270" y="218" width="170" height="40" rx="8"/>
+<text class="tv" x="355.0" y="242.0" text-anchor="middle">key K + digest d1</text>
+<rect class="boxb" x="270" y="276" width="170" height="40" rx="8"/>
+<text class="tv" x="355.0" y="300.0" text-anchor="middle">key K + digest d2</text>
+<polyline class="ei" points="212,238 268,238" marker-end="url(#f15i-ah)"/>
+<polyline class="ei" points="212,296 268,296" marker-end="url(#f15i-ah)"/>
+<text class="tm" x="20" y="352">The key&#x27;s unused bits 8 to 23 hold a</text>
+<text class="tm" x="20" y="370">16-bit digest of public state.</text>
+<rect class="boxme" x="20" y="384" width="100" height="32" rx="4"/>
+<text class="tv" x="70" y="405" text-anchor="middle">bits 0-7</text>
+<rect class="boxk" x="120" y="384" width="320" height="32" rx="4"/>
+<text class="tv" x="280" y="405" text-anchor="middle">bits 8-23: public-state digest</text>
+<text class="tm" x="20" y="442">Identical copies still merge; every world</text>
+<text class="tm" x="20" y="460">of a root gives the same digest.</text>
+</svg>
