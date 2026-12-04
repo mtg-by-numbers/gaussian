@@ -10,8 +10,8 @@
 use std::mem::offset_of;
 
 use gx_compile::layout::types;
+use gx_core::control::cast::autopay::mechanical;
 use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
-use gx_core::control::cast::autopay::{mechanical, pure_ops};
 use gx_core::control::{Decision, FrameKind, Outcome, StepError, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::REF_NONE;
@@ -26,6 +26,17 @@ use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
+
+/// The identity of one priority decision: its seat, the hash of its canonical
+/// options and the store's projection hash at the pose. A rolled-back answer
+/// poses exactly this again, so the driver stops instead of spinning to the
+/// decision cap (D-XPAR1; CR 601.2h, 732.1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Answered {
+    pub(crate) seat: u8,
+    pub(crate) opts: u64,
+    pub(crate) state: u64,
+}
 
 /// Fixed-capacity, allocation-free payment plan for one cast/activation's mana
 /// window (`refs` holds up to [`MAX_CANDS`] = 24 chosen canonical object refs).
@@ -84,6 +95,31 @@ fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
         }
     }
     out
+}
+
+/// The mana types `ab` may add, as a type bitmask: every constant `ADD_MANA`
+/// word in its ops, plus every type for a word whose type the source chose as
+/// it entered (CR 607.2).
+///
+/// [`pure_ops`](gx_core::control::cast::autopay::pure_ops) answers only for a
+/// mechanical source: one cost-free ability whose whole effect is one fixed
+/// yield. A source the planner refuses for that reason (a branched amount, or
+/// one of several abilities on one permanent) is still offered in the window,
+/// and the greedy pick must name it in the colour the locked total needs or it
+/// taps the wrong one and the payment rolls back (D-XPAR1).
+fn may_add(ab: &Ability<'_>) -> u8 {
+    let mut types = 0u8;
+    for &op in ab.effect.ops {
+        let Some(w) = yield_of(op, ab.effect.consts) else {
+            continue;
+        };
+        match unit::ty(unit::key_of(w)) {
+            t if usize::from(t) < unit::TYPES => types |= 1 << t,
+            unit::CHOSEN => types |= (1 << unit::TYPES) - 1,
+            _ => {}
+        }
+    }
+    types
 }
 
 /// Builds a fixed-yield `PlanCand` from a mechanical ability's constant ops.
@@ -148,6 +184,15 @@ impl<P: Program> CanonSession<'_, P> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let codes = &buf[..n];
+        // 601.2g, 601.2h: the window offers `DONE` with the abandon operand
+        // (`Action::Abandon`) only when neither the pool nor the abilities the
+        // payer could still activate pay the locked total, so the payment can
+        // only fail and roll the frame back (732.1). Say so once and stop the
+        // game rather than answer the same window to the decision cap.
+        if codes.iter().any(|&c| matches!(decode(c), Action::Abandon)) {
+            self.stop_with(ExceptionClass::Unencodable, "mana plan unpayable");
+            return Ok(Outcome::Decision(d));
+        }
         if let Some(i) = codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Done))
@@ -185,6 +230,11 @@ impl<P: Program> CanonSession<'_, P> {
     fn note_mana_fallback(&mut self, frame: u16) {
         self.mana_plan.frame = frame;
         self.mana_plan.fallback = true;
+        // The greedy payment is in charge of this window from here. If the
+        // engine rolls the answer back, the identical decision comes round
+        // again, and its next canonical pose stops the game
+        // (`CanonSession::pose_cands`'s caller).
+        self.fallback_answer = self.last_answer;
         self.out
             .exception(self.k, ExceptionClass::Unencodable, "mana plan fallback");
     }
@@ -376,7 +426,7 @@ impl<P: Program> CanonSession<'_, P> {
             if best_any.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2)) {
                 best_any = Some(key);
             }
-            if want.is_some_and(|t| pure_ops(&ab) & (1 << t) != 0)
+            if want.is_some_and(|t| may_add(&ab) & (1 << t) != 0)
                 && best_match.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2))
             {
                 best_match = Some(key);
