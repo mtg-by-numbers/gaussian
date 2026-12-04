@@ -1,0 +1,95 @@
+# "You may put a land card from your hand onto the battlefield tapped": a
+# card the instruction puts enters tapped, as the instruction says, and a card
+# whose own replacement says so enters tapped through the same put (614.1d).
+# Around those two facts, the choice is the spell's controller's, made as it
+# resolves (608.2d), and it may be declined; a card that fails the filter is
+# not offered; and a hand with no matching card asks nothing at all. Only
+# 614.1d is cited: it is the fact a mutant breaks, and the other rows are
+# guards (16 "Dry proves nothing").
+scenario a-card-put-from-a-hand-onto-the-battlefield-enters-tapped
+cites 614.1d
+source cr-rule 614.1d
+seats 2
+format duel
+tag resolve put
+def "Hearth Survey" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; BATCH_CLOSE; RET"
+def "Hearth Survey Tapped" sorcery cost {0} filter "land in-hand" does "CHOOSE_HAND r0, #0, ctx.controller; BATCH_OPEN; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; NEXT #2; BATCH_CLOSE; RET"
+def "Chalk Flat" land
+def "Reed Flats" land enters-tapped
+def "Bramble Cub" creature 1/1
+
+[setup]
+card p1 hand "Hearth Survey" as @may
+card p1 hand "Hearth Survey Tapped" as @tapped
+card p1 hand "Hearth Survey" as @bare
+card p1 hand "Hearth Survey" as @none
+card p1 hand "Chalk Flat" as @flat
+card p1 hand "Reed Flats" as @reed
+card p1 hand "Bramble Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: "may" — the choice is offered and may be declined (608.2d).
+[actions]
+p1 cast @may
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @flat
+offered choose @reed
+not-offered choose @cub
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @may graveyard
+zone @flat hand
+zone @reed hand
+zone @cub hand
+
+# Case 2: the instruction's own flag puts the card onto the battlefield
+# tapped (614.1d) and the other land stays in hand.
+[actions]
+p1 cast @tapped
+p1 pass
+p2 pass
+p1 choose @flat
+
+[expect]
+zone @tapped graveyard
+zone @flat battlefield
+tapped @flat
+zone @reed hand
+zone @cub hand
+
+# Case 3: a card whose own replacement says it enters tapped does so through
+# the same put, even from the untapped instruction (614.1d).
+[actions]
+p1 cast @bare
+p1 pass
+p2 pass
+p1 choose @reed
+
+[expect]
+zone @bare graveyard
+zone @reed battlefield
+tapped @reed
+zone @cub hand
+
+# Case 4: no card in hand passes the filter: nothing is offered and nothing
+# moves.
+[actions]
+p1 cast @none
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @none graveyard
+zone @cub hand

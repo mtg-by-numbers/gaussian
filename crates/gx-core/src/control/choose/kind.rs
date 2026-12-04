@@ -10,6 +10,15 @@
 
 /// Cards in the chooser's hand (CR 514.1, 701.9).
 pub const HAND: u8 = 0;
+
+/// A `ckind` bit above the kind's low nibble, for an `OBJECT` choice whose
+/// candidates are the chooser's own hand instead of the permanents it
+/// controls (CR 608.2d, 400.3): `CHOOSE_HAND` sets it, so the family's
+/// routing, frame size, delivery and redaction stay the `OBJECT` kind's. The
+/// low nibble holds every kind ([`LAST`]), so a variant that keeps a kind's
+/// routing sets a flag instead of taking a number (the way `APNAP` does).
+pub const HAND_ZONE: u8 = 0x40;
+
 /// Permanents the chooser controls (CR 701.21).
 pub const PERMANENT: u8 = 1;
 /// Yes or no (an optional action, "you may").

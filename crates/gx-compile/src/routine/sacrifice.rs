@@ -17,9 +17,9 @@
 //! conjoined into the filter so the spell's controller has no candidate
 //! (CR 109.5, 102.3).
 //! Refusals: `engine:sacrifice in a mana ability`, `engine:sacrifice choice in a batch`,
-//! `engine:sacrifice beside a set register` (every set register named),
-//! `engine:sacrifice players`, and
-//! `engine:sacrifice set`.
+//! `engine:<instruction> beside a set register` (every set register named;
+//! [`free_set`]'s, so each caller names itself), `engine:sacrifice players`,
+//! and `engine:sacrifice set`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -53,14 +53,16 @@ fn names_set(t: &Text<'_>, i: u8) -> bool {
     })
 }
 
-/// The set register a sacrifice's picks go to: `s0`, or, when an earlier
-/// line already names it, the first set register no line names, so a set an
+/// The set register a choice's picks go to: `s0`, or, when an earlier line
+/// already names it, the first set register no line names, so a set an
 /// earlier instruction filled is never overwritten (CR 608.2c: each
-/// instruction acts on its own objects).
-fn free_set(t: &Text<'_>) -> Result<u8, Refusal> {
+/// instruction acts on its own objects). Asked by every choice-based
+/// instruction, `what` naming it in the refusal (`sacrifice`,
+/// `put from hand`) when every set register is taken.
+pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     (0..MAX_SET)
         .find(|&i| !names_set(t, i))
-        .ok_or_else(|| "engine:sacrifice beside a set register".into())
+        .ok_or_else(|| format!("engine:{what} beside a set register"))
 }
 
 /// Set registers a routine may name (`s0` to `s5`, `effects::sets`).
@@ -93,7 +95,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if t.batched {
         return Err("engine:sacrifice choice in a batch".into());
     }
-    let set_reg = free_set(t)?;
+    let set_reg = free_set(t, "sacrifice")?;
     if !matches!(
         players,
         PlayerSet::All | PlayerSet::One(_) | PlayerSet::Opponents(PlayerRef::You)
@@ -156,7 +158,7 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
     else {
         return Err("engine:choose move set".into());
     };
-    let set_reg = free_set(t)?;
+    let set_reg = free_set(t, "choose move")?;
     let f = filter_ref(c, filter, t.st)?;
     let seat = super::player(player, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
