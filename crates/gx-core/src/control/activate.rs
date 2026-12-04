@@ -105,6 +105,9 @@ const CURSOR: usize = offset_of!(CastFrame, cursor);
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
 const PLAN: usize = offset_of!(CastFrame, plan);
+/// The cost plan's `x` (05-cost-plan.toml): a mana ability's recorded X
+/// rides here, since it has no stack object to write (CR 605.3b, 400.7j).
+const X_AT: usize = super::cast::X_AT;
 
 /// Activated abilities read per face (indices 0 to 7).
 pub const MAX_ABILITIES: u8 = act_sets::MAX_ABILITIES;
@@ -591,6 +594,12 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut ctx = Context::seats(seat, active);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = src.to_u32();
+    }
+    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
+    // a mana ability is the frame's cost plan `x` rather than a stack
+    // object's `cast_x` (605.3b: a mana ability never becomes one).
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
+        *s = cx.read(at + X_AT, 2) as u32;
     }
     let rt = Routine {
         ops: ab.effect.ops,

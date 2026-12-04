@@ -53,6 +53,7 @@ const R_X_LIFE: u16 = 100;
 const R_ONE_LIFE: u16 = 101;
 const R_CHILL: u16 = 102;
 const R_TWO_POWER: u16 = 103;
+const R_MANA_X: u16 = 104;
 
 const DECK: [u16; 20] = [FILLER; 20];
 
@@ -100,6 +101,7 @@ fn power_leg(filter: Filter) -> Leg {
 struct Book {
     x_life: [Op; 3],
     one_life: [Op; 3],
+    mana_x: [Op; 4],
     one: [Leg; 1],
     two: [Leg; 2],
     bad: [Leg; 1],
@@ -112,9 +114,19 @@ impl Book {
         assemble("GAIN_LIFE ctx.controller, ctx.x\nRET", &mut x_life).unwrap();
         let mut one_life = [Op::ZERO; 3];
         assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut one_life).unwrap();
+        // A mana word's count rides in bits 16 to 23 (05 "Mana units"), so
+        // the amount is `ctx.x` shifted there, one 8-bit shift at a time: the
+        // assembler's immediates are 16 bits.
+        let mut mana_x = [Op::ZERO; 4];
+        assemble(
+            "MUL r0, ctx.x, #256\nMUL r0, r0, #256\nADD_MANA ctx.controller, r0\nRET",
+            &mut mana_x,
+        )
+        .unwrap();
         Self {
             x_life,
             one_life,
+            mana_x,
             one: [power_leg(creature(false))],
             two: [
                 power_leg(creature(false)),
@@ -163,6 +175,13 @@ impl Book {
             R_X_LIFE => Some(self.mk(&self.x_life, &self.one, routine)),
             R_ONE_LIFE => Some(self.mk(&self.one_life, &self.two, routine)),
             R_TWO_POWER => Some(self.mk(&self.one_life, &self.bad, routine)),
+            // The same leg on a mana ability (CR 605.1a): the compile-time bit
+            // is this row's, set here rather than derived.
+            R_MANA_X => {
+                let mut ab = self.mk(&self.mana_x, &self.one, routine);
+                ab.mana = true;
+                Some(ab)
+            }
             _ => None,
         }
     }
@@ -207,6 +226,7 @@ impl Program for Book {
             (ALTAR, 0) => self.by_routine(R_X_LIFE),
             (ALTAR, 1) => self.by_routine(R_ONE_LIFE),
             (ALTAR, 2) => self.by_routine(R_TWO_POWER),
+            (ALTAR, 3) => self.by_routine(R_MANA_X),
             _ => None,
         }
     }
@@ -365,6 +385,15 @@ impl World {
         self.g.seats[seat].life
     }
 
+    /// The mana units in `seat`'s pool (05 "Mana units").
+    fn pool(&mut self, seat: u8) -> u32 {
+        let cells = gx_core::mana::pool(&mut *self.g, seat);
+        cells
+            .iter()
+            .map(|&c| u32::from(gx_state::event::mana::count(c)))
+            .sum()
+    }
+
     /// The power of the object in slot `slot` after layer 7 (CR 613.4).
     fn power(&mut self, slot: u16) -> Option<i16> {
         let mut src = StoreRng;
@@ -378,6 +407,12 @@ impl World {
 
 fn act(o: ObjRef, i: u8) -> u32 {
     code(class::ACTIVATE, activate::operand(o.slot, i))
+}
+
+/// The action code of a mana ability's activation (CR 605.3a: the listing's
+/// `MANA` class, not `ACTIVATE`).
+fn mana_act(o: ObjRef, i: u8) -> u32 {
+    code(class::MANA, activate::operand(o.slot, i))
 }
 
 /// A world with `cards` (owner, card) on the battlefield, at seat 0's first
@@ -418,6 +453,34 @@ fn a_negative_power_pays_zero() {
     );
     w.pass_both(dec);
     assert_eq!(w.life(0), life, "a -1 power is X = 0 (CR 107.1b)");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 605.3b, 400.7j, 608.2h: a mana ability never becomes a stack object,
+/// so it has no `cast_x` to carry its X; the activation frame carries it to
+/// the effect instead, which runs at once and adds the 4/4's power as mana.
+#[test]
+fn a_mana_abilitys_x_is_the_sacrificed_power() {
+    let (mut w, [altar, beast, ..], dec) = at_main(&[(0, ALTAR), (0, BEAST)]);
+    let armed = gx_alloc::check::arm();
+    assert!(
+        w.find_code(&dec, mana_act(altar, 3)).is_some(),
+        "the mana ability has a candidate"
+    );
+    let dec = w.apply_code(&dec, mana_act(altar, 3));
+    assert_eq!(dec.kind, DecisionKind::Choose, "the sacrifice leg's choice");
+    let dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(beast.slot) + 16));
+    assert_eq!(
+        dec.kind,
+        DecisionKind::Priority,
+        "a mana ability resolves at once (CR 605.3b)"
+    );
+    assert_eq!(
+        w.g.slots[usize::from(beast.slot)].zone,
+        zone::graveyard(0),
+        "sacrificed"
+    );
+    assert_eq!(w.pool(0), 4, "the 4/4's power is the mana added");
     assert_eq!(armed.disarm(), 0);
 }
 

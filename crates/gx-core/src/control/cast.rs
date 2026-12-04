@@ -92,8 +92,8 @@ const FROM: usize = offset_of!(CastFrame, from);
 const FACE: usize = offset_of!(CastFrame, face);
 /// Modes a mode word can name (`1 << v`, REVIEW-main F34).
 const MAX_MODES: u32 = 32;
-/// The cost plan's `x` (05-cost-plan.toml: after the 14-byte pip vector).
-const X_AT: usize = PLAN + 14;
+/// The cost plan's `x` (05-cost-plan.toml): 601.2b and a power cost write it.
+pub(super) const X_AT: usize = PLAN + 14;
 /// The cost plan's `addl` (05-cost-plan.toml: optional additional costs, 601.2b).
 const ADDL_AT: usize = PLAN + 18;
 

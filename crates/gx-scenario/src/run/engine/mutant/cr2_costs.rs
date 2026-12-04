@@ -89,6 +89,10 @@ group! {
     /// The power of a permanent a cost sacrifices is never recorded, so the
     /// ability's X stays 0 (CR 400.7j broken).
     PaidPowerIgnored,
+    /// A mana ability's cost that sacrifices another permanent for its power
+    /// records nothing: the ability never becomes a stack object, so nothing
+    /// carries the value and its X stays 0 (CR 400.7j, 605.3b broken).
+    ManaPaidPowerIgnored,
     /// A tap paid as a cost is accepted and then does not land: the permanent
     /// is tapped and put back untapped (CR 602.2b broken).
     TapLegSkipsTap,
@@ -198,6 +202,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PaidPowerIgnored,
         &["400.7j"],
         &["x-is-the-sacrificed-creatures-power"],
+    ),
+    (
+        M::ManaPaidPowerIgnored,
+        &["400.7j"],
+        &["a-mana-abilitys-x-is-the-sacrificed-power"],
     ),
     (
         M::TapLegSkipsTap,

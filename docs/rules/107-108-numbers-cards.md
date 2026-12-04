@@ -3,9 +3,11 @@
 Numbers are integers in fixed-width store fields; symbols are compiled once into
 program tables (mana symbols to cost cells, chapter and level symbols to
 abilities), so exec never parses a symbol. X is a register: chosen in the `Cast`
-or `Activate` frame, held on the stack object as `cast_x`, carried to the
-permanent by the zone move's carry table, and 0 anywhere else. Ownership and
-control are slot fields. Mechanisms: [IR, program and filters](../hld/02-ir-program-filters.md),
+or `Activate` frame, held on the stack object as `cast_x` (a mana ability never
+becomes one, so it holds X in its activation frame's cost plan, CR 605.3b),
+carried to the permanent by the zone move's carry table, and 0 anywhere else.
+Ownership and control are slot fields. Mechanisms:
+[IR, program and filters](../hld/02-ir-program-filters.md),
 [casting and resolving](../hld/05-cast-resolve.md),
 [store, identity and zones](../hld/01-store-identity-zones.md).
 Terms: [glossary](../glossary.md).

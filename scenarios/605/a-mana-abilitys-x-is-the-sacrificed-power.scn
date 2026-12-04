@@ -1,0 +1,65 @@
+# A mana ability resolves at once and never becomes a stack object (CR 605.3b),
+# yet a cost that sacrifices another creature still makes the sacrificed
+# creature's power the ability's X (CR 400.7j): the engine carries it on the
+# activation frame instead of the stack object. The mana is added as the cost
+# is paid, so the pool holds it before any player receives priority. The mana
+# word's count rides in bits 16 to 23 (05 "Mana units"), so the invented
+# source shifts `ctx.x` there with two 8-bit multiplies: the assembler's
+# immediates are 16 bits. The 0/2 creature is the zero amount: the same leg
+# with X = 0 adds no mana (CR 106.5) and the sacrifice still happens.
+scenario a-mana-abilitys-x-is-the-sacrificed-power
+cites 605.3b 400.7j
+source cr-rule 605.3b
+seats 2
+format duel
+tag activate mana cost
+def "Bog Altar" artifact activated {T} "MUL r0, ctx.x, #256; MUL r0, r0, #256; ADD_MANA ctx.controller, r0; RET" cost sacrifice-another-as-x "creature"
+def "Stone Brute" creature 3/3
+def "Mire Cub" creature 0/2
+
+[setup]
+card p1 battlefield "Bog Altar" as @altar
+card p1 battlefield "Bog Altar" as @altar2
+card p1 battlefield "Stone Brute" as @brute
+card p1 battlefield "Mire Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The 3/3 pays 3, and the source is no candidate for "another".
+[actions]
+p1 activate @altar
+
+[expect]
+decision p1 choose
+offered choose @brute
+offered choose @cub
+not-offered choose @altar
+
+[actions]
+p1 choose @brute
+
+[expect]
+zone @brute graveyard
+tapped @altar
+zone @altar battlefield
+pool p1 3
+decision p1 priority main1
+
+# The 0/2 pays 0: the sacrifice happens and no mana is added (CR 106.5).
+[actions]
+p1 activate @altar2
+
+[expect]
+decision p1 choose
+offered choose @cub
+not-offered choose @altar2
+
+[actions]
+p1 choose @cub
+
+[expect]
+zone @cub graveyard
+tapped @altar2
+pool p1 3
