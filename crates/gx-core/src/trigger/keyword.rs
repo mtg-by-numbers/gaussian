@@ -33,6 +33,7 @@ use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use self::l6_kw::{Keywords, before_entry, reads_keywords};
 use self::part_filter::{on_battlefield, passes_part_filter};
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
@@ -40,6 +41,7 @@ use crate::control::{Ctx, GameStore, StepError};
 mod combat;
 mod instances;
 pub(crate) use instances::flanking as flanking_instances;
+mod l6_kw;
 mod part_filter;
 mod pt_mod;
 pub use combat::{exalted_attacks_alone, pend_flanking};
@@ -424,8 +426,8 @@ fn static_scope(
 }
 
 /// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
-/// (`e` its current `chars` entry) given static sources `stripped` earlier in
-/// layer 6.
+/// (`e` its current `chars` entry, `kws` its keyword set as layer 6 stands at
+/// `ce_e`) given static sources `stripped` earlier in layer 6.
 pub(super) fn ce_reaches_slot(
     rd: &WardRead<'_>,
     ce_e: &CeEntry,
@@ -433,6 +435,7 @@ pub(super) fn ce_reaches_slot(
     si: usize,
     e: &ChEntry,
     stripped: &[u16],
+    kws: u64,
 ) -> bool {
     if let Some(set) = ce_scope::set(ce_e.scope) {
         let w = rd.slots.len() / 32;
@@ -473,7 +476,7 @@ pub(super) fn ce_reaches_slot(
         Rel::You => e.controller() == you,
         Rel::Opponent => e.controller() != you,
     };
-    ctl_ok && pf.is_none_or(|f| passes_part_filter(rd, ce_e, f, you, si, e))
+    ctl_ok && pf.is_none_or(|f| passes_part_filter(rd, ce_e, f, you, si, e, kws))
 }
 
 /// Records every layer-6 static source slot hit by `Op::RemoveAll` entry `ce_e`
@@ -486,6 +489,9 @@ fn record_stripped_l6_sources(
     ns: &mut usize,
 ) {
     let prev_ns = *ns;
+    // CR 613.1f: `ce_e`'s filter reads each source's keyword set as layer 6
+    // stands at `ce_e`, which only matters when the filter reads keywords.
+    let by_kw = reads_keywords(rd, ce_e);
     for other in ce::entries(rd.v) {
         if other.layer != layer::L6 || other.record != NO_RECORD {
             continue;
@@ -502,7 +508,12 @@ fn record_stripped_l6_sources(
             continue;
         };
         let prev = stripped.get(..prev_ns).unwrap_or(&[]);
-        if ce_reaches_slot(rd, ce_e, p, src_si, &src_ch, prev)
+        let kws = if by_kw {
+            before_entry(rd, ce_e, src_si, &src_ch, prev)
+        } else {
+            0
+        };
+        if ce_reaches_slot(rd, ce_e, p, src_si, &src_ch, prev, kws)
             && let Some(dst) = stripped.get_mut(*ns)
         {
             *dst = src_u16;
@@ -559,10 +570,16 @@ fn collect_ward_triggers(
     }
     let (stripped, ns) = strip_set(rd);
     let dead = stripped.get(..ns).unwrap_or(&[]);
+    // CR 613.1f, 613.7: the walk holds the object's keyword set as it goes, so
+    // a filter read at one part sees the set up to that part, not the final
+    // one. Parts apply in timestamp order (613.7); dependency order (613.8) is
+    // modelled for a stripping `RemoveAll` alone (the strip set above).
+    let mut kws = Keywords::before(rd, e);
     for ce_e in ce::entries(rd.v) {
         if ce_e.layer != layer::L6 {
             continue;
         }
+        let kw = kws.at(rd, si, &ce_e);
         let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
             continue;
         };
@@ -571,25 +588,26 @@ fn collect_ward_triggers(
             continue;
         }
         match p.op {
-            CeOp::RemoveAll => {
-                if ce_reaches_slot(rd, &ce_e, &p, si, e, dead) {
+            CeOp::RemoveAll if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
+                nw = 0;
+                kws.apply(&p);
+            }
+            CeOp::RemoveKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
+                if p.arg & kw::WARD != 0 {
                     nw = 0;
                 }
+                kws.apply(&p);
             }
-            CeOp::RemoveKeywords if p.arg & kw::WARD != 0 => {
-                if ce_reaches_slot(rd, &ce_e, &p, si, e, dead) {
-                    nw = 0;
-                }
-            }
-            CeOp::AddKeywords if p.arg & kw::WARD != 0 => {
+            CeOp::AddKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
                 let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
-                if code != 0
-                    && ce_reaches_slot(rd, &ce_e, &p, si, e, dead)
+                if p.arg & kw::WARD != 0
+                    && code != 0
                     && let Some(dst) = wards.get_mut(nw)
                 {
                     *dst = WARD_BASE | code;
                     nw += 1;
                 }
+                kws.apply(&p);
             }
             _ => {}
         }

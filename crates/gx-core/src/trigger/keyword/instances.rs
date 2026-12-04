@@ -12,6 +12,7 @@ use gx_view::ce::{self, flag};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, ViewId};
 
+use super::l6_kw::Keywords;
 use super::{WardRead, ce_reaches_slot, strip_set};
 use crate::control::{Ctx, GameStore, StepError};
 use gx_state::journal::{FullLog, Journal};
@@ -36,6 +37,9 @@ pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> 
     let (stripped, ns) = strip_set(rd);
     let dead = stripped.get(..ns).unwrap_or(&[]);
     let mut kw_from = 0u32;
+    // CR 613.1f, 613.7: a filter read at one part sees the keyword set as the
+    // layer-6 walk holds it there, not the one the walk ends with.
+    let mut kws = Keywords::before(rd, e);
     for ce_e in ce::entries(rd.v) {
         if ce_e.layer != layer::L6 {
             continue;
@@ -44,17 +48,30 @@ pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> 
             n += counters(rd, si, bit, kw_from, ce_e.ts);
             kw_from = kw_from.max(ce_e.ts);
         }
+        let kw = kws.at(rd, si, &ce_e);
         let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
             continue;
         };
         if store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).is_some_and(|s| dead.contains(&s)) {
             continue;
         }
-        let hit = || ce_reaches_slot(rd, &ce_e, &p, si, e, dead);
         match p.op {
-            CeOp::RemoveAll if hit() => n = 0,
-            CeOp::RemoveKeywords if p.arg & bit != 0 && hit() => n = 0,
-            CeOp::AddKeywords if p.arg & bit != 0 && hit() => n += 1,
+            CeOp::RemoveAll if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
+                n = 0;
+                kws.apply(&p);
+            }
+            CeOp::RemoveKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
+                if p.arg & bit != 0 {
+                    n = 0;
+                }
+                kws.apply(&p);
+            }
+            CeOp::AddKeywords if ce_reaches_slot(rd, &ce_e, &p, si, e, dead, kw) => {
+                if p.arg & bit != 0 {
+                    n += 1;
+                }
+                kws.apply(&p);
+            }
             _ => {}
         }
     }

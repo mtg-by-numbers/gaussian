@@ -27,6 +27,8 @@ fn ward(n: u8) -> Pips {
 }
 
 const WARD2_CREATURE: u16 = 2;
+/// Creature card with no printed keyword.
+const PLAIN_CREATURE: u16 = 3;
 /// Enchantment: creatures its controller controls with power 2 or less have
 /// ward {1}.
 const SMALL_GRANT: u16 = 10;
@@ -37,12 +39,18 @@ const BIG_GRANT: u16 = 11;
 const PUMP: u16 = 12;
 /// Creature card whose graveyard static makes creatures lose all abilities.
 const GRAVE_STRIPPER: u16 = 13;
+/// Enchantment: creatures its controller controls without flying have ward {2}.
+const NO_FLY_WARD: u16 = 14;
+/// Enchantment: creatures its controller controls have flying (layer 6).
+const FLY_GRANT: u16 = 15;
 const STACK_BOLT: u16 = 20;
 
 const R_SMALL: u16 = 200;
 const R_BIG: u16 = 201;
 const R_PUMP: u16 = 202;
 const R_STRIP: u16 = 203;
+const R_NO_FLY: u16 = 204;
+const R_FLY: u16 = 205;
 
 const fn st(routine: u16, zones: u8) -> [Static; 1] {
     [Static {
@@ -56,6 +64,19 @@ const S_SMALL: [Static; 1] = st(R_SMALL, 0);
 const S_BIG: [Static; 1] = st(R_BIG, 0);
 const S_PUMP: [Static; 1] = st(R_PUMP, 0);
 const S_STRIP: [Static; 1] = st(R_STRIP, zone_bit::GRAVEYARD);
+const S_NO_FLY: [Static; 1] = st(R_NO_FLY, 0);
+const S_FLY: [Static; 1] = st(R_FLY, 0);
+
+fn lacks(bit: u64) -> pf::Filter {
+    let mut f = pf::Filter::ANY;
+    f.clauses[0] = pf::Clause {
+        mask: u128::from(bit) << pf::sig::KEYWORDS,
+        want: 0,
+        patch: pf::patch::NONE,
+    };
+    f.n = 1;
+    f.with_reads()
+}
 
 fn power_is(cmp: u8, value: i16) -> pf::Filter {
     let mut f = pf::Filter::ANY;
@@ -72,6 +93,7 @@ fn power_is(cmp: u8, value: i16) -> pf::Filter {
 struct Book {
     small: pf::Filter,
     big: pf::Filter,
+    no_fly: pf::Filter,
 }
 
 impl Program for Book {
@@ -90,7 +112,13 @@ impl Program for Book {
                 toughness: 1,
                 ..Face::default()
             },
-            SMALL_GRANT | BIG_GRANT | PUMP => Face {
+            PLAIN_CREATURE => Face {
+                types: CREATURE,
+                power: 2,
+                toughness: 2,
+                ..Face::default()
+            },
+            SMALL_GRANT | BIG_GRANT | PUMP | NO_FLY_WARD | FLY_GRANT => Face {
                 types: ENCHANTMENT,
                 ..Face::default()
             },
@@ -112,6 +140,8 @@ impl Program for Book {
             BIG_GRANT => &S_BIG,
             PUMP => &S_PUMP,
             GRAVE_STRIPPER => &S_STRIP,
+            NO_FLY_WARD => &S_NO_FLY,
+            FLY_GRANT => &S_FLY,
             _ => &[],
         }
     }
@@ -124,6 +154,7 @@ impl Program for Book {
         match routine {
             R_SMALL => Some(&self.small),
             R_BIG => Some(&self.big),
+            R_NO_FLY => Some(&self.no_fly),
             _ => None,
         }
     }
@@ -150,10 +181,13 @@ impl Program for Book {
             filter: creatures(ctl),
         };
         let grant = kw::WARD | (1u64 << gx_view::chars::WARD_ARG);
+        let grant2 = kw::WARD | (2u64 << gx_view::chars::WARD_ARG);
         Some(match routine {
             R_SMALL | R_BIG => part(layer::L6, Op::AddKeywords, grant, 0, Rel::You),
             R_PUMP => part(layer::L7C, Op::ModPt, 0, 2, Rel::Any),
             R_STRIP => part(layer::L6, Op::RemoveAll, 0, 0, Rel::Any),
+            R_NO_FLY => part(layer::L6, Op::AddKeywords, grant2, 0, Rel::You),
+            R_FLY => part(layer::L6, Op::AddKeywords, kw::FLYING, 0, Rel::You),
             _ => return None,
         })
     }
@@ -176,6 +210,7 @@ impl World {
             book: Book {
                 small: power_is(pf::cmp::LE, 2),
                 big: power_is(pf::cmp::GE, 3),
+                no_fly: lacks(kw::FLYING),
             },
             next_slot: 0,
         }
@@ -292,4 +327,33 @@ fn a_graveyard_stripper_is_not_stripped_by_its_own_filter() {
     w.put_bf(SMALL_GRANT, 1);
     assert!(w.has_ward(cat), "the layer walk keeps the later grant");
     assert_eq!(w.trigger_ward_on(cat, 0), vec![ward(1)]);
+}
+
+/// CR 613.1f, 613.7 (#1577): a layer-6 filter reads the keyword set as the
+/// walk holds it at its part, so the earlier "without flying" grant applies to
+/// a creature the later static gives flying.
+#[test]
+fn a_layer_six_filter_ignores_a_later_flying_grant() {
+    let mut w = World::new();
+    let cat = w.put_bf(PLAIN_CREATURE, 1);
+    w.put_bf(NO_FLY_WARD, 1);
+    w.put_bf(FLY_GRANT, 1);
+    assert!(
+        w.has_ward(cat),
+        "the layer walk grants ward before the flying arrives"
+    );
+    assert_eq!(w.trigger_ward_on(cat, 0), vec![ward(2)]);
+}
+
+/// CR 613.1f, 613.7 (#1577): the converse; the creature already has flying
+/// when the "without flying" grant would apply, so it never does.
+#[test]
+fn a_layer_six_filter_sees_an_earlier_flying_grant() {
+    let mut w = World::new();
+    let cat = w.put_bf(PLAIN_CREATURE, 1);
+    w.put_bf(FLY_GRANT, 1);
+    w.put_bf(NO_FLY_WARD, 1);
+    assert!(!w.has_ward(cat), "flying is already there, so no ward");
+    let none: Vec<Pips> = Vec::new();
+    assert_eq!(w.trigger_ward_on(cat, 0), none);
 }

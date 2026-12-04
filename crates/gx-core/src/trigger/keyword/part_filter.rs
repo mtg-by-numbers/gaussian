@@ -16,7 +16,8 @@ pub(super) fn on_battlefield(e: &ChEntry) -> bool {
 }
 
 /// Whether slot `si` (`e` its `chars` entry) passes `ce_e`'s program filter `f`
-/// (mirroring `gx_view::chars::scope::program_filter`, CR 611.3a).
+/// (mirroring `gx_view::chars::scope::program_filter`, CR 611.3a), with the
+/// object's power, toughness and keywords as layer 6 stands at `ce_e`.
 pub(super) fn passes_part_filter(
     rd: &WardRead<'_>,
     ce_e: &CeEntry,
@@ -24,6 +25,7 @@ pub(super) fn passes_part_filter(
     you: u8,
     si: usize,
     e: &ChEntry,
+    kws: u64,
 ) -> bool {
     let Some(slot) = rd.slots.get(si) else {
         return false;
@@ -35,7 +37,9 @@ pub(super) fn passes_part_filter(
     .to_u32();
     // CR 613.1, 613.4: layer 6 comes before layer 7, so a filter read at
     // layer 6 sees the copiable power and toughness, not the final ones.
-    let mut at_l6 = *e;
+    // CR 613.1f, 613.7: it sees the keyword set as the layer-6 walk holds it
+    // at this part, not the one the walk ends with.
+    let mut at_l6 = chars::with_keywords(e, kws);
     let face = chars::face_of(rd.prog, e.copy);
     (at_l6.power, at_l6.toughness) = (face.power, face.toughness);
     let cand = chars::candidate(rd.prog, &at_l6, obj, f, Some(slot));
