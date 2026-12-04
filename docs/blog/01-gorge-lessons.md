@@ -70,7 +70,9 @@ mid-cast carries the open mark ([D6](https://github.com/mtg-by-numbers/gaussian/
 
 ## Speed: pointer-free state and a byte budget
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">108,544 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div><div class="stat"><span class="stat-q">gorge Object</span><span class="stat-v">1,600 B</span><span class="stat-u">one object record</span></div><div class="stat"><span class="stat-q">gaussian slot</span><span class="stat-v">64 B</span><span class="stat-u">one object record</span></div><div class="stat"><span class="stat-q">gaussian chars entry</span><span class="stat-v">48 B</span><span class="stat-u">an object's layered view</span></div></div>
+<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">108,544 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div></div>
+
+One object: gorge's `Object` is 1,600 B; a gaussian slot is 64 B and its layered `chars` entry 48 B.
 
 Sources: gorge's 1,600-byte `Object` and dirac's 42,576-byte `State` from
 [01's reference table](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#how-the-reference-engines-do-it);

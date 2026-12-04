@@ -167,23 +167,31 @@ so work is ordered by the cards it unlocks (15, Decisions).
 
 ### Deferred groups and reserved opcodes
 
-<figure class="bars">
-<div class="bar hi"><span>Planechase</span><span class="t"><i style="--v:1.000"></i><b>40</b></span></div>
-<div class="bar"><span>Range</span><span class="t"><i style="--v:0.900"></i><b>36</b></span></div>
-<div class="bar"><span>2HG</span><span class="t"><i style="--v:0.800"></i><b>32</b></span></div>
-<div class="bar"><span>Teams</span><span class="t"><i style="--v:0.800"></i><b>32</b></span></div>
-<div class="bar"><span>Stickers</span><span class="t"><i style="--v:0.775"></i><b>31</b></span></div>
-<div class="bar"><span>Shared turns</span><span class="t"><i style="--v:0.725"></i><b>29</b></span></div>
-<div class="bar"><span>Archenemy</span><span class="t"><i style="--v:0.675"></i><b>27</b></span></div>
-<div class="bar"><span>Conspiracy</span><span class="t"><i style="--v:0.600"></i><b>24</b></span></div>
-<div class="bar"><span>Melee</span><span class="t"><i style="--v:0.525"></i><b>21</b></span></div>
-<div class="bar"><span>Subgames</span><span class="t"><i style="--v:0.450"></i><b>18</b></span></div>
-<div class="bar"><span>Formats</span><span class="t"><i style="--v:0.325"></i><b>13</b></span></div>
-<div class="bar"><span>Vanguard</span><span class="t"><i style="--v:0.275"></i><b>11</b></span></div>
-<div class="bar"><span>Attractions</span><span class="t"><i style="--v:0.225"></i><b>9</b></span></div>
-<div class="bar"><span>Ante</span><span class="t"><i style="--v:0.150"></i><b>6</b></span></div>
-<div class="bar"><span>Host</span><span class="t"><i style="--v:0.050"></i><b>2</b></span></div>
-<figcaption>331 CR ids wait in deferred groups; the largest, Planechase, holds 40.</figcaption></figure>
+No group dominates: the largest are Planechase (40 ids), Range (36), 2HG and Teams (32
+each) and Stickers (31).
+
+<details>
+<summary>Full numbers: deferred CR ids by group, 15 rows</summary>
+
+| Group | CR ids |
+|---|---:|
+| Planechase | 40 |
+| Range | 36 |
+| 2HG | 32 |
+| Teams | 32 |
+| Stickers | 31 |
+| Shared turns | 29 |
+| Archenemy | 27 |
+| Conspiracy | 24 |
+| Melee | 21 |
+| Subgames | 18 |
+| Formats | 13 |
+| Vanguard | 11 |
+| Attractions | 9 |
+| Ante | 6 |
+| Host | 2 |
+
+</details>
 
 Source: 15 [Inventory](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/15-everything-in.md#inventory):
 16 groups keep 331 ids `deferred` (with 34 `definition` ids, 365 in all). Nothing

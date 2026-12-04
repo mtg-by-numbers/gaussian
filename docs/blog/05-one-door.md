@@ -23,8 +23,6 @@ and the size test
 
 ## The budget
 
-<div class="stats cols3"><div class="stat"><span class="stat-q">Doc ledger, first cut</span><span class="stat-v">63,616 B</span><span class="stat-u">store at four seats</span><span class="stat-c">01's ledger</span></div><div class="stat"><span class="stat-q">Code, ledger v2</span><span class="stat-v">108,544 B</span><span class="stat-u">store at four seats</span><span class="stat-c">the size test, #220</span></div><div class="stat"><span class="stat-q">Ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">128 KB, D17</span></div></div>
-
 The doc ledger in 01 totals 63,616 B at four seats. The ledger-v2 pass (#220)
 resized the pools from worst-case four-seat Commander cases, and the code's size
 test pins 108,544 B at four seats and 172,032 B at eight, 22,528 B under the
