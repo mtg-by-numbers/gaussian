@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="r22" viewBox="0 0 720 200" width="720" height="200" role="img" aria-label="A condition read: card text 'the first time you draw this turn' lowers to a trigger condition TALLY_NTH with tally id 2, which reads the seat's history row at index 2 after the draw event folded.">
+<title>One condition from card text to the stored count</title>
+<style>
+.r22 text{font:12px system-ui,sans-serif;fill:var(--svg-fg,#1c2128)}
+.r22 .m{fill:var(--svg-muted,#57606a)}
+.r22 .b{font-weight:600}
+.r22 .bx{fill:var(--svg-bg,#fff);stroke:var(--svg-muted,#57606a)}
+.r22 .st{fill:var(--svg-bg,#fff);stroke:#2f6fdb;stroke-width:1.5}
+.r22 .ar{stroke:var(--svg-muted,#57606a);fill:none;marker-end:url(#a22)}
+</style>
+<defs><marker id="a22" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#57606a"/></marker></defs>
+<rect class="bx" x="10" y="40" width="130" height="60" rx="6"/><text x="20" y="62" class="b">Card text</text><text x="20" y="80" class="m">"the first time you</text><text x="20" y="94" class="m">draw each turn"</text>
+<rect class="bx" x="170" y="40" width="130" height="60" rx="6"/><text x="180" y="62" class="b">Compile</text><text x="180" y="80" class="m">layout/nth.rs picks</text><text x="180" y="94" class="m">DRAWS = id 2</text>
+<rect class="bx" x="330" y="40" width="150" height="60" rx="6"/><text x="340" y="62" class="b">Program row</text><text x="340" y="80" class="m">Cond TALLY_NTH,</text><text x="340" y="94" class="m">id in filter slot</text>
+<rect class="bx" x="510" y="40" width="200" height="60" rx="6"/><text x="520" y="62" class="b">Match (trigger/cond.rs)</text><text x="520" y="80" class="m">history[seat][id] equals</text><text x="520" y="94" class="m">the value, after the fold</text>
+<path class="ar" d="M140 70H168"/><path class="ar" d="M300 70H328"/><path class="ar" d="M480 70H508"/>
+<path class="ar" d="M610 100V138"/>
+<rect class="st" x="440" y="140" width="270" height="48" rx="6"/><text x="452" y="160" class="b">Store: seat history row</text><text x="452" y="177" class="m">u16 x 64, index 2 = draws this turn</text>
+<rect class="bx" x="10" y="140" width="400" height="48" rx="6"/><text x="22" y="160" class="b">Writer</text><text x="22" y="177" class="m">the draw's own move event adds 1; TurnBegin clears ids 0-47 but 4</text>
+<path class="ar" d="M410 164H438"/>
+</svg>

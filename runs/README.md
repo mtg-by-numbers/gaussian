@@ -95,7 +95,7 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `leaf_settle` | none | Where a leaf's stack has to be before the leaf is scored: `"none"` scores it where the walk stopped, `"stack"` answers the base policy until a decision is posed with an empty stack, `"turn"` until the turn number changes (`Config::leaf_settle`); the base policy answers every decision, so it costs decisions per simulation | `"none"` | built |
 | `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes. Always on in the tree | `true` | built (`true` only) |
 | `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |
-| `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own candidates, at most 3 (queued as SRCH-P1); `0` and `1` leave mana to the base policy | `1` | reserved |
+| `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own macro edges (owner 12-04, `Config::payment_plans`), 1 to 3: the engine's plan is the cast's own edge, and `2` or `3` add one or two alternative plans beside it; `0` and `1` leave mana to the base policy | `1` | built |
 | `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
 | `dedupe_rollouts` | none | A simulation whose world and line repeat an earlier one is counted once | `false` | reserved |
 | `node_cache` | `NodeCache` | Tree nodes whose engine state is kept, so a simulation resumes there; cost only, never the choice | `0` | reserved |

@@ -28,10 +28,13 @@
 //! pick one by PUCT, apply it (a code, or the macro's steps), and walk to the
 //! next point of any seat. A priority mana ability is never a candidate (D1
 //! (b): the base policy pays mana, and activating one keeps priority, so an
-//! edge for it would spend the budget without reaching the opponents), which
-//! leaves a point holding only a pass and mana abilities with one candidate:
-//! it is applied, never searched. A missing child is created there and the
-//! leaf scored once; a child whose `(acting seat, kind)` is not the point this
+//! edge for it would spend the budget without reaching the opponents), unless
+//! `payment_plans > 1`, when the lead cast also gets plan edges (owner 12-04,
+//! [`pay`]): a plan's mana abilities are activated as the macro's steps, not
+//! as candidates, and the point still holds only that cast's plans beside its
+//! own base answer. A point holding only a pass and mana abilities has one
+//! candidate: it is applied, never searched. A missing child is created there
+//! and the leaf scored once; a child whose `(acting seat, kind)` is not the point this
 //! world reached either ends the simulation with a leaf (`diverged`, with
 //! `Config::diverge_siblings` off) or gets a sibling child under the same edge
 //! so its value reaches the edge's Q (`siblings`); otherwise the simulation
@@ -76,6 +79,7 @@
 pub mod key;
 pub mod macros;
 pub mod node;
+pub mod pay;
 pub mod select;
 pub mod tt;
 
@@ -122,6 +126,14 @@ pub struct Outcome {
     /// Macro steps that had no legal step and were finished by the base
     /// policy.
     pub macro_failed: u32,
+    /// Plan edges whose sources did not pay the total the plan was computed
+    /// for: automatic payment paid the rest (`tree::pay`).
+    pub plan_short: u32,
+    /// Plan edges that left mana in the pool when the cast was reached: it
+    /// floated until the step ended (CR 500.4).
+    pub plan_float: u32,
+    /// Two plans of one cast with one 16-bit signature: the first was kept.
+    pub plan_merged: u32,
     /// Codes keyed by their raw operand.
     pub raw_keyed: u32,
     /// Nodes in the tree.
@@ -185,6 +197,9 @@ impl Default for Outcome {
             diverged: 0,
             siblings: 0,
             macro_failed: 0,
+            plan_short: 0,
+            plan_float: 0,
+            plan_merged: 0,
             raw_keyed: 0,
             nodes: 0,
             max_depth: 0,

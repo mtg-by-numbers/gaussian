@@ -188,6 +188,12 @@ pub struct Config {
     /// edges. On by default: it is a correctness fix, and `false` is main's
     /// keys (two such permanents are one edge).
     pub edge_state: bool,
+    /// Payment plans per cast the tree searches as their own edges
+    /// (`tree::pay`, owner 12-04): `1` is the engine's plan only (today's
+    /// tree), `2` and `3` add one or two alternative plans to the cast a
+    /// node's base answer makes. Clamped to `1..=3`. The flat strategy
+    /// ignores it.
+    pub payment_plans: u8,
 }
 
 impl Config {
@@ -195,7 +201,8 @@ impl Config {
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
     /// stop and diverged siblings on, no transposition table, a leaf scored
     /// where the walk stopped, no widening (every candidate offered at
-    /// once), and the public-state digest in the edge keys.
+    /// once), the public-state digest in the edge keys, and mana payment left
+    /// to the base policy (one plan).
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -209,6 +216,7 @@ impl Config {
         prior_top_k: 0,
         widen_visits: 8,
         edge_state: true,
+        payment_plans: 1,
     };
 }
 

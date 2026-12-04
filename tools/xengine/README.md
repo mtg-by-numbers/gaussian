@@ -96,3 +96,20 @@ Caveats:
   `parity-<policy>.json`. One game process at a time, so an invocation stays inside ten minutes;
   a batch over 540 s stops the run (a smaller batch is the fix, never a longer timeout).
 - The `canon-heuristic` parity row compares gaussian, gorge and dirac using gaussian's `facts.tsv` (`botview` names differing bot-input fields); the third-party engine is skipped for `canon-heuristic` (two-seat driver, no bot view yet; owner question D-XB2).
+
+## The standing gorge driver
+
+Cross-engine runs on a development box take the gorge driver from one stamped build, never a
+hand-built binary. `gorge-side/files/scripts/standing-driver.sh build --gorge DIR` takes a gorge
+checkout with no tracked changes and its corpus linked (a fresh detached worktree of gorge
+`origin/main`, then gorge's `scripts/link-cards.sh`), copies this tree's `gorge-side/files/`
+driver sources over it (so a reused checkout never keeps stale copies), runs
+`perf-compare-build.sh` there, takes the copies back out, and writes the binaries,
+`manifest.json` and a `STAMP` (gorge commit, gaussian commit, the tree id of `gorge-side/files`,
+the `enginebench` sha256, the Go version, the build date, `payment-min: yes` when the binary
+has `-pay-min`) to `~/.cache/gaussian/xengine/driver/<gaussian sha>-<gorge sha>/`, then points
+`~/.cache/gaussian/xengine/driver/current` at it. A run takes `enginebench` from
+`$(standing-driver.sh path)/enginebench`; `standing-driver.sh check` fails when the driver is
+older than this checkout's `gorge-side/files`. `enginebench` is the single gorge binary: it has
+`-pay-min` (`paymin.go`) and the answer-script flags `-script` and `-lslog` (`lockstep.go`), so no
+split build is needed. `standing-driver-test.sh` tests the verb without building anything.

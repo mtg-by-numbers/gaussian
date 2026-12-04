@@ -3,8 +3,14 @@
 
 #[path = "canon_adapter_act.rs"]
 mod act_enc;
+#[path = "canon_arrange.rs"]
+mod arrange;
 #[path = "canon_decisions.rs"]
 mod decisions;
+#[path = "canon_division.rs"]
+mod division;
+#[path = "canon_finish.rs"]
+mod finish;
 #[path = "canon_follow.rs"]
 mod follow;
 #[path = "canon_follow_script.rs"]
@@ -222,6 +228,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     blk_rows: Vec<(u16, u16, u16, u32, u32)>,
     /// The blockers already posed in this declaration.
     asked: Vec<u16>,
+    /// A divided cast's plan (CR 601.2d): its stack object, then a share per target.
+    divide_plan: Vec<u16>,
     /// Per-source trigger counts over the posed listing.
     src_occ: Vec<(u16, u16)>,
     out: TraceOut,
@@ -311,6 +319,7 @@ pub fn play_canon<P: Program>(
         atk_chosen: Vec::new(),
         blk_rows: Vec::new(),
         asked: Vec::new(),
+        divide_plan: Vec::new(),
         src_occ: Vec::new(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
@@ -685,52 +694,9 @@ impl<P: Program> CanonSession<'_, P> {
             DecisionKind::TriggerOrder => self.handle_trigger_order(d),
             DecisionKind::Mulligan => self.handle_mulligan(d),
             DecisionKind::Choose if d.topic == Topic::Mana => self.handle_mana_window(d),
+            DecisionKind::Choose if d.topic == Topic::Library => self.handle_library(d),
+            DecisionKind::Choose if self.is_divide_ask(&d) => self.handle_divide(d),
             DecisionKind::Choose => self.handle_choose(d),
-        }
-    }
-
-    fn finish(mut self, o: Outcome, start_line: String) -> CanonGameOut {
-        let r = EmitStore::regions(self.g);
-        let turns = r.turn_plan.turn_no;
-        let mut life = [0i32; N];
-        for (l, s) in life.iter_mut().zip(r.seats.iter()) {
-            *l = s.life;
-        }
-        let winners = r.header.seat_fields[5];
-        let winner = if !self.stopped && matches!(o, Outcome::Over) && winners.count_ones() == 1 {
-            winners.trailing_zeros() as i8
-        } else {
-            -1
-        };
-        self.out
-            .end(winner, turns, self.canon, self.native, self.elided);
-        let (pay, pay_unknown) = self.pay.counts();
-        let pay_policy_diff = self.follow.policy_diff();
-        let pay_offer_diff = self.follow.offer_diff();
-        let offer_lines = self.follow.offer_lines().join("\n");
-        let ls_counts = self.ls.counts();
-        let ls_lines = self.ls.lines().to_owned();
-        CanonGameOut {
-            turns,
-            canon: self.canon,
-            native: self.native,
-            elided: self.elided,
-            lands: self.lands,
-            casts: self.casts,
-            attackers: self.attackers,
-            life,
-            winner,
-            stalled: self.stalled,
-            rolling: self.out.rolling,
-            start_line,
-            trace_lines: self.out.trace,
-            pay,
-            pay_unknown,
-            pay_policy_diff,
-            pay_offer_diff,
-            offer_lines,
-            ls_lines,
-            ls_counts,
         }
     }
 }
@@ -738,3 +704,7 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_departure_tests.rs"]
 mod departure_tests;
+
+#[cfg(test)]
+#[path = "canon_arrange_tests.rs"]
+mod arrange_tests;
