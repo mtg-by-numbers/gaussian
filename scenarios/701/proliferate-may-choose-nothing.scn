@@ -33,9 +33,8 @@ p4 pass
 decision p1 choose
 
 [actions]
-# Decline @a and p2: choose nothing.
-p1 choose no
-p1 choose no
+# One choice offers @a and p2; the caster picks neither and finishes.
+p1 choose done
 
 [expect]
 counter @a +1/+1 3

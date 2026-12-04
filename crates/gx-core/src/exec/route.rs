@@ -145,6 +145,7 @@ impl Exec<'_> {
             Opcode::ChooseObj | Opcode::ChooseHand => {
                 self.choose_obj_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
+            Opcode::ChooseObjs => self.choose_objs_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Target
             | Opcode::ChooseSeat
             | Opcode::ChooseNumber

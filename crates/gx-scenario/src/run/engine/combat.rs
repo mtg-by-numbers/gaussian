@@ -97,6 +97,12 @@ impl<G: Layout> Game<G> {
                 let c = code(class::CHOOSE, base + self.live_slot(h)? as u32);
                 Some([c, c])
             }
+            // A seat candidate of a mixed choice (proliferate, CR 701.34a):
+            // `CHOOSE | seat`, listed next to the objects.
+            (Verb::Choose, [Arg::Word(w), Arg::Seat(s)]) if w == "choose" => {
+                let c = code(class::CHOOSE, u32::from(s.0));
+                Some([c, c])
+            }
             // Finishing an object choice with the picks made so far (e.g. a
             // search that finds nothing, CR 701.23b): `DONE`.
             (Verb::Choose, [Arg::Word(w)]) if w == "done" => {

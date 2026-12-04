@@ -1,4 +1,5 @@
-//! A library card as a seat knows it (CR 701.23a, 401.2).
+//! A library card as a seat knows it (CR 701.23a, 401.2), and a seat named by
+//! its number.
 
 use super::{Named, SeatView};
 use gx_state::zone;
@@ -26,6 +27,14 @@ impl SeatView<'_> {
         Named::Card {
             card: s.card,
             nth: nth.min(255) as u8,
+        }
+    }
+
+    /// The seat numbered `n` as the viewer names it, else `Unlisted`.
+    pub(super) fn seat_named(&self, n: u32) -> Named {
+        match u8::try_from(n) {
+            Ok(s) if usize::from(s) < self.seats() => Named::Seat(self.rel(s)),
+            _ => Named::Unlisted,
         }
     }
 }

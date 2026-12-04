@@ -120,6 +120,7 @@ gx_tests(
         "modes_mutants": LEDGER_DATA,
         "mutant_moves_dirty": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,
+        "proliferate_mutants": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",

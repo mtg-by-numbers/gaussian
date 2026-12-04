@@ -3,18 +3,17 @@
 //! compiled routine is `gx_compile::routine::proliferate`; this hand-written one
 //! keeps the mutants.
 //!
-//! 1. Walk every permanent on the battlefield (`FOR_EACH_OBJ` over filter `#0`,
-//!    all battlefield permanents); skip any with no counters, ask `CHOOSE_MAY`
-//!    for each that has a counter, and collect chosen permanents in `s0`.
-//! 2. Walk every live seat (`FOR_EACH_SEAT`); skip any with no counters, ask
-//!    `CHOOSE_MAY` for each that has a counter, and record chosen seats in a
-//!    bitmask in `r7`.
-//! 3. In one `BATCH_OPEN`..`BATCH_CLOSE`, add one counter of each kind already
+//! 1. One `CHOOSE_OBJS r7, #0, ctx.controller`: the caster picks any number of
+//!    the permanents (any controller) and players that have a counter in one
+//!    choice. The permanents land in `s0`, the seats as a `1 << seat` mask in
+//!    `r7`.
+//! 2. In one `BATCH_OPEN`..`BATCH_CLOSE`, add one counter of each kind already
 //!    present to each chosen permanent (`s0`) and each chosen seat (`r7`).
 //!
 //! The mutations (`mutant::cr2_keywords`) add only the first kind found per
-//! permanent/player (`ProliferateOnlyOneKind`) or ignore declining a choice
-//! (`ProliferateUnchosenToo`).
+//! permanent/player (`ProliferateOnlyOneKind`), add to every one that has a
+//! counter whatever was chosen (`ProliferateUnchosenToo`), or skip the chosen
+//! players (`ProliferateSkipsPlayers`).
 
 use crate::run::engine::mutant::cr2_keywords::M;
 use gx_prog::op::assemble;
@@ -43,48 +42,23 @@ fn push_pow2(out: &mut Vec<String>, tag: &str) {
     out.push(format!(":pe{tag}"));
 }
 
-/// Emits the permanent-selection loop into set register `s0`.
-fn choose_objects(out: &mut Vec<String>, m: Option<M>) {
+/// Emits the one choice of permanents (into `s0`) and seats (mask `r7`).
+fn choose(out: &mut Vec<String>, m: Option<M>) {
     out.push("SET_OP s0, s0, #0".into());
-    out.push(":o_loop FOR_EACH_OBJ r0, #0, @o_end".into());
-    out.push("LOAD r2, #0".into());
-    for &id in OBJ_COUNTERS {
-        out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
-        out.push("ADD r2, r2, r1".into());
+    out.push("CHOOSE_OBJS r7, #0, ctx.controller".into());
+    if m == Some(M::ProliferateUnchosenToo) {
+        // Every seat counts as chosen; `add_objects` walks every permanent.
+        out.push("LOAD r7, #255".into());
     }
-    out.push("JUMP_IF_NOT r2, @o_next".into());
-    out.push("CHOOSE_MAY r5, ctx.controller".into());
-    if m != Some(M::ProliferateUnchosenToo) {
-        out.push("JUMP_IF_NOT r5, @o_next".into());
-    }
-    out.push("SET_ADD s0, r0, #0".into());
-    out.push(":o_next NEXT @o_loop".into());
-    out.push(":o_end".into());
-}
-
-/// Emits the seat-selection loop into seat bitmask `r7`.
-fn choose_seats(out: &mut Vec<String>, m: Option<M>) {
-    out.push("LOAD r7, #0".into());
-    out.push(":s_loop FOR_EACH_SEAT r0, #0, @s_end".into());
-    out.push("LOAD r2, #0".into());
-    for &id in SEAT_COUNTERS {
-        out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
-        out.push("ADD r2, r2, r1".into());
-    }
-    out.push("JUMP_IF_NOT r2, @s_next".into());
-    out.push("CHOOSE_MAY r5, ctx.controller".into());
-    if m != Some(M::ProliferateUnchosenToo) {
-        out.push("JUMP_IF_NOT r5, @s_next".into());
-    }
-    push_pow2(out, "1");
-    out.push("ADD r7, r7, r2".into());
-    out.push(":s_next NEXT @s_loop".into());
-    out.push(":s_end".into());
 }
 
 /// Emits the per-kind counter-addition loop over chosen permanents `s0`.
 fn add_objects(out: &mut Vec<String>, m: Option<M>) {
-    out.push(":ao_loop FOR_EACH_IN r0, s0, @ao_end".into());
+    if m == Some(M::ProliferateUnchosenToo) {
+        out.push(":ao_loop FOR_EACH_OBJ r0, #0, @ao_end".into());
+    } else {
+        out.push(":ao_loop FOR_EACH_IN r0, s0, @ao_end".into());
+    }
     for (i, &id) in OBJ_COUNTERS.iter().enumerate() {
         out.push(format!("COUNT_COUNTERS r1, r0, #{id}"));
         out.push(format!("JUMP_IF_NOT r1, @ao_k{i}"));
@@ -165,11 +139,12 @@ fn resolve_labels(src: &[String]) -> Result<String, String> {
 /// Builds and assembles the proliferate routine under mutation `m`.
 pub(super) fn build(m: Option<M>) -> Result<Vec<Op>, String> {
     let mut src = Vec::new();
-    choose_objects(&mut src, m);
-    choose_seats(&mut src, m);
+    choose(&mut src, m);
     src.push("BATCH_OPEN".into());
     add_objects(&mut src, m);
-    add_seats(&mut src, m);
+    if m != Some(M::ProliferateSkipsPlayers) {
+        add_seats(&mut src, m);
+    }
     src.push("BATCH_CLOSE".into());
     let text = resolve_labels(&src)?;
     let mut ops = vec![Op::ZERO; OPS];

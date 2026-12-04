@@ -36,10 +36,11 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
-use crate::control::choose::{ALL_SEATS, APNAP, kind};
+use crate::control::choose::{ALL_SEATS, APNAP, MIXED, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod name;
+mod objs;
 pub mod option;
 
 impl Exec<'_> {
@@ -302,6 +303,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::MODAL, ..
         } => modal_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose { kind: k, .. } if k & MIXED != 0 => {
+            objs::resolve(cx, f, e, regs, kept, last)
+        }
         ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OBJECT => {
             object_resolve(cx, f, e, regs, kept, last)
         }

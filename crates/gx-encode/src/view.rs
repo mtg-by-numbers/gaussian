@@ -694,19 +694,17 @@ impl<'a> SeatView<'a> {
             Action::Choose { n } => match op {
                 Operand::Target => a.target = self.named(operand::target(n)),
                 Operand::Object { base } => {
-                    a.subject = n
-                        .checked_sub(base)
-                        .and_then(|s| u16::try_from(s).ok())
-                        .map_or(Named::Unlisted, |s| self.named_slot(s));
+                    // A seat below `base` is a mixed choice's (`CHOOSE_OBJS`).
+                    a.subject = match n.checked_sub(base).and_then(|s| u16::try_from(s).ok()) {
+                        Some(s) => self.named_slot(s),
+                        None => self.seat_named(n),
+                    };
                 }
                 Operand::Library => {
                     a.subject = u16::try_from(n).map_or(Named::Unlisted, |s| self.library_card(s));
                 }
                 Operand::Seat => {
-                    a.subject = match u8::try_from(n) {
-                        Ok(s) if usize::from(s) < self.seats() => Named::Seat(self.rel(s)),
-                        _ => Named::Unlisted,
-                    };
+                    a.subject = self.seat_named(n);
                 }
                 Operand::Number => a.value = n as i32,
                 Operand::Name => {
