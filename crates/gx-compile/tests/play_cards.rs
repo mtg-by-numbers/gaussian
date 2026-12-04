@@ -1,10 +1,11 @@
-//! Compiling `Effect::PlayCards` (CR 608.2g, 118.9): fills `s0` from the plain
-//! zone set and emits `CAST s0, #flags, #65535` without setting `MAY` (the
+//! Compiling `Effect::PlayCards` (CR 608.2g, 608.2d, 118.9): fills `s0` from
+//! the plain zone set and emits `CAST s0, #flags, #65535` with `ONE` (one
+//! card, its caster's choice among the candidates) and without `MAY` (the
 //! enclosing `Effect::May` already asks the optional question).
 
 gx_alloc::install!();
 
-use gx_compile::effects::CAST_FREE;
+use gx_compile::effects::{CAST_FREE, CAST_ONE};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_ir::ability::Ability;
@@ -39,7 +40,7 @@ fn hand_mv5() -> ObjSet {
 }
 
 #[test]
-fn free_play_cards_compiles_to_set_fill_and_cast_free() {
+fn free_play_cards_compiles_to_set_fill_and_cast_free_one() {
     let card = sorcery_with(Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
         set: hand_mv5(),
         free: true,
@@ -58,7 +59,11 @@ fn free_play_cards_compiles_to_set_fill_and_cast_free() {
     let casts: Vec<&Instr> = ops.iter().filter(|i| i.op == Opcode::Cast).collect();
     assert_eq!(casts.len(), 1, "one CAST op: {ops:?}");
     assert_eq!(casts[0].args[0], Arg::Imm(0), "set s0");
-    assert_eq!(casts[0].args[1], Arg::Imm(CAST_FREE), "FREE only, no MAY");
+    assert_eq!(
+        casts[0].args[1],
+        Arg::Imm(CAST_FREE | CAST_ONE),
+        "FREE and ONE, no MAY"
+    );
     assert_eq!(casts[0].args[2], Arg::Imm(0xFFFF), "no extra cap");
     assert!(
         row.regs >= 0x10,
@@ -81,7 +86,7 @@ fn paid_play_cards_clears_free_flag() {
         .filter_map(|o| Instr::decode(*o).ok())
         .find(|i| i.op == Opcode::Cast)
         .expect("CAST op");
-    assert_eq!(cast.args[1], Arg::Imm(0));
+    assert_eq!(cast.args[1], Arg::Imm(CAST_ONE), "ONE only, no FREE");
 }
 
 #[test]

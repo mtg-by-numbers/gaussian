@@ -1,5 +1,7 @@
 //! The set ops of exec: `FOR_EACH_IN` (with its `NEXT`), `SET_OP`,
-//! `SET_ADD`, `COUNT_SET`, `IN_SET`, `MOVE_SET` and `TAKE_TOP`.
+//! `SET_ADD`, `COUNT_SET`, `IN_SET`, `MOVE_SET` and `TAKE_TOP`, and — in the
+//! child module [`cast`] — `CAST`, which turns a set register into spells
+//! (CR 608.2g).
 //!
 //! Design: [02 "Set registers"](../../../../docs/hld/02-ir-program-filters.md#set-registers)
 //! and the catalogue rows. A set register is one bit per slot in the
@@ -20,6 +22,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, position, zone_of};
 
+mod cast;
 mod random;
 
 /// `SET_OP`'s `c` codes (02 "Planned ops": clear, copy, union, difference,
@@ -53,6 +56,11 @@ pub mod cast_flag {
     pub const NEW_TARGETS: u16 = 16;
     /// Cast transformed: face 1 with `cast_as::TRANSFORMED` (CR 712.8a, 310.12b).
     pub const TRANSFORMED: u16 = 32;
+    /// Cast at most one candidate (CR 608.2g): with two or more the caster
+    /// chooses which one (`Choose` kind `SET`), and the others stay where
+    /// they are. "You may cast" is [`MAY`](Self::MAY)'s job, not this bit's
+    /// (`MAY | ONE` is not built).
+    pub const ONE: u16 = 64;
 }
 
 /// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a
@@ -61,13 +69,13 @@ pub const TAKE_ONE: u32 = 0x1_0000;
 
 /// The geometry of the frame's set tail.
 #[derive(Clone, Copy)]
-struct Tail {
+pub(super) struct Tail {
     /// Byte offset of the tail in the frame bytes.
-    at: usize,
+    pub(super) at: usize,
     /// Set registers it holds.
     k: usize,
     /// Bytes per register: S/8.
-    len: usize,
+    pub(super) len: usize,
 }
 
 impl Tail {
@@ -95,7 +103,7 @@ impl Exec<'_> {
     }
 
     /// The byte offset of register `a` (an immediate set index).
-    fn set_reg<G: EmitStore + ?Sized>(
+    pub(super) fn set_reg<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         a: Arg,
@@ -108,7 +116,7 @@ impl Exec<'_> {
     }
 
     /// Writes 8 bytes of frame at `at` by `FrameSet`, when they change.
-    fn put_word<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    pub(super) fn put_word<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
@@ -166,7 +174,7 @@ impl Exec<'_> {
         Ok(())
     }
 
-    fn word<G: EmitStore + ?Sized>(g: &mut G, at: usize) -> u64 {
+    pub(super) fn word<G: EmitStore + ?Sized>(g: &mut G, at: usize) -> u64 {
         g.regions()
             .frames
             .get(at..at + 8)
@@ -182,7 +190,7 @@ impl Exec<'_> {
     }
 
     /// The first member at or after slot `from`, as its current ObjRef.
-    fn member_from<G: EmitStore + ?Sized>(
+    pub(super) fn member_from<G: EmitStore + ?Sized>(
         g: &mut G,
         t: Tail,
         reg: usize,
@@ -499,114 +507,11 @@ impl Exec<'_> {
         Self::put_word::<J, L, G>(g, d, log, t.at, reset, pc)
     }
 
-    /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
-    /// candidate, in slot order, whose mana value is at most the cap `c`
-    /// (`#0xFFFF` none) leaves the set and is cast: [`ExecError::Cast`]
-    /// asks the `Resolve` frame to push its `Cast` frame. With no candidate
-    /// left the op is done. Candidates over the cap stay in the set.
-    fn cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        routine: &Routine<'_>,
-        ins: &Instr,
-        pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let op = ins.op;
-        let [a, b, c] = ins.args;
-        let flags = Self::imm(b);
-        let allowed = cast_flag::FREE | cast_flag::MAY | cast_flag::TRANSFORMED;
-        if flags & !allowed != 0 {
-            return Err(ExecError::Unsupported(op));
-        }
-        self.need_flush(pc)?;
-        let Some(cap) = self.val(routine, c, pc, op)? else {
-            return Ok(());
-        };
-        let (t, reg) = self.set_reg(g, a, pc, op)?;
-        let prog = self.work.derive.prog;
-        let transformed = flags & cast_flag::TRANSFORMED != 0;
-        let may = flags & cast_flag::MAY != 0;
-        let mut from = 0;
-        while let Some(o) = Self::member_from(g, t, reg, from) {
-            let si = ObjRef::from_u32(o).slot as usize;
-            from = si + 1;
-            let (card, face, st) = g
-                .regions()
-                .slots
-                .get(si)
-                .map_or((0, 0, 0), |s| (s.card, s.face, s.status));
-            let Some(cast_face) = cast_candidate_face(prog, card, face, st, transformed) else {
-                continue;
-            };
-            // CR 305.9, 608.2g: a card with no spell (a land) is never
-            // cast; it stays in the set like one over the cap.
-            let Some(sp) = prog.spell(card, cast_face) else {
-                continue;
-            };
-            let mv: u32 = if transformed {
-                u32::from(prog.face(card, 0).mana_value)
-            } else {
-                sp.cost.iter().map(|&p| u32::from(p)).sum()
-            };
-            if cap != 0xFFFF && mv > cap {
-                continue;
-            }
-            // CR 205.4e, 608.2g: a legendary instant or sorcery cannot be cast
-            // without a controlled phased-in legendary creature or planeswalker,
-            // so do not pose the "may" choice or emit ExecError::Cast.
-            let printed = prog.face(card, cast_face);
-            if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
-                && !self.controls_legend(g, d, pc, op)?
-            {
-                continue;
-            }
-            if may && self.aux == 0 {
-                let ctl = self
-                    .ctx
-                    .slots
-                    .get(gx_prog::op::Ctx::Controller as usize)
-                    .copied()
-                    .unwrap_or(0);
-                let seat = Self::seat(g, ctl, pc, op)?;
-                self.aux = 1;
-                self.set(Arg::Reg(7), 0);
-                return Err(ExecError::Choose {
-                    pc,
-                    kind: crate::control::choose::kind::FLOW,
-                    seat,
-                    min: 1,
-                    max: 1,
-                    reg: 7,
-                });
-            }
-            let at = reg + si / 64 * 8;
-            let w = Self::word(g, at) & !(1u64 << (si % 64));
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            if may {
-                self.aux = 0;
-                if self.regs.r[7] == 0 {
-                    continue;
-                }
-            }
-            return Err(ExecError::Cast {
-                pc,
-                card: o,
-                flags: flags & !cast_flag::MAY,
-            });
-        }
-        Ok(())
-    }
-
     /// CR 205.4e: pulls `chars` and checks whether the routine's controller
     /// controls a phased-in legendary creature or planeswalker.
     #[cold]
     #[inline(never)]
-    fn controls_legend<G: EmitStore + Source>(
+    pub(super) fn controls_legend<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -630,25 +535,4 @@ impl Exec<'_> {
         let v = d.view();
         Ok(crate::control::cast::legend::holds_legend(g, &v, seat))
     }
-}
-
-/// Face index a `CAST` candidate uses, or `None` when a transformed cast is
-/// impossible for this object (CR 712.8a, 310.12b).
-fn cast_candidate_face(
-    prog: &dyn gx_view::ce::part::Program,
-    card: u16,
-    face: u8,
-    st: u16,
-    transformed: bool,
-) -> Option<u8> {
-    if !transformed {
-        return Some(face);
-    }
-    if st & (zone::status::TOKEN | zone::status::COPY) != 0
-        || prog.layout(card) != gx_view::ce::part::layout::TRANSFORMING
-        || prog.face(card, 1).types & crate::control::cast::UNCASTABLE != 0
-    {
-        return None;
-    }
-    Some(1)
 }
