@@ -312,6 +312,19 @@ fn damage_excess(source: &ObjRef, to: &ObjRef, amount: &Value, seen: &mut Seen) 
     value(amount, seen);
 }
 
+/// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
+/// in one mode does not reach a read in another; what follows sees them all.
+fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
+    let before = seen.returned;
+    let mut joined = before;
+    for (_, v) in modes {
+        seen.returned = before;
+        effects(v, seen);
+        joined |= seen.returned;
+    }
+    seen.returned = joined;
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -378,11 +391,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::May(v) => effects(v, seen),
             Effect::Intervening(c) => cond(c, seen),
             Effect::Library(l) => library(l, seen),
-            Effect::Modal(m) => {
-                for (_, v) in &m.modes {
-                    effects(v, seen);
-                }
-            }
+            Effect::Modal(m) => exclusive_modes(&m.modes, seen),
             Effect::ModalPick(p) => {
                 for (_, v) in &p.modal.modes {
                     effects(v, seen);

@@ -267,3 +267,37 @@ fn cond_is_after_destroy_reads_saved_target_copy() {
         "LOAD r1, r0\nDESTROY r0\nTEST r2, #0, r1\nJUMP_IF_NOT r2, #5\nGAIN_LIFE ctx.controller, #3",
     );
 }
+
+/// Issue #1613 (CR 700.2a): the modes of a choose-one spell exclude each
+/// other, so a return in one mode does not taint a read in another.
+#[test]
+fn modal_arms_do_not_share_a_return() {
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(ObjSet::One(ObjRef::Target(0))),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::OwnerOf(ObjRef::Target(0)),
+    }));
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![Effect::Modal(Box::new(Modal {
+            modes: vec![
+                (
+                    0,
+                    vec![
+                        Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+                        put,
+                    ],
+                ),
+                (
+                    0,
+                    vec![Effect::GainLife(
+                        PlayerSet::One(PlayerRef::You),
+                        power_of(0),
+                    )],
+                ),
+            ],
+        }))],
+    };
+    assert!(compile(&b, &Subtypes::default()).is_ok());
+}
