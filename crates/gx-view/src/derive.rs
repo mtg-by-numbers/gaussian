@@ -266,6 +266,16 @@ impl Facts<'_> {
 pub trait Source {
     /// The fields views read.
     fn facts(&self) -> Facts<'_>;
+
+    /// The shield pool's free mask (set = free) and rows (07), without
+    /// building [`Facts`]: a caller that reads only these (the cleanup's
+    /// `ShieldEnd` walk, `gx_core::control::leave::shield_ends`) pays two
+    /// loads. The default builds [`Facts`]; a store overrides it with its
+    /// own two fields.
+    fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
+        let f = self.facts();
+        (f.shields_free, f.shields)
+    }
 }
 
 /// The `derived` regions views write, borrowed from one `derived`.

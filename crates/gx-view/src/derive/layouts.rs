@@ -71,6 +71,10 @@ const FORMAT_AT: usize = 6;
 macro_rules! layout {
     ($m:ident, $sc:ident) => {
         impl Source for gx_state::store::$m::Store {
+            #[inline]
+            fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
+                (&self.shields_free, &self.shields)
+            }
             fn facts(&self) -> Facts<'_> {
                 Facts {
                     n: gx_state::store::$m::N,
