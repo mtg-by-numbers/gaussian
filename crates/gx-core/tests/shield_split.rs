@@ -414,6 +414,21 @@ fn shield_over_255_lists_no_amounts_and_applies_greedily() {
     assert_eq!(dealt, vec![(b.to_u32(), 300)]);
 }
 
+/// A finite shield whose amount does not fit the 8-bit split and that cannot
+/// be declined (`left` 500 against rows of 300 and 300: `min_floor` 200) has
+/// one legal action, plain greedy apply, so it applies without posing a
+/// decision (CR 615.7; #1629).
+#[test]
+fn forced_greedy_shield_applies_without_a_decision() {
+    let mut t = Game::new();
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.shield(0, 1, 500, 0);
+    let acted = t.act(&[dmg_seat(a, 1, 300), dmg_seat(b, 1, 300)]);
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(uses, vec![(a.to_u32(), 300), (b.to_u32(), 200)]);
+}
+
 /// Three sources (5, 5, 5) against a shield of 3: two consecutive choices
 /// split 1 + 1 + 1, and a shield larger than the first row caps `m` at the
 /// row's damage.
@@ -658,26 +673,15 @@ fn mandatory_finite_shield_enforces_min_floor_and_rejects_under_spend() {
         ]
     );
 
-    // Greedy > 255 fallback: shield 300 vs (260, 200) rejects DECLINE (later_total 200 < 300).
+    // Greedy > 255 fallback: shield 300 vs (260, 200) cannot be declined
+    // (later_total 200 < 300), so it applies at once with no decision (#1629).
     let mut t = Game::new();
     let (a, b) = (t.bf(0), t.bf(0));
     t.shield(0, 1, 300, 0);
-    assert!(matches!(
-        t.act(&[dmg_seat(a, 1, 260), dmg_seat(b, 1, 200)]),
-        Acted::Suspended { .. }
-    ));
-    let (listed, disorder) = t.legal_list();
-    assert_eq!(disorder, 0);
-    assert_eq!(listed, vec![code(class::CHOOSE, 0)]);
-    let snap = *t.g;
-    assert_eq!(
-        t.answer_chosen(Chosen {
-            entry: DECLINE,
-            amount: 0,
-        }),
-        Err(ActError::Replace(ReplError::NotCandidate(DECLINE)))
-    );
-    assert!(*t.g == snap, "greedy decline wrote to store");
+    let acted = t.act(&[dmg_seat(a, 1, 260), dmg_seat(b, 1, 200)]);
+    assert!(matches!(acted, Acted::Done { .. }), "{acted:?}");
+    let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+    assert_eq!(uses, vec![(a.to_u32(), 260), (b.to_u32(), 40)]);
 
     // Greedy > 255 fallback: shield 300 vs (260, 300) allows DECLINE (later_total 300 >= 300).
     let mut t = Game::new();

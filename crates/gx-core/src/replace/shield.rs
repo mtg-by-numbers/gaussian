@@ -188,6 +188,11 @@ pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
     let max_a = here.min(u32::from(left));
     let split =
         (max_a > 0 && max_a <= u32::from(u8::MAX)).then_some((min_floor.max(1) as u8, max_a as u8));
+    // Neither a decline nor a split is legal: the one action left is the
+    // greedy apply, so there is no choice to pose (CR 615.7).
+    if min_floor > 0 && split.is_none() {
+        return None;
+    }
     Some(ShieldChoice {
         can_decline: min_floor == 0,
         split,
