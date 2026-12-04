@@ -440,6 +440,16 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(n) = self.list_every_attacker(&d, &mut buf, &mut owed, &mut tax_state) else {
             return Ok(Outcome::Decision(d));
         };
+        // CR 508.1f: a required non-vigilance attacker taps as it is declared,
+        // before attack-tax mana abilities are activated (CR 508.1i), so its
+        // `{T}` mana never funds another attacker's tax.
+        if let Some(ts) = tax_state.as_mut() {
+            for slot in 0..owed.len() as u16 * 32 {
+                if slot_in(&owed, slot) && !has_vigilance(self.d, slot) {
+                    set_slot(&mut ts.tapped_attackers, slot);
+                }
+            }
+        }
         rows.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             if let Action::Attack { slot, target } = decode(c) {
