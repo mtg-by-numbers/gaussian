@@ -1,3 +1,8 @@
+# Engine deviation, not strict 104.3a: the rule says a conceding player leaves
+# at once, but the engine defers a concession made during another seat's open
+# cast or activation until its undo mark closes (rule-map row 104.3a, partial;
+# docs/hld/13-multiplayer.md). This scenario pins that deferral.
+#
 # Four seats: p1 begins a cast and, while it chooses the spell's target,
 # p3 concedes. p1's cast needs nothing of p3's, so it is not undone: the
 # concession waits until the cast closes (its undo mark), and then p3
