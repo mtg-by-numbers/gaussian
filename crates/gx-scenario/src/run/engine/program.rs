@@ -162,7 +162,8 @@ pub struct ScenarioProgram {
     choosable: Vec<u32>,     // `program::names`
     name_universe: u32,      // `program::names`
     mutation: Mutation,
-    repl_defs: bool, // `program::repl`
+    repl_defs: bool,                       // `program::repl`
+    routine_repls: BTreeMap<u16, ReplDef>, // `program::repl`
 }
 
 impl ScenarioProgram {
@@ -213,6 +214,14 @@ impl ScenarioProgram {
                 return Err((i, format!("a second def of {:?}", d.name)));
             }
             p.rows.push(row);
+            // A def's created replacement is served by the routine its
+            // resolution runs (`Program::repl_routine`), the same `row + 1`
+            // `spell_row` hands out (D-M1S-3; program::repl).
+            if let Some(def) = d.repl.routine
+                && let Ok(routine) = u16::try_from(i + 1)
+            {
+                p.routine_repls.insert(routine, def);
+            }
         }
         faces::link(&mut p, defs, mutation)?;
         tokens::link(&mut p, defs, mutation)?;
@@ -691,6 +700,12 @@ impl Program for ScenarioProgram {
     }
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
         repl::serve(self, card, face)
+    }
+    fn has_repl_routines(&self) -> bool {
+        !self.routine_repls.is_empty()
+    }
+    fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
+        repl::routine(self, routine)
     }
 }
 

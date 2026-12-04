@@ -50,6 +50,9 @@ group! {
     /// A contested finite shield ignores the chosen split amount and takes the
     /// full greedy `min(left, n)` on the first row (CR 615.7).
     ShieldAmountIgnored,
+    /// A replacement a resolution created is no source: its row is indexed
+    /// with no definition (CR 615.1).
+    BodyDefIgnored,
     /// A "next time" shield does not end at its first use: it serves every
     /// source of the batch (CR 615.8).
     ShieldNeverOnce,
@@ -99,6 +102,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ShieldAmountIgnored,
         &["615.7"],
         &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
+    ),
+    (
+        M::BodyDefIgnored,
+        &["615.1"],
+        &["a-created-shield-prevents-combat-damage-only"],
     ),
     (
         M::RegenNeverOnce,

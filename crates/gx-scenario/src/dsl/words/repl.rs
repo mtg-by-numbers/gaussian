@@ -8,6 +8,11 @@
 //! [combat]`, whose fields fill one [`ReplDef`] the way the stub table fills
 //! its own. A zone-move replacement needs its zone-move classes, which the
 //! general form does not name: use a replacement stub for one.
+//!
+//! `replacement-routine KIND ROUTINE ARG affected=WORD [combat]` is the same
+//! general form for the replacement a castable def's own resolution creates
+//! (D-M1S-3): it fills [`ReplWords::routine`], which the program serves by the
+//! creating routine id (`Program::repl_routine`).
 
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err};
@@ -97,6 +102,10 @@ pub const NAMES: &[Name] = &[
 pub struct ReplWords {
     /// `replacement ...`: one definition per word (CR 614.1, 615.1).
     pub defs: Vec<ReplDef>,
+    /// `replacement-routine KIND ROUTINE ARG affected=WORD [combat]`: the one
+    /// replacement this card's resolution creates (D-M1S-3), served by
+    /// `Program::repl_routine` by the creating routine id.
+    pub routine: Option<ReplDef>,
 }
 
 /// `replacement NAME` or `replacement KIND ROUTINE ARG affected=WORD [combat]`.
@@ -107,6 +116,32 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         d.repl.defs.push(n.def);
         return Ok(());
     }
+    d.repl.defs.push(general(c, line, first)?);
+    Ok(())
+}
+
+/// `replacement-routine KIND ROUTINE ARG affected=WORD [combat]`: the one
+/// replacement the def's resolution creates (D-M1S-3; CR 614.1, 615.1), in the
+/// general form's tables and rules. A created prevention is a body shield row
+/// (07 "Body shield rows"): its use is the shield routine, which prevents up
+/// to the row's `remaining` and stages `ShieldUse` (CR 615.7), not the static
+/// `PREVENT` rewrite the general form serves.
+fn created(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.repl.routine.is_some() {
+        return err(line, "one created replacement a def");
+    }
+    let first = c.word("a replacement kind")?;
+    let mut def = general(c, line, first)?;
+    if def.flags & flags::PREVENTION != 0 {
+        def.routine = routine::code(routine::SHIELD, 0);
+    }
+    d.repl.routine = Some(def);
+    Ok(())
+}
+
+/// The general form after its first word.
+fn general(c: &mut Cur<'_>, line: u32, first: &str) -> Result<ReplDef, Problem> {
     let Some(&(_, kind)) = KINDS.iter().find(|(w, _)| *w == first) else {
         return err(line, format!("unknown replacement {first:?}"));
     };
@@ -146,7 +181,7 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         qual::ANY
     };
     let prevent = form == routine::PREVENT;
-    d.repl.defs.push(ReplDef {
+    Ok(ReplDef {
         kind,
         zq: 0,
         qualifier,
@@ -155,13 +190,28 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         routine: routine::code(form, arg),
         affected,
         source: filter::ANY,
-    });
+    })
+}
+
+/// The group's check after the whole `def` line: a created replacement comes
+/// from a resolution, so its def must be castable (carry `cost`).
+pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    if d.repl.routine.is_some() && d.cost.is_none() {
+        return err(line, "replacement-routine needs a castable def (cost)");
+    }
     Ok(())
 }
 
 /// The words of the group and their help.
-pub const WORDS: &[Word] = &[Word {
-    name: "replacement",
-    parse: replacement,
-    help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | KIND ROUTINE ARG affected=WORD [combat]",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "replacement",
+        parse: replacement,
+        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | KIND ROUTINE ARG affected=WORD [combat]",
+    },
+    Word {
+        name: "replacement-routine",
+        parse: created,
+        help: "replacement-routine KIND ROUTINE ARG affected=WORD [combat]: the replacement a castable def's resolution creates (one a def; the def needs cost)",
+    },
+];

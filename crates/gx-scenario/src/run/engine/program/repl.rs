@@ -40,3 +40,19 @@ pub(super) fn serve(p: &ScenarioProgram, card: u16, face: u8) -> &[ReplDef] {
         .and_then(|r| p.rows.get(r))
         .map_or(&[], |r| &r.repl_defs)
 }
+
+/// The replacement a resolution created, served by the creating routine id
+/// (`Program::repl_routine`): the `replacement-routine` def whose row the
+/// `SHIELD` op staged (D-M1S-3). None under `BodyDefIgnored`, where the served
+/// definition is no source (CR 615.1), under `PreventionIgnored` for a
+/// prevention def (a prevention effect is no source, CR 615.1), and for a
+/// routine no def created.
+pub(super) fn routine(p: &ScenarioProgram, routine: u16) -> Option<ReplDef> {
+    let def = p.routine_repls.get(&routine).copied()?;
+    if p.mutation == Mutation::BodyDefIgnored
+        || (p.mutation == Mutation::PreventionIgnored && def.flags & flags::PREVENTION != 0)
+    {
+        return None;
+    }
+    Some(def)
+}

@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.17c | An event that can't happen takes only self-replacement | `gx-core::control::replace` replacement class can't ends the frame | `frame` | unknown |
 | 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
-| 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a card's own prevention comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`; a real card's combat-damage prevention lowered by `gx-front::lower::replace` and compiled by `gx-compile::replace`) | `index` | follows |
+| 615.1 | Some continuous effects are prevention effects | `gx-core::replace`; a static replacement's definition comes from `Program::repl_defs` (scenario word `replacement prevent-combat-damage-to-self`; a real card's combat-damage prevention lowered by `gx-front::lower::replace` and compiled by `gx-compile::replace`), and one a resolution creates from `Program::repl_routine` keyed by the row's `rider`, staged by the `SHIELD` op (D-M1S-3; scenario word `replacement-routine`) | `index` | follows |
 | 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine; `gx-state::event` `ShieldAdd` | `compile` | follows |
 | 615.2 | Prevention of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
 | 615.3 | No special restriction on casting a prevention source | none: no check exists | `definition` | follows |
@@ -63,7 +63,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 615.8 | "The next time a source would deal damage" | `gx-core::replace` once shield serves one source's rows of the batch, then ends | `index` | follows |
 | 615.9 | Prevention from a source of a player's choice | `gx-core::control::choose` at resolution; filter rechecked at damage | `decision` | follows |
 | 615.10 | Static prevention of a specific amount, per event | `gx-view::repl_index` static entry with amount | `index` | follows |
-| 615.11 | Shields over several untargeted recipients | `gx-state::store` one shield per recipient | `table` | follows |
+| 615.11 | Shields over several untargeted recipients | `gx-state::store` one shield per recipient; a body row may carry no recipient, and then its definition's affected filter decides (D-M1S-3) | `table` | follows |
 | 615.12 | Damage that can't be prevented: riders run, shields keep | `gx-core::control::replace` unpreventable flag on the event | `frame` | partial: some riders |
 | 615.12a | A prevention applies once to unpreventable damage | `gx-core::control::replace` applied set | `frame` | follows |
 | 615.13 | Triggers on prevented damage, once per prevention | `gx-core::trigger` observes `ShieldUse` | `index` | follows |
@@ -98,7 +98,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -111,5 +111,6 @@ xychart-beta
 | Draw replacement on an empty library: no loss | 614.11, 704.5b |
 | Paying a cost that requires an event that can't happen is not offered | 614.17b |
 | Regeneration replaces destruction from lethal damage | 614.8, 704.5g |
+| A created shield prevents combat damage only, for every recipient, until end of turn | 615.1, 615.11 |
 
 </details>

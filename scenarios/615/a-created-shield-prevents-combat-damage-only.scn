@@ -1,0 +1,146 @@
+# A prevention effect a resolving spell creates prevents combat damage only,
+# for every recipient, until end of turn (CR 615.1, 510.2, 514.2): the SHIELD
+# op stages a body shield row whose definition the program serves by the
+# creating routine. The row names no recipient, so the definition's affected
+# filter (`any`) decides, and its combat qualifier leaves non-combat damage
+# alone. The first shield is made on p2's turn: Ash Bear's unblocked combat
+# damage is prevented (one ShieldUse), Ember Dart's non-combat damage is not,
+# and the shield ends in that turn's cleanup (514.2). A second shield made on
+# p3's turn covers both directions of a block, a permanent recipient included,
+# and ends at that turn's cleanup; p2's next attack is then dealt in full.
+scenario a-created-shield-prevents-combat-damage-only
+cites 615.1
+source cr-rule 615.1
+seats 4
+format commander
+tag replace combat damage
+def "Ash Fog" instant cost {0} does "SHIELD #0, #65535; RET" replacement-routine damage prevent all affected=any combat
+def "Ember Dart" instant cost {1} target any does "DEAL_DAMAGE ctx.self, r0, #2; RET"
+def "Ash Bear" creature 4/4
+def "Reed Ox" creature 2/5
+def "Moss Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Reed Ox" as @ox
+card p1 hand "Ash Fog" as @fog
+card p1 hand "Ash Fog" as @fog2
+card p2 battlefield "Ash Bear" as @bear2
+card p2 battlefield "Moss Spring" as @spring
+card p2 hand "Ember Dart" as @dart
+card p3 battlefield "Ash Bear" as @bear3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+# p1 makes the shield at instant speed on p2's turn.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @fog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# (a) Ash Bear attacks p1 unblocked: the shield serves it, so p1 stays at 40.
+p2 attack @bear2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 40
+events ShieldUse 1
+
+[actions]
+# (b) Ember Dart is not combat damage, so the combat-only shield leaves it:
+# p1 drops to 38 and the shield is still the one that was used.
+p2 activate @spring
+p2 cast @dart target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 38
+events ShieldUse 1
+
+[actions]
+# End p2's turn: the cleanup (CR 514.2) ends the first shield.
+p2 pass-to p3 main1
+
+# p1 makes a second shield on p3's turn.
+p3 pass
+p4 pass
+p1 cast @fog2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+# (c) p3's Ash Bear attacks p1; Reed Ox blocks. The definition's affected
+# filter is `any`, so the shield covers the blocker too, and both directions
+# of the combat are prevented: neither creature is dealt damage.
+p3 attack @bear3 p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block @ox @bear3
+p3 pass-to p3 main2
+
+[expect]
+damage @ox 0
+damage @bear3 0
+
+[actions]
+# End p3's turn: the cleanup ends the second shield. p4 has no creature;
+# p1's turn declares no attackers, then p2's next turn begins.
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# (d) The shield ended at end of turn, so the same unblocked attack is dealt
+# in full: p1 drops from 38 to 34.
+p2 attack @bear2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 34
