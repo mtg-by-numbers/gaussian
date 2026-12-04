@@ -38,6 +38,7 @@ fn ward_creature(id: &str, syms: &str) -> Lowered {
         },
         layout: Default::default(),
         levels: Vec::new(),
+        case: None,
     }
 }
 
@@ -83,6 +84,7 @@ fn ward_life_creature(id: &str, n: i64) -> Lowered {
         },
         layout: Default::default(),
         levels: Vec::new(),
+        case: None,
     }
 }
 
