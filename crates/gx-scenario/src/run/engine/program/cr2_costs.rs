@@ -274,49 +274,10 @@ fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
 }
 
 /// The wrong card tables of the lane's mutant group.
-fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
+/// The cost-reduction and tap-pay arms of [`mutants`] (affinity, per-counter
+/// and per-power reductions, convoke and improvise, gift-only targets).
+fn reduction_mutants(m: M, row: &mut Row) {
     match m {
-        // CR 107.4d broken: {0} is one generic mana.
-        M::ZeroCostCharged if d.cost.as_deref() == Some("{0}") => {
-            row.cost[gx_prog::spell::GENERIC] = 1;
-        }
-        // CR 107.3g broken: X in a cost adds 2 to the mana value off the stack.
-        M::XCountsOffStack if d.x => row.face.mana_value = row.face.mana_value.saturating_add(2),
-        // CR 118.1 broken: an ability's cost parts past mana and tap are not paid.
-        M::CostPartDropped => row.abilities.iter_mut().for_each(|a| a.legs.clear()),
-        // CR 602.1b, 602.5 broken: "activate only if you control ..." is dropped.
-        M::RequiresControlIgnored => row.abilities.iter_mut().for_each(|a| {
-            a.legs
-                .retain(|l| l.kind != gx_prog::spell::leg::REQUIRES_CONTROL);
-        }),
-        // CR 400.7j broken: the power of the permanent a cost sacrifices is
-        // never recorded, so the ability's X stays 0 (the leg is a plain
-        // sacrifice of another permanent).
-        M::PaidPowerIgnored => power_leg_ignored(row, false),
-        // CR 400.7j, 605.3b broken: a mana ability's sacrificing-power leg
-        // records nothing, so its X stays 0. Every other ability keeps the
-        // leg (it has a stack object to carry the value).
-        M::ManaPaidPowerIgnored => power_leg_ignored(row, true),
-        // CR 702.122a broken: a crew leg stops after one creature whatever the
-        // total, so it needs 1 power and offers `DONE` at once.
-        M::CrewCountsOne => row.abilities.iter_mut().for_each(|a| {
-            for l in a
-                .legs
-                .iter_mut()
-                .filter(|l| l.kind == gx_prog::spell::leg::TAP_POWER)
-            {
-                l.n = 1;
-            }
-        }),
-        // CR 202.3a broken: no mana cost reads as value 1.
-        M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
-        // CR 202.3 broken: the cost's amount of mana is not counted.
-        M::ManaValueZero => row.face.mana_value = 0,
-        // CR 118.7 broken: no reduction or increase of a cost applies.
-        M::ModsDropped => {
-            row.cost_mods.clear();
-            row.casting.retain(|c| !c.reduces());
-        }
         // CR 702.41a broken: affinity reduces the cost by nothing.
         M::AffinityCountsNothing => {
             row.casting.retain(|c| !c.per_type());
@@ -366,6 +327,61 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // CR 702.174m broken: a gift-only target is chosen whether or not
         // the gift was promised.
         M::GiftOnlyAlwaysChosen => row.targets.iter_mut().for_each(|t| t.gift_only = false),
+        _ => {}
+    }
+}
+
+fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
+    match m {
+        // CR 107.4d broken: {0} is one generic mana.
+        M::ZeroCostCharged if d.cost.as_deref() == Some("{0}") => {
+            row.cost[gx_prog::spell::GENERIC] = 1;
+        }
+        // CR 107.3g broken: X in a cost adds 2 to the mana value off the stack.
+        M::XCountsOffStack if d.x => row.face.mana_value = row.face.mana_value.saturating_add(2),
+        // CR 118.1 broken: an ability's cost parts past mana and tap are not paid.
+        M::CostPartDropped => row.abilities.iter_mut().for_each(|a| a.legs.clear()),
+        // CR 602.1b, 602.5 broken: "activate only if you control ..." is dropped.
+        M::RequiresControlIgnored => row.abilities.iter_mut().for_each(|a| {
+            a.legs
+                .retain(|l| l.kind != gx_prog::spell::leg::REQUIRES_CONTROL);
+        }),
+        // CR 400.7j broken: the power of the permanent a cost sacrifices is
+        // never recorded, so the ability's X stays 0 (the leg is a plain
+        // sacrifice of another permanent).
+        M::PaidPowerIgnored => power_leg_ignored(row, false),
+        // CR 400.7j, 605.3b broken: a mana ability's sacrificing-power leg
+        // records nothing, so its X stays 0. Every other ability keeps the
+        // leg (it has a stack object to carry the value).
+        M::ManaPaidPowerIgnored => power_leg_ignored(row, true),
+        // CR 702.122a broken: a crew leg stops after one creature whatever the
+        // total, so it needs 1 power and offers `DONE` at once.
+        M::CrewCountsOne => row.abilities.iter_mut().for_each(|a| {
+            for l in a
+                .legs
+                .iter_mut()
+                .filter(|l| l.kind == gx_prog::spell::leg::TAP_POWER)
+            {
+                l.n = 1;
+            }
+        }),
+        // CR 202.3a broken: no mana cost reads as value 1.
+        M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
+        // CR 202.3 broken: the cost's amount of mana is not counted.
+        M::ManaValueZero => row.face.mana_value = 0,
+        // CR 118.7 broken: no reduction or increase of a cost applies.
+        M::ModsDropped => {
+            row.cost_mods.clear();
+            row.casting.retain(|c| !c.reduces());
+        }
+        M::AffinityCountsNothing
+        | M::AffinityFirstOnly
+        | M::AffinitySubtypeCountsAll
+        | M::PerCounterOnce
+        | M::PowerReductionCountsNothing
+        | M::ConvokeIgnored
+        | M::ConvokeAsReduction
+        | M::GiftOnlyAlwaysChosen => reduction_mutants(m, row),
         // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
         // the group's `text` hook).
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.

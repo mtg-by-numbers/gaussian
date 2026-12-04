@@ -424,23 +424,7 @@ impl super::hooks::Hooks for M {
                     g.write_slot(si, |s| s.known = 1 << owner);
                 }
             }
-            M::RevealedStaysFaceDown => {
-                let left: Vec<usize> = {
-                    let now = g.g.regions().slots;
-                    b.slots
-                        .iter()
-                        .zip(now.iter())
-                        .enumerate()
-                        .filter(|(_, (was, is))| {
-                            was.status & status::FACE_DOWN != 0 && is.zone != was.zone
-                        })
-                        .map(|(i, _)| i)
-                        .collect()
-                };
-                for si in left {
-                    g.write_slot(si, |s| s.status |= status::FACE_DOWN);
-                }
-            }
+            M::RevealedStaysFaceDown => keep_left_face_down(g, b),
             M::CopyStaysCard => {
                 let n = g.n();
                 let entered: Vec<usize> = {
@@ -473,6 +457,24 @@ impl super::hooks::Hooks for M {
             _ => {}
         }
         Ok(())
+    }
+}
+
+/// The `RevealedStaysFaceDown` fixture (CR 708.12): a face-down permanent
+/// that left its zone is put back face down, so it is never revealed.
+fn keep_left_face_down<G: Layout>(g: &mut Game<G>, b: &Before) {
+    let left: Vec<usize> = {
+        let now = g.g.regions().slots;
+        b.slots
+            .iter()
+            .zip(now.iter())
+            .enumerate()
+            .filter(|(_, (was, is))| was.status & status::FACE_DOWN != 0 && is.zone != was.zone)
+            .map(|(i, _)| i)
+            .collect()
+    };
+    for si in left {
+        g.write_slot(si, |s| s.status |= status::FACE_DOWN);
     }
 }
 
