@@ -65,7 +65,7 @@ fn ids(stem: &str) -> Result<String, String> {
 }
 
 /// The fingerprint of the card pool the stall tables below were recorded on.
-const POOL: &str = "3b7759b9d06dd481";
+const POOL: &str = "1d6be8b1b51cd840";
 
 /// FNV-1a over `b`, folded into `h`.
 fn fnv(mut h: u64, b: &[u8]) -> u64 {
@@ -126,9 +126,13 @@ enum Expect {
     /// while every store pool has a free row: the buffer that ran out is one
     /// this test cannot read — a `Scratch` staging buffer, or a store pool
     /// holding rows the transition has staged but not yet flushed.
+    // No recorded seed stalls this way on the current pool; a re-record may again.
+    #[allow(dead_code)]
     Unseen(&'static str),
     /// It stops because a `derived` view's own pool ran out, which is not in
     /// the store: the view's name.
+    // No recorded seed stalls this way on the current pool; a re-record may again.
+    #[allow(dead_code)]
     View(&'static str),
 }
 
@@ -196,7 +200,6 @@ const FOUND: [Case; 5] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 435,
-        // Card pool change (#2080): fills the slot table, no longer staging.
         expect: Expect::Full("slots"),
     },
     Case {
@@ -215,7 +218,7 @@ const FOUND: [Case; 5] = [
         policy: Policy::Uniform,
         order: "0123",
         seed: 2140,
-        expect: Expect::View("chars"),
+        expect: Expect::Ends,
     },
 ];
 
