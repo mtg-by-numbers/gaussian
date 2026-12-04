@@ -407,8 +407,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
             },
             objects,
         ),
-        // Seam M1-IR2 (M1T-13, CHUNK-m1state, #845 Class): built by those lanes.
-        T::TappedForMana { .. } | T::State(_) | T::ClassLevel { .. } => {
+        // Seam M1-IR2 (CHUNK-m1state, #845 Class): built by those lanes.
+        T::State(_) | T::ClassLevel { .. } => {
             return Err("engine:trigger event not built".into());
         }
         T::Batch(_) => return Err("engine:nested batch trigger".into()),

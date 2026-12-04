@@ -57,8 +57,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Casting::ReduceByPower(_)
             | Casting::FromGraveyardWhileControl(_)
             | Casting::Convoke
-            | Casting::Improvise
-            | Casting::OnlyAfterTurn(_) => 0,
+            | Casting::Improvise => 0,
             // CR 903.4: the alternative cost's mana symbols count, as they do
             // in the other cast costs above (the Bringer cycle's five colours).
             Casting::AlternativeCost(c) => parts_colours(&c.parts),

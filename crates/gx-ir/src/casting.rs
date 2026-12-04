@@ -65,8 +65,4 @@ pub enum Casting {
     /// CR 601.2b, 118.9: its controller may pay this cost instead of its mana
     /// cost; each part is mana or a tap of untapped permanents they control.
     AlternativeCost(Box<crate::cost::Cost>),
-    // M1S-10 (seam M1-IR2)
-    /// CR 601.3, 117.1a: the caster may cast it only from their `n`-th turn
-    /// on.
-    OnlyAfterTurn(u8),
 }

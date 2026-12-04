@@ -148,8 +148,6 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         },
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
-        // M1S-10 (seam M1-IR2): built by that lane.
-        Casting::OnlyAfterTurn(_) => return Err("engine:cast turn bound not built".into()),
         Casting::Kicker(m) => {
             // CR 702.33: at most two kicker costs, never beside a multikicker.
             if rows.records.iter().filter(|r| r.kicker()).count() >= 2

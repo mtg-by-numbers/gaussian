@@ -109,18 +109,6 @@ pub enum TriggerEvent {
         /// Who puts them, any when `None`.
         by: Option<PlayerSet>,
     },
-    // M1T-13 (seam M1-IR2)
-    /// A permanent passing `objects` that a player of `by` controls is tapped
-    /// for mana (CR 106.12a: a mana ability with {T} in its cost was
-    /// activated) and the ability produced at least one `produced`.
-    TappedForMana {
-        /// Whose permanents.
-        by: PlayerSet,
-        /// What the tapped permanent must be.
-        objects: Filter,
-        /// The mana type the ability must have produced.
-        produced: crate::effect::Mana,
-    },
     // CHUNK-m1state (M1L-27) (seam M1-IR2)
     /// A state condition (CR 603.8): the state of the objects the filter
     /// names, tested when the state-based action pass runs; `SameObject(Source)`

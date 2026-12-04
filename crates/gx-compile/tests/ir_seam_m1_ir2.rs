@@ -3,8 +3,8 @@
 //! red-first proof that the variant is wired to its own refusal arm.
 //!
 //! Routine-level variants compile a hand-built body; face-level variants
-//! (cost parts, the activation condition, trigger events, a casting rule and
-//! static changes) compile a hand-built card through `layout::compile`.
+//! (cost parts, the activation condition, trigger events and static
+//! changes) compile a hand-built card through `layout::compile`.
 
 gx_alloc::install!();
 
@@ -14,10 +14,9 @@ use gx_compile::routine::compile;
 use gx_ir::ability::{Ability, ActCond, Limits, TriggerEvent};
 use gx_ir::arith::Expr;
 use gx_ir::card::Card;
-use gx_ir::casting::Casting;
 use gx_ir::change::Change;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Destination, Effect, Mana, Recipient};
+use gx_ir::effect::{Body, Destination, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::statics::{Scope, StaticAbility};
@@ -271,11 +270,6 @@ fn activation_conditions_refuse() {
 #[test]
 fn trigger_events_refuse() {
     let cases = [
-        TriggerEvent::TappedForMana {
-            by: PlayerSet::One(PlayerRef::You),
-            objects: Filter::Any,
-            produced: Mana::C,
-        },
         TriggerEvent::State(Filter::SameObject(ObjRef::Source)),
         TriggerEvent::ClassLevel {
             level: 2,
@@ -285,14 +279,6 @@ fn trigger_events_refuse() {
     for ev in cases {
         assert_eq!(face(triggered(ev)), "engine:trigger event not built");
     }
-}
-
-#[test]
-fn casting_rule_refuses() {
-    assert_eq!(
-        face(Ability::Casting(Box::new(Casting::OnlyAfterTurn(4)))),
-        "engine:cast turn bound not built"
-    );
 }
 
 #[test]
