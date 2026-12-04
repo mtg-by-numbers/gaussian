@@ -170,47 +170,80 @@ const fn zone_classes(on: On) -> u16 {
     }
 }
 
+/// The `this` byte markers of a counters-put row (`gx-compile::layout::counters`
+/// carries the same values): `gx-prog` has no `On` for counters, so the row
+/// keeps `On::Enter` as an inert carrier and these bits name the event and
+/// the counter kind (CR 603.2, 122.1a). On such a row `MINUS`/`ONCE` reuse
+/// the damage row's `PER_RECIPIENT` and the batch bit; no counters row is
+/// damage or a batch.
+pub mod counters {
+    /// This event is counters being put, not damage.
+    pub const THIS: u8 = 0x10;
+    /// The counter is -1/-1; clear for +1/+1 (CR 122.1a).
+    pub const MINUS: u8 = 0x20;
+    /// "This ability triggers only once each turn" (CR 603.2h).
+    pub const ONCE: u8 = 0x40;
+}
+
 /// The entry of program trigger `t` of a source at `source`, and its
 /// zone-move classes: the bucket key of its event (03), [`flags::LOOK_BACK`]
 /// for an event out of the battlefield (CR 603.10a) and [`filter::PROGRAM`]
 /// so the observe step tests the subject with the program's row.
 pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
-    let (kind, qualifier) = match t.on {
-        On::Enter
-        | On::Die
-        | On::Leave
-        | On::LeaveToExile
-        | On::LeaveToHand
-        | On::ToGraveyard
-        | On::Unattached => (EventKind::ZoneMove, 0),
-        On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
-        On::Attacks => (EventKind::DeclareAttacker, 0),
-        On::Blocks => (EventKind::DeclareBlocker, 0),
-        On::Tapped => (EventKind::Tap, 0),
-        // 601.2i: a spell becomes cast at `CastCommitted`, once its
-        // targets, X and costs exist; a rolled-back proposal or a copy put
-        // on the stack (707.10) emits none (REVIEW-main F2).
-        On::Cast => (EventKind::CastCommitted, 0),
-        On::Draw => (EventKind::Draw, 0),
-        On::GainLife => (EventKind::GainLife, 0),
-        On::LoseLife => (EventKind::LoseLife, 0),
-        // `Damage` and `Discard` are appended and unused: no bucket in `zone_classes`.
-        On::Damage => (EventKind::DamageDealt, 0),
-        On::Discard => (EventKind::ZoneMove, 0),
-        On::Transforms => (EventKind::SetFace, 0),
-        On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
-        On::ManifestDread | On::RingTempts => (EventKind::Act, 0),
+    let counters = t.on == On::Enter && t.this & counters::THIS != 0;
+    let (kind, qualifier) = if counters {
+        // CR 122.1a: the counter kind is the row's qualifier; the subject
+        // filter is the program row's own filter and `PROGRAM` below.
+        let id = if t.this & counters::MINUS != 0 {
+            crate::sba_cand::counter::MINUS_ONE
+        } else {
+            crate::sba_cand::counter::PLUS_ONE
+        };
+        (EventKind::AddCounters, id)
+    } else {
+        match t.on {
+            On::Enter
+            | On::Die
+            | On::Leave
+            | On::LeaveToExile
+            | On::LeaveToHand
+            | On::ToGraveyard
+            | On::Unattached => (EventKind::ZoneMove, 0),
+            On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
+            On::Attacks => (EventKind::DeclareAttacker, 0),
+            On::Blocks => (EventKind::DeclareBlocker, 0),
+            On::Tapped => (EventKind::Tap, 0),
+            // 601.2i: a spell becomes cast at `CastCommitted`, once its
+            // targets, X and costs exist; a rolled-back proposal or a copy put
+            // on the stack (707.10) emits none (REVIEW-main F2).
+            On::Cast => (EventKind::CastCommitted, 0),
+            On::Draw => (EventKind::Draw, 0),
+            On::GainLife => (EventKind::GainLife, 0),
+            On::LoseLife => (EventKind::LoseLife, 0),
+            // `Damage` and `Discard` are appended and unused: no bucket in `zone_classes`.
+            On::Damage => (EventKind::DamageDealt, 0),
+            On::Discard => (EventKind::ZoneMove, 0),
+            On::Transforms => (EventKind::SetFace, 0),
+            On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
+            On::ManifestDread | On::RingTempts => (EventKind::Act, 0),
+        }
     };
     let mut f = if t.on.looks_back() {
         flags::LOOK_BACK
     } else {
         0
     };
-    if t.this & gx_prog::spell::this::BATCH != 0 {
-        f |= flags::BATCH;
-    }
-    if t.this & gx_prog::spell::this::GROUP != 0 {
-        f |= flags::GROUP;
+    if counters {
+        if t.this & counters::ONCE != 0 {
+            f |= flags::ONCE_EACH_TURN;
+        }
+    } else {
+        if t.this & gx_prog::spell::this::BATCH != 0 {
+            f |= flags::BATCH;
+        }
+        if t.this & gx_prog::spell::this::GROUP != 0 {
+            f |= flags::GROUP;
+        }
     }
     let e = TrigEntry {
         source,
@@ -223,7 +256,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         flags: f,
         row: NIL,
     };
-    (e, zone_classes(t.on))
+    (e, if counters { 0 } else { zone_classes(t.on) })
 }
 
 /// Whether face `face` of card `card` has a triggered ability: a stub's, or

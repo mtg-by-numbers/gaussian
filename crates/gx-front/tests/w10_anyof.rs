@@ -139,9 +139,10 @@ fn limits_and_other_abilities_are_not_the_hooks() {
 
 #[test]
 fn trigger_limits_refuse_as_before() {
-    // A printed limit is refused by `triggered`, as without the split.
+    // A printed limit the lane does not lower is refused by `triggered`, as
+    // without the split (`per_turn: 1` is the lane's once-each-turn wrap).
     let lim = json(&format!(
-        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{"per_turn":1}},
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{"per_turn":2}},
             "announcement":{{"modes":null,"targets":[]}},"body":{BODY},
             "event":{{"AnyOf":[{},{}]}}}}}}"#,
         enters(SRC),

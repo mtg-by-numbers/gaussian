@@ -72,6 +72,9 @@ pub mod pflag {
     pub const PROGRAM: u8 = 16;
     /// Each member of `group_at` holds one LKI reference (CR 603.10a, D17).
     pub const GROUP_LKI: u8 = 32;
+    /// "This ability triggers only once each turn" (CR 603.2h): the fold
+    /// stamps the trigger record's `last_turn`; `gx-core::trigger` reads it.
+    pub const ONCE_EACH_TURN: u8 = 64;
 }
 
 /// "No LKI row" in a pending or delayed record (08-pending.toml).
@@ -370,6 +373,7 @@ mod restore;
 mod source_lki;
 mod spill;
 mod sweep;
+mod turn;
 use bytes::{R, W};
 pub(in crate::event::emit) use group::LkiDeltas;
 pub use group::{
@@ -611,12 +615,7 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.batch,
         )?;
         self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
-        let state = p.flags & pflag::STATE != 0;
-        let mark = if state {
-            self.mark_save(p.source, p.ability, true, ev.batch)?
-        } else {
-            None
-        };
+        let (mark, turn) = self.record_marks(&p, ev.batch)?;
         // Then write.
         p.subject_lki = NO_LKI;
         p.source_lki = NO_LKI;
@@ -632,6 +631,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.set_bit(region::PENDING, target::PENDING_FREE, row, false);
         self.mark_put(mark, p.source, p.ability, true);
+        self.mark_turn_put(turn, p.source, p.ability);
         if let Some(x) = self.pending.get_mut(row) {
             *x = p;
         }

@@ -57,6 +57,20 @@ pub(super) const BAND_ROWS: usize = 1024;
 /// one band above every activated ability's.
 pub(super) const TRIGGER_ROUTINES: u16 = 0x3000;
 
+/// The `this` byte markers of a counters-put row (`gx-compile::layout::counters`
+/// and `gx-view::trig_index::counters` carry the same values): `gx-prog` has
+/// no `On` for counters, so the row keeps `On::Enter` as an inert carrier
+/// (CR 603.2, 122.1a). `MINUS`/`ONCE` reuse the damage row's `PER_RECIPIENT`
+/// and the batch bit; no counters row is damage or a batch.
+pub(super) mod counters {
+    /// This event is counters being put, not damage.
+    pub const THIS: u8 = 0x10;
+    /// The counter is -1/-1; clear for +1/+1 (CR 122.1a).
+    pub const MINUS: u8 = 0x20;
+    /// "This ability triggers only once each turn" (CR 603.2h).
+    pub const ONCE: u8 = 0x40;
+}
+
 /// Whether a batch trigger on `on` carries an event group of objects
 /// (CR 603.2c): mirrors `gx-core::trigger::subject_of`.
 fn carries_group(on: On) -> bool {
@@ -125,6 +139,10 @@ fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
         "draw" => (On::Draw, seat::YOU),
         // "Whenever you cast a spell" (CR 601.2i).
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
+        // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
+        // `counters` marker bits; `gx-view::trig_index` reads them as the
+        // `K::AddCounters` event and its counter id.
+        "counters-put" => (On::Enter, seat::ANY),
         w => super::ext_trigger(w, mutation).ok_or_else(|| format!("triggered {w:?}"))?,
     })
 }
@@ -148,13 +166,23 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     // CR 603.2: a single-event trigger reads a group of one member, so only
     // `SingleEventGroupDropped` takes that read away.
     let reads_group = has_group && (batch || mutation != Mutation::SingleEventGroupDropped);
-    let this = if mutation == Mutation::TriggerSourceIgnored {
+    let mut this = if mutation == Mutation::TriggerSourceIgnored {
         this::ANY
     } else {
         t.this
     } | if batch { this::BATCH } else { 0 }
         | if reads_group { this::GROUP } else { 0 }
         | super::cr2_combat::this_bits(&t.on, mutation);
+    if t.on == "counters-put" {
+        this |= counters::THIS;
+        if t.counter.as_deref() == Some("minus-one") {
+            this |= counters::MINUS;
+        }
+        // CR 603.2h: the wrong engine ignores the once-each-turn limit.
+        if t.once && mutation != Mutation::CountersTriggerIgnoresItsLimit {
+            this |= counters::ONCE;
+        }
+    }
     let targets = if mutation == Mutation::TriggerTargetsDropped {
         Vec::new()
     } else {

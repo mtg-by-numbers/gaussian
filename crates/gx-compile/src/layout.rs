@@ -42,6 +42,7 @@ pub use keyword::keyword_bit;
 mod paid;
 pub(crate) mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
+pub mod counters;
 /// Card type bits, 02-signature order.
 pub mod types;
 
@@ -369,6 +370,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::NthEachTurn(inner, n) => (inner.as_ref(), Some(*n)),
         other => (other, None),
     };
+    let counters = counters::marks(ev, batch, nth)?;
     let any = Filter::Any;
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
@@ -391,6 +393,17 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
+        // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
+        // `counters` marker bits; `gx-view::trig_index` reads them as the
+        // `K::AddCounters` event and the counter id.
+        T::CountersPut { objects, by, .. } => (
+            On::Enter,
+            match by {
+                Some(p) => seat_of(p)?,
+                None => seat::ANY,
+            },
+            objects,
+        ),
         T::Batch(_) => return Err("engine:nested batch trigger".into()),
         T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
     };
@@ -424,6 +437,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if let T::Damage(x) = ev {
         this |= crate::dmgtrig::this_bits(x);
     }
+    if let T::CountersPut { counter, .. } = ev {
+        this |= counters::this_bits(*counter, nth);
+    }
     Ok(TriggerRow {
         on,
         seat,
@@ -434,9 +450,14 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
-        cond: match nth {
-            Some(n) => nth_cond(on, n, body, st)?,
-            None => routine::trigger_cond_on(body, on, st)?,
+        cond: if counters && nth.is_some() {
+            // CR 603.2h: the once-each-turn mark is on the row, not a tally.
+            spell::Cond::NONE
+        } else {
+            match nth {
+                Some(n) => nth_cond(on, n, body, st)?,
+                None => routine::trigger_cond_on(body, on, st)?,
+            }
         },
         batch,
         modes,
