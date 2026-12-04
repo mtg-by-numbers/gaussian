@@ -100,9 +100,9 @@ belongs in a counter or the facts word.
 ## Coming next
 
 The signed design lists per-object this-turn marks for saddled, crewed, attacked, blocked and
-became-a-target (item 29 of `.spike/design-object-facts-1202.md`), all as per-turn link ids.
+became-a-target, all as per-turn link ids.
 Only the damage mark exists on main. A general condition that names a history measure and
-reads the matching home is not built, and I did not find a lowering for "if you attacked this
+reads the matching home is not built, and main has no lowering for "if you attacked this
 turn", "creatures died this turn" or "spells cast this turn" in the front end or compiler.
 
 <details>
