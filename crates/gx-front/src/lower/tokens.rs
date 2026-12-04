@@ -18,7 +18,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{card_type, colour, number, player_set, supertype};
-use super::{Refusal, args, empty, kind, null};
+use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
@@ -30,8 +30,10 @@ use gx_ir::value::Value as Num;
 use std::collections::BTreeMap;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 7] = [
     "Operation::CreateTokens",
+    "Operation::FightEach",
+    "ObjectSet::Created",
     "TokenRecipe::Defined",
     "TokenName::FromSubtypes",
     "TokenWords::CreatingEffect",
@@ -405,4 +407,34 @@ pub fn census(
         }
     })?;
     Ok(rows)
+}
+
+/// A `FightEach` operation `a` (CR 701.14a): "each of those tokens fights a
+/// different one of those creatures". The fighters are the tokens of the
+/// instruction `prev` just before it, one `CreateTokens` of one recipe made
+/// for one player, whose `result` the fighters name. Identical tokens fight
+/// in any pairing to the same game, so the fixed pairing is exact; any other
+/// fighters refuse `shape:fight pairing` (a chosen pairing, CR 608.2d, is not
+/// built).
+pub fn fight_each(a: &Value, prev: Option<&Value>) -> Result<Effect, Refusal> {
+    let pairing = || shape("fight pairing");
+    let fighters = super::filter::set(field(a, "fighters"))?;
+    let others = super::filter::set(field(a, "others"))?;
+    let ObjSet::Created(n) = fighters else {
+        return Err(pairing());
+    };
+    let made = prev
+        .filter(|p| kind(p) == Some("Effect"))
+        .map(args)
+        .filter(|p| p.get("result").and_then(Value::int) == Some(i64::from(n)))
+        .map(|p| field(p, "operation"))
+        .filter(|op| kind(op) == Some("CreateTokens"))
+        .map(args)
+        .ok_or_else(pairing)?;
+    let one_recipe = field(made, "tokens").arr().is_some_and(|t| t.len() == 1);
+    let one_player = kind(field(made, "players")) == Some("One");
+    if !one_recipe || !one_player || !matches!(others, ObjSet::Zone { .. }) {
+        return Err(pairing());
+    }
+    Ok(Effect::FightEach { fighters, others })
 }

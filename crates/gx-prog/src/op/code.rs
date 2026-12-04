@@ -475,6 +475,10 @@ ops! {
     DealDamageExcess = 0x89 "DEAL_DAMAGE_EXCESS" Effect [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
         emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
+    CollectNext = 0x8A "COLLECT_NEXT" Effect [Set None None] reads [] chars [] emits [FrameSet];
+    FightEach = 0x8B "FIGHT_EACH" Effect [Set Set None] reads [ZONE DAMAGE LIFE COUNTERS SHIELDS]
+        chars [CHARS_TYPES CHARS_ABILITIES CHARS_PT CHARS_CONTROLLER]
+        emits [FrameSet MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse];
 
     AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];

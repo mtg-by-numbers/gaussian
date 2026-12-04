@@ -332,6 +332,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
+        IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
         IrScope::Players(_) => return Err("engine:player rule scope".to_owned()),

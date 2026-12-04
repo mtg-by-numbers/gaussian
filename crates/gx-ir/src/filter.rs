@@ -251,4 +251,7 @@ pub enum ObjSet {
     /// The objects of the triggering event batch ("those creatures", "the
     /// creatures that died this way"; CR 603.2c, 608.2c).
     EventGroup,
+    /// The objects the creating instruction numbered `.0` made (CR 111.1,
+    /// 608.2c: "each of those creatures"; `Operation::CreateTokens` `result`).
+    Created(u8),
 }
