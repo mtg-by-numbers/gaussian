@@ -30,6 +30,31 @@ class Problems(unittest.TestCase):
         self.assertEqual(pins.problems([]), [])
 
 
+class CensusMoved(unittest.TestCase):
+    """Only a census floor makes the bench due; the red-first row the same job appends does not."""
+    PROVING = ["docs/hld/spec/strength.json", "docs/proving.md", "docs/img/proving-trend.svg"]
+
+    def test_a_proving_row_alone_moved_no_count(self):
+        self.assertFalse(pins.census_moved(self.PROVING))
+
+    def test_a_count_or_an_id_moved_a_count(self):
+        self.assertTrue(pins.census_moved(["crates/gx-compile/tests/census.counts"]))
+        self.assertTrue(pins.census_moved(["crates/gx-compile/tests/census.ids"]))
+
+    def test_the_rest_of_the_patch_moved_no_count(self):
+        self.assertFalse(pins.census_moved([BASELINE, "docs/hld/spec/coverage.json",
+                                            "docs/bench/README.md", "crates/x.rs"]))
+
+    def test_nothing_at_all_moved_no_count(self):
+        self.assertFalse(pins.census_moved([]))
+
+    def test_census_reads_stdin(self):
+        run = lambda text: subprocess.run([sys.executable, os.path.abspath(pins.__file__), "--census"],  # noqa: E731
+                                          input=text, capture_output=True, text=True)
+        self.assertEqual(run("\n".join(self.PROVING) + "\n").stdout.strip(), "0")
+        self.assertEqual(run("docs/hld/spec/strength.json\n" + CENSUS + "\n").stdout.strip(), "1")
+
+
 class CombinedPatch(unittest.TestCase):
     """The bot's one pull request: census, baseline and every page the bench tools write."""
     PATCH = [CENSUS, "crates/gx-compile/tests/census.counts", BASELINE,
