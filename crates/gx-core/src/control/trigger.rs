@@ -170,11 +170,34 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Some(Flow::Continue))
 }
 
+/// [`put_row`], then an "until" return (CR 610.3, 610.4) resolves at once:
+/// no player gets priority between the event and the return.
+fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+) -> Result<(), StepError> {
+    let one_shot =
+        cx.g.regions()
+            .pending
+            .get(row)
+            .is_some_and(|p| p.flags & gx_state::event::emit::pflag::ONE_SHOT != 0);
+    let before = super::priority::stack_top(cx.g).map(|t| t.0);
+    put_row(cx, f, row)?;
+    if one_shot
+        && let Some((top, ctl)) = super::priority::stack_top(cx.g)
+        && Some(top) != before
+    {
+        super::priority::push_resolve(cx, top, ctl)?;
+    }
+    Ok(())
+}
+
 /// Puts pending row `row` on the stack (CR 603.3): `PushAbility` of a new
 /// object on the lowest free slot, controlled by the row's controller,
 /// naming its source and ability, then `TriggerPut` of the row (329-F13).
 /// One batch.
-fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     row: usize,

@@ -231,7 +231,7 @@ fn trigger_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The top object of the stack (CR 117.7, 405.5).
-fn stack_top<G: EmitStore>(g: &mut G) -> Option<(ObjRef, u8)> {
+pub(super) fn stack_top<G: EmitStore>(g: &mut G) -> Option<(ObjRef, u8)> {
     let r = g.regions();
     let slot = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
     let s = r.slots.get(slot as usize)?;
@@ -256,6 +256,15 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     cx.set(at + PASSES, 1, 0)?;
     cx.set(at + FLAGS, 1, 0)?;
+    push_resolve(cx, top, ctl)
+}
+
+/// Pushes the `Resolve` frame for stack object `top`.
+pub(super) fn push_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: ObjRef,
+    ctl: u8,
+) -> Result<(), StepError> {
     let (k, m) = {
         let prog = cx.env.derive.prog;
         // The routine the `Resolve` frame runs, found the same way
