@@ -3,9 +3,12 @@
 //! staged 8-word `Shield` record. `ShieldUse` lowers a prevention shield's
 //! remaining amount in place and ends a used-up shield by freeing its row.
 //! An "all" shield (`0xFFFF`) keeps its amount; a "once" shield
-//! ([`shield_flag::ONCE`]) ends at its first use (CR 615.8). The prior `remaining` is
-//! journalled to [`pool::SHIELD_REMAINING`], a full row to [`pool::SHIELD_ROW`],
-//! and the free word to [`pool::SHIELD_FREE`] while a mark is open (D6).
+//! ([`shield_flag::ONCE`]) ends at its first use (CR 615.8). A use that
+//! leaves the shield standing journals its prior `remaining` to
+//! [`pool::SHIELD_REMAINING`]; a use that spends it goes straight to the free
+//! path, whose whole prior row ([`pool::SHIELD_ROW`]) already holds
+//! `remaining`. The free word goes to [`pool::SHIELD_FREE`] while a mark is
+//! open (D6).
 //! `ShieldEnd` (CR 514.2, 615.1, 800.4a) frees a row whose duration ended, or
 //! whose source owner or recipient left the game, through the same free path
 //! (07 "Shield lifetime").
@@ -98,6 +101,13 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             before.saturating_sub(used)
         };
+        if left == 0 {
+            // A spent shield is freed, and the free path journals the whole
+            // prior row (`SHIELD_ROW`, `remaining` included), so the
+            // in-place `remaining` record would only repeat 2 of its bytes
+            // (#469): rollback restores both from the row.
+            return self.free_shield(k, ev.batch);
+        }
         if self.mb.is_open() {
             self.save::<{ region::POOLS }>(
                 pool::SHIELD_REMAINING,
@@ -105,9 +115,6 @@ impl<B: MarkOps> Regions<'_, B> {
                 &before.to_le_bytes(),
                 ev.batch,
             )?;
-        }
-        if left == 0 {
-            return self.free_shield(k, ev.batch);
         }
         if let Some(sh) = self.shields.get_mut(k) {
             sh.remaining = left;

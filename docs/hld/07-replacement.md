@@ -507,7 +507,10 @@ test in `gx-core` builds the row by hand (`tests/regeneration_shield.rs`).
 
 **Shield lifetime.** Every shield has one owner that frees it: the `ShieldUse`
 fold for a used-up shield, `ShieldEnd` (kind 80) for the rest. Both free the
-whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
+whole row and zero it, journalled through the `SHIELD_ROW` undo pool code.
+`ShieldUse` journals `SHIELD_REMAINING` while the shield stands: a use that
+spends the row goes straight to the free path, whose row record already holds
+`remaining`, so it writes no second record for the same bytes (#469).
 
 | Shield ends when | Freed by |
 |---|---|
@@ -518,7 +521,9 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
 
 Cost: the walk reads the free mask's words first and stops when every row is
 free, so a game with no shield pays a few word compares per cleanup and per
-departure.
+departure (the store hands it the mask and the rows alone, not the whole
+`Facts`); with a live row it visits the set bits of the used words, one
+`trailing_zeros` a live row, rather than testing every row (`control::leave::shield_ends`).
 
 #### Skip (CR 614.10, 614.1b)
 
