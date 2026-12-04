@@ -56,6 +56,7 @@ mod mana;
 mod modal;
 mod pay;
 mod players;
+mod proliferate;
 mod put_from_hand;
 mod reflexive;
 mod sacrifice;
@@ -575,6 +576,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         | Effect::PlayHidden { .. }
         | Effect::Reflexive { .. }
         | Effect::SacrificeAny { .. }
+        | Effect::Proliferate(_)
         | Effect::PutFromHand { .. }
         | Effect::CreateTokensTapped(_)
         | Effect::ReturnAfter { .. } => seam::line(e, c, t)?,

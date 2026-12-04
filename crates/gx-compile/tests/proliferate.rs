@@ -1,0 +1,118 @@
+//! Proliferate compiles from the card data (CR 701.34a): one `CHOOSE_MAY`
+//! per walk (the permanents, then the seats), and every `ADD_COUNTERS` inside
+//! the routine's one `BATCH_OPEN` .. `BATCH_CLOSE`, so every chosen permanent
+//! and player gets its counters at once.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_front::json::{self, Value};
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+use gx_prog::op::{Instr, Opcode};
+
+fn json(s: &str) -> Value {
+    json::parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}\n{s}"))
+}
+
+fn face_rec(card_json: &str) -> FaceRec {
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Test".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        card: json(card_json),
+    }
+}
+
+/// A sorcery whose only instruction is a proliferate by its controller.
+fn sample() -> String {
+    String::from(
+        r#"{"characteristics":{"card_types":["Sorcery"],"supertypes":[],"subtypes":[],
+            "mana_cost":[{"Generic":1}],"power_toughness":null},
+            "abilities":[{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
+            "body":{"instructions":[{"kind":"Effect","args":{"result":4294967295,
+            "operation":{"kind":"Keyword","args":{
+                "action":{"Proliferate":{"times":null}},
+                "actor":{"kind":"One","args":{"kind":"AbilityController"}}}}}}]}}}]}"#,
+    )
+}
+
+/// The compiled ops of the sample card.
+fn ops() -> Vec<Opcode> {
+    let card = lower::lower(&face_rec(&sample())).expect("proliferate lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("proliferate compiles");
+    row.ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect()
+}
+
+/// CR 701.34a: two may-choose walks (permanents, then players), and the
+/// counters are added in one batch.
+#[test]
+fn proliferate_compiles_two_walks_into_one_batch() {
+    let ops = ops();
+    assert_eq!(
+        ops.iter().filter(|&&o| o == Opcode::ChooseMay).count(),
+        2,
+        "one decision per walk: {ops:?}"
+    );
+    assert_eq!(
+        ops.iter().filter(|&&o| o == Opcode::BatchOpen).count(),
+        1,
+        "one batch: {ops:?}"
+    );
+    assert_eq!(
+        ops.iter().filter(|&&o| o == Opcode::BatchClose).count(),
+        1,
+        "one batch: {ops:?}"
+    );
+    // The permanent walk, the seat walk and the batch's two loops.
+    assert!(ops.contains(&Opcode::ForEachObj), "ops {ops:?}");
+    assert_eq!(
+        ops.iter().filter(|&&o| o == Opcode::ForEachSeat).count(),
+        2,
+        "one seat walk to choose and one in the batch: {ops:?}"
+    );
+    assert!(ops.contains(&Opcode::ForEachIn), "ops {ops:?}");
+    // Every add is inside the batch; every may-choose is outside it.
+    let mut depth = 0i32;
+    for op in &ops {
+        match op {
+            Opcode::BatchOpen => depth += 1,
+            Opcode::BatchClose => depth -= 1,
+            Opcode::AddCounters => assert_eq!(depth, 1, "ADD_COUNTERS outside the batch"),
+            Opcode::ChooseMay => assert_eq!(depth, 0, "CHOOSE_MAY inside the batch"),
+            _ => {}
+        }
+    }
+    assert_eq!(depth, 0, "one closed batch");
+    assert!(
+        ops.contains(&Opcode::AddCounters),
+        "the batch adds counters: {ops:?}"
+    );
+}
+
+/// The counter kinds the routine checks are the ids the checks read.
+#[test]
+fn the_counter_kinds_are_the_engine_ids() {
+    use gx_compile::routine::counter as c;
+    assert_eq!(
+        (
+            c::PLUS_ONE,
+            c::MINUS_ONE,
+            c::LOYALTY,
+            c::DEFENSE,
+            c::STUN,
+            c::PAGE
+        ),
+        (1, 2, 3, 4, 5, 6)
+    );
+    assert_eq!((c::SEAT_POISON, c::SEAT_RAD, c::SEAT_ENERGY), (1, 2, 3));
+}

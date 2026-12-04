@@ -442,6 +442,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(objects, seen);
             obj_ref(*until, seen);
         }
+        // CR 701.34a: proliferate reads no target; its player is the
+        // ability's controller.
+        Effect::Proliferate(_) => {}
     }
 }
 

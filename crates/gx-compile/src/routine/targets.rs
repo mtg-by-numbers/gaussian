@@ -559,6 +559,9 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::PutFromHand { filter: f, .. } => filter(f, seen),
             // CR 610.3a (M1S-11, seam M1-IR2).
             Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
+            // CR 701.34a: proliferate reads no target; its player is the
+            // ability's controller.
+            Effect::Proliferate(_) => {}
         }
     }
 }

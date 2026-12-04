@@ -98,6 +98,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("routine/pay.rs", include_str!("routine/pay.rs")),
     ("routine/players.rs", include_str!("routine/players.rs")),
     (
+        "routine/proliferate.rs",
+        include_str!("routine/proliferate.rs"),
+    ),
+    (
         "routine/put_from_hand.rs",
         include_str!("routine/put_from_hand.rs"),
     ),
