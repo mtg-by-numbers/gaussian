@@ -1,0 +1,46 @@
+# A card that changes zones is a new object: the counters and damage it had,
+# and the reference taken on it, are gone, and what an effect finds is the new
+# object (CR 400.7). A "dies" trigger that looks the card up afterwards reads
+# the object it became in the graveyard, not the one that was on the
+# battlefield (CR 400.7e).
+scenario a-card-that-changes-zones-forgets-its-past
+cites 400.7 400.7e
+source cr-rule 400.7
+seats 2
+format duel
+tag zone identity
+def "Cog Warden" artifact creature 1/1 triggered dies this "MOVE r0, #1, #0; RET" target graveyard-card where you-own
+def "Grave Talisman" artifact
+
+[setup]
+card p1 battlefield "Cog Warden" as @warden counter p1p1 2 damage 1
+card p1 graveyard "Grave Talisman" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+counter @warden p1p1 2
+damage @warden 1
+
+[actions]
+p1 op DESTROY @warden
+
+[expect]
+zone @warden graveyard
+stale @warden
+new-object @warden
+counter @warden p1p1 0
+damage @warden 0
+
+# The dies trigger finds the new object in the graveyard, so "another artifact
+# card" there can be named and moved to the hand.
+[actions]
+p1 choose target @other
+p1 pass
+p2 pass
+
+[expect]
+zone @other hand
+zone @warden graveyard

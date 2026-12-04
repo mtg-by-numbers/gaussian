@@ -1,0 +1,31 @@
+# Playing a land is a special action: it uses no stack, so the land is on the
+# battlefield at once with nothing to respond to, the play counts as the
+# turn's land, and the active seat keeps priority (CR 116.1, 405.6d, 116.3).
+scenario a-special-action-does-not-use-the-stack
+cites 116.1 405.6d
+source cr-rule 116.1
+seats 2
+format duel
+tag special zone
+def "Moss Plot" land
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Moss Plot" as @plot
+card p2 hand "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @plot
+
+[actions]
+p1 play @plot
+
+[expect]
+zone @plot battlefield
+count p1 stack 0
+lands-played p1 1
+decision p1 priority main1

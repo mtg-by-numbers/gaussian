@@ -30,6 +30,17 @@ group! {
     SpellExiled,
     /// A move from exile to exile or from the command zone to the command zone keeps the old object: its incarnation stays (CR 400.8, 400.10).
     SameZoneKeepsObject,
+    /// A card that goes to a graveyard keeps the controller it had on the
+    /// battlefield, so it is read as having one off the stack and the
+    /// battlefield (CR 109.4).
+    GraveyardHasController,
+    /// A card bound for its owner's graveyard goes to its last controller's
+    /// instead (CR 400.3).
+    DiesToControllersYard,
+    /// A permanent spell that resolves enters the battlefield under its
+    /// card's owner's control, not the control of the player who controlled
+    /// the spell (CR 110.2b).
+    EntersUnderCardOwner,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -44,6 +55,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageStays, &["514.2"]),
     (M::SpellExiled, &["608.2n", "404.1"]),
     (M::SameZoneKeepsObject, &["400.8", "400.10"]),
+    (M::GraveyardHasController, &["109.4"]),
+    (M::DiesToControllersYard, &["400.3"]),
+    (M::EntersUnderCardOwner, &["110.2b"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
@@ -97,9 +111,63 @@ impl<G: Layout> Game<G> {
             }
             Mutation::UntapEverySeat if b.decided => self.untap_all(b),
             Mutation::SpellExiled if b.decided => self.exile_resolved(b)?,
+            Mutation::GraveyardHasController => self.graveyard_has_controller(b),
+            Mutation::DiesToControllersYard => self.dies_to_controller(b)?,
+            Mutation::EntersUnderCardOwner => self.enters_under_owner(b),
             _ => {}
         }
         Ok(())
+    }
+
+    /// CR 109.4 broken: a card that reached a graveyard keeps the controller
+    /// it had on the battlefield, so it reads as having one there.
+    pub(super) fn graveyard_has_controller(&mut self, b: &Before) {
+        let n = self.n();
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(s) = self.g.regions().slots.get_mut(i) else {
+                continue;
+            };
+            if s.zone != old.zone && zone::kind(s.zone, n) == ZoneKind::Graveyard {
+                s.set_controller(old.controller());
+            }
+        }
+    }
+
+    /// CR 400.3 broken: a card in a graveyard is put into its last
+    /// controller's graveyard, not its owner's.
+    pub(super) fn dies_to_controller(&mut self, b: &Before) -> Result<(), Refusal> {
+        let n = self.n();
+        let seats = self.seats as usize;
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = self.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            if now.zone == old.zone || zone::kind(now.zone, n) != ZoneKind::Graveyard {
+                continue;
+            }
+            let ctl = usize::from(old.controller());
+            if ctl >= seats || zone::graveyard(ctl) == now.zone {
+                continue;
+            }
+            self.move_slot_dirty(i, now.zone, zone::graveyard(ctl), Pos::Top)?;
+        }
+        Ok(())
+    }
+
+    /// CR 110.2b broken: a permanent spell that resolves enters under the
+    /// control of its card's owner, not its caster.
+    pub(super) fn enters_under_owner(&mut self, b: &Before) {
+        let n = self.n();
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(s) = self.g.regions().slots.get_mut(i) else {
+                continue;
+            };
+            if zone::kind(s.zone, n) == ZoneKind::Battlefield
+                && zone::kind(old.zone, n) == ZoneKind::Stack
+            {
+                s.set_controller(s.owner());
+            }
+        }
     }
 
     pub(super) fn keep_objects(&mut self, b: &Before) {
@@ -227,3 +295,5 @@ impl<G: Layout> Game<G> {
         }
     }
 }
+
+
