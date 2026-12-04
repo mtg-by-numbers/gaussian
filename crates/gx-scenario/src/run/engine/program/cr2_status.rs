@@ -151,7 +151,8 @@ fn has_dynamic(d: &Def) -> bool {
         && w.controls_statics.is_empty()
         && w.commander_statics.is_empty()
         && w.life_statics.is_empty()
-        && w.start_life_statics.is_empty())
+        && w.start_life_statics.is_empty()
+        && w.host_monarch_statics.is_empty())
 }
 
 fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
@@ -228,7 +229,17 @@ fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
         .start_life_statics
         .iter()
         .map(|&(idx, n)| (idx, (over_start, (0, n))));
-    for (idx, (code, a)) in all.chain(lives).chain(starts) {
+    // The mutant reads the old "some player is the monarch" test (CR 726.5)
+    // for the host's controller.
+    let hosts = w.host_monarch_statics.iter().map(|&(idx, is)| {
+        let code = match (is, mutation == Mutation::HostMonarchReadsAnyMonarch) {
+            (_, true) => static_cond::MONARCH,
+            (true, false) => static_cond::HOST_CONTROLLER_MONARCH,
+            (false, false) => static_cond::HOST_CONTROLLER_NOT_MONARCH,
+        };
+        (idx, (code, (0, 0)))
+    });
+    for (idx, (code, a)) in all.chain(lives).chain(starts).chain(hosts) {
         if let (Some(cell), Some(arg)) = (
             row.static_conds.get_mut(off + idx),
             row.static_args.get_mut(off + idx),

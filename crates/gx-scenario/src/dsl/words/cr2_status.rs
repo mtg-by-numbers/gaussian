@@ -49,6 +49,10 @@ pub struct Cr2StatusWords {
     /// controller having at least `n` more life than their starting life total
     /// (CR 611.3a, 119.1, 103.4).
     pub start_life_statics: Vec<(usize, u8)>,
+    /// `while-host-controller-monarch` / `while-host-controller-not-monarch`:
+    /// `(static index, is_monarch)` of statics gated on the controller of
+    /// their host being (or not being) the monarch (CR 726.2, 611.3a).
+    pub host_monarch_statics: Vec<(usize, bool)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -207,6 +211,22 @@ fn while_life_over_start(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_host_monarch(c: &mut Cur<'_>, d: &mut Def, is: bool) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-host-controller-* must follow a static word");
+    };
+    d.cr2_status.host_monarch_statics.push((idx, is));
+    Ok(())
+}
+
+fn while_host_controller_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    while_host_monarch(c, d, true)
+}
+
+fn while_host_controller_not_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    while_host_monarch(c, d, false)
+}
+
 fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.ascend = true;
     Ok(())
@@ -298,6 +318,16 @@ pub const WORDS: &[Word] = &[
         name: "while-life-over-start",
         parse: while_life_over_start,
         help: "while-life-over-start N: gates the preceding static ability on its controller having N more life than their starting life total (CR 611.3a, 119.1, 103.4)",
+    },
+    Word {
+        name: "while-host-controller-monarch",
+        parse: while_host_controller_monarch,
+        help: "while-host-controller-monarch: gates the preceding static ability on the controller of its host being the monarch (CR 726.2, 611.3a)",
+    },
+    Word {
+        name: "while-host-controller-not-monarch",
+        parse: while_host_controller_not_monarch,
+        help: "while-host-controller-not-monarch: gates the preceding static ability on the controller of its host not being the monarch (CR 726.2, 611.3a)",
     },
     Word {
         name: "ascend",

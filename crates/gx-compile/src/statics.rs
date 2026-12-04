@@ -202,6 +202,12 @@ pub mod cond {
     /// Applies only while its controller is the active player (CR 102.1,
     /// 500.1, 611.3a).
     pub const DURING_YOUR_TURN: u8 = 11;
+    /// Applies only while the controller of the static's host (the object its
+    /// source is attached to) is the monarch (CR 726.2, 611.3a).
+    pub const HOST_CONTROLLER_MONARCH: u8 = 12;
+    /// Applies only while the controller of the static's host is not the
+    /// monarch, or nobody is (CR 726.2, 611.3a).
+    pub const HOST_CONTROLLER_NOT_MONARCH: u8 = 13;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -215,7 +221,8 @@ pub struct StaticRow {
     /// its controller owns (CR 903.3), `7` a life total (CR 119.1), `8` an
     /// "unless" (CR 508.1c, 509.1b), `9` life over the starting total
     /// (CR 611.3a, 119.1, 103.4), `10` the source attacking (CR 506.4) and
-    /// `11` the controller's own turn (CR 102.1, 500.1).
+    /// `11` the controller's own turn (CR 102.1, 500.1), `12` the host's
+    /// controller is the monarch and `13` it is not (CR 726.2).
     pub cond: u8,
     /// The condition's argument: a card-type mask in `Face::types`' bit order
     /// ([`crate::filter::type_bit`]) and `n` (CR 611.3a, 119.1, 508.1c,
@@ -452,13 +459,10 @@ fn cond_arg(
         Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
         Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
-        // CR 726, 607.2a, 611.3a (seam M1Z-3): built by M1Z-4 and M1Z-5.
-        Some(StaticCond::HostControllerIsMonarch) => {
-            return Err("engine:host controller is monarch not built".into());
-        }
-        Some(StaticCond::HostControllerNotMonarch) => {
-            return Err("engine:host controller not monarch not built".into());
-        }
+        // CR 726.2, 611.3a: read by the view from the host's controller.
+        Some(StaticCond::HostControllerIsMonarch) => (cond::HOST_CONTROLLER_MONARCH, (0, 0)),
+        Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),
+        // CR 607.2a, 611.3a (seam M1Z-3): built by M1Z-5.
         Some(StaticCond::LinkedCreatureCard(_)) => {
             return Err("engine:linked creature card not built".into());
         }
