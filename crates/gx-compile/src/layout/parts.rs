@@ -206,6 +206,30 @@ pub(crate) fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal>
         }
         CostPart::Move { .. } => return Err("engine:cost move not built".into()),
         CostPart::ReduceGenericIf { .. } => return Err("engine:cost reduce if not built".into()),
+        // CR 118.3, 602.2b, 122.6: counters put on or removed from the source
+        // as a cost. The legs carry the count in bits 0 to 7 and the kind in
+        // bits 8 to 15.
+        CostPart::PutCountersOnSource { kind, count } => spell::Leg {
+            kind: leg::ADD_COUNTERS_SELF,
+            n: u16::from(*count) | u16::from(counter_id(*kind)) << 8,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        CostPart::RemoveCounters {
+            from: ObjRef::Source,
+            counter: Some(kind),
+            count: gx_ir::value::Value::Fixed(n),
+        } => {
+            let count = u8::try_from(*n)
+                .ok()
+                .filter(|&n| n >= 1)
+                .ok_or_else(|| "compile:counter count".to_owned())?;
+            spell::Leg {
+                kind: leg::REMOVE_COUNTERS_SELF,
+                n: u16::from(count) | u16::from(counter_id(*kind)) << 8,
+                filter: gx_prog::filter::Filter::ANY,
+            }
+        }
+        CostPart::RemoveCounters { .. } => return Err("engine:cost remove counters".into()),
         _ => return Err("engine:cost part".into()),
     })
 }
@@ -220,6 +244,18 @@ pub(super) fn act_cond(cond: &ActCond, _st: &Subtypes) -> Result<spell::Leg, Ref
         ActCond::LifeAtLeastAboveStart(_) => "engine:activation life above start not built",
     }
     .into())
+}
+
+/// The counter id a [`gx_ir::effect::Counter`] names (CR 122.1), as an
+/// activation cost's counter word reads it.
+fn counter_id(c: gx_ir::effect::Counter) -> u8 {
+    use gx_ir::effect::Counter;
+    match c {
+        Counter::PlusOne => routine::counter::PLUS_ONE,
+        Counter::MinusOne => routine::counter::MINUS_ONE,
+        Counter::Stun => routine::counter::STUN,
+        Counter::Page => routine::counter::PAGE,
+    }
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].

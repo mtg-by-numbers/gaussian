@@ -1,0 +1,145 @@
+//! Named counters lower (CR 122.1): `{"Named":"StunCounter"}` is
+//! `Counter::Stun` (CR 122.1d) and `{"Named":"PageCounter"}` is
+//! `Counter::Page`; any other name refuses by `CounterName::<name>`. The two
+//! cost parts that put or remove counters on the source lower to
+//! `CostPart::PutCountersOnSource` and `CostPart::RemoveCounters` (CR 118.3,
+//! 602.2b, 122.6).
+
+gx_alloc::install!();
+
+use gx_front::json::{Value, parse};
+use gx_front::lower::ability;
+use gx_ir::ability::Ability;
+use gx_ir::cost::CostPart;
+use gx_ir::effect::{Counter, Effect};
+use gx_ir::filter::ObjRef;
+use gx_ir::value::Value as Num;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).unwrap_or_else(|e| panic!("sample JSON parses: {e:?}\n{s}"))
+}
+
+/// The source as a `Recipients`: the objects of `One(Source)`.
+const SOURCE: &str = r#"{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}"#;
+
+/// The smallest body an activated ability can carry: gain 1 life.
+const BODY: &str = r#"{"instructions":[{"args":{"operation":{"args":{
+    "amount":{"args":1,"kind":"Constant"},
+    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},
+    "kind":"GainLife"},"result":4294967295},"kind":"Effect"}]}"#;
+
+/// One placement that puts `n` counters of `kind` on the source.
+fn placement(kind: &str, n: u32) -> String {
+    format!(
+        r#"{{"amount":{{"args":{n},"kind":"Constant"}},"kind":{kind},"recipients":{SOURCE},"selection":null}}"#
+    )
+}
+
+/// One removal from the source of an exact `n` counters of `kind`.
+fn removal(kind: &str, n: u32) -> String {
+    format!(
+        r#"{{"amount":{{"Count":{{"args":{n},"kind":"Constant"}}}},"kind":{kind},"player":null,"recipients":{SOURCE},"selection":null}}"#
+    )
+}
+
+/// An activated ability with `parts` as its cost parts and `body` as its body.
+fn activation(parts: &[String], body: &str) -> String {
+    let parts = parts.join(",");
+    format!(
+        r#"{{"kind":"Activated","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{body},
+        "cost":{{"parts":[{parts}]}},
+        "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+        "origin":"Ordinary"}}}}"#
+    )
+}
+
+fn activated(sample: &str) -> Ability {
+    ability::ability(&json(sample)).expect("the sample lowers")
+}
+
+fn refused(sample: &str) -> String {
+    ability::ability(&json(sample)).expect_err("refused")
+}
+
+fn cost_of(a: &Ability) -> &gx_ir::cost::Cost {
+    match a {
+        Ability::Activated { cost, .. } => cost,
+        other => panic!("not an activated ability: {other:?}"),
+    }
+}
+
+/// A `PutCounters` operation on the source of `n` counters of `kind`.
+fn put_effect(kind: &str, n: u32) -> String {
+    format!(
+        r#"{{"instructions":[{{"args":{{"operation":{{"args":{{"placements":[{}]}},"kind":"PutCounters"}},"result":4294967295}},"kind":"Effect"}}]}}"#,
+        placement(kind, n)
+    )
+}
+
+/// CR 122.1d: a stun counter lowers to its own kind, not `CounterKind::Named`.
+#[test]
+fn a_stun_counter_on_the_source_lowers() {
+    let a = activated(&activation(
+        &[],
+        &put_effect(r#"{"Named":"StunCounter"}"#, 1),
+    ));
+    let Ability::Activated { body, .. } = a else {
+        unreachable!()
+    };
+    let [Effect::AddCounters { counter, .. }] = body.effects.as_slice() else {
+        panic!("one add counters: {:?}", body.effects);
+    };
+    assert_eq!(*counter, Counter::Stun);
+}
+
+/// CR 122.1: a page counter lowers too.
+#[test]
+fn a_page_counter_on_the_source_lowers() {
+    let a = activated(&activation(
+        &[format!(
+            r#"{{"PutCounters":[{}]}}"#,
+            placement(r#"{"Named":"PageCounter"}"#, 2)
+        )],
+        BODY,
+    ));
+    assert_eq!(
+        cost_of(&a).parts,
+        vec![CostPart::PutCountersOnSource {
+            kind: Counter::Page,
+            count: 2,
+        }]
+    );
+}
+
+/// CR 118.3, 602.2b, 122.6: removing a named counter from the source as a
+/// cost keeps the kind and the exact count.
+#[test]
+fn removing_a_named_counter_from_the_source_lowers() {
+    let a = activated(&activation(
+        &[format!(
+            r#"{{"RemoveCounters":{{"removals":[{}]}}}}"#,
+            removal(r#"{"Named":"PageCounter"}"#, 1)
+        )],
+        BODY,
+    ));
+    assert_eq!(
+        cost_of(&a).parts,
+        vec![CostPart::RemoveCounters {
+            from: ObjRef::Source,
+            counter: Some(Counter::Page),
+            count: Num::Fixed(1),
+        }]
+    );
+}
+
+/// CR 122.1: a named counter this engine has no id for refuses by its name.
+#[test]
+fn an_unknown_named_counter_refuses_by_name() {
+    assert_eq!(
+        refused(&activation(
+            &[],
+            &put_effect(r#"{"Named":"ExperienceCounter"}"#, 1)
+        )),
+        "CounterName::ExperienceCounter"
+    );
+}

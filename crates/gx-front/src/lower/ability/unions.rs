@@ -182,6 +182,11 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
         }
         Some("DealDamage") => deal_damage(op, a),
         Some("PutCounters") => {
+            // A named counter this engine has an id for (CR 122.1, 122.1d) is
+            // the M1 counter lane's; `None` keeps the `±1/±1` arm below.
+            if let Some(r) = super::super::lanes::effect("PutCounters", a) {
+                return r.map(|e| vec![e]);
+            }
             let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
                 return Err(shape("placements"));
             };

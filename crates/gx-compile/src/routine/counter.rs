@@ -1,0 +1,27 @@
+//! `gx-compile::routine::counter`: the counter ids the compiler writes, as
+//! the state-based checks read them.
+//!
+//! The object ids are `gx-view::sba_cand::counter`'s (`±1/±1`, loyalty,
+//! defense, stun, page) and the seat ids are `gx-state::event::counter`'s
+//! (poison, rad, energy). `gx-compile` has no edge to either crate, so they
+//! are restated here; `gx-bench`'s family test (`real_families.rs`
+//! `counter_ids_agree`) holds the three lists equal.
+
+/// +1/+1 (CR 122.1a).
+pub const PLUS_ONE: u8 = 1;
+/// -1/-1 (CR 122.1a).
+pub const MINUS_ONE: u8 = 2;
+/// Loyalty (CR 306.5b).
+pub const LOYALTY: u8 = 3;
+/// Defense (CR 310.4c).
+pub const DEFENSE: u8 = 4;
+/// Stun (CR 122.1d).
+pub const STUN: u8 = 5;
+/// Page (CR 122.1).
+pub const PAGE: u8 = 6;
+/// Poison (CR 122.1f), a seat counter (`gx-state::event::counter`).
+pub const SEAT_POISON: u8 = 1;
+/// Rad (CR 122.1i), a seat counter.
+pub const SEAT_RAD: u8 = 2;
+/// Energy (CR 122.1g), a seat counter.
+pub const SEAT_ENERGY: u8 = 3;

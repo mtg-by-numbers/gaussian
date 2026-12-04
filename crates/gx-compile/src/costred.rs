@@ -73,6 +73,7 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Scale::Fixed => 0,
         Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
         Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
+        Scale::PerSourceCounter(_) => return Err("engine:cost modifier counter".into()),
     };
     rows.mods.push(costmod::CostMod {
         flags: who | if m.increase { flag::INCREASE } else { 0 },

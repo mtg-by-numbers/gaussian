@@ -542,12 +542,35 @@ fn an_activated_ability_with_a_mana_cost_resolves_from_the_stack() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// The counter ids the compiler writes are the ones the checks read.
+/// The counter ids the compiler writes are the ones the checks read, and the
+/// seat counter ids are `gx-state`'s.
 #[test]
 fn counter_ids_agree() {
     use gx_compile::routine::counter as c;
+    use gx_state::event::counter as s;
     use gx_view::sba_cand::counter as v;
-    assert_eq!((c::PLUS_ONE, c::MINUS_ONE), (v::PLUS_ONE, v::MINUS_ONE));
+    assert_eq!(
+        (
+            c::PLUS_ONE,
+            c::MINUS_ONE,
+            c::LOYALTY,
+            c::DEFENSE,
+            c::STUN,
+            c::PAGE
+        ),
+        (
+            v::PLUS_ONE,
+            v::MINUS_ONE,
+            v::LOYALTY,
+            v::DEFENSE,
+            v::STUN,
+            v::PAGE
+        )
+    );
+    assert_eq!(
+        (c::SEAT_POISON, c::SEAT_RAD, c::SEAT_ENERGY),
+        (s::POISON, s::RAD, s::ENERGY)
+    );
 }
 
 /// A pinned creature whose one ability is a triggered ability on its own move

@@ -71,14 +71,7 @@ pub(crate) use guards::{
 pub use mana_choices::mana_choices;
 use seats::each_seat;
 
-/// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
-/// checks read; gx-bench's family test holds them equal).
-pub mod counter {
-    /// +1/+1.
-    pub const PLUS_ONE: u8 = 1;
-    /// -1/-1.
-    pub const MINUS_ONE: u8 = 2;
-}
+pub mod counter;
 
 /// A compiled routine: its ops (`RET` last), the mana it adds (one constant
 /// `kI` per entry: type WUBRG C as 0 to 5, amount), the filter words after
@@ -516,6 +509,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             let id = match k {
                 Counter::PlusOne => counter::PLUS_ONE,
                 Counter::MinusOne => counter::MINUS_ONE,
+                Counter::Stun => counter::STUN,
+                Counter::Page => counter::PAGE,
             };
             let n = amount(count, c, t)?;
             each_obj(on, alone, false, t, c, |o| {

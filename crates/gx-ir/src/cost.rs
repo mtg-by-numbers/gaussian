@@ -218,6 +218,14 @@ pub enum CostPart {
         /// How many, and what, an opponent must control.
         opponent_controls: (u8, Filter),
     },
+    /// Put `count` counters of `kind` on the source as a cost (CR 118.3,
+    /// 602.2b).
+    PutCountersOnSource {
+        /// The counter kind.
+        kind: Counter,
+        /// How many, 1 to 255.
+        count: u8,
+    },
 }
 
 /// A cost: its parts in printed order.
