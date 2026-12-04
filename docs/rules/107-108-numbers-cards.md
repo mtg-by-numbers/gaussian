@@ -26,7 +26,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 107.3g | X is 0 for a card not on the stack | `gx-view::chars` mana value | `view` | follows |
 | 107.3h | Paying a mana cost with X as an effect directs | `gx-core::cost` | `op` | follows |
 | 107.3i-107.3j | Every X on an object is the same; a granted ability's X is its own or 0 | `gx-compile::routine` X register per ability (`scenarios/107/x-is-zero-off-the-stack-and-chosen-on-cast.scn`, `XReadsZero`) | `compile` | follows |
-| 107.3k | X in an activation cost | `gx-core::control::activate` | `frame` | follows |
+| 107.3k | X in an activation cost | `gx-core::control::activate`: the cost's `{X}` symbols are one `leg::X_MANA`, X announced at stage 10 before any hybrid symbol (0 to the largest the activator can pay), written as the ability's `cast_x` and added once per symbol to the locked total (`gx-core::control::activate::xcost`; `scenarios/107/x-in-an-activated-cost-is-announced-and-paid.scn`, `ActivatedXDropped`); a mana ability's `{X}` refuses `engine:activated X` | `frame` | follows |
 | 107.3m-107.3n | Enters and delayed triggers read the X that was paid | `gx-state::zone` carry table keeps `cast_x`; delayed trigger record copies it | `event` | follows |
 | 107.3p | Y follows X | `gx-compile::routine` | `compile` | follows |
 | 107.4-107.4d | Mana symbols, generic, colourless, zero | `gx-prog::table` cost cells | `table` | follows |
@@ -71,7 +71,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -81,6 +81,7 @@ xychart-beta
 | "Put -2 +1/+1 counters": nothing happens | 107.1b |
 | Paying a Phyrexian cost with 2 life | 107.4f |
 | An activated cost's hybrid symbols are announced white or blue, and its Phyrexian symbol paid with 2 life | 107.4e, 107.4f |
+| X in an activated cost is announced from 0 to what can be paid, paid once per {X}, and read on resolution | 107.3k |
 | A card the opponent controls on the battlefield returns to its owner's hand | 108.3, 108.4 |
 
 </details>

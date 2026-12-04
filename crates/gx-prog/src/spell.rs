@@ -737,4 +737,8 @@ pub mod leg {
     /// a mana option joins the total, the life option is paid in the cost
     /// stage (CR 119.4). The legs keep the symbols' printed order.
     pub const FLEX_PIP: u8 = 21;
+    /// The mana cost's `{X}`, `n` the number of `{X}` symbols (CR 107.3a,
+    /// 107.3k): announced before the total is locked (CR 602.2b, 601.2b),
+    /// added `n` times to the generic part; never paid in the cost stage.
+    pub const X_MANA: u8 = 22;
 }

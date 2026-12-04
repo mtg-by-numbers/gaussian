@@ -24,7 +24,7 @@
 //! | pc | stage | CR |
 //! |---|---|---|
 //! | 0 | propose: undo mark, `PushAbility` | 602.2a |
-//! | 10 | announce: each hybrid or Phyrexian symbol's payment ([`flex`]) | 602.2b, 601.2b |
+//! | 10 | announce: X ([`xcost`]), then each hybrid or Phyrexian symbol's payment ([`flex`]) | 602.2b, 601.2b |
 //! | 2 | targets, one decision each | 602.2b, 601.2c |
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
 //! | 9 | mana window, only when the pool does not pay the total ([`super::pay`]) | 602.2b, 601.2g, 605.3a |
@@ -73,6 +73,7 @@ mod potential;
 mod sacrifice;
 mod targets;
 mod walk;
+mod xcost;
 
 use afford::Afford;
 pub(crate) use bar::try_frame_bar;
@@ -326,6 +327,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if kind == super::DecisionKind::Choose
             && let Some(ab) = frame_ability(cx, f)
         {
+            if xcost::pending(cx, f, &ab) {
+                return xcost::list(cx, f, &ab, sink);
+            }
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
             flex::list(cx, f, seat, &ab, sink);
         }
@@ -354,6 +358,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
     if f.pc == stage::ANNOUNCE {
+        if xcost::pending(cx, f, &ab) {
+            return xcost::answer(cx, f, &ab, action);
+        }
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         return flex::answer(cx, f, seat, &ab, action);
     }
@@ -509,7 +516,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 601.2b: the symbols are announced before the targets; an
             // announced frame moves on to `TARGETS`, which passes a frame
             // with none to `TOTAL`.
-            let first = if flex::any(&ab) {
+            let first = if flex::any(&ab) || xcost::count(&ab) > 0 {
                 stage::ANNOUNCE
             } else {
                 stage::TARGETS
@@ -526,11 +533,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + offset_of!(CastFrame, n_tgt), 1, n as u64)?;
             cx.set_pc(f.at, first).map(|()| Flow::Continue)
         }
-        stage::ANNOUNCE if flex::pending(cx, f, &ab).is_some() => Ok(Flow::Decide(super::Ask {
-            seat,
-            answerer: seat,
-            kind: super::DecisionKind::Choose,
-        })),
+        stage::ANNOUNCE if xcost::pending(cx, f, &ab) || flex::pending(cx, f, &ab).is_some() => {
+            Ok(Flow::Decide(super::Ask {
+                seat,
+                answerer: seat,
+                kind: super::DecisionKind::Choose,
+            }))
+        }
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
         stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
             seat,
@@ -578,6 +587,9 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut cost = ab.cost;
     if flex::any(ab) {
         flex::total(cx, f, ab, &mut cost);
+    }
+    if xcost::count(ab) > 0 {
+        xcost::total(cx, f, ab, &mut cost);
     }
     cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
     let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat)? {

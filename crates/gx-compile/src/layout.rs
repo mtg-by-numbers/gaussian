@@ -264,17 +264,11 @@ fn ability_row(
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) if m.x > 0 => return Err("engine:activated X".into()),
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }
-                // CR 107.4e, 107.4f, 602.2b: each symbol is announced.
-                legs.extend(crate::mech::flex_pips(m).iter().map(|f| spell::Leg {
-                    kind: spell::leg::FLEX_PIP,
-                    n: f.pack(),
-                    filter: gx_prog::filter::Filter::ANY,
-                }));
+                parts::announced(m, &mut legs);
             }
             CostPart::Tap => tap = true,
             CostPart::Untap => return Err("engine:cost untap".into()),
@@ -304,7 +298,7 @@ fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x && !paid {
+    if c.x && !paid && !legs.iter().any(|l| l.kind == spell::leg::X_MANA) {
         return Err("engine:activated X".into());
     }
     if c.reads_group {
@@ -324,15 +318,7 @@ fn ability_row(
     {
         return Err("engine:may in a mana ability".into());
     }
-    // A flex symbol is announced (CR 601.2b), which a mana ability, resolved
-    // inside a payment, has no stage for; eight fill the frame's choices.
-    let flex = legs
-        .iter()
-        .filter(|l| l.kind == spell::leg::FLEX_PIP)
-        .count();
-    if (mana && flex > 0) || flex > MAX_FLEX {
-        return Err("engine:flex pip in ability cost".into());
-    }
+    parts::check_announced(&legs, mana, paid)?;
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
