@@ -28,8 +28,9 @@
 
 use super::{Compiled, Text, amount, filter_ref, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{cmp, prop, seats};
@@ -429,6 +430,26 @@ enum Fold {
     /// The source's spell (or the permanent it became) had its gift promised
     /// (CR 702.174k).
     Gift,
+    /// A life total compared with a number: the controller's, or with `true`
+    /// the event's seat's (CR 119.1).
+    Life(bool, Cmp, i32),
+    /// The total power of the set's battlefield objects compared with a
+    /// number (CR 208.1).
+    Power(ObjSet, Cmp, i32),
+}
+
+/// A number the trigger row can read when its event occurs, compared with a
+/// fixed number `n` by `op` (CR 603.4): a life total or a total power.
+fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    Some(match &**e {
+        Expr::Life(PlayerRef::You) => Fold::Life(false, op, n),
+        Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
+        Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
+        _ => return None,
+    })
 }
 
 /// `cmp` with its operands swapped (`a < b` is `b > a`).
@@ -484,6 +505,12 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::Compare(Value::Fixed(n), op, Value::Count(s)) => {
             Fold::Count((**s).clone(), swap(*op), *n)
         }
+        C::Compare(v, op, Value::Fixed(n)) if !matches!(v, Value::Fixed(_)) => {
+            return measure(v, *op, *n).map_or_else(|| refuse(k), Ok);
+        }
+        C::Compare(Value::Fixed(n), op, v) => {
+            return measure(v, swap(*op), *n).map_or_else(|| refuse(k), Ok);
+        }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
         C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
         C::Kicked => Fold::Kicked(0),
@@ -496,13 +523,16 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
+            Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
+            Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
             Fold::Kicked(_) => return refuse(k),
             Fold::Gift => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
                 return match fold(one) {
-                    Ok(Fold::Kicked(_)) | Ok(Fold::Gift) | Err(_) => refuse(k),
+                    Ok(Fold::Kicked(_) | Fold::Gift | Fold::Life(..) | Fold::Power(..))
+                    | Err(_) => refuse(k),
                     ok => ok,
                 };
             }
@@ -597,6 +627,24 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
                 kind: cond::KICKED,
                 value: mask,
                 ..Cond::NONE
+            }
+        }
+        Fold::Life(event, op, n) => Cond {
+            kind: if event { cond::EVENT_LIFE } else { cond::LIFE },
+            filter: gx_prog::filter::Filter::ANY,
+            cmp: code(op),
+            value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
+        },
+        Fold::Power(s, op, n) => {
+            let (f, excluded) = set_filter(&s)?;
+            if !excluded.is_empty() {
+                return Err("engine:intervening if Compare".into());
+            }
+            Cond {
+                kind: cond::SUM_POWER_AT_LEAST,
+                filter: filter::compile(&f, Site::Other, st)?,
+                cmp: code(op),
+                value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
         // CR 702.174k: the word is kept for a departed object (ARCH1-a2),

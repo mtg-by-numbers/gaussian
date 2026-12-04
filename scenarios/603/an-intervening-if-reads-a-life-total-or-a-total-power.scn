@@ -1,0 +1,78 @@
+# An intervening "if" can compare a life total or a total power with a number
+# (CR 603.4, 119.1, 208.1). "At the beginning of your end step, if creatures
+# you control have total power 8 or greater, draw a card" adds the powers of
+# p1's creatures (5 and 3: one more card), not their number. "At the
+# beginning of your upkeep, if you have 10 or less life, you gain 1 life"
+# reads its controller's life. "At the beginning of each player's end step,
+# if that player has 5 or less life, that player loses 2 life" reads the
+# life of the player whose end step it is: p1 at 20 at p1's end step does
+# not trigger it, and p2 at 5 at p2's end step does. A false condition when
+# the step begins means no trigger at all (603.4).
+scenario an-intervening-if-reads-a-life-total-or-a-total-power
+cites 603.4 119.1 208.1
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger flow life
+def "Herd Captain" creature 5/5 triggered end "DRAW ctx.controller, #1; RET" intervening power "creature you-control" ge 8
+def "Field Hound" creature 3/3
+def "Mend Charm" enchantment triggered upkeep "GAIN_LIFE ctx.controller, #1; RET" intervening life you le 10
+def "Wane Pendulum" artifact triggered each-end-step "LOSE_LIFE ctx.event_a, #2; RET" intervening life that-player le 5
+
+[setup]
+life p2 4
+card p1 battlefield "Herd Captain" sick
+card p1 battlefield "Field Hound" sick
+card p1 battlefield "Wane Pendulum"
+card p2 battlefield "Mend Charm"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+# Total power 8: the Captain triggers. p1 has 20 life, so the Pendulum
+# does not.
+[expect]
+events TriggerPend 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+life p1 20
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2 has 4 life, 10 or less: the Charm triggers (the second trigger of the
+# scenario).
+[expect]
+events TriggerPend 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p2 5
+
+[actions]
+p2 pass-to p2 end
+
+# p2 has 5 life at p2's end step: the Pendulum triggers for p2.
+[expect]
+events TriggerPend 3
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p2 3
+life p1 20

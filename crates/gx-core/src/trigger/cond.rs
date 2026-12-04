@@ -82,6 +82,60 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
         })
 }
 
+/// The objects in any zone passing `f` (phased-out permanents excepted, CR
+/// 702.26b), read on their `chars` entries: their number, or with `power`
+/// their total power, each as it is (a noncreature has none, CR 208.1,
+/// 208.3; "creatures you control have total power 8 or greater").
+fn tally<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    f: &pf::Filter,
+    cx: &FilterCx,
+    power: bool,
+) -> i32 {
+    let r = g.regions();
+    let mut n = 0i32;
+    for (si, s) in r.slots.iter().enumerate() {
+        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        let Some(e) = chars::get(v, si) else {
+            continue;
+        };
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: s.incarnation,
+        }
+        .to_u32();
+        if pf::test(f, &chars::candidate(prog, &e, o, f, Some(s)), cx) {
+            n += if power {
+                i32::from(chars::power(v, si).unwrap_or(0))
+            } else {
+                1
+            };
+        }
+    }
+    n
+}
+
+/// Whether a life condition holds (CR 119.1, 603.4): the controller's life
+/// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
+/// event names ("that player"; a step names the active seat), compared with
+/// the row's number. No event, no seat: it does not hold.
+fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>) -> bool {
+    let r = g.regions();
+    let seat = match (c.kind, ev) {
+        (cond::LIFE, _) => ctl,
+        (_, Some(e)) if e.seat() == 15 => r.turn_plan.active,
+        (_, Some(e)) => e.seat(),
+        (_, None) => return false,
+    };
+    r.seats
+        .get(usize::from(seat))
+        .is_some_and(|s| compare(s.life, c.cmp, c.value))
+}
+
 /// Whether condition `c` holds now for an ability controlled by `ctl`
 /// whose source is the object `source` (an ObjRef): [`cond::NONE`] always,
 /// a count or source test as the module says, an unknown kind never. `ev` is
@@ -116,31 +170,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let v = d.view();
     match c.kind {
         cond::NONE => true,
-        cond::COUNT => {
-            let r = g.regions();
-            let mut n = 0i32;
-            for (si, s) in r.slots.iter().enumerate() {
-                if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
-                    continue;
-                }
-                let Some(e) = chars::get(&v, si) else {
-                    continue;
-                };
-                let o = ObjRef {
-                    slot: si as u16,
-                    incarnation: s.incarnation,
-                }
-                .to_u32();
-                if pf::test(
-                    &c.filter,
-                    &chars::candidate(prog, &e, o, &c.filter, Some(s)),
-                    &cx,
-                ) {
-                    n += 1;
-                }
-            }
-            compare(n, c.cmp, c.value)
-        }
+        cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value),
         cond::SOURCE => {
             let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
             si.and_then(|si| chars::get(&v, usize::from(si)))
@@ -172,6 +202,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     pf::test(&c.filter, &k, &cx)
                 })
         }
+        cond::SUM_POWER_AT_LEAST => {
+            compare(tally(g, &v, prog, &c.filter, &cx, true), c.cmp, c.value)
+        }
+        cond::LIFE | cond::EVENT_LIFE => life(g, c, ctl, ev),
         cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
         cond::GIFT_PROMISED => gift_promised(g, source),
         cond::KICKED => kicked(g, source, c.value),

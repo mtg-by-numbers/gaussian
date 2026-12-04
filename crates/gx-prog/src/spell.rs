@@ -565,8 +565,9 @@ pub mod cond {
     /// the greatest among all battlefield objects passing it, ties included
     /// (CR 603.4, 202.3). Unused until M1L-17.
     pub const HIGHEST_OF: u8 = 10;
-    /// The total power of the controller's battlefield objects passing the
-    /// filter is at least `value` (CR 603.4, 208.1). Unused until M1L-17.
+    /// The total power of the battlefield objects passing the filter compares
+    /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
+    /// total power 8 or greater".
     pub const SUM_POWER_AT_LEAST: u8 = 11;
     /// The controller's this-turn tally whose id the filter slot carries equals
     /// `value` after the event (first and nth each turn, CR 603.2); build it
@@ -575,6 +576,11 @@ pub mod cond {
     /// The object the event names had at least one counter as it last existed
     /// (CR 603.10a, 603.4). Unused until M1L-22.
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
+    /// The controller's life total compares by `cmp` with `value` (CR 119.1, 603.4).
+    pub const LIFE: u8 = 14;
+    /// The life total of the seat the event names ("that player") compares by
+    /// `cmp` with `value` (CR 119.1, 603.4).
+    pub const EVENT_LIFE: u8 = 15;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR
