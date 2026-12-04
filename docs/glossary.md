@@ -260,8 +260,8 @@ flowchart LR
 | **restriction class** | A program-wide id for a CR 106.6 spending restriction. | | [05](hld/05-cast-resolve.md) |
 | **rider** | An effect attached to a mana unit that applies when it is spent (CR 106.6). | | [106](rules/106-mana.md) |
 | **coupled source** | A mana source whose units are not independent (one colour for several, a side cost); paid by exact bounded search. | | [05](hld/05-cast-resolve.md) |
-| **Hall's condition** | Pips can be paid from units iff, for every subset of the six mana types, the pips needing only those types are at most the units of those types; tested over 64 subsets. | a payment simulation | [05](hld/05-cast-resolve.md) |
-| **zeta transform** | Subset sums over the 64 type subsets, the table Hall's condition reads; in `Scratch`. | | [05](hld/05-cast-resolve.md) |
+| **Hall's condition** | Pips can be paid from units iff, for every subset of the six mana types, the pips needing only those types are at most the units of those types. The first payability design; mana payment now uses one exact matching (`mana::pays`), and object cost legs still use the condition over leg subsets. | a payment simulation | [05](hld/05-cast-resolve.md) |
+| **zeta transform** | Subset sums over the 64 type subsets, the table the first payability design read; its `Scratch` tables are unused. | | [05](hld/05-cast-resolve.md) |
 | **applied set** | The bit set of replacement entries already applied to an event and its replacements (CR 614.5). | | [07](hld/07-replacement.md) |
 | **replacement class** | A replacement entry's CR 616.1 step: can't, control, copy, back face, other. | class | [07](hld/07-replacement.md) |
 | **ETB projection** | The entering object's `chars` computed in `Scratch` as if on the battlefield (CR 614.12). | | [07](hld/07-replacement.md) |
@@ -300,8 +300,9 @@ flowchart LR
 | **`trig_index`**, **`repl_index`** | Kind-mask buckets of trigger and replacement entries. | | [08](hld/08-triggers.md), [07](hld/07-replacement.md) |
 | **state entry** | A `trig_index` entry for a CR 603.8 state trigger. | | [08](hld/08-triggers.md) |
 | **`sba_cand`** | Objects and seats that may need a state-based action, per SBA check. | | [09](hld/09-sba.md) |
-| **`mana_potential`** | What each seat could pay: unit histograms tested by Hall's condition. | | [05](hld/05-cast-resolve.md) |
-| **`cast_cand`** | Castable and activatable candidates, including zone permissions. | | [05](hld/05-cast-resolve.md) |
+| **`mana_potential`** | What each seat could pay: its `Supply` (the pool's cells, flexible and multi-unit buckets), cached per seat under a key of facet generations. | | [05](hld/05-cast-resolve.md) |
+| **listing memo** | A seat's last priority list of mana abilities, casts and activations, kept in `cast_cand` and read again while its key (facet generations and the seat's timing bit) is unchanged. | a cache of the whole legal list | [05](hld/05-cast-resolve.md) |
+| **`cast_cand`** | The view that holds each seat's listing memo: castable and activatable candidates, zone permissions included. | | [05](hld/05-cast-resolve.md) |
 | **seat view** | The `seat_view` view: what one seat may know, with hidden information removed or abstracted. | the state blob; a UI | [12](hld/12-state-blob.md) |
 | **encoder** | Turns a seat view into fixed-layout rows of numbers. | a serializer | [12](hld/12-state-blob.md) |
 | **verify** | A build feature that recomputes `derived` from scratch after each transition and fails on any difference. | a test | [14](hld/14-speed-alloc.md) |
