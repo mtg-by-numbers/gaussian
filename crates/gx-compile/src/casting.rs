@@ -16,6 +16,7 @@
 
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::casting::{Casting, FlashCost};
+use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips};
@@ -89,6 +90,34 @@ fn counted(flags: u16, per_types: u16, subtype: u16) -> prog::Casting {
         subtype,
         ..Default::default()
     }
+}
+
+/// One alternative cost (CR 601.2b, 118.9): its mana parts become `pips`,
+/// its one tap part becomes `alt`, and any other part refuses the face.
+fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    let mut pips: Pips = [0; 8];
+    let mut alt = prog::Casting::NONE.alt;
+    let mut tapped = false;
+    for part in &c.parts {
+        match part {
+            CostPart::Mana(m) => {
+                for (d, s) in pips.iter_mut().zip(crate::layout::pips(m)) {
+                    *d = d.saturating_add(s);
+                }
+            }
+            CostPart::TapUntapped { .. } if !tapped => {
+                alt = crate::layout::parts::leg(part, st)?;
+                tapped = true;
+            }
+            _ => return Err("engine:alternative cost".into()),
+        }
+    }
+    Ok(prog::Casting {
+        flags: flag::ALTERNATIVE,
+        pips,
+        alt,
+        ..Default::default()
+    })
 }
 
 /// Compiles a way to cast `x` into `rows`.
@@ -170,6 +199,13 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 crate::layout::types::ARTIFACT,
                 [0, 0, 0, 0, 0, 0, 0, 1],
             );
+        }
+        // CR 601.2b, 118.9: one card offers one alternative cost.
+        Casting::AlternativeCost(c) => {
+            if rows.records.iter().any(prog::Casting::alternative) {
+                return Err("engine:alternative cost".into());
+            }
+            alternative(c, st)?
         }
     };
     if rows.records.len() >= MAX_PER_FACE {

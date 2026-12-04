@@ -40,7 +40,7 @@ use colours::ability_colours;
 mod keyword;
 pub use keyword::keyword_bit;
 mod paid;
-mod parts;
+pub(crate) mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
 /// Card type bits, 02-signature order.
 pub mod types;

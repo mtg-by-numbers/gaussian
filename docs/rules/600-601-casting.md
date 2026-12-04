@@ -1,9 +1,9 @@
 # CR 600 General and CR 601 Casting Spells
 
-Casting is the `Cast` frame in `gx-core::control::cast`: nine resumable
-stages for 601.2a to 601.2i, each offering only options that keep a completion
-reachable (the no-dead-end rule), tested against `mana_potential` and
-`cast_cand`. The frame opens the undo mark at 601.2a and closes it at
+Casting is the `Cast` frame in `gx-core::control::cast`: ten resumable
+stages for 601.2a to 601.2i (and the alternative cost's tap part), each
+offering only options that keep a completion reachable (the no-dead-end rule),
+tested against `mana_potential` and `cast_cand`. The frame opens the undo mark at 601.2a and closes it at
 `CastCommitted`; an illegal proposal rolls back to that one mark
 ([D6](../hld/00-decisions.md)). The design, its data and its costs are in
 [casting, activating and resolving](../hld/05-cast-resolve.md). Terms:
@@ -31,7 +31,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 601.1a | "Playing a card": play a land or cast a spell | `gx-ir::effect` play lowers to land play or cast | `front` | n/a |
 | 601.2 | Casting: stack, then costs; the steps in order | `gx-core::control::cast` | `frame` | follows: step machine |
 | 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `PushSpell` with the proposal flag | `frame` | follows |
-| 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose`; the cast-as mode of the operand names the way (flashback, `cast::origin`) | `frame` | follows 1 of 2; partial 601.2b: no alternative or additional cost is chosen at stage 1 yet (lowered, refused at compile: `shape:alternative cost`, `shape:additional cost parts`) |
+| 601.2b | Modes, splice, alternative and additional costs, X, hybrid and Phyrexian splits | `control::cast` stage 1 via `control::choose`; the cast-as mode of the operand names the way (flashback, `cast::origin`); the alternative-cost question is `cast::origin::{announce, alt_list, alt_answer}` | `frame` | follows 1 of 2; partial 601.2b: no additional cost is chosen at stage 1 yet (lowered, refused at compile: `shape:additional cost parts`) |
 | 601.2c | Targets announced | `control::cast` stage 2; `gx-core::target` | `frame` | follows |
 | 601.2d | Division of an effect among targets | `control::cast` stage 3 | `frame` | partial: damage only |
 | 601.2e | Legality check; illegal returns to before the proposal | `control::cast` stage 4, roll back to the undo mark (D6) | `check` | follows |

@@ -88,8 +88,10 @@ stateDiagram-v2
   Check --> Rollback: illegal
   Rollback --> [*]: undo to mark
   Check --> Total: legal
-  Total --> ManaWindow: mana part
-  Total --> Pay
+  Total --> Costs: stage 9
+  Costs --> Costs: next tap
+  Costs --> ManaWindow: mana part
+  Total --> ManaWindow: no tap part
   ManaWindow --> ManaWindow: mana ability
   ManaWindow --> Pay: seat pays
   Pay --> Pay: next part
@@ -101,7 +103,8 @@ The priority listing has already checked the 601.3 permission. The undo mark is 
 before `PushSpell` (601.2a), so rollback removes the spell from the stack too.
 Announce walks kickers, gift, modes, alternative and additional costs, X and
 hybrid splits (601.2b); targets (601.2c) and division (601.2d) follow; Check
-is 601.2e and 601.6; Total locks the cost (601.2f); mana abilities run inline
+is 601.2e and 601.6; Total locks the cost (601.2f); the cost stage's tap part
+(stage 9) pays an alternative cost's non-mana parts; mana abilities run inline
 (605.3b); Pay follows 601.2h's order; `CastCommitted` (601.2i) closes the mark,
 fires triggers and gives the caster priority.
 
@@ -114,6 +117,24 @@ takes both back and the carry keeps them on the permanent. A target marked
 (CR 702.174m): a declined promise ends the target list at the first gift-only
 slot, and a gift-only slot after any other target is a program error at the
 cast.
+
+**Alternative cost** (CR 601.2b, 118.9). A face whose
+`gx_prog::casting::Casting` has `flag::ALTERNATIVE` lets its controller pay the
+record's `pips` and `alt` leg instead of the printed mana cost. `cast::origin`
+asks first, before the kickers, gift, modes and X: one `Choose` of 0 (the
+printed cost) or 1 (the alternative), written as the frame's `flag::ALT` under
+the cast's undo mark. Stage `TOTAL` then locks the record's `pips` through
+`origin::base` (CR 118.9, so every later cost modifier works on the
+replacement), and stage `COSTS` pays the record's `alt` leg: a
+`leg::TAP_UNTAPPED` leg offers one `Choose` per pick among the untapped
+permanents the caster controls that pass its filter, emits each `Tap` at once
+in the cast's undo mark (CR 601.2h), and abandons the cast when fewer
+candidates remain than picks are owed (CR 118.6). A cast that did not take the
+alternative pays one `flags` test, and a face with no such record one more.
+Stage `COMMIT` writes `facts::id::ALT_COST` (the record's ordinal + 1) on the
+stack object; `facts::CARRY_MASK` keeps it on the resolved permanent. The
+listing still offers one way to cast the card: a caster able to pay only the
+alternative is not handled.
 
 ```mermaid
 sequenceDiagram
@@ -155,7 +176,7 @@ the mana part (601.2h).
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Cast procedure | One frame, stages 0 to 8 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
+| Cast procedure | One frame, stages 0 to 9 in the frame header's pc; each stage that needs a seat pushes `Choose` or returns a decision | Recursive calls with callbacks (Forge, XMage); a pending-cast record plus a waiting-for enum (phase.rs) | Resumable stages fit `step()`/`apply()` and fork; phase.rs's `PendingCast` shows the record works at scale, ours lives in the store as a 64-byte frame ([04](04-control-stack.md)). CR 601.2 |
 | Affordability | One exact matching of pips against the seat's `Supply` (cells, flexible buckets, multi-unit buckets), the `Supply` cached per seat in `mana_potential`; Hall's condition over unit histograms was the first design and is dropped (D-IL2), since flexible and multi-unit sources are not independent histogram cells | Simulate payment on a clone (phase.rs, gorge for side-cost witnesses); greedy test payment (Forge AI); enumerate every mana combination (XMage) | No fork, no emit, no allocation; exact for every unit the walk records. CR 118.3, 601.2g |
 | Legality across decisions | A per-seat listing memo (`cast_cand`) and a per-seat `Supply` (`mana_potential`), each keyed by the sum of facet generations and one timing bit, rebuilt whole on a miss | Per-candidate verdicts re-tested by dirty source (the first design: 32-byte entries with a verdict and a timing column); no cache | Exact by construction: the key covers every facet the listing may read; no dirty bit held, so the refresh rows pay nothing; fits the reserved bytes (D-IL1). CR 117.3, 601.2, 602.2 |
 | Dead ends | An option is offered only if a completion stays feasible | Let the seat walk into an illegal proposal and roll back | CR 601.3a allows look-ahead; rollback becomes the rare path (601.6). gorge's partial rows on 601.2g and 601.5 come from offer and pay reading different code |

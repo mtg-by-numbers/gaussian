@@ -35,6 +35,9 @@ pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(f) if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::MANA => {
             super::super::cast::convoke::resumed(cx, f, acted)
         }
+        Some(f) if f.kind == FrameKind::Cast && f.pc == super::super::cast::stage::COSTS => {
+            super::super::cast::costs::resumed(cx, f, acted)
+        }
         _ => Ok(()),
     }
 }

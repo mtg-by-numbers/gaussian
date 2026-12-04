@@ -61,7 +61,7 @@ fn casting_registers_its_kinds() {
     ] {
         assert!(casting::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(casting::VERSION, "casting/2");
+    assert_eq!(casting::VERSION, "casting/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "casting")
@@ -160,14 +160,12 @@ fn an_additional_cost_with_other_parts_is_refused() {
     assert_eq!(refusal(optional), "shape:additional cost parts");
 }
 
-/// Conditional costs and alternative costs are refused by shape; a keyword
-/// cost branch (kicker) too.
+/// Conditional costs are refused by shape; a keyword cost branch (kicker)
+/// too. An alternative cost now lowers (see `alternative_cost.rs`).
 #[test]
-fn conditional_and_alternative_costs_are_refused() {
+fn conditional_costs_are_refused() {
     let cond = r#"{"If":{"condition":{"kind":"Always"},"rule":{"ReduceCost":[]}}}"#;
     assert_eq!(refusal(cond), "shape:conditional cast cost");
-    let alt = r#"{"AlternativeCost":{"parts":[{"Mana":[{"Generic":1}]}]}}"#;
-    assert_eq!(refusal(alt), "shape:alternative cost");
     let branch = r#"{"cost":{"parts":[]},"keyword":"Kicker","paid":{}}"#;
     assert_eq!(refusal(branch), "shape:conditional cast cost");
 }

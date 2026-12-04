@@ -2,10 +2,16 @@
 //!
 //! Called from four lines of the shared casting: [`list`] offers the casts
 //! from another zone after the printed casts of `cast::list`,
-//! [`wants_announce`] and [`announce`] add nothing to the announce stage (a
-//! permission at the card's own cost has no decision to pose), and
-//! [`leave_to`] names exile for a spell cast with flashback when it leaves
-//! the stack for its owner's graveyard.
+//! [`wants_announce`] and [`announce`] pose the alternative cost the face
+//! offers (CR 601.2b, 118.9), and [`leave_to`] names exile for a spell cast
+//! with flashback when it leaves the stack for its owner's graveyard.
+//!
+//! **An alternative cost** (CR 601.2b, 118.9): a face whose
+//! [`gx_prog::casting::Casting`] has [`gx_prog::casting::flag::ALTERNATIVE`]
+//! gives its caster a choice at the announce stage: the printed cost
+//! (`CHOOSE 0`) or the record's `pips` and `alt` leg (`CHOOSE 1`). The answer
+//! is the frame's [`super::flag::ALT`]; stage `TOTAL` then locks the record's
+//! `pips` through [`base`] and stage `COSTS` pays the leg.
 //!
 //! **Flashback** (CR 702.34a): a card whose face has a
 //! [`gx_prog::casting::Casting`] with [`gx_prog::casting::flag::FLASHBACK`] is
@@ -42,6 +48,7 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -52,11 +59,12 @@ use gx_view::chars;
 
 use super::candidates::targets_feasible;
 use super::{
-    Listing, SlotWalk, costmods, header_byte, locked_total, main_phase, operand, stack_empty,
+    FLAGS, Listing, SEAT, SlotWalk, ask, costmods, flag, header_byte, locked_total, main_phase,
+    operand, stack_empty,
 };
 use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
-use crate::legal::{Sink, class, code};
+use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// The cast-as mode of a spell cast with flashback: the cast operand's mode
 /// nibble (`operand`), and then the stack object's `cast_as` byte (CR 702.34a).
@@ -316,13 +324,15 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.6,
-/// 118.9, 601.2f): the cost its flashback permission names when it was cast
-/// with flashback, the card's own when a permission at its own cost cast it
-/// (CR 601.3), else the spell's own; `None` when that cost is unpayable
+/// 118.9, 601.2f): the cost its alternative cost names when the caster took
+/// it (CR 601.2b, 118.9), the cost its flashback permission names when it was
+/// cast with flashback, the card's own when a permission at its own cost cast
+/// it (CR 601.3), else the spell's own; `None` when that cost is unpayable
 /// (a face with no mana cost and no explicit alternative cost). `cast/total.rs`
 /// and `announce::x_max` read it.
 pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     o: ObjRef,
     spell: &Spell<'_>,
 ) -> Option<Pips> {
@@ -339,6 +349,12 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if as_ == gx_state::event::emit::cast_as::FACE_DOWN {
         return Some(super::facedown::COST);
     }
+    // CR 601.2b, 118.9: the alternative cost replaces the mana cost.
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0
+        && let Some((_, c)) = alt_record(prog, card, face)
+    {
+        return Some(c.cost(spell.cost));
+    }
     let no_cost = prog.face(card, face).no_cost;
     if as_ == FLASHBACK
         && let Some(c) = chars::casting_active(prog, card, face).find(|c| c.flashback())
@@ -354,28 +370,119 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (!no_cost).then_some(spell.cost)
 }
 
-/// Whether the cast of `o` has a choice of way to announce (CR 601.2b), so
-/// the frame passes the announce stage even for a spell with no mode and no
-/// X: false, a flashback at the card's own cost has none.
+/// The face's alternative-cost record and its ordinal among the face's
+/// casting records (CR 601.2b, 118.9): the ordinal + 1 is the `facts`
+/// `ALT_COST` value stage `COMMIT` designates. One `prog.casting` scan, and
+/// none when the program has no casting record.
+fn alt_record(
+    prog: &dyn gx_view::derive::Program,
+    card: u16,
+    face: u8,
+) -> Option<(usize, &gx_prog::casting::Casting)> {
+    if !prog.has_casting() {
+        return None;
+    }
+    prog.casting(card, face)
+        .iter()
+        .enumerate()
+        .find(|(_, c)| c.alternative())
+}
+
+/// The card and face of stack object `o`.
+fn face_of<G: GameStore>(g: &mut G, o: ObjRef) -> Option<(u16, u8)> {
+    g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .map(|s| (s.card, s.face))
+}
+
+/// Whether the cast of `o` has an alternative cost to choose at the announce
+/// stage (CR 601.2b): one `prog.casting` scan for a face with a record, none
+/// for a program with no casting record.
 pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     o: ObjRef,
 ) -> bool {
-    let _ = (cx, o);
-    false
+    let prog = cx.env.derive.prog;
+    if !prog.has_casting()
+        || cx.read(f.at as usize + FLAGS, 1) as u8 & (flag::FREE | flag::ALT_ASKED) != 0
+    {
+        return false;
+    }
+    face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
+}
+
+/// Whether the announce stage is asking the alternative-cost question for
+/// stack object `o` (CR 601.2b).
+fn alt_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    cx.read(f.at as usize + FLAGS, 1) as u8 & (flag::FREE | flag::ALT_ASKED) == 0
+        && face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
 }
 
 /// The announce stage's own work for the cast frame `f` of spell `o`
 /// (CR 601.2b): `Some(flow)` when it poses a decision or waits, `None` to
-/// go on as the printed cast does. None: no decision to pose.
+/// go on as the printed cast does. Poses the alternative-cost question first,
+/// before kickers, modes and X; `None` when the face offers none.
 pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
-    let _ = (cx, f, o, spell);
-    Ok(None)
+    let _ = spell;
+    if !alt_pending(cx, f, o) {
+        return Ok(None);
+    }
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    Ok(Some(ask(seat)))
+}
+
+/// Lists the two ways to pay when the announce stage asks the
+/// alternative-cost question (CR 601.2b, 118.9): 0 the printed cost, 1 the
+/// alternative. `false` when it is not asking it.
+pub(super) fn alt_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    sink: &mut Sink,
+) -> bool {
+    if !alt_pending(cx, f, o) {
+        return false;
+    }
+    sink.push(code(class::CHOOSE, 0)) && sink.push(code(class::CHOOSE, 1))
+}
+
+/// Answers the alternative-cost question (CR 601.2b, 118.9): 0 keeps the
+/// printed cost, 1 takes the alternative, both recorded in the frame's
+/// flags. `false` when the question is not pending or the answer is not one
+/// of the two.
+pub(super) fn alt_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    action: u32,
+) -> Result<bool, StepError> {
+    if !alt_pending(cx, f, o) {
+        return Ok(false);
+    }
+    if class_of(action) != class::CHOOSE {
+        return Ok(false);
+    }
+    let v = arg_of(action);
+    if v > 1 {
+        return Err(StepError::OutOfRange);
+    }
+    let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let fl = fl | flag::ALT_ASKED | if v == 1 { flag::ALT } else { 0 };
+    cx.set(at + FLAGS, 1, u64::from(fl))?;
+    Ok(true)
 }
 
 /// The zone a spell in slot `s` leaves the stack for instead of its owner's
@@ -398,4 +505,40 @@ pub(crate) fn leave_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Option<u8> {
     let r = cx.g.regions();
     leave_to_slot(r.slots.get(usize::from(o.slot))?, r.n)
+}
+
+/// CR 601.2b, 118.9: designate which alternative cost cast the spell
+/// (D-ARCH1 rule 2, "alternative cost used"): the face record's ordinal + 1 in
+/// `facts::ALT`, on the stack object under the cast's undo mark. The stack
+/// object's facts carry to the permanent through `facts::CARRY_MASK`.
+pub(super) fn designate_alt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let ord = {
+        let prog = cx.env.derive.prog;
+        let card_face =
+            cx.g.regions()
+                .slots
+                .get(usize::from(o.slot))
+                .map(|s| (s.card, s.face));
+        card_face
+            .and_then(|(card, face)| {
+                prog.casting(card, face)
+                    .iter()
+                    .position(|c| c.alternative())
+            })
+            .and_then(|i| u32::try_from(i).ok())
+    };
+    // 5 bits hold the alternative cost id (1 to 31).
+    let Some(ord) = ord.filter(|&i| i < 31) else {
+        return Ok(());
+    };
+    let bt = cx.batch()?;
+    let ev = Event::new(K::Designate, bt)
+        .with_a(o.to_u32())
+        .with_seat(gx_state::event::SEAT_NONE)
+        .with_c(u32::from(gx_state::facts::id::ALT_COST) | ((ord + 1) << 8));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
 }

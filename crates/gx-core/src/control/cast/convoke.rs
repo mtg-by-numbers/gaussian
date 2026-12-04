@@ -107,7 +107,7 @@ pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// Pulls `repl_index` and reports whether any active replacement listens for
 /// `EventKind::Tap`.
-fn pull_tap_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn pull_tap_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     let env = &mut *cx.env;
@@ -118,7 +118,7 @@ fn pull_tap_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// Whether a `class::CANT` replacement blocks tapping `slot` (CR 101.2,
 /// 614.17c, 702.51a, 702.126a). Expects `Chars` and `ReplIndex` to be current.
-fn tap_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn tap_prohibited<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {

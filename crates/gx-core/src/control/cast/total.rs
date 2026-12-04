@@ -23,15 +23,16 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     spell: &Spell<'_>,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
+    let fl = cx.read(at + FLAGS, 1) as u8;
     // 118.9: cast without paying its mana cost; additional costs stay.
-    let free = cx.read(at + FLAGS, 1) as u8 & flag::FREE != 0;
+    let free = fl & flag::FREE != 0;
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
     let (inc, red) = costmods::at_total(cx, o)?;
     let mut base = if free {
         [0; 8]
     } else {
-        let Some(mut b) = super::origin::base(cx, o, spell) else {
+        let Some(mut b) = super::origin::base(cx, f, o, spell) else {
             // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
             return super::abandon(cx, f);
         };
@@ -69,6 +70,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         cost::total(&base, &[spell.additional, kicks, more], &inc, &red)
     };
     cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
+    // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
+    // its picks counted from zero; every other cast pays one flags test and
+    // goes straight to the mana window.
+    if fl & flag::ALT != 0 {
+        cx.set(at + super::CURSOR, 1, 0)?;
+        return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
+    }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
 }
 

@@ -29,6 +29,10 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
+        // CR 601.2b, 118.9: the alternative cost is asked before kickers.
+        if origin::alt_list(cx, f, o, sink) {
+            return Ok(());
+        }
         if kick::list(cx, f, seat, &spell, o, sink)? {
             return Ok(());
         }
@@ -71,6 +75,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let (spell, o) = frame_spell(cx, prog, f).ok_or(StepError::OutOfRange)?;
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
+    // CR 601.2b, 118.9: the alternative-cost answer is the frame's, not the
+    // kicker's, when it is the question the stage posed first.
+    if f.pc == stage::ANNOUNCE && origin::alt_answer(cx, f, o, action)? {
+        return Ok(());
+    }
     let v = arg_of(action);
     if class_of(action) != class::CHOOSE {
         // 601.2b: `DONE` ends the choice of several modes.
@@ -258,7 +267,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
-    let Some(own) = super::origin::base(cx, o, spell) else {
+    let Some(own) = super::origin::base(cx, f, o, spell) else {
         return Ok(0);
     };
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
