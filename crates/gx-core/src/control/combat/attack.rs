@@ -607,7 +607,12 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if declared_count == 1 {
         let seat = cx.read(at as usize + SEAT, 1) as u8;
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
-            cx.g, cx.d, cx.log, seat, lone_obj,
+            cx.g,
+            cx.d,
+            cx.log,
+            seat,
+            lone_obj,
+            cx.env.derive.prog,
         )
         .map_err(crate::trigger::step_error)?;
     }

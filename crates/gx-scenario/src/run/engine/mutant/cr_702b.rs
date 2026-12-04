@@ -165,7 +165,12 @@ impl<G: Layout> Game<G> {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             let _ = cx.pull(ViewId::Chars);
             gx_core::trigger::keyword::exalted_attacks_alone::<Full, Counts, G>(
-                cx.g, cx.d, cx.log, active, first_obj,
+                cx.g,
+                cx.d,
+                cx.log,
+                active,
+                first_obj,
+                cx.env.derive.prog,
             )
             .map_err(gx_core::trigger::step_error)
         })
