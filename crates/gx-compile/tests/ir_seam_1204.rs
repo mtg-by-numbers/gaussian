@@ -87,10 +87,8 @@ fn counter_compiles(k: Counter, id: u8) {
 
 #[test]
 fn saga_variants_refuse_by_name() {
-    assert_eq!(
-        face(on(TriggerEvent::Chapter(1))),
-        want("engine:chapter ability")
-    );
+    // The chapter row is built since LAY-S4; read ahead keeps its refusal (LAY-S5).
+    assert_eq!(face(on(TriggerEvent::Chapter(1))), None);
     assert_eq!(kw(Keyword::ReadAhead), want("engine:read ahead"));
 }
 

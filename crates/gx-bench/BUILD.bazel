@@ -101,6 +101,7 @@ gx_tests(
         "real_replace",
         "real_rule",
         "real_sac_mana",
+        "real_saga",
         "real_statics",
         "real_tokens",
         "real_wiring",
