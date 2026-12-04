@@ -87,6 +87,7 @@ TITLES = {
     "blog/13-search-primer.md": "Search, a primer",
     "blog/14-search-lessons-and-direction.md": "Search lessons, plan",
     "blog/15-search-memory-and-payment.md": "Search memory, payment",
+    "blog/16-filters.md": "Filters",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
     "policy-cost.md": "Policy cost",
@@ -112,7 +113,7 @@ ARTICLE_GROUPS = [
                          "10-wire-protocol-and-clients", "12-from-reference-server-to-service"]),
     ("How it is built", ["08-building-with-agents"]),
     ("How it works", ["00-series-map", "02-oracle-text-to-bytes", "03-what-it-lowers-to", "05-one-door",
-                      "06-frames", "07-proving-the-rules", "11-anatomy-of-a-reference-server"]),
+                      "06-frames", "07-proving-the-rules", "11-anatomy-of-a-reference-server", "16-filters"]),
 ]
 
 # CR sections (the first digit of a rule id).

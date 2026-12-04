@@ -1,6 +1,6 @@
 # Articles
 
-Sixteen articles for readers outside the project, in three sections. The first argues
+Seventeen articles for readers outside the project, in three sections. The first argues
 for the design against the alternatives; the second is how the code gets built; the third
 explains parts of the engine, and each of those will move into its design doc.
 
@@ -30,6 +30,7 @@ These explain one part each and will move into the design doc named.
 14. [Frames, not call stacks](06-frames.md): the control stack and resumable decisions ([control stack](../hld/04-control-stack.md)).
 15. [Proving the rules](07-proving-the-rules.md): scenarios, the CR ledger and the static gate ([scenarios](../hld/16-scenarios.md), [compliance](../compliance.md)).
 16. [A reference server](11-anatomy-of-a-reference-server.md): the server's pieces and one answer through the code ([wire protocol](../hld/17-wire-protocol.md)).
+17. [Filters](16-filters.md): how the engine checks "target creature an opponent controls" and its kin, what a check costs, why 120 cards are refused, and the three-phase plan ([program and filters](../hld/02-ir-program-filters.md)).
 
 Articles link gaussian's docs and gorge's source at pinned commits, so a link shows the
 text the article was written against; numbers in them are as of those commits.
