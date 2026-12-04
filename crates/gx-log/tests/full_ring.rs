@@ -269,6 +269,8 @@ fn restore_after_a_wrap_keeps_the_window() {
 /// the next append.
 #[test]
 fn a_resumed_ring_is_empty_until_a_row_is_appended() {
+    // Allocates (resume, new): hold the lock so it never lands inside another test's count.
+    let _s = serial();
     let mut r = FullRing::resume(SEED, 40);
     assert!(r.is_empty());
     assert_eq!(r.len(), 40);
