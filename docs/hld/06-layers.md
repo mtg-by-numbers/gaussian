@@ -803,6 +803,12 @@ flowchart LR
   batch that can change a layer-2 result and before any player receives
   priority or the turn moves on. It performs no state-based action, so a
   cleanup that only returns control gives no priority.
+- The turn start: after the seat's "until your next turn" durations end,
+  `follow::sync_as_turn_begins` runs a second time, inside the turn-begin
+  window. Its `ControlChange` rows carry `AS_TURN_BEGINS`, so the fold clears
+  the returned permanent's sickness: the control came back as the turn began,
+  before the turn's first step (CR 611.2b, 302.6), and `TurnBegin`'s clear ran
+  before the durations ended.
 - Gate: `ce`'s header `CONTROLS` bit ([`ce::controls`]), set at build when
   an entry's part is `Op::Control` or a slot's `ctl_base` is set. The store
   cannot keep the count: a static's ops live in the program, which the folds

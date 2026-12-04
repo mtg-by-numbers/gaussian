@@ -15,6 +15,12 @@
 //! one `ControlChange` row, all in one batch. An effect that ends returns
 //! control the same way (the fold keeps the base in `ctl_base`).
 //!
+//! The turn start calls [`sync_as_turn_begins`] once the seat's "until your next
+//! turn" durations have ended (CR 611.2b): the returns it makes happen as the
+//! turn begins, before the turn's first step, so the returned permanent has been
+//! its controller's since the turn began and is not summoning sick (CR 302.6).
+//! Its rows carry [`gx_state::event::emit::control_flag::AS_TURN_BEGINS`].
+//!
 //! Cost: one `ce` pull (the `sba_cand` pull right after needs it anyway) and
 //! one header bit ([`gx_view::ce::controls`]) per check; with no control
 //! effect in the entry list that is all, no walk. With one, a walk of the
@@ -39,6 +45,27 @@ const ROWS: usize = 32;
 pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
+    sync_at(cx, 0)
+}
+
+/// [`sync`] for the turn start: the controls it returns come back as the turn
+/// begins (CR 611.2b, the seat's "until your next turn" durations just ended),
+/// so each `ControlChange` row carries
+/// [`control_flag::AS_TURN_BEGINS`](gx_state::event::emit::control_flag::AS_TURN_BEGINS)
+/// and the fold clears the returned permanent's summoning sickness rather than
+/// setting it (CR 302.6: it has been that seat's since the turn began). The
+/// caller is the turn start, before the turn's first step.
+pub fn sync_as_turn_begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    sync_at(cx, gx_state::event::emit::control_flag::AS_TURN_BEGINS)
+}
+
+/// [`sync`] with `flags` on every row it emits.
+fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    flags: u8,
+) -> Result<(), StepError> {
     cx.pull(ViewId::Ce)?;
     if !gx_view::ce::controls(&cx.d.view()) {
         return Ok(());
@@ -56,7 +83,10 @@ pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 !crate::exec::each::left(cx.g, seat),
                 "CR 800.4b: ControlChange for departed seat {seat}"
             );
-            let ev = Event::new(K::ControlChange, b).with_a(obj).with_seat(seat);
+            let ev = Event::new(K::ControlChange, b)
+                .with_a(obj)
+                .with_seat(seat)
+                .with_flags(flags);
             cx.emit_with(&ev, &[])?;
         }
     }
