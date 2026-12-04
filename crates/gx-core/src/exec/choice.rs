@@ -552,10 +552,11 @@ fn posed_instr<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = usize::from(f.at);
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
     let prog = cx.env.derive.prog;
+    let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
     let r = cx.g.regions();
     let si = gx_state::store::resolve(r.slots, o)?;
     let s = r.slots.get(usize::from(si))?;
-    let spell = crate::control::resolve::effect_of(prog, s)?;
+    let spell = crate::control::resolve::fused::effect_in(prog, s, fl)?;
     let word = spell.ops.get(usize::from(last))?;
     gx_prog::op::Instr::decode(*word).ok()
 }
@@ -574,11 +575,17 @@ fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
     let ctl = cx.read(at + core::mem::offset_of!(FrameResolve, ctl), 1) as u8;
     let prog = cx.env.derive.prog;
+    let fl = cx.read(at + core::mem::offset_of!(FrameResolve, flags), 1) as u8;
     let found = {
         let r = cx.g.regions();
         gx_state::store::resolve(r.slots, o)
             .and_then(|si| r.slots.get(usize::from(si)))
-            .map(|s| (crate::control::resolve::effect_of(prog, s), s.stack_source))
+            .map(|s| {
+                (
+                    crate::control::resolve::fused::effect_in(prog, s, fl),
+                    s.stack_source,
+                )
+            })
     };
     let x = {
         let n = cx.layout_seats();

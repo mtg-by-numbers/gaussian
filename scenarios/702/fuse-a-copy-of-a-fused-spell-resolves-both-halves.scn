@@ -1,0 +1,61 @@
+# A copy of a fused split spell is a fused split spell too (CR 707.10,
+# 702.102d): given new targets (the other seat), it resolves both halves, then
+# the original does.
+scenario fuse-a-copy-of-a-fused-spell-resolves-both-halves
+cites 702.102d 707.10
+source cr-rule 707.10
+seats 2
+format duel
+tag faces cast fuse copy
+def "Spark and Tide" instant cost {R}{U} half "Spark Half" half "Tide Half" layout split fuse
+def "Spark Half" instant cost {R} target player does "LOSE_LIFE r0, #1; RET"
+def "Tide Half" instant cost {U} target player does "LOSE_LIFE r0, #3; RET"
+def "Echo Rite" instant cost {B} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 hand "Spark and Tide" as @st
+card p1 hand "Echo Rite" as @echo
+mana p1 {R}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @st face 0 as fused target p2 target p2
+p1 cast @echo target @st
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 16
+life p2 20
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 16
+life p2 16
+zone @st graveyard

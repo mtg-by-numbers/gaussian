@@ -1,0 +1,22 @@
+# A sorcery half cast with aftermath keeps sorcery timing (CR 117.1a,
+# 702.127a): it is not listed in the upkeep, though its owner has the mana.
+scenario aftermath-sorcery-half-keeps-sorcery-timing-from-the-graveyard
+cites 702.127a 117.1a
+source cr-rule 702.127a
+seats 2
+format duel
+tag cast keyword aftermath faces
+def "Ash and Ember" instant sorcery cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Half" sorcery cost {2}{B} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 graveyard "Ash and Ember" as @ae
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-castable-face @ae 2 aftermath

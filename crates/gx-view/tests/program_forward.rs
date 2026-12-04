@@ -10,7 +10,7 @@
 gx_alloc::install!();
 
 use gx_view::ce::part::{
-    Face, Filter, Op, Part, Program, Static, case_gate, layer, layout, static_cond,
+    Face, Filter, Op, Part, Program, Static, case_gate, layer, layout, split, static_cond,
 };
 
 const PART: &str = include_str!("../src/ce/part.rs");
@@ -307,6 +307,12 @@ impl Program for NonDefault {
     fn layout(&self, _: u16) -> u8 {
         layout::SPLIT
     }
+    fn split_flags(&self, _: u16) -> u8 {
+        split::AFTERMATH
+    }
+    fn has_aftermath(&self) -> bool {
+        true
+    }
     fn has_faces(&self) -> bool {
         true
     }
@@ -469,6 +475,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.subtype_types(1), 0b1000);
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
+    assert_eq!(p.split_flags(1), split::AFTERMATH);
+    assert!(p.has_aftermath());
     assert!(p.has_faces());
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
     assert!(p.has_triggers());

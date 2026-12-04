@@ -28,6 +28,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // fact, so a live row there asks the same listing (one bitmap test when
     // the pool is empty, the hot path of every program without one).
     let mut other = (cx.env.has_casting
+        || cx.env.derive.prog.has_aftermath()
         || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN))
     .then(Held::new);
     let merged = other

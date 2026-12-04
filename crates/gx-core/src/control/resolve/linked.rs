@@ -8,7 +8,7 @@
 //! return routines read `ctx.event_a`, so a batch trigger's group does no
 //! harm. No link row is read or cleared at resolution.
 
-use super::{GameStore, ability_group_handle};
+use super::GameStore;
 use crate::exec::Exec;
 
 /// Member 0 of the event group held by the triggered ability at `si`, if any.
@@ -18,7 +18,15 @@ pub(super) fn named<G: GameStore>(g: &mut G, si: Option<usize>) -> Option<u32> {
     if g.regions().slots.get(si)?.choice_at == 0 {
         return None;
     }
-    let at = ability_group_handle(g, si)?;
+    let at = group_handle(g, si)?;
     let (first, _) = gx_state::event::stack_word::run(at)?;
     Exec::group_member_at(g, first).map(|o| o.to_u32())
+}
+
+/// Event-group targets-pool handle of stack ability slot `si`, if any (CR 603.2c).
+#[cold]
+#[inline(never)]
+pub(super) fn group_handle<G: GameStore>(g: &mut G, si: usize) -> Option<u16> {
+    let r = g.regions();
+    gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
 }

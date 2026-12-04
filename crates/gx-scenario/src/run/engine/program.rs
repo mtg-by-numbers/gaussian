@@ -136,6 +136,8 @@ pub struct ScenarioProgram {
     /// Whether any row has a layout other than normal (`Program::has_faces`),
     /// set once when the table is built.
     faced: bool,
+    /// Whether any row has an aftermath half (`Program::has_aftermath`).
+    aftermath: bool,
     /// Whether any row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`), set once when the table is built.
     flex: bool,
@@ -338,20 +340,7 @@ impl ScenarioProgram {
             } else {
                 targets
             },
-            ops: match (mutation, d.does.as_deref()) {
-                // CR 707.2 broken: the copy is a blank token of no card.
-                (Mutation::CopyValuesLost, Some(t)) => routine(Some(
-                    &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
-                ))?,
-                // CR 707.10 broken: the copy op does nothing.
-                (Mutation::SpellCopyLost, Some(t)) => routine(Some(
-                    &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
-                ))?,
-                (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
-                    routine(Some(&mutant::rules::choose_first(t)))?
-                }
-                (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
-            },
+            ops: row_ops(d, mutation)?,
             consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach.kind == 1 || d.cost.is_some(),
             x: d.x,
@@ -360,6 +349,7 @@ impl ScenarioProgram {
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),
+            split: faces::split_flags(&d.faces, faces::layout(&d.faces, mutation)),
             ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
             ward_life: d.face.ward_life,
             hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
@@ -420,6 +410,12 @@ impl Program for ScenarioProgram {
     fn layout(&self, card: u16) -> u8 {
         self.at(card).map_or(0, |r| r.layout)
     }
+    fn split_flags(&self, card: u16) -> u8 {
+        self.at(card).map_or(0, |r| r.split)
+    }
+    fn has_aftermath(&self) -> bool {
+        self.aftermath
+    }
     /// CR 122.6, 122.6a: the entry's counter rows name the controller it
     /// enters under. The wrong engine names the card's owner instead.
     fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
@@ -466,7 +462,7 @@ impl Program for ScenarioProgram {
             .flatten()
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
-        self.spell_row(self.face_row(card, face)?)
+        faces::spell(self, card, face)
     }
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
@@ -723,3 +719,24 @@ impl Program for ScenarioProgram {
 
 #[cfg(test)]
 mod seams;
+
+/// A def's routine, with the routine-text mutations applied.
+fn row_ops(
+    d: &Def,
+    mutation: Mutation,
+) -> Result<Vec<gx_prog::op::d02_ir_program_filters::Op>, String> {
+    Ok(match (mutation, d.does.as_deref()) {
+        // CR 707.2 broken: the copy is a blank token of no card.
+        (Mutation::CopyValuesLost, Some(t)) => routine(Some(
+            &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
+        ))?,
+        // CR 707.10 broken: the copy op does nothing.
+        (Mutation::SpellCopyLost, Some(t)) => routine(Some(
+            &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+        ))?,
+        (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
+            routine(Some(&mutant::rules::choose_first(t)))?
+        }
+        (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
+    })
+}

@@ -8,7 +8,7 @@
 //! does ([`Op`]) and whom it affects ([`Filter`]).
 
 mod codes;
-pub use codes::{attach, case_gate, layout, static_cond, zone_bit};
+pub use codes::{attach, case_gate, layout, split, static_cond, zone_bit};
 
 mod face;
 pub use face::{Face, copy_val, face_down};
@@ -79,6 +79,17 @@ pub trait Program {
     fn layout(&self, card: u16) -> u8 {
         let _ = card;
         layout::NORMAL
+    }
+    /// The [`split`] bits of split card `card`: fuse (CR 702.102a) and which half
+    /// has aftermath (CR 702.127a). Read for a split card only; zero by default.
+    fn split_flags(&self, card: u16) -> u8 {
+        let _ = card;
+        0
+    }
+    /// Whether some card has an aftermath half (CR 702.127a): false skips the
+    /// graveyard walk for it. False by default.
+    fn has_aftermath(&self) -> bool {
+        false
     }
     /// Whether any card has a non-normal layout (split, flip, double-faced,
     /// meld, Adventurer) or face-down cast ([`Self::has_face_down_cast`]):

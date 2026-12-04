@@ -1,0 +1,23 @@
+# A split card with fuse may be fused only from a hand (CR 702.102a): in a
+# graveyard, with mana for both halves and a permission to cast it there, the
+# fused cast is not offered.
+scenario fuse-is-not-offered-from-a-graveyard
+cites 702.102a
+source cr-rule 702.102a
+seats 2
+format duel
+tag faces cast fuse
+def "Spark and Tide" instant cost {R}{U} alt-cost "{R}{U}" half "Spark Half" half "Tide Half" layout split fuse
+def "Spark Half" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+def "Tide Half" instant cost {U} target player does "LOSE_LIFE r0, #5; RET"
+
+[setup]
+card p1 graveyard "Spark and Tide" as @st
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-face @st 0 fused

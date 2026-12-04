@@ -1,0 +1,40 @@
+# Four seats: an Adventurer commander whose Adventure resolved is in exile on
+# an adventure (CR 716.3d), and its owner may return it to the command zone
+# (CR 903.9a); once there it is no longer on an adventure, so it is offered
+# as a creature spell only through the command zone's cast.
+scenario an-adventurer-commander-returns-to-the-command-zone-after-its-adventure
+cites 716.3d
+source cr-rule 716.3d
+seats 4
+format commander
+tag commander faces cast
+def "Wandering Squire" creature 2/2 cost {1} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+commander p1 "Wandering Squire" as @sq
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}{1}{1}
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @sq command
+count p1 exile 0
+decision p1 priority main1
