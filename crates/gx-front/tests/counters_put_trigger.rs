@@ -3,7 +3,7 @@
 //! `BatchPer::Subject`, CR 603.2, 603.2h, 122.1a): the counters event lowers
 //! to [`TriggerEvent::CountersPut`], the release's subject batch is that one
 //! event (one object cannot be the subject of two batches), and a
-//! `per_turn: 1` limit wraps it in [`TriggerEvent::NthEachTurn`] with one.
+//! `per_turn: 1` limit wraps it in [`TriggerEvent::OnceEachTurn`] (CR 603.2h).
 //! The samples are hand-written in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -70,14 +70,11 @@ fn the_release_lowers_to_one_counters_put_each_turn() {
     };
     assert_eq!(
         event,
-        TriggerEvent::NthEachTurn(
-            Box::new(TriggerEvent::CountersPut {
-                objects: Filter::SameObject(ObjRef::Source),
-                counter: Counter::PlusOne,
-                by: Some(PlayerSet::One(PlayerRef::You)),
-            }),
-            1
-        )
+        TriggerEvent::OnceEachTurn(Box::new(TriggerEvent::CountersPut {
+            objects: Filter::SameObject(ObjRef::Source),
+            counter: Counter::PlusOne,
+            by: Some(PlayerSet::One(PlayerRef::You)),
+        }))
     );
 }
 
