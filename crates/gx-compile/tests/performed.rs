@@ -1,0 +1,147 @@
+//! Compiling `Expr::Performed(i)` and `Expr::Devotion(mask)` (CR 608.2c, 119.3,
+//! 121.1, 700.5): "you gain life equal to the life lost this way" reads the
+//! difference of every seat's life total (a draw: the cards in every hand)
+//! before and after effect `i`; devotion sums the colours' mana symbols over
+//! the permanents you control with `GET`'s `PIPS` property.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::value::Value;
+
+fn num(e: Expr) -> Value {
+    Value::Expr(Box::new(e))
+}
+
+fn compile(effects: Vec<Effect>) -> Result<String, String> {
+    let b = Body {
+        targets: Vec::new(),
+        effects,
+    };
+    let c = routine::compile(&b, &Subtypes::default())?;
+    let mut out = String::new();
+    gx_prog::op::disassemble(&c.ops, &mut out).expect("disassembles");
+    Ok(out)
+}
+
+fn opponents() -> PlayerSet {
+    PlayerSet::Opponents(PlayerRef::You)
+}
+
+fn you() -> PlayerSet {
+    PlayerSet::One(PlayerRef::You)
+}
+
+/// The ops of `want`, one per line, equal to the compiled routine's (the
+/// assembler pads one trailing `RET`).
+#[track_caller]
+fn same(got: &str, want: &[&str]) {
+    let got: Vec<&str> = got.lines().collect();
+    assert_eq!(got[..want.len()], *want, "{got:#?}");
+}
+
+/// "Each opponent loses X life, where X is devotion to black; you gain life
+/// equal to the life lost this way": the life before and after, around the
+/// loss, and the difference is the gain.
+#[test]
+fn a_drain_gains_the_difference_of_the_life_totals() {
+    let lose = Effect::LoseLife(opponents(), num(Expr::Devotion(4)));
+    let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+    let got = compile(vec![lose, gain]).expect("compiles");
+    same(
+        &got,
+        &[
+            // Life before: the sum of every seat in the game still.
+            "LOAD r0, #0",
+            "FOR_EACH_SEAT r1, #0, #5",
+            "GET r2, r1, #6",
+            "ADD r0, r0, r2",
+            "NEXT #1",
+            // Devotion to black (mask 4 in the high byte of the property).
+            "LOAD r3, #0",
+            "FOR_EACH_OBJ r4, #0, #10",
+            "GET r5, r4, #1037",
+            "ADD r3, r3, r5",
+            "NEXT #6",
+            "BATCH_OPEN",
+            "FOR_EACH_SEAT r6, #1, #14",
+            "LOSE_LIFE r6, r3",
+            "NEXT #11",
+            "BATCH_CLOSE",
+            // Life after: what was lost is the decrease.
+            "FOR_EACH_SEAT r1, #0, #19",
+            "GET r2, r1, #6",
+            "SUB r0, r0, r2",
+            "NEXT #15",
+            "MAX r0, r0, #0",
+            "GAIN_LIFE ctx.controller, r0",
+        ],
+    );
+}
+
+/// "Each opponent draws a card; you draw a card for each card drawn this way":
+/// the cards in every hand before and after the draws.
+#[test]
+fn a_draw_counts_the_cards_that_arrived() {
+    let draw = Effect::Draw(opponents(), Value::Fixed(1));
+    let mine = Effect::Draw(you(), num(Expr::Performed(0)));
+    let got = compile(vec![draw, mine]).expect("compiles");
+    same(
+        &got,
+        &[
+            "LOAD r0, #0",
+            "COUNT r2, #0",
+            "SUB r0, r0, r2",
+            "FOR_EACH_SEAT r3, #1, #6",
+            "DRAW r3, #1",
+            "NEXT #3",
+            "COUNT r2, #10",
+            "ADD r0, r0, r2",
+            "MAX r0, r0, #0",
+            "DRAW ctx.controller, r0",
+        ],
+    );
+}
+
+/// A life gain read by a later instruction rises: after minus before.
+#[test]
+fn a_gain_is_read_as_the_rise() {
+    let gain = Effect::GainLife(you(), Value::Fixed(2));
+    let echo = Effect::GainLife(you(), num(Expr::Performed(0)));
+    let got = compile(vec![gain, echo]).expect("compiles");
+    let ops: Vec<&str> = got.lines().collect();
+    assert_eq!(ops[3], "SUB r0, r0, r2", "before: minus the total");
+    assert!(
+        got.contains("ADD r0, r0, r2\nNEXT"),
+        "after: plus the total\n{got}"
+    );
+}
+
+/// A body nothing reads the amount of compiles as it always did.
+#[test]
+fn an_unread_effect_adds_no_reads() {
+    let got = compile(vec![Effect::LoseLife(opponents(), Value::Fixed(1))]).expect("compiles");
+    assert!(!got.contains("GET") && !got.contains("COUNT"), "{got}");
+}
+
+/// A read of an effect that is not a life loss, a life gain or a draw, or of
+/// none, refuses by name.
+#[test]
+fn a_read_of_no_amount_refuses() {
+    let read = |i| Effect::GainLife(you(), num(Expr::Performed(i)));
+    let mill = Effect::Mill(you(), Value::Fixed(1));
+    for effects in [
+        vec![mill, read(0)],
+        vec![read(0)],
+        vec![Effect::GainLife(you(), Value::Fixed(1)), read(3)],
+    ] {
+        assert_eq!(
+            compile(effects).expect_err("refuses"),
+            "compile:performed amount"
+        );
+    }
+}

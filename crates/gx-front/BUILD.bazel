@@ -50,6 +50,7 @@ gx_tests(
         "copy_of",
         "ir_version",
         "lower_index",
+        "performed",
         "readings",
         "sacrifice_effect",
         "source_cache",

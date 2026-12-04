@@ -155,6 +155,8 @@ pub(crate) struct Text<'s> {
     pub(super) arm_regs: [Option<u8>; 2],
     /// The moves a later "this way" count reads (`routine::sacrifice`).
     this_way: sacrifice::ThisWay,
+    /// The effects whose amount a later `Expr::Performed` reads (`arith`).
+    performed: arith::Performed,
 }
 
 /// [`Text::copies`] entry for a target whose original reference is not kept.
@@ -666,6 +668,7 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         token_dest: None,
         arm_regs: [None; 2],
         this_way: sacrifice::ThisWay::new(b),
+        performed: arith::Performed::new(b),
     };
     // CR 608.2h: take each read target's original reference before the first
     // effect, so a read after the target moves uses the stale reference (the
@@ -692,7 +695,11 @@ fn compile_at(b: &Body, st: &Subtypes, trigger: bool) -> Result<Compiled, Refusa
         if fight::collects(&b.effects, i) || created::collects(&b.effects, i) {
             t.lines.push("COLLECT_NEXT s0".into());
         }
+        let open = arith::performed_before(e, i, &mut c, &mut t)?;
         line(e, &mut c, &mut t)?;
+        if let Some(regs) = open {
+            arith::performed_after(e, i, regs, &mut c, &mut t)?;
+        }
     }
     t.lines.push("RET".into());
     let base = c.adds.len();

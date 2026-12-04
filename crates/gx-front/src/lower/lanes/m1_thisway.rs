@@ -6,6 +6,8 @@
 //! |---|---|---|
 //! | `Transition { phase: Before, result: r }` over a sacrifice or a destroy | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
+//! | `Performed(r)` of a life loss, a life gain or a draw | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
+//! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
 //! The release names the earlier instruction by its `result` id; the IR names
 //! it by its index in the body's effects. The shared lowering keeps no id map,
@@ -18,7 +20,8 @@
 //! without one (no such instruction, a mover that is not a sacrifice or a
 //! destroy, a reference inside a nested body, or the "after" phase) refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
-//! refuses `shape:matching this way`.
+//! refuses `shape:matching this way`. A devotion count over any other objects
+//! refuses `shape:mana symbols`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -27,15 +30,23 @@ use crate::json::Value;
 use crate::lower::ability::{ability as lower_ability, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::filter::ObjSet;
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["ObjectSet::Transition", "ObjectSet::Matching"];
+pub const KINDS: &[&str] = &[
+    "ObjectSet::Transition",
+    "ObjectSet::Matching",
+    "Expr::Performed",
+    "Expr::CountManaSymbols",
+];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
+    number: Some(number),
     set: Some(set),
     ..Hooks::NONE
 };
@@ -73,20 +84,67 @@ fn set(v: &Value) -> Answer<ObjSet> {
     }
 }
 
-/// The set a resolved `Transition` node names.
-fn moved(v: &Value) -> Result<ObjSet, Refusal> {
+/// A number that reads what an earlier instruction did, or devotion.
+fn number(v: &Value) -> Answer<Num> {
+    match kind(v) {
+        Some("Performed") => Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i))))),
+        Some("CountManaSymbols") => Some(devotion(v)),
+        _ => None,
+    }
+}
+
+/// The effect index a resolved node carries.
+fn index(v: &Value) -> Result<u8, Refusal> {
     v.get(EFFECT)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
-        .map(ObjSet::Moved)
         .ok_or_else(|| shape("this way source"))
+}
+
+/// Devotion to the listed colours over the permanents the controller controls
+/// (CR 700.5); any other object set refuses.
+fn devotion(v: &Value) -> Result<Num, Refusal> {
+    let a = args(v);
+    let mut mask = 0u8;
+    for c in a.get("colors").and_then(Value::arr).unwrap_or(&[]) {
+        let i = ["White", "Blue", "Black", "Red", "Green"]
+            .iter()
+            .position(|n| c.str() == Some(n))
+            .ok_or_else(|| shape("mana symbols"))?;
+        mask |= 1 << i;
+    }
+    if mask == 0 || !yours(a.get("objects").unwrap_or(&Value::Null)) {
+        return Err(shape("mana symbols"));
+    }
+    Ok(Num::Expr(Box::new(Expr::Devotion(mask))))
+}
+
+/// Whether `objects` is exactly "permanents you control".
+fn yours(objects: &Value) -> bool {
+    let a = args(objects);
+    let f = a.get("filter").unwrap_or(&Value::Null);
+    let who = args(f);
+    kind(objects) == Some("Zone")
+        && kind(a) == Some("Permanent")
+        && a.get("scope")
+            .and_then(|s| s.get("Shared"))
+            .and_then(Value::str)
+            == Some("Battlefield")
+        && kind(f) == Some("ControlledBy")
+        && kind(who) == Some("One")
+        && kind(args(who)) == Some("AbilityController")
+}
+
+/// The set a resolved `Transition` node names.
+fn moved(v: &Value) -> Result<ObjSet, Refusal> {
+    index(v).map(ObjSet::Moved)
 }
 
 /// Whether `v` holds an unresolved `Transition` node anywhere.
 fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
-            (kind(v) == Some("Transition") && v.get(EFFECT).is_none())
+            (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
                 || m.iter().any(|(_, x)| refers(x))
         }
         Value::Arr(xs) => xs.iter().any(refers),
@@ -203,47 +261,80 @@ fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Value>) -> Swap<Value> 
 
 /// The marked replacement of node `n`, read by instruction `j` of `ins`: a
 /// `Transition` of an earlier sacrifice or destroy, or a `Matching` around one
-/// whose filter that mover implies (CR 608.2c). `Ok(None)` leaves the node for
-/// the `set` hook's refusal.
+/// whose filter that mover implies (CR 608.2c); a `Performed` of an earlier
+/// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
+/// node for its hook's refusal.
 fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
-    let (t, filter) = match kind(n) {
-        Some("Transition") => (n, None),
+    let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
+        Some("Transition") => (n, None, MOVERS),
+        Some("Performed") => (n, None, DOERS),
         Some("Matching") => {
             let t = args(n).get("objects").unwrap_or(&Value::Null);
             if kind(t) != Some("Transition") {
                 return Ok(None);
             }
-            (t, Some(args(n).get("filter").unwrap_or(&Value::Null)))
+            (
+                t,
+                Some(args(n).get("filter").unwrap_or(&Value::Null)),
+                MOVERS,
+            )
         }
         _ => return Ok(None),
     };
-    if t.get(EFFECT).is_some() || args(t).get("phase").and_then(Value::str) != Some("Before") {
+    let named = if kind(t) == Some("Performed") {
+        Some(args(t))
+    } else if args(t).get("phase").and_then(Value::str) == Some("Before") {
+        args(t).get("result")
+    } else {
+        None
+    };
+    if t.get(EFFECT).is_some() {
         return Ok(None);
     }
-    let Some(r) = args(t).get("result").and_then(Value::int) else {
+    let Some(r) = named.and_then(Value::int) else {
         return Ok(None);
     };
+    let Some((idx, op)) = mover(ins, j, r, movers)? else {
+        return Ok(None);
+    };
+    if let Some(g) = filter
+        && !implied(g, op)
+    {
+        return Err(shape("matching this way"));
+    }
+    Ok(Some(with(t, EFFECT, Value::Int(idx))))
+}
+
+/// The operations whose moved objects a `Transition` names.
+const MOVERS: &[&str] = &["Sacrifice", "Destroy"];
+
+/// The operations whose amount a `Performed` names.
+const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw"];
+
+/// The instruction before `j` whose `result` id is `r` when its operation is
+/// one of `kinds` and lowers to exactly one effect (so its effect index names
+/// it): that index and its operation.
+fn mover<'a>(
+    ins: &'a [Value],
+    j: usize,
+    r: i64,
+    kinds: &[&str],
+) -> Result<Option<(i64, &'a Value)>, Refusal> {
     let Some(i) = ins[..j].iter().position(|x| {
         kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
     }) else {
         return Ok(None);
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
-    if !matches!(kind(op), Some("Sacrifice" | "Destroy")) {
+    if !kind(op).is_some_and(|k| kinds.contains(&k)) {
         return Ok(None);
     }
-    // The mover must be exactly one effect for its index to name it.
     let before = instructions(&ins[..i])?.len();
     if instructions(&ins[..=i])?.len() != before + 1 {
         return Ok(None);
     }
-    if let Some(g) = filter
-        && !implied(g, args(op))
-    {
-        return Err(shape("matching this way"));
-    }
     let idx = i64::try_from(before).map_err(|_| shape("this way source"))?;
-    Ok(Some(with(t, EFFECT, Value::Int(idx))))
+    Ok(Some((idx, args(op))))
 }
 
 /// Whether the moving operation's own object filter implies `g`: every atom of

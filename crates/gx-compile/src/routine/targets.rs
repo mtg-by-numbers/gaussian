@@ -24,6 +24,8 @@ struct Seen {
     moved: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::Moved(k)`.
     this_way: u8,
+    /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
+    performed: u8,
     returned: u8,
     info_after_return: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))`
@@ -105,6 +107,14 @@ pub(super) fn this_way_mask(b: &Body) -> u8 {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.this_way
+}
+
+/// Bit mask of effect indexes `i` `0..8` the body reads as `Expr::Performed(i)`:
+/// "the life lost this way" (CR 608.2c, 119.3).
+pub(super) fn performed_mask(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.performed
 }
 
 /// Bit mask of cost part indexes `k` the body reads as an object's power
@@ -275,7 +285,8 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Life(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
-            Expr::EventAmount | Expr::Performed(_) | Expr::Devotion(_) | Expr::TimesMutated => {}
+            Expr::EventAmount | Expr::Devotion(_) | Expr::TimesMutated => {}
+            Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),
             Expr::OpponentsWithMore(m) => measure(m, seen),
             Expr::Of(p, o) => match *o {
