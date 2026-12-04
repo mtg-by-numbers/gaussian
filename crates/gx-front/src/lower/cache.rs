@@ -57,6 +57,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("discard.rs", include_str!("discard.rs")),
     ("dmgtrig.rs", include_str!("dmgtrig.rs")),
     ("effects.rs", include_str!("effects.rs")),
+    ("evict.rs", include_str!("evict.rs")),
     ("enter.rs", include_str!("enter.rs")),
     ("families.rs", include_str!("families.rs")),
     ("filter.rs", include_str!("filter.rs")),
@@ -304,7 +305,8 @@ pub fn unseal(file: &[u8]) -> Option<&[u8]> {
 /// `<file name>.tmp-<pid>-<n>` and an atomic rename, so concurrent writers
 /// never truncate an inode another writer already renamed into place. On any
 /// error (including a read-only or missing directory) removes any temporary
-/// file it created and returns silently.
+/// file it created and returns silently. After a successful write it evicts
+/// all but the newest keys of the same cache kind ([`super::evict`]).
 ///
 /// Silent by design: the shared census lives in read-only runfiles (`census_out`),
 /// where a reader that had to re-derive still writes nowhere and reads on.
@@ -325,6 +327,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) {
                 drop(file);
                 if written.is_err() || std::fs::rename(&tmp, path).is_err() {
                     let _ = std::fs::remove_file(&tmp);
+                } else {
+                    super::evict::evict_old_keys(path);
                 }
                 return;
             }

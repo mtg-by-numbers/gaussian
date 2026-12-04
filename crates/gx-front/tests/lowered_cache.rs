@@ -224,3 +224,53 @@ fn every_lowering_source_is_in_lower_sources() {
         "LOWER_SOURCES drifted from src/: missing {missing:?}, not on disk {extra:?}"
     );
 }
+
+/// Writes `path` with an mtime `age_secs` before a fixed base time.
+fn touch(path: &Path, age_secs: u64) {
+    std::fs::write(path, b"x").expect("write");
+    let t = std::time::SystemTime::UNIX_EPOCH
+        + std::time::Duration::from_secs(2_000_000_000 - age_secs);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .expect("open")
+        .set_modified(t)
+        .expect("set mtime");
+}
+
+#[test]
+fn eviction_keeps_the_newest_eight_keys_and_the_written_one() {
+    let dir = scratch("cache-evict");
+    for own in ["faces.jsonl.gz", "oracle-source.jsonl.gz", "manifest.json"] {
+        touch(&dir.join(own), 10_000);
+    }
+    // Twelve keys of each kind; key 0 is the oldest, key 11 the newest.
+    for i in 0..12u64 {
+        let age = 1000 - i * 10;
+        touch(&dir.join(format!("lowered-k{i}.jsonl")), age);
+        touch(&dir.join(format!("lowered-k{i}.idx")), age);
+        touch(&dir.join(format!("verdicts-k{i}.tsv")), age);
+        touch(&dir.join(format!("cmdr-decks-v1-k{i}.tsv")), age);
+    }
+    // The key just written is the oldest, and must survive.
+    write_atomic(&dir.join("lowered-k0.jsonl"), &seal(b"a\n"));
+    let has = |n: &str| dir.join(n).exists();
+    assert!(has("lowered-k0.jsonl") && has("lowered-k0.idx"));
+    for i in 5..12 {
+        assert!(has(&format!("lowered-k{i}.jsonl")), "k{i}");
+    }
+    for i in 1..5 {
+        assert!(!has(&format!("lowered-k{i}.jsonl")), "k{i} jsonl");
+        assert!(!has(&format!("lowered-k{i}.idx")), "k{i} idx");
+    }
+    // Other kinds are evicted only by their own writes; the release is untouched.
+    assert!(has("verdicts-k1.tsv") && has("cmdr-decks-v1-k1.tsv"));
+    for own in ["faces.jsonl.gz", "oracle-source.jsonl.gz", "manifest.json"] {
+        assert!(has(own), "{own}");
+    }
+    write_atomic(&dir.join("verdicts-k11.tsv"), &seal(b"a\n"));
+    write_atomic(&dir.join("cmdr-decks-v1-k11.tsv"), &seal(b"a\n"));
+    assert!(!has("verdicts-k0.tsv") && !has("cmdr-decks-v1-k3.tsv"));
+    assert!(has("verdicts-k5.tsv") && has("cmdr-decks-v1-k5.tsv"));
+    assert!(!has_tmp_file(&dir));
+}
