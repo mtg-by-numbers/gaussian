@@ -151,10 +151,11 @@ fn a_split_ability_repeats_its_own_table() {
     assert!(row.tokens.abilities.iter().all(|t| t.len() == 1));
 }
 
-/// #441, CR 605.1a: a targeted ability is not a mana ability, so its colour
-/// choice is not split into per-colour abilities; it is refused.
+/// #441, CR 605.1a, 608.2d: a targeted ability is not a mana ability, so its
+/// colour choice is not split into per-colour abilities; it is made on
+/// resolution, one ability.
 #[test]
-fn targeted_colour_choice_is_refused() {
+fn targeted_colour_choice_is_one_ability() {
     let mut a = five_colour();
     if let Ability::Activated { body, .. } = &mut a {
         body.targets.push(Target {
@@ -164,8 +165,9 @@ fn targeted_colour_choice_is_refused() {
         });
     }
     let c = artifact("", vec![a]);
-    let e = compile(&c, &Subtypes::default()).expect_err("refused");
-    assert_eq!(e, "engine:mana choice outside an ability");
+    let row = compile(&c, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.abilities.len(), 1);
+    assert!(!row.abilities[0].mana);
 }
 
 /// #441, CR 605.1a: an untargeted choice ability that is a mana ability

@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 106 | Group title | none | `definition` | none |
-| 106.1 | Mana is the resource that pays costs; a count of mana of one chosen type | `gx-core::mana`; `gx-front::lower::mana` `Repeat` (a count made once) | `definition` | follows |
+| 106.1 | Mana is the resource that pays costs; a count of mana of one chosen type | `gx-core::mana`; `gx-front::lower::mana` `Repeat` (a count made once); a choice of type in a mana ability is one ability per type (`gx-compile::routine::mana_choices`, `layout::mana_split`), anywhere else (a spell, a trigger, an ability with a target or that draws) one `CHOOSE_VALUE` of one option per type on resolution, then that type's `ADD_MANA` (`gx-compile::routine::flow::mana_pick`, CR 608.2d; crate test `mana_choice_resolution`); one limited to the commander's identity outside a mana ability refuses `engine:mana choice outside an ability` | `definition` | follows |
 | 106.1a | Five colours of mana | `gx-prog::table` mana types | `table` | follows |
 | 106.1b | Six types of mana, colourless included | `gx-prog::table` mana types (3-bit type) | `table` | follows |
 | 106.2 | Mana symbols represent mana and costs | `gx-ir::cost` pip kinds | `front` | follows |

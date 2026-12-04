@@ -42,6 +42,8 @@ mod manatrig;
 mod nth;
 pub use keyword::keyword_bit;
 mod paid;
+mod split;
+pub use split::mana_split;
 pub(crate) mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, this_of, zone_change};
 pub mod counters;
@@ -502,7 +504,7 @@ fn abilities<'a>(
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
                 // choice is made at resolution (CR 605.1a, 608.2d).
-                let split = routine::mana_choices(body)?;
+                let split = mana_split(cost, limits, body, st)?;
                 let (t, e) = (
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),

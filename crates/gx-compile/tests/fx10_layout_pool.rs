@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::{compile, identity};
-use gx_compile::{effects, routine, tokens};
+use gx_compile::{effects, tokens};
 use gx_front::{lower, ogram};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -21,9 +21,11 @@ use gx_ir::keyword::Keyword;
 fn rows_of(a: &Ability) -> usize {
     match a {
         Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) | Ability::Scoped(_) => 1,
-        Ability::Activated { body, .. } => routine::mana_choices(body)
-            .expect("compiled")
-            .map_or(1, |v| v.len()),
+        Ability::Activated { cost, limits, body } => {
+            gx_compile::layout::mana_split(cost, limits, body, &Subtypes::default())
+                .expect("compiled")
+                .map_or(1, |v| v.len())
+        }
         _ => 0,
     }
 }
