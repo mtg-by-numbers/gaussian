@@ -125,6 +125,9 @@ pub(super) fn statics(
                 p,
                 t,
             ),
+            // The `double-size` effect word's part; a `static` word never
+            // makes one, and the walk reads each object's own size.
+            SubOp::Double => (layer::L7C, Op::Double, 0, 0, 0),
             SubOp::Grant(k) => {
                 let arg = if m == Mutation::GrantedWardIgnored {
                     k & !(0xFFu64 << gx_view::chars::WARD_ARG)

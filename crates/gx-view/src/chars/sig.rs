@@ -18,3 +18,19 @@ pub const STATUS: u32 = SPARE + 8;
 pub const KEYWORDS: u32 = STATUS + 16;
 const _: () = assert!(KEYWORDS + 48 == 128);
 const _: () = assert!(KEYWORDS == super::kw::AT);
+
+/// Field `bits` wide at `at` of the signature word `s`.
+pub(super) fn field(s: u128, at: u32, bits: u32) -> u64 {
+    ((s >> at) & ((1u128 << bits) - 1)) as u64
+}
+
+/// `s` with the field `bits` wide at `at` set to `v`.
+pub(super) fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
+    let m = ((1u128 << bits) - 1) << at;
+    *s = (*s & !m) | (((v as u128) << at) & m);
+}
+
+/// The signature word of entry `e`.
+pub(super) fn of(e: &gx_state::store::d06_layers::ChEntry) -> u128 {
+    u128::from_le_bytes(e.signature)
+}

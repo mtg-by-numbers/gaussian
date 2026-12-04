@@ -63,6 +63,9 @@ pub enum Op {
     /// read from the store each walk ([`crate::chars::chosen`]); a source with
     /// no mark adds nothing.
     AddChosenType,
+    /// Layer 7c: power and toughness each become twice their value as the walk
+    /// has them so far (CR 613.4c, 613.8b).
+    Double,
 }
 
 /// Bit 18 of [`Op::SetPtCount`]'s `arg`: count cards in the effect
@@ -103,6 +106,7 @@ impl Op {
                 | Self::ModPtCount
                 | Self::SetPtCount
                 | Self::Switch
+                | Self::Double
         )
     }
 }

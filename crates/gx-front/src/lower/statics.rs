@@ -145,10 +145,19 @@ pub(super) fn grantable(k: Keyword) -> Result<Keyword, Refusal> {
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
     match kind(c) {
-        Some("Pump") => Ok(Change::Pump {
-            power: amount(a.get("power").unwrap_or(&Value::Null))?,
-            toughness: amount(a.get("toughness").unwrap_or(&Value::Null))?,
-        }),
+        Some("Pump") => {
+            let p = a.get("power").unwrap_or(&Value::Null);
+            let t = a.get("toughness").unwrap_or(&Value::Null);
+            // A doubling pump reads each affected object's own size, not a
+            // number the static carries (CR 613.4c, 613.8b).
+            if let Some(c) = super::effects::pump_of_affected(p, t) {
+                return c;
+            }
+            Ok(Change::Pump {
+                power: amount(p)?,
+                toughness: amount(t)?,
+            })
+        }
         Some("GrantKeyword") => {
             let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;

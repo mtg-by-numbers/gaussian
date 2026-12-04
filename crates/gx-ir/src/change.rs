@@ -25,4 +25,7 @@ pub enum Change {
         /// Toughness delta.
         toughness: crate::value::Value,
     },
+    /// Layer 7c: power and toughness each become twice their current value, the
+    /// value the walk holds for that object (CR 613.4c, 701.10a).
+    Double,
 }

@@ -31,6 +31,9 @@ pub enum SubOp {
     Pump(i16, i16),
     /// Layer-7c dynamic pump `(p, t)` per battlefield permanent matching `(types_any, rel)`.
     PumpPer(i16, i16, u16, u8),
+    /// Layer 7c: each affected object's power and toughness double what the
+    /// earlier effects made them (`double-size`, CR 613.4c, 613.8b).
+    Double,
     Grant(u64),
 }
 

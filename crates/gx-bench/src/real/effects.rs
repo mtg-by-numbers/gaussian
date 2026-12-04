@@ -35,6 +35,8 @@ fn part_of(e: EffectPart) -> Part {
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
         // A counted base size is a CDA's (`effect_op` answers `None` for one).
         COp::SetPtCount(a) => (layer::L7A, Op::SetPtCount, a, 1, 1),
+        // CR 613.4c: the walk reads the object's own size, so no operand.
+        COp::Double => (layer::L7C, Op::Double, 0, 0, 0),
     };
     Part {
         layer,
