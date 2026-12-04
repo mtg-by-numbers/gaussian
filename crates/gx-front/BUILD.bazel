@@ -51,6 +51,7 @@ gx_tests(
         "census_out",
         "copy_of",
         "event_subject_cond",
+        "history_filter",
         "ir_version",
         "lower_index",
         "performed",

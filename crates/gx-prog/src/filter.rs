@@ -380,6 +380,12 @@ impl Filter {
         n
     }
 
+    /// Whether an atom tests the source's per-turn damage seats (CR 510.2),
+    /// so [`FilterCx::mark`] must be filled: one bit test.
+    pub const fn reads_mark(&self) -> bool {
+        self.needs & needs::MARK != 0
+    }
+
     /// The read-sets of the bits in `mask` and of the atoms, as 02
     /// "Read-sets and write-sets" lists them: the compiler calls it once.
     pub fn with_reads(mut self) -> Self {
@@ -441,6 +447,12 @@ impl Filter {
                 atom::PROTECTOR => {
                     chars |= cf::CHARS_CONTROLLER;
                     ctx |= f::DESIGNATION;
+                }
+                // CR 510.2: the candidate's controller against the source's
+                // link-pool damage record.
+                atom::DEALT_TO_CONTROLLER => {
+                    chars |= cf::CHARS_CONTROLLER;
+                    ctx |= f::LINK;
                 }
                 atom::EVENT_GROUP => ctx |= f::STACK,
                 // CR 115.3: compares the candidate's reference with the context's.
@@ -528,6 +540,9 @@ pub struct FilterCx {
     /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
     /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
     pub targets: [u32; MAX_TARGET_REFS],
+    /// Seats the source dealt combat damage this turn (CR 510.2), filled only
+    /// for a filter that [reads it](Filter::reads_mark).
+    pub mark: u16,
 }
 
 impl FilterCx {
@@ -544,6 +559,7 @@ impl FilterCx {
         x: 0,
         x1: 0,
         targets: [0; MAX_TARGET_REFS],
+        mark: 0,
     };
 }
 
@@ -656,6 +672,11 @@ fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)>
                     && ((c.sig >> sig::CTL) as u8).trailing_zeros() == u32::from(cx.protector)
                     && (c.sig >> sig::CTL) as u8 != 0,
             ),
+            1,
+        ),
+        // CR 510.2: one shift and one mask test of the controller's one-hot seat.
+        atom::DEALT_TO_CONTROLLER => (
+            i16::from((c.sig >> sig::CTL) as u8 as u16 & cx.mark != 0),
             1,
         ),
         // CR 508.1b: the seat the candidate's attacker attacks, 0 when it is

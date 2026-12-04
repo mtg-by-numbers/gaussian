@@ -198,6 +198,8 @@ fn apply_where(
                 _ => patch::OWNER_EQ,
             };
         }
+        // CR 510.2: `filter-hurt-by-source` (`cr2_queries`) is `HasKeyword(MAX)`.
+        Where::HasKeyword(u64::MAX) => push_atom(f, atom::DEALT_TO_CONTROLLER, cmp::EQ, 1)?,
         Where::HasKeyword(kw) if m != Mutation::FilterKeywordIgnored => {
             let bits = u128::from(*kw) << sig::KEYWORDS;
             c.mask |= bits;
@@ -253,16 +255,14 @@ fn apply_where(
         // the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
         Where::ProtectorControls => protector_where(f, c, m)?,
-        // CR 400.7: the source's card, in whatever zone it is now, compared by
-        // slot (`SourceCardComparesIncarnation` compares the whole reference).
+        // CR 400.7: the source's card in any zone, by slot
+        // (`SourceCardComparesIncarnation`: the whole reference).
         Where::NotSourceCard if m == Mutation::SourceCardComparesIncarnation => {
             push_atom(f, atom::SOURCE, cmp::NE, 1)?;
         }
         Where::NotSourceCard => push_atom(f, atom::SOURCE_CARD, cmp::NE, 1)?,
-        // CR 607.2: the creature type or colour the source chose as it
-        // entered, which the tester reads from the source's mark
-        // (`ChosenAtomIgnoresMark` drops the atom instead, so it matches every
-        // object).
+        // CR 607.2: the type or colour the source chose as it entered, read
+        // from its mark (`ChosenAtomIgnoresMark` drops the atom: all match).
         Where::ChosenType if m == Mutation::ChosenAtomIgnoresMark => {}
         Where::ChosenType => push_atom(f, atom::CHOSEN_TYPE, cmp::EQ, 1)?,
         Where::ChosenColour if m == Mutation::ChosenAtomIgnoresMark => {}

@@ -235,6 +235,9 @@ pub struct StaticRow {
 /// A face's static abilities, in printed order (`layout::Row::statics`).
 pub type Rows = Vec<StaticRow>;
 
+/// The refusal of the damage-history filter in a static's scope (CR 510.2).
+const HISTORY_IN_STATIC: &str = "engine:history filter in a static";
+
 fn atom(why: &str) -> Refusal {
     format!("engine:static filter {why}")
 }
@@ -298,10 +301,12 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // The program filter reads the source's choice (CR 607.2).
         Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
         Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
-        // Seam M1-IR2 (M1L-25, M1S-7): built by those lanes.
+        // Seam M1-IR2 (M1L-25): built by that lane.
         Filter::Counters { .. } => return Err("engine:counter filter not built".into()),
+        // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
+        // the source's seat mask; a static's affected set is read with none.
         Filter::DealtDamageToControllerBySource => {
-            return Err("engine:damage history filter not built".into());
+            return Err(HISTORY_IN_STATIC.into());
         }
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
@@ -350,6 +355,10 @@ fn no_part(c: &Change) -> Refusal {
 /// `rules_only` is [`all_rules`] of the static's changes, decided by [`row`].
 fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Scope, Refusal> {
     let pf = crate::filter::compile(filter, Site::Other, st)?;
+    // CR 510.2: a scope is read with no seat mask, so a history atom would never hold.
+    if pf.reads_mark() {
+        return Err(HISTORY_IN_STATIC.into());
+    }
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }

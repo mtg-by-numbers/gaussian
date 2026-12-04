@@ -297,6 +297,21 @@ pub(crate) fn legal_x_mask_prepared<
     legal_bits::<true, J, L, G, C>(cx, spec, (v, si, z, ctl, n), (by, colours, q), (fx, base))
 }
 
+/// The seats `source` dealt combat damage this turn (CR 510.2) for a filter
+/// that reads them ([`filter::Filter::reads_mark`]), else 0 with the store
+/// untouched: the mask a [`FilterCx`] carries for the damage-history atom.
+pub fn mark_of<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &filter::Filter,
+    source: u32,
+) -> u16 {
+    if f.reads_mark() {
+        crate::marks::damage_seats(g, source)
+    } else {
+        0
+    }
+}
+
 /// The X stack object `q` announced (CR 107.3a): a spell's or an activated
 /// ability's `cast_x`; 0 for a triggered ability, whose `cast_x` holds its
 /// subject's row (D17), and for no object; [`filter::X_UNANNOUNCED`] for a
