@@ -374,6 +374,19 @@ fn exclusive_modes(modes: &[(u8, Vec<Effect>)], seen: &mut Seen) {
     seen.returned = joined;
 }
 
+/// The two lists of a choose-one instruction (CR 608.2d): only one happens,
+/// as with a modal spell's modes.
+fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
+    let before = seen.returned;
+    let mut joined = before;
+    for v in lists {
+        seen.returned = before;
+        effects(v, seen);
+        joined |= seen.returned;
+    }
+    seen.returned = joined;
+}
+
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
@@ -438,6 +451,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 seen.returned |= after_then;
             }
             Effect::May(v) => effects(v, seen),
+            // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
+            Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
             Effect::Intervening(c) => cond(c, seen),
             Effect::Library(l) => library(l, seen),
             Effect::Modal(m) => exclusive_modes(&m.modes, seen),

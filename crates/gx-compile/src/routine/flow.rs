@@ -216,6 +216,13 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             fill(t, jump, format!("JUMP_IF {d}, #{other}"));
             fill(t, skip, format!("JUMP #{end}"));
         }
+        // CR 608.2d: "you may choose one": one decision, with "neither" its last option.
+        Effect::May(steps) if matches!(steps.as_slice(), [Effect::ChooseOne(_)]) => {
+            if let [Effect::ChooseOne(arms)] = steps.as_slice() {
+                choose_one(arms, true, c, t)?;
+            }
+        }
+        Effect::ChooseOne(arms) => choose_one(arms, false, c, t)?,
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {
             // A mana ability refuses a `May` in `layout` (CR 605.1a).
@@ -241,6 +248,48 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Intervening(_) => return Err("compile:intervening if not first".into()),
         _ => return Err("engine:flow".into()),
     }
+    Ok(())
+}
+
+/// Compiles "choose one of two instruction lists" (CR 608.2d, 700.2):
+/// `CHOOSE_VALUE rD, #(OPTION_BASE + n), ctx.controller` poses the numbered
+/// options, option 0 the first list and option 1 the second; with `neither`
+/// (the "may" around the choice) option 2 does neither. One decision, so a
+/// reader never sees a yes or no.
+fn choose_one(
+    arms: &[Vec<Effect>; 2],
+    neither: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let d = t.reg()?;
+    let n = if neither { 3 } else { 2 };
+    t.lines.push(format!(
+        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
+        gx_prog::op::OPTION_BASE + n
+    ));
+    let none = if neither {
+        let e = t.reg()?;
+        t.lines.push(format!("EQ r{e}, r{d}, #2"));
+        Some((e, hole(t)))
+    } else {
+        None
+    };
+    let second = hole(t);
+    for x in &arms[0] {
+        super::line(x, c, t)?;
+    }
+    let skip = hole(t);
+    let at_second = t.pc();
+    for x in &arms[1] {
+        super::line(x, c, t)?;
+    }
+    let end = t.pc();
+    if let Some((e, at)) = none {
+        fill(t, at, format!("JUMP_IF r{e}, #{end}"));
+    }
+    fill(t, second, format!("JUMP_IF r{d}, #{at_second}"));
+    fill(t, skip, format!("JUMP #{end}"));
     Ok(())
 }
 

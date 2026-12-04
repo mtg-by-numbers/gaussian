@@ -59,6 +59,7 @@ pub(crate) mod library;
 mod modal;
 pub mod name;
 pub(crate) mod object;
+pub mod option;
 mod pay;
 pub(crate) mod set;
 
@@ -101,6 +102,10 @@ macro_rules! family {
                 use self::set as $m;
                 $e
             }
+            kind::OPTION => {
+                use self::option as $m;
+                $e
+            }
             kind::TYPE => {
                 use self::chosen as $m;
                 $e
@@ -123,6 +128,8 @@ const DEST: usize = offset_of!(FrameChoose, dest);
 const REG: usize = offset_of!(FrameChoose, reg);
 const PICKED: usize = offset_of!(FrameChoose, picked);
 const START: usize = offset_of!(FrameChoose, start);
+/// The option count of an `OPTION` choice (`filter` is otherwise unused).
+const FILTER: usize = offset_of!(FrameChoose, filter);
 /// The pick set: one bit per slot, after the record.
 const SET: usize = FrameChoose::SIZE;
 
@@ -499,6 +506,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::NAME {
         return name::deliver_picks(cx, f).map(|()| 0);
     }
+    if k == kind::OPTION {
+        return option::deliver_picks(cx, f).map(|()| 0);
+    }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
@@ -603,6 +613,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::NAME {
         return name::answer(cx, f, action);
     }
+    if k == kind::OPTION {
+        return option::answer(cx, f, action);
+    }
     if matches!(k, kind::TYPE | kind::COLOUR) {
         return chosen::answer(cx, f, action);
     }
@@ -670,6 +683,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     if ckind(cx, f) & 0x0f == kind::NAME {
         name::list(cx, sink);
+        return Ok(());
+    }
+    if ckind(cx, f) & 0x0f == kind::OPTION {
+        option::list(cx, f, sink);
         return Ok(());
     }
     if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR) {

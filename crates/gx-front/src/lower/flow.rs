@@ -2,7 +2,7 @@
 //!
 //! An `If` instruction lowers to `Effect::If` (its condition, then its
 //! `then` and `otherwise` bodies, CR 608.2c), an `Optional` one whose
-//! decider is the ability's controller to `Effect::May` (608.2d), and a
+//! decider is the ability's controller to `Effect::May` (608.2d), a `ChooseOne` of two lists to `Effect::ChooseOne` (608.2d), and a
 //! triggered ability's intervening "if" to a leading `Effect::Intervening`
 //! (603.4). A trigger event with a condition (`EventSpec::Filtered`) lowers
 //! its event as any other and its condition to the same leading effect,
@@ -27,6 +27,7 @@ use std::cell::RefCell;
 pub const KINDS: &[&str] = &[
     "Instruction::If",
     "Instruction::Optional",
+    "Instruction::ChooseOne",
     "Condition::Compare",
     "Condition::Controls",
     "Condition::ObjectMatches",
@@ -41,7 +42,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/4";
+pub const VERSION: &str = "flow/5";
 
 std::thread_local! {
     /// The kicker costs of the face being lowered, in card order (CR
@@ -134,8 +135,22 @@ pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
         } else {
             Err(shape("optional decider"))
         }),
+        // CR 608.2d: the controller chooses one of two instruction lists.
+        Some("ChooseOne") => Some(choose_one(a)),
         // A for-each-player instruction: the players family, else `None`.
         _ => super::players::instruction(i),
+    }
+}
+
+/// A `ChooseOne` instruction's arguments `a` (CR 608.2d): the controller's
+/// choice of exactly two instruction lists, none offered from a set.
+fn choose_one(a: &Value) -> Result<Effect, Refusal> {
+    if kind(field(a, "decider")) != Some("AbilityController") {
+        return Err(shape("choose one decider"));
+    }
+    match (field(a, "offered"), field(a, "options").arr()) {
+        (Value::Null, Some([x, y])) => Ok(Effect::ChooseOne(Box::new([effects(x)?, effects(y)?]))),
+        _ => Err(shape("choose one options")),
     }
 }
 
@@ -209,6 +224,7 @@ fn tests_source(e: &Effect) -> bool {
             otherwise,
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
         Effect::May(v) => v.iter().any(tests_source),
+        Effect::ChooseOne(a) => a.iter().flatten().any(tests_source),
         Effect::Intervening(c) => cond(c),
         Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
         Effect::ModalPick(p) => p

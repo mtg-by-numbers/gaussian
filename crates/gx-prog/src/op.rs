@@ -33,3 +33,10 @@ pub mod spec {
 // Program records from docs/hld/layouts/02-*.toml (tools/gen/layouts.py);
 // generated at build time, never committed.
 include!(env!("GX_GEN_LAYOUTS"));
+
+/// The choice-slot immediate of `CHOOSE_VALUE` that offers `n` options is
+/// `OPTION_BASE + n` (CR 608.2d, 700.2; `gx-core::control::choose::option`);
+/// immediate 0 chooses a card name.
+pub const OPTION_BASE: u16 = 0x100;
+/// The most options a `CHOOSE_VALUE` option choice offers.
+pub const OPTION_MAX: u16 = 8;

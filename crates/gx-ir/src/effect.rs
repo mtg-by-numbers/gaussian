@@ -246,6 +246,9 @@ pub enum Effect {
         /// How much.
         amount: Value,
     },
+    /// The controller chooses one of two instruction lists on resolution and
+    /// does it (CR 608.2d): "choose one: A or B" inside a resolving ability.
+    ChooseOne(Box<[Vec<Effect>; 2]>),
 }
 
 /// An ability's announced targets and its effects in order.

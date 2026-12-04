@@ -60,7 +60,7 @@ fn flow_registers_its_kinds() {
     ] {
         assert!(flow::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(flow::VERSION, "flow/4");
+    assert_eq!(flow::VERSION, "flow/5");
 }
 
 /// CR 608.2c: "if you control two or more creatures, draw a card" with no
