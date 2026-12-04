@@ -9,7 +9,6 @@
 
 use gx_prog::spell::Pips;
 use gx_state::event::emit::{close_mark_logged, open_mark_logged};
-use gx_state::event::rollback;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
@@ -187,7 +186,7 @@ pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Err(StepError::OutOfRange);
     }
     let h = MarkHandle(cx.read(at + lay.mark, 4) as u32);
-    rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     Ok(false)
 }
 

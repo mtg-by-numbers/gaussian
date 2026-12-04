@@ -5,7 +5,6 @@
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 
 use gx_state::event::emit::open_mark_logged;
-use gx_state::event::rollback;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -90,7 +89,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(&mut body, FLAGS - H, &[r.flags]);
     put(&mut body, FACE - H, &[r.face, r.cast_as]);
     if let Err(e) = cx.push(FrameKind::Cast, stage::PROPOSE, &body) {
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
     Ok(())

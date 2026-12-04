@@ -31,7 +31,7 @@ use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::emit::close_mark_logged;
-use gx_state::event::{EmitStore, Event, EventKind as K, rollback, stack_word};
+use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -416,7 +416,7 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     Ok(Flow::Continue)
 }
 

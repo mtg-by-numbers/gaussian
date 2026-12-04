@@ -8,7 +8,6 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use gx_state::event::emit::close_mark_logged;
-use gx_state::event::rollback;
 use gx_state::journal::MarkHandle;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -172,7 +171,7 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if let Err(e) = new_targets_stage(cx, n, start) {
         let top = cx.top().ok_or(StepError::NoGame)?;
         let h = MarkHandle(cx.read(top.at as usize + MARK, 4) as u32);
-        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
     Ok(())
