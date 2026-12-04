@@ -23,7 +23,10 @@ pub struct Hosts {
 }
 
 /// A keyword (CR 702) with a signature bit and an engine reader.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+///
+/// Not `Copy`: a protection quality is an object [filter](crate::filter::Filter),
+/// which owns its subtype names (CR 702.16a).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Keyword {
     /// 702.9.
     Flying,
@@ -101,6 +104,11 @@ pub enum Keyword {
     Flanking,
     /// 702.174a: gift, the 601.2b option to promise an opponent a gift.
     Gift,
+    /// 702.16a: protection from the objects a quality matches (CR 702.16a:
+    /// a quality is a colour, a card type, a subtype, a mana value, or any
+    /// other property of an object). Boxed because a filter may name a
+    /// keyword ([`crate::filter::Filter::Keyword`]).
+    ProtectionFrom(Box<crate::filter::Filter>),
 }
 
 impl Keyword {

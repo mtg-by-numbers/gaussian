@@ -189,6 +189,10 @@ pub struct Row {
     pub effects: crate::effects::Rows,
     /// Face bytes of its parameterised keywords (`crate::mech`).
     pub mech: crate::mech::Mech,
+    /// The compiled filters of its "protection from a quality" keywords
+    /// (CR 702.16a), served by `Program::protection_filters`; at most
+    /// [`crate::mech::MAX_PROTECTION_FILTERS`].
+    pub protection_filters: Vec<gx_prog::filter::Filter>,
     /// How it enters the battlefield (CR 614.1c; [`crate::enter`]).
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
@@ -414,7 +418,7 @@ fn abilities<'a>(
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
         match a {
             Ability::Keyword(k) => {
-                crate::mech::keyword(*k, c, row)?;
+                crate::mech::keyword(k.clone(), c, row, st)?;
                 ta.resize(row.abilities.len(), Vec::new());
                 ea.resize(row.abilities.len(), Vec::new());
             }

@@ -27,6 +27,7 @@ pub mod mech;
 pub mod modal;
 pub mod pay;
 mod poc;
+pub mod protection;
 pub mod replace;
 pub mod rule;
 pub mod statics;
@@ -258,6 +259,9 @@ impl Program for RealBook {
     }
     fn ward_life(&self, card: u16, _: u8) -> u8 {
         mech::ward_life(&self.rows, card)
+    }
+    fn protection_filters(&self, card: u16, _: u8) -> &[gx_prog::filter::Filter] {
+        protection::filters(&self.rows, card)
     }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(card, i)

@@ -3,6 +3,7 @@
 
 gx_alloc::install!();
 
+use gx_compile::filter::Subtypes;
 use gx_compile::layout::{MAX_ABILITIES, Row};
 use gx_compile::mech::keyword;
 use gx_ir::card::Card;
@@ -25,6 +26,7 @@ fn fortify_on_a_non_fortification_refuses_fortify_variant() {
         Keyword::Fortify(ManaCost::default()),
         &artifact("Equipment"),
         &mut Row::default(),
+        &Subtypes::default(),
     );
     assert_eq!(e, Err("engine:fortify variant".to_owned()));
 }
@@ -36,6 +38,7 @@ fn equip_on_a_non_equipment_refuses_equip_variant() {
         Keyword::Equip(ManaCost::default()),
         &artifact("Fortification"),
         &mut Row::default(),
+        &Subtypes::default(),
     );
     assert_eq!(e, Err("engine:equip variant".to_owned()));
 }
@@ -49,6 +52,7 @@ fn a_full_face_refuses_ability_count() {
         Keyword::Equip(ManaCost::default()),
         &artifact("Equipment"),
         &mut row,
+        &Subtypes::default(),
     );
     assert_eq!(e, Err("engine:ability count".to_owned()));
 }

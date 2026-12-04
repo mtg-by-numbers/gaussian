@@ -81,6 +81,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         // The rest take a parameter, so the front end writes the argument after
         // the kind instead of naming a `Keyword::<name>` kind.
         K::Protection(_) => None, // 702.16a: the colours of a protection mask
+        K::ProtectionFrom(_) => None, // 702.16a: the objects a quality matches
         K::Landwalk(_) => None,   // 702.14a: the basic land types walked
         K::Enchant(_) => None,    // 702.5a: the hosts the Aura may enchant
         K::Equip(_) => None,      // 702.6a: the equip mana cost
@@ -123,7 +124,7 @@ fn every_keyword_the_front_end_accepts_has_a_row() {
         let name = front_name(&k).unwrap_or_else(|| panic!("{k:?} has no front-end name"));
         assert_eq!(
             Keyword::of(name),
-            Some(k),
+            Some(k.clone()),
             "Keyword::of({name:?}) must round-trip to {k:?}"
         );
         let count = CONTRACT.iter().filter(|row| row.kind == name).count();
@@ -140,6 +141,7 @@ fn every_keyword_the_front_end_accepts_has_a_row() {
 fn a_parameterised_keyword_has_no_front_name_and_no_row() {
     let parameterised = [
         Keyword::Protection(0),
+        Keyword::ProtectionFrom(Box::new(gx_ir::filter::Filter::Any)),
         Keyword::Landwalk(0),
         Keyword::Enchant(gx_ir::keyword::Hosts {
             types: 0,
@@ -156,7 +158,9 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
     for k in parameterised {
         assert_eq!(front_name(&k), None, "{k:?} takes a parameter");
         assert!(
-            !CONTRACT.iter().any(|row| Keyword::of(row.kind) == Some(k)),
+            !CONTRACT
+                .iter()
+                .any(|row| Keyword::of(row.kind) == Some(k.clone())),
             "CONTRACT must have no row for the parameterised {k:?}"
         );
     }

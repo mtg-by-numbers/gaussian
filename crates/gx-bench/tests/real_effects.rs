@@ -475,12 +475,12 @@ fn a_keyword_grant_on_a_target() {
         .changes
         .iter()
         .find_map(|c| match c {
-            Change::GrantKeyword(k) => Some(*k),
+            Change::GrantKeyword(k) => Some(k.clone()),
             _ => None,
         })
         .expect("keyword grant");
     assert_eq!(x.on, Recipient::Target(0));
-    let bit = gx_compile::layout::keyword_bit(k);
+    let bit = gx_compile::layout::keyword_bit(k.clone());
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
     let mut mine = Vec::with_capacity(8);
     let armed = gx_alloc::check::arm();

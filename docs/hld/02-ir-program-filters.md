@@ -150,7 +150,9 @@ none, 1 Aura, 2 Equipment, 3 Fortification; CR 301.5, 301.6, 303.4) and
 `landwalk` in bits 2–6 (the basic land type bitset in WUBRG order; CR 702.14a),
 leaving bit 7 free; bytes 1–2 hold `enchant` (u16, the card types an Aura's host
 must have one of, 0 for any permanent; CR 702.5a); byte 3 holds `protection`
-(u8, the colours the face has protection from; CR 702.16a). `landwalk` is the
+(u8: bits 0–4 the colours the face has protection from, bit 5 protection from
+everything, bit 6 that its printed quality filters also protect it; CR 702.16a,
+702.16j). `landwalk` is the
 fifth byte of layer-0 facts (a fourth field beside `attach`, `enchant` and
 `protection`) and shares byte 0 with `attach` because `attach` has four values
 (2 bits) and `landwalk` covers five basic land types (5 bits), keeping the
@@ -619,8 +621,16 @@ flowchart LR
 
 - **(a)** `Keyword` carries the parameter; `gx-compile::mech` sets the bit and
   the face bytes of `Row::mech` (`attach`, `enchant`, `protection`,
-  `landwalk`, served as `Face` fields): protection from colours (702.16a; any
-  other quality refuses `engine:protection quality`), landwalk for a basic land
+  `landwalk`, served as `Face` fields): protection from colours (702.16a) as a
+  mask, and protection from a quality that is not a colour (702.16a: a subtype,
+  a card type, a mana value, or a union of them) as the quality's object filter,
+  compiled at `Site::Other` (it holds in any zone) onto `Row::protection_filters`
+  with bit 6 of the byte set (`gx_view::chars::PROTECTION_FILTERED`, read on a
+  cold path); a quality that matches every object sets bit 5 instead
+  (702.16j); a quality the front end cannot read, a compiled quality that
+  reads the ability's source, attachment or entry choice (the protection
+  checks fill only the protected permanent's controller), or more than four
+  qualities on one face refuses `engine:protection quality`; landwalk for a basic land
   type (702.14a; `engine:landwalk variant` otherwise), enchant (702.5a: the
   hosts' card types become the face's enchant restriction and the Aura spell's
   target; enchant player, graveyard cards, a subtype or a controller relation
@@ -649,7 +659,9 @@ flowchart LR
 The program serves these face bytes (w7-attached): the real-card program
 (`gx-bench::real::mech`) copies each row's `attach`, `enchant`, `protection`
 and `landwalk` into the face it builds once per card, so `Program::face` stays
-one copy, and answers `has_landwalk` (some row has landwalk) and
+one copy; answers `protection_filters` from each row's compiled filters
+(`gx-bench::real::protection`), which the engine reads only for a face with
+bit 6 of `protection` set; and answers `has_landwalk` (some row has landwalk) and
 `basic_land_subtypes` (the five basic land types' ids from the one subtype
 table its faces and filters share) from two fields set when it is built. An
 Aura spell then enters attached (CR 303.4a, 608.3c), equip attaches (702.6a),

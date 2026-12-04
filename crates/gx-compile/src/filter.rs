@@ -238,7 +238,7 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::ChosenColour => {
             Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
-        Filter::Keyword(k) => sig_lit(keyword_at(*k)?, neg),
+        Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {

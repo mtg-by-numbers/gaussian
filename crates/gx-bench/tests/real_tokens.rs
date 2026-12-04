@@ -270,7 +270,7 @@ fn want(f: &TokenFace) -> (i16, i16, u8, u16, u64) {
     }
     let ty = f.types.iter().fold(0u16, |m, &t| m | 1 << (t as u32));
     let kw = f.abilities.iter().fold(0u64, |m, a| match a {
-        Ability::Keyword(k) => m | keyword_bit(*k),
+        Ability::Keyword(k) => m | keyword_bit(k.clone()),
         _ => m,
     });
     (p, t, c, ty, kw)
