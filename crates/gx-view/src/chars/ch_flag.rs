@@ -22,3 +22,12 @@ pub const MUST_ATTACK: u8 = 128;
 pub const RULE_SHIFT: u32 = 4;
 /// The bits an [`super::Op::Rule`] part sets.
 pub const RULE_BITS: u8 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;
+/// The bit of an [`super::Op::Rule`] part's `arg` that names the signature's
+/// spare byte rather than the flags byte.
+pub const RULE_SPARE_SHIFT: u32 = 4;
+
+/// The signature's spare byte, one rules effect per bit (CR 613.11).
+pub mod spare {
+    /// The object does not untap during its controller's untap step (CR 502.3).
+    pub const CANT_UNTAP: u8 = 1;
+}

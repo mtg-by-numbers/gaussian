@@ -49,3 +49,8 @@ holds = "power and toughness after layer 7"
 bit = 8
 name = "CHARS_CONTROLLER"
 holds = "the layer-2 controller filters read"
+
+[[field]]
+bit = 9
+name = "CHARS_RULES"
+holds = "rules effects that are not the four flags-byte rule bits (CR 613.11; the signature's spare byte)"

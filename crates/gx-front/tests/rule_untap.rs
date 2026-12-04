@@ -1,0 +1,70 @@
+//! Untap-step lowering (`gx_front::lower::rule`, CR 502.3, 613.11):
+//! `RuleChange::UntapStep` with `behavior: "Skip"` and
+//! `players: One(ControllerOf(Affected))` lowers to
+//! `Change::Rule(Rule::CantUntap)`; every other shape keeps its refusal.
+
+gx_alloc::install!();
+
+use gx_front::ir::change::Change;
+use gx_front::ir::rule::Rule;
+use gx_front::json;
+use gx_front::lower::{families, rule};
+
+fn change(text: &str) -> Option<Result<Change, String>> {
+    let v = json::parse(text.as_bytes()).expect("valid json");
+    rule::change(&v)
+}
+
+fn refused(args: &str) -> String {
+    change(&format!(r#"{{"kind":"Rule","args":{args}}}"#))
+        .expect("asked")
+        .expect_err("refused")
+}
+
+/// CR 502.3: "does not untap during its controller's untap step" lowers.
+#[test]
+fn the_untap_step_rule_lowers_to_cant_untap() {
+    let text = r#"{"kind":"Rule","args":{"UntapStep":{"behavior":"Skip","players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Affected"}}}}}}"#;
+    let res = change(text).expect("asked");
+    assert_eq!(
+        res,
+        Ok(Change::Rule(Box::new(Rule::CantUntap))),
+        "the release shape lowers"
+    );
+    assert_eq!(Rule::CantUntap.code(), (6, 0));
+}
+
+/// Any other behavior or player set refuses by shape; another key by name.
+#[test]
+fn other_untap_step_shapes_keep_their_refusals() {
+    for (args, why) in [
+        (
+            r#"{"UntapStep":{"behavior":"Untap","players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Affected"}}}}}"#,
+            "shape:untap step behavior",
+        ),
+        (
+            r#"{"UntapStep":{"behavior":"Skip","players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Source"}}}}}"#,
+            "shape:untap step who",
+        ),
+        (
+            r#"{"UntapStep":{"behavior":"Skip","players":{"kind":"All"}}}"#,
+            "shape:untap step who",
+        ),
+        (
+            r#"{"UntapStep":{"behavior":"Skip","players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Affected"}}},"extra":true}}"#,
+            "RuleChange::UntapStep",
+        ),
+    ] {
+        assert_eq!(refused(args), why, "{args}");
+    }
+}
+
+/// The family registers the two new kinds at `rule/6`.
+#[test]
+fn the_family_registers_the_untap_step_kinds() {
+    assert_eq!(rule::VERSION, "rule/6");
+    for k in ["RuleChange::UntapStep", "UntapBehavior::Skip"] {
+        assert!(rule::KINDS.contains(&k), "{k}");
+        assert!(families::lowered(k), "{k}");
+    }
+}

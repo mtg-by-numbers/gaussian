@@ -271,7 +271,10 @@ exchanges without a per-card part entry.
 copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
 `7a` CDA P/T, `7b` set P/T, `7c` modify P/T and counters, `7d` switch, then
 `player` (613.10) and `rules` (613.11). Layers 2 to 6 apply CDA entries first
-(613.3).
+(613.3). The rules layer's four flags-byte bits are the attack and block
+restrictions and the attack requirement; bit 0 of the signature's `spare`
+byte is "does not untap during its controller's untap step"
+(`gx_view::chars::cant_untap`, CR 502.3).
 
 ```mermaid
 flowchart TB
