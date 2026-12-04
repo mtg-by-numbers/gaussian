@@ -12,7 +12,10 @@ flowchart LR
   Q -->|record layout| SZ["Struct sizes"]
   Q -->|code bloat| BL["llvm-lines / bloat"]
   Q -->|suite or sweep| GX["gaussian tools"]
+  Q -->|whole Commander games| CM["Commander games"]
 ```
+
+The whole table: [Commander game profiles](commander-games.md) measures one four-seat M1 table phase by phase, symbol by symbol.
 
 ## Callgrind
 
