@@ -221,6 +221,7 @@ fn walk(
             let code = match r {
                 Relation::You => REL_YOU,
                 Relation::Opponent => REL_OPPONENT,
+                Relation::TargetPlayer(_) => return Err("engine:target player not built".into()),
             };
             if *rel != 0 && *rel != code {
                 return Err(ATOM.into());

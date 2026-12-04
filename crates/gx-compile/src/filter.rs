@@ -227,6 +227,7 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Token => st(status::TOKEN),
         Filter::Attacking => st(status::ATTACKING),
         Filter::Blocking => st(status::BLOCKING),
+        Filter::AttackingPlayer(_) => return Err("engine:attacking player not built".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
@@ -239,6 +240,12 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
             Lit::Atom(atom::CHOSEN_COLOUR, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
         Filter::Keyword(k) => sig_lit(keyword_at(k.clone())?, neg),
+        // CR 115.1: a relation to the player chosen as a target has no patch
+        // yet, and `relation_patch` reads only "you" and "an opponent".
+        Filter::Controller(Relation::TargetPlayer(_))
+        | Filter::Owner(Relation::TargetPlayer(_)) => {
+            return Err("engine:target player not built".into());
+        }
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),
         Filter::Compare(p, c, Value::Fixed(n)) => {

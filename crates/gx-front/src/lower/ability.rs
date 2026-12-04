@@ -374,7 +374,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 // CR 120.2, 120.3: the object itself deals the damage.
                 source @ ObjRef::Target(_) => Effect::DamageFrom { source, to, amount },
                 // Neither is an object a damage instruction can name.
-                ObjRef::AttachedToSource | ObjRef::SourceCard | ObjRef::Paid(_) => {
+                ObjRef::AttachedToSource
+                | ObjRef::AttachedToSourceLki
+                | ObjRef::SourceCard
+                | ObjRef::Paid(_) => {
                     return Err(shape("damage source"));
                 }
             }

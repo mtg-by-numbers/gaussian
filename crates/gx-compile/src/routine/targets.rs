@@ -11,7 +11,7 @@ use gx_ir::arith::Expr;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::value::Value;
@@ -136,6 +136,16 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         // engine form.
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
+        ObjRef::AttachedToSourceLki => {}
+    }
+}
+
+/// A filter's relation atom: `Relation::TargetPlayer(i)` is about the player
+/// chosen as target `i`, so the body reads target register `i` (CR 115.1).
+fn relation(r: Relation, seen: &mut Seen) {
+    match r {
+        Relation::You | Relation::Opponent => {}
+        Relation::TargetPlayer(i) => note(i, seen),
     }
 }
 
@@ -196,6 +206,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         Filter::Not(x) => filter(x, seen),
         Filter::SameObject(o) => obj_ref(*o, seen),
         Filter::Compare(_, _, v) => value(v, seen),
+        Filter::Controller(r) | Filter::Owner(r) | Filter::AttackingPlayer(r) => relation(*r, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
@@ -203,8 +214,6 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Colour(_)
         | Filter::Colourless
         | Filter::Multicoloured
-        | Filter::Controller(_)
-        | Filter::Owner(_)
         | Filter::Zone(_)
         | Filter::Tapped
         | Filter::Attacking
@@ -344,6 +353,8 @@ fn library(l: &Library, seen: &mut Seen) {
             filter(f, seen);
         }
         Library::RevealFound(_) => {}
+        // CR 702.75a: `n` and `link` are numbers, so no target is named.
+        Library::Hideaway { .. } => {}
     }
 }
 
@@ -359,6 +370,18 @@ fn damage_excess(source: &ObjRef, to: &ObjRef, amount: &Value, seen: &mut Seen) 
         note_info(i, seen);
     }
     value(amount, seen);
+}
+
+/// A conditional's two bodies (CR 608.2c): a return in one branch does not
+/// reach a read in the other, so both are read from the same entry state.
+fn branches(c: &Cond, then: &[Effect], otherwise: &[Effect], seen: &mut Seen) {
+    cond(c, seen);
+    let before = seen.returned;
+    effects(then, seen);
+    let after_then = seen.returned;
+    seen.returned = before;
+    effects(otherwise, seen);
+    seen.returned |= after_then;
 }
 
 /// The modes of a choose-one spell (CR 700.2a): only one happens, so a return
@@ -445,15 +468,7 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 cond: c,
                 then,
                 otherwise,
-            } => {
-                cond(c, seen);
-                let before = seen.returned;
-                effects(then, seen);
-                let after_then = seen.returned;
-                seen.returned = before;
-                effects(otherwise, seen);
-                seen.returned |= after_then;
-            }
+            } => branches(c, then, otherwise, seen),
             Effect::May(v) => effects(v, seen),
             // CR 608.2d: one of the two lists happens, as a modal spell's mode does.
             Effect::ChooseOne(arms) => exclusive_lists(&arms[..], seen),
@@ -487,6 +502,20 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 obj_set(set, seen);
             }
             Effect::PlayCards(p) => obj_set(&p.set, seen),
+            // CR 601.3: the card the permission allows to be cast; the cast
+            // itself reads its own characteristics.
+            Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+            // CR 615.1: the sources whose damage the shield prevents.
+            Effect::CreateShield(x) => filter(&x.sources, seen),
+            // CR 118.9: the linked card is not a target of this instruction.
+            Effect::PlayHidden { .. } => {}
+            // CR 603.12: the reflexive trigger's body is the controller's own.
+            Effect::Reflexive { body, .. } => effects(&body.effects, seen),
+            Effect::SacrificeAny { players, set } => {
+                player_set(players, seen);
+                obj_set(set, seen);
+            }
+            Effect::PutFromHand { filter: f, .. } => filter(f, seen),
         }
     }
 }

@@ -214,7 +214,7 @@ fn object_property(a: &Value) -> Option<Expr> {
         o @ (ObjRef::Source | ObjRef::Target(_) | ObjRef::Paid(_)) => o,
         // Neither is a routine operand: the source's card is a filter atom,
         // and no routine holds the object the source is attached to.
-        ObjRef::AttachedToSource | ObjRef::SourceCard => return None,
+        ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki | ObjRef::SourceCard => return None,
     };
     Some(Expr::Of(p, o))
 }
