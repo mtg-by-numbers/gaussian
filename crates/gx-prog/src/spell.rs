@@ -578,4 +578,8 @@ pub mod leg {
     /// decision, and the activator may stop once the total is reached. No
     /// summoning sickness test (CR 302.6).
     pub const TAP_POWER: u8 = 14;
+    /// Not paid: reduces the mana cost's generic part by `n` for each
+    /// permanent the activator controls that passes the filter (CR 601.2f);
+    /// `n` is the per-object amount. Counted when the total is locked.
+    pub const REDUCE_EACH: u8 = 15;
 }

@@ -4,7 +4,8 @@
 //! ability's X, [`power_x`]), tap chosen permanents (one of them a creature
 //! for its power, [`tap`]), discard chosen cards, pay life; and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
-//! only as an instant, only if you control ...: [`requires`]).
+//! only as an instant, only if you control ...: [`requires`]) and a
+//! reduction of the mana total (`reduce`).
 //!
 //! They are paid at stage [`super::stage::COSTS`], after the mana and
 //! `{T}` (so those find the source where it was, 601.2h lets the parts be
@@ -44,6 +45,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 mod identity_life;
 mod loyalty;
 mod power_x;
+pub(super) mod reduce;
 mod requires;
 mod tap;
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
@@ -342,6 +344,9 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             leg::ONCE_PER_TURN => once = true,
             leg::INSTANT_ONLY => {}
+            // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
+            // it is applied where the total is locked ([`reduce`]).
+            leg::REDUCE_EACH => {}
             // CR 602.1b, 602.5: checked as the activation begins, so a
             // permanent a mana ability sacrifices later (`gone`) still counts.
             leg::REQUIRES_CONTROL => {
@@ -485,8 +490,12 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
         // An activation instruction, not a cost: it was checked when the
         // ability was offered and is never paid; a permanent it counted may
-        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h).
-        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL => cx.set(at + PART, 1, next(i))?,
+        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h). The
+        // reduction is not a part either: it lowered the total when that was
+        // locked (CR 601.2f, 118.7).
+        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL | leg::REDUCE_EACH => {
+            cx.set(at + PART, 1, next(i))?
+        }
         // CR 702.122a: any number of creatures whose total power is at least
         // `n`, ending on `DONE` or when none is left to tap.
         leg::TAP_POWER => {

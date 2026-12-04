@@ -13,6 +13,8 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+pub mod act_cond;
+pub mod act_mods;
 pub mod cache;
 mod census;
 pub mod census_out;
@@ -220,6 +222,11 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Blocking",
     "ObjectFilter::IsCard",
     "ObjectFilter::InZone",
+    // Activation-rule modifiers (CR 602.5, 601.2f): the "costs less per"
+    // reduction is `act_mods`; any other modifier it does not lower refuses
+    // there by `shape:activation cost modifier`, never silently dropped.
+    "ActivationRule::Cost",
+    "Change::ActivationRule",
     // Effects (CR 701, 119, 120, 121, 122).
     "Operation::DealDamage",
     "Operation::DealDamageWith",

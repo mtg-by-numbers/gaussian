@@ -83,13 +83,30 @@ pub enum TriggerEvent {
     Batch(Box<TriggerEvent>),
 }
 
+/// An activation condition (CR 602.5b): the ability may be begun only while
+/// it holds.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActCond {
+    /// The activator controls at least `n` permanents that pass `filter`.
+    /// `filter` never names the controller or the zone: the activation leg
+    /// adds both.
+    Controls {
+        /// How many permanents the activator must control.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+}
+
 /// Timing limits of an activated ability (CR 602.5).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Limits {
     /// Only as a sorcery (CR 602.5d).
     pub sorcery: bool,
     /// Only once each turn (CR 602.5b).
     pub once_each_turn: bool,
+    /// Only while the condition holds (CR 602.5b).
+    pub cond: Option<ActCond>,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a
