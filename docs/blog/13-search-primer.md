@@ -5,7 +5,7 @@ the one that does best. This page explains how gorge's search bots do it in a
 four-seat Commander pod: the game tree, cards the bot cannot see, what "400
 simulations" buys, how deep that reaches and where the time goes.
 
-![One simulation, end to end](img/13-one-sim.svg)
+![One simulation deals a guessed world, walks the tree, adds one node, scores it once and backs the score up.](img/13-one-sim.svg)
 
 One simulation deals a guessed world, walks down the tree grown so far, adds one
 node, scores it once and adds the score to every edge it passed. The visit counts
@@ -64,7 +64,7 @@ A decision's possible answers are edges; each leads to a position with a decisio
 of its own, for whichever seat acts next. In Commander that is often not you: a
 spell resolves only after every seat passes in a row (CR 117.4).
 
-![Part of a four-seat game tree](img/13-four-seat-tree.svg)
+![In a four-seat pod, "I cast a creature" is three opponents' decisions deep before the board changes.](img/13-four-seat-tree.svg)
 
 So "I cast a creature" is three opponents' decisions deep before the board changes,
 and each opponent chooses with cards you cannot see. The whole tree is far out of
@@ -75,7 +75,7 @@ one decision with 388 options ([`options.go:230-232`](https://github.com/adams-s
 
 ### Monte Carlo tree search repeats one cheap step
 
-![The four steps of one simulation](img/13-steps.svg)
+![Monte Carlo tree search repeats four steps: select, expand one node, evaluate it once, back up.](img/13-steps.svg)
 
 Select the best-scoring edges down to an untried one; expand it into one new node;
 evaluate that node once; back the score up every edge passed. When the budget is
@@ -112,20 +112,11 @@ arithmetic is this page's; the formula is gorge's.
 
 ### Four seats need a value per seat
 
-![The same choice valued two ways](img/13-paranoid-maxn.svg)
+![With four seats one value is not enough: what B prefers depends on B's own chances, so each seat gets its own.](img/13-paranoid-maxn.svg)
 
 With two seats one number is enough. With four it is not: when B chooses whom to
 attack, what B prefers depends on B's own chances. The vectors in the picture are
 illustrative.
-
-```mermaid
-flowchart LR
-  D{"opponents<br/>in the tree?"} -->|"no (gorge default)"| BP["base policy<br/>plays them"]
-  D -->|"yes"| M{"MaxN?"}
-  M -->|no| PA["paranoid:<br/>1 - Q"]
-  M -->|yes| MX["max-n:<br/>own entry"]:::key
-  MX -->|"5+ seats"| PA
-```
 
 By default gorge's search plays every opponent decision with the base policy, so it
 finds a best reply to that bot ([`options.go:287-290`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/options.go#L287-L290)). With opponent
@@ -141,7 +132,7 @@ split evenly is paranoid under max-n's name, so gorge refuses it
 
 ### "MageZero-style" search is AlphaZero's loop with a rules engine as the simulator
 
-![The AlphaZero-style loop](img/13-az-loop.svg)
+![The network gives the search its prior and value, and learns both from the search's own games.](img/13-az-loop.svg)
 
 A network gives the prior and the value; it learns from the search's own games (the
 prior from root visit shares, the value from results); a new network plays only if
@@ -174,11 +165,11 @@ search that could see them chose differently on 5 of 6 probe positions, and the 
 searches did not move at all ([`search.md:64`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/search.md#L64)). So every
 simulation plays in a **world**.
 
-![A redeal makes worlds that differ only in what the seat cannot see](img/13-redeal.svg)
+![A redeal keeps everything the seat has seen and reshuffles only what it cannot see.](img/13-redeal.svg)
 
 ### Two ways to use many worlds: PIMC and IS-MCTS
 
-![PIMC against IS-MCTS](img/13-pimc-ismcts.svg)
+![PIMC searches a few worlds face up and adds the answers; IS-MCTS deals a fresh world per simulation through one tree.](img/13-pimc-ismcts.svg)
 
 gorge's default is IS-MCTS: a fresh redeal per simulation through one shared tree,
 with the legality rule built into selection ([`redeal.go:71-74`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/redeal.go#L71-L74),
@@ -197,7 +188,7 @@ network the two results that exist disagree; see the
 
 ### Strategy fusion: planning as if you will peek later
 
-![Strategy fusion flips a decision](img/13-fusion.svg)
+![Searching each world face up credits you with the right later choice in every world, one you could never make blind.](img/13-fusion.svg)
 
 PIMC searches each world face up, so it credits you with the right later choice for
 each world, a choice you can never make blind. The numbers in the picture are
@@ -249,7 +240,7 @@ seed still deals the same worlds ([`redeal_test.go:211`](https://github.com/adam
 
 ### Seeds: every world is a pure function of the decision
 
-![Where each random number comes from](img/13-seeds.svg)
+![Every random number comes from one seed chain, game to seat to decision to world, so a search can be replayed.](img/13-seeds.svg)
 
 The seed chain runs game seed, seat seed, decision seed, then one seed per world, per
 simulation's chance and per base-policy stream
@@ -259,7 +250,7 @@ same shape, with domain tags for simulations and redeals.
 
 ### The honest root: even the bot's own copy of the game is a redeal
 
-![On a hosted table the bot never touches the live engine](img/13-honest-root.svg)
+![On a hosted table the bot searches a redealt copy and never touches the live engine.](img/13-honest-root.svg)
 
 The host redeals the live position once per decision and hands the bot that copy
 ([`honestroot.go:30-52`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/searchseat/honestroot.go#L30-L52)); the search redeals again per simulation.
@@ -284,16 +275,6 @@ falls back to the real cards ([`seat.go:360-367`](https://github.com/adams-shaun
 at most 400 new nodes, then the most-visited option. No gorge bot defaults to 400; it
 is the research pages' setting "where the time budget allows"
 ([`search.md:10`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/search.md#L10)).
-
-```mermaid
-flowchart LR
-  F["fork"] --> R["redeal"]
-  R --> W["walk by PUCT"]
-  W --> X["expand one node"]
-  X --> E["evaluate once"]
-  E --> B["back up"]:::key
-  B -->|"next simulation"| F
-```
 
 The budget is simulations per searched decision; a decision the tree does not own
 costs none. A host adds a 2-second deadline per searched decision
@@ -338,13 +319,7 @@ marks are the alternative ([Copy, undo or play it out](09-search-copy-undo-playo
 
 ### What that costs in time
 
-```mermaid
-xychart-beta
-  title "gorge, two seats: µs per simulation (measured by gorge, wall time)"
-  x-axis ["25 sims", "100 sims", "1,000 sims"]
-  y-axis "µs per simulation" 0 --> 2000
-  bar [989, 1411, 1736]
-```
+<div class="stats cols3"><div class="stat"><span class="stat-q">At 25 simulations</span><span class="stat-v">989 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div><div class="stat"><span class="stat-q">At 100 simulations</span><span class="stat-v">1,411 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div><div class="stat"><span class="stat-q">At 1,000 simulations</span><span class="stat-v">1,736 µs</span><span class="stat-u">per simulation</span><span class="stat-c">gorge, two seats, wall time</span></div></div>
 
 Cost per simulation grows with the budget, because a deeper tree means a longer
 replay ([`bots.md:60-67`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/performance/bots.md#L60-L67)). dirac's rows are 44.6, 52.4 and
@@ -369,7 +344,7 @@ replay ([`bots.md:60-67`](https://github.com/adams-shaun/gorge/blob/28d54c578e2a
 
 ### How 400 simulations split across worlds
 
-![Three ways to spend a budget over worlds](img/13-worlds.svg)
+![A budget can walk many worlds once each, or a few worlds many times; gorge's default is one world per simulation.](img/13-worlds.svg)
 
 With the default, 400 simulations walk 400 worlds once each through one tree. The pod
 bot can deal fewer ([`gorged.go:536`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/gorged/gorged.go#L536)).
@@ -380,13 +355,13 @@ The first simulation scores the search root itself; after that each simulation a
 one visit to one root option ([`tree.go:395-396`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/tree.go#L395-L396)). The move is the
 most-visited option, ties to option 0 ([`tree.go:692-701`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/tree.go#L692-L701)).
 
-```mermaid
-xychart-beta
-  title "Toy: root visits after 400 simulations"
-  x-axis ["Pass", "Cast creature", "Remove blocker", "Hold a trick", "Activate"]
-  y-axis "visits" 0 --> 160
-  bar [47, 150, 113, 32, 58]
-```
+<figure class="bars">
+<div class="bar"><span>Pass</span><span class="t"><i style="--v:0.313"></i><b>47</b></span></div>
+<div class="bar hi"><span>Cast creature</span><span class="t"><i style="--v:1.000"></i><b>150</b></span></div>
+<div class="bar"><span>Remove blocker</span><span class="t"><i style="--v:0.753"></i><b>113</b></span></div>
+<div class="bar"><span>Hold a trick</span><span class="t"><i style="--v:0.213"></i><b>32</b></span></div>
+<div class="bar"><span>Activate</span><span class="t"><i style="--v:0.387"></i><b>58</b></span></div>
+<figcaption>Toy: the best option, cast creature, takes the most of 400 visits, and every other option keeps some.</figcaption></figure>
 
 Toy: five options with true win rates 0.50, 0.58, 0.54, 0.45 and 0.48, each score that
 rate plus noise of up to ±0.3, PUCT with c = 1.5, uniform prior, first-play urgency 0.1,
@@ -433,13 +408,14 @@ per dirac transition (measured at `2872018f7b`), two-thirds of a priority decisi
 
 ### Where a dirac simulation's time goes
 
-```mermaid
-xychart-beta
-  title "dirac, two seats, 200 sims, network: share of search CPU (%)"
-  x-axis ["Engine stepping", "Network priors", "Base policy", "New world", "Leaf value", "Other"]
-  y-axis "% of CPU" 0 --> 45
-  bar [41, 27, 16, 4, 3, 9]
-```
+<figure class="bars">
+<div class="bar hi"><span>Engine stepping</span><span class="t"><i style="--v:1.000"></i><b>41%</b></span></div>
+<div class="bar"><span>Network priors</span><span class="t"><i style="--v:0.659"></i><b>27%</b></span></div>
+<div class="bar"><span>Base policy</span><span class="t"><i style="--v:0.390"></i><b>16%</b></span></div>
+<div class="bar"><span>New world</span><span class="t"><i style="--v:0.098"></i><b>4%</b></span></div>
+<div class="bar"><span>Leaf value</span><span class="t"><i style="--v:0.073"></i><b>3%</b></span></div>
+<div class="bar"><span>Other</span><span class="t"><i style="--v:0.220"></i><b>9%</b></span></div>
+<figcaption>Stepping the engine is the largest share of a dirac simulation's CPU; the network's priors come second (two seats, 200 sims).</figcaption></figure>
 
 CPU profile from [`gnn.md:87`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/site/research/gnn.md#L87); "Other" is the remainder
 (**Added:** the source lists no "other"; 41 + 27 + 16 + 4 + 3 = 91).
@@ -451,13 +427,14 @@ Each simulation adds at most one node, so a 400-simulation tree has at most 401 
 [`search.go:382`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/dirac/search/search.go#L382)). Spread over four to six options per node, that is
 only a few levels.
 
-```mermaid
-xychart-beta
-  title "Toy: nodes at each depth, 4 options per node, 400 simulations"
-  x-axis ["1", "2", "3", "4", "5", "6"]
-  y-axis "nodes" 0 --> 170
-  bar [4, 16, 53, 120, 156, 51]
-```
+<figure class="bars">
+<div class="bar"><span>depth 1</span><span class="t"><i style="--v:0.026"></i><b>4</b></span></div>
+<div class="bar"><span>depth 2</span><span class="t"><i style="--v:0.103"></i><b>16</b></span></div>
+<div class="bar"><span>depth 3</span><span class="t"><i style="--v:0.340"></i><b>53</b></span></div>
+<div class="bar"><span>depth 4</span><span class="t"><i style="--v:0.769"></i><b>120</b></span></div>
+<div class="bar hi"><span>depth 5</span><span class="t"><i style="--v:1.000"></i><b>156</b></span></div>
+<div class="bar"><span>depth 6</span><span class="t"><i style="--v:0.327"></i><b>51</b></span></div>
+<figcaption>Toy: 400 simulations over four options per node reach only six levels, and most nodes sit at depths 4 and 5.</figcaption></figure>
 
 Toy: every node has the same options and a uniform prior; each child's true value
 moves up to ±0.15 from its parent's and each score adds noise up to ±0.15; PUCT
@@ -508,7 +485,7 @@ modes, "may" triggers, small choices and multi-target picks
 ([`options.go:16-32`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/options.go#L16-L32)). The base policy's own answer must be a candidate,
 and candidates are capped at six ([`options.go:119-121`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/options.go#L119-L121)).
 
-![What the walk does after one tree edge](img/13-walk.svg)
+![Between two tree edges the base policy answers every decision the tree does not own.](img/13-walk.svg)
 
 Everything else (ordering triggers, paying mana, a window where only "pass" is legal)
 is answered inside the walk by the base policy, from random streams seeded the same in
@@ -516,7 +493,7 @@ every simulation ([`env.go:214-219`](https://github.com/adams-shaun/gorge/blob/2
 
 ### After the real move, the tree is thrown away
 
-![No tree statistics cross decisions](img/13-no-reuse.svg)
+![Every search starts from a fresh root; no tree statistics carry over to the next decision.](img/13-no-reuse.svg)
 
 Every search builds a fresh root node ([`tree.go:400-404`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/tree.go#L400-L404)). Tree reuse was
 left out on purpose ([`2026-09-27-alphazero-mcts-design.md:151-153`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/docs/design/2026-09-27-alphazero-mcts-design.md#L151-L153)); only
@@ -525,7 +502,7 @@ Replan and Reuse ([`instkeys.go:28-43`](https://github.com/adams-shaun/gorge/blo
 
 ## 7. Rollouts: play the game out instead of estimating it
 
-![Two ways to score a position](img/13-rollout.svg)
+![gorge scores a leaf once with its value function and never plays it out.](img/13-rollout.svg)
 
 gorge's tree search scores each leaf once and never plays it out
 ([`tree.go:1-8`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/tree.go#L1-L8)). The design's reason: "search whose rollouts are the
@@ -546,7 +523,7 @@ control in a different test ([`search.md:20-22`](https://github.com/adams-shaun/
 
 ## Limiting the search tree
 
-![Eight ways to limit the tree](img/13-strategies.svg)
+![Every way to limit the tree either spends the budget better or shrinks what it must cover.](img/13-strategies.svg)
 
 Every strategy either spends the budget better or shrinks what it must cover.
 

@@ -35,6 +35,8 @@ pub(super) struct Row {
     pub(super) faces: Vec<usize>,
     /// Its layout (gx-view `ce::part::layout`).
     pub(super) layout: u8,
+    /// The `split` bits of a split card (`aftermath`; `Program::split_flags`).
+    pub(super) split: u8,
     /// Triggered abilities (CR 603.1).
     pub(super) triggers: Vec<TriggerRow>,
     /// The triggered abilities the row grants to another object in layer 6,

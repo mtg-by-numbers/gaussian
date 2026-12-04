@@ -1,0 +1,34 @@
+# An Adventure spell that is countered never resolves, so it is not exiled on
+# an adventure: it goes to its owner's graveyard (CR 716.3d, 701.6a).
+scenario a-countered-adventure-goes-to-its-owners-graveyard
+cites 716.3d 701.6a
+source cr-rule 716.3d
+seats 2
+format duel
+tag faces stack
+def "Wandering Squire" creature 2/2 cost {1} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Hush Snare" instant cost {U} target spell does "COUNTER r0; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+mana p1 {R}
+card p2 hand "Hush Snare" as @snare
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 cast @snare target @sq
+p2 pass
+p1 pass
+
+[expect]
+zone @sq graveyard
+count p1 exile 0
+life p2 20
+not-castable-face @sq 0

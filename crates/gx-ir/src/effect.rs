@@ -36,6 +36,10 @@ pub enum TargetKind {
     Any,
     /// Chosen only if the gift was promised (CR 702.174m).
     GiftOnly(TargetBase),
+    // SEAM-LOW-1 (seam 12-04)
+    /// Chosen only if the spell was kicked (CR 702.33g, 601.2c): "if this
+    /// spell was kicked, also target ...".
+    KickedOnly(TargetBase),
 }
 
 /// Which players a target that may name a player may name (CR 102.2, 115.1c).
@@ -117,6 +121,15 @@ pub enum Counter {
     Stun,
     /// Page (CR 122.1: a counter with no rules meaning of its own).
     Page,
+    // SEAM-LAY-1 (LAY-S1, seam 12-04)
+    /// Lore (CR 122.1, 715.3): a Saga's progress.
+    Lore,
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// Level (CR 122.1, 711.2): a leveler's progress.
+    Level,
+    /// Charge (CR 122.1: a counter with no rules meaning of its own; a
+    /// Spacecraft's station counters are charge counters, 722.2).
+    Charge,
 }
 
 /// What damage is dealt to (CR 120.1).
@@ -398,6 +411,21 @@ pub enum Effect {
         /// The value register the number tapped is bound to.
         bind: u8,
     },
+    // SEAM-LAY-1 (LAY-T1, seam 12-04)
+    /// Each permanent of the set transforms (CR 701.27a).
+    Transform(ObjSet),
+    /// Each permanent of the set converts (CR 701.28a).
+    Convert(ObjSet),
+    // SEAM-LAY-1 (LAY-X1, seam 12-04)
+    /// The controller unlocks a locked door of each Room of the set (CR 709.5f).
+    UnlockDoor(ObjSet),
+    /// The controller locks or unlocks a door of each Room of the set (CR
+    /// 709.5f-g).
+    LockOrUnlockDoor(ObjSet),
+    /// Each permanent of the set becomes prepared (CR 723.3a).
+    Prepare(ObjSet),
+    /// Each permanent of the set becomes unprepared (CR 723.3b).
+    Unprepare(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.

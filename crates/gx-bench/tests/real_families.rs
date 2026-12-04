@@ -556,7 +556,10 @@ fn counter_ids_agree() {
             c::LOYALTY,
             c::DEFENSE,
             c::STUN,
-            c::PAGE
+            c::PAGE,
+            c::LORE,
+            c::LEVEL,
+            c::CHARGE
         ),
         (
             v::PLUS_ONE,
@@ -564,7 +567,10 @@ fn counter_ids_agree() {
             v::LOYALTY,
             v::DEFENSE,
             v::STUN,
-            v::PAGE
+            v::PAGE,
+            v::LORE,
+            v::LEVEL,
+            v::CHARGE
         )
     );
     assert_eq!(

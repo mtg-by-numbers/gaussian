@@ -1,0 +1,35 @@
+# "No target is legal" is decided over the whole fused spell (CR 608.2b): with
+# both halves' targets gone it does not resolve, so the left half's
+# untargeted gain of life does not happen.
+scenario fuse-a-fused-spell-with-every-target-illegal-does-not-resolve
+cites 702.102d 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag faces cast fuse resolve
+def "Rend and Rout" instant cost {R}{B} half "Rend Half" half "Rout Half" layout split fuse
+def "Rend Half" instant cost {R} target creature does "DESTROY r0; GAIN_LIFE ctx.controller, #5; RET"
+def "Rout Half" instant cost {B} target creature does "DESTROY r0; RET"
+def "Quarry Ox" creature 3/3
+def "Marsh Toad" creature 1/1
+
+[setup]
+card p1 hand "Rend and Rout" as @rr
+card p2 battlefield "Quarry Ox" as @ox
+card p2 battlefield "Marsh Toad" as @toad
+mana p1 {R}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rr face 0 as fused target @ox target @toad
+p1 op EXILE @ox
+p1 op EXILE @toad
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+zone @rr graveyard

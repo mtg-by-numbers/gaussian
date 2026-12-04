@@ -43,6 +43,7 @@ impl DivBook {
             players: true,
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
+            kicked_only: false,
         };
         Self {
             base: StandInBook::new(),

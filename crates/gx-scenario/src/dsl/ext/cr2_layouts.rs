@@ -41,8 +41,21 @@ fn face_cast(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
             c.i += 1;
             4
         }
+        Some("aftermath") => {
+            c.i += 1;
+            11
+        }
+        Some("fused") => {
+            c.i += 1;
+            2
+        }
         None => 0,
-        Some(w) => return err(line, format!("cast mode {w:?}: half, inset or prototype")),
+        Some(w) => {
+            return err(
+                line,
+                format!("cast mode {w:?}: half, fused, inset, prototype or aftermath"),
+            );
+        }
     };
     Ok(vec![Arg::Handle(h), Arg::Int(face), Arg::Int(mode)])
 }
@@ -67,12 +80,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "castable-face",
         parse: face_cast,
-        help: "castable-face @h N [half|inset|prototype]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 709.3, 712.8b, 716.3, 719.3)",
+        help: "castable-face @h N [half|fused|inset|prototype|aftermath]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 702.102a, 709.3, 712.8b, 716.3, 719.3)",
     },
     ExtWord {
         name: "not-castable-face",
         parse: face_cast,
-        help: "not-castable-face @h N [half|inset|prototype]: the pending decision does not list casting the card as face N in that mode",
+        help: "not-castable-face @h N [half|fused|inset|prototype|aftermath]: the pending decision does not list casting the card as face N in that mode",
     },
     ExtWord {
         name: "name-choices",

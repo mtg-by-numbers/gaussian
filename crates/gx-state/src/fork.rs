@@ -12,6 +12,13 @@
 //! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`),
 //! except the first `3 x N x (S/8 + 8) + 3 x S + (S/8 + 8)` bytes of `mana_potential`, which hold the
 //! activation sets and face-down permanent set (gx-view `act_sets`) and are copied.
+//! `derived`'s `ce_entries`, `ce_orders` and `chars_spill` are copied to what
+//! their own headers count ([`ce_bytes`], `CE_ORDERS_LIVE`, [`spill_bytes`]; each
+//! doc names the writers that keep the rest zero), and `ce_members`, which
+//! nothing writes, is skipped like the unbuilt views. `repl_index`, `trig_index`,
+//! `sba_cand` and `generations` stay whole: their entry rows hold no count
+//! (a live bitset and buckets mark them), so a bound would need a proof of
+//! every form of every rebuild.
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
 //!
@@ -63,9 +70,15 @@ macro_rules! store_fields {
 macro_rules! derived_fields {
     ($mac:ident!($($pre:tt)*)) => {
         $mac!($($pre)*
-            generations, chars_spill, ce_entries, ce_members,
-            ce_orders, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
+            generations, repl_index, pad_repl, trig_index, pad_trig, sba_cand, pad_sba,
         )
+    };
+}
+/// `derived`'s regions copied to a count the region itself holds ([`ce_bytes`],
+/// [`spill_bytes`], `CE_ORDERS_LIVE`).
+macro_rules! counted_fields {
+    ($mac:ident!($($pre:tt)*)) => {
+        $mac!($($pre)* chars_spill, ce_entries, ce_orders,)
     };
 }
 /// The store's pools of rows, each with the free mask its mark comes from.
@@ -115,6 +128,23 @@ const fn size<R, T>(_: fn(&R) -> &T) -> usize {
     core::mem::size_of::<T>()
 }
 
+/// Byte of `ce_orders` holding the entry count, a little-endian u16 (mirrors
+/// gx-view `ce::head::COUNT`; `ce::count_raw`).
+pub const CE_COUNT_AT: usize = 0;
+/// Bytes of one `ce_entries` row (mirrors gx-view `CeEntry::SIZE`).
+pub const CE_ENTRY_BYTES: usize = 32;
+/// First byte of `ce_orders`' bitmaps, after the header (mirrors gx-view
+/// `ce::head::DELTA`); the delta, added and reach-source sets of S/8 bytes
+/// each follow, and nothing is written past them (`ce::head::reach_src_at`).
+pub const CE_BITMAPS_AT: usize = 16;
+/// The view number of `ce` in the fresh word (mirrors gx-view `ViewId::Ce`).
+pub const CE_VIEW: usize = 0;
+/// Bytes of one `chars_spill` entry (mirrors gx-view `chars::granted::ENTRY`).
+pub const SPILL_ENTRY_BYTES: usize = 16;
+/// Byte of `chars_spill` holding the pool's high-water mark, a little-endian
+/// u16: one past the last used entry (mirrors `chars::granted::high_water`).
+pub const SPILL_HIGH_AT: usize = 0;
+
 /// The byte of the store's combat header holding the combatant count
 /// (10-combat-header.toml), read before the header is copied.
 const COMBAT_ROWS: usize =
@@ -159,12 +189,61 @@ fn combat_count(header: &[u8], at: usize, rows: usize) -> usize {
         .map_or(rows, |b| usize::from(u16::from_le_bytes(b)).min(rows))
 }
 
+/// A little-endian u16 at `at`, 0 past the end.
+fn u16_at(b: &[u8], at: usize) -> usize {
+    b.get(at..at + 2)
+        .and_then(|b| <[u8; 2]>::try_from(b).ok())
+        .map_or(0, |b| usize::from(u16::from_le_bytes(b)))
+}
+
+/// Whether `ce` owes a rebuild in `generations` (`DerivedRegions::rebuild_owed`):
+/// a refresh that failed may have half written `ce_entries` past its count.
+fn ce_owed(generations: &[u8]) -> bool {
+    let at = 4 * (64 + crate::event::emit::FRESH_WORD);
+    generations
+        .get(at..at + 4)
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .is_none_or(|b| u32::from_le_bytes(b) & (0x100 << CE_VIEW) != 0)
+}
+
+/// The bytes of `ce_entries` a fork copies: every row below the larger of the
+/// two buffers' entry counts (`ce_orders`' header), or the whole region when
+/// either buffer owes a `ce` rebuild.
+///
+/// Every row at or past a buffer's count is zero, on every path that writes
+/// the region (`gx-view` `ce.rs`, `rebuild`, its only writer outside tests): a
+/// full refresh zero-fills `n..len`, a side build moves the new list down and
+/// zero-fills `n..old_n + n`, a build over the old list zero-fills `n..max(old_n,
+/// n)`, and a refresh that fails (`Capacity`, `build`'s only error) is the one
+/// path that leaves half written rows past the count, and it owes the rebuild
+/// (`derive.rs`, `refresh_closure`) that the next refresh makes whole.
+fn ce_bytes(d: (&[u8], &[u8]), dd: (&[u8], &[u8]), len: usize) -> usize {
+    if ce_owed(d.1) || ce_owed(dd.1) {
+        return len;
+    }
+    let n = u16_at(d.0, CE_COUNT_AT).max(u16_at(dd.0, CE_COUNT_AT));
+    n.saturating_mul(CE_ENTRY_BYTES).min(len)
+}
+
+/// The bytes of `chars_spill` a fork copies: the entries below the larger of
+/// the two pools' high-water marks (the header is entry 0, so it is inside).
+///
+/// `write_pool` (gx-view `chars/granted.rs`, the only writer of the region
+/// outside tests) writes entries below the new mark and zero-fills `new..old`
+/// before it stores the header, and `commit` checks capacity before any byte
+/// moves, so every byte at or past the mark is zero.
+fn spill_bytes(d: &[u8], dd: &[u8], len: usize) -> usize {
+    let n = u16_at(d, SPILL_HIGH_AT).max(u16_at(dd, SPILL_HIGH_AT));
+    n.saturating_mul(SPILL_ENTRY_BYTES).min(len)
+}
+
 macro_rules! layout {
     ($m:ident) => {
         /// The fork of this layout.
         pub mod $m {
             use super::{
-                COMBAT_PAIRS, COMBAT_ROWS, combat_count, copy_rows, extent, size, words,
+                CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, ce_bytes, combat_count, copy_rows,
+                extent, size, spill_bytes, words,
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
@@ -172,6 +251,12 @@ macro_rules! layout {
             /// Bytes of `mana_potential` the activation sets and face-down set
             /// use (gx-view `act_sets::bytes`).
             const ACT_SETS: usize = 3 * N * (S / 8 + 8) + 3 * S + (S / 8 + 8);
+
+            /// Bytes of `ce_orders` in use: the header and its three S-bit
+            /// sets (gx-view `ce::head::reach_src_at(S) + S / 8`). Nothing
+            /// writes past them (`ce.rs`, `delta.rs`), the rest of the region
+            /// is zero in every `derived`.
+            pub const CE_ORDERS_LIVE: usize = CE_BITMAPS_AT + 3 * (S / 8);
 
             // Every region is copied whole, copied to a mark, or named as
             // skipped (frames, mark buffer; the three unbuilt views), and each
@@ -189,6 +274,8 @@ macro_rules! layout {
             );
             const _: () = assert!(
                 derived_fields!(sum!(Derived;))
+                    + counted_fields!(sum!(Derived;))
+                    + size(|x: &Derived| &x.ce_members)
                     + size(|x: &Derived| &x.dirty)
                     + size(|x: &Derived| &x.slot_marks)
                     + size(|x: &Derived| &x.chars)
@@ -265,6 +352,17 @@ macro_rules! layout {
                 for set in 1..6 {
                     copy_to(&mut dd.slot_marks, &d.slot_marks, set * (S / 8), set * (S / 8) + sw);
                 }
+                // The counted regions, each to the larger of the two counts
+                // (read before `generations` is copied).
+                let ce = ce_bytes(
+                    (&d.ce_orders, &d.generations),
+                    (&dd.ce_orders, &dd.generations),
+                    d.ce_entries.len(),
+                );
+                copy_to(&mut dd.ce_entries, &d.ce_entries, 0, ce);
+                copy_to(&mut dd.ce_orders, &d.ce_orders, 0, CE_ORDERS_LIVE);
+                let sp = spill_bytes(&d.chars_spill, &dd.chars_spill, d.chars_spill.len());
+                copy_to(&mut dd.chars_spill, &d.chars_spill, 0, sp);
                 derived_fields!(copy!(dd, d;));
                 if let (Some(to), Some(from)) = (
                     dd.mana_potential.get_mut(..ACT_SETS),

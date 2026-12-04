@@ -4,16 +4,6 @@ The [search primer](13-search-primer.md) ended with eleven open questions. This 
 answers them from gorge's code, history and a new four-seat measurement, lists what
 gorge and dirac tried that did not pay, and sketches how `gx-search` will be built.
 
-```mermaid
-flowchart LR
-  Q["primer's<br/>open questions"] --> C["code and<br/>history"]
-  Q --> M["four-seat<br/>measurement"]
-  C --> A["answers"]
-  M --> A
-  A --> L["lessons"]
-  L --> P["gx-search<br/>stages"]:::key
-```
-
 <div class="stats"><a class="stat" href="#measured-at-four-seats"><span class="stat-q">Leaf depth at 400 sims</span><span class="stat-v">4.2</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></a><a class="stat" href="#measured-at-four-seats"><span class="stat-q">The same leaf in game time</span><span class="stat-v">0.82</span><span class="stat-u">turn boundaries, 44 engine decisions</span><span class="stat-c">measured, gorge, four seats</span></a><a class="stat" href="#measured-at-four-seats"><span class="stat-q">Replayed engine steps</span><span class="stat-v">74%</span><span class="stat-u">of a simulation's steps at 400 sims</span><span class="stat-c">measured, gorge, four seats</span></a><a class="stat" href="#measured-at-four-seats"><span class="stat-q">Opponents in the tree</span><span class="stat-v">3.6x</span><span class="stat-u">fewer engine steps per simulation</span><span class="stat-c">measured at 100 sims; strength never compared</span></a></div>
 
 ## Measured at four seats
@@ -23,26 +13,17 @@ gorge's own four-seat Commander acceptance game (four precon decks, game seed 1)
 one gorge search seat and the heuristic bot at the other three, and summed the search's
 own counters over every searched decision but the mulligan.
 
-```mermaid
-xychart-beta
-  title "Mean leaf depth, tree edges below the root (measured, gorge, four seats)"
-  x-axis ["64 sims", "100 sims", "400 sims"]
-  y-axis "tree edges" 0 --> 5
-  bar [2.99, 3.33, 4.17]
-```
+<div class="stats cols3"><div class="stat"><span class="stat-q">At 64 simulations</span><span class="stat-v">2.99</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div><div class="stat"><span class="stat-q">At 100 simulations</span><span class="stat-v">3.33</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div><div class="stat"><span class="stat-q">At 400 simulations</span><span class="stat-v">4.17</span><span class="stat-u">tree edges below the root</span><span class="stat-c">measured, gorge, four seats</span></div></div>
 
 At 400 simulations the mean leaf is about four tree edges down, as the primer guessed,
 and close to its toy model's 4.4. But between two edges the base policy answers every
 decision the tree does not own, so the same leaf is 44 engine decisions and most of a
 turn later.
 
-```mermaid
-xychart-beta
-  title "Engine steps per simulation at 100 sims (measured, gorge, four seats)"
-  x-axis ["opponents in the tree", "base policy plays opponents"]
-  y-axis "engine steps" 0 --> 110
-  bar [27.9, 101.1]
-```
+<figure class="bars">
+<div class="bar hi"><span>opponents in the tree</span><span class="t"><i style="--v:0.276"></i><b>27.9</b></span></div>
+<div class="bar"><span>base policy plays opponents</span><span class="t"><i style="--v:1.000"></i><b>101.1</b></span></div>
+<figcaption>Engine steps per simulation at 100 sims: with opponents in the tree a simulation is 3.6 times cheaper (measured, gorge, four seats).</figcaption></figure>
 
 With the base policy playing the opponents, each tree edge is one of the searching seat's
 own decisions and whole opponent turns run between them: 101 engine steps per simulation
@@ -110,18 +91,6 @@ on the cheapest engine that can play the decks.
 
 ## Lessons from gorge and dirac
 
-```mermaid
-flowchart TB
-  S["search shape"] --> S1["weak leaf:<br/>more sims flat"]
-  S --> S2["distilling search<br/>failed nine ways"]
-  F["four seats"] --> F1["scalar value<br/>is paranoid"]
-  F --> F2["cost numbers<br/>10x apart"]
-  C["cost"] --> C1["replay from<br/>the root"]
-  C --> C2["snapshots useless<br/>with fresh worlds"]
-  D["determinism"] --> D1["deadline breaks<br/>repeatability"]
-  D --> D2["records lost"]
-```
-
 The five that shape gx-search most:
 
 1. **A weak leaf makes more simulations worthless.** With the heuristic leaf, agreement
@@ -172,19 +141,13 @@ known masks for honest redeals ([store and zones](../hld/01-store-identity-zones
 undo marks and a two-buffer fork ([Copy, undo or play it out](09-search-copy-undo-playout.md)),
 and a policy type that cannot see hidden cards ([policies](../hld/26-policies.md)).
 
-```mermaid
-flowchart LR
-  S0["S0 bench and<br/>counters"] --> S2
-  S1["S1 redeal and<br/>leak test"] --> S2["S2 tree core,<br/>heuristic leaf"]
-  S2 --> S3["S3 strength<br/>gates"]
-  M1{{"M1: four precons<br/>play full games"}} --> S3
-  S2 --> S4["S4 resume,<br/>held worlds"]
-  S3 --> S4
-  S3 --> S5["S5 network<br/>leaf and prior"]
-  NH{{"network<br/>hold lifted"}} --> S5
-  S3 --> S6["S6 hosted<br/>search seat"]
-  S5 --> S7["S7 self-play<br/>loop"]
-```
+<figure class="strip"><ol>
+<li><b>S0, S1</b><span>bench and counters; redeal and leak test</span></li>
+<li><b>S2</b><span>tree core with the heuristic leaf</span></li>
+<li class="hi"><b>S3</b><span>strength gates; waits on M1, four precons playing full games</span></li>
+<li><b>S4 to S6</b><span>resume and held worlds; network leaf, once the hold lifts; hosted seat</span></li>
+<li><b>S7</b><span>the self-play loop</span></li>
+</ol><figcaption>gx-search is built in eight stages; strength gates come before the network leaf, the hosted seat and self-play.</figcaption></figure>
 
 - **The shape:** one shared tree for the searching seat (single-observer IS-MCTS), edges
   keyed by what an action means; opponents as tree nodes choosing for themselves (max-n)

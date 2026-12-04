@@ -36,6 +36,7 @@ const PLAYER: Target = Target {
     players: true,
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
+    kicked_only: false,
 };
 const ONE: [Target; 1] = [PLAYER];
 
@@ -128,6 +129,7 @@ impl Book {
             players: false,
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
+            kicked_only: false,
         }];
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],

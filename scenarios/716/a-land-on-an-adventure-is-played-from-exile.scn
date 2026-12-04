@@ -1,0 +1,40 @@
+# A land card whose Adventure resolved sits in exile on an adventure; its
+# owner may later play it from there as a land (CR 716.3d), and the play uses
+# the turn's land drop (CR 305.2).
+scenario a-land-on-an-adventure-is-played-from-exile
+cites 716.3d 305.2
+source cr-rule 716.3d
+seats 2
+format duel
+tag faces play
+def "Wayside Field" land back "Field Errand" layout adventure
+def "Field Errand" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Wayside Field" as @field
+card p1 hand "Moss Plot" as @plot
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @field face 1 as inset target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @field exile
+playable @field
+
+[actions]
+p1 play @field
+
+[expect]
+zone @field battlefield
+lands-played p1 1
+not-playable @plot
+decision p1 priority main1

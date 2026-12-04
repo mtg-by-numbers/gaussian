@@ -83,7 +83,7 @@ impl<G: Layout> Game<G> {
     /// engine's: any land card in its owner's hand, whatever the timing, stack
     /// or count.
     fn playable(&mut self, h: &str, face: u8, want: bool) -> Observed {
-        let Some(si) = self.live_slot(h) else {
+        let Some(si) = self.follow(h) else {
             return Observed::Differs("no live object".into());
         };
         let mut listed = match self.listed(code(class::SPECIAL, land::operand(si as u16, face))) {
@@ -174,7 +174,8 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         }
         _ => return Err(refused("play @h [face 0|1]")),
     };
-    let slot = g.live_slot(h).ok_or_else(|| refused(format!("@{h} is gone")))?;
+    // A land on an adventure in exile is played from there (CR 716.3d).
+    let slot = g.slot_of(h)?;
     let special = code(class::SPECIAL, land::operand(slot as u16, face));
     let as_land = g.mutation == Mutation::PlayAlwaysLand || g.listed(special)?;
     if !as_land {

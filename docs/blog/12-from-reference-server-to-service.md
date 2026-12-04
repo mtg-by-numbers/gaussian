@@ -16,14 +16,8 @@ says built.
 
 ## One idea carries most of the plan
 
-```mermaid
-flowchart LR
-  REC[("game record:<br/>setup, answers")] --> RUN["re-run engine"]
-  RUN --> RES["resume after crash"]
-  RUN --> HIS["history and replays"]
-  RUN --> CHK["divergence check"]
-  RUN --> MIG["move to new build"]
-```
+Re-running the engine on that record resumes a game after a crash, serves history and
+replays, checks two builds for divergence and moves a game to a new build.
 
 A gaussian game is a pure function of its setup and its answers: the seed is in
 the setup, and every random result comes from the store

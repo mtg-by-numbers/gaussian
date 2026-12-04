@@ -1,0 +1,24 @@
+# A card with an aftermath half is cast from a hand as its first half only;
+# the aftermath half is cast only from a graveyard (CR 702.127a).
+scenario aftermath-from-a-hand-only-the-first-half-is-offered
+cites 702.127a
+source cr-rule 702.127a
+seats 2
+format duel
+tag cast keyword aftermath faces
+def "Ash and Ember" instant sorcery cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Half" sorcery cost {2}{B} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Ash and Ember" as @ae
+mana p1 {B}{B}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @ae 1 half
+not-castable-face @ae 2 half
+not-castable-face @ae 2 aftermath

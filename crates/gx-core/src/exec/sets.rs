@@ -430,11 +430,18 @@ impl Exec<'_> {
         while let Some(o) = Self::member_from(g, t, reg, si) {
             let r = ObjRef::from_u32(o);
             si = r.slot as usize + 1;
-            let (zn, owner, st) = g
-                .regions()
-                .slots
-                .get(r.slot as usize)
-                .map_or((zone::NONE, 0, 0), |s| (s.zone, s.owner(), s.status));
+            let (zn, owner, st, exit) =
+                g.regions()
+                    .slots
+                    .get(r.slot as usize)
+                    .map_or((zone::NONE, 0, 0, None), |s| {
+                        (
+                            s.zone,
+                            s.owner(),
+                            s.status,
+                            super::zone_move::stack_exit(s, n),
+                        )
+                    });
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
             if destroy
                 && (zn != zone::battlefield(n) || self.indestructible(g, d, r.slot as usize, pc)?)
@@ -447,6 +454,8 @@ impl Exec<'_> {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
+            // CR 702.34a: a spell cast from a graveyard is exiled instead.
+            let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
             self.stage(Event::zone_move(0, o, pack_dest(to, pos), cause), pc)?;
         }
         // The register is cleared and collects the batch (02 algorithm).

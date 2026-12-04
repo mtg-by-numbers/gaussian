@@ -12,21 +12,8 @@ Sources: [02](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f
 
 ## Data or program
 
-```mermaid
-flowchart TB
-  A[("IR ability")] --> K{"kind?"}
-  K -->|static| CE["layer parts:<br/>ce view entries"]
-  K -->|keyword| KT["keyword template"]
-  K -->|"one-shot effect"| RO["effect routine"]
-  K -->|"triggered"| TR["bucket key + filter"]
-  TR --> RO
-  K -->|"activated, spell"| CO["cost + targets"]
-  CO --> RO
-  KT --> CE & RO & CK["named check"]
-  CE --> D[("data")]
-  CK --> D
-  RO --> P[("program")]
-```
+Statics, trigger conditions, targets and keywords become **data**, read by views and
+frames. One-shot effects, costs and conditions become **program**: routines of ops.
 
 <details>
 <summary>Full numbers: data or program, 8 rows</summary>
@@ -152,17 +139,6 @@ routine always restarts at one pc.
 
 ## No per-card scripts
 
-```mermaid
-flowchart LR
-  subgraph per_card["per-card code"]
-    C1["card class<br/>or script"] --> C2["its own logic"]
-  end
-  subgraph gx["gaussian"]
-    G1[("IR")] --> G2["one compiler"] --> G3[("routines, records")]
-    G3 --> G4["one interpreter"]
-  end
-```
-
 | Engine | A card is | Consequence |
 |---|---|---|
 | XMage | a Java class per card | precise, but behaviour is code; no IR to check |
@@ -178,20 +154,12 @@ compiler, a fix to a lowering fixes every card that uses the construct.
 
 ## A card the grammar cannot lower
 
-```mermaid
-flowchart TB
-  T[("Oracle text")] --> P{"oracle-grammar<br/>parses?"}
-  P -->|no| R1["refusal:<br/>lexical, no parse"]
-  P -->|yes| L{"gx-front<br/>lowers?"}
-  L -->|"Named form"| R2["refusal: unreduced"]
-  L -->|"several readings"| R3["refusal: ambiguous"]
-  L -->|yes| C{"compile?"}
-  C -->|"no op pattern"| R4["refusal: no-lowering"]
-  C -->|"no keyword row"| R5["refusal: keyword"]
-  C -->|"deferred rule"| R6["refusal: deferred,<br/>names the group"]
-  C -->|yes| OK[("in the pool")]
-  R1 & R2 & R3 & R4 & R5 & R6 --> TSV[("refusals.tsv")]
-```
+<figure class="strip"><ol>
+<li><b>oracle-grammar parses?</b><span>no: lexical, no parse</span></li>
+<li><b>gx-front lowers?</b><span>no: unreduced, or ambiguous readings</span></li>
+<li><b>gx-compile compiles?</b><span>no: no-lowering, keyword, or deferred with its group</span></li>
+<li class="hi"><b>In the pool</b><span>the only way into a game</span></li>
+</ol><figcaption>A card that fails any stage is refused by name into refusals.tsv; there is no half-built card.</figcaption></figure>
 
 A refused card is not in the pool. There is no partial card, and no run-time
 "unimplemented" path. Refusal rows are counted per kind and per deferred group,
@@ -199,13 +167,23 @@ so work is ordered by the cards it unlocks (15, Decisions).
 
 ### Deferred groups and reserved opcodes
 
-```mermaid
-xychart-beta
-  title "Deferred CR ids by group"
-  x-axis ["Planechase", "Range", "2HG", "Teams", "Stickers", "Shared turns", "Archenemy", "Conspiracy", "Melee", "Subgames", "Formats", "Vanguard", "Attractions", "Ante", "Host"]
-  y-axis "CR ids" 0 --> 45
-  bar [40, 36, 32, 32, 31, 29, 27, 24, 21, 18, 13, 11, 9, 6, 2]
-```
+<figure class="bars">
+<div class="bar hi"><span>Planechase</span><span class="t"><i style="--v:1.000"></i><b>40</b></span></div>
+<div class="bar"><span>Range</span><span class="t"><i style="--v:0.900"></i><b>36</b></span></div>
+<div class="bar"><span>2HG</span><span class="t"><i style="--v:0.800"></i><b>32</b></span></div>
+<div class="bar"><span>Teams</span><span class="t"><i style="--v:0.800"></i><b>32</b></span></div>
+<div class="bar"><span>Stickers</span><span class="t"><i style="--v:0.775"></i><b>31</b></span></div>
+<div class="bar"><span>Shared turns</span><span class="t"><i style="--v:0.725"></i><b>29</b></span></div>
+<div class="bar"><span>Archenemy</span><span class="t"><i style="--v:0.675"></i><b>27</b></span></div>
+<div class="bar"><span>Conspiracy</span><span class="t"><i style="--v:0.600"></i><b>24</b></span></div>
+<div class="bar"><span>Melee</span><span class="t"><i style="--v:0.525"></i><b>21</b></span></div>
+<div class="bar"><span>Subgames</span><span class="t"><i style="--v:0.450"></i><b>18</b></span></div>
+<div class="bar"><span>Formats</span><span class="t"><i style="--v:0.325"></i><b>13</b></span></div>
+<div class="bar"><span>Vanguard</span><span class="t"><i style="--v:0.275"></i><b>11</b></span></div>
+<div class="bar"><span>Attractions</span><span class="t"><i style="--v:0.225"></i><b>9</b></span></div>
+<div class="bar"><span>Ante</span><span class="t"><i style="--v:0.150"></i><b>6</b></span></div>
+<div class="bar"><span>Host</span><span class="t"><i style="--v:0.050"></i><b>2</b></span></div>
+<figcaption>331 CR ids wait in deferred groups; the largest, Planechase, holds 40.</figcaption></figure>
 
 Source: 15 [Inventory](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/15-everything-in.md#inventory):
 16 groups keep 331 ids `deferred` (with 34 `definition` ids, 365 in all). Nothing
@@ -226,17 +204,6 @@ is out of scope forever (D23).
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned |
 
 </details>
-
-```mermaid
-flowchart LR
-  G["pick a group"] --> R["claim its reservations"]
-  R --> H{"hook present?"}
-  H -->|no| AM["amend doc 15 first"]
-  H -->|yes| A["add ops, rows, IR"]
-  A --> F{"layouts frozen,<br/>golden replays same?"}
-  F -->|no| AM
-  F -->|yes| FL["ids leave deferred"]
-```
 
 A group lands only in capacity reserved now: opcodes, event kinds 96 to 127,
 zone numbers and store records. Landing changes no existing record format, and

@@ -13,7 +13,13 @@ Every number names the commit it was measured at.
 
 ## The search loop on main
 
-![The search loop on main, and where the position cache would sit](img/15-loop.svg)
+<figure class="strip"><ol>
+<li><b>Fork a world</b><span>redeal hidden cards, reseed chance</span></li>
+<li><b>Descend the tree</b><span>PUCT per acting seat</span></li>
+<li><b>Walk</b><span>base policy to the next searched point</span></li>
+<li class="hi"><b>New node</b><span>score the leaf once; the cache would look here</span></li>
+<li><b>Back up</b><span>the value vector to the root</span></li>
+</ol><figcaption>Each simulation forks a fresh world, descends, walks to one new node and backs up its value; mana is never searched.</figcaption></figure>
 
 Each simulation builds a fresh world: a fork of the root with every card the searching
 seat cannot see redealt and the chance generator reseeded
@@ -42,7 +48,7 @@ engine's loop-detection fingerprint, a hash of the whole state, hidden cards inc
 [`loops.rs:133-177`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-core/src/control/loops.rs#L133-L177)):
 33 roots of the fixed four-seat Commander game, 16 rollouts each.
 
-![Rollout positions met again, new actions only](img/15-revisit.svg)
+![Counting only new actions, 1 to 3% of rollout positions are met again; nothing repeats within one rollout.](img/15-revisit.svg)
 
 - **Within one rollout nothing repeats** (0 of 4,752 lookups 8 deep, 0 of 17,320 at 32).
 - **The 80% "as run" rate is the bench, not the search.** A root with fewer than 16
@@ -52,7 +58,7 @@ engine's loop-detection fingerprint, a hash of the whole state, hidden cards inc
 - **The fingerprint is dear** (measured at c02cc6e23): 76 k to 135 k instructions, 2.4x to 4.2x a 32.3 k
   rollout decision, about the cost of the whole fork.
 
-![One fingerprint against one rollout decision](img/15-fingerprint-cost.svg)
+![One full-state fingerprint costs 2.4 to 4.2 times a rollout decision, about as much as the whole fork.](img/15-fingerprint-cost.svg)
 
 What it does not show: these are fixed-policy rollout positions, not tree nodes of a
 search that concentrates on its best lines; the key held every hidden card, so redealt
@@ -86,7 +92,7 @@ and filled only its first entries; the harness now zeroes one buffer once
 ([#1989](https://github.com/mtg-by-numbers/gaussian/pull/1989)). The engine did not
 change; the rows stopped charging the harness's work to it.
 
-![Per rollout decision, 32 deep, before and after the harness change](img/15-harness-cost.svg)
+![Zeroing one buffer once instead of every decision cut a 32-deep rollout decision's instructions by 16% (measured at 83b47a8904).](img/15-harness-cost.svg)
 
 ## The position cache: an experiment first
 
@@ -94,7 +100,11 @@ The question is whether sharing statistics between two orders of the same positi
 strength at an equal budget. The first step is an experiment in the real planner, at
 tree nodes only, where keys are few: at most one per simulation plus one per hit.
 
-![The position-cache experiment at a new tree node](img/15-table-flow.svg)
+<figure class="strip"><ol>
+<li><b>A walk reaches a new point</b><span>the edge has no child; table off, main adds a node</span></li>
+<li><b>Key the world</b><span>from the searching seat's view</span></li>
+<li class="hi"><b>Look it up</b><span>found elsewhere: link the edge and keep descending; on this path: a cycle, score a leaf; not found: add and insert</span></li>
+</ol><figcaption>At a new tree node the experiment keys the world and, when the table holds it, links the edge to the shared node.</figcaption></figure>
 
 - **Shared node, per-edge counts.** A linked edge reads the shared node's mean at once;
   exploration still uses the edge's own visits, so a popular shared child does not starve
@@ -112,7 +122,11 @@ tree nodes only, where keys are few: at most one per simulation plus one per hit
   in paired four-seat games against the default bot and head to head
   ([`pair`](https://github.com/mtg-by-numbers/gaussian/blob/b710c099d80b71d46ab21aecee1adb5826e2f397/crates/gx-search/examples/pair/main.rs#L1-L36)).
 
-![The experiment's go or no-go gate](img/15-gate.svg)
+| After 100 seeds, 4 rotations | Then |
+|---|---|
+| head to head above 0.25, or beats the default bot by more, and a hit rate of at least 5% at 400 simulations | build: per-seat key, signed table, bench row |
+| a hit rate under 2%, or no gain even at equal simulations | stop, keep the counters |
+| anything between the two | 100 more seeds, once; decide on the pooled result |
 
 **The build, if the experiment pays.** A per-seat information-set key: a card the
 searching seat sees counts in full, a hidden one only as the seat view shows it
@@ -147,7 +161,7 @@ worlds once every pair has played (`flat::world_for`), rather than cache a copy'
 (still a sample with no information) or vary only the policy seed (it changes only tie
 draws).
 
-![Replayed pairs under held worlds, and the planned rotation](img/15-rotation.svg)
+![Held worlds used to replay the same pair as new evidence; rotating to fresh worlds once every pair has played ends the copies.](img/15-rotation.svg)
 
 ## Edge keys for objects that look alike
 
@@ -159,13 +173,18 @@ attachment, and the other's action is never searched. The fix planned folds a 16
 digest of public state into the key's unused bits 8 to 23: identical copies still
 merge, different ones split, and every world of a root gives the same digest.
 
-![One key for two same-card objects, today and planned](img/15-edge-key.svg)
+![Today two same-card creatures share one key, so one is never searched; a public-state digest in the key splits them.](img/15-edge-key.svg)
 
 ## Payment as a search option
 
-![Casting X with a payment plan as one edge](img/15-payment-edge.svg)
+<figure class="strip"><ol>
+<li class="hi"><b>Cast X, with a plan</b><span>the engine's plan, plan 1 or plan 2: one macro edge each</span></li>
+<li><b>Tap the plan's sources</b><span>at priority, mana abilities (CR 605.3a)</span></li>
+<li><b>The cast's window</b><span>finds the pool pays; a shortfall is paid by the engine's rule</span></li>
+<li><b>A surplus empties</b><span>at the end of the step (CR 500.4)</span></li>
+</ol><figcaption>A payment plan is one edge: tap its sources first, and the cast's own payment finds the mana already in the pool.</figcaption></figure>
 
-![Which payment plans merge into one edge](img/15-payment-collapse.svg)
+![A plan is a set of sources, so tap orders merge into one edge, as do plans that leave the same public state; different leftovers stay two edges.](img/15-payment-collapse.svg)
 
 - **A plan is a set of sources, never a tap order**, with the ability chosen for a source
   that can make more than one colour. It is one macro edge, as a declaration is.
@@ -201,7 +220,10 @@ table in a play-runner run file (`runs/README.md`, "Search settings"). A key for
 that is not built is read and refused with `file:line` unless it holds its default, so a
 run never ignores a setting. `policy = "search"` selects the seat that plays the table.
 
-![The run file's search keys, built and reserved](img/15-run-file.svg)
+Built, and playable at any value in range: `strategy`, `sims`, `worlds`, `max_steps`, `limit`,
+`cpuct`, `max_n` and `opponent_nodes` (true only), and `[game] autopay`. Reserved, refused unless
+at the default: `payment_plans`, `tt`, `edge_state`, `dedupe_rollouts`, `rollout_random`, and the
+rest listed in `runs/README.md`.
 
 <details>
 <summary>Full numbers: settings, defaults and gorge counterparts, 9 rows</summary>
@@ -224,7 +246,13 @@ gorge's fields are at [`options.go:144-286`](https://github.com/adams-shaun/gorg
 
 ## The plan
 
-![The plan as a dependency graph](img/15-plan.svg)
+| Lane | Briefs, in order | Starts after |
+|---|---|---|
+| Position-cache experiment | X1a table at tree nodes (off by default), then X1b calibration and X1c strength runs | nothing |
+| Position-cache build | B0 measure, B1 key, B2 table, B3 bench row | X1c, and only if it pays |
+| Edge keys | K1 edge-key digest | X1a |
+| Payment | P0 count plans; P1 payment edge (off by default), P2 strength, P3 window pay | P1 waits on K1 and P0 |
+| Held worlds | D1 held-world rotation | nothing |
 
 Open decisions, none blocking the first seven briefs: the allocation sign-off for a
 table inside the search's node scope (B2); a 32-byte store change, only if the

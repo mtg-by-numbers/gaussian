@@ -139,6 +139,10 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Casting(_)
             | Ability::Prototype { .. }
             | Ability::CantBeCountered
+            // SEAM-LAY-1 (seam 12-04): refused by `crate::layout::pending`.
+            | Ability::ColourIndicator(_)
+            | Ability::CounterBand(_)
+            | Ability::EntersPrepared
             // CR 607.2m: an anchored ability contributes the body of the
             // trigger it wraps, in the row `layout::compile` numbers it by; an
             // anchored ability of another kind carries no table and is

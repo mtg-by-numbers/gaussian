@@ -12,18 +12,6 @@ Abbreviations: **G** = gorge's [invariants.md](https://github.com/adams-shaun/go
 
 ## Two engines, one lesson set
 
-```mermaid
-flowchart LR
-  subgraph gorge_repo[gorge repo]
-    GO["gorge<br/>Go, events.Apply"]:::engine
-    DI["dirac<br/>pointer-free State"]:::engine
-    GO -->|"lockstep oracle"| DI
-  end
-  FS[("Forge scripts<br/>GPL-3.0")] -->|"fetched, never committed"| GO
-  gorge_repo -->|lessons| GX["gaussian<br/>Rust, one store"]
-  OG[("Oracle text<br/>oracle-grammar")] --> GX
-```
-
 gorge reads Forge card scripts at build time. dirac lowers gorge's compiled cards
 into its own tables and must match gorge decision by decision. gaussian keeps
 gorge's discipline, drops the second engine, and reads Oracle text instead.
@@ -52,17 +40,11 @@ gorge's discipline, drops the second engine, and reads Oracle text instead.
 
 ## Mutation: one door, append-only kinds, golden heads
 
-```mermaid
-flowchart LR
-  subgraph g[gorge]
-    GI["intent"] --> GR["rules"] --> GA["events.Apply"] --> GS[("state.Game")]
-    GA --> GH[("SHA-256 chain")]
-  end
-  subgraph x[gaussian]
-    XO["op"] --> XA["act"] --> XE["emit"] --> XS[("store")]
-    XE --> XH[("gxchain64 chain")]
-  end
-```
+| One writer | gorge | gaussian |
+|---|---|---|
+| Path of a change | intent, rules, `events.Apply` | op, `act`, `emit` |
+| What it writes | `state.Game` | the store |
+| Chain hash | SHA-256 | gxchain64 |
 
 Both engines have one writer and a chain hash over the event log. gorge pins chain
 heads of fixed acceptance games (`TestHeads`, G9) and allows a move only with the
@@ -81,20 +63,6 @@ Sources: G2, G4, G9; 03's [Decisions](https://github.com/mtg-by-numbers/gaussian
 
 ## Undo: marks, not compensating events
 
-```mermaid
-flowchart TB
-  subgraph g["gorge: CR 733"]
-    G1["cast begins"] --> G2["events applied"] --> G3{"legal?"}
-    G3 -->|no| G4["emit SpellCastReversed"]
-    G4 --> G5["every reader skips it"]
-  end
-  subgraph x["gaussian: CR 733"]
-    X1["Cast frame<br/>opens mark"] --> X2["emit saves<br/>prior bytes"] --> X3{"legal?"}
-    X3 -->|no| X4["rollback to mark"]
-    X3 -->|yes| X5["CastCommitted<br/>closes mark"]
-  end
-```
-
 A compensating event is a second fact every consumer must understand. A mark is
 a byte range restored in place: the cost is the bytes the attempt wrote, and the
 log keeps no trace of the attempt. The mark buffer lives in the store, so a fork
@@ -102,21 +70,7 @@ mid-cast carries the open mark ([D6](https://github.com/mtg-by-numbers/gaussian/
 
 ## Speed: pointer-free state and a byte budget
 
-```mermaid
-xychart-beta
-  title "Bytes per game state, four seats"
-  x-axis ["dirac State", "gaussian store", "gaussian ceiling"]
-  y-axis "bytes" 0 --> 140000
-  bar [42576, 108544, 131072]
-```
-
-```mermaid
-xychart-beta
-  title "Bytes per object record"
-  x-axis ["gorge Object", "gaussian slot", "gaussian chars entry"]
-  y-axis "bytes" 0 --> 1700
-  bar [1600, 64, 48]
-```
+<div class="stats cols3"><div class="stat"><span class="stat-q">dirac State</span><span class="stat-v">42,576 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian store</span><span class="stat-v">108,544 B</span><span class="stat-u">one game state, four seats</span></div><div class="stat"><span class="stat-q">gaussian ceiling</span><span class="stat-v">131,072 B</span><span class="stat-u">the store's budget</span></div><div class="stat"><span class="stat-q">gorge Object</span><span class="stat-v">1,600 B</span><span class="stat-u">one object record</span></div><div class="stat"><span class="stat-q">gaussian slot</span><span class="stat-v">64 B</span><span class="stat-u">one object record</span></div><div class="stat"><span class="stat-q">gaussian chars entry</span><span class="stat-v">48 B</span><span class="stat-u">an object's layered view</span></div></div>
 
 Sources: gorge's 1,600-byte `Object` and dirac's 42,576-byte `State` from
 [01's reference table](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/01-store-identity-zones.md#how-the-reference-engines-do-it);
@@ -138,18 +92,6 @@ like gaussian's own benches, it is on the [comparison page](../bench/methods.md#
 
 ## Coverage: lockstep, scripted starts and censuses
 
-```mermaid
-flowchart LR
-  subgraph lock["lockstep: dirac follows gorge"]
-    C1["gorge change"] --> C2{"dirac still<br/>matches?"}
-    C2 -->|no| C3["fix dirac<br/>or refuse card"]
-    C2 -->|yes| C4["land"]
-  end
-  subgraph sync["gaussian: blob sync points"]
-    S1["blob k"] --> S2["same intents<br/>both engines"] --> S3["blob k+m"] --> S4["differ:<br/>first facet"]
-  end
-```
-
 Lockstep found real bugs, and it cost a second implementation of every rule plus
 a refusal pipeline that runs on every red batch (G13). gaussian compares engines
 only at L0 blob sync points, through an engine-neutral intent schema (D22), so a
@@ -164,12 +106,6 @@ divergence at step 4,000 replays from the step-3,999 blob alone
 | Out of scope | an exclusion list with no landing plan ([15 gorge row](https://github.com/mtg-by-numbers/gaussian/blob/2eb1c23c251d97400f3e1542a61384c8fe13c918/docs/hld/15-everything-in.md#how-the-reference-engines-do-it)) | `deferred`, each with a landing plan in reserved capacity (D23) |
 
 ## Licensing: why the front end reads Oracle text
-
-```mermaid
-flowchart LR
-  FS[("Forge scripts<br/>GPL-3.0")] -.->|"cannot ship"| GX["gaussian<br/>Apache-2.0"]
-  OT[("Oracle text")] --> OG["oracle-grammar"] --> IR[("gx-ir")] --> GX
-```
 
 gorge must fetch Forge's scripts into a gitignored directory and test that none
 are tracked (G6). Its typed IR and oracle-grammar reader exist, but nothing that

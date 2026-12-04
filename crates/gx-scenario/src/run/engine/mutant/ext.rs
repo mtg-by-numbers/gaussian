@@ -202,6 +202,9 @@ ext_groups! {
     pb8::Pb8,
     pb9::Pb9,
     pb12::Pb12,
+    adventures::Adventures,
+    stack_exits::StackExits,
+    aftermath::Aftermath,
     rules_lists::RulesLists,
 }
 

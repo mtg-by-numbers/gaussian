@@ -1,0 +1,30 @@
+# The aftermath half of a split card may be cast from its owner's graveyard,
+# and a spell cast that way is exiled instead of going anywhere else when it
+# leaves the stack (CR 702.127a): resolving, it ends in exile.
+scenario aftermath-half-is-cast-from-the-graveyard-and-exiled-as-it-resolves
+cites 702.127a
+source cr-rule 702.127a
+seats 2
+format duel
+tag cast keyword aftermath faces
+def "Ash and Ember" instant sorcery cost {1}{R}{2}{B} half "Ash Half" half "Ember Half" layout split aftermath
+def "Ash Half" instant cost {1}{R} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Half" sorcery cost {2}{B} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 graveyard "Ash and Ember" as @ae
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ae face 2 as aftermath target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @ae exile
+count p1 graveyard 0
