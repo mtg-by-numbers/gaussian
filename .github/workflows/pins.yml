@@ -20,11 +20,15 @@
 #           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
 #           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
 #           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
-#   open    GitHub-hosted, in the `pins` environment (main only), with the App key: applies the
-#           patches to the same commit, and unless the bot's pull request is already in the merge
-#           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
-#           pull request on auto-merge. A pull request opened with the workflow's own token
-#           starts no checks, so the App's token pushes. While the repository variable
+#   open    GitHub-hosted, in the `pins` environment (main only), with the App key
+#           (tools/ci/pins_open.sh): applies the patches to main's CURRENT tip, not to the commit
+#           the run measured, and unless the bot's pull request is already in the merge queue (a
+#           push would take it out), force-pushes `bot/pins` and opens or refreshes one pull
+#           request on auto-merge. A run that started on an older main once pushed after a newer
+#           pins pull request merged and left the bot's pull request conflicting (12-04); now a
+#           patch that does not apply to the tip, or a tip that moves before the push, pushes
+#           nothing and the next run measures again. A pull request opened with the workflow's
+#           own token starts no checks, so the App's token pushes. While the repository variable
 #           GX_QUEUE_HOLD is set (tools/ci/queue.sh hold) it still pushes and opens, but does not
 #           turn auto-merge on: the next run after the release does.
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
@@ -350,33 +354,4 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
           HOLD: ${{ vars.GX_QUEUE_HOLD }}
-        run: |
-          pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
-          if [ -n "$pr" ]; then
-            queued=$(gh api graphql -f query="{repository(owner:\"${REPO%%/*}\",name:\"${REPO##*/}\"){pullRequest(number:$pr){mergeQueueEntry{state}}}}" --jq '.data.repository.pullRequest.mergeQueueEntry.state // empty')
-            if [ -n "$queued" ]; then echo "pins: #$pr is in the merge queue ($queued); not pushing over it"; exit 0; fi
-          fi
-          what=""
-          for f in pins.patch bench.patch coverage.patch analytics.patch; do
-            [ -f "$f" ] || continue
-            git apply "$f"
-            rm "$f"
-            case "$f" in
-              pins.patch) part="the census floors" ;;
-              bench.patch) part="the bench baseline and pages" ;;
-              coverage.patch) part="the coverage row" ;;
-              *) part="the analytics snapshot" ;;
-            esac
-            what="${what:+$what and }$part"
-          done
-          git add -A -- crates docs
-          git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
-            commit -qm "pins: re-pin $what to main at ${GITHUB_SHA::10}"
-          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git push -q --force "https://github.com/${REPO}.git" HEAD:refs/heads/bot/pins
-          title="pins: re-pin $what"
-          body="The pins workflow re-pinned $what to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
-          if [ -n "$pr" ]; then gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
-          else pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "$title" --body "$body" | grep -o '[0-9]*$'); fi
-          if [ -n "$HOLD" ]; then echo "pins: the queue is held ($HOLD); #$pr is not put on auto-merge"; exit 0; fi
-          gh pr merge "$pr" -R "$REPO" --auto
+        run: tools/ci/pins_open.sh
