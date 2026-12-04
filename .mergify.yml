@@ -17,7 +17,7 @@
 queue_rules:
   - name: default
     queue_conditions:
-      - base=queue-lab
+      - base~=^(main|queue-lab)$
       - -draft
       - label=queue
       - check-success=pr
