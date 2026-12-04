@@ -12,6 +12,7 @@ use gx_prog::card::DeckFacts;
 use gx_state::journal::Full;
 use gx_state::store::n4::Store;
 
+use super::metrics::Metrics;
 use super::trace::{Trace, quiet, take_panic};
 
 /// The turn cap per game (`gx-bench --decks`' default).
@@ -104,6 +105,8 @@ pub struct Extras<'a> {
     pub panic_at: Option<u64>,
     /// Record the game; a panic is then caught inside the game.
     pub trace: Option<&'a mut Trace>,
+    /// Per-seat metrics to add this game to.
+    pub metrics: Option<&'a mut Metrics>,
 }
 
 /// The play loop's running state, kept outside the loop so a panic leaves it.
@@ -139,9 +142,15 @@ fn drive(
         if x.panic_at == Some(w.stats.decisions) {
             panic!("fault: forced panic at decision {}", w.stats.decisions);
         }
+        if let Some(m) = x.metrics.as_deref_mut() {
+            m.before(w, &d);
+        }
         let armed = gx_alloc::check::arm();
         let r = w.play_j::<Full>(&d);
         st.allocs = st.allocs.saturating_add(armed.disarm());
+        if let Some(m) = x.metrics.as_deref_mut() {
+            m.after(w, &d, w.stats.chosen);
+        }
         if let Some(t) = x.trace.as_deref_mut() {
             t.answered(w.stats.chosen);
         }
@@ -224,6 +233,9 @@ impl Table {
             drive(&mut w, d, cap, x, &mut st);
             false
         };
+        if let Some(m) = x.metrics.as_deref_mut() {
+            m.end(&w);
+        }
         if let Some(t) = x.trace.as_deref_mut() {
             if let Some(r) = w.reach.as_deref() {
                 t.rows = r.ring.rows().copied().collect();

@@ -104,6 +104,7 @@ gx_tests(
         "replay_cmdr",
         "replay_game",
         "search_sim_cmdr",
+        "seat_balance",
         "standins",
         "suite",
         "whole_game",
@@ -158,6 +159,7 @@ gx_tests(
         "replay_cmdr",
         "replay_game",
         "search_sim_cmdr",
+        "seat_balance",
         "standins",
         "suite",
         "whole_game",
@@ -170,6 +172,7 @@ gx_tests(
     extra_srcs = {
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_suites": glob(["examples/play/*.rs"]),
+        "seat_balance": glob(["examples/play/*.rs"]),
     },
     shards = {
         "m1_standins": ["a", "b", "c", "d", "e", "f", "g", "h"],

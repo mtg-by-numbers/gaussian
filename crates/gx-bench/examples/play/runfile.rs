@@ -53,6 +53,8 @@ struct RawRun {
     evidence: Option<PathBuf>,
     evidence_max_mb: Option<u64>,
     stop_after_cycles: Option<u64>,
+    #[serde(default)]
+    metrics: bool,
 }
 
 fn ids() -> Lists {
@@ -133,6 +135,8 @@ pub struct Run {
     pub seeds: (u64, u64),
     /// Decisions per game before a game counts as a loop.
     pub cap: u64,
+    /// Print the per-seat metrics tables (`metrics.rs`) on stderr.
+    pub metrics: bool,
     /// The output file, made absolute against the run file's directory (in
     /// continuous mode: as written, relative to `GX_SOAK_DIR`).
     pub out: PathBuf,
@@ -301,6 +305,7 @@ impl RunFile {
                 orders,
                 seeds,
                 cap: r.cap,
+                metrics: r.metrics,
                 out: if r.out.is_absolute() {
                     r.out
                 } else {
@@ -454,6 +459,7 @@ fn continuous(
             orders: Orders::Cyclic,
             seeds: (1, batch),
             cap: r.cap,
+            metrics: false,
             out: r.out,
         },
         seats,
