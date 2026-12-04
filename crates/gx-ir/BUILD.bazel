@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
     name = "gx_ir",
@@ -6,3 +7,9 @@ rust_library(
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
+
+# gx-ir has no tests yet (the corpus under //crates/gx-ir/src is checked by the
+# crates that lower into it): this call declares the crate's `test_sources`
+# filegroup, which the census check reads (//tools/build:census_data_test), and
+# grows targets the day `tests/` appears.
+gx_tests(lib = ":gx_ir")

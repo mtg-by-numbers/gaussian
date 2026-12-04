@@ -1,9 +1,11 @@
 # Starlark helpers shared by the crates' BUILD files.
 
+load(":crate_sources.bzl", "CRATE_TEST_SOURCES")
 load(":py_test.bzl", "gx_py_test")
 
 exports_files([
     "card_data.bzl",
+    "crate_sources.bzl",
     "oracle.bzl",
     "oracle_pins.txt",
 ])
@@ -26,9 +28,20 @@ gx_py_test(
 )
 
 # The BUILD lists that hand the shared census to the tests that read it: the
-# crate BUILD files and their test sources are read from the workspace tree,
-# which the test action's working directory holds (also under the sandbox).
+# crate BUILD files and their test sources. Every crate exports the pair as
+# `test_sources` (`gx_tests`, tests.bzl) and the check takes the list
+# (`crate_sources.bzl`): the file the check reads has to be one of its inputs, or
+# Bazel serves the pass it cached before the file existed (#1836/#1845,
+# #1857/#1863). `card_data.bzl` is data too, so the check finds the workspace
+# root inside a runfiles tree with no checkout beside it, and `Cargo.toml` names
+# every workspace member, so a crate that is new reruns the check that asks for
+# its line in the list.
 gx_py_test(
     name = "census_data_test",
     src = "tests/census_data_test.py",
+    data = [
+        ":card_data.bzl",
+        ":crate_sources.bzl",
+        "//:Cargo.toml",
+    ] + CRATE_TEST_SOURCES,
 )

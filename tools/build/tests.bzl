@@ -14,6 +14,12 @@ A test that reads the lowered table through the cache (`lower::cached`,
 shared census (`gx_census` in the same package, `//tools/build:card_data.bzl`)
 in `data` and `GX_CENSUS_RUNFILE` pointing at the census's `key.txt`, so its
 binary reads the one table the build made instead of deriving its own.
+
+A crate also exports `test_sources`: its BUILD file and its `tests/**/*.rs`. The
+census check (`//tools/build:census_data_test`) reads those for every crate and
+a glob cannot cross a package boundary, so it depends on the list of them
+(`crate_sources.bzl`), which is what makes Bazel rerun the check on the pull
+request that adds a test instead of serving the pass it cached for the last one.
 """
 
 load("@rules_rust//rust:defs.bzl", "rust_test")
@@ -57,6 +63,14 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
     test_srcs = native.glob(["tests/*.rs"], allow_empty = True)
+    # What the census check reads of this crate: its BUILD file, and every test
+    # source (a child module under `tests/<name>/` too). Its `data`, not this
+    # list, is what reruns the check.
+    native.filegroup(
+        name = "test_sources",
+        srcs = ["BUILD.bazel"] + native.glob(["tests/**/*.rs"], allow_empty = True),
+        visibility = ["//visibility:public"],
+    )
     known = {src[len("tests/"):-len(".rs")]: True for src in test_srcs}
     card_data_set = {}
     for name in card_data:
