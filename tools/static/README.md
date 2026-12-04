@@ -18,6 +18,7 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `no_alloc.sh` | hard | `alloc` or `std` in any core crate's `src/`, not only `lib.rs` |
 | `typebits.py` | hard | a card-type bit constant copied by hand instead of imported from `gx_compile::layout::types` |
 | `bazel_test_data.py` | hard | a test source, or a data file it reads, that its Bazel target cannot see |
+| [`../build/tests/census_data_test.py`](../build/tests/census_data_test.py) | hard | a test that reads the shared lowered table and is not named in its crate's `gx_tests(census_data = [...])` |
 | `ratchet.py` | ratchet | one more function over `clippy.toml`'s thresholds, a new panic lint in core, a file over 800 lines, an unused dependency |
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
@@ -81,3 +82,28 @@ Each miss prints as a copy-pasteable fix:
 ```
 crates/gx-policy/tests/hbot_strength.rs: missing extra_srcs["hbot_strength"] = ["tests/hbot/harness.rs"] in crates/gx-policy/BUILD.bazel (tests/hbot/harness.rs is not in the test's srcs)
 ```
+
+## census_data_test.py: the same listing, on every pull request
+
+[`../build/tests/census_data_test.py`](../build/tests/census_data_test.py) reads every
+crate's `gx_tests(census_data = [...])` and `tests/**/*.rs`. A test that reads the lowered
+table through the cache (`lower::cached(`, `lower::cached_with_verdicts(`,
+`lower::verdicts(`, `Index::open(`, `real::load(`, `Pool::load()` and their callers) must be
+named in `census_data`, or Bazel hands it neither the shared census nor
+`GX_CENSUS_RUNFILE` and it can only skip.
+
+It is a Bazel test too (`//tools/build:census_data_test`), and that was not enough: a
+target runs only when the diff affects it, so #2016 (a new
+`crates/gx-front/tests/copy_of.rs`) and the pull requests before it merged with the listing
+missing, and a `tools/` pull request found it. The `census-data` step of the gate's `static`
+group and [`../orch/preflight.sh`](../orch/preflight.sh) run it on every pull request, and it
+takes under a second.
+
+```sh
+python3 tools/build/tests/census_data_test.py            # the tree
+python3 tools/build/tests/census_data_test.py --root D   # a fixture tree
+```
+
+`fixtures.sh` proves it can fail over
+[`fixtures/census-unlisted/`](fixtures/census-unlisted): a crate whose test calls
+`lower::verdicts(` and whose BUILD lists no `census_data`.

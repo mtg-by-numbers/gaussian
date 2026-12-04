@@ -1,0 +1,8 @@
+load("//tools/build:tests.bzl", "gx_tests")
+
+# A fixture for tools/build/tests/census_data_test.py: `tests/one.rs` reads the lowered
+# table through the cache, and this call names no `census_data`, which the check must refuse.
+gx_tests(
+    lib = ":gx_fixture",
+    card_data = ["one"],
+)

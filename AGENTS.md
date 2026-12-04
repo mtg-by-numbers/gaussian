@@ -24,7 +24,7 @@ the rest. The last line is `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reaso
 `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]`.
 
 - `static`: the spike checks, every Python test, the generator tests, the reference client's
-  checks, shell, python, deny, no-alloc.
+  checks, shell, python, deny, no-alloc, census-data.
 - `lint`: clippy, `cargo fmt --check`, no-std, doctests, ratchet, bazel-test-data, fixtures.
 - `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the diff touches).
 - `bench`: `bench-regress` over the shard's gated rows (not in the pull request set).
@@ -41,6 +41,10 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
   `bazel-test-data` (`tools/static/bazel_test_data.py`: every test source, and every
   data file it reads, is in its `gx_tests` target's `srcs`/`data`; a Cargo run cannot
   see the miss, so #1969 and #2011 were red only in the Bazel shard),
+  `census-data` (`tools/build/tests/census_data_test.py`: every test that reads the
+  shared lowered table is in its crate's `gx_tests(census_data = [...])`; the Bazel
+  target for it ran only when a diff reached `//tools/build`, so #2016 merged without
+  the listing and main went red),
   `static-fixtures` (each hard and ratchet check fails its fixture),
   `bench-regress` (the `bench` group, in the queue only: `tools/bench/regress.py` counts the gated bench rows under
   Callgrind and fails a row over its tolerance against

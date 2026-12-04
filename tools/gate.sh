@@ -568,6 +568,11 @@ static_checks() {
 	step workflows python3 tools/static/workflows.py
 	step no-alloc tools/static/no_alloc.sh
 	step deny tools/static/check.sh deny
+	# A test that reads the shared lowered table says so in its crate's BUILD (`census_data`),
+	# or the Bazel data test has no table to hand it. //tools/build:census_data_test runs only
+	# when a diff reaches it, so #2016 (a new gx-front/tests/copy_of.rs) merged without the
+	# listing and main went red; this runs on every pull request and takes under a second.
+	step census-data python3 tools/build/tests/census_data_test.py
 }
 
 # lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,

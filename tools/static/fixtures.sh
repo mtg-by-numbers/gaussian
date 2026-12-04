@@ -36,6 +36,7 @@ expect python-unused "'os' imported but unused" python3 tools/static/pycheck.py 
 expect python-undefined "undefined name 'undefined_thing'" python3 tools/static/pycheck.py "$F/bad_names.py"
 expect workflow-cap "timeout-minutes is missing; every job is capped at 10" python3 tools/static/workflows.py "$F/uncapped-workflow.yml"
 expect bazel-test-data "missing data" python3 tools/static/bazel_test_data.py --root "$F/bazel-unlisted"
+expect census-data "must be named in their crate's" python3 tools/build/tests/census_data_test.py --root "$F/census-unlisted"
 
 # The ratchet fixture, copied under target/ with a file over the length cap
 # holding a fn over the line and complexity thresholds.

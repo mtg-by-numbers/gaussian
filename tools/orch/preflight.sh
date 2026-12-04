@@ -9,16 +9,17 @@
 # the index, HEAD, or anything in /tmp; temporary state lives under .spike/).
 #
 # Checks (default):
-#   conflict   git merge-tree --write-tree against BASE (after fetching BASE's remote branch)
-#   cap        changed/added crates/**/*.rs vs 750-line cap and BASE count (WARN >= 710, FAIL > 750 & grew)
-#   lane       tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob
-#   pins       tools/ci/pins.py --base BASE (plus working-tree diff)
-#   typebits   tools/static/typebits.py
-#   bazel-data tools/static/bazel_test_data.py
-#   fmt        cargo fmt --all --check
-#   ratchet    tools/static/ratchet.py (nice -n 19, CARGO_BUILD_JOBS=8)
-#   docs       tools/spike/check.py
-#   protected  .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
+#   conflict    git merge-tree --write-tree against BASE (after fetching BASE's remote branch)
+#   cap         changed/added crates/**/*.rs vs 750-line cap and BASE count (WARN >= 710, FAIL > 750 & grew)
+#   lane        tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob
+#   pins        tools/ci/pins.py --base BASE (plus working-tree diff)
+#   typebits    tools/static/typebits.py
+#   bazel-data  tools/static/bazel_test_data.py
+#   census-data tools/build/tests/census_data_test.py
+#   fmt         cargo fmt --all --check
+#   ratchet     tools/static/ratchet.py (nice -n 19, CARGO_BUILD_JOBS=8)
+#   docs        tools/spike/check.py
+#   protected   .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
 #
 # Optional checks:
 #   --compile  cargo check --workspace --all-targets (nice -n 19, CARGO_BUILD_JOBS=8)
@@ -358,7 +359,25 @@ else
 	fi
 fi
 
-# 7. fmt
+# 7. census-data
+# A test that reads the shared lowered table through the cache says so in its crate's BUILD
+# (`census_data`). The Bazel target runs only when a diff reaches //tools/build, so #2016 (a new
+# gx-front/tests/copy_of.rs) merged without the listing and main went red.
+t0=$SECONDS
+if [ ! -f tools/build/tests/census_data_test.py ]; then
+	report census-data SKIP $((SECONDS - t0)) "tools/build/tests/census_data_test.py absent"
+else
+	if cd_out=$(python3 tools/build/tests/census_data_test.py 2>&1); then
+		report census-data PASS $((SECONDS - t0)) "ok"
+	else
+		bad=$(printf '%s\n' "$cd_out" | grep -F ' (test ' | head -3 | paste -sd '; ' -)
+		[ -n "$bad" ] || bad=$(printf '%s\n' "$cd_out" | grep -E '^(FAILED|AssertionError)' | head -2 | paste -sd '; ' -)
+		[ -n "$bad" ] || bad=$(printf '%s\n' "$cd_out" | tail -2 | paste -sd '; ' -)
+		report census-data FAIL $((SECONDS - t0)) "$bad"
+	fi
+fi
+
+# 8. fmt
 t0=$SECONDS
 if [ ! -f Cargo.toml ]; then
 	report fmt SKIP $((SECONDS - t0)) "no Cargo.toml"
@@ -371,7 +390,7 @@ else
 	fi
 fi
 
-# 8. ratchet
+# 9. ratchet
 t0=$SECONDS
 if [ ! -f tools/static/ratchet.py ]; then
 	report ratchet SKIP $((SECONDS - t0)) "tools/static/ratchet.py absent"
@@ -386,7 +405,7 @@ else
 	fi
 fi
 
-# 9. docs
+# 10. docs
 t0=$SECONDS
 if [ ! -f tools/spike/check.py ]; then
 	report docs SKIP $((SECONDS - t0)) "tools/spike/check.py absent"
@@ -400,7 +419,7 @@ else
 	fi
 fi
 
-# 10. protected
+# 11. protected
 t0=$SECONDS
 prot_out=$(python3 - "${base_sha:-}" "$changed_file" <<'PY'
 import fnmatch, os, subprocess, sys
@@ -458,7 +477,7 @@ prot_status=${prot_out%%$'\t'*}
 prot_msg=${prot_out#*$'\t'}
 report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
 
-# 11. compile (--compile)
+# 12. compile (--compile)
 if [ "$compile" = 1 ]; then
 	t0=$SECONDS
 	if [ ! -f Cargo.toml ]; then
@@ -474,7 +493,7 @@ if [ "$compile" = 1 ]; then
 	fi
 fi
 
-# 12. bench (--bench)
+# 13. bench (--bench)
 if [ "$bench" = 1 ]; then
 	t0=$SECONDS
 	if [ ! -f tools/bench/regress.py ]; then
