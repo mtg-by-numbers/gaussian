@@ -135,6 +135,10 @@ pub struct Def {
     pub activated: Vec<Activated>,
     /// Its triggered abilities in printed order (CR 603.1).
     pub triggered: Vec<Triggered>,
+    /// The triggered abilities it can grant another object in layer 6, in
+    /// printed order (CR 113.10, 613.1f); a Role Aura holds these and
+    /// `static grant-trigger K` names the `K`th.
+    pub granted_triggers: Vec<Triggered>,
     /// `filter "WORDS"` before any ability word: the spell's pool.
     pub filters: Vec<FilterWords>,
     /// The routine the last ability word opened.

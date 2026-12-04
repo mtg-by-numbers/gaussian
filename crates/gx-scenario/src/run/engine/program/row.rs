@@ -37,6 +37,9 @@ pub(super) struct Row {
     pub(super) layout: u8,
     /// Triggered abilities (CR 603.1).
     pub(super) triggers: Vec<TriggerRow>,
+    /// The triggered abilities the row grants to another object in layer 6,
+    /// served only by routine, after its own (CR 113.10, 613.1f).
+    pub(super) granted: Vec<TriggerRow>,
     /// The spell routine's constant pool (`filter` words).
     pub(super) consts: Vec<u32>,
     /// Face subtype ids (CR 205.3a).
