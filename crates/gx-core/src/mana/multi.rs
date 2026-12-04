@@ -203,7 +203,15 @@ fn choice_pays(
     pips: &Pips,
     admit: u128,
 ) -> bool {
+    // CR 106.6: mana the payment does not admit pays nothing, so it takes no
+    // cell: `merge` drops a 13th key, and unadmitted keys must not crowd out
+    // an admitted multi-unit yield.
     let mut cells = s.cells;
+    for c in &mut cells {
+        if mana::count(*c) > 0 && !super::admits(admit, mana::key_of(*c)) {
+            *c = 0;
+        }
+    }
     for b in 0..nb {
         let m = usize::from(s.multi.n_alts.get(b).copied().unwrap_or(0)).min(ALTS);
         let (Some(split), Some(keys), Some(amts)) = (
@@ -218,6 +226,9 @@ fn choice_pays(
             let amt = amts.get(j).copied().unwrap_or(0);
             if k != 0 && amt != 0 {
                 let key = keys.get(j).copied().unwrap_or(0);
+                if !super::admits(admit, key) {
+                    continue;
+                }
                 merge_amount(&mut cells, key, (k as u32).saturating_mul(u32::from(amt)));
             }
         }
