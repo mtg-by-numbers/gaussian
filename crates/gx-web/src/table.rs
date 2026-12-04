@@ -5,8 +5,10 @@
 //! `Session::resync` for that seat), so it can send only what that seat may
 //! see (CR 400.2): there is no other source of card identities. Bot seats
 //! answer from their own `decision` lines through `gx-server::bot`, as
-//! `gx-server`'s bot seats do. Every answer, the human's included, goes
-//! through `Session::answer`, which checks it against the listed options.
+//! `gx-server`'s bot seats do; a `native-*` seat reads none of them, and the
+//! session answers it from the seat's own view (`Session::native_choose`).
+//! Every answer, the human's included, goes through `Session::answer`, which
+//! checks it against the listed options.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
@@ -42,7 +44,8 @@ pub struct Config {
     pub human: u8,
     /// The human seat's token.
     pub token: String,
-    /// The policy of every other seat (`fixed` or `random`).
+    /// The policy of every other seat (`fixed`, `random`, or a
+    /// `native-<name>` baseline).
     pub policy: String,
     /// The session's seed, sent in `match_start` only once the game is over.
     pub seed: u64,
@@ -232,6 +235,12 @@ impl<P: Program> Table<P> {
             } else {
                 let p = Policy::named(&cfg.policy, cfg.bot_seed, s)
                     .ok_or(format!("unknown bot policy {}", cfg.policy))?;
+                // A native seat that does not pay for spells itself needs
+                // the table's automatic payment: refused here, at table
+                // build, as `Host::start` refuses such a seat's table.
+                if p.needs_autopay() && !cfg.autopay {
+                    return Err(format!("bot policy {} needs autopay", cfg.policy));
+                }
                 bots.push(Some(p));
                 seat_names.push(format!("Seat {s}"));
             }
@@ -301,6 +310,11 @@ impl<P: Program> Table<P> {
     /// Why the table halted, if it did.
     pub fn halted(&self) -> Option<&str> {
         self.halt.as_deref()
+    }
+
+    /// Where the game is: the posed decision and its answerer (tests).
+    pub fn state(&self) -> &State {
+        self.session.state()
     }
 
     /// The slots whose identity the human seat may not know (tests).
@@ -550,8 +564,27 @@ impl<P: Program> Table<P> {
         self.frames.push(f);
     }
 
-    /// One bot answer for `seat`, from its own `decision` line.
+    /// One bot answer for `seat`: from the seat's own view for a native
+    /// policy, else from its own `decision` line.
     fn bot(&mut self, seat: u8) -> Result<(), String> {
+        let policy = self
+            .bots
+            .get_mut(usize::from(seat))
+            .and_then(Option::as_mut)
+            .ok_or(format!("seat {seat} has no bot"))?;
+        if let Policy::Native(b) = policy {
+            // A native seat reads none of its lines: the session answers it
+            // from the seat's own view, and the answer goes through the same
+            // option check as a wire answer.
+            self.session.take_out(seat);
+            let Some(a) = self.session.native_choose(seat, b) else {
+                return Ok(());
+            };
+            return self
+                .session
+                .answer(seat, &a)
+                .map_err(|r| format!("seat {seat}: {}", r.reason()));
+        }
         let mut lines = self.session.take_out(seat);
         if !lines.iter().any(|l| l.contains("\"t\":\"decision\"")) {
             lines = self.session.resync(seat);
@@ -563,11 +596,6 @@ impl<P: Program> Table<P> {
             .ok_or(format!("seat {seat}: no decision line"))?;
         let v = wire::read(line)?;
         let ask = wire::read_ask(&v)?;
-        let policy = self
-            .bots
-            .get_mut(usize::from(seat))
-            .and_then(Option::as_mut)
-            .ok_or(format!("seat {seat} has no bot"))?;
         let a = policy.choose(&ask);
         self.session
             .answer(seat, &a)
