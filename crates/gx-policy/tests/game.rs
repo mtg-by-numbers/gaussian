@@ -22,38 +22,63 @@ fn team(name: &str) -> [Baseline; N] {
     core::array::from_fn(|_| baseline(name).expect("registered"))
 }
 
-#[test]
-fn each_baseline_plays_three_seeds_to_the_end_without_allocating() {
+/// One baseline: the same four policies play the three seeds in a row (reset
+/// between), each a real game to the end with no allocation inside `answer`,
+/// and each game alone gives the game it gave as one of the three. One test
+/// per baseline, each its own Bazel target (`shards` in BUILD.bazel), so no
+/// target plays more than six games.
+fn plays_alone_as_in_a_series(name: &str) {
     let c = load();
-    for name in names() {
-        let mut pols = team(name);
-        for seed in SEEDS {
-            let p = play(&c, seed, &mut pols);
-            println!(
-                "{name}: seed {seed}: {} decisions, ended turn {}",
-                p.order.len(),
-                p.turn
-            );
-            assert!(p.order.len() > 4, "{name}: a real game, not a stub");
-        }
+    let mut pols = team(name);
+    let series: Vec<Played> = SEEDS.iter().map(|&s| play(&c, s, &mut pols)).collect();
+    for (k, &seed) in SEEDS.iter().enumerate() {
+        let p = &series[k];
+        println!(
+            "{name}: seed {seed}: {} decisions, ended turn {}",
+            p.order.len(),
+            p.turn
+        );
+        assert!(p.order.len() > 4, "{name}: a real game, not a stub");
+        let alone = play(&c, seed, &mut team(name));
+        assert_eq!(
+            alone, series[k],
+            "{name}: seed {seed} alone vs game {k} of 3"
+        );
     }
 }
 
 #[test]
-fn a_game_is_the_same_alone_and_as_the_third_of_three() {
-    let c = load();
-    for name in names() {
-        // The same four policies play three games in a row (reset between).
-        let mut pols = team(name);
-        let series: Vec<Played> = SEEDS.iter().map(|&s| play(&c, s, &mut pols)).collect();
-        for (k, &seed) in SEEDS.iter().enumerate() {
-            let alone = play(&c, seed, &mut team(name));
-            assert_eq!(
-                alone, series[k],
-                "{name}: seed {seed} alone vs game {k} of 3"
-            );
-        }
-    }
+fn first_plays_alone_as_in_a_series_shard_a() {
+    plays_alone_as_in_a_series("first");
+}
+
+#[test]
+fn random_plays_alone_as_in_a_series_shard_b() {
+    plays_alone_as_in_a_series("random");
+}
+
+#[test]
+fn fixed_plays_alone_as_in_a_series_shard_c() {
+    plays_alone_as_in_a_series("fixed");
+}
+
+#[test]
+fn fixed_commander_plays_alone_as_in_a_series_shard_d() {
+    plays_alone_as_in_a_series("fixed-commander");
+}
+
+#[test]
+fn heuristic_plays_alone_as_in_a_series_shard_e() {
+    plays_alone_as_in_a_series("heuristic");
+}
+
+/// Every registered baseline has its own test above.
+#[test]
+fn every_baseline_has_a_series_test() {
+    assert_eq!(
+        names(),
+        &["first", "random", "fixed", "fixed-commander", "heuristic"]
+    );
 }
 
 #[test]
