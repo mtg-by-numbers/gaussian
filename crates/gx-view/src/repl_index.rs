@@ -7,7 +7,9 @@
 //! 16 bytes (`ReplEntry`, generated from `07-repl-entry.toml`), an E-bit
 //! `live` set, one E-bit set per bucket id (03 "Bucket keys",
 //! `gx_state::event::bucket`), the u128 kind mask (D24), the u16 zone-move
-//! class mask, `by_object` per slot and `next` per entry. E is S/4.
+//! class mask, the per-seat can't-lose mask byte (bit `k`: seat `k` cannot
+//! lose the game right now, CR 104.3a), `by_object` per slot and `next` per
+//! entry. E is S/4.
 //!
 //! Sources: every slot whose definition carries replacement entries (a
 //! visible battlefield card, or a commander outside the command zone, which
@@ -68,15 +70,17 @@ pub const ID: ViewId = ViewId::ReplIndex;
 
 /// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
 /// `FACE_DOWN` stands in for the abilities `chars` will supply (CR 708.2a).
-/// `DESIGNATION` carries the commander marker the 903.9b entries read, and
-/// `LINK` carries the unearth mark the 702.84a entries read.
+/// `DESIGNATION` carries the commander marker the 903.9b entries read, `LINK`
+/// carries the unearth mark the 702.84a entries read, and `CONTROLLER` is the
+/// source controller the can't-lose mask reads (CR 104.3a, 108.4).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
     | facet::CHARS_BASE
     | facet::PHASING
     | facet::FACE_DOWN
     | facet::DESIGNATION
-    | facet::LINK;
+    | facet::LINK
+    | facet::CONTROLLER;
 
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
@@ -290,7 +294,7 @@ impl Layout {
     /// The layout of a region of `len` bytes at `s` slots, if it is one.
     pub const fn of(len: usize, s: usize) -> Option<Self> {
         let e = s / 4;
-        if len == gx_state::store::index_bytes(e, s) && e <= MAX_E && e.is_multiple_of(8) {
+        if len == gx_state::store::repl_index_bytes(e, s) && e <= MAX_E && e.is_multiple_of(8) {
             Some(Self { e, s })
         } else {
             None
@@ -311,8 +315,12 @@ impl Layout {
     const fn zq(&self) -> usize {
         self.kinds() + 16
     }
-    const fn by_object(&self) -> usize {
+    /// The per-seat can't-lose mask byte, after the u16 `zq` (CR 104.3a).
+    const fn cant_lose(&self) -> usize {
         self.zq() + 2
+    }
+    const fn by_object(&self) -> usize {
+        self.cant_lose() + 1
     }
     const fn next(&self) -> usize {
         self.by_object() + 2 * self.s
@@ -341,6 +349,12 @@ impl ReplIndex<'_> {
     /// The OR of the live zone-move entries' class bits.
     pub fn zq(&self) -> u16 {
         u16_at(self.buf, self.lay.zq())
+    }
+    /// The per-seat can't-lose mask (CR 104.3a): bit `k` set means seat `k`
+    /// cannot lose the game right now, so an SBA loss check may skip it.
+    /// Never larger than the seats the live entries would drop a loss for.
+    pub fn cant_lose(&self) -> u8 {
+        self.buf.get(self.lay.cant_lose()).copied().unwrap_or(0)
     }
     /// Entry `i`.
     pub fn entry(&self, i: usize) -> ReplEntry {

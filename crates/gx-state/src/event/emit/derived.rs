@@ -86,6 +86,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::FACE_DOWN
         | facet::DESIGNATION
         | facet::LINK
+        | facet::CONTROLLER
         | facet::SHIELDS
         | facet::CE,
     // sba_cand (09), which also keeps the activation sets (05)
@@ -176,7 +177,8 @@ pub const OWED_READS: [FacetSet; OWED_VIEWS] = [
         | facet::PHASING
         | facet::FACE_DOWN
         | facet::DESIGNATION
-        | facet::LINK,
+        | facet::LINK
+        | facet::CONTROLLER,
     facet::ZONE
         | facet::INCARNATION
         | facet::CHARS_BASE

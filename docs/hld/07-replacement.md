@@ -236,13 +236,16 @@ per-slot arrays have one element per slot
 | `bucket` | E bits | 128 dense bucket ids: one per bucket key in use (03; 67 today, `bucket::COUNT`), the top five (123 to 127) hold the refresh's kept words ("Incremental behaviour"), ids `COUNT` to 122 (56 today) are free for the deferred kinds (D24; [15](15-everything-in.md)) |
 | `kinds` | u128: OR of the live entries' kind bits | 1 |
 | `zq` | u16: OR of the live entries' zone-move classes | 1 |
+| `cant_lose` | u8: bit `k` set when seat `k` cannot lose the game right now (CR 104.3a), from the live slot entries whose shape drops a `SeatLeaves` loss | 1 |
 | `by_object` | u16, first entry of a slot, `0xFFFF` = none | one per slot |
 | `next` | u16, next entry of the same slot, `0xFFFF` = end | E |
 
 </details>
 
-The parts sum to 6,758 B at four seats and 13,498 B at eight, the `repl_index`
-row of [01](01-store-identity-zones.md#byte-ledger)'s ledger.
+The parts sum to 6,759 B at four seats and 13,499 B at eight, the `repl_index`
+row of [01](01-store-identity-zones.md#byte-ledger)'s ledger. The mask byte
+comes out of the padding after the region, so the region still ends on the
+same 8-byte boundary and `derived` does not grow.
 
 The store's shield table has S/16 rows, 40 at four seats and 80 at eight, with
 an S/16-bit free mask (648 B and 1,296 B, 01's ledger row). Generations and
@@ -617,7 +620,7 @@ colours are not read.
 | `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push with the staged batch, registers, pop) |
 | entry routine | the routine's compiled read-set | the write-set of the events it emits |
 | shield add, use, end (`ShieldAdd`, `ShieldUse`, `ShieldEnd`; `CeAdd` and `CeEnd` write `CE` only) | `SHIELDS` | `SHIELDS` |
-| index refresh for a slot | `SLOT_INPUTS` (`crates/gx-view/src/repl_index.rs`): `ZONE`, `INCARNATION`, `CHARS_BASE`, `PHASING`, `FACE_DOWN`, `DESIGNATION`; and `SEAT_INPUTS` (same file): `SHIELDS`, `CE` | `repl_index` (view) |
+| index refresh for a slot | `SLOT_INPUTS` (`crates/gx-view/src/repl_index.rs`): `ZONE`, `INCARNATION`, `CHARS_BASE`, `PHASING`, `FACE_DOWN`, `DESIGNATION`, `LINK`, `CONTROLLER` (the can't-lose mask's source seat); and `SEAT_INPUTS` (same file): `SHIELDS`, `CE` | `repl_index` (view) |
 
 ### Incremental behaviour
 
