@@ -16,8 +16,10 @@ use gx_bench::real_cmdr::playable;
 use play::{Fail, Opts, RunFile, execute};
 
 const SMOKE: &str = include_str!("../../../runs/smoke.toml");
-const SUITES: [(&str, &str); 4] = [
+const SEARCH_SMOKE: &str = include_str!("../../../runs/search-smoke.toml");
+const SUITES: [(&str, &str); 5] = [
     ("smoke.toml", SMOKE),
+    ("search-smoke.toml", SEARCH_SMOKE),
     (
         "continuous.toml",
         include_str!("../../../runs/continuous.toml"),
@@ -417,5 +419,26 @@ fn game_autopay_reaches_the_engine() {
             .zip(&off.rows)
             .any(|(a, b)| a.decisions != b.decisions),
         "automatic payment changed no game"
+    );
+}
+
+#[test]
+fn search_smoke_plays_a_search_seat() {
+    let out = scratch("search-smoke.jsonl");
+    let rf = with(SEARCH_SMOKE, &out, "[1, 1]", "[\"0123\"]");
+    let Some(d) = run(&rf, &opts(2, false)) else {
+        return;
+    };
+    assert_eq!(d.failures, Vec::<String>::new(), "{}", d.summary);
+    let r = &d.rows[0];
+    assert_eq!(
+        r.seats,
+        "search[sims=8;max_steps=32;limit=4],commander,commander,commander"
+    );
+    let base = with(SMOKE, &scratch("search-base.jsonl"), "[1, 1]", "[\"0123\"]");
+    let base = run(&base, &opts(1, false)).expect("card data");
+    assert_ne!(
+        r.hash, base.rows[0].hash,
+        "the search seat played the Commander policy's game"
     );
 }

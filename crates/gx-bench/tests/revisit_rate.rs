@@ -42,6 +42,7 @@ mod n4 {
     src!("world.rs");
     src!("benches.rs");
     src!("real_game.rs");
+    src!("real_game_answer.rs");
     src!("real_game_fixed.rs");
     src!("search_sim.rs");
     src!("search_sim_cmdr.rs");

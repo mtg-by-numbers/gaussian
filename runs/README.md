@@ -56,8 +56,9 @@ Policies are looked up by name in one table (`POLICIES` in `crates/gx-bench/exam
 Today it holds `commander`, the policy `gx-bench --decks --play` plays, and `uniform`, uniform
 over the posed list (each answer drawn from the decision seed, so a game is a function of its
 seed). The four seats name one policy; mixed seats are refused (exit 2). Others register by
-name and are refused until they do. `search` (a seat that runs `gx-search`, read with
-`[seat.search]`) is parsed and checked already and registers with the search seat.
+name and are refused until they do. `search` is a seat that runs `gx-search` (below, "Search
+settings"); the seats that do not search still name one policy, and continuous mode plays no
+search seat yet.
 
 ## Search settings
 
@@ -65,6 +66,13 @@ The knobs search and payment experiments turn. `[game]` holds the engine's game 
 `[seat.search]` belongs to the `[[seat]]` entry above it, is read only for
 `policy = "search"`, and fills every key it leaves out from the defaults below
 (`gx_search::sim::Config::DEFAULT`). The parser is `crates/gx-bench/examples/play/search.rs`.
+
+A search seat (`examples/play/seat.rs`) runs the search at every searched point of its own
+(`gx_search::sim::walk::searched`) from the live position and plays its choice; the search's
+simulations walk with `heuristic`. Its other decisions, and a declaration whose chosen macro
+is the base one, are played by the other seats' policy (`commander` when every seat
+searches). Its seed is the decision seed over the seat's own decisions (`docs/seeding.md`), so
+rows stay the same at any worker count. Its steps are outside the allocation check.
 
 A key is either **built** (any value in its range plays) or **reserved**: the key is read,
 its default is accepted, and any other value is refused with `file:line` and "not built
@@ -84,11 +92,13 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `max_n` | `MaxN` | Each opponent's node maximises its own entry of the value vector. The tree is always max-n; `false` (paranoid) is not built | `true` | built (`true` only) |
 | `opponent_nodes` | `OpponentNodes` | Opponents' searched points are tree nodes. Always on in the tree | `true` | built (`true` only) |
 | `fpu` | `FPU` | First-play urgency: an unvisited edge reads its node's mean minus `fpu`; today the reduction is zero | `0.0` | reserved |
-| `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own candidates; `0` and `1` leave mana to the base policy | `1` | reserved |
+| `payment_plans` | `PaymentPlans` | Payment plans per cast searched as their own candidates, at most 3 (queued as SRCH-P1); `0` and `1` leave mana to the base policy | `1` | reserved |
 | `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
 | `dedupe_rollouts` | none | A simulation whose world and line repeat an earlier one is counted once | `false` | reserved |
 | `node_cache` | `NodeCache` | Tree nodes whose engine state is kept, so a simulation resumes there; cost only, never the choice | `0` | reserved |
-| `transpositions` | none | One node per position, however it was reached | `false` | reserved |
+| `tt` | none (`NodeCache` is a different cache) | A transposition table at tree nodes: one entry per position, however it was reached (queued as SRCH-X1a) | `false` | reserved |
+| `tt_entries` | none | The table's entries, with `tt` | `4096` | reserved |
+| `edge_state` | none | A public-state digest in edge keys (queued as SRCH-K1, which makes `true` the default when it lands) | `false` | reserved |
 | `name_keys` | `NameKeys` | An object the root did not show is keyed by its card, never its slot (`tree/key.rs`) | `false` | reserved |
 | `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | Dirichlet noise on the root prior (self-play generation) | `false` | reserved |
 | `temp` | `Temp` | The move is drawn in proportion to visits^(1/`temp`) instead of the most visited | `0.0` | reserved |
@@ -125,6 +135,7 @@ file is bad, 3 the card data is missing (never a silent pass).
 | Suite | Tables and seeds | Expectations | When it runs |
 |---|---|---|---|
 | `smoke.toml` | id lists, cyclic orders, seeds 1..16 | no loops, no panics, same at 1 and 4 workers | played by `tests/play_suites.rs` |
+| `search-smoke.toml` | one tree search seat at 8 simulations against three `commander` seats, two orders, seeds 1..2 | no loops, panics or errors, same at 1 and 2 workers | one game played by `tests/play_suites.rs` |
 | `continuous.toml` | three tables, 2000 seeds per table, order and cycle, forever | no loops, panics, errors or replay mismatches | a local service (see "Continuous soak" in `docs/bench/methods.md`) |
 | `m1-soak.toml` | id lists, cyclic orders, seeds 1..2000 | no loops, panics or errors | by hand |
 | `m1-soak-names.toml` | name lists, all 24 orders, seeds 1..300 | the same | by hand |

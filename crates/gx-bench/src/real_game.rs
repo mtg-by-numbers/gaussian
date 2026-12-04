@@ -576,36 +576,11 @@ impl RealWorld {
 
     /// [`Self::play`] under journal `J` (`Undo` inside a search mark).
     pub fn play_j<J: Journal>(&mut self, d: &Decision) -> Result<Outcome, Error> {
-        if self.policy == Policy::Commander && self.stats.decisions >= MAX_DECISIONS {
-            // A livelock guard: the game stopped making turns; a counted stall.
-            self.cmdr.stalls = self.cmdr.stalls.saturating_add(1);
-            return Ok(Outcome::Over);
+        if let Some(o) = self.before() {
+            return Ok(o);
         }
-        let active = self.g.header.seat_fields[2];
-        if active != self.active {
-            self.active = active;
-            self.turn += 1;
-        }
-        // Real turns: the turn plan's count of `TurnBegin`s (the mulligan
-        // round is no turn).
-        self.stats.turns = EmitStore::regions(&mut *self.g).turn_plan.turn_no;
         let i = self.choose(d)?;
-        self.stats.chosen = self.code_at(d, i);
-        let c0 = self.cursor();
-        let before = self.life();
-        let o = self.apply::<J>(d, i).map_err(Error::of("apply"))?;
-        self.stats.decisions += 1;
-        if (stepid::ATTACKERS..=stepid::DAMAGE).contains(&c0) {
-            self.stats.combat_damage += (before - self.life()).max(0);
-        }
-        if o == Outcome::Over {
-            self.stats.over = true;
-        }
-        self.stats.winners = self.g.header.seat_fields[5];
-        for (l, s) in self.stats.life.iter_mut().zip(self.g.seats.iter()) {
-            *l = s.life;
-        }
-        Ok(o)
+        self.answered::<J>(d, i)
     }
 }
 

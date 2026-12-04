@@ -231,8 +231,9 @@ built, then a strength comparison at equal instructions as for the cache.
 
 ## Search settings and their gorge counterparts
 
-Each behaviour below is a field of `gx-search`'s `Config`; a play-runner run file will
-set them in a `[seat.search]` table.
+Each behaviour below is a field of `gx-search`'s `Config`; a play-runner run file sets
+them in a `[seat.search]` table (`runs/README.md`, "Search settings", holds every key).
+A planned key is reserved there: a run file that sets it off its default is refused.
 
 <details>
 <summary>Full numbers: settings, defaults and gorge counterparts, 8 rows</summary>
@@ -241,8 +242,8 @@ set them in a `[seat.search]` table.
 |---|---|---|---|
 | `sims` | 100 | simulations per searched decision | `Sims` |
 | `worlds` | 0 (one per simulation) | held worlds; planned: never replay a (candidate, world) pair | `CachedWorlds` (PIMC over K fixed deals) |
-| `walk_cap` | 256 | decisions one walk may answer | `MaxSteps` |
-| `candidates` | 6 | candidates per searched point | `Limit` |
+| `max_steps` (`Config::walk_cap`) | 256 | decisions one walk may answer | `MaxSteps` |
+| `limit` (`Config::candidates`) | 6 | candidates per searched point | `Limit` |
 | `tt`, `tt_entries` (planned) | off, 4,096 | transposition table at tree nodes, the experiment's key | none; `NodeCache` stores engine states for a fixed world, a different cache |
 | `payment_plans` (planned) | 1 (the engine's plan only) | up to three plans per cast as edges | `AutoPayment` with `PaymentPlans` |
 | `edge_state` (planned) | on | public-state digest in edge keys | `NameKeys` (keys new objects by name) |
