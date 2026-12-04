@@ -117,6 +117,9 @@ pub struct Def {
     pub supertypes: u8,
     /// Printed power and toughness, `P/T`.
     pub pt: Option<(i16, i16)>,
+    /// `chooses-colour`: a static ability that makes a player choose a
+    /// colour before the game, so the choice joins its identity (CR 903.4b).
+    pub chooses_colour: bool,
     // The spell's words (`words::spell`).
     /// A stub ability by its stub name: the card takes that stub's id.
     pub ability: Option<String>,

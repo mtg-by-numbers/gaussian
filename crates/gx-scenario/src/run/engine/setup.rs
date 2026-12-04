@@ -147,12 +147,14 @@ impl<G: Layout> Game<G> {
                     name,
                     handle,
                     zone: z,
+                    chosen,
                 } => {
                     let k = commanders.get_mut(owner.0 as usize).map_or(3, |k| {
                         *k += 1;
                         *k
                     });
-                    self.commander(owner.0, name, handle.as_deref(), k, *z)
+                    let chosen = mutant::cr_8_903::chosen(self.mutation, *chosen);
+                    self.commander(owner.0, name, handle.as_deref(), k, *z, chosen)
                 }
                 Setup::Turn { seat, step, number } => {
                     self.turn(seat.0, step, *number);

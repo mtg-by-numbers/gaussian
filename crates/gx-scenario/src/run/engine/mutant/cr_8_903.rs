@@ -46,6 +46,9 @@ group! {
     /// A choice whose decider left the game stays with the departed decider
     /// instead of passing to the next live seat in turn order (CR 800.4h).
     ChoiceStaysWithLeaver,
+    /// A colour chosen before the game is dropped: neither the deck check nor
+    /// the identity sees it (CR 903.4b).
+    ChosenColourIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -66,6 +69,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AttackNeighboursOnly, &["806.2a"]),
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
     (M::ChoiceStaysWithLeaver, &["800.4h"]),
+    (M::ChosenColourIgnored, &["903.4b"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -75,6 +79,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["800.4d"],
     &["a-departed-seats-triggers-are-dropped"],
 )];
+
+/// The colours a seat's commander chose before the game (CR 903.4b), WUBRG
+/// bits: 0 when the mutation drops the choice.
+pub(in crate::run::engine) fn chosen(m: Mutation, c: u8) -> u8 {
+    if m == Mutation::ChosenColourIgnored {
+        0
+    } else {
+        c
+    }
+}
 
 /// The Commander row of `gx_prog::format::FORMATS`.
 const COMMANDER_ROW: u8 = 0;

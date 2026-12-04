@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows; gx unbuilt |
 | 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows; gx follows (1 scn) |
 | 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows; gx unproven |
-| 903.4b | A colour chosen before the game applies to deck construction | `gx-prog::format` deck check reads the pre-game choice | `check` | partial: deck validator ignores the choice; gx unproven |
+| 903.4b | A colour chosen before the game applies to deck construction | `gx-prog::format` deck check reads the pre-game choice; `gx-core::control::commander::start_chosen` adds it to the commander's identity mark | `check`, `emit` | partial: deck validator ignores the choice; gx follows (2 scn) |
 | 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows; gx unproven |
 | 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
 | 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.6 | Commander starts in the command zone; shuffle the rest | `gx-core::control::game` start | `frame` | follows; gx follows (1 scn) |
 | 903.7 | Life 40, hand of seven | `gx-prog::format` starting life and hand | `table` | follows; gx follows (1 scn) |
 | 903.8 | Cast from the command zone with tax {2} per previous cast | `gx-core::cost` tax from `CAST_TALLY` | `op` | follows; gx follows (2 scn) |
-| 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx unproven |
+| 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx n/a: definition, proved by 903.9a and 903.9b |
 | 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows; gx follows (1 scn) |
 | 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first; gx follows (1 scn) |
 | 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | unknown: not located; gx unbuilt; gx not-impl: merged or melded commanders not built |
@@ -116,13 +116,15 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Deck of 99 plus commander with one off-identity card: rejected, card named | 903.5a, 903.5c |
 | Commander with a double-faced back of another colour: identity is the union | 903.4d |
 | Pay life equal to a two-colour commander's identity: 2; a colourless commander's: 0 | 903.4, 903.4f, 119.4 |
+| A colour chosen before the game joins the commander's identity for the deck check: a red card under a white commander that chose red is legal, refused with no choice, and a choice on a commander without the ability is refused | 903.4b |
+| A chosen colour counts in the identity all game: a white commander that chose blue pays 2 life for two colours | 903.4b |
 | Commander cast, killed, returned by its owner, cast again: second cast costs 2 more | 903.8, 903.9a |
 | Commander bounced to hand: owner chooses command zone; another replacement on the same move is ordered with it | 903.9b, 616.1 |
 | Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |

@@ -141,6 +141,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
+           | "chooses-colour"
            | "spend-only-subtype" STR
            | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
@@ -171,7 +172,7 @@ SOURCE    := "cr-rule" ID | "cr-example" ID | "ruling" STR
            | "import" STR | "fuzz" STR | "test" STR
 setup     := "life" SEAT INT
            | "card" SEAT ZONE STR ["x" N] ["as" @h] FLAG*   library cards top first
-           | "commander" SEAT STR [ZONE] ["as" @h]      command zone by default
+           | "commander" SEAT STR [ZONE] ["chooses" COLOUR+] ["as" @h]   command zone by default; the choice joins its identity (CR 903.4b)
            | "turn" SEAT STEP ["number" N]
            | "priority" SEAT
            | "mana" SEAT MANA                     units in the pool; {N} is N colourless
@@ -202,7 +203,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "deck" SEAT VERDICT
            | ("subtype" | "not-subtype") @h NAME
            | "chosen-type" @h NAME | "chosen-colour" @h COLOUR
-VERDICT   := legal | size | copies | identity | commander
+VERDICT   := legal | size | copies | identity | chosen | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
            | "target" @h | "choose" (SEAT | @h | "done" | NAME)
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
@@ -266,10 +267,11 @@ may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 
 `deck SEAT VERDICT` judges the seat's deck, its `commander` lines and every
 `card` line it owns, with `gx-prog::format::check` against the scenario's
-format row: `legal`, or the first failure as `size`, `copies`, `identity` or
-`commander` (CR 903.5a to 903.5c). Its facts come from the card table: the name,
-colour identity from `colour`, and kinds from `legendary`, `creature` and
-`basic`; it is computed once at setup (`run::engine::deck`).
+format row: `legal`, or the first failure as `size`, `copies`, `identity`,
+`chosen` or `commander` (CR 903.4b, 903.5a to 903.5c). Its facts come from the
+card table: the name, colour identity from `colour`, kinds from `legendary`,
+`creature` and `basic`, and the pre-game colour choice of a `chooses-colour`
+commander; it is computed once at setup (`run::engine::deck`).
 
 `poison SEAT N` reads the seat's poison counters (120.3b), and `winner SEAT` or
 `winner none` the seat header's winners once the game is over (104.2a; none is a
@@ -285,7 +287,9 @@ Event kinds are 03's names (`ZoneMove`, `LoseLife`); `events` counts them from
 the first action.
 
 A `commander` line marks its card with `Designate` (`designation::COMMANDER`, so
-the owner's `cmd_card` is set through `emit`); its handle follows the card
+the owner's `cmd_card` is set through `emit`); a colour it `chooses` before the
+game rides in the same mark's identity bits and joins the owner's identity
+(CR 903.4b). Its handle follows the card
 through zones, as the designation does (CR 903.3), so a scenario can cast a
 commander again after it returned. `cmd-damage SEAT @h N` reads the seat's
 damage-matrix cell for that commander (CR 903.10a). A four-seat Commander game

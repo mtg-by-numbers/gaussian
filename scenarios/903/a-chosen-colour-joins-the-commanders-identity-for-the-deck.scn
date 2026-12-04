@@ -1,0 +1,33 @@
+# A colour a commander chooses before the game joins its colour identity for
+# deck construction (CR 903.4b): a red card is legal under a white commander
+# that chose red, refused under one that chose nothing, and a colour chosen
+# for a commander without the ability is refused outright.
+scenario a-chosen-colour-joins-the-commanders-identity-for-the-deck
+cites 903.4b
+source cr-rule 903.4b
+seats 4
+format commander
+tag commander deck multiplayer
+def "Prism Regent" legendary creature 2/2 colour W chooses-colour
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Wide Field" basic land
+def "Ember Cub" creature 1/1 colour R
+
+[setup]
+commander p1 "Prism Regent" chooses R
+card p1 library "Wide Field" x 98
+card p1 library "Ember Cub"
+commander p2 "Prism Regent"
+card p2 library "Wide Field" x 98
+card p2 library "Ember Cub"
+commander p3 "Dawn Regent" chooses R
+card p3 library "Wide Field" x 98
+card p3 library "Ember Cub"
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 identity
+deck p3 chosen

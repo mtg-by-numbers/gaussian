@@ -1,0 +1,37 @@
+# A colour a commander chooses before the game joins its colour identity for
+# the whole game (CR 903.4b): the white commander that chose blue has two
+# colours, so a cost paying life per colour in the identity pays 2 (CR 119.4).
+scenario a-chosen-colour-counts-in-the-commanders-identity
+cites 903.4b
+source cr-rule 903.4b
+seats 4
+format commander
+tag commander cost multiplayer
+def "Prism Regent" legendary creature 2/2 colour W chooses-colour
+def "Grey Warden" legendary creature 2/2
+def "War Tent" land activated {T} "DRAW ctx.controller, #1; RET" cost pay life identity
+def "Wide Field" basic land
+
+[setup]
+commander p1 "Prism Regent" chooses U
+commander p2 "Grey Warden"
+commander p3 "Grey Warden"
+commander p4 "Grey Warden"
+card p1 battlefield "War Tent" as @t1
+card p1 library "Wide Field" x 99
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+count p1 hand 1

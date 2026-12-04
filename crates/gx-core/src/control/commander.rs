@@ -248,7 +248,7 @@ pub fn start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     setup: &super::game::Setup<'_>,
     commanders: &[&[u16]],
 ) -> Result<(), StepError> {
-    start_with(cx, setup, commanders, super::game::Options::DEFAULT)
+    start_chosen(cx, setup, commanders, &[], super::game::Options::DEFAULT)
 }
 
 /// [`start`] with game options (05 "Automatic payment"; F34: a Commander
@@ -259,7 +259,20 @@ pub fn start_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     commanders: &[&[u16]],
     options: super::game::Options,
 ) -> Result<(), StepError> {
-    start_inner(cx, setup, commanders, options, false)
+    start_chosen(cx, setup, commanders, &[], options)
+}
+
+/// CR 903.4b: the colours each seat's commander chose before the game join
+/// its identity. `chosen` holds one byte per seat (WUBRG bits, 0 for none);
+/// a seat past its end chose nothing. The rest as [`start`].
+pub fn start_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    setup: &super::game::Setup<'_>,
+    commanders: &[&[u16]],
+    chosen: &[u8],
+    options: super::game::Options,
+) -> Result<(), StepError> {
+    start_inner(cx, setup, commanders, chosen, options, false)
 }
 
 /// [`start_with`] where the winner of the random result chooses the
@@ -271,13 +284,14 @@ pub fn start_choosing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     commanders: &[&[u16]],
     options: super::game::Options,
 ) -> Result<(), StepError> {
-    start_inner(cx, setup, commanders, options, true)
+    start_inner(cx, setup, commanders, &[], options, true)
 }
 
 fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     setup: &super::game::Setup<'_>,
     commanders: &[&[u16]],
+    chosen: &[u8],
     options: super::game::Options,
     ask: bool,
 ) -> Result<(), StepError> {
@@ -317,8 +331,10 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             )
             .with_b(u32::from(card) | (seat as u32) << 24);
             let o = cx.emit_with(&ev, &[])?;
-            // CR 903.4: the card's colour identity rides in bits 16 to 20.
-            let ident = u32::from(cx.env.derive.prog.identity(card) & 0x1f);
+            // CR 903.4, 903.4b: the card's colour identity and the colours
+            // it chose before the game ride in bits 16 to 20.
+            let pick = chosen.get(seat).copied().unwrap_or(0);
+            let ident = u32::from((cx.env.derive.prog.identity(card) | pick) & 0x1f);
             let mark = Event::new(K::Designate, b)
                 .with_a(o.to_u32())
                 .with_c(u32::from(designation::COMMANDER) | (k as u32 + 1) << 8 | ident << 16);
