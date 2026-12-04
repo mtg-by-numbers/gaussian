@@ -3,6 +3,8 @@
 //! orders, mark state and errors as the four-walk reference below, which is
 //! the rollback as it stood before the walks were fused.
 
+gx_alloc::install!();
+
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{
     CURSOR_BYTES, Capacity, MarkBuffer, MarkError, MarkHandle, MarkState, UndoRec, region,
