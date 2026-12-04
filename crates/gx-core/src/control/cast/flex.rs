@@ -8,6 +8,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::spell::{FlexPip, Pips, Spell};
+use gx_state::event::emit::cast_as;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -16,6 +17,7 @@ use gx_state::zone::Cause;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::origin::FLASHBACK;
 use super::{FLAGS, PLAN, flag, total};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana};
@@ -38,14 +40,24 @@ pub(super) fn slice<'p, G: EmitStore>(
     if !prog.has_flex_pips() {
         return &[];
     }
-    let Some((card, face)) = g
+    let Some((card, face, as_)) = g
         .regions()
         .slots
         .get(usize::from(slot))
-        .map(|s| (s.card, s.face))
+        .map(|s| (s.card, s.face, s.cast_as))
     else {
         return &[];
     };
+    // CR 708.4: a face-down spell has no mana cost, so no printed pip applies.
+    // CR 118.9: a flashback at an explicit cost replaces the mana cost.
+    if as_ == cast_as::FACE_DOWN
+        || (as_ == FLASHBACK
+            && gx_view::chars::casting_active(prog, card, face)
+                .find(|c| c.flashback())
+                .is_some_and(|c| c.flags & gx_prog::casting::flag::PRINTED == 0))
+    {
+        return &[];
+    }
     prog.flex_pips(card, face)
 }
 
