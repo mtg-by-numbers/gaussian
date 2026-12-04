@@ -611,6 +611,16 @@ class OrderAndTailTests(unittest.TestCase):
         # U, B, D: both the B (index 2) and the D (index 3) carry the payload, as for B, U, D.
         self.assertEqual((ga["U_at"].get(2), ga["U_at"].get(3)), (ua, ua))
 
+    def test_asker_difference_before_botview_is_a_sequence_seat(self):
+        """#1658: a B written before a D that names a different asker is not a view defect."""
+        da = self.D1
+        db = self.D1.replace("D\t0\t1\t0\t1", "D\t0\t1\t1\t1")
+        pre = "S\t0\t0\t0000000000000010\n" + self.D0
+        ga, gb = self._pair(pre + "B\t0\t1\t0000000000000001\n" + da + "E\t0\t0\t1\t2\t2\t0\n",
+                            pre + "B\t0\t1\t0000000000000002\n" + db + "E\t0\t0\t1\t2\t2\t0\n")
+        res = parity.compare_game(ga, gb)
+        self.assertEqual((res["class"], res["field"], res["k"]), ("sequence", "seat", 1))
+
     def test_early_end_beside_a_record_is_terminal(self):
         common = "S\t0\t0\t0000000000000010\n" + self.D0 + "S\t0\t1\t0000000000000011\n" + self.D1 \
             + "S\t0\t2\t0000000000000012\n"
