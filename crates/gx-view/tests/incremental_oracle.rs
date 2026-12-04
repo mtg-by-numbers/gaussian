@@ -29,7 +29,7 @@ use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, la
 use gx_view::derive::{self, Buffer, Pull, ViewId};
 use gx_view::{repl_index, trig_index};
 
-use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 
 /// Cards: 2 a lord (other creatures you control get +1/+1, 613.4c); 3 an
 /// ability remover (creatures lose all abilities, 613.1f: the indexes drop
@@ -38,7 +38,10 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 /// (+1/+0 to the equipped creature) and 9 a control Aura (its controller
 /// controls the enchanted creature, 613.1b), attached, unattached and moved
 /// between hosts, and control changes of their own (AUDIT-w6 W6-1, W6-2).
-/// Routine 100 is a resolution pump from regs (611.2d).
+/// Layered runs also add 10 a counted pump (creatures you control get +1/+1
+/// for each land you control, CR 604.3, 613.4c: a count input moving in one
+/// batch with a non-member's status change, or a member leaving) and 11 the
+/// land it counts. Routine 100 is a resolution pump from regs (611.2d).
 struct Prog;
 
 const LORD: [Static; 1] = [Static {
@@ -68,6 +71,11 @@ const EQUIP: [Static; 1] = [Static {
 }];
 const CTL_AURA: [Static; 1] = [Static {
     routine: 9,
+    parts: 1,
+    zones: 0,
+}];
+const COUNT_LORD: [Static; 1] = [Static {
+    routine: 10,
     parts: 1,
     zones: 0,
 }];
@@ -118,6 +126,13 @@ impl Program for Prog {
                     ..Face::default()
                 };
             }
+            11 => {
+                return Face {
+                    types: LAND,
+                    name: 11,
+                    ..Face::default()
+                };
+            }
             _ => {}
         }
         Face {
@@ -137,6 +152,7 @@ impl Program for Prog {
             7 => &TYPER,
             8 => &EQUIP,
             9 => &CTL_AURA,
+            10 => &COUNT_LORD,
             _ => &[],
         }
     }
@@ -190,6 +206,19 @@ impl Program for Prog {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, 0, Filter::ATTACHED)
             },
+            (10, 0) => Part {
+                arg: u64::from(LAND) | (1 << 16),
+                ..part(
+                    layer::L7C,
+                    Op::ModPtCount,
+                    1,
+                    1,
+                    Filter {
+                        ctl: Rel::You,
+                        ..CREATURES
+                    },
+                )
+            },
             (101, 0) => Part {
                 arg: Part::EFFECT_CONTROLLER,
                 ..part(layer::L2, Op::Control, 0, 0, Filter::SELF)
@@ -213,6 +242,9 @@ impl Program for Prog {
 fn card_of(rng: &mut Xoshiro256, next: u32, layered: bool) -> u32 {
     if layered && rng.below(4) == 0 {
         return 6 + rng.below(4);
+    }
+    if layered && rng.below(8) == 0 {
+        return 10 + rng.below(2);
     }
     match rng.below(16) {
         0 => 2,
@@ -540,11 +572,37 @@ macro_rules! oracle {
                     *d = Dv::ZERO;
                     let mut rng = Xoshiro256::from_seed(seed);
                     let mut next = 0u32;
+                    // A counted size and two lands it counts sit on the board
+                    // from the start (CR 604.3, 613.4c), so every run has the
+                    // battlefield reach and a count input that moves.
+                    for card in [10u32, 11, 11] {
+                        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+                        let ev = Event::zone_move(0, next, to, Cause::Create).with_b(card);
+                        em::<NoJournal>(&mut g, &mut d, (ev, Payload([0; 192], 0)));
+                        next += 1;
+                    }
                     for _ in 0..(6 * N) {
                         if let Some(ev) = random_event(&g, &mut rng, &mut next) {
                             em::<NoJournal>(&mut g, &mut d, ev);
                         }
                     }
+                    // One batch that moves a counted size's input (a land
+                    // enters) beside a non-member's status change (a tap,
+                    // CR 604.3, 613.4c), so the narrow counted reach is
+                    // exercised before the random steps.
+                    if let Some(&si) = g.zone_slots(zone::battlefield(N)).first()
+                        && let Some(o) = g.obj(si)
+                    {
+                        em::<NoJournal>(
+                            &mut g,
+                            &mut d,
+                            (Event::tap(0, o.to_u32()), Payload([0; 192], 0)),
+                        );
+                    }
+                    let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+                    let ev = Event::zone_move(0, next, to, Cause::Create).with_b(11);
+                    em::<NoJournal>(&mut g, &mut d, (ev, Payload([0; 192], 0)));
+                    next += 1;
                     let armed = gx_alloc::check::arm();
                     let mut mark = None;
                     for step in 0..$steps {
