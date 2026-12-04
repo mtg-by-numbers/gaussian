@@ -181,7 +181,29 @@ class Bench(unittest.TestCase):
     def test_all_rows_puts_unlisted_gated_rows_last(self):
         doc = {"results": [{"bench": "a", "seats": 4}, {"bench": "b", "seats": 4}],
                "gate": {"rows": ["b@4", "c@4"]}}
-        self.assertEqual(shard.all_rows(doc, ["d@4", "a@4"]), ["a@4", "b@4", "c@4", "d@4"])
+        self.assertEqual(shard.all_rows(doc, ["d@4", "a@4"])[:4], ["a@4", "b@4", "c@4", "d@4"])
+
+    def test_all_rows_deals_a_measurable_row_the_baseline_lacks(self):
+        import run
+        doc = {"results": [{"bench": "transition", "seats": 4}]}
+        every = shard.all_rows(doc)
+        self.assertEqual(every[0], "transition@4")
+        self.assertIn("real_cmdr_whole@4", every)
+        self.assertEqual(len(every), len(set(every)))
+        self.assertEqual(len(every), len(run.ROWS))
+        flat = [r for j in range(1, 49) for r in shard.deal_rows(every, j, 48)]
+        self.assertEqual(sorted(flat), sorted(every))
+
+    def test_every_published_row_is_in_the_bench_all_union(self):
+        import run
+        import speed_sections as ss
+        import regress
+        with open(regress.BASELINE) as fh:
+            every = set(shard.all_rows(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS)))
+        for name, seats in (ss.SIM, ss.WHOLE, ss.DECISION):
+            self.assertIn(f"{name}@{seats}", every)
+        for name in run.COUNTS:
+            self.assertIn(f"{name}@4", every, name)
 
     def test_cli_subprocess(self):
         p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "test", "2/2"], capture_output=True, text=True)
