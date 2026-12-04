@@ -261,6 +261,14 @@ fn generated_decks_are_playable_and_play() {
     assert!(r.over && r.winners != 0, "a winner: {r:?}");
     assert_eq!(r.stalls, 0, "no capacity stall");
     assert_eq!(r.allocs, 0, "no allocation while armed");
+    // One link serves every seed of a table: each seed in a shared call
+    // plays as it does alone, whatever games came before it.
+    let seeds: Vec<u64> = (1..=6).collect();
+    let together = play(p, &lists, &seeds, TURNS).unwrap_or_else(|e| panic!("{e}"));
+    for (s, t) in seeds.iter().zip(&together) {
+        let alone = play(p, &lists, &[*s], TURNS).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(&alone[0], t, "seed {s} alone and in a table of seeds");
+    }
 }
 
 /// Deck 0 by name, with `edit` applied to its resolved lines.
