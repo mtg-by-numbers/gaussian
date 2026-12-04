@@ -164,7 +164,7 @@ fn first(p: &Pending<'_>, c: u8) -> Option<usize> {
 /// The object `n` names, if the seat lists it.
 fn object(v: &SeatView<'_>, n: Named) -> Option<Object> {
     match n {
-        Named::Object(at) => v.objects().nth(usize::from(at)),
+        Named::Object(at) => v.object_at(at),
         _ => None,
     }
 }
