@@ -1,0 +1,84 @@
+//! Saga chapter abilities (CR 715.2b): "when one or more lore counters are
+//! put onto this Saga, if its lore count was below N and became at least N".
+//!
+//! The entry is keyed on `AddCounters` of the lore kind (`trig_index`), so
+//! other counter kinds never reach here. The test reads the lore count after
+//! the batch (phase 4 sees the written store, 08 "Observe") and derives the
+//! count before it from the row's amount; that holds because a batch carries
+//! at most one lore row per object ([`one_lore_row_each`]).
+
+use super::super::{Seen, TrigError, slot_of};
+use gx_prog::spell::{MAX_TRIGGERS, Trigger};
+use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::store::d08_triggers::TrigEntry;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, Source};
+use gx_view::sba_cand::{counter, counters_in};
+
+/// The chapter number of the trigger row of `(card, face)` whose routine is
+/// `routine`, 0 when it is not a chapter ability.
+pub(crate) fn number_of(prog: &dyn Program, card: u16, face: u8, routine: u16) -> u8 {
+    (0..MAX_TRIGGERS)
+        .find(|&k| {
+            prog.trigger(card, face, k)
+                .is_some_and(|r| r.effect.routine == routine)
+        })
+        .map_or(0, |k| prog.trigger_chapter(card, face, k))
+}
+
+/// CR 715.2b: whether the lore `AddCounters` row at `at` fires chapter row
+/// `t` of the Saga `e.source`: onto this Saga itself, the count below the
+/// chapter's number before the row and at least it after.
+#[cold]
+#[inline(never)]
+pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    t: &Trigger<'_>,
+    e: &TrigEntry,
+    at: &Seen<'_>,
+) -> bool {
+    if at.subject != e.source {
+        return false;
+    }
+    let Some(si) = slot_of(g, e.source) else {
+        return false;
+    };
+    let r = g.regions();
+    let Some(slot) = r.slots.get(si) else {
+        return false;
+    };
+    let v = d.view();
+    // CR 707.2: a copy has the copied face's chapters.
+    let Some((card, face)) =
+        chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si)
+    else {
+        return false;
+    };
+    let n = u32::from(number_of(prog, card, face, t.effect.routine));
+    let after = counters_in(r.counter_spill, slot, counter::LORE);
+    let before = after.saturating_sub(at.ev.c() >> 8);
+    n != 0 && before < n && n <= after
+}
+
+/// Whether `ev` is an add or remove of lore counters on an object.
+fn lore_row(ev: &Event) -> Option<u32> {
+    let kind = matches!(ev.event_kind(), Some(K::AddCounters | K::RemoveCounters));
+    (kind && ev.seat() == SEAT_NONE && (ev.c() & 0xff) as u8 == counter::LORE).then_some(ev.a)
+}
+
+/// One lore row per object per batch (CR 715.2b, 122.6): two rows naming one
+/// object are a counted capacity stall, never a trigger fired twice. Runs
+/// only for a program that serves Sagas.
+#[cold]
+#[inline(never)]
+pub(crate) fn one_lore_row_each(rows: &[Event]) -> Result<(), TrigError> {
+    for (i, ev) in rows.iter().enumerate() {
+        let Some(a) = lore_row(ev) else { continue };
+        if rows.iter().skip(i + 1).any(|o| lore_row(o) == Some(a)) {
+            return Err(TrigError::Full);
+        }
+    }
+    Ok(())
+}

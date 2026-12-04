@@ -26,6 +26,7 @@ pub mod battle;
 pub mod follow_seen;
 mod read;
 pub mod role;
+pub mod saga;
 pub use battle::is_siege;
 use read::read_summary;
 pub use read::{SbaCand, pull, seat_summary_mask};
@@ -248,6 +249,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::PROTECTOR_NONE
     | 1 << obj::PROTECTOR_ILLEGAL
     | 1 << obj::ROLE
+    | 1 << obj::SAGA_FINAL
     | 1 << obj::COMMANDER_RETURN;
 
 /// Object counter kinds the checks read. The program owns counter kinds and
@@ -332,6 +334,9 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     }
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
+    }
+    if types & ty::ENCHANTMENT != 0 && prog.has_sagas() {
+        b |= saga::bit(f, v, prog, s, si, &e);
     }
     b | attach::bits(f, v, prog, si, &e) | role::bits(f, v, prog, si, s, &e)
 }
