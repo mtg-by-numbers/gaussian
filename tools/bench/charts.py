@@ -168,10 +168,12 @@ def _bar_left(x, y, w, h, fill, tip):
     return f'<path d="{d}" fill="{fill}"><title>{html.escape(tip)}</title></path>'
 
 
-def engine_bars(title, unit, rows, log=None, note=None, best="low"):
+def engine_bars(title, unit, rows, log=None, note=None, best="low", ratios=True):
     """One bar per engine. `rows` is [(engine, value)] or [(engine, value, label)];
     a value of None draws no bar and prints its label ("to be measured").
-    `best` is "low" or "high": the ratio printed beside each value is against the best."""
+    `best` is "low" or "high": the ratio printed beside each value is against the best.
+    `ratios=False` prints each value alone, and every bar takes gaussian's colour: the rows are then
+    one series (a workload's symbols, say), not engines, so no two rows are compared as engines."""
     rows = [(r[0], r[1], r[2] if len(r) > 2 else None) for r in rows]
     values = [v for _, v, _ in rows]
     log = use_log(values, log)
@@ -185,7 +187,7 @@ def engine_bars(title, unit, rows, log=None, note=None, best="low"):
     pos = [v for v in values if v is not None and v > 0]
     ref = (min(pos) if best == "low" else max(pos)) if pos else None
     # with a zero among the values there is no ratio to print: zero is simply best
-    zero = best == "low" and any(v == 0 for v in values)
+    zero = ratios and best == "low" and any(v == 0 for v in values)
     extra = []
     for i, (eng, v, lab) in enumerate(rows):
         y = top + i * (bar_h + gap) + gap / 2
@@ -197,12 +199,14 @@ def engine_bars(title, unit, rows, log=None, note=None, best="low"):
         txt = num(v)
         if zero:
             txt += "  best" if v == 0 else ""
-        elif ref and v > 0 and len(pos) > 1:
+        elif ratios and ref and v > 0 and len(pos) > 1:
             ratio = v / ref if best == "low" else ref / v
             txt += "  best" if abs(ratio - 1) < 0.005 else f"  {ratio:.1f}x"
         if lab:
             txt += "  " + lab
-        out.append(_bar(left, y, w, bar_h, colour(eng, extra), f"{eng}: {num(v)} {unit}"))
+        # a single series is one colour: its rows are symbols, not engines
+        out.append(_bar(left, y, w, bar_h, colour(eng, extra) if ratios else ENGINES["gaussian"],
+                        f"{eng}: {num(v)} {unit}"))
         out.append(f'<text class="gxv" x="{left + max(w, 2) + 8:.1f}" y="{y + bar_h - 4}">{html.escape(txt)}</text>')
     if note:
         out.append(f'<text class="gxm" x="0" y="{top + rows_h + 34}">{html.escape(note)}</text>')

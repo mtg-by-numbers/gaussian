@@ -8,11 +8,13 @@ on one), so `page.py --numbers` traces it to its source; nothing is typed in her
 """
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
 import manifest  # noqa: E402
+import notes  # noqa: E402
 
 DECISION = ("real_cmdr_game", 4)
 WHOLE = ("real_cmdr_whole", 4)
@@ -27,6 +29,11 @@ ANCHOR = "what-does-a-four-seat-commander-game-cost"
 OWN_POD = "dirac (own pod)"
 GATE_ROWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate-rows.json")
 RELEASE = "release profile"
+# The two rows whose symbols the page charts, and how many bars a chart draws (the bot lists ten a row).
+SYMBOLS = (("transition", 4), ("search_mark", 4))
+SHOWN = 10
+# The steps of notes.METHOD's "How a number is taken" table that the re-make block quotes, in order.
+REMAKE = ("run the suite", "one bench", "head against a base", "re-render the pages", "build the site")
 # The moved-since threshold, stated: a row has to move more than this much to be drawn or named.
 MOVED = manifest.stated(2, "tools/bench/speed_sections.py", "the moved-since threshold")
 HISTORY_ABOUT = (
@@ -260,3 +267,81 @@ def history_section(hist, image):
                    + " | ".join(_ir(got.get(k)) for k in gate) + " |")
     out += ["", "</details>", ""]
     return out
+
+
+def short_symbols(names):
+    """Each symbol's own name: its last `::` segment. A name that two of them share keeps one parent
+    segment more, until every name in the list is distinct; two identical symbols keep the full name."""
+    parts = [n.split("::") for n in names]
+    depth = [1] * len(names)
+    while True:
+        shorts = ["::".join(p[-d:]) for p, d in zip(parts, depth)]
+        shared = {s for s in shorts if shorts.count(s) > 1}
+        grown = [i for i, s in enumerate(shorts) if s in shared and depth[i] < len(parts[i])]
+        if not grown:
+            return shorts
+        for i in grown:
+            depth[i] += 1
+
+
+def symbols_section(doc, image):
+    """Markdown lines of "Where do the instructions go?": for each of SYMBOLS the SHOWN largest symbols
+    by share of the row, one bar each, a verdict naming the largest of each, and every listed symbol in
+    a closed fold. [] when the baseline lists no symbols for a row it also measured."""
+    totals = {(r["bench"], r["seats"]): r.get("instructions") for r in doc.get("results") or []}
+    top = doc.get("top") or {}
+    out = ["## Where do the instructions go?", "",
+           "Self instructions per unit by symbol, differenced like the totals (`callgrind_annotate` over both "
+           "runs): a bar is that symbol's share of the row's instructions, and the fold lists every symbol the "
+           "baseline keeps.", ""]
+    verdict, listed = [], []
+    for name, seats in SYMBOLS:
+        syms = sorted(top.get(f"{name}@{seats}") or [], key=lambda s: -s[1])
+        total = totals.get((name, seats))
+        if not syms or not total:
+            continue
+        shares = [manifest.derived(round(100 * s[1] / total, 1), s[1], total) for s in syms]
+        short = short_symbols([s[0] for s in syms])
+        title = f"Where {name} spends its instructions, {seats} seats"
+        bars = list(zip(short, shares))[:SHOWN]
+        out += image(title, charts.engine_bars(title, "percent of the row", bars, ratios=False),
+                     f"{title}: " + "; ".join(f"{s} {p:.1f}%" for s, p in bars)) + [""]
+        verdict.append(f"`{short[0]}` is the largest symbol of one `{name}@{seats}`, at {shares[0]:.1f}% of the row")
+        listed.append((name, seats, [(s[0], s[1], p) for s, p in zip(syms, shares)]))
+    if not listed:
+        return []
+    out += ["**" + "; ".join(verdict) + ".**", ""]
+    out += ["<details>", "<summary>Full numbers: every listed symbol</summary>", "",
+            "| Row | Symbol | Instructions per unit | Share |", "|---|---|---:|---:|"]
+    for name, seats, syms in listed:
+        out += [f"| `{name}@{seats}` | `{full}` | {v:,.1f} | {p:.1f}% |" for full, v, p in syms]
+    out += ["", "</details>", ""]
+    return out
+
+
+def _method_commands(steps):
+    """The command of each step, in order, from notes.METHOD's "How a number is taken" table: the page's
+    re-make block and the methods page quote the same rows, so they cannot drift apart."""
+    rows, inside = {}, False
+    for ln in notes.METHOD.splitlines():
+        if ln.startswith("## "):
+            inside = ln[3:] == "How a number is taken"
+            continue
+        if not inside or not ln.startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        m = re.search(r"`([^`]+)`", cells[1]) if len(cells) > 1 else None
+        if m:
+            rows.setdefault(cells[0], m.group(1))
+    missing = [s for s in steps if s not in rows]
+    if missing:
+        raise KeyError("notes.METHOD has no command for: " + ", ".join(missing))
+    return [rows[s] for s in steps]
+
+
+def remake_section():
+    """Markdown lines of "Re-make these numbers": the five commands of notes.METHOD's table, in one `sh`
+    fence, and no number of its own."""
+    return ["## Re-make these numbers", "",
+            "Every number on this page comes from these commands, in this order:", "",
+            "```sh"] + _method_commands(REMAKE) + ["```", ""]

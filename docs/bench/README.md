@@ -118,6 +118,44 @@ Change against the previous baseline, `8a75409`, on each gated row more than 2% 
 
 </details>
 
+## Where do the instructions go?
+
+Self instructions per unit by symbol, differenced like the totals (`callgrind_annotate` over both runs): a bar is that symbol's share of the row's instructions, and the fold lists every symbol the baseline keeps.
+
+![Where transition spends its instructions, 4 seats: emit_control 19.5%; list_with 11.6%; dispatch 7.7%; run_step 5.5%; take_slots 4.0%; refresh_closure 3.5%; try_enumerate 3.4%; save_frames 3.3%; refresh 2.6%; __memcpy_avx_unaligned_erms 2.5%](img/where-transition-spends-its-instructions-4-seats.svg)
+
+![Where search_mark spends its instructions, 4 seats: refresh_closure 10.5%; emit_control 9.2%; refresh 7.7%; list_with 5.6%; push_frame 4.7%; unlistened 3.5%; restore 3.2%; save_frames 2.7%; run_step 2.3%; rollback_kept 2.3%](img/where-search-mark-spends-its-instructions-4-seats.svg)
+
+**`emit_control` is the largest symbol of one `transition@4`, at 19.5% of the row; `refresh_closure` is the largest symbol of one `search_mark@4`, at 10.5% of the row.**
+
+<details>
+<summary>Full numbers: every listed symbol</summary>
+
+| Row | Symbol | Instructions per unit | Share |
+|---|---|---:|---:|
+| `transition@4` | `gx_state::event::emit::control::emit_control` | 1,768.1 | 19.5% |
+| `transition@4` | `gx_core::control::cast::list_help::list_with` | 1,058.3 | 11.6% |
+| `transition@4` | `gx_core::control::dispatch` | 698.6 | 7.7% |
+| `transition@4` | `gx_core::control::run_step` | 499.3 | 5.5% |
+| `transition@4` | `DerivedRegions::take_slots` | 362.9 | 4.0% |
+| `transition@4` | `gx_view::derive::refresh_closure` | 321.5 | 3.5% |
+| `transition@4` | `gx_core::legal::try_enumerate` | 312.6 | 3.4% |
+| `transition@4` | `Regions::save_frames` | 303.1 | 3.3% |
+| `transition@4` | `gx_view::sba_cand::refresh` | 237.2 | 2.6% |
+| `transition@4` | `__memcpy_avx_unaligned_erms` | 228.9 | 2.5% |
+| `search_mark@4` | `gx_view::derive::refresh_closure` | 2,067.9 | 10.5% |
+| `search_mark@4` | `gx_state::event::emit::control::emit_control` | 1,802.8 | 9.2% |
+| `search_mark@4` | `gx_view::sba_cand::refresh` | 1,510.2 | 7.7% |
+| `search_mark@4` | `gx_core::control::cast::list_help::list_with` | 1,105.6 | 5.6% |
+| `search_mark@4` | `gx_core::control::env::push_frame` | 918.8 | 4.7% |
+| `search_mark@4` | `gx_core::act::listen::unlistened` | 688.6 | 3.5% |
+| `search_mark@4` | `Restore::restore` | 632.5 | 3.2% |
+| `search_mark@4` | `Regions::save_frames` | 523.6 | 2.7% |
+| `search_mark@4` | `gx_core::control::run_step` | 449.9 | 2.3% |
+| `search_mark@4` | `MarkBuffer::rollback_kept` | 447.0 | 2.3% |
+
+</details>
+
 ## How does cost grow with the board?
 
 **A pass on gaussian grows by 529.8 instructions per added permanent, dirac's by 27.1: on today's code the gap widens with the board.** The growth is bookkeeping that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.
@@ -173,6 +211,18 @@ The rows above compare the same work, with these differences:
 - Both reference engines still run legal-option generation over real compiled hands on every decision, even when every seat passes; gaussian's listing scans stub cards.
 - gaussian's `transition` is a pass-only game: every seat keeps, passes and discards entry 0. Nothing is cast and no combat is fought, so it is not a full game.
 - Cast and resolve runs different spells on each engine (real card text on the references), so those rows are upper references only and stay off the charts.
+
+## Re-make these numbers
+
+Every number on this page comes from these commands, in this order:
+
+```sh
+python3 tools/bench/run.py
+python3 tools/bench/run.py --only transition@4
+python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json
+python3 tools/bench/page.py
+python3 tools/site/build.py .spike/site
+```
 
 ## More
 

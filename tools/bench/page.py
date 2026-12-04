@@ -1068,7 +1068,9 @@ def render_speed(doc, ref, sim, scaling):
         glance["why"]["One real game, same decks"][:1].upper() + glance["why"]["One real game, same decks"][1:] + "."])
     # 4. how the number has moved from baseline to baseline
     out += speed_sections.history_section(speed_sections.history(doc, ref, HISTORY, load), image)
-    # 5. scaling
+    # 5. where the instructions go
+    out += speed_sections.symbols_section(doc, image)
+    # 6. scaling
     if scaling:
         pf = scaling_page.fit_of(scaling, "gaussian", "perms", "pass")
         dpf = scaling_page.fit_of(scaling, "dirac", "perms", "pass")
@@ -1089,7 +1091,8 @@ def render_speed(doc, ref, sim, scaling):
     out += glance["table"]
     out += ["", "</details>", "", "## Not like for like", "",
             "The rows above compare the same work, with these differences:", ""] + NOT_LIKE
-    out += ["", "## More", "",
+    out += [""] + speed_sections.remake_section()
+    out += ["## More", "",
             "- [Methods and data](methods.md): what each bench measures, every result table, the reference-engine detail, "
             "the search sim, the scaling sweep, the number audit and the history.",
             "- [Profiling tools](profiling.md): which profiler answers which question, exact commands on gaussian, and "
