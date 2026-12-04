@@ -1,6 +1,7 @@
 //! `gx-scenario::dsl::words::ability::legs`: the cost words of an activated
 //! ability (`cost sacrifice | discard | discard-random | pay life | tap | tap-power |
-//! add-counter | remove-counter | move-to-hand | move-to-exile`), parsed into [`LegWord`]s.
+//! add-counter | remove-counter | move-to-hand | move-to-exile |
+//! move-this-to-hand | move-this-to-exile`), parsed into [`LegWord`]s.
 
 use super::{FilterWords, LegWord, MAX_COST, filter_words};
 use crate::dsl::{Cur, Problem, Tok, err};
@@ -19,7 +20,8 @@ pub(super) fn count(c: &mut Cur<'_>, what: &str) -> Result<u16, Problem> {
 /// `cost sacrifice this | sacrifice N "F" | sacrifice-another-as-x "F" |
 /// sacrifice-as-x WHAT "F" |
 /// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-power N "F" |
-/// move-to-hand N "F" | move-to-exile N "F" | add-counter
+/// move-to-hand N "F" | move-to-exile N "F" | move-this-to-hand |
+/// move-this-to-exile | add-counter
 /// KIND N | remove-counter KIND N`.
 pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
@@ -79,6 +81,10 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             let n = count(c, "a move count")?;
             LegWord::MoveToExile(n, filter_words(line, &c.string("a filter")?)?)
         }
+        // CR 118.3, 602.2b: the source itself leaves, so no count and no
+        // filter (CR 400.3, 406.2).
+        "move-this-to-hand" => LegWord::MoveThisToHand,
+        "move-this-to-exile" => LegWord::MoveThisToExile,
         "add-counter" => super::cost_counters::leg(c, true)?,
         "remove-counter" => super::cost_counters::leg(c, false)?,
         "pay" => {
@@ -99,7 +105,7 @@ pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
             return err(
                 line,
                 format!(
-                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile or a counter"
+                    "cost {w:?}: sacrifice, discard, pay life, tap, tap-power, move-to-hand, move-to-exile, move-this-to-hand, move-this-to-exile or a counter"
                 ),
             );
         }

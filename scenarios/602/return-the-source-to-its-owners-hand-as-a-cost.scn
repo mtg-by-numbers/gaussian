@@ -1,0 +1,51 @@
+# A cost that returns the ability's own source to its owner's hand (CR 602.2b,
+# 118.3, 400.3): the source leaves the battlefield as the cost is paid, not
+# when the ability resolves, and it goes to its owner's hand even though its
+# controller activated it. The ability then resolves on the source's
+# last-known information (CR 608.2h): a token copy of it is still the 3/1
+# creature it was on the battlefield.
+scenario return-the-source-to-its-owners-hand-as-a-cost
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format duel
+tag activate cost token copy
+def "Echo Hare" creature 3/1 activated {0} "CREATE_TOKEN_COPY r0, ctx.self, ctx.controller; RET" cost move-this-to-hand
+
+[setup]
+card p2 battlefield "Echo Hare" as @hare controller p1
+await-copy @copy @hare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# CR 602.2b, 118.3: paying the cost needs nothing but the source itself.
+[expect]
+offered activate @hare
+
+[actions]
+p1 activate @hare
+
+# CR 400.3: it is in its owner's hand (p2's, not its controller's) before the
+# ability resolves, so the permanent is gone and there is nothing left to
+# activate it from.
+[expect]
+zone @hare hand
+count p2 hand 1
+count p1 hand 0
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# CR 608.2h: the ability resolves on what the source last was.
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+stats @copy 3 1

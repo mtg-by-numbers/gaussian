@@ -1,7 +1,8 @@
 //! `gx-core::control::activate::costs`: an activated ability's cost parts
 //! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
 //! sacrifice chosen permanents (one of them handing its power to the
-//! ability's X, [`power_x`]), tap chosen permanents (one of them a creature
+//! ability's X, [`power_x`]), move a chosen permanent or the source itself to
+//! hand or exile ([`moved`]), tap chosen permanents (one of them a creature
 //! for its power, [`tap`]), discard chosen cards, pay life; and the
 //! activation restrictions carried as legs (loyalty timing, once each turn,
 //! only as an instant, only if you control ...: [`requires`]).
@@ -27,6 +28,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Ability, Leg, leg};
+use gx_prog::spell_legs;
 use gx_state::event::{Event, EventKind, emit::CYCLED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -52,6 +54,7 @@ mod requires;
 mod tap;
 pub(super) use lost::{lost, lost_with};
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
+pub(super) use moved::removes_self;
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
@@ -66,8 +69,8 @@ const NIBBLE: usize = 15;
 /// condition is one walk per subset, 2^4 - 1); no compiled card has more.
 const POOL_LEGS: usize = 4;
 
-/// Who pays: the activator, the source slot, whether the source is
-/// sacrificed as "this" (no candidate for another leg), and a slot to
+/// Who pays: the activator, the source slot, whether the source is removed
+/// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
 /// count as already gone ([`lost`]).
 /// The last slot is one a mana ability has tapped: no candidate of a tap leg.
 type Who = (u8, u16, bool, Option<u16>, Option<u16>);
@@ -76,7 +79,8 @@ type Who = (u8, u16, bool, Option<u16>, Option<u16>);
 /// `me`: a permanent it controls (layer 2) for a sacrifice, never the
 /// source for "another", a card in its hand for a discard, that passes the
 /// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
-/// sacrifices its source as "this") the source is no candidate for any leg.
+/// sacrifices or moves its source as "this") the source is no candidate for
+/// any leg.
 fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -227,7 +231,8 @@ const fn needs_candidates(k: u8) -> bool {
     chosen(k) || tap::taps(k)
 }
 
-/// Whether `ab` sacrifices its source as "this".
+/// Whether `ab` sacrifices its source as "this" (`leg::SACRIFICE_SELF`,
+/// CR 701.21a); a move of the source is [`removes_self`]'s.
 pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)
 }
@@ -334,7 +339,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let (mut life, mut picks) = (0i64, 0usize);
     let (mut has_loyalty, mut remove_loyalty, mut once) = (false, 0u32, false);
-    let who = (seat, slot, sacrifices_self(ab), gone, tapped);
+    let who = (seat, slot, removes_self(ab), gone, tapped);
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
@@ -342,7 +347,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 Some(k) => life += i64::from(k),
                 None => return false,
             },
-            leg::SACRIFICE_SELF => {}
+            leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {}
             leg::LOYALTY_ADD => has_loyalty = true,
             leg::LOYALTY_REMOVE => {
                 has_loyalty = true;
@@ -455,9 +460,16 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             Some(n) => return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx),
             None => return Ok(Paid::Fail),
         },
-        leg::SACRIFICE_SELF => {
+        leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => {
             cx.set(at + PART, 1, next(i))?;
-            sacrifice(cx, f, src)?;
+            // CR 701.21a: the object goes to its owner's graveyard; CR 118.3,
+            // 602.2b: the source returns to its owner's hand (400.3) or is
+            // exiled (406.2).
+            if l.kind == leg::SACRIFICE_SELF {
+                sacrifice(cx, f, src)?;
+            } else {
+                moved::pay(cx, f, src, l.kind == spell_legs::MOVE_SELF_EXILE)?;
+            }
         }
         // CR 107.4f, 119.4: a symbol announced as 2 life is paid here.
         leg::FLEX_PIP => {
@@ -725,7 +737,7 @@ fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (
         cx.read(at + SEAT, 1) as u8,
         src.slot,
-        sacrifices_self(ab),
+        removes_self(ab),
         None,
         None,
     )

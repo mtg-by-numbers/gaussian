@@ -1,7 +1,9 @@
 //! A cost that returns a permanent to its owner's hand or exiles it (CR 118.3,
 //! 602.2b, 400.3, 406.2): one `leg::MOVE` or `leg::MOVE_EXILE` the activator
-//! pays by choosing a permanent. On main it refused
-//! `engine:cost move not built`.
+//! pays by choosing a permanent. The ability's own source is the same kind
+//! over `ObjSet::One(ObjRef::Source)`, one object and no choice
+//! (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h). On main
+//! the chosen form refused `engine:cost move not built`.
 
 gx_alloc::install!();
 
@@ -14,13 +16,18 @@ use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
 use gx_prog::spell::leg;
+use gx_prog::spell_legs;
 
 fn card(set: ObjSet, to: Destination) -> Card {
+    card_of(set, 2, to)
+}
+
+fn card_of(set: ObjSet, count: u8, to: Destination) -> Card {
     Card {
         types: vec![CardType::Artifact],
         abilities: vec![Ability::Activated {
             cost: Cost {
-                parts: vec![CostPart::Move { set, count: 2, to }],
+                parts: vec![CostPart::Move { set, count, to }],
             },
             limits: Limits::default(),
             body: Body {
@@ -77,6 +84,27 @@ fn another_still_refuses() {
         Destination::Hand,
     );
     assert_eq!(legs(&c), Err("engine:cost move".to_owned()));
+}
+
+/// CR 118.3, 602.2b, 400.3, 406.2, 608.2h: "return this to its owner's hand"
+/// and "exile this" move the source itself, so the leg takes no choice; the
+/// ability resolves on the source's last-known information.
+#[test]
+fn the_source_itself_compiles_to_its_own_leg() {
+    let source = ObjSet::One(ObjRef::Source);
+    assert_eq!(
+        legs(&card_of(source.clone(), 1, Destination::Hand)),
+        Ok(vec![(spell_legs::MOVE_SELF, 1)])
+    );
+    assert_eq!(
+        legs(&card_of(source.clone(), 1, Destination::Exile)),
+        Ok(vec![(spell_legs::MOVE_SELF_EXILE, 1)])
+    );
+    // The source is one object, so any other count is a program error.
+    assert_eq!(
+        legs(&card_of(source, 2, Destination::Hand)),
+        Err("engine:cost move".to_owned())
+    );
 }
 
 #[test]

@@ -116,7 +116,9 @@ fn mentions_source(f: &Filter) -> bool {
 
 /// A move cost leg (CR 118.3, 602.2b): a permanent the activator controls
 /// returns to its owner's hand (CR 400.3) or is exiled (CR 406.2), the
-/// activator choosing. "Another", the source itself, other zones and other
+/// activator choosing; or the ability's own source does, one object and no
+/// choice (`spell_legs::MOVE_SELF`, `::MOVE_SELF_EXILE`, CR 602.2b, 608.2h).
+/// "Another", moving more than the source itself, other zones and other
 /// destinations stay refused.
 fn move_leg(
     set: &ObjSet,
@@ -124,6 +126,23 @@ fn move_leg(
     to: Destination,
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
+    // CR 602.2b: "exile this" / "return this to its owner's hand" moves the
+    // source, which the activator chose nothing for; the ability's effect
+    // then reads its last-known information (CR 608.2h).
+    if let (ObjSet::One(ObjRef::Source), Destination::Hand | Destination::Exile) = (set, to) {
+        if count != 1 {
+            return Err("engine:cost move".into());
+        }
+        return Ok(spell::Leg {
+            kind: if to == Destination::Hand {
+                gx_prog::spell_legs::MOVE_SELF
+            } else {
+                gx_prog::spell_legs::MOVE_SELF_EXILE
+            },
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     let (
         ObjSet::Zone {
             zone: Zone::Battlefield,
