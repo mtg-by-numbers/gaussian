@@ -231,6 +231,14 @@ way, with no control ends in it unless the "then" is owed.
 without them (800.4j) is handled by the turn and step code, not by this
 procedure.
 
+A departed seat's "until your next turn" `ce` records and shield rows last
+until that turn would have begun (800.4m): they do not end at the departure.
+Where the `Game` frame's next turn choice passes over the departed seat (its
+queued extra turn at the head of the queue, or its place in the normal order),
+`leave::end_skipped_turns`, called at the `PLAYING` stage before the turn is
+pushed, ends them through `step::end_turn_start` as a turn that begins would.
+A game nobody has left pays one mask compare per turn choice.
+
 A concession can come while a decision is pending (CR 104.3a). After a
 departure every pending decision is withdrawn, whoever answers it (`ChoiceMade` with code
 `WITHDRAWN`, `u32::MAX`, no action of any legal list) and its posing frame

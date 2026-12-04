@@ -53,6 +53,8 @@ group! {
     /// A concession rolls back every seat's open cast or activation, not
     /// only the leaver's, and leaves at once (CR 104.3a, 800.4a; #433).
     ConcedeRollsBackBystander,
+    /// A departed seat's "until your next turn" effects end as it leaves (CR 800.4m).
+    NextTurnEndsAtLeave,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -68,6 +70,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ActiveLeaveEndsTurn, &["800.4j"]),
     (M::ThenIgnored, &["800.4a"]),
     (M::StaleSeatLeaves, &["800.4a"]),
+    (M::NextTurnEndsAtLeave, &["800.4m"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -101,6 +104,10 @@ impl<G: Layout> Game<G> {
                 ctl::game::abandon_casts(&mut cx, u8::MAX)?;
                 ctl::game::leave(&mut cx, mask).map(|_| ())
             }),
+            Mutation::NextTurnEndsAtLeave => {
+                self.leave(mask)?;
+                self.end_next_turn_records(mask)
+            }
             Mutation::StolenStays => {
                 let lent = self.lent(mask);
                 self.leave(mask)?;
@@ -125,6 +132,29 @@ impl<G: Layout> Game<G> {
         self.leave(mask)?;
         self.emit(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask)))
             .map(|_| ())
+    }
+
+    /// CR 800.4m broken: every live "until your next turn" record a seat of
+    /// `mask` controls ends at the departure.
+    fn end_next_turn_records(&mut self, mask: u8) -> Result<(), Refusal> {
+        let ends: Vec<usize> = {
+            let r = self.g.regions();
+            r.ce.iter()
+                .enumerate()
+                .filter(|&(k, rec)| {
+                    r.ce_free
+                        .get(k / 32)
+                        .is_some_and(|w| w & (1 << (k % 32)) == 0)
+                        && rec.dur_kind == gx_state::event::emit::dur::UNTIL_YOUR_NEXT_TURN
+                        && mask & (1 << rec.controller()) != 0
+                })
+                .map(|(k, _)| k)
+                .collect()
+        };
+        for k in ends {
+            self.emit(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
+        }
+        Ok(())
     }
 
     /// Seats of `mask` still in the game whose departure waits for another

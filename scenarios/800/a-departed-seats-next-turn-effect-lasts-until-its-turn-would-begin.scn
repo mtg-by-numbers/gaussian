@@ -1,0 +1,65 @@
+# Four seats: seat 2 casts an "until your next turn" pump on a creature seat 3
+# owns, then concedes. The effect neither expires at the departure nor lasts
+# indefinitely: it ends where seat 2's next turn would have begun, as the turn
+# order passes over it (800.4m).
+scenario a-departed-seats-next-turn-effect-lasts-until-its-turn-would-begin
+cites 800.4m
+source cr-rule 800.4m
+seats 4
+format commander
+tag multiplayer leave effect duration turn
+def "Lingering Vigor" instant cost {G} target creature lasting next-turn pump +2/+2
+def "Field Hound" creature 2/2 keywords defender
+
+[setup]
+card p2 hand "Lingering Vigor" as @vigor
+card p3 battlefield "Field Hound" as @hound
+mana p2 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @vigor target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @hound 4
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+power @hound 4
+
+[actions]
+p3 pass-to p3 upkeep
+
+[expect]
+power @hound 4
+
+[actions]
+p3 pass-to p4 upkeep
+
+[expect]
+power @hound 4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+power @hound 4
+
+[actions]
+p1 pass-to p3 upkeep
+
+[expect]
+power @hound 2
+toughness @hound 2

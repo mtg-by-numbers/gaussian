@@ -328,7 +328,16 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::BOTTOM => bottoms(cx, f),
         pc::FIRST => first(cx, f),
         pc::PLAYING => {
-            push_next_turn(cx, f.at as usize)?;
+            // CR 800.4m: a departed seat's turn would begin where this choice
+            // passes it over; its "until your next turn" effects end now.
+            let at = f.at as usize;
+            let last = cx.read(at + START, 1) as u8;
+            let tn = cx.g.regions().turn_plan.turn_no;
+            let first = tn == 0 && cx.read(at + TAKEN, 1) & 1 == 0;
+            if super::leave::end_skipped_turns(cx, f.at, last, first)? {
+                return Ok(Flow::Continue);
+            }
+            push_next_turn(cx, at)?;
             Ok(Flow::Continue)
         }
         p if p & !0xff == pc::REDRAW => redraw(cx, f, (p & 0xff) as usize),
