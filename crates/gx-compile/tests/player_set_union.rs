@@ -309,7 +309,8 @@ fn player_target_and_you_skip_each_other() {
             "BATCH_OPEN\n\
              DEAL_DAMAGE ctx.self, r0, #2\n\
              EQ r1, ctx.controller, r0\n\
-             JUMP_IF r1, #5\n\
+             JUMP_IF_NOT r1, #5\n\
+             JUMP #6\n\
              DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
              BATCH_CLOSE\n\
              RET",
@@ -319,7 +320,8 @@ fn player_target_and_you_skip_each_other() {
             "BATCH_OPEN\n\
              DEAL_DAMAGE ctx.self, ctx.controller, #2\n\
              EQ r1, r0, ctx.controller\n\
-             JUMP_IF r1, #5\n\
+             JUMP_IF_NOT r1, #5\n\
+             JUMP #6\n\
              DEAL_DAMAGE ctx.self, r0, #2\n\
              BATCH_CLOSE\n\
              RET",

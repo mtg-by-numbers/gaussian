@@ -12,7 +12,7 @@ format duel
 tag cast mana
 def "Triple Sun" instant cost {W}{W}{W} target player does "LOSE_LIFE r0, #1; RET"
 def "Leaf Jab" instant cost {G} target player does "LOSE_LIFE r0, #2; RET"
-def "Branch Grove" artifact activated {T} "LOAD r0, #0; JUMP_IF_NOT r0, #4; ADD_MANA ctx.controller, k0; JUMP #5; ADD_MANA ctx.controller, k1; RET" adds {W}{W} adds {W} activated {T} "LOAD r0, #0; JUMP_IF_NOT r0, #4; ADD_MANA ctx.controller, k0; JUMP #5; ADD_MANA ctx.controller, k1; RET" adds {G}{G} adds {G}
+def "Branch Grove" artifact activated {T} "LOAD r0, #0; JUMP_IF r0, #4; ADD_MANA ctx.controller, k1; JUMP #5; ADD_MANA ctx.controller, k0; RET" adds {W}{W} adds {W} activated {T} "LOAD r0, #0; JUMP_IF r0, #4; ADD_MANA ctx.controller, k1; JUMP #5; ADD_MANA ctx.controller, k0; RET" adds {G}{G} adds {G}
 
 [setup]
 card p1 hand "Triple Sun" as @triple

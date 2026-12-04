@@ -172,8 +172,9 @@ fn a_total_is_a_loop_adding_and_other_skips_the_source() {
     is(
         ex(Expr::Sum(Prop::ManaValue, others())),
         &format!(
-            "LOAD r0, #0\nFOR_EACH_OBJ r1, #0, #7\nEQ r3, r1, ctx.self\nJUMP_IF r3, #6\n\
-             GET r2, r1, #{}\nADD r0, r0, r2\nNEXT #1\nGAIN_LIFE ctx.controller, r0",
+            "LOAD r0, #0\nFOR_EACH_OBJ r1, #0, #8\nEQ r3, r1, ctx.self\nJUMP_IF_NOT r3, #5\n\
+             JUMP #7\nGET r2, r1, #{}\nADD r0, r0, r2\nNEXT #1\n\
+             GAIN_LIFE ctx.controller, r0",
             prop::MANA_VALUE
         ),
     );

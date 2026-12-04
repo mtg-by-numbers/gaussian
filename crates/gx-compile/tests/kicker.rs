@@ -111,7 +111,8 @@ fn kicker_spell_with_kicked_branch_lowers_and_compiles() {
         "DRAW ctx.controller, #1\n\
          GET r0, ctx.self, #7\n\
          NE r0, r0, #0\n\
-         JUMP_IF_NOT r0, #5\n\
+         JUMP_IF r0, #5\n\
+         JUMP #6\n\
          DRAW ctx.controller, #2\n\
          RET",
     )

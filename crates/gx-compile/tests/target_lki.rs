@@ -110,7 +110,7 @@ fn if_move_then_read_uses_the_copy() {
     assert_ops(
         &b,
         &format!(
-            "LOAD r1, r0\nEQ r2, #1, #1\nJUMP_IF_NOT r2, #4\nEXILE r0\n\
+            "LOAD r1, r0\nEQ r2, #1, #1\nJUMP_IF r2, #4\nJUMP #5\nEXILE r0\n\
              GET r3, r1, #{}\nGAIN_LIFE ctx.controller, r3",
             prop::POWER
         ),
@@ -264,7 +264,8 @@ fn cond_is_after_destroy_reads_saved_target_copy() {
     };
     assert_ops(
         &b,
-        "LOAD r1, r0\nDESTROY r0\nTEST r2, #0, r1\nJUMP_IF_NOT r2, #5\nGAIN_LIFE ctx.controller, #3",
+        "LOAD r1, r0\nDESTROY r0\nTEST r2, #0, r1\nJUMP_IF r2, #5\nJUMP #6\n\
+         GAIN_LIFE ctx.controller, #3",
     );
 }
 

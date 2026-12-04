@@ -297,7 +297,11 @@ fn destroy_target_and_other_low_mv_creatures_shares_one_batch() {
             Opcode::Destroy,
             Opcode::ForEachObj,
             Opcode::Eq,
-            Opcode::JumpIf,
+            // The target's skip: `JUMP_IF_NOT` over it when the member is
+            // another object, then `JUMP` past the body so a dead target
+            // (CR 608.2b) skips it too.
+            Opcode::JumpIfNot,
+            Opcode::Jump,
             Opcode::Destroy,
             Opcode::Next,
             Opcode::BatchClose,

@@ -401,8 +401,10 @@ program). The ops built on it, in `gx-core::exec::each`:
 The compiler wraps an object or player loop in `BATCH_OPEN` and
 `BATCH_CLOSE` so its events happen at once (608.2c, D4), except draws and
 mills (121.2). "Other" in a set's filter compiles to an `EQ` with
-`ctx.self` and a `JUMP_IF` past the body. Registers past the targets hold
-loop members and computed values; `regs` counts them.
+`ctx.self`, a `JUMP_IF_NOT` over its skip and a `JUMP` past the body: a
+member the guard cannot decide (a dead target, 608.2b) takes neither jump
+and skips the body. Registers past the targets hold loop members and
+computed values; `regs` counts them.
 
 **Activated abilities: targets, costs, timing.**
 An activated ability's targets compile at `Site::Other` into
@@ -502,7 +504,7 @@ fixed op pattern. Cost is linear in IR nodes; no op runs at compile time.
 | receipt (the typed result of an earlier instruction) | a register, its type fixed at compile time | 608.2c |
 | set-valued receipt ("exiled this way", "the chosen cards") | a set register written by a set-producing op (planned, [Set registers](#set-registers)) | 608.2c, 400.7j |
 | "for each" over a receipt | `FOR_EACH_IN` over a set register, then `NEXT` (planned) | 608.2c |
-| `If` | the condition's ops into a register (below), then `JUMP_IF_NOT` | 608.2c |
+| `If` | the condition's ops into a register (below), then `JUMP_IF` over the `otherwise` arm | 608.2c |
 | `Optional` ("you may") | `CHOOSE_MAY` into a register, then `JUMP_IF_NOT` | 608.2d |
 | `Effect::Sacrifice` | `CHOOSE_OBJ` (seat `#255` for all players or one seat) then `MOVE_SET s0, #3, #2` when `one`; `FOR_EACH_OBJ` of `MOVE o, #3, #2` in one batch when not | 701.21a, 101.4 |
 | a target | a slot in the ability's target table, chosen by the `Cast` or `Activate` frame; read at resolution with `TARGET i`, which re-tests its filter | 601.2c, 608.2b |
@@ -537,7 +539,7 @@ flowchart LR
 | `Compare(a, cmp, b)` | `a`, `b` through `amount` (fixed, X, `COUNT`), then `LT`/`LE`/`EQ`/`NE rD, a, b`; `Gt`, `Ge` swap the operands | 107.1 |
 | `Is(o, f)` | `TEST rD, #f, o`: a dead register, a player or a gone object gives 0 | 608.2b |
 | `Not(c)`, `All(v)`, `Any(v)` | `EQ rC, rC, #0`; `MIN` over the parts; `MAX` | |
-| `If { cond, then, otherwise }` | cond, `JUMP_IF_NOT rD, #else`, then, `JUMP #end`, else: otherwise, end | 608.2c |
+| `If { cond, then, otherwise }` | cond, `JUMP_IF rD, #then`, otherwise, `JUMP #end`, then: then, end; a dead condition (608.2b) is not jumped on, so it runs the `otherwise` arm or, with none, nothing | 608.2c |
 | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, steps, end | 608.2d |
 | `Intervening(c)`, first effect only | cond, `JUMP_IF rD, #next`, `RET`, next: (false on resolution, nothing) | 603.4, 608.2a |
 | `Intervening(OnEvent(c))`, a trigger event's own condition | no op: the trigger row's `Cond` alone, never retested | 603.2 |

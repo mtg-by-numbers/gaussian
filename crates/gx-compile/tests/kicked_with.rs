@@ -83,7 +83,8 @@ fn kicked_with_reads_its_kickers_property() {
             "GAIN_LIFE ctx.controller, #1\n\
              GET r0, ctx.self, #{p}\n\
              NE r0, r0, #0\n\
-             JUMP_IF_NOT r0, #5\n\
+             JUMP_IF r0, #5\n\
+             JUMP #6\n\
              GAIN_LIFE ctx.controller, #2\n\
              RET"
         ))

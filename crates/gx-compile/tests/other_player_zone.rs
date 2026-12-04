@@ -48,10 +48,11 @@ fn exile_target_players_graveyard_compiles_with_owner_guard() {
     let owner = prop::OWNER;
     let want = assemble_text(&format!(
         "BATCH_OPEN\n\
-         FOR_EACH_OBJ r1, #0, #7\n\
+         FOR_EACH_OBJ r1, #0, #8\n\
          GET r2, r1, #{owner}\n\
          NE r2, r2, r0\n\
-         JUMP_IF r2, #6\n\
+         JUMP_IF_NOT r2, #6\n\
+         JUMP #7\n\
          EXILE r1\n\
          NEXT #1\n\
          BATCH_CLOSE\n\

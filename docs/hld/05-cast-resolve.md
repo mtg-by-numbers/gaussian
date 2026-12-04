@@ -392,8 +392,9 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   in `mana::Multi` below when their distinct keys fit `mana::ALTS` (exact for
   one tap), and otherwise fall back to one flexible bucket per restriction key.
 - **A branched ability yields the arm its predicate proves.** `if / else`
-  inside a mana ability (CR 608.2c) is one routine with a `JUMP_IF_NOT`
-  around two arms, so an `ADD_MANA` in one arm is conditional (605.3a).
+  inside a mana ability (CR 608.2c) is one routine with a `JUMP_IF` over the
+  `else` arm and a `JUMP` past it, so an `ADD_MANA` in one arm is conditional
+  (605.3a).
   `control::activate::potential::branch` sums the unconditional prefix and
   suffix plus the per-key minimum of both arms, and, when the jump's own
   predicate is one it can evaluate from the layer walk (`potential::branch::cond`:

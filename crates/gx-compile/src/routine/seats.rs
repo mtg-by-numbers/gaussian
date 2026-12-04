@@ -7,7 +7,7 @@ use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_prog::filter::seats;
 
-use super::{Text, one_obj, patch_skips, player};
+use super::{Text, one_obj, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
 
 /// Whether target `i` may name a player (CR 115.1, 115.4).
@@ -85,10 +85,10 @@ pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Ref
     Ok(())
 }
 
-/// Emits, for seat `r` (operand `s`) in a union batch, one `EQ` and a hole
+/// Emits, for seat `r` (operand `s`) in a union batch, one `EQ` and a skip
 /// per earlier seat arm that may name the same seat, records `r`, and
 /// returns the holes for [`patch_skips`] (CR 608.2f).
-fn seat_skips(r: PlayerRef, s: &str, t: &mut Text<'_>) -> Result<Vec<(u8, usize)>, Refusal> {
+fn seat_skips(r: PlayerRef, s: &str, t: &mut Text<'_>) -> Result<Vec<usize>, Refusal> {
     let mut skips = Vec::new();
     let mut k_reg = None;
     let prevs: Vec<PlayerRef> = t
@@ -108,8 +108,7 @@ fn seat_skips(r: PlayerRef, s: &str, t: &mut Text<'_>) -> Result<Vec<(u8, usize)
             }
         };
         t.lines.push(format!("EQ r{k}, {s}, {prev_op}"));
-        skips.push((k, t.pc()));
-        t.lines.push(String::new());
+        skips.push(skip_hole(&mut t.lines, k, true));
     }
     t.batch_seats.push(r);
     Ok(skips)
