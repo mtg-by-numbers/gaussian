@@ -56,6 +56,7 @@ gx_tests(
         "hbot_block",
         "hbot_cast",
         "hbot_choose",
+        "hbot_strength",
         "obs",
     ],
     census_data = [
@@ -68,6 +69,7 @@ gx_tests(
         "hbot_block",
         "hbot_cast",
         "hbot_choose",
+        "hbot_strength",
         "obs",
     ],
     oracle = ORACLE,
