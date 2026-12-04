@@ -20,6 +20,7 @@ use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::mana::Supply;
 use gx_ir::ability::{Ability as IrAbility, Limits};
+use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
@@ -48,6 +49,7 @@ const SOURCE_G: u16 = 2;
 const HUGE: u16 = 3;
 const TINY: u16 = 4;
 const COND_G: u16 = 5;
+const COND_M: u16 = 6;
 
 /// The activated ability routines' base, past the spells' own.
 const ROUTINES: u16 = 1000;
@@ -71,13 +73,33 @@ fn power_four_cond() -> Cond {
     Cond::Compare(Value::Count(Box::new(big)), Cmp::Ge, Value::Fixed(1))
 }
 
-/// `{T}: add {G}`, or with `cond` "{T}: add {G}. If you control a creature
-/// with power 4 or greater, add {G}{G} instead".
-fn mana_card(cond: bool) -> Row {
+/// "If the greatest power among creatures you control is 4 or greater"
+/// (CR 208.1): the same board question as [`power_four_cond`], asked as a
+/// `MAX` over the set, which `gx-compile` lowers as a loop.
+fn greatest_power_cond() -> Cond {
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+        ]),
+    };
+    Cond::Compare(
+        Value::Expr(Box::new(Expr::Most(Prop::Power, set))),
+        Cmp::Ge,
+        Value::Fixed(4),
+    )
+}
+
+/// `{T}: add {G}`, or with `cond` "{T}: add {G}. If `cond`, add {G}{G}
+/// instead".
+fn mana_card(cond: Option<Cond>) -> Row {
     let add = |n: u8| vec![Effect::AddMana(vec![(Mana::G, n)])];
-    let effects = if cond {
+    let effects = if let Some(cond) = cond {
         vec![Effect::If {
-            cond: power_four_cond(),
+            cond,
             then: add(2),
             otherwise: add(1),
         }]
@@ -147,6 +169,8 @@ struct Book {
     source_g_consts: Vec<u32>,
     cond_g: Row,
     cond_g_consts: Vec<u32>,
+    cond_m: Row,
+    cond_m_consts: Vec<u32>,
     huge: Row,
     tiny: Row,
 }
@@ -155,14 +179,17 @@ impl Book {
     fn new() -> Self {
         let mut spell_ops = [Op::ZERO; 2];
         assemble("RET", &mut spell_ops).unwrap();
-        let source_g = mana_card(false);
-        let cond_g = mana_card(true);
+        let source_g = mana_card(None);
+        let cond_g = mana_card(Some(power_four_cond()));
+        let cond_m = mana_card(Some(greatest_power_cond()));
         Self {
             spell_ops,
             source_g_consts: pool_of(&source_g, 0),
             source_g,
             cond_g_consts: pool_of(&cond_g, 0),
             cond_g,
+            cond_m_consts: pool_of(&cond_m, 0),
+            cond_m,
             huge: creature(5),
             tiny: creature(1),
         }
@@ -172,6 +199,7 @@ impl Book {
         let (row, consts) = match card {
             SOURCE_G => (&self.source_g, &self.source_g_consts),
             COND_G => (&self.cond_g, &self.cond_g_consts),
+            COND_M => (&self.cond_m, &self.cond_m_consts),
             _ => return None,
         };
         let a = row.abilities.get(usize::from(i))?;
@@ -204,6 +232,7 @@ impl Program for Book {
         match card {
             SOURCE_G => face_of(&self.source_g),
             COND_G => face_of(&self.cond_g),
+            COND_M => face_of(&self.cond_m),
             HUGE => face_of(&self.huge),
             TINY => face_of(&self.tiny),
             _ => Face::default(),
@@ -217,7 +246,7 @@ impl Program for Book {
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         match card {
-            SOURCE_G | HUGE | TINY | COND_G => Some(Spell {
+            SOURCE_G | HUGE | TINY | COND_G | COND_M => Some(Spell {
                 timing: Timing::Instant,
                 ops: &self.spell_ops,
                 regs: 1,
@@ -367,6 +396,40 @@ fn a_false_condition_keeps_the_else_branch() {
     };
     assert_eq!(sup.flex.len, 0, "no flexible unit: every source is fixed");
     assert_eq!(sup.multi.len, 0, "no multi-unit bucket");
+    assert_eq!(
+        green(&sup),
+        2,
+        "land 1 + the conditional source's else arm of 1"
+    );
+}
+
+/// CR 605.3a, 106.1: the same board question asked as the greatest power
+/// among the seat's creatures (a loop in the lowered ops) is proved too, so a
+/// true condition is worth 1 + 2, not the per-key minimum of 1 + 1.
+#[test]
+fn a_true_greatest_power_condition_takes_the_double_branch() {
+    let mut w = World::new(1, &[SOURCE_G, HUGE, COND_M]);
+    let sup = {
+        let _guard = gx_alloc::check::arm();
+        w.potential()
+    };
+    assert_eq!(sup.flex.len, 0, "no flexible unit: every source is fixed");
+    assert_eq!(
+        green(&sup),
+        3,
+        "land 1 + the conditional source's proved 2 (CR 601.2g)"
+    );
+}
+
+/// CR 605.3a, 106.1: a false greatest-power condition takes the else arm.
+#[test]
+fn a_false_greatest_power_condition_keeps_the_else_branch() {
+    let mut w = World::new(1, &[SOURCE_G, TINY, COND_M]);
+    let sup = {
+        let _guard = gx_alloc::check::arm();
+        w.potential()
+    };
+    assert_eq!(sup.flex.len, 0, "no flexible unit: every source is fixed");
     assert_eq!(
         green(&sup),
         2,

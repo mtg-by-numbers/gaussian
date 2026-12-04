@@ -111,7 +111,17 @@ fn sum_linear(
     allow_ret: bool,
 ) -> Option<[u32; unit::CELLS]> {
     let mut out = [0u32; unit::CELLS];
-    for &op in ops {
+    let mut pc = 0;
+    while let Some(&op) = ops.get(pc) {
+        pc += 1;
+        // A pure fold loop (`Expr::Most`/`Expr::Sum` feeding a predicate)
+        // adds no mana and runs to its end whatever the board holds.
+        if op.opcode == Opcode::ForEachObj as u8
+            && let Some(end) = cond::fold_end(ops, pc - 1)
+        {
+            pc = end;
+            continue;
+        }
         if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
             if allow_ret {
                 break;
