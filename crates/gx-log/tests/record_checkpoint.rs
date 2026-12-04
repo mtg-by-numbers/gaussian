@@ -9,7 +9,7 @@ use gx_log::log::RING_ROWS;
 use gx_log::replay::{BODY_WORDS, Record, ReplayError, STAGED_VERSION, replay, verify};
 use gx_state::event::emit::frame_bytes;
 use gx_state::event::{Event, EventKind as K, Purpose, SourceFlag, emit, next_batch};
-use gx_state::journal::{Full, FullLog, StagedLog};
+use gx_state::journal::{Full, FullLog, FullMark, StagedLog};
 use gx_state::store::n4;
 use gx_state::zone::{self, Pos};
 
@@ -199,5 +199,34 @@ fn a_lost_record_is_not_checkpointed() {
         assert!(ra.is_lost());
         assert_eq!((ra.log.len(), ra.bodies().to_vec()), (len, bodies));
         assert!(ra.start == start());
+    });
+}
+
+/// #1642: a record whose chain hash disagrees with its rows is not
+/// checkpointed (no corrupted hash baked in as the new start's), and nothing
+/// changes.
+#[test]
+fn a_record_with_a_wrong_chain_hash_is_not_checkpointed() {
+    big(|| {
+        let mut a = Game::new();
+        let mut ra = Box::new(Record::new(*a.g));
+        play(&mut a, &mut ra, 0, 10, false);
+        let good = ra.log.hash();
+        let bad = FullMark {
+            ring_tail: ra.log.len(),
+            chain_hash: good ^ 1,
+        };
+        ra.log.restore(bad).expect("restore");
+        let (len, bodies) = (ra.log.len(), ra.bodies().to_vec());
+        assert_eq!(
+            ra.checkpoint(),
+            Err(ReplayError::Hash {
+                recorded: good ^ 1,
+                replayed: good
+            })
+        );
+        assert_eq!((ra.log.len(), ra.log.hash()), (len, good ^ 1));
+        assert_eq!(ra.bodies(), &bodies[..]);
+        assert!(ra.start == *Game::new().g, "start is unchanged");
     });
 }
