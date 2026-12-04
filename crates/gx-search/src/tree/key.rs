@@ -12,7 +12,7 @@
 //! | 50-57 | the code's class (`legal::class`), or [`MACRO`] |
 //! | 48-49 | the object tag: [`OBJ_NONE`], [`OBJ_CARD`], [`OBJ_SLOT`], [`OBJ_SEAT`] |
 //! | 24-47 | the object: `card << 8 \| face`, a slot, or a relative seat |
-//! | 8-23 | zero |
+//! | 8-23 | the public-state digest of a public-zone object the actor sees, else zero |
 //! | 0-7 | the aux byte: an ability index, a cast's face and mode, an attack's relative defender, a block's row, a macro variant |
 //!
 //! The object part is `(card id, face)` when the acting seat knows the slot in
@@ -22,6 +22,17 @@
 //! does not fit (a class this module does not map, an attack at a permanent,
 //! a block row past 255) is keyed by its whole operand under [`OBJ_NONE`]
 //! and counted in [`Cands::raw`]; nothing is ever keyed by list index.
+//!
+//! The digest covers the public state of an object the actor sees in a public
+//! zone ([`digest`]): its public status bits, its counters (the three inline
+//! cells and the spill chain), its damage, its controller, the object it is
+//! attached to and the objects attached to it. Two copies of one card in hand
+//! still share a key (both are the card and face); two same-card permanents of
+//! which the actor sees a different public state (a counter, damage, tapped,
+//! summoning sick, an Aura) are different edges, so each is searched. Every
+//! byte the digest reads is public, so every world of a root digests the same;
+//! a hidden zone (hand, library) and an object whose identity the actor does
+//! not know keep zero, because only a redeal changes those.
 //!
 //! Two codes with one key (two copies of one basic land in hand) are one
 //! action: the first listed is kept.
@@ -37,6 +48,8 @@ use core::fmt;
 use gx_core::control::{Decision, DecisionKind, Topic};
 use gx_core::legal::operand::{Action, Ref, decode, target};
 use gx_core::legal::{arg_of, class, class_of};
+use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
+use gx_state::zone;
 use gx_view::seat_view;
 
 use crate::determinise::St;
@@ -67,16 +80,36 @@ impl fmt::Debug for EdgeKey {
 }
 
 impl EdgeKey {
-    /// Packs the fields.
+    /// Packs the fields, with no public-state digest.
     pub const fn pack(kind: u8, rel: u8, class: u8, tag: u64, obj: u32, aux: u8) -> Self {
+        Self::pack_state(kind, rel, class, tag, obj, 0, aux)
+    }
+
+    /// Packs the fields, with `state` in bits 8 to 23.
+    pub const fn pack_state(
+        kind: u8,
+        rel: u8,
+        class: u8,
+        tag: u64,
+        obj: u32,
+        state: u16,
+        aux: u8,
+    ) -> Self {
         EdgeKey(
             (kind as u64 & 7) << 61
                 | (rel as u64 & 7) << 58
                 | (class as u64) << 50
                 | (tag & 3) << 48
                 | (obj as u64 & 0xFF_FFFF) << 24
+                | (state as u64) << 8
                 | aux as u64,
         )
+    }
+
+    /// The public-state digest, bits 8 to 23 (`0` when the rule is off, or
+    /// the object is hidden from the actor or in a hidden zone).
+    pub const fn state(self) -> u16 {
+        (self.0 >> 8) as u16
     }
 
     /// The class byte.
@@ -110,20 +143,95 @@ fn object(g: &St, slot: u16, actor: u8) -> (u64, u32) {
     }
 }
 
+/// The odd multiplier of the digest's mix: multiply, then xorshift.
+const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// Folds `v` into the digest mix `h`.
+const fn fold(h: u64, v: u64) -> u64 {
+    let h = h.wrapping_mul(MIX) ^ v;
+    h ^ (h >> 29)
+}
+
+/// The public-state digest of `s` as `actor` sees it: every byte of it is
+/// public, so no redeal changes it. Zero for a hidden zone (a hand or a
+/// library: the zones a redeal touches).
+fn digest(g: &St, s: &Slot, actor: u8) -> u16 {
+    if !zone::kind(s.zone, SEATS).is_public() {
+        return 0;
+    }
+    let mut h = fold(0, u64::from(s.status & seat_view::PUBLIC_STATUS));
+    for c in [s.counters_0, s.counters_1, s.counters_2] {
+        h = fold(h, u64::from(c));
+    }
+    // The spill chain: the counter kinds past three, and every keyword
+    // counter (01, "counter cell").
+    let (mut cell, mut steps) = (s.spill, 0);
+    while cell != zone::END && steps < g.counter_spill.len() {
+        let Some(&c) = g.counter_spill.get(usize::from(cell)) else {
+            break;
+        };
+        h = fold(h, u64::from(c.cell));
+        cell = c.next;
+        steps += 1;
+    }
+    h = fold(h, u64::from(s.damage));
+    h = fold(h, u64::from(s.bits_owner));
+    // The host of an attachment (an Aura): the same object part the host's own
+    // key carries, so an Aura on one of two copies tells them apart.
+    if let Some(host) = gx_state::store::resolve(&g.slots, ObjRef::from_u32(s.attached)) {
+        let (tag, obj) = object(g, host, actor);
+        h = fold(h, tag << 32 | u64::from(obj));
+    }
+    // And the objects attached to it: the other half of the same fact (CR
+    // 701.3), so the host of an Aura is not one edge either.
+    h = fold(h, u64::from(s.attach_head));
+    let mut at = s.attach_head;
+    let mut steps = 0;
+    while at != 0 && steps < g.slots.len() {
+        let slot = at - 1;
+        let Some(t) = g.slots.get(usize::from(slot)) else {
+            break;
+        };
+        let (tag, obj) = object(g, slot, actor);
+        h = fold(h, tag << 32 | u64::from(obj));
+        at = t.attach_next;
+        steps += 1;
+    }
+    (h ^ h >> 32) as u16
+}
+
+/// The digest of `slot` as `actor` perceives it in `g`: zero when the actor
+/// does not know the object there (its key is [`OBJ_SLOT`], which the digest
+/// of a redealt world would not keep).
+fn digest_at(g: &St, slot: u16, actor: u8) -> u16 {
+    match g.slots.get(usize::from(slot)) {
+        Some(s) if seat_view::sees(s, actor, SEATS) => digest(g, s, actor),
+        _ => 0,
+    }
+}
+
 /// The key of `code`, posed by `dec` in `g`, for the search of seat
-/// `searching`; the flag says it fell back to the raw operand.
-pub fn key(g: &St, dec: &Decision, searching: u8, code: u32) -> (EdgeKey, bool) {
+/// `searching`; the flag says it fell back to the raw operand. With
+/// `edge_state` off, no key carries a public-state digest (main's keys).
+pub fn key(g: &St, dec: &Decision, searching: u8, code: u32, edge_state: bool) -> (EdgeKey, bool) {
     let actor = dec.answerer;
     let (kind, r, c) = (dec.kind as u8, rel(actor, searching), class_of(code));
-    let at = |tag: u64, obj: u32, aux: u8| EdgeKey::pack(kind, r, c, tag, obj, aux);
+    let at = |tag: u64, obj: u32, state: u16, aux: u8| {
+        EdgeKey::pack_state(kind, r, c, tag, obj, state, aux)
+    };
     let slot = |s: u16, aux: u8| {
         let (tag, obj) = object(g, s, actor);
-        at(tag, obj, aux)
+        let state = if edge_state {
+            digest_at(g, s, actor)
+        } else {
+            0
+        };
+        at(tag, obj, state, aux)
     };
-    let raw = (at(OBJ_NONE, arg_of(code), 0), true);
+    let raw = (at(OBJ_NONE, arg_of(code), 0, 0), true);
     let k = match decode(code) {
         Action::Pass | Action::Keep | Action::Mulligan | Action::Done | Action::Abandon => {
-            at(OBJ_NONE, arg_of(code), 0)
+            at(OBJ_NONE, arg_of(code), 0, 0)
         }
         Action::PlayLand { slot: s, face } => slot(s, face),
         Action::TurnFaceUp { slot: s } => slot(s, arg_of(code) as u8),
@@ -137,7 +245,7 @@ pub fn key(g: &St, dec: &Decision, searching: u8, code: u32) -> (EdgeKey, bool) 
         } => slot(s, (face & 0xF) | (mode & 0xF) << 4),
         Action::Choose { n } if dec.kind == DecisionKind::Choose && dec.topic == Topic::Target => {
             match target(n) {
-                Ref::Seat(t) => at(OBJ_SEAT, u32::from(rel(t, searching)), 0),
+                Ref::Seat(t) => at(OBJ_SEAT, u32::from(rel(t, searching)), 0, 0),
                 Ref::Object(s) => slot(s, 0),
             }
         }
@@ -207,7 +315,14 @@ pub const fn unsearched(code: u32) -> bool {
 /// code with the smallest key -- a priority list's pass, which no filter
 /// removes; `None` when the base answer is not in the list or every code in it
 /// is a mana ability.
-fn lead(g: &St, dec: &Decision, searching: u8, codes: &[u32], base: u16) -> Option<usize> {
+fn lead(
+    g: &St,
+    dec: &Decision,
+    searching: u8,
+    codes: &[u32],
+    base: u16,
+    edge_state: bool,
+) -> Option<usize> {
     let b = usize::from(base);
     let &bc = codes.get(b)?;
     if !unsearched(bc) {
@@ -218,7 +333,7 @@ fn lead(g: &St, dec: &Decision, searching: u8, codes: &[u32], base: u16) -> Opti
         if unsearched(c) {
             continue;
         }
-        let k = key(g, dec, searching, c).0;
+        let k = key(g, dec, searching, c, edge_state).0;
         if best.is_none_or(|(bk, _)| k < bk) {
             best = Some((k, i));
         }
@@ -243,13 +358,14 @@ pub fn candidates(
     codes: &[u32],
     base: u16,
     cap: usize,
+    edge_state: bool,
 ) -> Cands {
     let cap = cap.clamp(1, MAX_CANDIDATES);
     let mut out = Cands::default();
-    let Some(li) = lead(g, dec, searching, codes, base) else {
+    let Some(li) = lead(g, dec, searching, codes, base, edge_state) else {
         return out;
     };
-    let (bk, braw) = key(g, dec, searching, codes[li]);
+    let (bk, braw) = key(g, dec, searching, codes[li], edge_state);
     out.c[0] = Cand {
         key: bk,
         code: li as u16,
@@ -271,7 +387,7 @@ pub fn candidates(
         if unsearched(c) {
             continue;
         }
-        let (k, raw) = key(g, dec, searching, c);
+        let (k, raw) = key(g, dec, searching, c, edge_state);
         out.raw += u16::from(raw);
         if k == bk {
             kept_base += 1;

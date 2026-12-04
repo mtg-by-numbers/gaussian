@@ -45,7 +45,15 @@ fn a_priority_mana_ability_is_not_a_candidate() {
         .position(|&c| class_of(c) == class::MANA)
         .unwrap();
     for (label, base) in [("pass leads", pass), ("mana leads", mana)] {
-        let c = candidates(&r.g, &r.dec, seat, &r.codes, base as u16, MAX_CANDIDATES);
+        let c = candidates(
+            &r.g,
+            &r.dec,
+            seat,
+            &r.codes,
+            base as u16,
+            MAX_CANDIDATES,
+            Config::DEFAULT.edge_state,
+        );
         assert!(
             c.as_slice().iter().all(|c| c.key.class() != class::MANA),
             "{} ({label}): a mana ability is a candidate: {:?}",

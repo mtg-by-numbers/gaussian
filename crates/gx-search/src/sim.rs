@@ -182,14 +182,20 @@ pub struct Config {
     /// Visits the `(prior_top_k + 1)`-th candidate waits for; each later one
     /// waits twice as long ([`width`]).
     pub widen_visits: u32,
+    /// Fold a public-zone object's public state into its edge key
+    /// (`tree::key`), so two same-card permanents of which the actor sees a
+    /// different counter, damage, tapped status or attachment are different
+    /// edges. On by default: it is a correctness fix, and `false` is main's
+    /// keys (two such permanents are one edge).
+    pub edge_state: bool,
 }
 
 impl Config {
     /// The defaults: 100 simulations, a fresh world each, a 256-decision
     /// walk, six candidates, an exploration constant of 1.25, the exact gap
     /// stop and diverged siblings on, no transposition table, a leaf scored
-    /// where the walk stopped, and no widening (every candidate offered at
-    /// once).
+    /// where the walk stopped, no widening (every candidate offered at
+    /// once), and the public-state digest in the edge keys.
     pub const DEFAULT: Config = Config {
         sims: 100,
         worlds: 0,
@@ -202,6 +208,7 @@ impl Config {
         leaf_settle: Settle::None,
         prior_top_k: 0,
         widen_visits: 8,
+        edge_state: true,
     };
 }
 

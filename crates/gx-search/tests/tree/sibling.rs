@@ -76,6 +76,7 @@ fn every_edge_visit_reaches_a_child() {
 /// mean, and `child_for` finds each.
 #[test]
 fn one_child_q_is_unchanged() {
+    let _g = super::GATE.read().unwrap_or_else(|e| e.into_inner());
     let mut t = Tree::new();
     t.reserve(8);
     let root = t.add(0, 0, NONE, NONE).unwrap();
