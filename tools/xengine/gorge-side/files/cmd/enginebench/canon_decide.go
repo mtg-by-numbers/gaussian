@@ -96,6 +96,13 @@ func (c *canonGame) choosing(d *decision.Decision) {
 		c.yesNo(d, "yes", "no")
 	case "trigger_cost_pay", "trigger_cost_decline":
 		c.yesNo(d, "trigger_cost_pay", "trigger_cost_decline")
+	case "unless", "ordinary":
+		// Thirst for Knowledge's "discard two cards unless you discard an
+		// artifact card" (CR 701.9b): gorge's election is canonical yes/no,
+		// the same pair gaussian's optional payment poses.
+		c.yesNo(d, "unless", "ordinary")
+	case "division":
+		c.division(d)
 	case "color", "type", "dungeon", "room":
 		// An enumerated value: the ordinal of the option, as a mode.
 		c.pickList(d, func(i int) (uint64, bool) {
@@ -124,6 +131,115 @@ func (c *canonGame) choosing(d *decision.Decision) {
 	default:
 		c.unencodable("choose decision of kind %q", kind)
 	}
+}
+
+// division poses gorge's single per-attacker damage-division ask as the
+// canonical per-recipient sequence gaussian uses (CR 510.1c): one NUMBER
+// decision per recipient in the order the engine asks, 0..the damage left,
+// the last recipient taking the rest (one option, so elided). Gorge offers
+// one option per full split, Amount the first recipient's share and the
+// options in lexicographic order of the shares; the chosen shares' rank
+// names the gorge option.
+func (c *canonGame) division(d *decision.Decision) {
+	n, total, ok := divisionShape(d)
+	if !ok {
+		c.unencodable("division decision of %d options has no split shape", len(d.Options))
+		return
+	}
+	rank, ok := c.poseDivision(d, n, total)
+	if !ok {
+		return
+	}
+	c.choose(d, rank)
+}
+
+// poseDivision poses the canonical per-recipient sequence for n recipients and
+// total damage, and returns the lexicographic rank of the chosen split.
+func (c *canonGame) poseDivision(d *decision.Decision, n, total int) (int, bool) {
+	shares := make([]int, n)
+	rem := total
+	for i := 0; i < n; i++ {
+		lo, hi := 0, rem
+		if i == n-1 {
+			lo = rem
+		}
+		cands := make([]cand, 0, hi-lo+1)
+		for v := lo; v <= hi; v++ {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(v), 0), idx: v})
+		}
+		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
+		if !ok {
+			return 0, false
+		}
+		shares[i] = ch.idx
+		rem -= ch.idx
+	}
+	return splitRank(shares, total), true
+}
+
+// divisionShape recovers a division ask's recipient count and total damage
+// from its option list: one option per nonnegative composition of the total,
+// the first recipient's share in Amount, so the largest Amount is the total
+// and the option count is C(total+n-1, n-1).
+func divisionShape(d *decision.Decision) (n, total int, ok bool) {
+	for i := range d.Options {
+		if a := d.Options[i].Amount; a > total {
+			total = a
+		}
+	}
+	if total < 1 {
+		return 0, 0, false
+	}
+	want := len(d.Options)
+	for k := 2; ; k++ {
+		got := compositionCount(total, k)
+		if got == want {
+			return k, total, true
+		}
+		if got > want {
+			return 0, 0, false
+		}
+	}
+}
+
+// maxDivisionOptions is the option cap both engines apply to one division ask.
+const maxDivisionOptions = 128
+
+// compositionCount is C(p+n-1, n-1): the number of ways p damage divides
+// among n recipients, saturating above the engines' option cap.
+func compositionCount(p, n int) int {
+	if n <= 1 {
+		return 1
+	}
+	if p < 0 {
+		return 0
+	}
+	k := n - 1
+	total := p + k
+	if k > total-k {
+		k = total - k
+	}
+	res := 1
+	for i := 1; i <= k; i++ {
+		res = res * (total - k + i) / i
+		if res > maxDivisionOptions {
+			return maxDivisionOptions + 1
+		}
+	}
+	return res
+}
+
+// splitRank is the lexicographic rank of shares among the compositions of
+// total, the order both engines enumerate a division's options in.
+func splitRank(shares []int, total int) int {
+	rank, rem := 0, total
+	for i := 0; i < len(shares)-1; i++ {
+		for v := 0; v < shares[i]; v++ {
+			rank += compositionCount(rem-v, len(shares)-i-1)
+		}
+		rem -= shares[i]
+	}
+	return rank
 }
 
 // budget tracks the cumulative budgets a decision may carry: MaxSum and

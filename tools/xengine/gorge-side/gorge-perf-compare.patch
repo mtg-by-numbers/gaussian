@@ -687,10 +687,10 @@ index 0000000000..82daebed4f
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..0d8e55eb33
+index 0000000000..b9044ba9de
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,769 @@
+@@ -0,0 +1,885 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -789,6 +789,13 @@ index 0000000000..0d8e55eb33
 +		c.yesNo(d, "yes", "no")
 +	case "trigger_cost_pay", "trigger_cost_decline":
 +		c.yesNo(d, "trigger_cost_pay", "trigger_cost_decline")
++	case "unless", "ordinary":
++		// Thirst for Knowledge's "discard two cards unless you discard an
++		// artifact card" (CR 701.9b): gorge's election is canonical yes/no,
++		// the same pair gaussian's optional payment poses.
++		c.yesNo(d, "unless", "ordinary")
++	case "division":
++		c.division(d)
 +	case "color", "type", "dungeon", "room":
 +		// An enumerated value: the ordinal of the option, as a mode.
 +		c.pickList(d, func(i int) (uint64, bool) {
@@ -817,6 +824,115 @@ index 0000000000..0d8e55eb33
 +	default:
 +		c.unencodable("choose decision of kind %q", kind)
 +	}
++}
++
++// division poses gorge's single per-attacker damage-division ask as the
++// canonical per-recipient sequence gaussian uses (CR 510.1c): one NUMBER
++// decision per recipient in the order the engine asks, 0..the damage left,
++// the last recipient taking the rest (one option, so elided). Gorge offers
++// one option per full split, Amount the first recipient's share and the
++// options in lexicographic order of the shares; the chosen shares' rank
++// names the gorge option.
++func (c *canonGame) division(d *decision.Decision) {
++	n, total, ok := divisionShape(d)
++	if !ok {
++		c.unencodable("division decision of %d options has no split shape", len(d.Options))
++		return
++	}
++	rank, ok := c.poseDivision(d, n, total)
++	if !ok {
++		return
++	}
++	c.choose(d, rank)
++}
++
++// poseDivision poses the canonical per-recipient sequence for n recipients and
++// total damage, and returns the lexicographic rank of the chosen split.
++func (c *canonGame) poseDivision(d *decision.Decision, n, total int) (int, bool) {
++	shares := make([]int, n)
++	rem := total
++	for i := 0; i < n; i++ {
++		lo, hi := 0, rem
++		if i == n-1 {
++			lo = rem
++		}
++		cands := make([]cand, 0, hi-lo+1)
++		for v := lo; v <= hi; v++ {
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(v), 0), idx: v})
++		}
++		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
++		if !ok {
++			return 0, false
++		}
++		shares[i] = ch.idx
++		rem -= ch.idx
++	}
++	return splitRank(shares, total), true
++}
++
++// divisionShape recovers a division ask's recipient count and total damage
++// from its option list: one option per nonnegative composition of the total,
++// the first recipient's share in Amount, so the largest Amount is the total
++// and the option count is C(total+n-1, n-1).
++func divisionShape(d *decision.Decision) (n, total int, ok bool) {
++	for i := range d.Options {
++		if a := d.Options[i].Amount; a > total {
++			total = a
++		}
++	}
++	if total < 1 {
++		return 0, 0, false
++	}
++	want := len(d.Options)
++	for k := 2; ; k++ {
++		got := compositionCount(total, k)
++		if got == want {
++			return k, total, true
++		}
++		if got > want {
++			return 0, 0, false
++		}
++	}
++}
++
++// maxDivisionOptions is the option cap both engines apply to one division ask.
++const maxDivisionOptions = 128
++
++// compositionCount is C(p+n-1, n-1): the number of ways p damage divides
++// among n recipients, saturating above the engines' option cap.
++func compositionCount(p, n int) int {
++	if n <= 1 {
++		return 1
++	}
++	if p < 0 {
++		return 0
++	}
++	k := n - 1
++	total := p + k
++	if k > total-k {
++		k = total - k
++	}
++	res := 1
++	for i := 1; i <= k; i++ {
++		res = res * (total - k + i) / i
++		if res > maxDivisionOptions {
++			return maxDivisionOptions + 1
++		}
++	}
++	return res
++}
++
++// splitRank is the lexicographic rank of shares among the compositions of
++// total, the order both engines enumerate a division's options in.
++func splitRank(shares []int, total int) int {
++	rank, rem := 0, total
++	for i := 0; i < len(shares)-1; i++ {
++		for v := 0; v < shares[i]; v++ {
++			rank += compositionCount(rem-v, len(shares)-i-1)
++		}
++		rem -= shares[i]
++	}
++	return rank
 +}
 +
 +// budget tracks the cumulative budgets a decision may carry: MaxSum and
@@ -1459,6 +1575,124 @@ index 0000000000..0d8e55eb33
 +		return bestIdx, false
 +	}
 +	return bestIdx, true
++}
+diff --git a/cmd/enginebench/canon_decide_test.go b/cmd/enginebench/canon_decide_test.go
+new file mode 100644
+index 0000000000..733a647b94
+--- /dev/null
++++ b/cmd/enginebench/canon_decide_test.go
+@@ -0,0 +1,112 @@
++// Tests for the canonical forms of gorge's "division" and "unless"/"ordinary"
++// chooses: a hand-built decision stands in for the engine's ask, so no card
++// corpus or live game is needed.
++package main
++
++import (
++	"testing"
++
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// highestPolicy picks the last sorted canonical option, so a division can give
++// all of its damage to the first recipient in a test.
++type highestPolicy struct{}
++
++func (highestPolicy) Reset(uint64, uint8) {}
++
++func (highestPolicy) Pick(options []uint64, kind uint8, purpose uint64, cx *xcanon.CanonCtx) uint16 {
++	if len(options) == 0 {
++		return 0
++	}
++	return uint16(len(options) - 1)
++}
++
++// TestChooseDivisionPosesRecipients feeds a hand-built 3-damage/two-recipient
++// division (gorge's four options) and checks the canonical sequence: one
++// NUMBER decision over 0..3 for the first recipient, the last recipient elided
++// with the rest, and the native answer naming the split 3/0.
++func TestChooseDivisionPosesRecipients(t *testing.T) {
++	c, buf := newTestCanonGame(0)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "division", Obj: state.ObjID(1), Amount: 0},
++			{Index: 1, Kind: "division", Obj: state.ObjID(1), Amount: 1},
++			{Index: 2, Kind: "division", Obj: state.ObjID(1), Amount: 2},
++			{Index: 3, Kind: "division", Obj: state.ObjID(1), Amount: 3},
++		},
++	}
++	c.choosing(d)
++	_ = c.sink.w.Flush()
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1 (the last recipient is elided):\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if got.kind != xcanon.KindChoose {
++		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
++	}
++	if len(got.opts) != 4 {
++		t.Fatalf("options = %d, want 4 (numbers 0..3)", len(got.opts))
++	}
++	for i, o := range got.opts {
++		u := xcanon.Unpack(o)
++		if u.Act != xcanon.ActNumber || int(u.X) != i {
++			t.Fatalf("option %d = %+v, want NUMBER %d", i, u, i)
++		}
++	}
++	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNumber || u.X != 3 {
++		t.Fatalf("chosen = %+v, want NUMBER 3 (3 damage to the first recipient)", u)
++	}
++	if c.elided != 1 {
++		t.Fatalf("elided = %d, want 1 (the last recipient takes the rest)", c.elided)
++	}
++	if d.Options[3].Amount != 3 {
++		t.Fatalf("native option 3 carries Amount %d, want 3", d.Options[3].Amount)
++	}
++	if n, total, ok := divisionShape(d); !ok || n != 2 || total != 3 {
++		t.Fatalf("divisionShape = %d, %d, %v; want 2, 3, true", n, total, ok)
++	}
++	if rank := splitRank([]int{3, 0}, 3); rank != 3 {
++		t.Fatalf("splitRank([3 0], 3) = %d, want 3", rank)
++	}
++}
++
++// TestChooseUnlessIsYesNo feeds gorge's discard-unless election and checks the
++// canonical pair: "unless" is YES, "ordinary" is NO.
++func TestChooseUnlessIsYesNo(t *testing.T) {
++	c, buf := newTestCanonGame(0)
++	c.pol[0] = highestPolicy{}
++	d := &decision.Decision{
++		Player: 0, Kind: decision.KChoose, Min: 1, Max: 1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "unless", Player: 0},
++			{Index: 1, Kind: "ordinary", Player: 0},
++		},
++	}
++	c.choosing(d)
++	_ = c.sink.w.Flush()
++
++	decs := parseCanonDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1:\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if len(got.opts) != 2 {
++		t.Fatalf("options = %d, want 2 (YES and NO)", len(got.opts))
++	}
++	if u := xcanon.Unpack(got.opts[0]); u.Act != xcanon.ActYes {
++		t.Fatalf("option 0 = %+v, want YES (unless)", u)
++	}
++	if u := xcanon.Unpack(got.opts[1]); u.Act != xcanon.ActNo {
++		t.Fatalf("option 1 = %+v, want NO (ordinary)", u)
++	}
++	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNo {
++		t.Fatalf("chosen = %+v, want NO (ordinary)", u)
++	}
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
 new file mode 100644
@@ -6558,10 +6792,10 @@ index 0000000000..019c5e30f0
 +}
 diff --git a/dirac/cmd/dpod/canon_decide.go b/dirac/cmd/dpod/canon_decide.go
 new file mode 100644
-index 0000000000..8f720d02e1
+index 0000000000..33b65d75f0
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_decide.go
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,659 @@
 +// Canonical decision translation for dirac's adapter (canon.go): maps each
 +// dirac.Decision into canonical options under the grain rules and applies the
 +// chosen kernel action.
@@ -6852,10 +7086,27 @@ index 0000000000..8f720d02e1
 +		c.unencodable("choose decision without options")
 +		return
 +	}
++	if c.d.Sub == dirac.ChDivide {
++		c.divide()
++		return
++	}
++	cands, ok := c.chooseCands()
++	if !ok {
++		return
++	}
++	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
++		c.apply(ch.act)
++	}
++}
++
++// chooseCands translates the pending DkChoose's options into canonical
++// candidates (division is answered by divide, before this).
++func (c *canonGame) chooseCands() ([]cand, bool) {
++	n := int(c.d.N)
 +	tr := c.translator()
 +	if tr.DKind() == canon.DArrange {
 +		c.unencodable("arrange decision has no canonical form")
-+		return
++		return nil, false
 +	}
 +	// Mana-colour choices (matching gorge's internal "mana" choose handling)
 +	// are answered beneath the canonical surface.
@@ -6874,7 +7125,7 @@ index 0000000000..8f720d02e1
 +	}
 +	if allMana {
 +		c.apply(c.d.Options[0])
-+		return
++		return nil, true
 +	}
 +
 +	cands := make([]cand, 0, n)
@@ -6902,9 +7153,9 @@ index 0000000000..8f720d02e1
 +		case k >= canon.ActChoose && int(k-canon.ActChoose) < len(canon.ChooseKinds):
 +			name := canon.ChooseKinds[k-canon.ActChoose]
 +			switch name {
-+			case "yes", "trigger_cost_pay":
++			case "yes", "trigger_cost_pay", "unless":
 +				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0), act: a})
-+			case "no", "trigger_cost_decline":
++			case "no", "trigger_cost_decline", "ordinary":
 +				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0), act: a})
 +			case "color", "dungeon", "room":
 +				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
@@ -6916,25 +7167,121 @@ index 0000000000..8f720d02e1
 +			case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone":
 +				if ca.Src() == canon.RefNone {
 +					c.unencodable("choose %q option has no object", name)
-+					return
++					return nil, false
 +				}
 +				obj := dirac.Obj(ca.Src())
 +				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(obj), 0, 0, c.ownerFlags(obj)), act: a})
 +			default:
 +				c.unencodable("choose decision of kind %q", name)
-+				return
++				return nil, false
 +			}
 +		default:
 +			c.unencodable("choose decision sub %d (canon kind %d) has no canonical form", c.d.Sub, k)
-+			return
++			return nil, false
 +		}
 +	}
 +	if c.stopped {
++		return nil, false
++	}
++	return cands, true
++}
++
++// divide poses dirac's single per-attacker damage-division ask (one option per
++// full split, mode the split index) as the canonical per-recipient sequence
++// gaussian uses (CR 510.1c): one NUMBER decision per recipient in the order the
++// engine asks, 0..the damage left, the last taking the rest (one option, so
++// elided). The chosen shares' lexicographic rank names the kernel option.
++func (c *canonGame) divide() {
++	var blockers [dirac.MaxPerm]dirac.Obj
++	n, damage := c.s.FeatDivision(&blockers)
++	if n < 2 || damage < 1 {
++		c.unencodable("division of %d damage among %d recipients has no canonical form", damage, n)
 +		return
 +	}
-+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
-+		c.apply(ch.act)
++	rank, ok := c.poseDivision(n, damage)
++	if !ok {
++		return
 +	}
++	a, ok := divisionOption(&c.d, rank)
++	if !ok {
++		c.unencodable("division split %d is not offered", rank)
++		return
++	}
++	c.apply(a)
++}
++
++// poseDivision poses the canonical per-recipient sequence for n recipients and
++// damage total, and returns the lexicographic rank of the chosen split.
++func (c *canonGame) poseDivision(n, damage int) (int, bool) {
++	shares := make([]int, n)
++	rem := damage
++	for i := 0; i < n; i++ {
++		lo, hi := 0, rem
++		if i == n-1 {
++			lo = rem
++		}
++		cands := make([]cand, 0, hi-lo+1)
++		for v := lo; v <= hi; v++ {
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(v), 0)})
++		}
++		ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands)
++		if !ok {
++			return 0, false
++		}
++		shares[i] = int(xcanon.Unpack(ch.code).X)
++		rem -= shares[i]
++	}
++	return splitRank(shares, damage), true
++}
++
++// divisionOption returns the kernel action whose split index is rank.
++func divisionOption(d *dirac.Decision, rank int) (dirac.Action, bool) {
++	for i := 0; i < int(d.N); i++ {
++		if int(d.Options[i].Mode()) == rank {
++			return d.Options[i], true
++		}
++	}
++	return 0, false
++}
++
++// maxDivisionOptions is the option cap both engines apply to one division ask.
++const maxDivisionOptions = 128
++
++// compositionCount is C(p+n-1, n-1): the number of ways p damage divides
++// among n recipients, saturating above the engines' option cap.
++func compositionCount(p, n int) int {
++	if n <= 1 {
++		return 1
++	}
++	if p < 0 {
++		return 0
++	}
++	k := n - 1
++	total := p + k
++	if k > total-k {
++		k = total - k
++	}
++	res := 1
++	for i := 1; i <= k; i++ {
++		res = res * (total - k + i) / i
++		if res > maxDivisionOptions {
++			return maxDivisionOptions + 1
++		}
++	}
++	return res
++}
++
++// splitRank is the lexicographic rank of shares among the compositions of
++// total, the order both engines enumerate a division's options in.
++func splitRank(shares []int, total int) int {
++	rank, rem := 0, total
++	for i := 0; i < len(shares)-1; i++ {
++		for v := 0; v < shares[i]; v++ {
++			rank += compositionCount(rem-v, len(shares)-i-1)
++		}
++		rem -= shares[i]
++	}
++	return rank
 +}
 +
 +type combatCreature struct {
@@ -7106,6 +7453,129 @@ index 0000000000..8f720d02e1
 +		if !c.stepOne() {
 +			return
 +		}
++	}
++}
+diff --git a/dirac/cmd/dpod/canon_decide_test.go b/dirac/cmd/dpod/canon_decide_test.go
+new file mode 100644
+index 0000000000..a900ab4dd7
+--- /dev/null
++++ b/dirac/cmd/dpod/canon_decide_test.go
+@@ -0,0 +1,117 @@
++// Tests for the canonical forms of dirac's "division" and "unless"/"ordinary"
++// chooses: a hand-built decision stands in for the kernel's ask, so no card
++// corpus or live game is needed.
++package main
++
++import (
++	"bufio"
++	"bytes"
++	"testing"
++
++	"github.com/adams-shaun/gorge/dirac"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++// highestPolicy picks the last sorted canonical option, so a division can give
++// all of its damage to the first recipient in a test.
++type highestPolicy struct{}
++
++func (highestPolicy) Reset(uint64, uint8) {}
++
++func (highestPolicy) Pick(options []uint64, kind uint8, purpose uint64, cx *xcanon.CanonCtx) uint16 {
++	if len(options) == 0 {
++		return 0
++	}
++	return uint16(len(options) - 1)
++}
++
++func newTestDiracCanonGame() (*canonGame, *bytes.Buffer) {
++	var buf bytes.Buffer
++	c := &canonGame{
++		deal: &canonDeal{
++			start:  &xcanon.StartGame{Seats: make([]xcanon.StartSeat, 2)},
++			nSeats: 2,
++			ct:     &canonTable{},
++		},
++		pol:     []xcanon.CanonPolicy{highestPolicy{}, highestPolicy{}},
++		sink:    &canonSink{w: bufio.NewWriter(&buf)},
++		verbose: true,
++		st:      &canonStats{},
++	}
++	return c, &buf
++}
++
++// TestChooseDividePosesRecipients feeds a hand-built 3-damage/two-recipient
++// division (four kernel options) and checks the canonical sequence: one
++// NUMBER decision over 0..3 for the first recipient, the last recipient elided
++// with the rest, and the native answer naming split index 3 (3/0).
++func TestChooseDividePosesRecipients(t *testing.T) {
++	c, buf := newTestDiracCanonGame()
++	c.d = dirac.Decision{Kind: dirac.DkChoose, Sub: dirac.ChDivide, Player: 0, N: 4}
++	for i := 0; i < 4; i++ {
++		c.d.Options[i] = dirac.MakeAction(dirac.AkChoose, 0, 0, uint8(i))
++	}
++	rank, ok := c.poseDivision(2, 3)
++	if !ok {
++		t.Fatalf("poseDivision stopped: %s", c.st.StopDetails)
++	}
++	_ = c.sink.w.Flush()
++
++	decs := parseDiracDecisionsWithOpts(t, buf.String())
++	if len(decs) != 1 {
++		t.Fatalf("posed %d canonical decisions, want 1 (the last recipient is elided):\n%s", len(decs), buf.String())
++	}
++	got := decs[0]
++	if got.kind != xcanon.KindChoose {
++		t.Fatalf("decision kind = %d, want CHOOSE", got.kind)
++	}
++	if len(got.opts) != 4 {
++		t.Fatalf("options = %d, want 4 (numbers 0..3)", len(got.opts))
++	}
++	for i, o := range got.opts {
++		u := xcanon.Unpack(o)
++		if u.Act != xcanon.ActNumber || int(u.X) != i {
++			t.Fatalf("option %d = %+v, want NUMBER %d", i, u, i)
++		}
++	}
++	if u := xcanon.Unpack(got.action); u.Act != xcanon.ActNumber || u.X != 3 {
++		t.Fatalf("chosen = %+v, want NUMBER 3 (3 damage to the first recipient)", u)
++	}
++	if c.elided != 1 {
++		t.Fatalf("elided = %d, want 1 (the last recipient takes the rest)", c.elided)
++	}
++	if rank != 3 {
++		t.Fatalf("split rank = %d, want 3", rank)
++	}
++	a, ok := divisionOption(&c.d, rank)
++	if !ok || int(a.Mode()) != 3 {
++		t.Fatalf("native option for rank 3 = %d, %v; want mode 3", a.Mode(), ok)
++	}
++	var split [dirac.MaxPerm]uint8
++	dirac.SplitAt(3, 2, int(a.Mode()), split[:2])
++	if split[0] != 3 || split[1] != 0 {
++		t.Fatalf("native split = %v, want [3 0]", split[:2])
++	}
++}
++
++// TestChooseUnlessIsYesNo feeds dirac's discard-unless election and checks the
++// canonical pair: "unless" is YES, "ordinary" is NO.
++func TestChooseUnlessIsYesNo(t *testing.T) {
++	c, _ := newTestDiracCanonGame()
++	c.d = dirac.Decision{Kind: dirac.DkChoose, Sub: dirac.ChGenDiscUnless, Player: 0, N: 2}
++	c.d.Options[0] = dirac.MakeAction(dirac.AkChoose, 0, 0, 1) // unless
++	c.d.Options[1] = dirac.MakeAction(dirac.AkChoose, 0, 0, 0) // ordinary
++	cands, ok := c.chooseCands()
++	if !ok {
++		t.Fatalf("chooseCands stopped: %s", c.st.StopDetails)
++	}
++	if len(cands) != 2 {
++		t.Fatalf("candidates = %d, want 2 (YES and NO)", len(cands))
++	}
++	if u := xcanon.Unpack(cands[0].code); u.Act != xcanon.ActYes {
++		t.Fatalf("unless = %+v, want YES", u)
++	}
++	if u := xcanon.Unpack(cands[1].code); u.Act != xcanon.ActNo {
++		t.Fatalf("ordinary = %+v, want NO", u)
 +	}
 +}
 diff --git a/dirac/cmd/dpod/canon_state.go b/dirac/cmd/dpod/canon_state.go

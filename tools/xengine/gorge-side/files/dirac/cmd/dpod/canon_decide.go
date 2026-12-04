@@ -288,10 +288,27 @@ func (c *canonGame) choose() {
 		c.unencodable("choose decision without options")
 		return
 	}
+	if c.d.Sub == dirac.ChDivide {
+		c.divide()
+		return
+	}
+	cands, ok := c.chooseCands()
+	if !ok {
+		return
+	}
+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+// chooseCands translates the pending DkChoose's options into canonical
+// candidates (division is answered by divide, before this).
+func (c *canonGame) chooseCands() ([]cand, bool) {
+	n := int(c.d.N)
 	tr := c.translator()
 	if tr.DKind() == canon.DArrange {
 		c.unencodable("arrange decision has no canonical form")
-		return
+		return nil, false
 	}
 	// Mana-colour choices (matching gorge's internal "mana" choose handling)
 	// are answered beneath the canonical surface.
@@ -310,7 +327,7 @@ func (c *canonGame) choose() {
 	}
 	if allMana {
 		c.apply(c.d.Options[0])
-		return
+		return nil, true
 	}
 
 	cands := make([]cand, 0, n)
@@ -338,9 +355,9 @@ func (c *canonGame) choose() {
 		case k >= canon.ActChoose && int(k-canon.ActChoose) < len(canon.ChooseKinds):
 			name := canon.ChooseKinds[k-canon.ActChoose]
 			switch name {
-			case "yes", "trigger_cost_pay":
+			case "yes", "trigger_cost_pay", "unless":
 				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0), act: a})
-			case "no", "trigger_cost_decline":
+			case "no", "trigger_cost_decline", "ordinary":
 				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0), act: a})
 			case "color", "dungeon", "room":
 				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
@@ -352,25 +369,121 @@ func (c *canonGame) choose() {
 			case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone":
 				if ca.Src() == canon.RefNone {
 					c.unencodable("choose %q option has no object", name)
-					return
+					return nil, false
 				}
 				obj := dirac.Obj(ca.Src())
 				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(obj), 0, 0, c.ownerFlags(obj)), act: a})
 			default:
 				c.unencodable("choose decision of kind %q", name)
-				return
+				return nil, false
 			}
 		default:
 			c.unencodable("choose decision sub %d (canon kind %d) has no canonical form", c.d.Sub, k)
-			return
+			return nil, false
 		}
 	}
 	if c.stopped {
+		return nil, false
+	}
+	return cands, true
+}
+
+// divide poses dirac's single per-attacker damage-division ask (one option per
+// full split, mode the split index) as the canonical per-recipient sequence
+// gaussian uses (CR 510.1c): one NUMBER decision per recipient in the order the
+// engine asks, 0..the damage left, the last taking the rest (one option, so
+// elided). The chosen shares' lexicographic rank names the kernel option.
+func (c *canonGame) divide() {
+	var blockers [dirac.MaxPerm]dirac.Obj
+	n, damage := c.s.FeatDivision(&blockers)
+	if n < 2 || damage < 1 {
+		c.unencodable("division of %d damage among %d recipients has no canonical form", damage, n)
 		return
 	}
-	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
-		c.apply(ch.act)
+	rank, ok := c.poseDivision(n, damage)
+	if !ok {
+		return
 	}
+	a, ok := divisionOption(&c.d, rank)
+	if !ok {
+		c.unencodable("division split %d is not offered", rank)
+		return
+	}
+	c.apply(a)
+}
+
+// poseDivision poses the canonical per-recipient sequence for n recipients and
+// damage total, and returns the lexicographic rank of the chosen split.
+func (c *canonGame) poseDivision(n, damage int) (int, bool) {
+	shares := make([]int, n)
+	rem := damage
+	for i := 0; i < n; i++ {
+		lo, hi := 0, rem
+		if i == n-1 {
+			lo = rem
+		}
+		cands := make([]cand, 0, hi-lo+1)
+		for v := lo; v <= hi; v++ {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(v), 0)})
+		}
+		ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands)
+		if !ok {
+			return 0, false
+		}
+		shares[i] = int(xcanon.Unpack(ch.code).X)
+		rem -= shares[i]
+	}
+	return splitRank(shares, damage), true
+}
+
+// divisionOption returns the kernel action whose split index is rank.
+func divisionOption(d *dirac.Decision, rank int) (dirac.Action, bool) {
+	for i := 0; i < int(d.N); i++ {
+		if int(d.Options[i].Mode()) == rank {
+			return d.Options[i], true
+		}
+	}
+	return 0, false
+}
+
+// maxDivisionOptions is the option cap both engines apply to one division ask.
+const maxDivisionOptions = 128
+
+// compositionCount is C(p+n-1, n-1): the number of ways p damage divides
+// among n recipients, saturating above the engines' option cap.
+func compositionCount(p, n int) int {
+	if n <= 1 {
+		return 1
+	}
+	if p < 0 {
+		return 0
+	}
+	k := n - 1
+	total := p + k
+	if k > total-k {
+		k = total - k
+	}
+	res := 1
+	for i := 1; i <= k; i++ {
+		res = res * (total - k + i) / i
+		if res > maxDivisionOptions {
+			return maxDivisionOptions + 1
+		}
+	}
+	return res
+}
+
+// splitRank is the lexicographic rank of shares among the compositions of
+// total, the order both engines enumerate a division's options in.
+func splitRank(shares []int, total int) int {
+	rank, rem := 0, total
+	for i := 0; i < len(shares)-1; i++ {
+		for v := 0; v < shares[i]; v++ {
+			rank += compositionCount(rem-v, len(shares)-i-1)
+		}
+		rem -= shares[i]
+	}
+	return rank
 }
 
 type combatCreature struct {
