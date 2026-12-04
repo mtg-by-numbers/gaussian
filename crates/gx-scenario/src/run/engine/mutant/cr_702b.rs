@@ -69,7 +69,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ProtectionEverythingIgnored, &["702.16j"]),
     (M::FortifyAnyTime, &["702.67a"]),
     (M::FortifyTargetsCreature, &["702.67a", "301.6"]),
-    (M::OutlastAnyTime, &["702.107a"]),
+    (M::OutlastAnyTime, &["702.107", "702.107a"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the

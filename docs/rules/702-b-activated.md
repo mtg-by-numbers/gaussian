@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.107 | Outlast: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (outlast-puts-a-counter-at-sorcery-speed) |
 | 702.107a | Outlast: [cost], {T}: a +1/+1 counter, sorcery timing | `gx-core::control::activate` activated ability | `frame` | follows; gx follows (1 scn) |
 | 702.122 | Crew: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
 | 702.122a | Crew N: tap other creatures with total power N; becomes an artifact creature | `gx-front::lower::ability::tapcost` lowers the cost (a `Constrained` total-power tap) to `CostPart::TapPower`, `gx-compile::layout::parts` compiles it to `leg::TAP_POWER`, and `gx-core::control::activate::costs::tap` pays it: any number of untapped creatures other than the source, some subset whose total power is N or more, `DONE` once a signed running total reaches it; crew is an ordinary activated ability (`ActivationOrigin::Crew`), and its body is the type-adding continuous effect (CR 613.1d) | `frame` | follows; gx follows (3 scn) |

@@ -2,7 +2,7 @@
 # each mode chosen past the first. Three modes cost the mana cost plus
 # {G}{G}, and the three effects happen; one mode costs the mana cost alone.
 scenario escalate-charges-per-extra-mode
-cites 702.120a 601.2f
+cites 702.120 702.120a 601.2f
 source cr-rule 702.120a
 seats 2
 format duel
