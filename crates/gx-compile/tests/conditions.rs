@@ -1,0 +1,209 @@
+//! The conditions the M1 cards test compile (CR 603.4, 602.5b, 903.7, 202.3):
+//! an opponent with more life or more objects and the highest of a set become
+//! the trigger row's condition (`cond::OPP_MORE_LIFE`, `OPP_MORE_COUNT`,
+//! `HIGHEST_OF`) and, tested again on resolution, a routine of seat and object
+//! loops; a count of the opponents with more is an amount; "life at least N
+//! over the starting total" is the `REQUIRES_CONTROL` leg with its life flag.
+//! The monarch test keeps its refusal: no routine op reads the designation.
+//!
+//! The cards are invented IR: no card text.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{self, Row};
+use gx_compile::routine::compile;
+use gx_ir::ability::{Ability, ActCond, Limits, Step, TriggerEvent};
+use gx_ir::arith::Expr;
+use gx_ir::card::Card;
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::Value;
+use gx_prog::filter::prop;
+use gx_prog::spell::{cond, leg};
+
+/// Creatures on the battlefield "you control".
+fn creatures() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Permanent,
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ])
+}
+
+/// Cards in "your" hand.
+fn hand() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Zone(Zone::Hand),
+        Filter::Any,
+        Filter::Owner(Relation::You),
+    ])
+}
+
+/// Artifacts on the battlefield, whoever controls them.
+fn artifacts() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Type(CardType::Artifact),
+    ])
+}
+
+fn gain(v: Value) -> Effect {
+    Effect::GainLife(PlayerSet::One(PlayerRef::You), v)
+}
+
+/// A card whose upkeep trigger gains life only if `c` (CR 603.4).
+fn trigger_row(c: Cond) -> Result<Row, String> {
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Step {
+                step: Step::Upkeep,
+                players: PlayerSet::One(PlayerRef::You),
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Intervening(c), gain(Value::Fixed(1))],
+            },
+        }],
+        ..Card::default()
+    };
+    layout::compile(&card, &Subtypes::default())
+}
+
+fn kind_of(c: Cond) -> (u8, i16) {
+    let r = trigger_row(c).expect("compiles").triggers[0].cond;
+    (r.kind, r.value)
+}
+
+#[test]
+fn an_opponent_with_more_life_is_a_row_condition() {
+    let c = Cond::OpponentHasMore(Measure::Life);
+    assert_eq!(kind_of(c), (cond::OPP_MORE_LIFE, 0));
+}
+
+#[test]
+fn an_opponent_with_more_objects_is_a_row_condition_with_its_filter() {
+    let r = trigger_row(Cond::OpponentHasMore(Measure::Count(creatures())))
+        .expect("compiles")
+        .triggers[0]
+        .cond;
+    assert_eq!(r.kind, cond::OPP_MORE_COUNT);
+    assert_ne!(r.filter, gx_prog::filter::Filter::ANY);
+}
+
+#[test]
+fn the_highest_of_a_set_is_a_row_condition_with_its_property() {
+    let c = Cond::HighestAmong(Prop::ManaValue, artifacts());
+    assert_eq!(kind_of(c), (cond::HIGHEST_OF, i16::from(prop::MANA_VALUE)));
+}
+
+/// The routine tested again on resolution fits eight registers beside the
+/// loops: every count and hand shape compiles.
+#[test]
+fn the_resolution_routines_compile() {
+    for c in [
+        Cond::OpponentHasMore(Measure::Life),
+        Cond::OpponentHasMore(Measure::Count(creatures())),
+        Cond::OpponentHasMore(Measure::Count(hand())),
+        Cond::HighestAmong(Prop::ManaValue, artifacts()),
+    ] {
+        let body = Body {
+            targets: Vec::new(),
+            effects: vec![Effect::If {
+                cond: c.clone(),
+                then: vec![gain(Value::Fixed(1))],
+                otherwise: Vec::new(),
+            }],
+        };
+        let got = compile(&body, &Subtypes::default());
+        assert!(got.is_ok(), "{c:?}: {:?}", got.err());
+    }
+}
+
+/// A count with no "you" to read for each seat has no player to count for.
+#[test]
+fn a_measure_with_no_owner_refuses() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::If {
+            cond: Cond::OpponentHasMore(Measure::Count(Filter::Type(CardType::Creature))),
+            then: vec![gain(Value::Fixed(1))],
+            otherwise: Vec::new(),
+        }],
+    };
+    assert_eq!(
+        compile(&body, &Subtypes::default()).err(),
+        Some("compile:measure count of whom".to_owned())
+    );
+}
+
+/// CR 603.4: only the condition itself is the row's; a negation of it is not.
+#[test]
+fn a_negated_comparison_refuses_as_an_intervening_if() {
+    let c = Cond::Not(Box::new(Cond::OpponentHasMore(Measure::Life)));
+    assert_eq!(
+        trigger_row(c).err(),
+        Some("engine:intervening if Not".to_owned())
+    );
+}
+
+#[test]
+fn a_count_of_opponents_with_more_is_an_amount() {
+    for m in [Measure::Life, Measure::Count(hand())] {
+        let body = Body {
+            targets: Vec::new(),
+            effects: vec![gain(Value::Expr(Box::new(Expr::OpponentsWithMore(m))))],
+        };
+        let got = compile(&body, &Subtypes::default());
+        assert!(got.is_ok(), "{:?}", got.err());
+    }
+}
+
+/// CR 602.5b, 903.7: the activation leg carries the margin over the start.
+#[test]
+fn the_activation_over_the_starting_life_is_a_flagged_requires_leg() {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![CostPart::Tap],
+            },
+            limits: Limits {
+                sorcery: true,
+                once_each_turn: false,
+                cond: Some(ActCond::LifeAtLeastAboveStart(7)),
+            },
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![gain(Value::Fixed(1))],
+            },
+        }],
+        ..Card::default()
+    };
+    let r = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let legs = &r.abilities[0].legs;
+    assert_eq!(legs.len(), 1, "{legs:?}");
+    assert_eq!(legs[0].kind, leg::REQUIRES_CONTROL);
+    assert_eq!(legs[0].n, leg::LIFE_ABOVE_START | 7);
+}
+
+/// Item 4 is not built: the monarch test has no routine read.
+#[test]
+fn the_monarch_test_still_refuses() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::If {
+            cond: Cond::Monarch(PlayerRef::You),
+            then: vec![gain(Value::Fixed(1))],
+            otherwise: Vec::new(),
+        }],
+    };
+    assert_eq!(
+        compile(&body, &Subtypes::default()).err(),
+        Some("engine:condition not built".to_owned())
+    );
+}

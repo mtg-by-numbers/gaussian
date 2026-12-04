@@ -10,8 +10,14 @@
 //! counts when it passes, unless the filter says "another" (the `SOURCE`
 //! atom reads `FilterCx::source`). Only an ability that carries the leg
 //! reaches this module.
+//!
+//! A leg whose `n` has [`leg::LIFE_ABOVE_START`] set tests life instead
+//! (CR 602.5b, 903.7, 119.1): "activate only if your life total is at least
+//! N greater than your starting life total" holds while the activator's life
+//! total is `n & 0x7FFF` or more over the starting total their seat facts
+//! record. A negative difference never holds.
 
-use gx_prog::spell::Leg;
+use gx_prog::spell::{Leg, leg};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -26,6 +32,9 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     l: &Leg,
 ) -> bool {
+    if l.n & leg::LIFE_ABOVE_START != 0 {
+        return life_over_start(cx, seat, l.n & !leg::LIFE_ABOVE_START);
+    }
     let need = l.n.max(1);
     let mut have = 0u16;
     super::each(cx, l, (seat, slot, false, None, None), |_| {
@@ -33,6 +42,21 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         have < need
     });
     have >= need
+}
+
+/// Whether `seat`'s life total is at least `by` over their starting life total.
+fn life_over_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    by: u16,
+) -> bool {
+    let r = cx.g.regions();
+    let (life, start) = (
+        r.seats.get(usize::from(seat)).map(|s| s.life),
+        r.seat_facts.get(usize::from(seat)).map(|f| f.start_life),
+    );
+    life.zip(start)
+        .is_some_and(|(life, start)| life - i32::from(start) >= i32::from(by))
 }
 
 /// How many permanents `seat`, activating the ability of the permanent in

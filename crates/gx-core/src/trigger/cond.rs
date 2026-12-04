@@ -9,7 +9,8 @@
 //! more X") on their `chars` entries, phased-out permanents excepted (CR
 //! 702.26b), and compares the count with the row's value. A
 //! [`cond::SOURCE`] tests the source's own entry, a [`cond::OPPONENTS`]
-//! counts the controller's opponents still in the game, and a
+//! counts the controller's opponents still in the game, the three of
+//! [`compare`] set the controller against the other seats, and a
 //! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b).
 //! The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
@@ -19,6 +20,8 @@
 //! count reads every slot once and tests the filter on those in use; a
 //! source test one entry. `chars` must be pulled by the caller, as the
 //! observe step does before it tests a subject.
+
+mod compare;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
 use gx_prog::spell::{Cond, cond, tally};
@@ -298,6 +301,10 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::KICKED => kicked(g, source, c.value),
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
+        // CR 603.4: the controller against the other seats.
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT | cond::HIGHEST_OF => {
+            compare::holds(g, &v, prog, c, &cx, ctl)
+        }
         // CR 603.2: "the Nth time this turn", counted after the event's own
         // fold. A draw is one card (121.2), so the tally is the count; life
         // gained is the event's points (119.9), so a first gain (n = 1) holds

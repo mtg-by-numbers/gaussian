@@ -537,16 +537,16 @@ pub mod cond {
     pub const KICKED: u8 = 6;
     /// The source's spell had its gift promised (CR 702.174b, 603.4).
     pub const GIFT_PROMISED: u8 = 7;
-    /// Some opponent of the controller has more life than the controller (CR
-    /// 603.4, 119.1). Unused until M1L-17.
+    /// Some opponent of the controller still in the game has more life than
+    /// the controller (CR 603.4, 119.1).
     pub const OPP_MORE_LIFE: u8 = 8;
-    /// Some opponent of the controller controls more battlefield objects
-    /// passing the filter than the controller does (CR 603.4). Unused until
-    /// M1L-17.
+    /// Some opponent still in the game has more objects passing the filter
+    /// than the controller, each count read with that seat as the filter's
+    /// "you" (CR 603.4).
     pub const OPP_MORE_COUNT: u8 = 9;
-    /// The controller controls an object passing the filter whose mana value is
-    /// the greatest among all battlefield objects passing it, ties included
-    /// (CR 603.4, 202.3). Unused until M1L-17.
+    /// The controller controls an object passing the filter whose property
+    /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
+    /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
     pub const HIGHEST_OF: u8 = 10;
     /// The total power of the battlefield objects passing the filter compares
     /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
@@ -679,6 +679,11 @@ pub mod leg {
     /// checked when the ability is offered; the cost stage passes it by,
     /// as the restriction applies to beginning the activation only.
     pub const REQUIRES_CONTROL: u8 = 10;
+    /// Set in the `n` of a [`REQUIRES_CONTROL`] leg that tests the activator's
+    /// life instead of their permanents: activate only if their life total is
+    /// at least `n & 0x7FFF` greater than their starting life total (CR
+    /// 602.5b, 903.7, 119.1). The filter is unused.
+    pub const LIFE_ABOVE_START: u16 = 0x8000;
     /// Pay life equal to the number of colours in the activator's commanders'
     /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
     /// commander (CR 903.4f). `n` unused.

@@ -449,10 +449,12 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("NE r{d}, r{d}, #0"));
             format!("r{d}")
         }
-        // Seam M1-IR2 (M1L-17, M1L-22): built by those lanes.
-        C::OpponentHasMore(_) | C::Monarch(_) | C::HighestAmong(..) | C::SubjectHadCounters => {
-            return Err("engine:condition not built".into());
-        }
+        // CR 603.4: the controller against the other seats.
+        C::OpponentHasMore(m) => super::players::opponent_more(m, false, c, t)?,
+        C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
+        // Seam M1-IR2 (M1L-17 item 4, M1L-22): no routine op reads the
+        // monarch designation or the subject's counters yet.
+        C::Monarch(_) | C::SubjectHadCounters => return Err("engine:condition not built".into()),
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
     })
@@ -492,6 +494,10 @@ enum Fold {
     /// The number of the controller's opponents still in the game, compared
     /// with a number (CR 102.2, 102.3).
     Opponents(Cmp, i32),
+    /// Some opponent has more of the measure than the controller (CR 603.4),
+    /// or the controller controls the object with the greatest property
+    /// among the filter's objects, ties included (CR 202.3).
+    Versus(C),
 }
 
 /// A number the trigger row can read when its event occurs, compared with a
@@ -578,6 +584,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Kicked(gx_prog::casting::kick::bit(usize::from(*n)) as i16)
         }
         C::GiftPromised => Fold::Gift,
+        C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),
@@ -586,7 +593,7 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Life(e, op, n) => Fold::Life(e, negate(op), n),
             Fold::Power(s, op, n) => Fold::Power(s, negate(op), n),
             Fold::Kicked(_) => return refuse(k),
-            Fold::Gift => return refuse(k),
+            Fold::Gift | Fold::Versus(_) => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
@@ -596,7 +603,8 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
                         | Fold::Gift
                         | Fold::Life(..)
                         | Fold::Power(..)
-                        | Fold::Opponents(..),
+                        | Fold::Opponents(..)
+                        | Fold::Versus(_),
                     )
                     | Err(_) => refuse(k),
                     ok => ok,
@@ -719,6 +727,7 @@ pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refu
                 value: i16::try_from(n).map_err(|_| "compile:intervening if count")?,
             }
         }
+        Fold::Versus(k) => super::players::row(&k, st)?,
         // CR 702.174k: the word is kept for a departed object (ARCH1-a2),
         // so a leaves trigger may carry it.
         Fold::Gift => Cond {
