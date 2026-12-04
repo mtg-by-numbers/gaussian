@@ -11,6 +11,7 @@ use gx_compile::layout::types;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome};
 use gx_oracle::canon::{act, kind, unpack};
 use gx_oracle::trace::{Record, parse_hex_bytes_into, parse_line, parse_options_into};
+use gx_prog::combat::{Check, Kind as CheckKind, Scope as CheckScope};
 use gx_prog::format::FormatId;
 use gx_prog::spell::{Ability, Spell};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, emit, record_to_words};
@@ -36,12 +37,20 @@ use crate::self_check::{StandInBook, standin_decks};
 const CARD_MUST_ATK: u16 = 21;
 /// Invented card id of a plain 2/2 (the stand-in deck's card 2 is one too).
 const CARD_PLAIN: u16 = 2;
+/// Invented card id of a 2/2 that blocks each combat if able (CR 509.1c).
+const CARD_MUST_BLOCK: u16 = 22;
 const SEATS: u16 = 4;
 const MUST_ATK_ROUTINE: u16 = 0x5A00;
 const MUST_ATK_STATIC: [Static; 1] = [Static {
     routine: MUST_ATK_ROUTINE,
     parts: 1,
     zones: 0,
+}];
+/// CR 509.1c: the creature itself blocks each combat if able.
+const MUST_BLOCK_CHECK: [Check; 1] = [Check {
+    kind: CheckKind::BlockRequire,
+    scope: CheckScope::SelfOnly,
+    ..Check::NONE
 }];
 
 /// The stand-in book plus [`CARD_MUST_ATK`].
@@ -59,7 +68,7 @@ impl CombatBook {
 
 impl Program for CombatBook {
     fn face(&self, card: u16, face: u8) -> Face {
-        if card == CARD_MUST_ATK {
+        if card == CARD_MUST_ATK || card == CARD_MUST_BLOCK {
             Face {
                 types: types::CREATURE,
                 power: 2,
@@ -78,6 +87,18 @@ impl Program for CombatBook {
             &MUST_ATK_STATIC
         } else {
             self.base.statics(card, face)
+        }
+    }
+
+    fn has_combat_checks(&self) -> bool {
+        true
+    }
+
+    fn combat_checks(&self, card: u16, face: u8) -> &[Check] {
+        if card == CARD_MUST_BLOCK {
+            &MUST_BLOCK_CHECK
+        } else {
+            self.base.combat_checks(card, face)
         }
     }
 
@@ -121,7 +142,7 @@ impl Program for CombatBook {
 
 /// Puts `card` on the battlefield under `owner`, not summoning sick, stamped
 /// `at`, and returns its slot.
-fn create_permanent<P: Program>(
+pub(super) fn create_permanent<P: Program>(
     sess: &mut CanonSession<'_, P>,
     card: u16,
     owner: u8,
@@ -559,6 +580,98 @@ fn decision_handlers_allocate_nothing_after_warmup() {
     assert_eq!(
         allocs, 0,
         "handle_attackers performed {allocs} heap allocation(s) after warm-up"
+    );
+}
+
+/// A `DeclareBlockers` walk whose seat still owes a block: the engine
+/// withholds `DONE` until the required creature blocks (CR 509.1c), and lists
+/// only the blocks that keep that requirement reachable. The walk must reach
+/// the engine's `DONE` rather than abandon the declaration when the first
+/// blocker it asks declines.
+#[test]
+fn the_blocker_walk_reaches_the_engines_done() {
+    let book = CombatBook::new();
+    let (cmd, main, expanded) = standin_decks();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        verbose: false,
+        max_turns: 2,
+        max_decisions: 10_000,
+        seats: &seats,
+        facts: None,
+    };
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        true,
+        None,
+        sg,
+        refs,
+    );
+    let o = sess.keep_all_mulligans(o).expect("mulligans");
+    let first = EmitStore::regions(sess.g).header.seat_fields[1];
+
+    // One attacker for the active seat, and two blockers for every seat: the
+    // lower slot must block, the higher one need not.
+    let attacker = create_permanent(&mut sess, CARD_PLAIN, first, 300);
+    let mut required = [u16::MAX; 4];
+    let mut at = 310;
+    for seat in 0..4u8 {
+        required[usize::from(seat)] = create_permanent(&mut sess, CARD_MUST_BLOCK, seat, at);
+        create_permanent(&mut sess, CARD_PLAIN, seat, at + 1);
+        at += 2;
+    }
+    sess.refs.sync_created(sess.g);
+
+    let dec = advance_to(&mut sess, o, |_, d| {
+        d.kind == DecisionKind::DeclareAttackers
+    });
+    let o = sess.handle_attackers(dec).expect("handle attackers");
+    let dec = advance_to(&mut sess, o, |_, d| d.kind == DecisionKind::DeclareBlockers);
+    let seat = dec.answerer;
+    let out = sess.handle_blockers(dec).expect("handle blockers");
+
+    assert!(
+        !sess.stopped,
+        "the walk must reach the engine's DONE, trace:\n{}",
+        sess.out.trace
+    );
+    assert!(
+        !matches!(out, Outcome::Decision(nd) if nd.kind == DecisionKind::DeclareBlockers),
+        "the declaration must end, not pose another blocker"
+    );
+    let blocking = {
+        let r = EmitStore::regions(sess.g);
+        r.slots[usize::from(required[usize::from(seat)])].status & status::BLOCKING != 0
+    };
+    assert!(
+        blocking,
+        "the required creature must be the one that blocks (seat {seat}, attacker slot {attacker})"
     );
 }
 

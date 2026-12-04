@@ -3,9 +3,12 @@
 //! - Item 2: flashback (`mode == 8`) `x` encoding in `encode_priority_code`
 //! - Item 3: CR 903.9b commander-zone replacement choice (`YES` / `NO`)
 
+use std::mem::offset_of;
+
 use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
-use gx_core::control::{DecisionKind, Outcome, Topic, cast};
+use gx_core::control::{DecisionKind, Outcome, Topic, activate, cast};
+use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{class, code};
 use gx_oracle::canon::{act, kind, owner_flag, pack, unpack};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line, parse_options_into};
@@ -18,12 +21,15 @@ use gx_prog::spell::{
 use gx_state::event::EmitStore;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone;
 use gx_view::ce::part::{Face, Program};
 use gx_view::repl_index::stub as repl_stub;
 
 use super::super::super::{CanonKind, CanonRunCfg, play_canon, start_engine};
+use super::sync_tests::create_permanent;
 use super::test_session;
+use crate::canon_adapter::CanonSession;
 use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 
 const CARD_RUMMAGE: u16 = 11;
@@ -32,13 +38,24 @@ const CARD_CHIEF: u16 = 13;
 const CARD_BOUNCE: u16 = 14;
 const CARD_FILLER: u16 = 15;
 const CARD_SAC_CHIEF: u16 = 16;
+/// An artifact whose ability's own cost leg is a sacrifice (CR 602.2b).
+const CARD_COSTLY: u16 = 17;
+/// An artifact whose ability pays a cost an instruction makes (CR 118.12).
+const CARD_PAYER: u16 = 18;
 
 const RT_WATCHER: u16 = 0x5100;
 const RT_SAC: u16 = 0x5200;
+const RT_COSTLY: u16 = 0x5300;
+const RT_PAYER: u16 = 0x5301;
 
 const ONE_CREATURE: [Target; 1] = [Target::plain(1 << 2, types::CREATURE, false)];
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const SAC_OTHER: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_OTHER,
     n: 1,
     filter: Filter::ANY,
 }];
@@ -47,6 +64,7 @@ struct EncBook {
     ret_ops: Vec<Op>,
     discard_ops: Vec<Op>,
     bounce_ops: Vec<Op>,
+    pay_ops: Vec<Op>,
 }
 
 fn asm(src: &str) -> Vec<Op> {
@@ -62,6 +80,7 @@ impl EncBook {
             ret_ops: asm("RET"),
             discard_ops: asm("DISCARD ctx.controller, #1, #0\nRET"),
             bounce_ops: asm("MOVE r0, #1, #0\nRET"),
+            pay_ops: asm("PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nRET"),
         }
     }
 }
@@ -126,24 +145,78 @@ impl Program for EncBook {
     }
 
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
-        (card == CARD_SAC_CHIEF && i == 0).then_some(Ability {
+        if i != 0 {
+            return None;
+        }
+        let costly = Ability {
             cost: [0; 8],
             tap: false,
             mana: false,
-            costs: &SAC_SELF,
+            costs: &SAC_OTHER,
             effect: Spell {
                 ops: &self.ret_ops,
-                routine: RT_SAC,
+                routine: RT_COSTLY,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        };
+        let payer = Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: false,
+            costs: &[],
+            effect: Spell {
+                ops: &self.pay_ops,
+                regs: 1,
+                timing: Timing::Instant,
+                routine: RT_PAYER,
+                ..Spell::EMPTY
+            },
+            ..Ability::default()
+        };
+        match card {
+            CARD_SAC_CHIEF => Some(Ability {
+                cost: [0; 8],
+                tap: false,
+                mana: false,
+                costs: &SAC_SELF,
+                effect: Spell {
+                    ops: &self.ret_ops,
+                    routine: RT_SAC,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            CARD_COSTLY => Some(costly),
+            CARD_PAYER => Some(payer),
+            _ => None,
+        }
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        match routine {
+            RT_SAC => self.ability(CARD_SAC_CHIEF, 0, 0),
+            RT_COSTLY => self.ability(CARD_COSTLY, 0, 0),
+            RT_PAYER => self.ability(CARD_PAYER, 0, 0),
+            _ => None,
+        }
+    }
+
+    /// The payment of the `PAY_COST` instruction (CR 118.12, 608.2c).
+    fn cost_ability(&self, routine: u16) -> Option<Ability<'_>> {
+        (routine == RT_PAYER).then_some(Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: false,
+            costs: &SAC_OTHER,
+            effect: Spell {
+                ops: &self.ret_ops,
+                regs: 1,
+                routine,
                 ..Spell::EMPTY
             },
             ..Ability::default()
         })
-    }
-
-    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
-        (routine == RT_SAC)
-            .then(|| self.ability(CARD_SAC_CHIEF, 0, 0))
-            .flatten()
     }
 
     fn has_triggers(&self) -> bool {
@@ -348,6 +421,118 @@ fn sba_after_activation_does_not_leak_ctx_purpose() {
         "SBA choice must have purpose 0, got {:016x}",
         sba_rec.0.purpose
     );
+}
+
+/// Item 1: a cost an instruction makes while an object resolves (CR 118.12,
+/// 608.2c) is a resolution choice, so the pick it poses has `purpose == 0`;
+/// the same pick as an activation's own cost still carries `ACTIVATE`. Both
+/// are posed by an `Activate` frame at its cost stage; the frame's `COST_ONLY`
+/// flag marks the one an instruction started during another object's
+/// resolution.
+#[test]
+fn a_resolution_pick_has_purpose_zero() {
+    let (purpose, flags, _src_ref) = cost_pick(CARD_PAYER);
+    assert_eq!(
+        purpose, 0,
+        "a cost-only frame's pick is a resolution choice, got {purpose:016x}"
+    );
+    assert!(
+        flags & activate::flag::COST_ONLY != 0,
+        "the resolution pick must be posed by a cost-only frame, flags {flags:#x}"
+    );
+
+    let (purpose, flags, src_ref) = cost_pick(CARD_COSTLY);
+    assert_eq!(
+        flags & activate::flag::COST_ONLY,
+        0,
+        "the activation's cost pick is posed by the activation's own frame, flags {flags:#x}"
+    );
+    assert_eq!(
+        purpose,
+        pack(act::ACTIVATE, src_ref, 0, 0, owner_flag(Some(0))),
+        "an activation's own cost pick keeps the ACTIVATE purpose"
+    );
+}
+
+/// Drives one activation of `card` under seat 0 and returns the sacrifice
+/// pick's `(purpose, posing-frame flags, the source's ref)`.
+fn cost_pick(card: u16) -> (u64, u8, u16) {
+    let book = EncBook::new();
+    let filler = vec![CARD_FILLER; 20];
+    let empty_cmd: Vec<u16> = Vec::new();
+    let seats = four_seats(&filler, &empty_cmd, &filler, &filler, &empty_cmd);
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = trace_cfg(&seats, 400, false);
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        false,
+        None,
+        sg,
+        refs,
+    );
+    // The source and one other permanent for `SACRIFICE_OTHER` to name.
+    let src = create_permanent(&mut sess, card, 0, 300);
+    create_permanent(&mut sess, CARD_FILLER, 0, 301);
+    sess.refs.sync_created(sess.g);
+    let src_ref = sess.refs.ref_of(sess.g, src).expect("source ref");
+
+    let mut buf = [0u32; 1024];
+    let mut o = sess.keep_all_mulligans(o).expect("mulligans");
+    let activate_code = code(class::ACTIVATE, activate::operand(src, 0));
+    for _ in 0..400 {
+        let Outcome::Decision(dec) = o else {
+            panic!("the game ended before the ability was activated: {o:?}")
+        };
+        let n = sess.list_codes(&dec, &mut buf);
+        if dec.kind == DecisionKind::Priority && dec.seat == 0 {
+            if let Some(i) = buf[..n].iter().position(|&c| c == activate_code) {
+                o = sess.apply_native(&dec, i as u16).expect("activate");
+                break;
+            }
+            let pass = buf[..n]
+                .iter()
+                .position(|&c| matches!(decode(c), Action::Pass))
+                .expect("a priority decision offers a pass");
+            o = sess.apply_native(&dec, pass as u16).expect("pass");
+            continue;
+        }
+        o = sess.handle_decision(dec).expect("handle decision");
+        assert!(!sess.stopped, "the session stopped before the activation");
+    }
+    for _ in 0..64 {
+        let Outcome::Decision(dec) = o else {
+            panic!("the game ended before the sacrifice pick: {o:?}")
+        };
+        if dec.kind == DecisionKind::Choose && dec.topic == Topic::Permanent {
+            let flags = {
+                let r = EmitStore::regions(sess.g);
+                let at = usize::from(dec.frame) + offset_of!(CastFrame, flags);
+                r.frames.get(at).copied().expect("the posing frame's flags")
+            };
+            return (sess.purpose_of(&dec), flags, src_ref);
+        }
+        let n = sess.list_codes(&dec, &mut buf);
+        let i = if dec.topic == Topic::YesNo {
+            buf[..n]
+                .iter()
+                .position(|&c| matches!(decode(c), Action::Choose { n: 1 }))
+                .expect("the payment asks yes or no")
+        } else {
+            0
+        };
+        o = sess.apply_native(&dec, i as u16).expect("answer");
+    }
+    panic!("no sacrifice pick was posed");
 }
 
 /// Item 2: flashback (`mode == 8`) encodes `x` as the face (0 for front face,

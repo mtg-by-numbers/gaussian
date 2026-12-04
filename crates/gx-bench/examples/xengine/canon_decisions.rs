@@ -8,8 +8,8 @@ mod canon_attackers;
 use std::mem::offset_of;
 
 use gx_core::control::{
-    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, cast, choose, combat,
-    frame_at, replace,
+    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, choose,
+    combat, frame_at, replace,
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
@@ -59,8 +59,18 @@ impl<P: Program> CanonSession<'_, P> {
         res
     }
 
-    /// Poses one blocker at a time, in the listing's order, until `DONE`.
-    /// `rows` and `asked` are the session's scratch lists.
+    /// Poses one blocker at a time, in the listing's order, until the
+    /// engine's own `DONE`. `rows` and `asked` are the session's scratch
+    /// lists.
+    ///
+    /// A creature may decline only while the engine offers `DONE`: with
+    /// `DONE` withheld the seat still owes a block (CR 509.1b, 509.1c), and
+    /// the engine lists only the blocks that keep that requirement reachable,
+    /// so each one it offers is a block the seat must name. When a pass over
+    /// the listing ends with `DONE` still withheld (a duty the earlier picks
+    /// left owed, such as a menace attacker's second blocker), the walk asks
+    /// the blockers the engine still offers again rather than abandoning the
+    /// declaration.
     fn blockers_loop(
         &mut self,
         mut d: Decision,
@@ -69,6 +79,7 @@ impl<P: Program> CanonSession<'_, P> {
     ) -> Result<Outcome, StepError> {
         let seat = d.answerer;
         let mut buf = [0u32; 1024];
+        let mut passes = 0usize;
         loop {
             let n = self.list_codes(&d, &mut buf);
             let has_done = buf[..n].iter().any(|&c| matches!(decode(c), Action::Done));
@@ -83,8 +94,7 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
             rows.sort_unstable_by_key(|&(r, slot, ..)| (r, slot));
-            // The first group whose creature has not been asked yet, and
-            // whether it is the last such group.
+            // The first group whose creature has not been asked in this pass.
             let mut i = 0;
             while i < rows.len() && asked.contains(&rows[i].0) {
                 i += 1;
@@ -96,14 +106,26 @@ impl<P: Program> CanonSession<'_, P> {
                 {
                     return self.apply_native(&d, done_idx as u16);
                 }
-                self.stop_with(ExceptionClass::Unencodable, "blockers ended without DONE");
-                return Ok(Outcome::Decision(d));
+                // The engine offers no `DONE` and no block: no declaration can
+                // end here (an engine defect). Each pass that cleared `asked`
+                // applied at least one block, so a bounded number of passes
+                // covers every blocker the seat has (CR 509.1a).
+                if rows.is_empty() || passes >= rows.len() {
+                    let mut msg = [0u8; 160];
+                    let detail = no_done_detail(&buf[..n], &mut msg);
+                    self.stop_with(ExceptionClass::Unencodable, detail);
+                    return Ok(Outcome::Decision(d));
+                }
+                passes += 1;
+                asked.clear();
+                continue;
             }
             let (cr_ref, slot) = (rows[i].0, rows[i].1);
             let mut j = i + 1;
             while j < rows.len() && rows[j].0 == cr_ref && rows[j].1 == slot {
                 j += 1;
             }
+            // Whether this is the last group this pass has not asked yet.
             let mut unasked_groups = 0u16;
             let mut prev: Option<u16> = None;
             for &(r, ..) in &rows[i..] {
@@ -115,9 +137,8 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
             let last_unasked = unasked_groups == 1;
-            let allow_none = has_done || !last_unasked;
             if self
-                .blocker_cands(cr_ref, slot, &rows[i..j], allow_none)
+                .blocker_cands(cr_ref, slot, &rows[i..j], has_done)
                 .is_none()
             {
                 return Ok(Outcome::Decision(d));
@@ -258,15 +279,26 @@ impl<P: Program> CanonSession<'_, P> {
                     .frames
                     .get(off..off + 4)
                     .map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
-                (f.kind, ObjRef::from_u32(w))
+                let fl = r
+                    .frames
+                    .get(usize::from(f.at) + offset_of!(CastFrame, flags))
+                    .copied()
+                    .unwrap_or(0);
+                (f.kind, fl, ObjRef::from_u32(w))
             })
         };
-        let Some((fk, obj)) = info else {
+        let Some((fk, flags, obj)) = info else {
             return 0;
         };
         let act_opt = match fk {
             FrameKind::Cast => Some((act::CAST, obj)),
-            FrameKind::Activate => Some((act::ACTIVATE, obj)),
+            // A cost-only `Activate` frame pays a cost an instruction makes
+            // while another object resolves (CR 118.12, 608.2c): the
+            // activation window is closed there, so a pick it poses is a
+            // resolution choice (grain rule 10), not an activation's.
+            FrameKind::Activate if flags & activate::flag::COST_ONLY == 0 => {
+                Some((act::ACTIVATE, obj))
+            }
             FrameKind::TriggerOrder => self.top_stack_source().map(|s| (act::ORDER, s)),
             _ => None,
         };
@@ -577,3 +609,34 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_decisions_tests.rs"]
 mod tests;
+
+/// `blockers ended without DONE, native kinds [...]`: the listing's action
+/// codes as eight lowercase hex digits each, comma separated. Never
+/// allocates, so it is safe on the stop path of an armed handler.
+fn no_done_detail<'a>(codes: &[u32], out: &'a mut [u8; 160]) -> &'a str {
+    const PREFIX: &[u8] = b"blockers ended without DONE, native kinds [";
+    let mut n = 0usize;
+    while let Some(&b) = PREFIX.get(n).filter(|_| n < out.len()) {
+        out[n] = b;
+        n += 1;
+    }
+    for (k, &c) in codes.iter().enumerate() {
+        if k > 0 {
+            push_byte(out, &mut n, b',');
+        }
+        for shift in (0..32).step_by(4).rev() {
+            let d = ((c >> shift) & 0xf) as u8;
+            push_byte(out, &mut n, if d < 10 { b'0' + d } else { b'a' + d - 10 });
+        }
+    }
+    push_byte(out, &mut n, b']');
+    str::from_utf8(&out[..n]).unwrap_or("blockers ended without DONE")
+}
+
+/// Appends `b` to `out` at `n` when the buffer has room.
+fn push_byte(out: &mut [u8], n: &mut usize, b: u8) {
+    if let Some(dst) = out.get_mut(*n) {
+        *dst = b;
+        *n += 1;
+    }
+}
