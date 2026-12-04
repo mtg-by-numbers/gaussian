@@ -79,7 +79,9 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 const fn mark_kind(link: u16) -> u8 {
     if link == crate::chosen::CHOSEN_TYPE_LINK {
         choose::kind::TYPE
-    } else if link == crate::chosen::CHOSEN_WORD_LINK {
+    } else if link == crate::chosen::CHOSEN_WORD_LINK || link == crate::chosen::CHOSEN_SIZE_LINK {
+        // CR 208.2b, 614.12a: a size choice is one of two listed sizes, the
+        // same shape as a word choice, `CHOOSE | 0..1`.
         choose::kind::WORD
     } else {
         choose::kind::COLOUR

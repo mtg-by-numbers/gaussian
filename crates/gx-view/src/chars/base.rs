@@ -1,7 +1,7 @@
 //! Layer 0 of a slot: the face's values and the store's identity, zone and
 //! status as `chars` seeds its entry.
 
-use super::{ChEntry, ch_flag, colour_byte, copy, kw, seat_bit, set_field, sig};
+use super::{ChEntry, ch_flag, chosen, colour_byte, copy, kw, seat_bit, set_field, sig};
 use crate::ce::{
     self,
     part::{Program, zone_bit},
@@ -66,6 +66,13 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     };
     e.power = face.power;
     e.toughness = face.toughness;
+    // CR 208.2b, 614.12a: the size its controller chose as it entered is its
+    // base power and toughness (layer 7b), so an effect that reads the size
+    // after it enters reads the chosen one. One mark read per slot, and none
+    // in a game with no live link row.
+    if let Some(size) = chosen_size(f, prog, si) {
+        (e.power, e.toughness) = size;
+    }
     e.mana_value = stack_mana_value(face.mana_value, slot, zb);
     e.copy = copy;
     e.set_controller(ctl);
@@ -95,6 +102,26 @@ pub fn defense(f: &Facts<'_>, prog: &dyn Program, slot: usize) -> Option<i16> {
     } else {
         prog.printed_defense(s.card, s.face)
     })
+}
+
+/// The size the object in `si` chose as it entered (CR 208.2b, 614.12a), if
+/// its face lists sizes and its controller answered: the listed size at the
+/// index the entry mark holds. `None` for every other object, which pays only
+/// the link-pool bitmap test.
+fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16)> {
+    let slot = f.slots.get(si)?;
+    let obj = gx_state::store::ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let i = chosen::size_index(f, obj)?;
+    let face = super::printed_face(prog, slot.card, slot.face);
+    prog.entry(slot.card, face)
+        .sizes
+        .get(usize::from(i))
+        .copied()
+        .flatten()
 }
 
 /// A spell's mana value: the face's, plus the X chosen for it while it is on

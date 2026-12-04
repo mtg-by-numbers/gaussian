@@ -1,0 +1,58 @@
+# A Vibranium token is a colourless Vibranium artifact token with
+# indestructible and "{T}: Add {C}. This mana can't be spent to cast a
+# nonartifact spell" (CR 111.10w, 702.12, 106.6): destroy effects leave it on
+# the battlefield, its mana casts an artifact spell, and cannot cast a
+# creature spell.
+scenario a-vibranium-token-is-indestructible-and-makes-restricted-mana
+cites 111.10w 111.10 702.12 106.6 106.6a
+source cr-rule 111.10w
+seats 2
+format duel
+tag token mana cast
+def "Mint Ingot" sorcery cost {R} token 1 "Ore Piece"
+def "Ore Piece" token-kind Vibranium
+def "Ember Cub" creature 1/1 cost {C}
+def "Brass Cog" artifact cost {C}
+def "Break the Vault" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Mint Ingot" as @mint
+card p1 hand "Ember Cub" as @cub
+card p1 hand "Brass Cog" as @cog
+card p1 hand "Break the Vault" as @break
+mana p1 {R}
+await @piece "Ore Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mint
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+has-keyword @piece indestructible
+pool p1 0
+
+# CR 702.12: a destroy effect does not destroy it.
+[actions]
+p1 cast @break target @piece
+p1 pass
+p2 pass
+
+[expect]
+zone @piece battlefield
+tokens p1 1 artifact
+
+# CR 106.6: the mana pays for an artifact spell and not for a creature spell.
+[actions]
+p1 activate @piece
+
+[expect]
+tapped @piece
+pool p1 1
+not-castable @cub
+castable @cog

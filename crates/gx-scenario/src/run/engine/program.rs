@@ -420,6 +420,15 @@ impl Program for ScenarioProgram {
     fn layout(&self, card: u16) -> u8 {
         self.at(card).map_or(0, |r| r.layout)
     }
+    /// CR 122.6, 122.6a: the entry's counter rows name the controller it
+    /// enters under. The wrong engine names the card's owner instead.
+    fn entry_counter_seat(&self, ctl: u8, owner: u8) -> u8 {
+        if self.mutation == Mutation::Pb13b(mutant::pb13b::M::EntryCountersByOwner) {
+            owner
+        } else {
+            ctl
+        }
+    }
     fn has_faces(&self) -> bool {
         self.faced
     }

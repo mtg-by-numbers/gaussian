@@ -84,6 +84,8 @@ impl Rows {
             flags: f,
             counters: [(i0, n0), (i1, n1)],
             conds,
+            // CR 208.2b: no gx_ir entry carries a size choice yet.
+            sizes: [None; 2],
         }
     }
 }

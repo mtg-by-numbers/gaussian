@@ -59,6 +59,10 @@ pub struct Entry {
     /// ([`Cond::NONE`] holds): "unless you control A or B" is "no A and no
     /// B". Both [`Cond::NONE`] when the flag is clear.
     pub conds: [Cond; 2],
+    /// The two sizes it may enter as (CR 208.2b, 614.12a): its controller
+    /// chooses one as it enters, and the size it chose is its base power and
+    /// toughness. Both [`None`] for an entry with no size choice.
+    pub sizes: [Option<(i16, i16)>; 2],
 }
 
 impl Default for Entry {
@@ -73,12 +77,19 @@ impl Entry {
         flags: 0,
         counters: [(0, 0); 2],
         conds: [Cond::NONE; 2],
+        sizes: [None; 2],
     };
 
     /// Whether anything changes as it enters.
     pub const fn any(&self) -> bool {
         let [(_, a), (_, b)] = self.counters;
-        self.flags != 0 || a != 0 || b != 0
+        self.flags != 0 || a != 0 || b != 0 || self.sizes[0].is_some()
+    }
+
+    /// Whether it offers a choice of power and toughness (CR 208.2b,
+    /// 614.12a): its controller picks one of the listed sizes as it enters.
+    pub const fn chooses_size(&self) -> bool {
+        self.sizes[0].is_some() && self.sizes[1].is_some()
     }
 
     /// Counter pair `i`'s id and amount, `x` standing for the X flag's

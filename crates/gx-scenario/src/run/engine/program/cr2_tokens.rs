@@ -8,6 +8,7 @@ use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_tokens::M;
+use crate::run::engine::mutant::pb13b::M as MPb;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{On, seat};
 
@@ -51,6 +52,10 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 
 /// Applies `token-kind` row mutations for a single predefined token def.
 fn mutate_kind(kind: &str, d: &Def, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+    // CR 111.10w broken: a Vibranium token loses indestructible.
+    if mutation == Mutation::Pb13b(MPb::PredefinedTokenWrong) && kind == "Vibranium" {
+        row.face.keywords &= !gx_view::chars::kw::INDESTRUCTIBLE;
+    }
     let Mutation::Cr2Tokens(m) = mutation else {
         return Ok(());
     };

@@ -39,6 +39,10 @@ pub struct Cr2PwbattleWords {
     /// entering object must be, count, optional counted subtype), always
     /// +1/+1 counters (CR 614.1c, 614.12).
     pub grant_entries: Vec<(GrantOn, u8, Option<String>)>,
+    /// `enters-as-size P/T P/T`: the two sizes its controller chooses between
+    /// as it enters; the chosen one is its base power and toughness
+    /// (CR 208.2b, 614.12a).
+    pub enters_as_size: Option<[(i16, i16); 2]>,
 }
 
 /// What a `grant-entry` def's entering object must be (CR 614.1c).
@@ -84,6 +88,31 @@ fn enters_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     };
     d.cr2_pwbattle.enters_with.push((kind, n));
     Ok(())
+}
+
+fn enters_as_size(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let a = size(c, "a P/T")?;
+    let b = size(c, "a second P/T")?;
+    if a == b {
+        return Err(Problem {
+            line: c.line,
+            msg: "enters-as-size: the two sizes must differ".into(),
+        });
+    }
+    d.cr2_pwbattle.enters_as_size = Some([a, b]);
+    Ok(())
+}
+
+/// A `P/T` word of an `enters-as-size`.
+fn size(c: &mut Cur<'_>, what: &str) -> Result<(i16, i16), Problem> {
+    let w = c.word(what)?;
+    match w.split_once('/').map(|(p, t)| (p.parse(), t.parse())) {
+        Some((Ok(p), Ok(t))) => Ok((p, t)),
+        _ => Err(Problem {
+            line: c.line,
+            msg: format!("{what}: {w:?} is no P/T"),
+        }),
+    }
 }
 
 fn enters_tapped(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -145,6 +174,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-with",
         parse: enters_with,
         help: "enters-with KIND N|x: enters with N (or X) counters of KIND (CR 614.1c, 122.6, 107.3m)",
+    },
+    Word {
+        name: "enters-as-size",
+        parse: enters_as_size,
+        help: "enters-as-size P/T P/T: its controller chooses one as it enters, and it is the base power and toughness (CR 208.2b, 614.12a)",
     },
     Word {
         name: "enters-tapped",

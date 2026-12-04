@@ -57,6 +57,10 @@ pub mod link {
     /// controller chose for it (CR 614.1c, 614.12b, 607.2f); the abilities
     /// anchored to a word read it (CR 607.2m). CORE-3's.
     pub const CHOSEN_WORD: u16 = 0x7F48;
+    /// Id on an entering permanent holding the index of the size its
+    /// controller chose for it as it entered (0 first; CR 208.2b, 614.12a);
+    /// `gx_view::chars` reads it as the permanent's base power and toughness.
+    pub const CHOSEN_SIZE: u16 = 0x7F49;
     /// Id on a seat's Ring emblem holding its tempt count (CR 701.54c).
     pub const RING_LEVEL: u16 = 0x7F54;
     /// The seat mask this source dealt combat damage to this turn, written by
@@ -79,6 +83,7 @@ pub mod link {
         (CHOSEN_TYPE, "CHOSEN_TYPE"),
         (CHOSEN_COLOUR, "CHOSEN_COLOUR"),
         (CHOSEN_WORD, "CHOSEN_WORD"),
+        (CHOSEN_SIZE, "CHOSEN_SIZE"),
         (RING_LEVEL, "RING_LEVEL"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
         (CAST_THIS_TURN, "CAST_THIS_TURN"),

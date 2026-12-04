@@ -235,9 +235,7 @@ pub fn affected(ev: &Event) -> Affected {
         Some(K::SeatLeaves) if ev.b.count_ones() == 1 => {
             Affected::Seat(ev.b.trailing_zeros() as u8)
         }
-        Some(K::AddCounters | K::RemoveCounters) if ev.seat() != SEAT_NONE => {
-            Affected::Seat(ev.seat())
-        }
+        Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
             Affected::Created((ev.b >> 24) as u8)
         }
