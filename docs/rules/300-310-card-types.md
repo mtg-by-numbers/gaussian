@@ -113,8 +113,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 305.3 | No land play outside your own turn | `gx-core::legal` | `check` | follows |
 | 305.4 | Putting a land onto the battlefield is not playing it | `gx-core::exec` move op; no land-play count | `op` | follows |
 | 305.5 | Land subtypes | `gx-prog::table` | `table` | follows |
-| 305.6 | Basic land types give intrinsic mana abilities | `gx-view::chars` intrinsic mana ability per basic land type (template) | `view` | follows |
-| 305.7 | Setting a basic land type removes old types and their abilities | `gx-view::chars` layer 4 then layer 6 | `view` | follows |
+| 305.6 | Basic land types give intrinsic mana abilities | `gx-view::chars` intrinsic mana ability per basic land type (template) | `view` | follows; gx not-impl: no intrinsic land mana ability, so a basic land type grants none (the granted mana ability of GT4 is the seam) |
+| 305.7 | Setting a basic land type removes old types and their abilities | `gx-view::chars` layer 4 then layer 6 | `view` | follows; gx not-impl: layer 6 removes no printed ability when an effect sets a land's subtypes |
 | 305.8 | Basic and nonbasic lands | `gx-compile::filter` atoms | `filter` | follows |
 | 305.9 | Land and another type: played only as a land | `gx-view::cast_cand` | `check` | follows |
 | 306 | Group title | none | `definition` | none |

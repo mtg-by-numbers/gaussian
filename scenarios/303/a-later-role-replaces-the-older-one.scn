@@ -1,0 +1,32 @@
+# Only the newest Role a player controls on a permanent stays (CR 303.7a,
+# 704.5z): a Role cast onto a creature that already carries an older Role of
+# the same player replaces it, and the older Role goes to its owner's
+# graveyard.
+scenario a-later-role-replaces-the-older-one
+cites 303.7a 303.7
+source cr-rule 303.7a
+seats 2
+format duel
+tag aura attach
+def "Wrap of Thorns" enchantment aura subtype Role cost {G} target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Wrap of Thorns" as @new
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Wrap of Thorns" as @old attached @hound
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @old graveyard
+zone @new battlefield
+attached @new @hound

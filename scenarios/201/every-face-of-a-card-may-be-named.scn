@@ -1,0 +1,46 @@
+# A card-name choice offers the name of every face a card has (CR 201.4c,
+# 201.4d, 201.4f): a flip card's alternative name, a double-faced card's back
+# face name and an adventurer card's Adventure name are card names a player
+# may choose.
+scenario every-face-of-a-card-may-be-named
+cites 201.4c 201.4d 201.4f
+source cr-rule 201.4d
+seats 2
+format duel
+tag decision names faces
+def "Name Rite" sorcery cost {0} choose-name
+def "Dawn Monk" creature 1/1 back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3
+def "Front Sage" creature 2/2 back "Back Sage" layout transforming
+def "Back Sage" creature 4/4
+def "Quest Bear" creature 2/2 back "Quest Half" layout adventure
+def "Quest Half" sorcery cost {G} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Name Rite" as @rite
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose "Dawn Monk"
+offered choose "Dusk Monk"
+offered choose "Front Sage"
+offered choose "Back Sage"
+offered choose "Quest Bear"
+offered choose "Quest Half"
+not-offered choose done
+
+[actions]
+p1 choose "Back Sage"
+
+[expect]
+zone @rite graveyard
+decision p1 priority main1

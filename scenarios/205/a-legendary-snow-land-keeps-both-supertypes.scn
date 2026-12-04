@@ -1,0 +1,37 @@
+# A supertype is independent of the card type it sits on (CR 205.4a, 205.4b):
+# a legendary snow land is legendary and snow, so the legendary supertype is
+# read on it and a filter on the snow supertype finds it as well as a snow
+# creature (CR 205.4g).
+scenario a-legendary-snow-land-keeps-both-supertypes
+cites 205.4a 205.4b 205.4g
+source cr-rule 205.4b
+seats 2
+format duel
+tag supertype filter
+def "Frost Crown Ridge" legendary snow land
+def "Rime Hound" snow creature 2/2
+def "Thaw Wave" sorcery cost {0} filter "snow" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 hand "Thaw Wave" as @thaw
+card p1 battlefield "Frost Crown Ridge" as @ridge
+card p1 battlefield "Rime Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+is-legendary @ridge
+has-type @ridge land
+has-type @hound creature
+
+[actions]
+p1 cast @thaw
+p1 pass
+p2 pass
+
+# The snow supertype is read on a land and on a creature alike.
+[expect]
+zone @ridge graveyard
+zone @hound graveyard

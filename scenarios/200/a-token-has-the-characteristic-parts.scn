@@ -1,0 +1,28 @@
+# A token's face carries the characteristic parts a card's face does — its
+# card types, size, colour and mana value — and no other part, so it has no
+# mana cost and its mana value is 0 (CR 200.2, 200.3, 111.3).
+scenario a-token-has-the-characteristic-parts
+cites 200.2 200.3
+source cr-rule 200.3
+seats 2
+format duel
+tag token
+def "Sprout Token" creature 2/1 colour G subtype Elf
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Sprout Token" as @sprout token
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @sprout 2
+toughness @sprout 1
+colour @sprout G
+has-type @sprout creature
+subtype @sprout Elf
+mana-value @sprout 0
+power @hound 2

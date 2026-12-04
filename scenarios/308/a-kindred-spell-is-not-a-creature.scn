@@ -1,0 +1,42 @@
+# A kindred card is cast and resolves as its other card type (CR 308.1): a
+# kindred instant is an instant, so it is cast outside a main phase and goes to
+# its owner's graveyard as it resolves. The kindred type follows the other one
+# and is never a creature type of its own (CR 300.2b).
+scenario a-kindred-spell-is-not-a-creature
+cites 308.1 300.2b
+source cr-rule 308.1
+seats 2
+format duel
+tag cast kindred
+def "Spliced Lore" kindred instant cost {0} subtype Goblin target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Spliced Lore" as @splice
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# The instant half of the type line is the timing the card is cast at.
+[expect]
+castable @splice
+
+[actions]
+p1 cast @splice target p2
+
+[expect]
+zone @splice stack
+has-type @splice instant
+not-type @splice creature
+
+[actions]
+p1 pass
+p2 pass
+
+# A spell's own type does not make it a permanent: it resolves to the
+# graveyard.
+[expect]
+zone @splice graveyard
+count p1 battlefield 0
+events ZoneMove 1
+life p2 19
