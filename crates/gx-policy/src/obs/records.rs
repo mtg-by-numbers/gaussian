@@ -57,6 +57,10 @@ impl Note {
     /// evaluator rather than the integer determinism contract.
     pub const INEXACT: u8 = 1 << 1;
 
+    /// Flag bit in [`Note::has`]: a fixed board table overflowed and the
+    /// policy answered with its fallback (HB2).
+    pub const OVERFLOW: u8 = 1 << 2;
+
     /// Returns `true` when this note carries an evaluation to emit as an
     /// [`EvalRec`].
     pub const fn has_eval(&self) -> bool {
