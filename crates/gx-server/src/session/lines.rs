@@ -16,7 +16,9 @@ impl<P: Program> Session<P> {
     /// Writes this transition's messages: each seat's visible events, then
     /// the decision to its answering seat or the result to every seat. A
     /// muted seat ([`Session::mute`]) is written nothing while the game
-    /// runs; `over` reaches every seat, muted or not.
+    /// runs; `over` reaches every seat, muted or not. A watching viewer
+    /// ([`Session::watch`]) is written its own `update`, and `over` when the
+    /// game ends; `Posed` writes it nothing (it answers nothing).
     pub(super) fn publish(&mut self) {
         let rows = core::mem::take(&mut self.log.rows);
         self.log.base += rows.len() as u64;
@@ -27,9 +29,18 @@ impl<P: Program> Session<P> {
             if self.quiet(s) {
                 continue;
             }
-            if let Some(line) = self.update(s, &rows, rolled) {
+            let mut defs = core::mem::take(&mut self.defs[usize::from(s)]);
+            if let Some(line) = self.update(s, &mut defs, &rows, rolled) {
                 self.push(s, line);
             }
+            self.defs[usize::from(s)] = defs;
+        }
+        if self.watch != 0 {
+            let mut defs = core::mem::take(&mut self.watch_defs);
+            if let Some(line) = self.update(self.watch, &mut defs, &rows, rolled) {
+                self.watch_out.push(line);
+            }
+            self.watch_defs = defs;
         }
         match self.state.clone() {
             State::Posed(p) => {
@@ -42,6 +53,9 @@ impl<P: Program> Session<P> {
                 let line = self.over_line();
                 for s in 0..N as u8 {
                     self.push(s, line.clone());
+                }
+                if self.watch != 0 {
+                    self.watch_out.push(line);
                 }
             }
         }
@@ -60,29 +74,36 @@ impl<P: Program> Session<P> {
         o.int("seq", self.seq as i64);
     }
 
-    /// Seat `s`'s `update`: the events it may see, `None` when there are none.
-    pub(super) fn update(&mut self, s: u8, rows: &[Event], rolled: bool) -> Option<String> {
+    /// `seat`'s `update`: the events it may see and the definitions `defs`
+    /// has not sent it yet, which it takes up; `None` when there are none.
+    /// The recipient is a seat or a viewer that is no seat
+    /// ([`crate::view::PUBLIC`], [`crate::view::ALL`]): one writer for both.
+    pub(super) fn update(
+        &mut self,
+        seat: u8,
+        defs: &mut Defs,
+        rows: &[Event],
+        rolled: bool,
+    ) -> Option<String> {
         let mut o = Out::new();
         self.header(&mut o, "update");
         if rolled {
             o.bool("rollback", true);
         }
         o.arr_at("events");
-        let mut defs = core::mem::take(&mut self.defs[usize::from(s)]);
         let mut sent = 0usize;
         {
             let mut f = For {
                 g: &mut self.g,
-                seat: s,
-                defs: &mut defs,
+                seat,
+                defs: &mut *defs,
             };
             for ev in rows {
                 sent += usize::from(view::write_event(&mut o, &mut f, ev));
             }
         }
         o.end_arr();
-        view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
-        self.defs[usize::from(s)] = defs;
+        view::write_defs(&mut o, defs, &self.prog, &self.names);
         o.end_obj();
         (sent > 0 || rolled).then(|| o.finish())
     }
@@ -149,30 +170,38 @@ impl<P: Program> Session<P> {
         o.finish()
     }
 
-    /// Seat `seat`'s full resync: its view and every definition it needs,
-    /// then the posed decision again when it is that seat's.
-    pub fn resync(&mut self, seat: u8) -> Vec<String> {
-        let Some(slot) = self.defs.get_mut(usize::from(seat)) else {
-            return Vec::new();
-        };
-        *slot = Defs::default();
+    /// The `view` line for `seat` (a seat or a viewer that is no seat): its
+    /// view and every definition it needs. `defs` is cleared and refilled, so
+    /// the line carries every card the view names.
+    pub(super) fn view_line(&mut self, seat: u8, defs: &mut Defs) -> String {
+        *defs = Defs::default();
         let mut o = Out::new();
         self.header(&mut o, "view");
-        let mut defs = core::mem::take(&mut self.defs[usize::from(seat)]);
         let pulled = self.pull_chars();
         {
             let ch = self.d.view();
             let mut f = For {
                 g: &mut self.g,
                 seat,
-                defs: &mut defs,
+                defs: &mut *defs,
             };
             view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
         }
-        view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
-        self.defs[usize::from(seat)] = defs;
+        view::write_defs(&mut o, defs, &self.prog, &self.names);
         o.end_obj();
-        let mut lines = vec![o.finish()];
+        o.finish()
+    }
+
+    /// Seat `seat`'s full resync: its view and every definition it needs,
+    /// then the posed decision again when it is that seat's.
+    pub fn resync(&mut self, seat: u8) -> Vec<String> {
+        if self.defs.get(usize::from(seat)).is_none() {
+            return Vec::new();
+        }
+        let mut defs = core::mem::take(&mut self.defs[usize::from(seat)]);
+        let line = self.view_line(seat, &mut defs);
+        self.defs[usize::from(seat)] = defs;
+        let mut lines = vec![line];
         match self.state.clone() {
             State::Posed(p) if p.decision.answerer == seat => lines.push(self.decision_line(&p)),
             State::Posed(_) => {}

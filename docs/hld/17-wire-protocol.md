@@ -229,6 +229,14 @@ every graveyard, the battlefield, the stack, exile and the command zone, each
 object written as an option's `src` is. No library and no other seat's hand
 is listed; their counts are in the seat rows.
 
+A viewer that is no seat (a spectator, #650, #781) is written the same view
+named by `viewer` instead of `seat`: `public` (sent an object's identity only
+when every seat still in the game may know it, CR 400.2, and no hand at all)
+or `all` (every live object, every seat's hand first; a bot-only table, where
+no seat's hidden card can leak). A spectator is written `update` and `view`
+lines only, never a `decision`; a session with no spectator attached writes
+none (`Session::watch`).
+
 After those members a listed object carries its board facts, each only when
 present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
 slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
