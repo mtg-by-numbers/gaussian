@@ -1,16 +1,15 @@
 //! `gx-core::exec` the `MOVE` op: one object to a zone (CR 400, 701).
 //!
 //! `MOVE obj, #zone|position, #cause` stages one `ZoneMove` of the object and
-//! runs the follow-up (`moved`). Cost: one slot read and one event.
+//! returns the object for the caller's follow-up (`moved`). Cost: one slot
+//! read and one event.
 
 use gx_prog::op::Instr;
 use gx_state::event::{EmitStore, Event};
-use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::Source;
 
 use crate::control::cast::origin::leave_to_slot;
 
@@ -28,34 +27,25 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
 }
 
 impl Exec<'_> {
-    /// Runs `MOVE`.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn move_step<
-        J: Journal,
-        L: FullLog + ?Sized,
-        G: EmitStore + Source,
-        C: ChanceSource,
-    >(
+    /// Stages `MOVE`'s one `ZoneMove` and returns the moved object, with the
+    /// owner whose library it joined when that library must be shuffled after
+    /// the move (the caller flushes, shuffles and runs `moved`). `None` when the
+    /// operand names no object.
+    pub(super) fn move_stage<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        chance: &mut C,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
+    ) -> Result<Option<(ObjRef, Option<u8>)>, ExecError> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
         let Some(x) = self.val(routine, a, pc, op)? else {
-            return Ok(());
+            return Ok(None);
         };
         let Some(si) = self.find_for_action(g, x) else {
-            return Ok(());
+            return Ok(None);
         };
         let zop = Self::imm(b);
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
@@ -66,7 +56,7 @@ impl Exec<'_> {
         let (obj, owner, exit) = {
             let r = g.regions();
             let Some(s) = r.slots.get(si) else {
-                return Ok(());
+                return Ok(None);
             };
             // CR 702.34a: a spell cast from a graveyard is exiled instead of
             // being put anywhere else any time it would leave the stack.
@@ -95,12 +85,9 @@ impl Exec<'_> {
             Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause),
             pc,
         )?;
-        if (zop >> 8) as u8 == position::SHUFFLED_IN && exit.is_none() {
-            // The move first, then the shuffle of the library it joined.
-            self.flush::<J, L, G>(g, d, log, pc)?;
-            self.shuffle(g, chance, owner as u8, pc)?;
-        }
-        self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
-        Ok(())
+        // The move first, then the shuffle of the library it joined.
+        let shuffle =
+            ((zop >> 8) as u8 == position::SHUFFLED_IN && exit.is_none()).then_some(owner as u8);
+        Ok(Some((obj, shuffle)))
     }
 }

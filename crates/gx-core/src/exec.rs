@@ -607,7 +607,15 @@ impl<'w> Exec<'w> {
                 self.set(a, n as u32);
             }
             // ---------------- zone moves (CR 400, 701)
-            Opcode::Move => self.move_step::<J, L, G, C>(g, d, log, chance, routine, ins, pc)?,
+            Opcode::Move => {
+                if let Some((obj, shuffle)) = self.move_stage(g, routine, ins, pc)? {
+                    if let Some(owner) = shuffle {
+                        self.flush::<J, L, G>(g, d, log, pc)?;
+                        self.shuffle(g, chance, owner, pc)?;
+                    }
+                    self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+                }
+            }
             // CR 701.9: a player discards (`discard`; the discard family's).
             Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
                 self.discard_step(g, d, routine, ins, pc)?

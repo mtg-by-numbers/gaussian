@@ -340,20 +340,7 @@ impl ScenarioProgram {
             } else {
                 targets
             },
-            ops: match (mutation, d.does.as_deref()) {
-                // CR 707.2 broken: the copy is a blank token of no card.
-                (Mutation::CopyValuesLost, Some(t)) => routine(Some(
-                    &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
-                ))?,
-                // CR 707.10 broken: the copy op does nothing.
-                (Mutation::SpellCopyLost, Some(t)) => routine(Some(
-                    &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
-                ))?,
-                (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
-                    routine(Some(&mutant::rules::choose_first(t)))?
-                }
-                (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
-            },
+            ops: row_ops(d, mutation)?,
             consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach.kind == 1 || d.cost.is_some(),
             x: d.x,
@@ -732,3 +719,24 @@ impl Program for ScenarioProgram {
 
 #[cfg(test)]
 mod seams;
+
+/// A def's routine, with the routine-text mutations applied.
+fn row_ops(
+    d: &Def,
+    mutation: Mutation,
+) -> Result<Vec<gx_prog::op::d02_ir_program_filters::Op>, String> {
+    Ok(match (mutation, d.does.as_deref()) {
+        // CR 707.2 broken: the copy is a blank token of no card.
+        (Mutation::CopyValuesLost, Some(t)) => routine(Some(
+            &t.replace("CREATE_TOKEN_COPY r1, r0,", "CREATE_TOKEN r1, #0,"),
+        ))?,
+        // CR 707.10 broken: the copy op does nothing.
+        (Mutation::SpellCopyLost, Some(t)) => routine(Some(
+            &t.replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
+        ))?,
+        (Mutation::ChooseOneAlwaysFirst, Some(t)) => {
+            routine(Some(&mutant::rules::choose_first(t)))?
+        }
+        (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
+    })
+}
