@@ -404,8 +404,19 @@ group_static() {
 	step solo-tests python3 -m unittest tools/ci/test_solo.py
 	step no-alloc tools/static/no_alloc.sh
 	step deny tools/static/check.sh deny
-	# Only on the queue lab branch; see docs/hld/23-merge-queue.md, Migration.
-	[ -f tools/ci/lab/test_lab.py ] && step lab-tests python3 -m unittest tools/ci/lab/test_lab.py
+	# Python suites that had no step (#1576). Same-named files (test_lab, test_workflows) get separate steps:
+	# unittest loads each by its file name, so two in one run would shadow each other.
+	step lab-tests python3 -m unittest tools/ci/test_lab.py
+	step labkit-tests python3 -m unittest tools/ci/labkit/test_lab.py
+	step ci-more-tests python3 -m unittest tools/ci/test_queue.py tools/ci/test_queue_stats.py tools/ci/test_redfirst.py tools/ci/test_workflows.py
+	step static-workflows-tests python3 -m unittest tools/static/test_workflows.py
+	step bench-more-tests python3 -m unittest tools/bench/test_gameprof.py tools/bench/test_heap.py tools/bench/test_policy_cost.py tools/bench/test_slope.py tools/bench/test_startup.py
+	step proving-tests python3 -m unittest tools/analytics/test_proving.py
+	step cards-schema-tests python3 -m unittest tools/cards/test_schema.py
+	step decks-tests python3 -m unittest tools/decks/test_subs.py
+	step spike-freeze-tests python3 -m unittest tools/spike/test_freeze_check.py
+	step parity-tests python3 -m unittest tools/xengine/parity/test_parity.py tools/xengine/parity/test_parity_run.py
+	toolstep preflight-tests python3 -m unittest tools/orch/test_preflight.py
 	step web-client web_client
 }
 
