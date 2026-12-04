@@ -29,18 +29,14 @@ instead (64 per decision, 200,000 per game).
 
 ![Where one searched decision spends its instructions](img/17-where-it-goes.svg)
 
-- **`sims = 100`.** gorge's default budget, taken over unchanged; gorge's four-seat pod
-  bot runs 64, and the server's cap is 64. One simulation cost about 1.4 M instructions
-  (140 M a decision, measured at `acaf4d4fa`, before the changes below). No strength
-  sweep chose 100: at four seats 100 and 400 are both below the heuristic (section 7).
-- **`stop_early = true`, the exact gap stop.** After each simulation the tree asks
-  whether the most-visited root edge leads the runner-up by more visits than remain. If
-  so no later simulation can change the choice, so it stops. The choice is exactly the
-  full budget's. On the ten fixture roots it skipped 410 of 1,000 simulations at 100
-  (41%) and 1,676 of 4,000 at 400 (42%) (measured at `acaf4d4fa`). The idea is gorge's `GapStop`.
-- **Shallow pruning was rejected for the same job.** At simulation 20 of 400 no root
-  edge was more than 5% of the pot below the best, because the leaf's differences are
-  small, so a fixed gap would never fire. The exact gap is the safe form.
+- **`sims = 100`.** gorge's default; its pod bot runs 64, and the server caps at 64. A
+  simulation cost about 1.4 M instructions (measured at `acaf4d4fa`). No sweep chose
+  100: at four seats 100 and 400 both lose to the heuristic (section 7).
+- **`stop_early = true`, the exact gap stop.** Stop once the most-visited root edge leads
+  the runner-up by more visits than remain: the choice is the full budget's. It skipped
+  41% of simulations at 100 and 42% at 400 (measured at `acaf4d4fa`). The idea is gorge's.
+- **Shallow pruning was rejected.** At simulation 20 of 400 no root edge was more than
+  5% of the pot behind, so a fixed gap would never fire (measured at `acaf4d4fa`).
 
 The same search arm and seeds (tree at 100, seeds 11 to 50, 48-decision walk) averaged
 47.9 nodes and 133.7 decisions walked per search at `6934a32a+filter`, and 29.8 nodes
@@ -55,55 +51,46 @@ default; a world cost 563 k instructions, 40% of a search (measured at `acaf4d4f
 is not the shuffle: re-deriving the roughly 360 hidden slots after it is 30%, and the
 fork copy of the 229 KB store is 5%.
 
-- **`worlds = K` holds K worlds** (up to 64): each is dealt once and copied after. At
-  `worlds = 8` the same ten searches fell from 1,382 M to 949.5 M instructions (-31%)
-  with byte-identical outcomes (measured at `acaf4d4fa`, scratch cache; the built version is #2046).
-  It is off by default because a few fixed worlds is also a statistical choice, and no
-  four-seat strength run has picked one yet. gorge's evidence is mixed, with a network:
-  two worlds gained 3.2 points at equal time and eight lost ([page 14](14-search-lessons-and-direction.md)).
-- **A held world is never replayed.** The flat strategy once repeated the pair
-  (candidate, world) every `lcm(n, K)` simulations, a copy counted as evidence. It now
-  rotates to fresh worlds ([page 15](15-search-memory-and-payment.md#duplicate-simulations)).
-  A cached repeat was rejected: it is still a sample with no information.
-- **The 4 KB zeroing is gone.** Zeroing the legal-list buffer on every walked decision
-  was 7.2% of a search in instructions (101.5 M, measured at `acaf4d4fa`); one buffer is reused now.
-  Callgrind counts the zeroing per byte, so on hardware it was far smaller.
-- **Planned, not built: the derive.** A study (D-SRCH-DERIVE-2, unsigned) recommends
-  moving each hidden card's committed row with the card when the redeal moves it. On the
-  ten roots a world's first pull went from 477 k to 43.7 k instructions (measured at `a91318ae86`, by the study, not on main) with every view
-  byte-equal in 100 of 100 worlds. Two other options were weighed and not
-  recommended, because they drop the rule that `derived` is complete after a pull.
+- **`worlds = K` holds K worlds** (up to 64), each dealt once and copied after. At
+  `worlds = 8` the same ten searches fell 1,382 M to 949.5 M instructions (-31%), with
+  identical outcomes (measured at `acaf4d4fa`; built as #2046). Off by default: no
+  four-seat strength run has picked K, and gorge's evidence is mixed ([page 14](14-search-lessons-and-direction.md)).
+- **A held world is never replayed.** The flat strategy rotates to fresh worlds once every
+  (candidate, world) pair has played ([page 15](15-search-memory-and-payment.md#duplicate-simulations)).
+  Caching a repeat's result was rejected: it is a sample with no information.
+- **The 4 KB zeroing is gone.** It was 7.2% of a search in instructions (measured at
+  `acaf4d4fa`); one buffer is reused. Far less on hardware, since Callgrind counts per byte.
+- **Planned, not built: the derive.** A study (D-SRCH-DERIVE-2, unsigned) moves each
+  hidden card's committed row with the card: 477 k to 43.7 k instructions a world,
+  views byte-equal in 100 of 100 (measured at `a91318ae86`, by the study). Two other
+  options drop the rule that `derived` is complete after a pull.
 
 ## 3. Shaping the tree: candidates, macro edges and PUCT
 
-- **`candidates = 6`.** The base policy's own answer first, then the rest ascending by
-  edge key, at most six. The node slab is sized for six edges a node and `sims + 2`
-  nodes. The cut keeps the lowest keys, not the likeliest actions: 4,258 codes were
-  cut over 5,222 points (measured at `acaf4d4fa`), so the cap trims inside the tree, rarely at the root.
-- **Macro edges for attack and block.** The first decision of a declaration offers three
-  edges, not one per creature: the base policy's declaration, none, and (attackers
-  only) everything at the weakest live opponent. gaussian poses one decision per
-  creature, so a per-creature tree would multiply depth. Target points are about 4% of
-  expansions, so macro edges for targets and modes were not built.
-- **Mana is never a candidate.** A priority mana ability keeps priority, so an edge for
-  one spends a simulation without reaching an opponent. Before it was removed 37,318
-  searches had passed to a mana ability instead of passing (measured at `85481eb33a`).
-- **`cpuct = 1.25`, on rescaled values.** gorge uses 1.5. Each node's values are
-  rescaled to their own span before PUCT, because the leaf's differences between actions
-  are about 1% of the pot and visits stayed near uniform: the mean top-edge share on
-  the ten roots was 0.428 against a uniform 0.420 before, 0.838 after (measured at `85481eb33a`).
-  The value 1.25 came with the tree's first commit and has no sweep on record. The
-  lesson from gorge: a constant's effect belongs to one search, not to "search".
-- **`max-n` backup, opponents as nodes.** A scalar would turn three opponents into one
-  team. It also made gorge's simulations about three times cheaper at four seats, since
-  walks stop at the next opponent window ([page 14](14-search-lessons-and-direction.md)).
+### Candidates and edges
+
+- **`candidates = 6`.** The base policy's answer first, then the rest ascending by edge
+  key. The cut keeps the lowest keys, not the likeliest: 4,258 codes cut over 5,222
+  points (measured at `acaf4d4fa`), mostly inside the tree.
+- **Macro edges for attack and block.** A declaration offers three edges, not one per
+  creature: the base policy's, none, and (attackers) all at the weakest opponent. Targets
+  are about 4% of expansions, so they get none.
+- **Mana is never a candidate.** An edge for a mana ability spends a simulation without
+  reaching an opponent; 37,318 searches had passed to one (measured at `85481eb33a`).
+- **`edge_state = true`.** Same-card permanents with different public state are two
+  edges. It is a correctness fix, so it is on.
+
+### PUCT and the opponents
+
+- **`cpuct = 1.25`, on rescaled values.** gorge uses 1.5. Each node's values are rescaled
+  to their span, since the leaf's differences are about 1% of the pot: top-edge share
+  0.428 before, 0.838 after (measured at `85481eb33a`). 1.25 has no sweep on record.
+- **`max-n` backup, opponents as nodes.** A scalar would make three opponents one team;
+  nodes also made gorge's simulations about three times cheaper ([page 14](14-search-lessons-and-direction.md)).
   Paranoid backup is not built.
 - **`diverge_siblings = true`.** An opponent's point can exist in one world and not
-  another. The simulation then counted a visit its edge never learned from: 216 of 1,000
-  at 100 simulations (21.6%) and 1,474 of 4,000 at 400 (36.9%) (measured at `acaf4d4fa`). The
-  world now adds a sibling child under that edge, so its value reaches the edge's Q.
-- **`edge_state = true`.** Two same-card permanents whose public state differs (a
-  counter, tapped, an attachment) are two edges. It is a correctness fix, so it is on.
+  another: 21.6% of simulations at 100 and 36.9% at 400 (measured at `acaf4d4fa`). The
+  world adds a sibling child, so its value reaches the edge's Q.
 
 ### Progressive widening: built, off
 
