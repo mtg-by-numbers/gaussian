@@ -62,6 +62,7 @@ gx_tests(
         "web_native_seat",
         "web_past_view",
         "web_reference",
+        "web_watch",
     ],
     # The tests that lower the release through `gx_server::real`'s loaders; the
     # rest build their cards by hand.
@@ -75,6 +76,7 @@ gx_tests(
         "web_native_seat",
         "web_past_view",
         "web_reference",
+        "web_watch",
     ],
     oracle = ORACLE,
     deps = DEPS,

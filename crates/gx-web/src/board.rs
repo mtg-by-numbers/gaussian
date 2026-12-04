@@ -1,11 +1,13 @@
-//! `gx-web::board`: the seat's board as the session last sent it, and its
-//! reference-protocol `View`.
+//! `gx-web::board`: the viewpoint's board as the session last sent it, and
+//! its reference-protocol `View`.
 //!
-//! Everything here comes from the human seat's own messages: the `view` of
-//! a `decision` or a `resync`, and the `defs` of every message. An object's
-//! card is known only when the session wrote `card` for it (CR 400.2), and
-//! nothing is remembered about a slot across views, so a card that went
-//! back into a hidden zone loses its name with the next view.
+//! Everything here comes from the one viewpoint the table reads: the human
+//! seat's messages (the `view` of a `decision` or a `resync`, and the `defs`
+//! of every message), or, when the viewpoint is a viewer that is no seat
+//! (`gx_server::view::PUBLIC`, `ALL`), the viewer's `view` and `defs`. An
+//! object's card is known only when the session wrote `card` for it (CR
+//! 400.2), and nothing is remembered about a slot across views, so a card
+//! that went back into a hidden zone loses its name with the next view.
 //!
 //! Object ids: the reference client keys objects by id, and gaussian reuses
 //! a slot after its object ceases to exist (CR 400.7). The adapter counts
@@ -18,8 +20,13 @@ use std::collections::BTreeMap;
 
 use gx_front::json::Value;
 use gx_server::session::N;
+use gx_server::view;
 
 use crate::out::W;
+
+mod text;
+
+pub use text::*;
 
 /// Status bits the session sends (`gx-state::zone::status`).
 pub mod status {
@@ -225,7 +232,11 @@ impl Board {
         let seats = v.get("seats").and_then(Value::arr).unwrap_or_default();
         let zones = v.get("zones").and_then(Value::arr).unwrap_or_default();
         Self {
-            seat: u8::try_from(i("seat")).unwrap_or(0),
+            seat: match v.get("viewer").and_then(Value::str) {
+                Some("public") => view::PUBLIC,
+                Some("all") => view::ALL,
+                _ => u8::try_from(i("seat")).unwrap_or(0),
+            },
             head: [i("active"), i("priority"), i("left"), i("turn"), i("step")],
             seats: seats.iter().map(seat_row).collect(),
             zones: zones.iter().map(zone).collect(),
@@ -287,80 +298,6 @@ pub fn read_defs(v: &Value, into: &mut BTreeMap<u16, Def>) {
         };
         into.insert(card, def);
     }
-}
-
-/// The reference protocol's step names, in gaussian's step id order (the
-/// same base turn order, CR 500.1).
-pub const STEPS: [&str; 12] = [
-    "untap",
-    "upkeep",
-    "draw",
-    "main1",
-    "begin-combat",
-    "declare-attackers",
-    "declare-blockers",
-    "combat-damage",
-    "end-combat",
-    "main2",
-    "end",
-    "cleanup",
-];
-
-/// The step's name and its phase's name.
-pub fn step_phase(step: i64) -> (&'static str, &'static str) {
-    let name = usize::try_from(step)
-        .ok()
-        .and_then(|s| STEPS.get(s))
-        .copied()
-        .unwrap_or("");
-    let phase = match step {
-        0..=2 => "beginning",
-        3 => "main1",
-        4..=8 => "combat",
-        9 => "main2",
-        10 | 11 => "ending",
-        _ => "",
-    };
-    (name, phase)
-}
-
-/// The creature type bit (02-signature order).
-const CREATURE: i64 = 1 << 3;
-
-/// A type line from type bits (02-signature order).
-pub fn type_line(t: i64) -> String {
-    const NAMES: [(i64, &str); 8] = [
-        (1 << 8, "Land"),
-        (1 << 3, "Creature"),
-        (1, "Artifact"),
-        (1 << 5, "Enchantment"),
-        (1 << 11, "Planeswalker"),
-        (1 << 6, "Instant"),
-        (1 << 13, "Sorcery"),
-        (1 << 1, "Battle"),
-    ];
-    let words: Vec<&str> = NAMES
-        .iter()
-        .filter(|(b, _)| t & b != 0)
-        .map(|(_, n)| *n)
-        .collect();
-    words.join(" ")
-}
-
-/// A cost in the reference protocol's text form (`{2}{G}{G}`).
-pub fn cost_text(cost: &[i64]) -> String {
-    const SYM: [&str; 7] = ["W", "U", "B", "R", "G", "C", "S"];
-    let mut s = String::new();
-    let generic = cost.get(7).copied().unwrap_or(0);
-    if generic > 0 || cost.iter().take(7).all(|&n| n == 0) && !cost.is_empty() {
-        s.push_str(&format!("{{{generic}}}"));
-    }
-    for (n, sym) in cost.iter().zip(SYM) {
-        for _ in 0..*n {
-            s.push_str(&format!("{{{sym}}}"));
-        }
-    }
-    s
 }
 
 /// What a writer of reference-protocol objects needs: the definitions and
@@ -485,12 +422,18 @@ fn player(w: &mut W, n: &Names<'_>, b: &Board, end: &End, s: u8, seat_name: &str
     w.int("library_size", row.counts[1]);
     w.int("hand_size", row.counts[0]);
     w.int("graveyard_size", row.counts[2]);
-    let hand: Vec<&Obj> = if s == b.seat {
-        b.zone("hand", Some(s)).collect()
+    // A viewer that is no seat is listed no hand at all ([`view::PUBLIC`]:
+    // null) or every seat's hand ([`view::ALL`]); a seat viewer its own.
+    if b.seat == view::PUBLIC {
+        w.raw("hand", "null");
     } else {
-        Vec::new()
-    };
-    cards(w, n, "hand", hand.into_iter());
+        let hand: Vec<&Obj> = if b.seat == view::ALL || s == b.seat {
+            b.zone("hand", Some(s)).collect()
+        } else {
+            Vec::new()
+        };
+        cards(w, n, "hand", hand.into_iter());
+    }
     cards(
         w,
         n,
@@ -691,7 +634,18 @@ pub fn view(
     let (step, phase) = step_phase(b.head[4]);
     let mut w = W::new();
     w.obj();
-    w.int("viewer", i64::from(b.seat)).str("visibility", "seat");
+    if view::is_viewer(b.seat) {
+        w.opt("viewer", None).str(
+            "visibility",
+            if b.seat == view::ALL {
+                "omniscient"
+            } else {
+                "public"
+            },
+        );
+    } else {
+        w.int("viewer", i64::from(b.seat)).str("visibility", "seat");
+    }
     w.int("turn", b.head[3]).int("round", 0);
     w.str("step", step).str("phase", phase);
     w.int("active", b.head[0]).int("priority", b.head[1]);

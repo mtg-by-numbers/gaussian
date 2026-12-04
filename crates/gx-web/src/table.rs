@@ -1,14 +1,19 @@
-//! `gx-web::table`: one four-seat session, its bot seats, and the human
-//! seat's messages turned into the reference protocol.
+//! `gx-web::table`: one four-seat session, its bot seats, and the table's
+//! viewpoint turned into the reference protocol.
 //!
-//! The adapter reads only the human seat's lines (`Session::take_out` and
-//! `Session::resync` for that seat), so it can send only what that seat may
-//! see (CR 400.2): there is no other source of card identities. Bot seats
-//! answer from their own `decision` lines through `gx-server::bot`, as
-//! `gx-server`'s bot seats do; a `native-*` seat reads none of them, and the
-//! session answers it from the seat's own view (`Session::native_choose`).
-//! Every answer, the human's included, goes through `Session::answer`, which
-//! checks it against the listed options.
+//! A table's viewpoint is `Config.human`: the human seat's lines
+//! (`Session::take_out` and `Session::resync` for that seat), or, when it is
+//! a viewer that is no seat (`gx_server::view::PUBLIC`, `ALL`), the
+//! viewer's own lines (`Session::take_watch`, `Session::resync_watch`). The
+//! adapter reads only that one viewpoint, so it can send only what the
+//! viewpoint may see (CR 400.2): there is no other source of card
+//! identities. Bot seats answer from their own `decision` lines through
+//! `gx-server::bot`, as `gx-server`'s bot seats do; a `native-*` seat reads
+//! none of them, and the session answers it from the seat's own view
+//! (`Session::native_choose`). A table with no person seated ([`Table::fed`],
+//! or a watching table) answers no intent: its drivers are bots or the
+//! recorded entries it is fed. Every answer, the human's included, goes
+//! through `Session::answer`, which checks it against the listed options.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md), "Adapter to the reference web client".
 
@@ -16,16 +21,22 @@ use std::collections::BTreeMap;
 
 use gx_front::json::Value;
 use gx_server::bot::Policy;
-use gx_server::real::RealCmdr;
 use gx_server::session::{N, Session, State};
+use gx_server::view;
 use gx_server::wire;
 use gx_view::ce::part::Program;
 
 use crate::ask::{self, Bad, Pending};
 use crate::board::{self, Board, Cause, Def, End, Names, Obj};
-use crate::book::Book;
 use crate::frames;
 use crate::out::W;
+
+mod feed;
+mod make;
+
+pub use make::*;
+
+use feed::Feed;
 
 /// Bot decisions answered in one drain before the table halts (a guard
 /// against a policy that never ends the game).
@@ -56,135 +67,22 @@ pub struct Config {
     pub autopay: bool,
 }
 
-/// A table's two seeds (W6-4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Seeds {
-    /// The session's seed: orders every library.
-    pub game: u64,
-    /// The bot seats' generators' seed.
-    pub bots: u64,
-}
-
-impl Seeds {
-    /// The game seed the host named, else a draw from `fresh` (the
-    /// system's random source); the bots' seed is always a draw of its
-    /// own, so neither a constant nor the game's seed can be read back
-    /// from the bots' play.
-    pub fn draw(
-        named: Option<u64>,
-        mut fresh: impl FnMut() -> Result<u64, String>,
-    ) -> Result<Self, String> {
-        let game = match named {
-            Some(s) => s,
-            None => fresh()?,
-        };
-        Ok(Self {
-            game,
-            bots: fresh()?,
-        })
+impl Config {
+    /// Whether this table's viewpoint is a viewer that is no seat
+    /// ([`view::PUBLIC`], [`view::ALL`]) rather than a person's seat: it
+    /// reads the viewer's lines and has no person to answer for it.
+    pub fn watches(&self) -> bool {
+        view::is_viewer(self.human)
     }
-}
-
-/// A Commander session over `r` (`gx_server::real::commander_setup`):
-/// the four decks, one commander each, 40 life; with `deck`, the person's
-/// deck request for seat 0 instead, read by `gx_server::table::read_deck`
-/// against format row 0 and checked by `format::deck::check` (CR 903.5),
-/// card names from the request only. `Err` is the refusal's text.
-pub fn commander_session(
-    r: &'static RealCmdr,
-    seed: u64,
-    autopay: bool,
-    deck: Option<&Value>,
-) -> Result<Session<Book>, String> {
-    let mut setup = gx_server::real::commander_setup(r, seed);
-    setup.autopay = autopay;
-    setup.start_choice = true;
-    if let Some(d) = deck {
-        let lobby = gx_server::real::commander_lobby(r, None, false);
-        let c = gx_server::table::read_deck(&lobby, setup.format, d)?;
-        if let Some(x) = setup.decks.first_mut() {
-            *x = c.cards;
-        }
-        if let Some(x) = setup.commanders.first_mut() {
-            *x = c.commanders;
-        }
-    }
-    Session::new(Book::Shared(&r.book), r.names.clone(), setup)
-}
-
-/// The maker of the lobby's tables (`serve::Creator`): links one program
-/// for the four checked lists ([`crate::pool::Pool::link`]: the person's in
-/// seat 0, the bots' after), seats them at 40 life with one commander each
-/// (CR 903.6, 903.7), and gives the table a fresh id, seat token and seeds
-/// drawn from `fresh` (W6-4). `cfg` gives the policy and payment option.
-pub fn lobby_creator(
-    pool: &'static crate::pool::Pool,
-    cfg: Config,
-    mut fresh: impl FnMut() -> Result<u64, String> + Send + 'static,
-    mut hex: impl FnMut() -> Result<String, String> + Send + 'static,
-) -> crate::serve::Creator<Book> {
-    Box::new(move |lists| {
-        let e500 = |e: String| (500, "server", e);
-        let refs: Vec<&crate::pool::List> = lists.iter().collect();
-        let l = pool.link(&refs).map_err(|e| (400, "unplayable", e))?;
-        let seeds = Seeds::draw(None, &mut fresh).map_err(e500)?;
-        let setup = gx_server::session::Setup {
-            decks: l.decks,
-            commanders: l.commanders,
-            life: gx_core::control::commander::starting_life(0, N).unwrap_or(40),
-            format: 0,
-            seed: seeds.game,
-            autopay: cfg.autopay,
-            start_choice: true,
-            ..Default::default()
-        };
-        let session = Session::new(Book::Own(Box::new(l.book)), l.names, setup).map_err(e500)?;
-        let id = hex().map_err(e500)?;
-        Table::new(
-            session,
-            Config {
-                id: format!("t{}", id.get(..10).unwrap_or("0")),
-                human: 0,
-                token: hex().map_err(e500)?,
-                policy: cfg.policy.clone(),
-                seed: seeds.game,
-                bot_seed: seeds.bots,
-                autopay: cfg.autopay,
-            },
-        )
-        .map_err(e500)
-    })
-}
-
-/// The maker of `gx-web`'s Commander tables (`serve::Maker`): each new
-/// table is [`commander_session`] under `cfg`'s id, seat and token, with
-/// its own [`Seeds`] drawn from `fresh` (W6-4: never a constant; the game
-/// seed is shown only after the game, 17 "Export").
-pub fn commander_maker(
-    r: &'static RealCmdr,
-    cfg: Config,
-    mut fresh: impl FnMut() -> Result<u64, String> + Send + 'static,
-) -> crate::serve::Maker<Book> {
-    Box::new(move |deck| {
-        let seeds = Seeds::draw(None, &mut fresh)?;
-        let s = commander_session(r, seeds.game, cfg.autopay, deck)?;
-        Table::new(
-            s,
-            Config {
-                id: cfg.id.clone(),
-                human: cfg.human,
-                token: cfg.token.clone(),
-                policy: cfg.policy.clone(),
-                seed: seeds.game,
-                bot_seed: seeds.bots,
-                autopay: cfg.autopay,
-            },
-        )
-    })
 }
 
 /// An HTTP-level refusal: status, code and message.
 pub type Refused = (u16, &'static str, String);
+
+/// The refusal of a driver's intent on a table with no person seat.
+fn no_person() -> Refused {
+    (403, "forbidden", "this table has no person seat".into())
+}
 
 /// The table.
 pub struct Table<P: Program> {
@@ -198,6 +96,9 @@ pub struct Table<P: Program> {
     board: Board,
     /// `EventBody` texts; the event of sequence number `k` is at `k - 1`.
     events: Vec<String>,
+    /// The record's entry count when the event of sequence number `k` was
+    /// read (at `k - 1`): [`Table::entries_through`].
+    entry_at: Vec<u32>,
     turn_starts: Vec<i64>,
     pending: Option<Pending>,
     end: End,
@@ -220,12 +121,26 @@ pub struct Table<P: Program> {
     conceded: u8,
     /// The game ended and its `match_end` waits for the final board.
     ending: bool,
+    /// The record's entries a fed table applies, `None` for a table its
+    /// bots or its person drive.
+    feed: Option<Feed>,
+    /// The record's program source text (SVC-5 sets it); a mirror or a
+    /// replay is a new session of the same setup.
+    source: Option<String>,
 }
 
 impl<P: Program> Table<P> {
     /// Seats `cfg.human` against bot seats and runs the bots to the first
-    /// decision of the human seat.
+    /// decision of the human seat. When the viewpoint is a viewer that is no
+    /// seat ([`Config::watches`]) a bot is seated on all four seats and the
+    /// table stops after the deal: it has no person to wait for, and its
+    /// caller plays the bots in slices ([`Table::drain_some`]).
     pub fn new(session: Session<P>, cfg: Config) -> Result<Self, String> {
+        let watches = cfg.watches();
+        let mut session = session;
+        if watches {
+            session.watch(cfg.human)?;
+        }
         let mut bots = Vec::with_capacity(N);
         let mut seat_names = Vec::with_capacity(N);
         for s in 0..N as u8 {
@@ -245,7 +160,44 @@ impl<P: Program> Table<P> {
                 seat_names.push(format!("Seat {s}"));
             }
         }
-        let mut t = Self {
+        let mut t = Self::assemble(session, cfg, bots, seat_names, None);
+        if watches {
+            t.settled();
+            return Ok(t);
+        }
+        while !t.drain_some(BOT_BUDGET) {}
+        Ok(t)
+    }
+
+    /// A table that replays a game's record: no bots and no person driver,
+    /// read from `cfg.human`'s viewpoint (a seat's own lines, read-only, no
+    /// `pending`; or [`view::PUBLIC`] / [`view::ALL`]). `people` is the mask
+    /// of seats a person sat at in the game it replays: an all-seeing view
+    /// of a game with a person seated is not offered (CR 400.2). The feed is
+    /// then played with [`Table::feed`] and [`Table::drain_some`].
+    pub fn fed(session: Session<P>, cfg: Config, people: u8) -> Result<Self, String> {
+        if cfg.human == view::ALL && people != 0 {
+            return Err("an all-seeing view of a game with a person seated is not offered".into());
+        }
+        let mut session = session;
+        if cfg.watches() {
+            session.watch(cfg.human)?;
+        }
+        let bots: Vec<Option<Policy>> = (0..N).map(|_| None).collect();
+        let seat_names = (0..N as u8).map(|s| format!("Seat {s}")).collect();
+        let mut t = Self::assemble(session, cfg, bots, seat_names, Some(Feed::default()));
+        t.settled();
+        Ok(t)
+    }
+
+    fn assemble(
+        session: Session<P>,
+        cfg: Config,
+        bots: Vec<Option<Policy>>,
+        seat_names: Vec<String>,
+        feed: Option<Feed>,
+    ) -> Self {
+        Self {
             session,
             cfg,
             bots,
@@ -255,6 +207,7 @@ impl<P: Program> Table<P> {
             attackers: Vec::new(),
             board: Board::default(),
             events: Vec::new(),
+            entry_at: Vec::new(),
             turn_starts: Vec::new(),
             pending: None,
             end: End::default(),
@@ -267,9 +220,9 @@ impl<P: Program> Table<P> {
             drew_empty: 0,
             conceded: 0,
             ending: false,
-        };
-        while !t.drain_some(BOT_BUDGET) {}
-        Ok(t)
+            feed,
+            source: None,
+        }
     }
 
     /// Sets the most human answers this table takes (default [`ANSWERS`]).
@@ -282,14 +235,23 @@ impl<P: Program> Table<P> {
         &self.cfg
     }
 
-    /// Whether `seat` and `token` are the human seat's.
-    pub fn authorised(&self, seat: Option<i64>, token: Option<&str>) -> bool {
-        seat == Some(i64::from(self.cfg.human)) && self.token_ok(token)
+    /// Whether this table has a person seat: its viewpoint is a seat and a
+    /// person answers for it ([`Table::new`] with a seat; never
+    /// [`Table::fed`], never a watching table).
+    fn person(&self) -> bool {
+        !self.cfg.watches() && self.feed.is_none()
     }
 
-    /// Whether `token` is the human seat's.
+    /// Whether `seat` and `token` are the human seat's (false for a table
+    /// with no person seat).
+    pub fn authorised(&self, seat: Option<i64>, token: Option<&str>) -> bool {
+        self.person() && seat == Some(i64::from(self.cfg.human)) && self.token_ok(token)
+    }
+
+    /// Whether `token` is the human seat's (false for a table with no person
+    /// seat).
     pub fn token_ok(&self, token: Option<&str>) -> bool {
-        token.is_some_and(|t| gx_server::host::same(t, &self.cfg.token))
+        self.person() && token.is_some_and(|t| gx_server::host::same(t, &self.cfg.token))
     }
 
     /// The game is over (or halted).
@@ -299,7 +261,7 @@ impl<P: Program> Table<P> {
 
     /// The human seat has conceded: nobody plays this table any more.
     pub fn human_left(&self) -> bool {
-        self.conceded & (1 << self.cfg.human) != 0
+        self.person() && self.conceded & (1 << self.cfg.human) != 0
     }
 
     /// The winners' seat mask.
@@ -414,8 +376,11 @@ impl<P: Program> Table<P> {
     /// session's leave; the engine withdraws a left seat's decisions). The
     /// bots have not played yet: [`Table::drain_some`] runs them on to the
     /// game's end, as after an intent. Refused when the game is over or the
-    /// seat has already left.
+    /// seat has already left, and for a table with no person seat.
     pub fn concede(&mut self) -> Result<(), Refused> {
+        if !self.person() {
+            return Err(no_person());
+        }
         if self.end.over {
             return Err((409, "over", "the game is over".into()));
         }
@@ -462,6 +427,9 @@ impl<P: Program> Table<P> {
     /// decision while the engine still asks the seat to order; any refusal
     /// leaves the session and the pending decision as they were.
     pub fn answer(&mut self, seq: i64, player: i64, choices: &[i64]) -> Result<(), Refused> {
+        if !self.person() {
+            return Err(no_person());
+        }
         let Some(p) = self.pending.as_ref() else {
             return Err((
                 409,
@@ -507,7 +475,15 @@ impl<P: Program> Table<P> {
     /// written). The caller may let go of the table between calls, so no
     /// request waits on a whole bot run. The bots share one budget of
     /// [`BOT_BUDGET`] answers per human answer; past it the table halts.
+    ///
+    /// A watching table has no person to wait for, so it plays its bots
+    /// until the game is over, and a fed table applies its record's entries
+    /// (`gx-web::table::feed`): `true` when the game is over or, for a fed
+    /// table, when its feed is used up.
     pub fn drain_some(&mut self, n: usize) -> bool {
+        if self.feed.is_some() {
+            return self.drain_feed(n);
+        }
         for _ in 0..n {
             self.absorb();
             let seat = match self.session.state() {
@@ -537,15 +513,16 @@ impl<P: Program> Table<P> {
         true
     }
 
-    /// Reads the human seat's board again and writes its decision frame,
-    /// once the bots have played.
+    /// Reads the viewpoint's board again and writes its decision frame,
+    /// once the bots have played: the seat's `resync`, or the viewer's
+    /// `resync_watch` (the view, and `over` once the game has ended).
     fn settled(&mut self) {
-        let lines = self.session.resync(self.cfg.human);
-        if let Some(v) = lines.first().and_then(|l| wire::read(l).ok()) {
-            board::read_defs(&v, &mut self.defs);
-            if let Some(b) = v.get("view") {
-                self.board = Board::read(b);
+        if self.cfg.watches() {
+            for line in self.session.resync_watch() {
+                self.read_line(&line);
             }
+        } else if let Some(line) = self.session.resync(self.cfg.human).first() {
+            self.read_line(line);
         }
         if let Some(f) = frames::decision(self) {
             self.frames.push(f);
@@ -555,6 +532,21 @@ impl<P: Program> Table<P> {
         if core::mem::take(&mut self.ending) {
             let f = frames::match_end(self);
             self.frames.push(f);
+        }
+    }
+
+    /// Reads one of the viewpoint's lines: its definitions, the board a
+    /// `view`/`decision` line writes, or the game's end.
+    fn read_line(&mut self, line: &str) {
+        let Ok(v) = wire::read(line) else {
+            return;
+        };
+        board::read_defs(&v, &mut self.defs);
+        if wire::kind(&v) == "over" {
+            return self.over_line(&v);
+        }
+        if let Some(b) = v.get("view") {
+            self.board = Board::read(b);
         }
     }
 
@@ -607,9 +599,14 @@ impl<P: Program> Table<P> {
             .map_err(|r| format!("seat {seat}: {}", r.reason()))
     }
 
-    /// Reads the human seat's waiting lines.
+    /// Reads the viewpoint's waiting lines.
     fn absorb(&mut self) {
-        for line in self.session.take_out(self.cfg.human) {
+        let lines = if self.cfg.watches() {
+            self.session.take_watch()
+        } else {
+            self.session.take_out(self.cfg.human)
+        };
+        for line in lines {
             let Ok(v) = wire::read(&line) else {
                 continue;
             };
@@ -662,9 +659,11 @@ impl<P: Program> Table<P> {
         self.push_event(body);
     }
 
-    /// Appends an `EventBody` (written for sequence number `head + 1`).
+    /// Appends an `EventBody` (written for sequence number `head + 1`), with
+    /// the record's entry count the event was read at.
     fn push_event(&mut self, body: String) {
         self.events.push(body);
+        self.entry_at.push(self.session.recorded() as u32);
         let f = frames::event(self);
         self.frames.push(f);
     }
@@ -690,11 +689,17 @@ impl<P: Program> Table<P> {
             ask::pending(v, &cx, seq, turn)
         };
         let body = frames::ask_body(seq, &p);
-        self.pending = Some(p);
+        // A table with no person seat poses no decision: nobody answers it,
+        // and a fed table is driven by its record's entries.
+        self.pending = self.person().then_some(p);
         self.push_event(body);
     }
 
+    /// Reads an `over` line. A viewpoint reads one twice once the game has
+    /// ended (its waiting lines, then its resync), so the frame that waits
+    /// for the final board is armed only by the first one.
     fn over_line(&mut self, v: &Value) {
+        self.ending |= !self.end.over;
         self.end = End {
             lost: self.end.lost,
             over: true,
@@ -706,10 +711,9 @@ impl<P: Program> Table<P> {
         };
         self.halt = v.get("halt").and_then(Value::str).map(str::to_owned);
         self.pending = None;
-        self.ending = true;
     }
 
-    /// Seat names, the human seat's `You`.
+    /// Seat names: the human seat's `You`, else `Seat 0..3`.
     pub fn seat_names(&self) -> &[String] {
         &self.seat_names
     }
