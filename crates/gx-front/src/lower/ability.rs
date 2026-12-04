@@ -397,7 +397,10 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                 }
             }
         }
-        Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),
+        Some("Destroy") => {
+            regenerable(a)?;
+            Effect::Destroy(set(field(a, "objects"))?)
+        }
         // CR 701.19a: "regenerate" makes a regeneration shield for the turn.
         Some("CreateRegenerationShields") => Effect::Regenerate(set(field(a, "objects"))?),
         Some("SetTapped") => {
@@ -710,5 +713,16 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         Some("Prototype") => super::proto::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// CR 701.19c: a `Destroy` whose `regeneration` is `false` ("it can't be
+/// regenerated") refuses by name: `Effect::Destroy` has no field for the
+/// clause and the engine no flag that skips a shield, so lowering it plain
+/// would let a regeneration shield save the permanent (#2146).
+pub(super) fn regenerable(a: &Value) -> Result<(), Refusal> {
+    match a.get("regeneration") {
+        Some(Value::Bool(false)) => Err("engine:destroy without regeneration".into()),
+        _ => Ok(()),
     }
 }
