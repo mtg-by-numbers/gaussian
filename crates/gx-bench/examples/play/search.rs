@@ -60,15 +60,15 @@ pub struct RawSearch {
     leaf_settle: Option<SettleMode>,
     prior_top_k: Option<u8>,
     widen_visits: Option<u32>,
+    tt: Option<bool>,
+    edge_state: Option<bool>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
     rollout_random: Option<bool>,
     dedupe_rollouts: Option<bool>,
     node_cache: Option<u32>,
-    tt: Option<bool>,
     tt_entries: Option<u32>,
-    edge_state: Option<bool>,
     name_keys: Option<bool>,
     noise: Option<bool>,
     temp: Option<f64>,
@@ -155,9 +155,7 @@ impl RawSearch {
         reserved("rollout_random", self.rollout_random, false)?;
         reserved("dedupe_rollouts", self.dedupe_rollouts, false)?;
         reserved("node_cache", self.node_cache, 0)?;
-        reserved("tt", self.tt, false)?;
         reserved("tt_entries", self.tt_entries, 4096)?;
-        reserved("edge_state", self.edge_state, false)?;
         reserved("name_keys", self.name_keys, false)?;
         reserved("noise", self.noise, false)?;
         reserved("temp", self.temp, 0.0)?;
@@ -180,6 +178,8 @@ impl RawSearch {
                 prior_top_k,
                 widen_visits,
                 payment_plans,
+                tt: self.tt.unwrap_or(d.tt),
+                edge_state: self.edge_state.unwrap_or(d.edge_state),
                 ..Config::DEFAULT
             },
         })
@@ -223,6 +223,12 @@ pub fn label(policy: &str, s: &Search) -> String {
     }
     if !c.diverge_siblings {
         parts.push("diverge_siblings=false".into());
+    }
+    if c.tt != dc.tt {
+        parts.push(format!("tt={}", c.tt));
+    }
+    if c.edge_state != dc.edge_state {
+        parts.push(format!("edge_state={}", c.edge_state));
     }
     if c.leaf_settle != dc.leaf_settle {
         let mode = match c.leaf_settle {

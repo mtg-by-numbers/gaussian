@@ -5,7 +5,7 @@
 //! `search[k=v;k=v]` with the run file's `[seat.search]` keys and ranges
 //! (`crates/gx-bench/examples/play/search.rs`, "Search settings" in
 //! `runs/README.md`): `strategy` (`tree` or `flat`), `sims`, `worlds`,
-//! `max_steps`, `limit`, `cpuct`. `cpuct` is read as a decimal and converted
+//! `max_steps`, `limit`, `cpuct`, `tt`, `edge_state`. `cpuct` is read as a decimal and converted
 //! to the Q16 `u32` the tree reads, as that file does with
 //! [`gx_search::tree::node::ONE`]. A key whose feature is not built yet is
 //! reserved, as it is there: it is read, and any value but its default is
@@ -48,6 +48,10 @@ pub struct SearchSettings {
     pub limit: u8,
     /// The tree's exploration constant, in Q16.
     pub cpuct: u32,
+    /// A transposition table at tree nodes ([`Config::tt`]).
+    pub tt: bool,
+    /// The public-state digest in edge keys ([`Config::edge_state`]).
+    pub edge_state: bool,
 }
 
 impl SearchSettings {
@@ -59,6 +63,8 @@ impl SearchSettings {
         max_steps: Config::DEFAULT.walk_cap,
         limit: Config::DEFAULT.candidates,
         cpuct: Config::DEFAULT.cpuct,
+        tt: Config::DEFAULT.tt,
+        edge_state: Config::DEFAULT.edge_state,
     };
 
     /// The settings as a [`Config`] a searcher reads. A `Config` field these
@@ -70,6 +76,8 @@ impl SearchSettings {
         c.walk_cap = self.max_steps;
         c.candidates = self.limit;
         c.cpuct = self.cpuct;
+        c.tt = self.tt;
+        c.edge_state = self.edge_state;
         c
     }
 }
@@ -224,13 +232,19 @@ pub fn parse(text: &str, caps: &SearchCaps) -> Result<SearchSettings, String> {
             "rollout_random" => reserved(key, boolean(key, got)?, false)?,
             "dedupe_rollouts" => reserved(key, boolean(key, got)?, false)?,
             "node_cache" => reserved(key, integer(key, got)?, 0)?,
-            "tt" => reserved(key, boolean(key, got)?, false)?,
+            "tt" => s.tt = boolean(key, got)?,
             "tt_entries" => reserved(key, integer(key, got)?, 4096)?,
-            "edge_state" => reserved(key, boolean(key, got)?, false)?,
+            "edge_state" => s.edge_state = boolean(key, got)?,
             "name_keys" => reserved(key, boolean(key, got)?, false)?,
             "noise" => reserved(key, boolean(key, got)?, false)?,
             "temp" => reserved(key, number::<f64>(key, got)?, 0.0)?,
-            "prior_top_k" => reserved(key, integer(key, got)?, 0)?,
+            "prior_top_k" => {
+                if integer(key, got)? != 0 {
+                    return Err(
+                        "`prior_top_k` is not settable on a hosted search seat; only 0".into(),
+                    );
+                }
+            }
             // The run file reads 1 as "unset" and compares the rest to 0.
             "discount" => {
                 let d: f64 = number(key, got)?;

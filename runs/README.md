@@ -99,9 +99,9 @@ meaning is the same, in snake case; a gaussian-only concept gets its own name.
 | `rollout_random` | none | The walk's policies draw from their per-simulation seed. Today `Fixed` and `Heuristic` ignore the seed `reset` passes, so two simulations of one world walk the same line | `false` | reserved |
 | `dedupe_rollouts` | none | A simulation whose world and line repeat an earlier one is counted once | `false` | reserved |
 | `node_cache` | `NodeCache` | Tree nodes whose engine state is kept, so a simulation resumes there; cost only, never the choice | `0` | reserved |
-| `tt` | none (`NodeCache` is a different cache) | A transposition table at tree nodes: one entry per position, however it was reached (queued as SRCH-X1a) | `false` | reserved |
+| `tt` | none (`NodeCache` is a different cache) | A transposition table at tree nodes: one entry per position, however it was reached (`Config::tt`); also a key of a hosted search seat | `Config::DEFAULT.tt` (`false`) | built |
 | `tt_entries` | none | The table's entries, with `tt` | `4096` | reserved |
-| `edge_state` | none | A public-state digest in edge keys (queued as SRCH-K1, which makes `true` the default when it lands) | `false` | reserved |
+| `edge_state` | none | A public-state digest in edge keys (`Config::edge_state`); the default is `Config::DEFAULT`'s, and `false` is a different arm, named in the row's label; also a key of a hosted search seat | `Config::DEFAULT.edge_state` (`true`) | built |
 | `name_keys` | `NameKeys` | An object the root did not show is keyed by its card, never its slot (`tree/key.rs`) | `false` | reserved |
 | `noise` | `Noise` (+ `DirichletAlpha`, `DirichletEps`) | Dirichlet noise on the root prior (self-play generation) | `false` | reserved |
 | `temp` | `Temp` | The move is drawn in proportion to visits^(1/`temp`) instead of the most visited | `0.0` | reserved |
