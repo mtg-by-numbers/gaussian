@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 607.1c | An ability can be linked to itself | `gx-compile::layout` same ability writes and reads | `compile` | unknown: not audited; gx n/a: definition allowing an ability to link to itself |
 | 607.1d | Linked across a permanent and the token or emblem it made | `gx-state::store` linked-ability record keyed on the creator, read by the made object | `table` | unknown: not audited; gx n/a: definition of links across a permanent and its token or emblem |
 | 607.2 | Kinds of linked abilities | `gx-core::chosen` marks; `gx-prog::filter` atoms `CHOSEN_TYPE` and `CHOSEN_COLOUR`; `gx-view::chars::chosen` (layer 4); lowered by `gx-front::lower::enter` (the entry choice, `Entry::choose`, and the `Chosen` filter leaf), `gx-front::lower::cda` (`ChosenType`) and `gx-front::lower::mana` (`Chosen` mana), compiled by `gx-compile::enter`, `filter`, `cda` (tests `chosen_value`; a grant over the chosen type refuses `engine:entry grant chosen`) | `table` | n/a |
-| 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record | `table` | follows |
+| 607.2a | Exile cards, then refer to "the exiled cards" | exile set in a linked-ability record, read into a set register by the `LINKED_SET` op (`gx-core::exec::linked`) | `table` | follows |
 | 607.2b | A replacement exiles cards, another ability refers to them | exile set written from `gx-core::replace` | `table` | unknown: not audited; gx follows (code read): `LINK` op records exiled cards for the later reference |
 | 607.2c | Put objects onto the battlefield, then refer to them | ObjRef set in a linked-ability record | `table` | unknown: not audited; gx follows (code read): `LINK` records objects put onto the battlefield for later reference |
 | 607.2d | "Choose a value" and the ability that refers to it | linked-ability record value | `table` | partial: one value per object |
@@ -94,7 +94,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -104,6 +104,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | The exiling card leaves and returns: the new object has no exiled cards | 607.2a, 400.7 |
 | Champion a creature, then the champion leaves: that creature returns | 607.2k |
 | A lord pumps only the creature type its own entry choice named, and a creature whose layer-4 static adds that chosen type becomes one | 607.2, 613.1d |
+| Two wardens each exile a creature; one dies and only the card its own ability exiled returns | 607.1, 607.2a |
+| An exiler that left and returned is a new object: its reader finds none of the old exiles | 607.2a, 400.7 |
 | "{T}: add one mana of the chosen colour" adds the colour the permanent chose | 607.2, 106.1 |
 
 </details>
