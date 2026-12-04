@@ -1,0 +1,23 @@
+{
+  "why": "the API fails on one read of a group member: the check passes with a warning naming the reason, because the required `gate` status carries the whole queue (fail open, never fail the world)",
+  "groups": {
+    "b0a1...h0a1": ["1514", "1516"]
+  },
+  "errors": ["repos/o/r/pulls/1516/files?per_page=100"],
+  "pulls": {
+    "1514": {
+      "head": "agy-m1l-18b-counted-reductions",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": ["owner-ok"],
+      "files": ["crates/gx-ir/src/lib.rs"]
+    },
+    "1516": {
+      "head": "agy-qpf540b",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": [],
+      "files": []
+    }
+  }
+}

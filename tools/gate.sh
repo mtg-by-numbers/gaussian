@@ -380,6 +380,10 @@ group_static() {
 	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
 	[ "$PR" != 1 ] || step lanes python3 tools/ci/lanes.py --base "$BASE"
 	step lanes-tests python3 -m unittest tools/ci/test_lanes.py
+	# A protected path (AGENTS.md) lands only with the owner's sign-off, the label owner-ok. It reads the
+	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
+	step owner-ok python3 tools/ci/owner_ok.py --base "$BASE"
+	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
 	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
 	sitestep docs-site docs_site
 	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py

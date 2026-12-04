@@ -1,0 +1,22 @@
+{
+  "why": "a merge group of two entries: the one behind is labelled, the one ahead is not",
+  "groups": {
+    "b0a1...h0a1": ["1514", "1517"]
+  },
+  "pulls": {
+    "1514": {
+      "head": "agy-m1l-18b-counted-reductions",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": ["owner-ok"],
+      "files": ["crates/gx-ir/src/lib.rs"]
+    },
+    "1517": {
+      "head": "agy-m1l-28-mandatory-payment",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": [],
+      "files": ["tools/gate.sh", "crates/gx-core/src/exec/pay.rs"]
+    }
+  }
+}

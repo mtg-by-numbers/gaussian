@@ -1,0 +1,17 @@
+{
+  "why": "a pull request that changes two protected paths with no owner label",
+  "pulls": {
+    "1517": {
+      "head": "agy-m1l-28-mandatory-payment",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": ["lane:pipeline"],
+      "files": [
+        "crates/gx-ir/src/effect.rs",
+        "crates/gx-ir/src/lib.rs",
+        ".github/workflows/pages.yml",
+        "crates/gx-core/src/exec/pay.rs"
+      ]
+    }
+  }
+}

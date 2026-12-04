@@ -1,0 +1,12 @@
+{
+  "why": "a protected pull request that carries the owner's label",
+  "pulls": {
+    "1514": {
+      "head": "agy-m1l-18b-counted-reductions",
+      "author": "adams-shaun",
+      "type": "User",
+      "labels": ["owner-ok"],
+      "files": ["crates/gx-ir/src/lib.rs", "crates/gx-core/tests/cda_costmods.rs", "docs/rules/702-a-costs.md"]
+    }
+  }
+}
