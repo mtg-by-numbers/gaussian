@@ -425,6 +425,38 @@ impl<'a> Sink<'a> {
         true
     }
 
+    /// Adds the ascending run `base..base + len`, as `len` calls of
+    /// [`push`](Self::push) would, in O(1) besides the codes the buffer
+    /// keeps; `false` means stop enumerating. For an operand range whose
+    /// codes are contiguous (a `Choose NAME` list is tens of thousands).
+    pub fn push_range(&mut self, base: u32, len: u32) -> bool {
+        if len == 0 {
+            return true;
+        }
+        let last = base.saturating_add(len - 1);
+        if self.last.is_some_and(|l| base <= l) {
+            self.disorder += 1;
+        }
+        self.last = Some(last);
+        let room = self.out.len().saturating_sub(self.n as usize);
+        for (k, o) in self
+            .out
+            .iter_mut()
+            .skip(self.n as usize)
+            .take(room.min(len as usize))
+            .enumerate()
+        {
+            *o = base + k as u32;
+        }
+        if self.want >= self.n && self.want - self.n < len {
+            self.found = Some(base + (self.want - self.n));
+            self.n = self.want + 1;
+            return false;
+        }
+        self.n += len;
+        true
+    }
+
     /// Codes seen.
     pub fn count(&self) -> u32 {
         self.n

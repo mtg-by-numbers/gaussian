@@ -11,8 +11,8 @@
 //! id), followed by `U = Program::name_count()` universe entries, one per name
 //! id `0..U` in release table order. Duplicates between the two ranges are
 //! harmless (two codes, one outcome). Candidates need no bitset and no copy:
-//! the enumerator pushes `0..S + U` lazily through `Sink::push`, so
-//! `Sink::nth(i)` stops at entry `i`. With `S + U == 0` the choice is skipped
+//! the enumerator pushes `0..S + U` lazily as one `Sink::push_range`
+//! run (O(1), however large the universe), so `Sink::nth(i)` stops at entry `i`. With `S + U == 0` the choice is skipped
 //! and the destination register stays 0 (CR 101.3).
 //!
 //! [`answer`] keeps the chosen index in the frame's pick set; [`deliver_picks`]
@@ -80,11 +80,8 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) {
     let len = total(cx.env.derive.prog);
-    for idx in 0..len {
-        if !sink.push(code(class::CHOOSE, idx)) {
-            return;
-        }
-    }
+    // One contiguous run: `CHOOSE | idx` is `CHOOSE | 0` plus `idx`.
+    sink.push_range(code(class::CHOOSE, 0), len);
 }
 
 /// Answers frame `f` with `action`: `CHOOSE | idx` for `idx < S + U` records
