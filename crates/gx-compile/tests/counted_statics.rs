@@ -227,13 +227,21 @@ fn a_sum_whose_two_arms_differ_in_subtype_refuses() {
 }
 
 #[test]
-fn a_graveyard_count_alone_is_not_a_size_yet() {
-    // The size lowering takes the two-zone sum, not a graveyard count alone.
-    let size = Value::Count(Box::new(graveyards(Filter::Card)));
-    assert_eq!(
-        part(IrScope::This, counted_size(size)),
-        Err("engine:cda count".to_owned())
-    );
+fn a_graveyard_count_alone_is_a_size() {
+    // CR 604.3, 613.4a: "the number of creature cards in all graveyards"
+    // sets the size, the cards of every graveyard counted; "in your
+    // graveyard" counts its owner's.
+    let creatures = Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)]);
+    let size = Value::Count(Box::new(graveyards(creatures.clone())));
+    let p = part(IrScope::This, counted_size(size)).expect("the size compiles");
+    assert_eq!(p.op, Op::SetPtCount(u64::from(CREATURE) | COUNT_YARD));
+    let yours = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Card,
+    }));
+    let p = part(IrScope::This, counted_size(yours)).expect("the size compiles");
+    assert_eq!(p.op, Op::SetPtCount(REL_YOU | COUNT_YARD));
 }
 
 #[test]

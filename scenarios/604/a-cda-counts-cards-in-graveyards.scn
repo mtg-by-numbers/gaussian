@@ -1,0 +1,68 @@
+# A characteristic-defining ability can set a creature's power and toughness
+# to the number of cards of a type in all graveyards (CR 604.3, 613.4a). It
+# works in every zone: in hand it counts the three creature cards in the
+# graveyards, and on the battlefield a card leaving a graveyard takes a point
+# off. Once it is in a graveyard itself, it counts itself too (604.3). A
+# noncreature card in a graveyard is not counted.
+scenario a-cda-counts-cards-in-graveyards
+cites 604.3 613.4a
+source cr-rule 604.3
+seats 2
+format duel
+tag layer cda
+def "Grave Lurker" creature cost {0} 0/0 cda-pt-count creature in-graveyards
+def "Shambler" creature 2/2
+def "Plain Relic" artifact
+
+[setup]
+card p1 hand "Grave Lurker" as @lurker
+card p1 graveyard "Shambler" as @own
+card p2 graveyard "Shambler" as @a
+card p2 graveyard "Shambler" as @b
+card p2 graveyard "Plain Relic"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @lurker 3
+toughness @lurker 3
+
+[actions]
+p1 cast @lurker
+p1 pass
+p2 pass
+
+[expect]
+zone @lurker battlefield
+new-object @lurker
+power @lurker 3
+toughness @lurker 3
+
+[actions]
+p2 op MOVE @a exile
+
+[expect]
+power @lurker 2
+toughness @lurker 2
+
+[actions]
+p1 op ADD_COUNTERS @lurker +1/+1 1
+
+# CR 613.4a, 613.4c: the counted size is set in layer 7a and the counter
+# adds its point after it.
+[expect]
+power @lurker 3
+toughness @lurker 3
+
+[actions]
+p1 op MOVE @lurker graveyard
+
+# In p1's graveyard with one creature card in each graveyard besides it; the
+# counter did not come along (CR 400.7).
+[expect]
+zone @lurker graveyard
+new-object @lurker
+power @lurker 3
+toughness @lurker 3

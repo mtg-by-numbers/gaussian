@@ -357,6 +357,18 @@ pub(super) fn seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     })
 }
 
+/// A step trigger's player relation: [`seat_of`]'s, or "the controller of
+/// the object this is attached to" (CR 303.4, 603.2), which only a step row
+/// reads (`gx-core::trigger::program`).
+pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    match p {
+        PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)) => {
+            Ok(seat::HOST_CONTROLLER)
+        }
+        _ => seat_of(p),
+    }
+}
+
 /// Splits "this" (`SameObject(Source)`) or "another" (its negation) off
 /// the top of a trigger's object filter (CR 109.2, 603.6a): the relation
 /// and the rest.

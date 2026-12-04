@@ -51,6 +51,18 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "each-end-step",
         on: |_| (On::Step(END), seat::ANY),
     },
+    // CR 303.4, 603.2: "the upkeep of enchanted creature's controller".
+    TriggerWord {
+        name: "host-upkeep",
+        on: |m| {
+            let who = if m == Mutation::HostUpkeepIsYours {
+                seat::YOU
+            } else {
+                seat::HOST_CONTROLLER
+            };
+            (On::Step(m.upkeep_trigger()), who)
+        },
+    },
     TriggerWord {
         name: "main1",
         on: |m| {

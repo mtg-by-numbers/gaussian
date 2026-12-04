@@ -16,8 +16,10 @@ pub const WORDS: &[Word] = &[];
 ///
 /// `begin-combat`, `end-combat`, `end-step` and `main1` fire on the
 /// controller's own step (CR 500.6, 507.1, 511.2, 513.1); `each-end-step` on
-/// any seat's end step.
+/// any seat's end step; `host-upkeep` on the upkeep of the controller of the
+/// object the source is attached to (CR 303.4, 603.2).
 pub const TRIGGERS: &[&str] = &[
+    "host-upkeep",
     "begin-combat",
     "end-combat",
     "end-step",

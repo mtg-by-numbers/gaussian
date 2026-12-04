@@ -101,6 +101,9 @@ group! {
     /// The first main phase reads as the second and the second as the first:
     /// "precombat" and "postcombat" main phase triggers swap (CR 505.1b).
     MainPhasesSwapped,
+    /// "At the beginning of the upkeep of enchanted creature's controller"
+    /// triggers on its own controller's upkeep instead (CR 303.4, 603.2).
+    HostUpkeepIsYours,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -143,6 +146,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::WrongSeatBlocked, &["506.3e"]),
     (M::MainPhasesSwapped, &["505.1b"]),
 ];
+
+/// Claim-scoped wrong engines: CR ids and the scenario file stems each
+/// must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::HostUpkeepIsYours,
+    &["503.1a"],
+    &["an-auras-upkeep-trigger-follows-the-enchanted-permanents-controller"],
+)];
 
 /// What the mutation saw before an action: the stack's size.
 struct Saved {
