@@ -104,6 +104,13 @@ pub trait Program {
     fn has_triggers(&self) -> bool {
         false
     }
+    /// Whether any card of the program has a static ability: a flag the
+    /// program keeps, so a game with none never asks [`statics`](Self::statics)
+    /// per slot (`ce`'s rebuild and quiet test, CR 604.5, 604.6). True by
+    /// default, so a program that keeps no such flag answers every slot.
+    fn has_statics(&self) -> bool {
+        true
+    }
     /// Whether any card has two or more `{T}`-only mana abilities (precomputed
     /// so false counts only each source's first ability; 05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
@@ -516,6 +523,9 @@ macro_rules! forward_program {
         }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
+        }
+        fn has_statics(&$s) -> bool {
+            $inner.has_statics()
         }
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)

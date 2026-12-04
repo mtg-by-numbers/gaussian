@@ -13,13 +13,14 @@
 //! a program filter, in a table sorted by (routine, part) (06 "Static
 //! scopes"). Each static's condition code and argument are kept by card and
 //! printed index (`Program::static_cond`, `Program::static_cond_arg`,
-//! CR 726.5, 611.3a), with the two program-level facts the engine reads to
-//! skip the work (`Program::has_static_conds`,
+//! CR 726.5, 611.3a), with the program-level facts the engine reads to
+//! skip the work (`Program::has_statics`, `Program::has_static_conds`,
 //! `Program::has_dynamic_static_conds`, `Program::has_unless_rules`).
 //!
 //! Cost: the `Static` lists are built once with the program; a read is two
 //! vector indexes. A card with no static answers an empty slice, which is
-//! all a program of the proof-of-concept decks ever answers.
+//! all a program of the proof-of-concept decks ever answers - and such a
+//! program says so once, through `has_statics`, so `ce` never asks per slot.
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -61,6 +62,9 @@ pub struct Statics {
     dynamic_any: bool,
     /// Some static is an "unless" lift (`Program::has_unless_rules`).
     unless_any: bool,
+    /// Some card has a static ability (`Program::has_statics`): a fact of the
+    /// table, so a game whose cards have none never asks `statics` per slot.
+    any: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
 }
@@ -118,6 +122,7 @@ impl Statics {
         let mut by_card = Vec::with_capacity(rows.len());
         let mut conds = Vec::with_capacity(rows.len());
         let (mut conds_any, mut dynamic_any, mut unless_any) = (false, false, false);
+        let mut any = false;
         let mut filters = Vec::new();
         for (k, r) in rows.iter().enumerate() {
             let mut v = Vec::with_capacity(r.statics.len());
@@ -151,6 +156,7 @@ impl Statics {
                 unless_any |= s.cond == static_cond::UNLESS_OTHER_POWER;
                 c.push((s.cond, s.arg));
             }
+            any |= !v.is_empty();
             by_card.push(v);
             conds.push(c);
         }
@@ -160,6 +166,7 @@ impl Statics {
             conds_any,
             dynamic_any,
             unless_any,
+            any,
             filters,
         })
     }
@@ -170,6 +177,13 @@ impl Statics {
             .checked_sub(1)
             .and_then(|k| self.by_card.get(k))
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether some card has a static ability (`Program::has_statics`): a
+    /// fact of the table, so a game with none keeps `ce`'s rebuild and quiet
+    /// test off the per-slot lookup (CR 604.5, 604.6).
+    pub fn any(&self) -> bool {
+        self.any
     }
 
     /// Whether some static carries a condition (`Program::has_static_conds`).

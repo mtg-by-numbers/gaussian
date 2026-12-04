@@ -453,6 +453,9 @@ fn add_statics(
     b.special |= (u32::from(monarch) * head::special::MONARCH)
         | (u32::from(blessing) << head::special::BLESSING_SHIFT);
     let mut bases = 0u8;
+    // A program with no static ability answers no slot's statics: one flag
+    // test, not one lookup per slot (`Program::has_statics`).
+    let statics_on = prog.has_statics();
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
@@ -461,7 +464,7 @@ fn add_statics(
         // store follows layer 2 back (CR 613.1b): one OR per slot. Only the
         // low nibble is the base; the high one is reserved (D8).
         bases |= slot.ctl_base;
-        if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
+        if !statics_on || slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
             continue;
         }
         let face = crate::chars::printed_face(prog, slot.card, slot.face);
