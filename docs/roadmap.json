@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-04T14:10",
+  "as_of": "2026-12-04T20:46",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -48,7 +48,7 @@
           "start": "2026-12-10",
           "end": "2026-12-10",
           "state": "planned",
-          "measure": "341 of 400; 59 cards blocked by 85 kinds",
+          "measure": "353 of 400; 46 cards blocked by 58 refusal kinds",
           "after": [
             "M1-TAIL",
             "M1-CMDR"
@@ -63,7 +63,7 @@
           "start": "2026-12-12",
           "end": "2026-12-12",
           "state": "planned",
-          "measure": "verdict NOT MET; issue #1548 open",
+          "measure": "verdict NOT MET: 46 cards blocked by 58 refusal kinds; issue #1548 open",
           "after": [
             "M1B",
             "M1-VERDICT",
@@ -131,7 +131,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "96 story issues open, unranked",
+          "measure": "91 story issues open, unranked",
           "after": [],
           "gate": "a rules lane now; ranking is scoping item 3 of the 12-04 plan",
           "done_when": "stories are ranked by rules a lockstep difference cites, then rules real-deck games reach; each closes with a scenario and a mutant; rules nothing reaches wait"
@@ -165,7 +165,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "run by hand twice; patched build in work",
+          "measure": "both directions run by hand: the follower reads a leader's answers, so either engine can lead (#1933, #1960); no standing daily run yet",
           "after": [],
           "gate": "signed (D-AUD-5e), report-only",
           "done_when": "a standing run plays fresh seeds decision by decision against the fast reference engine, on the substituted lists now and on each real list as it clears; identical share, depth and difference classes are published daily"
@@ -190,7 +190,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "leader, follower and gorge driver write and follow the M record; offered-source sets report-only (XPAY4, XPAY5); payment class not yet zero",
+          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero",
           "after": [
             "X-ADAPT"
           ],
@@ -217,9 +217,9 @@
           "id": "B0",
           "name": "Review rounds of main so far",
           "start": "2026-11-29T08:00",
-          "end": "2026-12-04T14:10",
+          "end": "2026-12-04T20:46",
           "state": "done",
-          "measure": "196 of 198 bug issues closed",
+          "measure": "206 of 211 bug issues closed",
           "after": [],
           "gate": "none",
           "done_when": "done"
@@ -231,7 +231,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "2 bug issues open of 198; the rest wait in grouped issues",
+          "measure": "5 bug issues open of 211; one engine (#1994), four server, record or tooling",
           "after": [
             "F3"
           ],
@@ -244,7 +244,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "planned",
-          "measure": "four shipped limits have no brief",
+          "measure": "six merged compile-gap pull requests each name a leftover with no brief (#2008, #2026, #2034, #2036, #2039, #2048)",
           "after": [],
           "gate": "none",
           "done_when": "every partial row of the rule map and every declared limit in a merged pull request names a queued brief"
@@ -255,7 +255,7 @@
           "start": "2026-12-05",
           "end": "2026-12-10",
           "state": "planned",
-          "measure": "label check in; three classes open",
+          "measure": "label, test-data listing and census-data checks in (#2020, #2031); the other classes open",
           "after": [
             "B1"
           ],
@@ -280,7 +280,7 @@
           "start": "2026-12-03",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "facts word, link registry, shared LKI row in; features word queued",
+          "measure": "facts word, link registry (CORE-2 links, CORE-3 word choice), target look-back end to end (#1896, #1911), shared LKI row in; features word queued",
           "after": [],
           "gate": "signed (standing architecture rule)",
           "done_when": "the queued chains merge; no card family brief waits on them"
@@ -291,7 +291,7 @@
           "start": "2026-12-04",
           "end": "2026-12-07",
           "state": "active",
-          "measure": "granted trigger op and a Role's attack trigger in; granted activated and mana abilities queued",
+          "measure": "granted trigger op, a Role's attack trigger and the grant-ability IR variant lowered, refused by name in compile (#2052); activated and mana abilities queued",
           "after": [],
           "gate": "none",
           "done_when": "granted triggered, activated and mana abilities lower and apply at layer 6 (CR 613.1f), each with a scenario and a mutant"
@@ -316,9 +316,9 @@
           "id": "M1-FAM",
           "name": "Card families lowered and compiled so far",
           "start": "2026-12-02T07:18",
-          "end": "2026-12-04T14:10",
+          "end": "2026-12-04T20:46",
           "state": "done",
-          "measure": "254 to 341 of 400 in two days",
+          "measure": "254 to 353 of 400 in two days",
           "after": [
             "M1-BASE"
           ],
@@ -332,7 +332,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "active",
-          "measure": "341 of 400 compile; 59 cards blocked; about 24 M1 briefs queued",
+          "measure": "353 of 400 compile; 46 cards blocked; 58 refusal kinds, the largest blocking 4 cards",
           "after": [],
           "gate": "none",
           "done_when": "no refusal kind blocks three or more cards in the four lists"
@@ -341,9 +341,9 @@
           "id": "M1-CMDR",
           "name": "Commanders: four of four compile",
           "start": "2026-12-04",
-          "end": "2026-12-06",
-          "state": "active",
-          "measure": "3 of 4",
+          "end": "2026-12-04T20:46",
+          "state": "done",
+          "measure": "4 of 4",
           "after": [],
           "gate": "none",
           "done_when": "the measure prints cmdrs_compile=4/4"
@@ -355,7 +355,7 @@
           "start": "2026-12-04",
           "end": "2026-12-06",
           "state": "active",
-          "measure": "soak loop classes fixed (#1787, #1792); replayable soak bundles and a batched four-seat runner in; looping games untraced (#1771)",
+          "measure": "soak loop classes fixed (#1787, #1792); each named capacity stall replayed with the pool that ran out (#2054); a seed that no longer stalls reports drift (#2067)",
           "after": [],
           "gate": "none",
           "done_when": "200 seeds per policy on the substituted lists end with zero decision-cap aborts and zero capacity stalls (CR 601.2, 106.4, 732.1)"
@@ -364,10 +364,10 @@
           "id": "M1-TAIL",
           "links": {"branch": "^(agy-m1t-|bd-batch-m1t)"},
           "name": "Long tail: items ranked by cards cleared",
-          "start": "2026-12-06",
+          "start": "2026-12-04",
           "end": "2026-12-10",
-          "state": "planned",
-          "measure": "59 cards blocked by 85 kinds; M1 tail briefs queued, rest to write",
+          "state": "active",
+          "measure": "46 cards blocked by 58 refusal kinds; the ranked tail lands a lane at a time (M1S-4, M1S-5, M1T-7, M1T-8, M1T-10, M1T-13, M1T-14b)",
           "after": [
             "M1-SHARED",
             "WS"
@@ -381,7 +381,7 @@
           "start": "2026-12-08",
           "end": "2026-12-12",
           "state": "planned",
-          "measure": "not run on real lists yet",
+          "measure": "run on the four committed lists: NOT MET at the link, 46 cards blocked; not on every merge yet",
           "after": [
             "M1-TAIL"
           ],
@@ -397,7 +397,7 @@
           "id": "F0",
           "name": "Built: gate, merge queue, pins, brief queue",
           "start": "2026-11-29T05:30",
-          "end": "2026-12-04T14:10",
+          "end": "2026-12-04T20:46",
           "state": "done",
           "measure": "one required check, batches, file queue",
           "after": [],
@@ -411,7 +411,7 @@
           "start": "2026-12-04",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "S-a (forward macro, slot codec) and S-c1 (plan codes) in; S-b and the rest to design",
+          "measure": "S-a (forward macro, slot codec) and S-c1 (plan codes) in; M1T, M1-IR2 and core-rules seams appended once each (#1893, #1948, #1977); S-b to design",
           "after": [],
           "gate": "signed (D-NW-2, D-NW-3); no behaviour change, proven by equal census ids and ledger",
           "done_when": "the M1 tail and every later family edit only their own files: hooks, program codes and compile registration each take one line per family, and the 14 gate rows stay within 0.25%"
@@ -477,7 +477,7 @@
           "start": "2026-12-06",
           "end": "2026-12-09",
           "state": "planned",
-          "measure": "one merge in six is a pins pull request (11 of 70 since Dec 04 05:58)",
+          "measure": "one merge in five is a pins pull request (32 of 164 since Dec 04 14:10)",
           "after": [
             "F4"
           ],
@@ -561,10 +561,10 @@
         {
           "id": "FAM-TAF",
           "name": "Lowering families: shapes, sets after a move, cost parts",
-          "start": "2026-12-10",
+          "start": "2026-12-04",
           "end": "2026-12-17",
-          "state": "planned",
-          "measure": "339, 149 and 130 cards clear alone, over 117 lists",
+          "state": "active",
+          "measure": "339, 149 and 130 cards clear alone over 117 lists; a chosen permanent moved (#2057: 219 to 164 shapes) and a permanent moved as a cost (#2060) lower",
           "after": [
             "M1B"
           ],
@@ -620,7 +620,7 @@
           "start": "2026-12-04T10:43",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; HB3 to HB10 queued",
+          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; HB3 to HB9 in, HB10 queued",
           "after": [
             "BOT-H"
           ],
@@ -634,7 +634,7 @@
           "start": "2026-12-04",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "flat playout planner, the honest simulation loop and four report-only Commander search-sim rows in",
+          "measure": "flat playout planner, the simulation loop and four report-only Commander search-sim rows in; pay plans and the duplicate-rollout and revisit-rate measures in (#1992, #2009, #2021, #2023)",
           "after": [],
           "gate": "owner accepts the search plan; else after M1",
           "done_when": "bench rows for a tree simulation at three budgets are in the committed bench data and repeat exactly"
@@ -658,7 +658,7 @@
           "start": "2026-12-04T11:49",
           "end": "2026-12-14",
           "state": "active",
-          "measure": "PUCT tree with max-n opponents, semantic edge keys and macro edges in; first tree-against-heuristic A/B report-only; heuristic leaf waits on hbot",
+          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); leaf waits on hbot",
           "after": [
             "S0",
             "S1"
@@ -683,10 +683,10 @@
         {
           "id": "S4",
           "name": "Search S4: held worlds, resume, early stop",
-          "start": "2026-12-15",
+          "start": "2026-12-04",
           "end": "2026-12-23",
-          "state": "planned",
-          "measure": "waits on S2 and S3",
+          "state": "active",
+          "measure": "each world dealt once and copied after (#2046), an exact gap stop (#2037), no repeated (candidate, world) pair (#2013) in; resume left",
           "after": [
             "S2",
             "S3"
@@ -752,10 +752,10 @@
         {
           "id": "S6",
           "name": "Search S6: hosted search seat",
-          "start": "2026-12-22",
+          "start": "2026-12-04",
           "end": "2026-12-29",
-          "state": "planned",
-          "measure": "waits on S3, S4 and the human seat",
+          "state": "active",
+          "measure": "a search seat in the server with caps, answering through a base policy outside its searched points (#2045); strength gates wait on S3",
           "after": [
             "S3",
             "S4",
@@ -838,15 +838,15 @@
         {
           "id": "SVC",
           "name": "Service phases, spectator, WASM client",
-          "start": "2026-12-31",
+          "start": "2026-12-04",
           "end": "2026-12-31",
-          "state": "planned",
+          "state": "active",
           "open": true,
-          "measure": "parked",
+          "measure": "watcher lines and watching tables in (#2035, #2042); finished records carry their source seat, replay checked (#2029); phases and WASM held",
           "after": [
             "M3"
           ],
-          "gate": "owner unparks",
+          "gate": "signed (D-SVC-REPLAY-OBS)",
           "done_when": "not before the owner's decision"
         },
         {
@@ -888,7 +888,7 @@
           "start": "2026-12-04",
           "end": "2026-12-08",
           "state": "active",
-          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; SP4, PERF-RC1 left",
+          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; a size counts over its members (#1889), one reach per batch (#1947); SP4, PERF-RC1 left",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "the activation listing tests the full potential first, the chars refresh visits its own dirty slots, and real-card start-up skips the re-hash, each with equal game hashes and no gated row up"
@@ -899,7 +899,7 @@
           "start": "2026-12-03",
           "end": "2026-12-12",
           "state": "active",
-          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888); no list of costs",
+          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888, #1986, #1989); no list of costs",
           "after": [],
           "gate": "owner signs each cost",
           "done_when": "every signed cost has a merged lane that recovers at least as much; the list is a file in the repository"
@@ -923,7 +923,7 @@
           "start": "2026-12-04",
           "end": "2026-12-10",
           "state": "active",
-          "measure": "payment test narrowed, empty pool shortcut, reuse rate measured report-only, memo records in; listing memo queued",
+          "measure": "payment test narrowed, empty pool shortcut, reuse rate report-only, memo records in; reserved-source walk its own function (#1976); listing memo queued",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "a seat's priority listing is reused while nothing it reads changed, with equal game hashes and no gated row up"
@@ -940,7 +940,7 @@
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "roadmap edited by a lane every 6 hours",
+          "measure": "roadmap and site in step every 6 hours; article 15 (what a search remembers) and 16 (filters) in, with the 32-core scaling page (#1993)",
           "after": [
             "F4"
           ],
