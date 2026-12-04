@@ -1,7 +1,7 @@
 # A spell cast with flashback is exiled instead of going to its owner's
 # graveyard when it is countered and leaves the stack (CR 702.34a).
 scenario a-flashback-spell-is-exiled-when-it-is-countered
-cites 702.34a
+cites 702.34 702.34a
 source cr-rule 702.34a
 seats 2
 format duel

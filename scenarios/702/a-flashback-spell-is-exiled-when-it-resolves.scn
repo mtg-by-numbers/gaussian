@@ -2,7 +2,7 @@
 # cost, and exiles it instead of putting it anywhere else when it leaves the
 # stack after resolving (CR 702.34a).
 scenario a-flashback-spell-is-exiled-when-it-resolves
-cites 702.34a
+cites 702.34 702.34a
 source cr-rule 702.34a
 seats 2
 format duel

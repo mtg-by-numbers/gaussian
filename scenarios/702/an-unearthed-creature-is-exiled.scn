@@ -3,7 +3,7 @@
 # 603.7, 614.1a). Moving the card back from exile creates a new object that is
 # no longer unearthed (CR 400.7).
 scenario an-unearthed-creature-is-exiled
-cites 702.84a
+cites 702.84 702.84a
 source cr-rule 702.84a
 seats 4
 format commander

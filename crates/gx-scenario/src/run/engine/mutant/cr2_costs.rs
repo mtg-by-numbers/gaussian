@@ -157,7 +157,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
-    (M::FlashbackStaysInGraveyard, &["702.34a"]),
+    (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
     (M::AffinityCountsNothing, &["702.41", "702.41a"]),
     (M::AffinityFirstOnly, &["702.41b"]),
     (M::ModesRunFirstOnly, &["700.2a"]),
