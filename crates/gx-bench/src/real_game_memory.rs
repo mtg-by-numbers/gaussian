@@ -163,9 +163,14 @@ fn attack_target(lives: &[Option<i32>; SEATS], seed: u64, seat: u8, turn: u32) -
 }
 
 impl RealWorld {
-    /// The Commander policy's attack answer for `seat`: the first listed attack
-    /// on the opponent [`attack_target`] names (`None` when none is listed).
+    /// The attack answer for `seat`. The Commander policy takes the first
+    /// listed attack on the opponent [`attack_target`] names; the fixed policy
+    /// keeps the first listed attack, the answer `gx-policy`'s fixed policy
+    /// (the server's bot clients) gives. `None` when none is listed.
     fn attack_pick(&self, seat: u8, codes: &[u32]) -> Option<usize> {
+        if self.policy != Policy::Commander {
+            return codes.iter().position(|&x| class_of(x) == class::ATTACK);
+        }
         let mut lives = [None; SEATS];
         for &x in codes {
             if let legal::operand::Action::Attack {
