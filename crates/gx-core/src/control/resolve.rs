@@ -50,10 +50,12 @@ use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::target;
 
 pub(crate) mod battle;
+pub(crate) mod begin_cast;
 pub(crate) mod fused;
 mod levels;
 mod linked;
 mod tail;
+use begin_cast::begin_cast;
 use levels::{apply_case_solve, apply_class_level};
 pub use tail::has_tail;
 use tail::init_tail;
@@ -183,35 +185,25 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // 608.2g: a cast during the resolution. The frame keeps its state,
         // then the `Cast` frame goes above it; the op runs again once it pops.
-        Err(ExecError::Cast { pc, card, flags }) => {
-            suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])?;
-            begin_cast(cx, ctl, ObjRef::from_u32(card), flags)
+        Err(ExecError::Cast {
+            pc,
+            card,
+            flags,
+            face,
+            mode,
+        }) => {
+            let kept = (regs, pc, [u64::from(iter), u64::from(aux)]);
+            begin_cast(
+                cx,
+                (f, kept),
+                (ctl, ObjRef::from_u32(card), flags),
+                (face, mode),
+            )
         }
         Err(e) => {
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
-}
-
-/// 608.2g: pushes the `Cast` frame for a cast during resolution.
-#[cold]
-#[inline(never)]
-fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    ctl: u8,
-    card: ObjRef,
-    flags: u16,
-) -> Result<Flow, StepError> {
-    if flags & crate::exec::cast_flag::NEW_TARGETS != 0 {
-        cast::begin_new_targets(cx, ctl, card)?;
-    } else if flags & crate::exec::cast_flag::TRANSFORMED != 0 {
-        let free = flags & crate::exec::cast_flag::FREE != 0;
-        cast::begin_resolving_transformed(cx, ctl, card, free)?;
-    } else {
-        let free = flags & crate::exec::cast_flag::FREE != 0;
-        cast::begin_resolving(cx, ctl, card, free)?;
-    }
-    Ok(Flow::Continue)
 }
 
 /// Execution context for a resolving spell or ability: seats, `ctx.source`

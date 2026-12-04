@@ -1,0 +1,44 @@
+# A card cast during a resolution (CR 608.2g) is a split card whose left
+# half targets a creature and no creature is on the battlefield: that half
+# cannot be cast, so it is not offered, and with one castable half left no
+# choice is asked (709.3a: "Only the chosen half is evaluated to see if it
+# can be cast."). The cast pays the right half's cost, {U}, from the pool.
+scenario a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast
+cites 608.2g 709.3a
+source cr-rule 709.3a
+seats 2
+format duel
+tag faces cast resolution
+def "Snap and Frost" instant cost {B}{U} half "Snap Half" half "Frost Half" layout split
+def "Snap Half" instant cost {B} target creature does "DESTROY r0; RET"
+def "Frost Half" instant cost {U} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Moon Call" sorcery cost {0} does "TAKE_TOP s0, ctx.controller, #1; CAST s0, #0, #65535; RET"
+
+[setup]
+card p1 hand "Moon Call" as @call
+card p1 library "Snap and Frost" as @sf
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+
+[expect]
+zone @call graveyard
+zone @sf stack
+pool p1 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+zone @sf graveyard
+decision p1 priority main1

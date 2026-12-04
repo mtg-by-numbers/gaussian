@@ -15,8 +15,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 709 | Group title | none | `definition` | none |
 | 709.1, 709.2 | Two faces on one card; it is one card | `gx-compile::layout` split layout, left and right rows | `compile` | follows: one object, two faces |
-| 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice | `frame` | follows |
-| 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates | `view` | follows |
+| 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice; a cast during a resolution (608.2g) asks the half in `gx-core::exec::sets::cast` over the same `cast::face_options` table (`scenarios/608/a-split-card-cast-by-a-resolving-effect-is-cast-as-the-half-its-controller-picks.scn`) | `frame` | follows |
+| 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates; a cast during a resolution tests a mana-value cap and the targets per half (`gx-core::exec::sets::cast`, `gx-core::control::resolve::begin_cast`; `scenarios/608/a-mana-value-cap-is-tested-against-the-half-being-cast.scn`, `scenarios/608/a-half-with-no-legal-target-is-not-offered-to-a-resolving-cast.scn`) | `view` | follows |
 | 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
 | 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unbuilt |
 | 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
