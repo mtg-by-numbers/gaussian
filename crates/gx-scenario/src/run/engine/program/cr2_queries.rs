@@ -7,7 +7,7 @@
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
-use crate::run::engine::mutant::cr2_queries::M;
+use crate::run::engine::mutant::cr2_queries::{M, first_seat_only};
 
 /// The `queries` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -80,6 +80,7 @@ fn rewrite(m: M, t: &str) -> String {
             .collect::<Vec<_>>()
             .join(";"),
         M::StopsWhenGone => t.replace("EXILE ctx.self;", "EXILE ctx.self; RET;"),
+        M::EachStepPerSeat => first_seat_only(t),
     }
 }
 
