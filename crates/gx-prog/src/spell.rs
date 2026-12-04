@@ -384,6 +384,9 @@ pub enum On {
     /// `Act` event of action `BLOCKERS_DECLARED`, the count in its `c` (see
     /// [`cond::EVENT_N`]). Appended.
     BlockersDeclared,
+    /// Chapter ability N of this Saga (CR 715.2b): an `AddCounters` of lore
+    /// counters on the source; N is `Program::trigger_chapter`. Appended.
+    Chapter,
 }
 
 impl On {
