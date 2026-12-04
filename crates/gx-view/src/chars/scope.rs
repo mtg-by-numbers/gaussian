@@ -12,11 +12,11 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
+mod count;
+
 use super::dep::trial;
-use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, has_subtype, sig, sig_of};
-use crate::ce::part::{
-    COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_YARD, COUNT_YARDS, Op, Part, Rel, zone_bit,
-};
+use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, sig, sig_of};
+use crate::ce::part::{Part, Rel, zone_bit};
 use crate::ce::{self, NO_RECORD};
 use crate::derive::{self, DeriveError, Facts, Program};
 use gx_prog::filter::{self as pf, FilterCx};
@@ -299,91 +299,6 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Counts the phased-in battlefield permanents in the current layer walk
-    /// matching `types_any` (0 any), controller relation `rel` (0 any, 1 `ctl`,
-    /// 2 opponent of `ctl`), and `subtype` (0 none) (CR 604.3, 611.3a,
-    /// 613.1d, 702.26b). Only the battlefield segment is walked, not every
-    /// used slot (06 "Incremental behaviour").
-    pub(super) fn count(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
-        let mut n = 0i32;
-        let bf = zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        );
-        for &si in bf {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & status::PHASED_OUT != 0 {
-                continue;
-            }
-            let Some(w) = self.walk.get(si) else {
-                continue;
-            };
-            let s = sig_of(w);
-            if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
-                continue;
-            }
-            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                continue;
-            }
-            let ok = match rel {
-                1 => w.controller() == ctl,
-                2 => w.controller() != ctl,
-                _ => true,
-            };
-            if ok && (subtype == 0 || has_subtype(self.prog, w, subtype)) {
-                n += 1;
-            }
-        }
-        n
-    }
-
-    /// Counts the cards in graveyards matching `types_any` (0 any, any of its
-    /// bits, CR 205.2a), owner relation `rel` (0 any, 1 `ctl`'s, 2 another
-    /// seat's) and `subtype` (0 none) (CR 604.3, 613.4a). Only the graveyard
-    /// segments are walked. A card its owner no longer has in the game is not
-    /// counted, whatever the segment still holds (CR 800.4a).
-    pub(super) fn count_yards(&self, types_any: u16, rel: u8, ctl: u8, subtype: u16) -> i32 {
-        let mut n = 0i32;
-        for seat in 0..self.f.n {
-            let gy = zone::graveyard(seat);
-            for &si in zone::segment(self.f.order, self.f.zones, self.f.index, gy) {
-                let si = usize::from(si);
-                let Some(slot) = self.f.slots.get(si) else {
-                    continue;
-                };
-                let owner = slot.owner();
-                let ok = match rel {
-                    1 => owner == ctl,
-                    2 => owner != ctl,
-                    _ => true,
-                };
-                if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
-                    continue;
-                }
-                let Some(w) = self.walk.get(si) else {
-                    continue;
-                };
-                let s = sig_of(w);
-                if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                    continue;
-                }
-                if subtype == 0 || has_subtype(self.prog, w, subtype) {
-                    n += 1;
-                }
-            }
-        }
-        n
-    }
-
-    /// Whether seat `ctl` controls a commander it owns in the current layer
-    /// walk (CR 611.3a, 613.1b, 903.3, 702.26b): a phased-in battlefield slot
-    /// whose walked controller and owner are `ctl`, with a commander marker
-    /// and neither a token nor a copy.
     fn controls_commander(&self, ctl: u8) -> bool {
         let bf = zone::segment(
             self.f.order,
@@ -524,60 +439,6 @@ impl Walk<'_, '_> {
     /// [`Self::count`] with a slot's trial entry replacing its walk entry
     /// where `over` holds one (CR 613.8a): the count a layer-4 provider's
     /// trial application would leave. Kept out of the hot `count`.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn count_over(
-        &self,
-        types_any: u16,
-        rel: u8,
-        ctl: u8,
-        subtype: u16,
-        over: &[trial::Copy],
-    ) -> i32 {
-        let mut n = 0i32;
-        let bf = zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        );
-        for &si in bf {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & status::PHASED_OUT != 0 {
-                continue;
-            }
-            let w = match over.iter().find(|c| usize::from(c.slot) == si) {
-                Some(c) => &c.entry,
-                None => match self.walk.get(si) {
-                    Some(w) => w,
-                    None => continue,
-                },
-            };
-            let s = sig_of(w);
-            if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
-                continue;
-            }
-            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                continue;
-            }
-            let ok = match rel {
-                1 => w.controller() == ctl,
-                2 => w.controller() != ctl,
-                _ => true,
-            };
-            if ok && (subtype == 0 || has_subtype(self.prog, w, subtype)) {
-                n += 1;
-            }
-        }
-        n
-    }
-
-    /// [`Self::cond_holds`] against the walk a provider's trial application
-    /// would leave (CR 613.8a): only the card-type count changes.
-    #[cold]
     #[inline(never)]
     pub(super) fn cond_holds_over(&self, e: &CeEntry, over: &[trial::Copy]) -> bool {
         use crate::ce::part::static_cond;
@@ -625,119 +486,6 @@ impl Walk<'_, '_> {
                     .is_some_and(|(s, f)| s.life - i32::from(f.start_life) >= i32::from(n))
             }
             _ => true,
-        }
-    }
-
-    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
-    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
-    /// (its zone segment's length); with [`COUNT_CMDR_MV`], the greatest mana
-    /// value among `ctl`'s commanders ([`Self::commander_mv`]); else the
-    /// objects `p.arg` names — the non-phased battlefield permanents of the
-    /// battlefield segment, the cards of the graveyard segments, or both
-    /// ([`COUNT_YARD`], [`COUNT_PLUS_YARD`]) — matching `p.arg`'s low-16-bit
-    /// card types (0 any), bits 16..18 relation (0 any, 1 you, 2 opponent; the
-    /// controller's for a permanent, the owner's for a card), and bits 32..48
-    /// subtype id (0 none). Only the counted zones are walked, not every used
-    /// slot (06 "Incremental behaviour").
-    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
-        if p.arg & COUNT_CMDR_MV != 0 {
-            return self.commander_mv(ctl, p.arg & COUNT_CMDR_MV_SUM != 0);
-        }
-        if p.arg & COUNT_HAND != 0 {
-            let hand = zone::hand(usize::from(ctl));
-            return zone::header_of(self.f.index, hand)
-                .and_then(|h| self.f.zones.get(h))
-                .map_or(0, |z| i32::from(z.len));
-        }
-        let types_any = p.arg as u16;
-        let rel = ((p.arg >> 16) & 3) as u8;
-        let subtype = (p.arg >> 32) as u16;
-        let mut n = if p.arg & COUNT_YARD != 0 {
-            0
-        } else {
-            self.count(types_any, rel, ctl, subtype)
-        };
-        if p.arg & COUNT_YARDS != 0 {
-            n += self.count_yards(types_any, rel, ctl, subtype);
-        }
-        n
-    }
-
-    /// The greatest mana value among `ctl`'s commanders in the command zone
-    /// or on the battlefield (CR 202.3, 613.4c, 903.3), or the total under
-    /// `sum` (the [`COUNT_CMDR_MV_SUM`] mutation only). The seat record's
-    /// `cmd_card` ids name the cards, and each is matched to its slot by
-    /// owner, commander marker and card id, so the walk reads no battlefield
-    /// slot's committed entry (CR 903.3e).
-    fn commander_mv(&self, ctl: u8, sum: bool) -> i32 {
-        use core::mem::offset_of;
-        use gx_state::store::d13_multiplayer::SeatCmdr;
-        const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
-        let Some(seat) = self.f.seats.get(usize::from(ctl)) else {
-            return 0;
-        };
-        let mut total = 0i32;
-        for k in 0..2 {
-            let at = CARD + 2 * k;
-            let Some(b) = seat.commander.get(at..at + 2) else {
-                continue;
-            };
-            let Ok(bytes) = <[u8; 2]>::try_from(b) else {
-                continue;
-            };
-            let id = u16::from_le_bytes(bytes);
-            if id == 0 {
-                continue;
-            }
-            let found = self.f.slots.iter().find(|s| {
-                s.owner() == ctl
-                    && s.card == id
-                    && gx_state::event::emit::commander::index_of(s.cmdr) == Some(k)
-                    && (s.zone == zone::command(self.f.n) || s.zone == zone::battlefield(self.f.n))
-                    && s.status & (status::PHASED_OUT | status::TOKEN | status::COPY) == 0
-            });
-            let Some(slot) = found else {
-                continue;
-            };
-            let mv = i32::from(self.prog.face(slot.card, slot.face).mana_value);
-            if sum {
-                total += mv;
-            } else {
-                total = total.max(mv);
-            }
-        }
-        total
-    }
-
-    /// Computed `(dp, dt)` for a counted P/T part (`Op::ModPtCount` or
-    /// `Op::SetPtCount`).
-    pub(super) fn pt_count_delta(&self, p: &Part, ctl: u8) -> (i16, i16) {
-        let n = self.pt_count(p, ctl);
-        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-        (
-            clamp(i32::from(p.p).saturating_mul(n)),
-            clamp(i32::from(p.t).saturating_mul(n)),
-        )
-    }
-
-    /// Dynamic counted P/T (`Op::ModPtCount` in 7c, `Op::SetPtCount` in 7a):
-    /// multiplies `(p.p, p.t)` by [`Self::pt_count`] and adds to (7c) or sets
-    /// (7a) every member in `mem`.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
-        let (dp, dt) = self.pt_count_delta(p, ctl);
-        let set = p.op == Op::SetPtCount;
-        for o in derive::members(mem) {
-            if let Some(x) = self.walk.get_mut(o) {
-                if set {
-                    x.power = dp;
-                    x.toughness = dt;
-                } else {
-                    x.power = x.power.saturating_add(dp);
-                    x.toughness = x.toughness.saturating_add(dt);
-                }
-            }
         }
     }
 }

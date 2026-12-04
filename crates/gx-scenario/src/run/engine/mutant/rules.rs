@@ -118,6 +118,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EventGroupDropped, &["603.10"]),
 ];
 
+/// The module each wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[
+    // +1/+1 counters are layer 7c's, which `gx-view::derive` walks (613.4c).
+    (M::PlusCountersUnread, "gx-view::derive"),
+];
+
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact: other scenarios
 /// citing 603.2 have neither a per-recipient damage trigger to break nor a

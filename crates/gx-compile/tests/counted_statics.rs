@@ -9,13 +9,19 @@
 gx_alloc::install!();
 
 use gx_compile::cda::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, REL_OPPONENT, REL_YOU};
+use gx_compile::count::{
+    COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
+    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED,
+};
 use gx_compile::filter::Subtypes;
-use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
+use gx_compile::layout::keyword_bit;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 use gx_compile::statics::{Op, PartRow, Scope, row};
 use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_ir::value::Value;
 
@@ -255,4 +261,162 @@ fn a_counted_pump_keeps_the_static_scope_it_was_made_with() {
     let row = row(&s, &Subtypes::default(), &mut Vec::new()).expect("the pump compiles");
     assert_eq!(row.parts[0].op, Op::ModPtCount(u64::from(CREATURE)));
     assert_eq!(row.parts[0].scope, self_scope());
+}
+
+/// A battlefield count. See [`battlefield`].
+fn field_all(parts: Vec<Filter>) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(parts),
+    }
+}
+
+#[test]
+fn a_count_can_exclude_its_own_source() {
+    // CR 611.3a: "this gets +1/+1 for each other Squirrel on the battlefield"
+    // counts every Squirrel but its own source.
+    let set = field_all(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::Subtype("Stub".into()),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+        ]),
+    ]);
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(
+        p.op,
+        Op::ModPtCount((u64::from(subtype("Stub")) << 32) | COUNT_OTHER_SOURCE)
+    );
+}
+
+#[test]
+fn a_count_can_read_one_keyword() {
+    // CR 702, 611.3a: "for each other creature you control with flying".
+    let set = field_all(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            Filter::Keyword(Keyword::Flying),
+        ]),
+    ]);
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    let flying = keyword_bit(Keyword::Flying);
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(
+            u64::from(CREATURE)
+                | REL_YOU
+                | COUNT_OTHER_SOURCE
+                | (u64::from(flying.trailing_zeros() + 1) << COUNT_KEYWORD_SHIFT)
+        )
+    );
+}
+
+#[test]
+fn a_count_of_two_keywords_refuses_instead_of_reading_one() {
+    // The `arg` carries one keyword index: "with flying and vigilance" is not
+    // a count it can hold, so it refuses rather than reading only the first.
+    let set = field_all(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Keyword(Keyword::Flying),
+        Filter::Keyword(Keyword::Vigilance),
+    ]);
+    assert_eq!(
+        part(IrScope::This, counted_pump(set)),
+        Err("engine:static amount".to_owned())
+    );
+}
+
+#[test]
+fn a_count_can_read_untapped_objects() {
+    // CR 110.5, 611.3a: "for each untapped permanent your opponents control".
+    let set = field_all(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::Controller(Relation::Opponent),
+            Filter::Not(Box::new(Filter::Tapped)),
+        ]),
+    ]);
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(REL_OPPONENT | COUNT_UNTAPPED));
+}
+
+#[test]
+fn a_count_can_read_negated_types() {
+    // CR 205.2, 604.3: "for each noncreature, nonland card in your graveyard"
+    // counts the cards that have neither type.
+    let set = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::AllOf(vec![
+            Filter::Card,
+            Filter::AllOf(vec![
+                Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+                Filter::Not(Box::new(Filter::Type(CardType::Land))),
+            ]),
+        ]),
+    };
+    let p = part(IrScope::This, counted_pump(set)).expect("the pump compiles");
+    let neither = u64::from(CREATURE | LAND);
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(REL_YOU | COUNT_YARD | (neither << COUNT_TYPES_NOT_SHIFT))
+    );
+}
+
+#[test]
+fn a_count_can_exclude_the_object_its_source_is_attached_to() {
+    // CR 301.5f, 303.4m: "enchanted creature gets +1/+1 for each other
+    // creature you control" skips its host, not the Aura.
+    let set = field_all(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Not(Box::new(Filter::SameObject(ObjRef::AttachedToSource))),
+            Filter::Controller(Relation::You),
+        ]),
+    ]);
+    let p = part(IrScope::Attached, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(u64::from(CREATURE) | REL_YOU | COUNT_OTHER_ATTACHED)
+    );
+}
+
+#[test]
+fn a_count_can_read_the_hand_of_its_hosts_controller() {
+    // CR 301.5f, 303.4m, 402.1: "enchanted creature gets +1/+1 for each card
+    // in its controller's hand" counts the host's controller's hand.
+    let set = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::ControllerOf(
+            ObjRef::AttachedToSource,
+        ))),
+        filter: Filter::Card,
+    };
+    let p = part(IrScope::Attached, counted_pump(set)).expect("the pump compiles");
+    assert_eq!(p.op, Op::ModPtCount(COUNT_HAND | COUNT_HAND_HOST));
+}
+
+#[test]
+fn a_count_of_two_subtypes_still_refuses_as_an_amount() {
+    // One subtype id fits the `arg`: "each Dwarf, Equipment and Vehicle you
+    // control" is a disjunction of three, which stays `engine:static amount`.
+    let set = field_all(vec![
+        Filter::Permanent,
+        Filter::AllOf(vec![
+            Filter::AnyOf(vec![
+                Filter::Subtype("Stub".into()),
+                Filter::Subtype("Other".into()),
+            ]),
+            Filter::Controller(Relation::You),
+        ]),
+    ]);
+    assert_eq!(
+        part(IrScope::This, counted_pump(set)),
+        Err("engine:static amount".to_owned())
+    );
 }

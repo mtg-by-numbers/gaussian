@@ -136,6 +136,9 @@ macro_rules! forward_program {
         fn part_filter(&$s, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.part_filter(routine, part)
         }
+        fn has_count_status(&$s) -> bool {
+            $inner.has_count_status()
+        }
         fn mode_targets(&$s, routine: u16) -> &[u8] {
             $inner.mode_targets(routine)
         }

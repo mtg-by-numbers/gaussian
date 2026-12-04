@@ -372,6 +372,9 @@ impl Program for RealBook {
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
     }
+    fn has_count_status(&self) -> bool {
+        self.statics.has_count_status()
+    }
     fn mode_targets(&self, routine: u16) -> &[u8] {
         self.modes.of_routine(routine)
     }

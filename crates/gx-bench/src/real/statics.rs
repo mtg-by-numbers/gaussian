@@ -68,6 +68,10 @@ pub struct Statics {
     /// Some card has a static ability (`Program::has_statics`): a fact of the
     /// table, so a game whose cards have none never asks `statics` per slot.
     any: bool,
+    /// Some counted P/T part counts untapped objects (`Program::has_count_status`,
+    /// CR 110.5, 604.3): a fact of the part table, so a board whose counted
+    /// parts count anything else keeps the status-only patch.
+    count_status: bool,
     /// The program filters of scopes that need one, by (routine, part).
     filters: Vec<(u16, u8, gx_prog::filter::Filter)>,
     /// Every part of every static, in routine order.
@@ -183,6 +187,9 @@ impl Statics {
             by_card.push(v);
             conds.push(c);
         }
+        let count_status = parts
+            .iter()
+            .any(|p| p.op.is_pt_count() && p.arg & gx_view::ce::part::COUNT_UNTAPPED != 0);
         Ok(Self {
             by_card,
             conds,
@@ -190,6 +197,7 @@ impl Statics {
             dynamic_any,
             unless_any,
             any,
+            count_status,
             filters,
             parts,
             first,
@@ -261,6 +269,12 @@ impl Statics {
         !self.filters.is_empty()
     }
 
+    /// Whether some counted P/T part counts untapped objects
+    /// (`Program::has_count_status`, CR 110.5, 604.3).
+    pub fn has_count_status(&self) -> bool {
+        self.count_status
+    }
+
     /// The program filter of part `part` of static routine `routine`
     /// (`Program::part_filter`), by binary search of the sorted table.
     pub fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
@@ -284,3 +298,15 @@ impl Statics {
         }
     }
 }
+
+// The count `arg`'s bits are written by `gx-compile`'s lowering and read by
+// the walk: the two tables must agree.
+const _: () = assert!(gx_compile::count::COUNT_UNTAPPED == gx_view::ce::part::COUNT_UNTAPPED);
+const _: () =
+    assert!(gx_compile::count::COUNT_OTHER_SOURCE == gx_view::ce::part::COUNT_OTHER_SOURCE);
+const _: () =
+    assert!(gx_compile::count::COUNT_OTHER_ATTACHED == gx_view::ce::part::COUNT_OTHER_ATTACHED);
+const _: () =
+    assert!(gx_compile::count::COUNT_KEYWORD_SHIFT == gx_view::ce::part::COUNT_KEYWORD_SHIFT);
+const _: () =
+    assert!(gx_compile::count::COUNT_TYPES_NOT_SHIFT == gx_view::ce::part::COUNT_TYPES_NOT_SHIFT);

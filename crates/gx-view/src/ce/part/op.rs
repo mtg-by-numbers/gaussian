@@ -60,10 +60,15 @@ pub enum Op {
     /// 205.2a), bits 16..18 the relation (0 any, 1 you, 2 opponent) of the
     /// counted object's controller, or of its owner when the count reads
     /// graveyards (CR 604.3), bit 18 [`COUNT_HAND`]: `n` is instead the
-    /// number of cards in the effect controller's hand, bit 19 [`COUNT_YARD`]:
+    /// number of cards in the effect controller's hand ([`COUNT_HAND_HOST`]:
+    /// the hand of its attached object's controller), bit 19 [`COUNT_YARD`]:
     /// the counted cards are in graveyards, bit 20 [`COUNT_PLUS_YARD`]: both
     /// battlefield permanents and graveyard cards, bits 32..48 a subtype id
-    /// the counted objects must have (0 none).
+    /// the counted objects must have (0 none), bit 23 [`COUNT_UNTAPPED`]: they
+    /// must be untapped, bit 24 [`COUNT_OTHER_SOURCE`] or bit 25
+    /// [`COUNT_OTHER_ATTACHED`]: one of them is skipped, bits 26..32 a keyword
+    /// bit index + 1 one of them must have (0 none) and bits 48..64 card
+    /// types one of them must have none of (0 none).
     SetPtCount,
     /// Layer 4: add the creature type the source chose as it entered to each
     /// member (`arg` unused; CR 613.1d, 205.3, 607.2). The source's mark is
@@ -107,6 +112,34 @@ pub const COUNT_CMDR_MV: u64 = 1 << 21;
 /// the mutation `CommanderMvSums` sets it, so a partner scenario can show
 /// that a sum and a maximum differ (CR 903.3c).
 pub const COUNT_CMDR_MV_SUM: u64 = 1 << 22;
+
+/// Bit 23 of a count `arg`: the counted objects must be untapped (CR 110.5,
+/// "each untapped permanent your opponents control"): the walk tests the
+/// signature's tapped bit, so [`crate::ce::head::special::STATUS_SCOPE`] is set
+/// and a tap alone re-walks a board with such a count.
+pub const COUNT_UNTAPPED: u64 = 1 << 23;
+
+/// Bit 24 of a count `arg`: the count excludes the effect's source ("each
+/// other creature you control with flying"; CR 611.3a, 109.2).
+pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
+
+/// Bit 25 of a count `arg`: the count excludes the object the source is
+/// attached to (CR 301.5f, 303.4m; the "other" of an Aura's counted pump).
+pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
+
+/// Bit 16 of a count `arg`: under [`COUNT_HAND`], whose hand is counted. Unset
+/// is the effect controller's; set, the hand of the controller of the object
+/// the source is attached to (CR 301.5f, 303.4m). The low relation bits carry
+/// no other meaning under [`COUNT_HAND`].
+pub const COUNT_HAND_HOST: u64 = 1 << 16;
+
+/// Bits 26..32 of a count `arg`: a keyword bit index + 1 the counted objects
+/// must have, 0 none (CR 702, "each creature you control with flying").
+pub const COUNT_KEYWORD_SHIFT: u32 = 26;
+
+/// Bits 48..64 of a count `arg`: card types the counted object must have none
+/// of, 0 none (CR 205.2, "each noncreature, nonland card").
+pub const COUNT_TYPES_NOT_SHIFT: u32 = 48;
 
 /// The bits of a count `arg` that send the walk to graveyards.
 pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;

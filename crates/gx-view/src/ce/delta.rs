@@ -668,18 +668,23 @@ pub(super) fn colour_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool 
 }
 
 /// Whether some static entry's program filter reads a status-only facet of
-/// the object it tests (tapped, attacking or blocking; CR 611.3a, 506.4):
-/// gates `head::special::STATUS_SCOPE`, so `chars` walks a slot whose status
-/// alone moved only when an entry's reach can follow it.
+/// the object it tests (tapped, attacking or blocking; CR 611.3a, 506.4), or
+/// some counted P/T part counts untapped objects (CR 110.5, 604.3): gates
+/// `head::special::STATUS_SCOPE`, so `chars` walks a slot whose status alone
+/// moved only when an entry reads it.
 #[cold]
 #[inline(never)]
 pub(super) fn status_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    use crate::ce::part::COUNT_UNTAPPED;
     use gx_state::event::facet;
     (0..n).any(|i| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
         e.record == NO_RECORD
-            && prog
+            && (prog
                 .part_filter(e.routine, e.part)
                 .is_some_and(|f| f.self_reads & (facet::TAPPED | facet::COMBAT) != 0)
+                || prog
+                    .part(e.routine, e.part)
+                    .is_some_and(|p| p.op.is_pt_count() && p.arg & COUNT_UNTAPPED != 0))
     })
 }

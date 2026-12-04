@@ -1,0 +1,50 @@
+# "This creature gets +1/+1 for each other creature you control with flying"
+# counts the other creatures its controller has with the keyword and never
+# itself (CR 611.3a, 109.2, 702): its own flying does not count, an opponent's
+# flying creature does not count, and a second flyer its controller has adds a
+# point the moment it is on the battlefield (CR 611.3a, 613.4c).
+scenario a-counted-pump-skips-its-own-source
+cites 613.4c 611.3a
+source cr-rule 613.4c
+seats 4
+format duel
+tag layers count
+def "Watch Keeper" creature 1/1 keywords flying static pump-per creature yours other with flying self
+def "Roost Runner" creature 1/1 keywords flying
+def "Grounded Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Watch Keeper" as @keeper counter +1/+1 1
+card p1 battlefield "Grounded Bear" as @bear
+card p1 hand "Roost Runner" as @runner
+card p2 battlefield "Roost Runner" as @theirs
+card p2 hand "Roost Runner" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The Keeper's own flying is not another creature's, and the opponent's flyer
+# is not one its controller controls: a 1/1 with one +1/+1 counter is 2/2.
+[expect]
+power @keeper 2
+toughness @keeper 2
+
+[actions]
+p1 op MOVE @runner battlefield
+
+[expect]
+power @keeper 3
+toughness @keeper 3
+
+[actions]
+p2 op MOVE @other battlefield
+
+# The second opponent flyer is no more another creature of p1's than the
+# first.
+[expect]
+power @keeper 3
+toughness @keeper 3
+power @theirs 1

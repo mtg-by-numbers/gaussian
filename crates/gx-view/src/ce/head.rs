@@ -59,10 +59,12 @@ pub mod special {
     /// that control a live `UNTIL_YOUR_NEXT_TURN` record (CR 611.2b), written
     /// by every `ce` build.
     pub const NEXT_TURN_SHIFT: u32 = 21;
-    /// Some static entry's program filter reads a status-only facet (tapped,
-    /// or attacking and blocking; CR 611.3a, 506.4): `chars` walks a slot
-    /// dirty in those alone instead of patching its status, since the walk
-    /// decides whether the entry reaches it. Bit 29, after the seat mask.
+    /// Some static entry reads a status-only facet: its program filter (tapped,
+    /// or attacking and blocking; CR 611.3a, 506.4) or a counted P/T part
+    /// counting untapped objects (CR 110.5, 604.3). `chars` walks a slot dirty
+    /// in those alone instead of patching its status, since the walk decides
+    /// whether the entry reaches it or what its count is. Bit 29, after the
+    /// seat mask.
     pub const STATUS_SCOPE: u32 = 1 << 29;
 }
 /// Byte offset of the per-build dynamic static condition code mask

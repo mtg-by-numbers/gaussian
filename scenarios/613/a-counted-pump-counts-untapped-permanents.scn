@@ -1,0 +1,65 @@
+# "This creature gets +1/+1 for each untapped permanent your opponents
+# control" counts the opponent permanents that are untapped at the moment
+# (CR 613.4c, 110.5): its controller's own untapped permanents do not count,
+# and tapping an opponent's permanent takes a point off at once, so a status
+# change alone re-walks the static (CR 611.3a).
+scenario a-counted-pump-counts-untapped-permanents
+cites 613.4c 110.5 611.3a
+source cr-rule 613.4c
+seats 4
+format duel
+tag layers count
+def "Horned Grazer" creature 2/2 static pump-per permanent opponents untapped self
+def "Quiet Stone" artifact
+
+[setup]
+card p1 battlefield "Horned Grazer" as @grazer counter +1/+1 1
+card p1 battlefield "Quiet Stone" as @own
+card p2 battlefield "Quiet Stone" as @first
+card p2 battlefield "Quiet Stone" as @second
+card p2 battlefield "Quiet Stone" as @third
+card p2 battlefield "Quiet Stone" as @leaning tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Three untapped opponent permanents count; the tapped one and p1's own stone
+# do not. A 2/2 with one +1/+1 counter is 3/3.
+[expect]
+power @grazer 6
+toughness @grazer 6
+
+[actions]
+p2 op TAP @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The tap has to survive the turn's passes to leave the count (CR 110.5c).
+[expect]
+tapped @first
+power @grazer 5
+toughness @grazer 5
+
+[actions]
+p1 op TAP @own
+
+# Tapping a permanent its controller has changes nothing: the count reads the
+# opponents' untapped permanents only.
+[expect]
+tapped @own
+power @grazer 5
+toughness @grazer 5
+
+[actions]
+p2 op UNTAP @leaning
+
+# A tapped permanent that untaps is counted again.
+[expect]
+untapped @leaning
+power @grazer 6
+toughness @grazer 6

@@ -546,20 +546,22 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // A full-walk entry's counted objects are the battlefield's: a
         // status-only change there is walked with the rest of the segment.
         // R from the dirty summary (03 "Incremental behaviour").
-        // A static whose filter reads a status-only facet (CR 611.3a) may
+        // A static whose filter reads a status-only facet (CR 611.3a), or a
+        // counted P/T part counting untapped objects (CR 110.5, 604.3), may
         // reach or leave a slot whose status alone moved: walk it.
         let walks = added || ce::special(r.parts.ce_orders) & ce::head::special::STATUS_SCOPE != 0;
         let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, walks, lists);
         // A counted size (CR 604.3) reads the battlefield's zones, walked
-        // types, controllers, subtypes and phasing, hand and graveyard sizes
-        // and the departed seats; a full-walk static condition (CR 611.3a)
-        // reads life, commanders and control. None reads a status-only facet
-        // (tapped, combat, control-since, stack; [`COUNT_READS`]). So with no
-        // other dirty slot, no added entry, no departure (CR 800.4a) and no
-        // dirty dynamic-condition facet nothing a full walk reads moved: R
-        // stays empty and the status-only slots are patched. Otherwise a
-        // battlefield slot is walked with the counted size's segment, so its
-        // patch is dropped.
+        // types, controllers, subtypes, keywords and phasing, hand and
+        // graveyard sizes and the departed seats; a full-walk static condition
+        // (CR 611.3a) reads life, commanders and control. Neither reads a
+        // status-only facet (tapped, combat, control-since, stack;
+        // [`COUNT_READS`]) unless the count counts untapped objects, which sets
+        // `STATUS_SCOPE` and walks above. So with no other dirty slot, no added
+        // entry, no departure (CR 800.4a) and no dirty dynamic-condition facet
+        // nothing a full walk reads moved: R stays empty and the status-only
+        // slots are patched. Otherwise a battlefield slot is walked with the
+        // counted size's segment, so its patch is dropped.
         let counted = reach == Reach::Battlefield
             && (out.nonempty
                 || added
