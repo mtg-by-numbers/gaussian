@@ -168,10 +168,14 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
         locked |= ce_scope::set(e.scope).is_some();
     }
     let watch = if reached { SLOT_INPUTS } else { base };
+    // A program with no static ability has no slot that is a source: one
+    // flag test, not one `statics` lookup per dirty slot
+    // (`Program::has_statics`).
+    let statics_on = r.prog.has_statics();
     !derive::any_dirty(dr, watch, |si| {
         (reached && dr.dirty_slot(si) & facet::ATTACH != 0)
             || locked
-            || functions(r.facts, r.prog, si)
+            || (statics_on && functions(r.facts, r.prog, si))
             || ctl_base_moves(r, si, ctl, entry)
     })
 }

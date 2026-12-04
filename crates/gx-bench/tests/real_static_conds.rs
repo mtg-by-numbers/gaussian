@@ -1,8 +1,9 @@
 //! The real-card program serves compiled static conditions (D-M2, CR 110.5,
-//! 611.3a, 903.3, 119.1, 508.1c): `Program::has_static_conds`,
-//! `static_cond`, `static_cond_arg`, `has_dynamic_static_conds` and
-//! `has_unless_rules` are facts of the compiled table, so a program whose
-//! cards carry none pays nothing. Invented rows only: no card release.
+//! 611.3a, 903.3, 119.1, 508.1c): `Program::has_statics`,
+//! `Program::has_static_conds`, `static_cond`, `static_cond_arg`,
+//! `has_dynamic_static_conds` and `has_unless_rules` are facts of the
+//! compiled table, so a program whose cards carry none pays nothing.
+//! Invented rows only: no card release.
 
 gx_alloc::install!();
 
@@ -43,6 +44,37 @@ fn card(changes: Vec<Change>, cond: Option<StaticCond>) -> Lowered {
 fn book(cards: &[Lowered]) -> RealBook {
     let refs: Vec<&Lowered> = cards.iter().collect();
     RealBook::of(&refs).expect("the invented cards compile")
+}
+
+/// A card with no ability at all: the flag's negative case.
+fn plain() -> Lowered {
+    Lowered {
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((1, 1)),
+            ..Card::default()
+        },
+        ..Lowered::default()
+    }
+}
+
+/// #360: `Program::has_statics` is the program's flag, not a per-card
+/// answer: a book whose cards have no static says false (so `ce` never asks
+/// `statics` per slot, CR 604.5, 604.6), and one card with a static says
+/// true for the whole program.
+#[test]
+fn has_statics_is_the_programs_flag() {
+    let cards = [plain(), plain()];
+    let b = book(&cards);
+    assert!(!b.has_statics(), "no card has a static ability");
+    assert!(b.statics(1, 0).is_empty());
+    assert!(b.statics(2, 0).is_empty());
+
+    let cards = [plain(), card(vec![pump()], None)];
+    let b = book(&cards);
+    assert!(b.has_statics(), "the second card has a static ability");
+    assert!(b.statics(1, 0).is_empty());
+    assert_eq!(b.statics(2, 0).len(), 1);
 }
 
 /// CR 110.5: a card whose static applies only while its source is untapped

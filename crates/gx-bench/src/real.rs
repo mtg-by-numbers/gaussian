@@ -211,6 +211,9 @@ impl Program for RealBook {
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         self.statics.of_card(card)
     }
+    fn has_statics(&self) -> bool {
+        self.statics.any()
+    }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(&self.rows, routine, part)
