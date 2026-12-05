@@ -155,7 +155,7 @@ impl EntryWriter<'_> {
     }
 }
 
-/// Slot `slot`'s 48 entry bytes in `b`, zero past the end (as [`entry_at`]).
+/// Slot `slot`'s entry bytes in `b`, zero past the end (as [`entry_at`]).
 pub(super) fn bytes_at(b: &[u8], slot: usize) -> [u8; ChEntry::SIZE] {
     b.get(ChEntry::SIZE * slot..)
         .and_then(|x| x.first_chunk::<{ ChEntry::SIZE }>())
@@ -187,7 +187,7 @@ pub(super) fn set_history(x: &mut [u8; ChEntry::SIZE], r#gen: u16, changed: u16)
     }
 }
 
-/// Writes the 48 bytes `x` as slot `slot`'s entry; nothing past the end (as
+/// Writes the entry bytes `x` as slot `slot`'s entry; nothing past the end (as
 /// [`put_entry`]).
 pub(super) fn put_bytes(b: &mut [u8], slot: usize, x: &[u8; ChEntry::SIZE]) {
     if let Some(d) = b
