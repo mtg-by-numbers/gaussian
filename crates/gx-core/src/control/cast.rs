@@ -212,6 +212,8 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     active: Option<costmods::Active>,
     /// The cells-only walk was tried before any target search, to pay first (`list_help`).
     tried: bool,
+    /// Sorcery timing's window and the program's player rules, once read (`list_help`).
+    window: Option<(bool, bool)>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -224,6 +226,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             paid: None,
             active: None,
             tried: false,
+            window: None,
         }
     }
 
@@ -366,10 +369,7 @@ fn castable_card<
     }
     if spell.timing == Timing::Sorcery
         && printed.keywords & gx_view::chars::kw::FLASH == 0
-        && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
-            || !stack_empty(cx.g)
-            || !main_phase(cx.g))
-        && !flash::ok(cx, seat, (card, face))?
+        && !memo.sorcery_ok(cx, seat, (card, face))?
     {
         return Ok(false);
     }
