@@ -326,7 +326,15 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let regs = if hone {
-            Some([e.value, 0, 0])
+            Some([
+                if gx_state::mutant::on("hone-count-forced-to-one") {
+                    1
+                } else {
+                    e.value
+                },
+                0,
+                0,
+            ])
         } else {
             (e.record != ce::NO_RECORD)
                 .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
