@@ -69,9 +69,37 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
 /// the record table; nothing allocates.
 pub fn reads_chars<G: Source + ?Sized>(g: &G) -> bool {
     let f = g.facts();
-    f.ce.iter()
-        .enumerate()
-        .any(|(k, rec)| rec.dur_kind == dur::WHILE_CONTROLLED && !derive::has(f.ce_free, k))
+    used(f.ce, f.ce_free).any(|(_, rec)| rec.dur_kind == dur::WHILE_CONTROLLED)
+}
+
+/// The used records of `ce` in record order, with their indices: those whose
+/// bit in the free mask `free` is clear (`derive::has` false; a word past
+/// the mask counts as used, as `has` reads it). One step per used record and
+/// one per mask word, not one test per row: at the step ends most of the
+/// S/4 rows are free.
+fn used<'a>(
+    ce: &'a [CeRecord],
+    free: &'a [u32],
+) -> impl Iterator<Item = (usize, &'a CeRecord)> + 'a {
+    let words = ce.len().div_ceil(32);
+    (0..words).flat_map(move |w| {
+        let base = 32 * w;
+        let rows = ce.len().saturating_sub(base).min(32);
+        let valid = if rows == 32 {
+            u32::MAX
+        } else {
+            (1u32 << rows) - 1
+        };
+        let mut m = !free.get(w).copied().unwrap_or(0) & valid;
+        core::iter::from_fn(move || {
+            if m == 0 {
+                return None;
+            }
+            let k = base + m.trailing_zeros() as usize;
+            m &= m - 1;
+            ce.get(k).map(|rec| (k, rec))
+        })
+    })
 }
 
 /// The seats that control a live "until your next turn" record (CR 611.2b), as
@@ -101,8 +129,8 @@ pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]
         written: 0,
         total: 0,
     };
-    for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) || !ends_at(&f, v, rec, at) {
+    for (k, rec) in used(f.ce, f.ce_free) {
+        if !ends_at(&f, v, rec, at) {
             continue;
         }
         if let Some(o) = out.get_mut(w.total) {
@@ -112,4 +140,30 @@ pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]
         w.total += 1;
     }
     w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `used` yields exactly the rows `derive::has` calls used, in order.
+    #[test]
+    fn used_matches_the_row_test() {
+        let ce = [CeRecord::ZERO; 70];
+        for free in [
+            [0u32, 0, 0],
+            [u32::MAX, u32::MAX, u32::MAX],
+            [0x8000_0001, 0x0F0F_0F0F, 0x3F],
+            [0x7FFF_FFFE, u32::MAX, 0],
+        ] {
+            for (rows, words) in [(70, 3), (64, 2), (70, 2), (5, 1)] {
+                let (ce, free) = (
+                    ce.get(..rows).unwrap_or(&[]),
+                    free.get(..words).unwrap_or(&[]),
+                );
+                let want = (0..rows).filter(|&k| !derive::has(free, k));
+                assert!(used(ce, free).map(|(k, _)| k).eq(want));
+            }
+        }
+    }
 }

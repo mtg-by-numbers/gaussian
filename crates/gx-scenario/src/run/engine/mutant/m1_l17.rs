@@ -22,7 +22,23 @@ group! {
     /// "Activate only if your life total is at least N greater than your
     /// starting life total" is no restriction (CR 602.5, 119.1).
     LifeGateIgnored,
+    /// `GET` of `prop::MONARCH` reads 0 for every seat, so no controller is
+    /// the monarch (CR 726.2).
+    MonarchReadZero,
+    /// `GET` of `prop::MONARCH` reads 1 for every seat once any seat holds the
+    /// crown (CR 608.2h).
+    MonarchReadAnySeat,
+    /// `GET` of `prop::MONARCH` reads 1 for every seat when nobody holds the
+    /// crown (CR 608.2h).
+    MonarchReadTrueWithNone,
 }
+
+/// The `gx_state::mutant::on` name each engine point turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::MonarchReadZero, "monarch-read-zero"),
+    (M::MonarchReadAnySeat, "monarch-read-any-seat"),
+    (M::MonarchReadTrueWithNone, "monarch-read-true-with-none"),
+];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -54,10 +70,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["life-seven-above-starting"],
     ),
+    (
+        M::MonarchReadZero,
+        &["726.2"],
+        &["the-monarch-gets-the-angel-at-its-upkeep"],
+    ),
+    (
+        M::MonarchReadAnySeat,
+        &["608.2h"],
+        &["another-seat-being-the-monarch-gets-the-spirit"],
+    ),
+    (
+        M::MonarchReadTrueWithNone,
+        &["608.2h"],
+        &["with-no-monarch-the-upkeep-makes-the-spirit"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[
+    (M::MonarchReadZero, "gx-core::exec::each"),
+    (M::MonarchReadAnySeat, "gx-core::exec::each"),
+    (M::MonarchReadTrueWithNone, "gx-core::exec::each"),
+];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane

@@ -5,8 +5,9 @@
 //! control the artifact with the highest mana value or tied" (0c7ba712), a
 //! count of the opponents with more cards in hand (ab41243d) and "activate
 //! only if your life total is at least 7 greater than your starting life
-//! total" (e4bacf1b). The monarch test (f63c2438) is not lowered: no routine
-//! op reads a seat's designation.
+//! total" (e4bacf1b), "if you're the monarch" inside a routine branch
+//! (f63c2438) and "investigate once for each opponent who has more cards in
+//! hand than you" (ab41243d).
 
 gx_alloc::install!();
 
@@ -17,7 +18,7 @@ use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::{Ability, ActCond};
 use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, Prop, Zone};
+use gx_ir::filter::{Filter, PlayerRef, Prop, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value as Num;
 
@@ -214,14 +215,97 @@ fn another_comparison_against_the_starting_life_refuses() {
     assert!(r.is_err());
 }
 
-/// CR 726: the monarch test keeps its refusal by kind (item 4 is not built).
+const MONARCH_YOU: &str =
+    r#"{"args":{"player":{"kind":"AbilityController"},"state":"Monarch"},"kind":"PlayerState"}"#;
+
+/// f63c2438: "create a Spirit; if you're the monarch, an Angel instead".
+fn monarch_if(cond: &str) -> String {
+    let token = |n: u8| {
+        format!(
+            r#"{{"args":{{"operation":{{"args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"tokens":[{{"amount":{{"args":1,"kind":"Constant"}},"recipe":{{"Defined":{{"abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["White"],"name":"FromSubtypes","power_toughness":[{{"args":{n},"kind":"Constant"}},{{"args":{n},"kind":"Constant"}}],"subtypes":["Spirit"],"supertypes":[]}}}},"words":"CreatingEffect"}}]}},"kind":"CreateTokens"}},"result":4294967295}},"kind":"Effect"}}"#
+        )
+    };
+    format!(
+        r#"{{"args":{{"condition":{cond},"otherwise":{{"instructions":[{}]}},"then":{{"instructions":[{}]}}}},"kind":"If"}}"#,
+        token(1),
+        token(4)
+    )
+}
+
+/// CR 726.2, 608.2c: "if you're the monarch" lowers to a read of the
+/// controller's designation, the branch keeping both its arms.
 #[test]
-fn the_monarch_test_still_refuses() {
-    let monarch = r#"{"args":{"condition":{"args":{"player":{"kind":"AbilityController"},"state":"Monarch"},"kind":"PlayerState"},"otherwise":{"instructions":[]},"then":{"instructions":[]}},"kind":"If"}"#;
-    let ab = trigger(UPKEEP, "null", monarch);
-    let Some(r) = judge(&creature(&ab)) else {
+fn the_monarch_test_of_the_controller_lowers() {
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(MONARCH_YOU)));
+    let Some(Effect::If {
+        cond,
+        then,
+        otherwise,
+    }) = leading(&card)
+    else {
+        panic!("not a branch");
+    };
+    assert_eq!(cond, Cond::Monarch(PlayerRef::You));
+    assert_eq!((then.len(), otherwise.len()), (1, 1));
+}
+
+/// CR 726.2: "if you're not the monarch" is the negation of the same read.
+#[test]
+fn the_negated_monarch_test_lowers() {
+    let not = format!(r#"{{"args":{MONARCH_YOU},"kind":"Not"}}"#);
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(&not)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
+    };
+    assert_eq!(cond, Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))));
+}
+
+/// CR 726.2: another player's crown is not the controller's read and stays
+/// refused by its kind.
+#[test]
+fn the_monarch_test_of_another_player_refuses() {
+    let other = MONARCH_YOU.replace(
+        r#"{"kind":"AbilityController"}"#,
+        r#"{"args":0,"kind":"Bound"}"#,
+    );
+    let Some(r) = judge(&creature(&trigger(UPKEEP, "null", &monarch_if(&other)))) else {
         return;
     };
-    let Err(e) = r else { panic!("lowered") };
-    assert!(e.iter().any(|k| k == "Condition::PlayerState"), "{e:?}");
+    assert!(r.is_err(), "lowered");
+}
+
+/// ab41243d: "investigate once for each opponent who has more cards in hand
+/// than you".
+const INVESTIGATE_EACH: &str = r#"{"args":{"operation":{"args":{"action":{"Investigate":{"times":HAND_COUNT}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}"#;
+
+/// CR 701.16a, 608.2h: the count is bound once, then each Clue is its own
+/// creation, made when the count reaches it; none when it is 0.
+#[test]
+fn investigating_once_for_each_lowers_to_a_bound_count_and_separate_creations() {
+    let ins = INVESTIGATE_EACH.replace("HAND_COUNT", HAND_COUNT);
+    let card = creature(&format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{ins}]}},"event":{UPKEEP},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}"#
+    ));
+    let Some(r) = judge(&card) else { return };
+    let l = r.expect("the face lowers through the census");
+    let Ability::Triggered { body, .. } = &l.card.abilities[0] else {
+        panic!("not a triggered ability");
+    };
+    let Effect::BindValue(id, Num::Expr(e)) = &body.effects[0] else {
+        panic!("count not bound first: {:?}", body.effects[0]);
+    };
+    assert!(matches!(**e, Expr::OpponentsWithMore(_)));
+    let ifs = &body.effects[1..];
+    assert_eq!(ifs.len(), 7, "one creation for each possible opponent");
+    for (k, e) in ifs.iter().enumerate() {
+        let Effect::If { cond, then, .. } = e else {
+            panic!("not a branch: {e:?}");
+        };
+        let at = i32::try_from(k + 1).expect("small");
+        assert_eq!(
+            *cond,
+            Cond::Compare(Num::Bound(*id), gx_ir::value::Cmp::Ge, Num::Fixed(at))
+        );
+        assert!(matches!(&then[..], [Effect::CreateTokens(_)]), "{then:?}");
+    }
 }

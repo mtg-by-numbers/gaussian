@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 
 use super::afford::Afford;
 use super::bar::Bar;
-use super::{ability_of, hand, operand, try_ready_in, walk};
+use super::{hand, operand, pay, plain, try_ready_in, walk};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
 
@@ -98,6 +98,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
     let mut af = Afford::new();
+    let mut memo = plain::Memo::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
         if let Some(h) = held.as_deref_mut()
             && !h.flush(code(cls, operand(slot, 0)), sink)
@@ -108,15 +109,34 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
+        // `ability_of` is `face_of` then `prog.ability`; the face is read once.
+        let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
+            return Ok(true);
+        };
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
-                break;
-            };
-            if ab.mana == mana_class
-                && !bar.bars(slot, &ab)
-                && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
+            let key = plain::key(card, face, i);
+            // A plain mana ability (see `plain`), decoded now or before: ready
+            // is `{T}`, and `bars` is `bars_plain`.
+            if !(mana_class && memo.get(key).is_some()) {
+                let Some(ab) = prog.ability(card, face, i) else {
+                    break;
+                };
+                if !(mana_class && plain::is_plain(prog, &ab)) {
+                    if ab.mana == mana_class
+                        && !bar.bars(slot, &ab)
+                        && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
+                        && !sink.push(code(cls, operand(slot, i)))
+                    {
+                        return Ok(false);
+                    }
+                    continue;
+                }
+                memo.note(key, 0);
+            }
+            if !bar.bars_plain(slot)
+                && pay::can_tap(cx, slot)
                 && !sink.push(code(cls, operand(slot, i)))
             {
                 return Ok(false);

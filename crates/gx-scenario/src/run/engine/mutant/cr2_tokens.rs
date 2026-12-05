@@ -168,13 +168,17 @@ pub const ALL: &[(M, &[&str])] = &[
             "111.10u", "111.10v", "111.10x", "701.53b",
         ],
     ),
+    // Not 701.16a: the mutation breaks the predefined Clue kind's types, and
+    // a real card's Clue is made from its printed face, which never reads
+    // the kind table; "investigate N times" is proven by the `cr_compile_c`
+    // investigate mutants.
     (
         M::KindTypesLost,
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
             "111.10i", "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
-            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.53", "701.53a",
-            "701.53b", "701.7",
+            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.53", "701.53a", "701.53b",
+            "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),

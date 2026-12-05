@@ -5,6 +5,8 @@
 //! read takes no copy and follows nothing. `ObjRef::SourceBecame` is the
 //! source's card after it left, found in its graveyard by the source-card atom
 //! (a `FOR_EACH_OBJ` over that zone), since no routine holds a reference to it.
+//! That zone is the one the trigger's own event names: exile for the source's
+//! own move to exile, else the graveyard.
 //! A read of a target no earlier instruction moved has no object to find and
 //! refuses.
 //!
@@ -14,6 +16,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, Compiled};
+use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
@@ -130,7 +133,8 @@ fn the_source_became_is_found_in_the_graveyard() {
         targets: Vec::new(),
         effects: vec![Effect::Move(one(ObjRef::SourceBecame), Destination::Hand)],
     };
-    let c = routine::compile_trigger(&b, &Subtypes::default()).expect("the move compiles");
+    let c = routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
+        .expect("the move compiles");
     let k = codes(&c);
     // The loop over the graveyard moves each card it finds, and its filter
     // is one encoded filter.
@@ -167,4 +171,73 @@ fn the_event_destination_stays_refused() {
     )])
     .expect_err("no read of an event subject's new object is built");
     assert_eq!(why, "engine:object after a move not built");
+}
+
+/// "Put this card on top of its owner's library", in a trigger whose event
+/// is the source's own move to `to`, compiled as `layout::trigger_row` does.
+fn self_left_to(to: Zone) -> Result<Compiled, String> {
+    let ev = TriggerEvent::ZoneChange {
+        from: Some(Zone::Battlefield),
+        to,
+        objects: Filter::SameObject(ObjRef::Source),
+    };
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Move(
+            one(ObjRef::SourceBecame),
+            Destination::LibraryTop,
+        )],
+    };
+    routine::compile_trigger(&b, &Subtypes::default(), routine::became_in(&ev))
+}
+
+/// The same move, of the source's card in `zone` named outright.
+fn source_card_in(zone: Zone) -> Compiled {
+    let set = ObjSet::Zone {
+        zone,
+        players: None,
+        filter: Filter::SameObject(ObjRef::SourceCard),
+    };
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Move(set, Destination::LibraryTop)],
+    };
+    routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard).expect("the loop compiles")
+}
+
+/// CR 400.7e, 603.6c, 603.10a: in a trigger of the source's own move to exile,
+/// the card it became is found by a `FOR_EACH_OBJ` over exile with the
+/// source-card filter; the dying half still loops over the graveyard, exactly
+/// as before.
+#[test]
+fn the_source_became_is_found_in_the_zone_its_event_names() {
+    let exiled = self_left_to(Zone::Exile).expect("the exile half compiles");
+    let died = self_left_to(Zone::Graveyard).expect("the dying half compiles");
+    let (in_exile, in_yard) = (source_card_in(Zone::Exile), source_card_in(Zone::Graveyard));
+    assert!(
+        codes(&exiled).contains(&(Opcode::ForEachObj as u8)),
+        "{}",
+        text(&exiled)
+    );
+    assert_eq!(
+        (text(&exiled), &exiled.words),
+        (text(&in_exile), &in_exile.words)
+    );
+    assert_eq!((text(&died), &died.words), (text(&in_yard), &in_yard.words));
+    assert_ne!(
+        exiled.words, died.words,
+        "the two halves search different zones"
+    );
+}
+
+/// CR 400.7: a source moved to a hand or a library is no object a trigger can
+/// find, so its card refuses by name.
+#[test]
+fn the_source_became_in_a_hidden_zone_refuses() {
+    for (to, why) in [
+        (Zone::Hand, "engine:source became Hand"),
+        (Zone::Library, "engine:source became Library"),
+    ] {
+        assert_eq!(self_left_to(to).expect_err("a hidden zone"), why);
+    }
 }

@@ -219,6 +219,34 @@ pub(super) struct Search<'a> {
     total_pips: u16,
     need_snow: u16,
     nodes: u32,
+    /// Per sorted index, the bit of its interchangeability class (the bit of
+    /// the class's lowest-key member); all zero while [`Search::run`] has not
+    /// grouped, which bans nothing.
+    class: [u32; MAX_CANDS],
+}
+
+/// Whether two candidates are interchangeable for a payment: the same
+/// creature flag and the same mana, so one pays wherever the other does. The
+/// ability index is not compared: it only names what to activate.
+fn same_shape(a: &Cand, b: &Cand) -> bool {
+    if a.creature != b.creature {
+        return false;
+    }
+    match (a.yield_, b.yield_) {
+        (
+            Yield::Fixed { words, len, .. },
+            Yield::Fixed {
+                words: w2, len: l2, ..
+            },
+        ) => len == l2 && words == w2,
+        (
+            Yield::Flex { rest, mask, .. },
+            Yield::Flex {
+                rest: r2, mask: m2, ..
+            },
+        ) => rest == r2 && mask == m2,
+        _ => false,
+    }
 }
 
 impl<'a> Search<'a> {
@@ -276,7 +304,54 @@ impl<'a> Search<'a> {
             total_pips,
             need_snow,
             nodes: 0,
+            class: [0; MAX_CANDS],
         }
+    }
+
+    /// Groups the candidates into interchangeability classes ([`same_shape`]).
+    ///
+    /// Rank rule 3 compares ascending key lists, so among interchangeable
+    /// candidates a best set always holds the lowest keys: swapping a chosen
+    /// member for an unchosen lower one pays the same with the same counts and
+    /// a lower key list. [`Search::dfs`] therefore takes each class as a
+    /// prefix of its members in key order (once it leaves one out, it leaves
+    /// out the rest), which is choosing a count per class. The leaves kept are
+    /// a subset of the full walk's, met in the same order, and the full walk's
+    /// first paying leaf is among them, so the set found is the same; only the
+    /// nodes spent fall.
+    fn group(&mut self) {
+        let n = self.cands.len();
+        let mut leaders = [0u8; MAX_CANDS];
+        let mut nl = 0usize;
+        for i in 0..n {
+            let Some(ci) = self.cand_at(i) else {
+                continue;
+            };
+            let mut bit = 1u32 << i;
+            for &l in leaders.iter().take(nl) {
+                if let Some(cl) = self.cand_at(usize::from(l))
+                    && same_shape(ci, cl)
+                {
+                    bit = 1u32 << l;
+                    break;
+                }
+            }
+            if bit == 1u32 << i
+                && let Some(dst) = leaders.get_mut(nl)
+            {
+                *dst = i as u8;
+                nl += 1;
+            }
+            if let Some(dst) = self.class.get_mut(i) {
+                *dst = bit;
+            }
+        }
+    }
+
+    /// The candidate at sorted index `i`.
+    fn cand_at(&self, i: usize) -> Option<&'a Cand> {
+        let st = self.stats.get(i)?;
+        self.cands.get(usize::from(st.orig))
     }
 
     fn group_can_pay(&self, include_creatures: bool) -> bool {
@@ -346,7 +421,12 @@ impl<'a> Search<'a> {
         mana::pays(&s, self.pips, self.admit)
     }
 
-    fn dfs(&mut self, idx: usize, rem: [u8; 2], mask: u32, cur: Acc) -> Step {
+    /// `banned` holds the class bits of classes a member was left out of:
+    /// their later members are skipped without a node ([`Search::group`]).
+    fn dfs(&mut self, mut idx: usize, rem: [u8; 2], mask: u32, cur: Acc, banned: u32) -> Step {
+        while idx < self.cands.len() && banned & self.class.get(idx).copied().unwrap_or(0) != 0 {
+            idx += 1;
+        }
         if self.nodes >= MAX_NODES {
             return Step::Budget;
         }
@@ -370,12 +450,14 @@ impl<'a> Search<'a> {
             if let Some(r) = next_rem.get_mut(ci) {
                 *r -= 1;
             }
-            match self.dfs(idx + 1, next_rem, mask | (1u32 << idx), cur.add(&st.mana)) {
+            let next = cur.add(&st.mana);
+            match self.dfs(idx + 1, next_rem, mask | (1u32 << idx), next, banned) {
                 Step::Miss => {}
                 done => return done,
             }
         }
-        self.dfs(idx + 1, rem, mask, cur)
+        let left_out = banned | self.class.get(idx).copied().unwrap_or(0);
+        self.dfs(idx + 1, rem, mask, cur, left_out)
     }
 
     /// Nodes visited so far (a caller of [`Search::all_minimal`] reports it).
@@ -462,9 +544,21 @@ impl<'a> Search<'a> {
         self.dfs_all(idx + 1, rem, mask, cur, out)
     }
 
+    /// The canonical set's sorted-index mask and size, walking interchangeable
+    /// candidates as classes ([`Search::group`]); `None` when no subset pays
+    /// or the [`MAX_NODES`] budget runs out.
     pub(super) fn run(&mut self, pool_acc: Acc) -> Option<(u32, usize)> {
+        self.run_with(pool_acc, true)
+    }
+
+    /// [`Search::run`], grouping interchangeable candidates only when `group`
+    /// (the ungrouped walk is the reference the tests compare against).
+    pub(super) fn run_with(&mut self, pool_acc: Acc, group: bool) -> Option<(u32, usize)> {
         if !self.group_can_pay(true) {
             return None;
+        }
+        if group {
+            self.group();
         }
         let n = self.cands.len() as u8;
         let nc = self.suf.first().map_or(0, |b| b[0].count);
@@ -482,7 +576,7 @@ impl<'a> Search<'a> {
                 if !self.feasible(&pool_acc, 0, rem) {
                     continue;
                 }
-                match self.dfs(0, rem, 0, pool_acc) {
+                match self.dfs(0, rem, 0, pool_acc, 0) {
                     Step::Found(mask) => return Some((mask, usize::from(target_k))),
                     Step::Budget => return None,
                     Step::Miss => {}

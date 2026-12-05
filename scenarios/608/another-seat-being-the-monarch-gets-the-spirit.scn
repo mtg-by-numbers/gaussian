@@ -1,0 +1,45 @@
+# The same upkeep trigger when another seat holds the crown: the controller is not the monarch (CR 608.2h: "if you're the monarch" is read as the trigger resolves), so the 1/1 Spirit is made.
+scenario another-seat-being-the-monarch-gets-the-spirit
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag trigger flow multiplayer oracle
+def "Gilded Throne" oracle f63c2438-27d4-449a-828f-f0a2ea86ff16
+
+[setup]
+monarch p2
+card p1 battlefield "Gilded Throne"
+await @angel "4/4"
+await @spirit "1/1"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+
+[expect]
+stats @spirit 1 1

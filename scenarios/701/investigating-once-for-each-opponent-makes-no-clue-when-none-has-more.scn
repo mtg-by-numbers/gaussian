@@ -1,0 +1,38 @@
+# The same upkeep trigger when no opponent holds more cards than p1: investigating zero times creates nothing (CR 701.16a). p1 holds one card, p2 one, p3 none and p4 none.
+scenario investigating-once-for-each-opponent-makes-no-clue-when-none-has-more
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format duel
+tag trigger token multiplayer oracle
+def "Keen Sleuth" oracle ab41243d-b178-4ebe-a7ac-bea37427be99
+
+[setup]
+card p1 battlefield "Keen Sleuth"
+card p1 hand "Filler Card" x 1
+card p2 hand "Filler Card" x 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+tokens p1 0 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 artifact

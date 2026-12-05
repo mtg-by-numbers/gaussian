@@ -522,13 +522,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
 fn bodies(card: &gx_ir::card::Card, st: &Subtypes, out: &mut Vec<Body>) {
     for a in &card.abilities {
         let (b, trigger) = match a {
-            Ability::Spell(b) => (b, false),
-            Ability::Activated { body: b, .. } => (b, false),
-            Ability::Triggered { body: b, .. } => (b, true),
+            Ability::Spell(b) => (b, None),
+            Ability::Activated { body: b, .. } => (b, None),
+            Ability::Triggered { body: b, event, .. } => (b, Some(event)),
             _ => continue,
         };
-        let ok = if trigger {
-            routine::compile_trigger(b, st)
+        let ok = if let Some(ev) = trigger {
+            routine::compile_trigger(b, st, routine::became_in(ev))
         } else {
             routine::compile(b, st)
         };

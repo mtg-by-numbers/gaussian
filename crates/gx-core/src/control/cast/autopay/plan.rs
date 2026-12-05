@@ -20,6 +20,10 @@
 //! leave untapped) a payment search would choose among; it writes no store and
 //! changes nothing [`best`] does.
 //!
+//! Interchangeable candidates (the same creature flag and mana) are walked as
+//! classes, a count per class lowest keys first, which finds the same set in
+//! fewer nodes (rule 3 always prefers a class's lowest keys).
+//!
 //! Keys are supplied by the caller (permanent slots in the engine; object refs
 //! in parity drivers). When the candidate cap or node budget is exceeded (or
 //! the cost cannot be paid), [`best`] returns `None` so the caller keeps its
@@ -35,6 +39,8 @@ use super::{Ctx, GameStore, act_, mech};
 use crate::mana::{self, Supply};
 
 mod search;
+#[cfg(test)]
+mod tests;
 use search::{Acc, Search};
 
 /// Maximum candidates accepted by [`best`] (recursion depth is bounded by this).
