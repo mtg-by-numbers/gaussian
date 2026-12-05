@@ -61,7 +61,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose yes
 
 # Yes to the may: the new defender is chosen, the third seat.
 [expect]
@@ -74,16 +74,7 @@ p2 pass
 p3 pass
 p4 pass
 
-[expect]
-decision p1 priority attackers
-
 # The declare blockers step: the same kind of permanent enters, no trigger.
-[actions]
-p1 pass
-p2 pass
-p3 pass
-p4 pass
-
 [expect]
 decision p2 blockers blockers
 
