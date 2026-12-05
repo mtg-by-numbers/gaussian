@@ -10,6 +10,12 @@
 //! that atom, so a card that was exiled instead, or moved again, is not there
 //! and nothing happens (CR 400.7).
 //!
+//! The zone searched is the one the trigger's own event names ([`became_in`]):
+//! exile for "when this is put into exile from the battlefield", the
+//! graveyard for "when this dies" and for an Aura whose host left (CR 400.7e,
+//! 603.6c, 603.10a). Both are public zones; a hand or a library is not, and
+//! refuses `engine:source became <zone>`.
+//!
 //! The object the triggering event's subject became needs the `FOLLOW` op,
 //! which no executor runs yet (`exec_routes`): `ObjRef::EventDestination`
 //! keeps its refusal.
@@ -19,17 +25,35 @@
 use super::targets;
 use crate::filter::Refusal;
 use gx_ir::{
+    ability::TriggerEvent,
     effect::Body,
     filter::{Filter, ObjRef, ObjSet, Zone},
 };
 
-/// The set `ObjRef::SourceBecame` stands for: the graveyard's one card that is
-/// the source's own.
-pub(super) fn source_became() -> ObjSet {
-    ObjSet::Zone {
-        zone: Zone::Graveyard,
-        players: None,
-        filter: Filter::SameObject(ObjRef::SourceCard),
+/// The zone the card a trigger's source became is in: the destination of the
+/// event when that event is the source's own move, else its graveyard (the
+/// source died with or after another object, as an Aura whose host left).
+pub fn became_in(ev: &TriggerEvent) -> Zone {
+    match ev {
+        TriggerEvent::ZoneChange {
+            to,
+            objects: Filter::SameObject(ObjRef::Source),
+            ..
+        } => *to,
+        _ => Zone::Graveyard,
+    }
+}
+
+/// The set `ObjRef::SourceBecame` stands for: the one card in `zone` (a
+/// graveyard or exile) that is the source's own.
+pub(super) fn source_became(zone: Zone) -> Result<ObjSet, Refusal> {
+    match zone {
+        Zone::Graveyard | Zone::Exile => Ok(ObjSet::Zone {
+            zone,
+            players: None,
+            filter: Filter::SameObject(ObjRef::SourceCard),
+        }),
+        z => Err(format!("engine:source became {z:?}")),
     }
 }
 
