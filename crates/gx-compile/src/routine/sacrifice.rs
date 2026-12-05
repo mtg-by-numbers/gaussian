@@ -31,7 +31,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref, player, targets};
+use super::{Compiled, Text, each_obj, filter_ref_regs, player, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -125,7 +125,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     } else {
         filter
     };
-    let f = filter_ref(c, chosen_filter, t.st)?;
+    let f = filter_ref_regs(c, chosen_filter, t)?;
     let seat = match players {
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             let k = t.reg()?;
@@ -168,7 +168,7 @@ pub(super) fn choose_move(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:choose move set".into());
     };
     let set_reg = free_set(t, "choose move")?;
-    let f = filter_ref(c, filter, t.st)?;
+    let f = filter_ref_regs(c, filter, t)?;
     let seat = super::player(player, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.lines.push(format!("MOVE_SET s{set_reg}, #1, #0"));

@@ -194,6 +194,6 @@ pub fn blocked_by(by: &IrFilter, sc: &IrScope, st: &Subtypes) -> Result<Check, R
         flags: 0,
         pips: [0; 8],
         who,
-        by: crate::filter::compile(by, Site::Other, st)?,
+        by: crate::filter::compile_with(by, Site::Combat, st, crate::filter::fills::COMBAT)?,
     })
 }

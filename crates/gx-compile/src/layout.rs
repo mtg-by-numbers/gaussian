@@ -294,7 +294,7 @@ fn ability_row(
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::targets(&body.targets, Site::Other, st)?;
+    let targets = parts::ability_targets(&body.targets, &legs, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -425,7 +425,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    let targets = parts::targets(&body.targets, Site::Other, st)?;
+    let targets = parts::trigger_targets(&body.targets, st)?;
     let (mut this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;

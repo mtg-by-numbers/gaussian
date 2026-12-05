@@ -108,5 +108,6 @@ gx_tests(
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",
         "//crates/gx-front:gx_front",
+        "//crates/gx-prog:gx_prog",
     ],
 )

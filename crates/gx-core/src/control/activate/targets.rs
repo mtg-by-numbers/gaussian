@@ -11,11 +11,11 @@
 //! rechecks them alike (608.2b).
 //!
 //! Cost: a target-free ability never enters this module; a listed ability
-//! with targets looks for one candidate per target (`first_candidate`).
+//! with targets looks for one candidate per target (`joint::all`).
 
 use core::mem::offset_of;
 
-use gx_prog::spell::{Ability, Timing};
+use gx_prog::spell::{Ability, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -24,7 +24,8 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
-use super::super::cast::candidates::{candidates, first_candidate};
+use super::super::cast::candidates::feasible::{joint, x};
+use super::super::cast::candidates::listed;
 use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
@@ -77,10 +78,47 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         .to_u32()
     });
-    ab.effect
-        .targets
-        .iter()
-        .all(|t| matches!(first_candidate(cx, t, u16::MAX, (seat, src)), Ok(Some(_))))
+    // CR 115.3, 602.2b: "another target" is judged over the earlier choices.
+    matches!(
+        joint::all(cx, ab.effect.targets, u16::MAX, (seat, src)),
+        Ok(true)
+    ) && x_ready(cx, (seat, slot, src), ab)
+}
+
+/// Whether an X-reading target of `ab` has a candidate at an X the activator
+/// can pay (CR 107.3a, 601.2b, 601.2c, 602.2b): the least X that leaves every
+/// such target a candidate, priced as the announcement would
+/// ([`super::xcost::max`] pays by the same test). True when no target reads X.
+fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, src): (u8, u16, u32),
+    ab: &Ability<'_>,
+) -> bool {
+    let n = super::xcost::count(ab);
+    let spell = Spell {
+        x: n > 0,
+        ..ab.effect
+    };
+    if !x::reads(&spell) {
+        return true;
+    }
+    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src)) else {
+        return false;
+    };
+    if least == 0 {
+        return true;
+    }
+    let one = Ability {
+        cost: super::xcost::with_x(ab, least),
+        ..*ab
+    };
+    let mut af = super::afford::Afford::new();
+    if super::flex::any(&one) {
+        super::flex::pays(cx, seat, slot, &one, &mut af)
+    } else {
+        super::afford::pays(cx, seat, slot, &one, &mut af)
+    }
+    .unwrap_or(false)
 }
 
 /// The frame's ability stack object.
@@ -123,13 +161,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     };
     let me = stack_obj(cx, f).slot;
-    if let Some(spec) = ab.effect.targets.get(i) {
-        candidates(cx, spec, me, (seat, src.to_u32()), |c| {
-            sink.push(code(class::CHOOSE, c));
-            true
-        })?;
-    }
-    Ok(())
+    let by_source = (seat, src.to_u32());
+    let ts = (ab.effect.targets, i);
+    listed(cx, ts, (me, true), by_source, |c| {
+        sink.push(code(class::CHOOSE, c));
+        true
+    })
 }
 
 /// Answers a target decision: the chosen target is checked, written to
@@ -176,10 +213,16 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .and_then(|ab| ab.effect.targets.get(usize::from(i)).copied())
         .ok_or(StepError::OutOfRange)?;
     let colours = target::source_colours(cx, src.to_u32())?;
-    if !target::legal(cx, &spec, v, (seat, src.to_u32()), colours)? {
+    let o = stack_obj(cx, f);
+    // CR 115.3: a spec that reads the earlier targets reads them off the stack object.
+    let q = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+        o.to_u32()
+    } else {
+        src.to_u32()
+    };
+    if !target::legal_from(cx, &spec, v, (seat, src.to_u32()), colours, q)? {
         return Err(StepError::OutOfRange);
     }
-    let o = stack_obj(cx, f);
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())

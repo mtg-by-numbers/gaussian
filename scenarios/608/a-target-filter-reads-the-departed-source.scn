@@ -1,0 +1,61 @@
+# "{1}: Gain 3 life. Target creature with power less than or equal to this
+# creature's power": the source's power is read as the target is chosen
+# (CR 602.2b) and again as legality is rechecked on resolution (CR 608.2b).
+# The source has left the battlefield by then, so its power is read from its
+# last known information (CR 113.7a): the 2/2 target is still legal against a
+# power of 3, and the ability resolves, gaining 3 life. The 4/4 was never offered.
+scenario a-target-filter-reads-the-departed-source
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag activate target filter
+def "Reckoner Adept" creature 3/3 activated {1} "GAIN_LIFE ctx.controller, #3; RET" target creature where power<=source
+def "Big Ox" creature 4/4
+def "Small Pup" creature 2/2
+def "Doomed Snare" instant cost {0} target creature does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Doomed Snare" as @doomed
+card p1 battlefield "Reckoner Adept" as @adept
+card p2 battlefield "Big Ox" as @ox
+card p2 battlefield "Small Pup" as @pup
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @adept
+
+[actions]
+p1 activate @adept
+
+[expect]
+decision p1 choose
+offered target @pup
+not-offered target @ox
+
+[actions]
+p1 choose target @pup
+p1 op EXILE @adept
+p1 pass
+p2 pass
+
+[expect]
+zone @adept exile
+zone @pup battlefield
+life p1 23
+
+# A spell whose only target has left the game is not put into effect
+# (CR 608.2b): it gains no life.
+[actions]
+p1 cast @doomed target @pup
+p1 op EXILE @pup
+p1 pass
+p2 pass
+
+[expect]
+zone @doomed graveyard
+life p1 23

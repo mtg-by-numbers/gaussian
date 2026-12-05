@@ -5,6 +5,7 @@
 
 use gx_prog::spell::GENERIC;
 
+use super::candidates::feasible::x;
 use super::*;
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
@@ -138,6 +139,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
     let mut modal = false;
+    let mut xs = None;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, i);
@@ -162,13 +164,22 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 modal = true;
                 (0, u32::from(spell.modes).min(MAX_MODES) - 1)
             }
-            Some(Announce::X) => (0, u32::from(x_max(cx, f, seat, &spell, o)?)),
+            Some(Announce::X) => {
+                // CR 601.2b, 601.2c, 734: only an X that leaves every target
+                // spec a legal candidate; the rest would be reversed.
+                let hi = x_max(cx, f, seat, &spell, o)?;
+                xs = Some(x::allowed(cx, &spell, (o.slot, seat, 0), hi)?);
+                (0, u32::from(hi))
+            }
             None => return flex::list(cx, f, seat, o, sink),
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
         // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
         if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v, None)? {
+            continue;
+        }
+        if xs.is_some_and(|s| !s.has(v)) {
             continue;
         }
         if !sink.push(code(class::CHOOSE, v)) {
@@ -247,7 +258,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         (stack_word::CHOICES, 0, words, 1 << v)
                     }
                     Some(Announce::X) => {
-                        if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
+                        let hi = x_max(cx, f, seat, &spell, o)?;
+                        // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
+                        if v > u32::from(hi)
+                            || !x::allowed(cx, &spell, (o.slot, seat, 0), hi)?.has(v)
+                        {
                             return Err(StepError::OutOfRange);
                         }
                         cx.set(at + X_AT, 2, u64::from(v))?;

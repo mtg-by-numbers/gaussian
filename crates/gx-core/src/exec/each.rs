@@ -118,6 +118,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let prog = self.work.derive.prog;
         let v = d.view();
         let r = g.regions();
@@ -226,6 +228,8 @@ impl Exec<'_> {
         if f.reads_chosen() {
             crate::chosen::fill_cx(g, &mut cx);
         }
+        // CR 608.2h: the values the routine computed before this op.
+        crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         let prog = self.work.derive.prog;
         if let Some(si) = si {
             let v = d.view();

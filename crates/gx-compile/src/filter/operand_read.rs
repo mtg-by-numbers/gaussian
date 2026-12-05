@@ -1,11 +1,96 @@
 //! `gx-compile::filter::operand_read`: a compare against a value read from the
-//! game (a count, a property of a reference, a life total, the greatest or
-//! the total over a set). Not built: refuses `engine:filter number`.
+//! game once per scan (CR 601.2c, 602.2b, 603.3d, 608.2b, 509.1b): a count
+//! ([`kind::COUNT`]), a property of the source ([`kind::PROP_OF`]), the
+//! greatest `prop` over a battlefield set ([`kind::MOST`]) and the
+//! controller's life total ([`kind::LIFE`]). A sum with a constant folds the
+//! constant into the atom. Any other shape keeps refusing
+//! `engine:filter number`, among them the total over a trigger's event group
+//! ([`kind::SUM_GROUP`]): a pending trigger is checked for a legal target
+//! (CR 603.3d) before it has a stack object holding its group, so no read
+//! reaches the group there yet.
 
+use gx_ir::arith::Expr;
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::value::Value;
+use gx_prog::filter::{Operand, needs, operand::kind};
 
-use super::{Refusal, Site, operand::NUMBER};
+use super::{Refusal, Site, Subtypes, operand::NUMBER, prop_atom};
+use crate::count::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD};
 
-pub(super) fn compile(_v: &Value, _site: Site) -> Result<u8, Refusal> {
-    Err(NUMBER.into())
+/// The [`needs`] bits a target site fills for these operands.
+pub(super) const AT_TARGET: u16 = needs::OPERANDS;
+/// The [`needs`] bits a blocking restriction fills for these operands.
+pub(super) const AT_COMBAT: u16 = needs::OPERANDS;
+
+/// The operand for `v` and the constant folded into the atom.
+pub(super) fn compile(v: &Value, site: Site, st: &Subtypes) -> Result<(Operand, i16), Refusal> {
+    // A routine op reads its values into registers first (`operand_reg`).
+    if site == Site::Routine {
+        return Err(NUMBER.into());
+    }
+    let (k, x) = split(v)?;
+    Ok((operand(x, st)?, k))
+}
+
+/// `v` as a constant and the computed value it adds to: `Add(Fixed(k), x)` or
+/// `Add(x, Fixed(k))` folds `k` into the atom; any other `v` has constant 0.
+fn split(v: &Value) -> Result<(i16, &Value), Refusal> {
+    let Value::Expr(e) = v else {
+        return Ok((0, v));
+    };
+    let (Expr::Add(Value::Fixed(k), x) | Expr::Add(x, Value::Fixed(k))) = &**e else {
+        return Ok((0, v));
+    };
+    // Two constants are not a computed value.
+    if matches!(x, Value::Fixed(_)) {
+        return Err(NUMBER.into());
+    }
+    let k = i16::try_from(*k).map_err(|_| "compile:filter constant".to_owned())?;
+    Ok((k, x))
+}
+
+fn operand(x: &Value, st: &Subtypes) -> Result<Operand, Refusal> {
+    let read = |kind, prop, reg, arg| Operand {
+        kind,
+        prop,
+        reg,
+        arg,
+    };
+    match x {
+        // CR 107.1a: the number of objects, counted as the walk of a counted
+        // part counts them (`crate::count`).
+        Value::Count(_) => crate::count::arg(x, st)
+            .map(|a| read(kind::COUNT, 0, 0, a))
+            .ok_or_else(|| NUMBER.into()),
+        Value::Expr(e) => match &**e {
+            // Two counts of one quality in the battlefield and graveyards.
+            Expr::Add(Value::Count(_), Value::Count(_)) => crate::count::arg(x, st)
+                .map(|a| read(kind::COUNT, 0, 0, a))
+                .ok_or_else(|| NUMBER.into()),
+            // CR 113.7a, 608.2h: a characteristic of the source, as it is
+            // now or as it last existed.
+            Expr::Of(p, ObjRef::Source) => Ok(read(kind::PROP_OF, prop_atom(*p), 0, 0)),
+            // CR 608.2f: the greatest value over battlefield permanents.
+            Expr::Most(p, set) => most(*p, set, st),
+            // CR 119.1: the controller's life total.
+            Expr::Life(PlayerRef::You) => Ok(read(kind::LIFE, 0, 0, 0)),
+            _ => Err(NUMBER.into()),
+        },
+        _ => Err(NUMBER.into()),
+    }
+}
+
+/// The greatest `p` over a set of battlefield permanents, packed as a count's
+/// set; a graveyard or hand set is another operand and refuses.
+fn most(p: Prop, set: &ObjSet, st: &Subtypes) -> Result<Operand, Refusal> {
+    let arg = crate::count::arg(&Value::Count(Box::new(set.clone())), st).ok_or(NUMBER)?;
+    if arg & (COUNT_HAND | COUNT_YARD | COUNT_PLUS_YARD) != 0 {
+        return Err(NUMBER.into());
+    }
+    Ok(Operand {
+        kind: kind::MOST,
+        prop: prop_atom(p),
+        reg: 0,
+        arg,
+    })
 }

@@ -30,7 +30,7 @@
 
 mod look;
 
-use super::{Compiled, Text, each_obj, each_seat, filter_ref, hidden, player};
+use super::{Compiled, Text, each_obj, each_seat, filter_ref_regs, hidden, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -105,7 +105,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             } else {
                 0
             };
-            let f = filter_ref(c, filter, t.st)?;
+            let f = filter_ref_regs(c, filter, t)?;
             let who = player(searcher, t)?;
             let k = t.reg()?;
             c.library = true;

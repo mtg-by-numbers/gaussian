@@ -10,9 +10,10 @@ use super::Word;
 mod counters;
 mod once;
 mod tapped;
-use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
+use crate::dsl::def::{Read, SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
 use counters::counters_put_trigger;
+use gx_prog::filter::cmp;
 use tapped::tapped_for_mana_trigger;
 mod cost_counters;
 mod legs;
@@ -253,6 +254,11 @@ fn where_of(
             w.strip_prefix("power>=")
                 .and_then(|n| n.parse().ok())
                 .map(Where::PowerAtLeast)
+        })
+        .or_else(|| {
+            w.strip_prefix("another-target-")
+                .and_then(|n| n.parse().ok())
+                .map(Where::AnotherTarget)
         });
     Ok(match (w, at) {
         ("you-control", _) => Where::YouControl,
@@ -273,6 +279,10 @@ fn where_of(
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,
         ("power<=x", _) => Where::PowerAtMostX,
+        ("power<=lands", _) => Where::PowerRead(cmp::LE, Read::Lands),
+        ("power<=source", _) => Where::PowerRead(cmp::LE, Read::SourcePower),
+        ("power<=r1", _) => Where::PowerRead(cmp::LE, Read::Reg(1)),
+        ("power>source", _) => Where::PowerRead(cmp::GT, Read::SourcePower),
         ("mv=x", _) => Where::ManaValueIsX,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),

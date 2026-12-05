@@ -76,7 +76,7 @@ pub use targets::targets_of;
 mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
-use candidates::{candidates, targets_feasible};
+use candidates::{listed, targets_feasible};
 pub use resolving::{
     begin_new_targets, begin_resolving, begin_resolving_as, begin_resolving_transformed, flag,
 };
@@ -371,7 +371,8 @@ fn castable_card<
     }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
-    if !targets_feasible(cx, &spell, slot, seat)? {
+    let mut spell = spell;
+    if !candidates::feasible_priced(cx, &mut spell, slot, seat)? {
         return Ok(false);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
@@ -656,10 +657,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(spell) = spell_of(cx.g, prog, o.slot) else {
         return Ok(());
     };
-    if let Some(spec) = spell.targets.get(i) {
-        let by = controller(cx.g, o);
+    if i < spell.targets.len() {
+        let (by, ts) = (controller(cx.g, o), (spell.targets, i));
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
-        candidates(cx, spec, o.slot, (by, 0), |c| {
+        listed(cx, ts, (o.slot, spell.modes == 0), (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
         })?;
