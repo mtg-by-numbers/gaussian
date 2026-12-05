@@ -1,0 +1,50 @@
+# "Whenever you gain life for the first time during each of your turns,
+# create a 1/1 white Cat creature token" (Oracle id 52f1b5a4): a gain during
+# another seat's turn does not trigger it (CR 102.1, 603.2), and the first
+# gain of the controller's own next turn does, once (CR 119.9: a gain of 2 is
+# one event).
+scenario the-first-life-gain-during-your-turn-only
+cites 102.1
+source cr-rule 102.1
+seats 4
+format commander
+tag trigger life multiplayer oracle
+def "Cat Keeper" oracle 52f1b5a4-62ff-44de-80da-503d4e52d312
+
+[setup]
+card p1 battlefield "Cat Keeper" as @keeper
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+# The fourth seat's turn: the first seat's gain is no trigger.
+[actions]
+p4 op GAIN_LIFE p1 2
+
+[expect]
+life p1 42
+events TriggerPend 0
+
+[actions]
+p4 pass-to p1 main1
+p1 op GAIN_LIFE p1 2
+p1 op GAIN_LIFE p1 1
+
+# The first seat's own turn, after its draw (the active player draws, CR
+# 102.1): the first gain triggers, the second does not.
+[expect]
+count p1 hand 1
+life p1 45
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2

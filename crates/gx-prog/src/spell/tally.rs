@@ -31,3 +31,7 @@ pub const EVERY_SEAT: u16 = 0x100;
 /// compares as the row says ("if an opponent lost life this turn", CR 102.2,
 /// 800.4a).
 pub const ANY_OPPONENT: u16 = 0x400;
+/// A flag on a [`super::cond::TALLY_NTH`] row's id: the count holds only
+/// while the controller is the active player ("the first time during each of
+/// your turns", CR 102.1, 603.2).
+pub const YOUR_TURN: u16 = 0x200;

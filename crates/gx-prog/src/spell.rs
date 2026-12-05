@@ -502,6 +502,10 @@ pub mod cond {
     /// controller's) compares by `cmp` with `value` (CR 603.4, 500.4): "if a
     /// creature died this turn"; build it with [`super::turn_history`].
     pub const TURN_HISTORY: u8 = 22;
+    /// The controller is the active player (`value` 1) or is not (`value` 0)
+    /// when the event occurs (CR 102.1, 603.4): "during your turn", "during an
+    /// opponent's turn".
+    pub const ACTIVE: u8 = 23;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

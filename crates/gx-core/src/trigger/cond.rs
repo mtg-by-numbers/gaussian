@@ -14,7 +14,7 @@
 //! [`cond::CHOSEN_WORD`] reads the source's word mark (CR 607.2m, 614.12b), and a
 //! [`cond::MONARCH`] the controller's monarch designation bit (CR 726.2). A
 //! [`cond::TURN_HISTORY`] reads a this-turn tally (`crate::exec::tally::read`,
-//! CR 500.4).
+//! CR 500.4) and a [`cond::ACTIVE`] whose turn it is (CR 102.1).
 //! The filter reads the
 //! context's controller and source (`FilterCx`), so "you control" and
 //! "another" are the ability's.
@@ -188,9 +188,18 @@ fn life<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, ev: Option<&Event>)
 /// (119.9), so a first gain (n = 1) holds when the tally is this gain's own
 /// amount.
 fn tally_nth<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, c: &Cond, ev: Option<&Event>) -> bool {
-    let Some(id) = c.tally_id().map(usize::from) else {
+    let Some(raw) = c.tally_id() else {
         return false;
     };
+    // CR 102.1, 603.2: "during each of your turns" also asks whose turn it is.
+    // Engine point: the flag ignored, any turn counts.
+    if raw & tally::YOUR_TURN != 0
+        && g.regions().turn_plan.active != ctl
+        && !gx_state::mutant::on("your-turn-flag-ignored")
+    {
+        return false;
+    }
+    let id = usize::from(raw & !tally::YOUR_TURN);
     let counted = g
         .regions()
         .history
@@ -370,6 +379,12 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 603.4, 500.4: a this-turn tally when the event occurs, the same
         // read `GET_TALLY` makes as the ability resolves.
         cond::TURN_HISTORY => c.tally_id().is_some_and(|id| turn_history(g, c, ctl, id)),
+        // CR 102.1, 603.4: whose turn it is when the event occurs.
+        // Engine point: the test always holds.
+        cond::ACTIVE => {
+            gx_state::mutant::on("active-cond-ignored")
+                || (g.regions().turn_plan.active == ctl) == (c.value != 0)
+        }
         _ => false,
     }
 }

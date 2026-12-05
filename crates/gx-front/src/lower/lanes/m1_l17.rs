@@ -141,6 +141,10 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         if kind(field(args(cond), "left")) == Some("EventHistory") {
             return super::m1p_history::opponent_history(bound, cond);
         }
+        // M1P-5c: "during an opponent's turn".
+        if kind(cond) == Some("PlayerIsActive") {
+            return super::m1p_history::opponent_active(bound, cond);
+        }
         measure(bound, cond).map(Cond::OpponentHasMore)
     })
 }
