@@ -50,7 +50,8 @@ const KIND_FLOOR: usize = 30;
 /// Folded kinds (defined, not deferred) that this game never logs, in
 /// ordinal order, by name. The census test asserts the list is exact, so a
 /// kind the game starts to log must leave it. `Act` left it with the
-/// blockers-declared point (CR 509.3e, 509.3g, PB-3a, #2090).
+/// blockers-declared point (CR 509.3e, 509.3g, PB-3a, #2090); `Tally` left
+/// it when `act` began writing the died and entered tallies (D-M1P-TALLY2).
 const NEVER_LOGGED: &[&str] = &[
     "LibraryOrder",
     "Reveal",
@@ -82,7 +83,6 @@ const NEVER_LOGGED: &[&str] = &[
     "TriggerPend",
     "TriggerPut",
     "Restart",
-    "Tally",
     "DropTurn",
     "CopyStack",
     "ShieldEnd",
