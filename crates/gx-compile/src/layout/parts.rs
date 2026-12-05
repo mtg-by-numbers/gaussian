@@ -11,7 +11,7 @@ use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
 mod xtarget;
-pub(super) use xtarget::{ability_targets, modal_check, trigger_targets};
+pub(super) use xtarget::{ability_targets, announces_x, modal_check, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};

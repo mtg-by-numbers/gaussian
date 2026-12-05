@@ -4,7 +4,8 @@
 //! Aura put onto the battlefield with nothing to enchant, a static ability
 //! that regenerates, what makes a game multiplayer, the exile of an object whose control would revert to a
 //! departed seat, and a requirement that names no player in a game of
-//! several defending players. A variant is a one-line wrong branch behind
+//! several defending players, and the loyalty cap on a `-X` cost's X (CR
+//! 606.6). A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only.
@@ -36,6 +37,9 @@ group! {
     /// what it enchants, though a legal object exists: it enters unattached
     /// (CR 303.4f).
     AuraHostNotChosen,
+    /// A `-X` loyalty cost's X is not capped by the loyalty counters: the
+    /// announcement offers an X the permanent cannot pay (CR 606.6).
+    LoyaltyXUncapped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +60,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
     (M::AuraHostNotChosen, "aura-host-not-chosen"),
+    (M::LoyaltyXUncapped, "loyalty-x-uncapped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -105,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
         ],
     ),
+    (
+        M::LoyaltyXUncapped,
+        &["606.6"],
+        &["a-real-planeswalker-pays-minus-x-loyalty"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -128,4 +138,8 @@ pub const HOMES: &[(M, &str)] = &[
     // The point stages no host row, so no host choice is posed (the rule
     // row's home, CR 303.4f).
     (M::AuraHostNotChosen, "gx-core::control::choose"),
+    (
+        M::LoyaltyXUncapped,
+        "gx-core::control::activate::xcost",
+    ),
 ];
