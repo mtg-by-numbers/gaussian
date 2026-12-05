@@ -270,7 +270,7 @@ impl ScenarioProgram {
         mutation: Mutation,
     ) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));
-        let mut cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
+        let (mut cost, flex) = pips::spell_cost(d.cost.as_deref().unwrap_or(""))?;
         let mut face = Face {
             types: d.types,
             supertypes: d.supertypes,
@@ -294,7 +294,7 @@ impl ScenarioProgram {
         ) {
             cost = [0; 8];
         }
-        face.mana_value = cost.iter().sum();
+        face.mana_value = cost.iter().sum::<u8>() + pips::flex_value(&flex);
         let choices = d.mana.choice.count_ones() as usize;
         if d.activated.len() + d.attach.ability_count() + choices > ABILITIES {
             return Err(format!("at most {ABILITIES} activated abilities"));
@@ -336,6 +336,7 @@ impl ScenarioProgram {
             face,
             timing,
             cost,
+            flex,
             targets: if mutation == Mutation::SpellTargetsDropped
                 || (mutation == Mutation::AuraUntargeted && d.attach.kind == 1)
             {
@@ -370,30 +371,6 @@ impl ScenarioProgram {
             )),
             _ => Ok(()),
         }
-    }
-
-    fn at(&self, card: u16) -> Option<&Row> {
-        self.rows.get(*self.bound.get(&card)?)
-    }
-
-    /// The row of face `face` of `card`, if it has one.
-    fn face_at(&self, card: u16, face: u8) -> Option<&Row> {
-        self.rows.get(self.face_row(card, face)?)
-    }
-
-    /// The row of face `face` of `card`: its own for face 0, else the def
-    /// its `back` or `half` names; none for a face it does not have.
-    fn face_row(&self, card: u16, face: u8) -> Option<usize> {
-        let row = *self.bound.get(&card)?;
-        match face {
-            0 => Some(row),
-            f => self.rows.get(row)?.faces.get(usize::from(f) - 1).copied(),
-        }
-    }
-
-    /// Whether `card` was defined with `ascend` (CR 702.131b).
-    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
-        self.at(card).is_some_and(|r| r.ascend)
     }
 }
 
@@ -492,6 +469,12 @@ impl Program for ScenarioProgram {
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
+    }
+    fn has_flex_pips(&self) -> bool {
+        self.has.flex_pips
+    }
+    fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+        faces::flex(self, card, face)
     }
     fn has_mana_trigger(&self) -> bool {
         self.has.mana_trigger

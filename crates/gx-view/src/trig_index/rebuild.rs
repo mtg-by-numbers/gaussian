@@ -269,7 +269,10 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
                 crate::chars::grants_at(ch, si),
             )?;
         }
-        if slot.status & hidden != 0 {
+        // CR 603.2f: a hidden object's abilities do not trigger.
+        let shown = slot.status & status::FACE_DOWN != 0
+            && gx_state::mutant::on("face-down-source-triggers");
+        if slot.status & hidden != 0 && !shown {
             continue;
         }
         // An object that lost all its abilities in layer 6 has no printed
@@ -279,7 +282,10 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         }
         // The face whose abilities it has: a copy's copiable values (CR
         // 707.2, 613.2a), a transformed permanent's back (712.6d).
-        let Some((card, face)) = crate::chars::ability_face(prog, copies, slot, ch, si) else {
+        let seen = shown.then_some((slot.card, slot.face));
+        let Some((card, face)) =
+            seen.or_else(|| crate::chars::ability_face(prog, copies, slot, ch, si))
+        else {
             continue;
         };
         for (k, def) in stub::defs(card).iter().enumerate() {
