@@ -97,9 +97,10 @@ fn exile_playable_refuses() {
     assert_eq!(got, want("engine:m1p impulse not built"));
 }
 
-/// `Library::LookArrange` (CR 701.20, 401.4).
+/// `Library::LookArrange` (CR 701.20, 401.4): built by the look lane
+/// (`tests/look_arrange.rs` holds its proof), so it compiles.
 #[test]
-fn look_arrange_refuses() {
+fn look_arrange_compiles() {
     let got = refusal(lib(Library::LookArrange {
         player: PlayerRef::You,
         n: Value::Fixed(3),
@@ -110,12 +111,13 @@ fn look_arrange_refuses() {
         tapped: false,
         rest: Rest::Bottom,
     }));
-    assert_eq!(got, want("engine:m1p look not built"));
+    assert_eq!(got, None);
 }
 
-/// `Library::RevealUntilRest` (CR 701.20a, 701.57a).
+/// `Library::RevealUntilRest` (CR 701.20a, 701.57a): built by the reveal lane
+/// (`tests/reveal_until_rest.rs` holds its proof), so it compiles.
 #[test]
-fn reveal_until_rest_refuses() {
+fn reveal_until_rest_compiles() {
     let got = refusal(lib(Library::RevealUntilRest {
         player: PlayerRef::You,
         filter: Filter::Any,
@@ -124,14 +126,15 @@ fn reveal_until_rest_refuses() {
         cast_free: Some(Value::Fixed(3)),
         into: 0,
     }));
-    assert_eq!(got, want("engine:m1p reveal not built"));
+    assert_eq!(got, None);
 }
 
-/// `Library::PutFoundOnTop` (CR 701.23).
+/// `Library::PutFoundOnTop` (CR 701.23): built by the look lane; alone, with
+/// no search before it, it refuses by the lane's own name.
 #[test]
-fn put_found_on_top_refuses() {
+fn put_found_on_top_needs_a_search() {
     let got = refusal(lib(Library::PutFoundOnTop(0)));
-    assert_eq!(got, want("engine:m1p look not built"));
+    assert_eq!(got, want("compile:put found without search"));
 }
 
 // --- lane permit, mana, small: the changes.

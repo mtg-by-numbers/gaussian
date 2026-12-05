@@ -1,0 +1,84 @@
+# Discover 5: exile cards from the top of your library until a card of mana
+# value 5 or less that is not a land, then cast it without paying its mana
+# cost or put it into your hand, and put the other exiled cards on the bottom
+# of your library in a random order (CR 701.57a). The stand-in card here
+# finds a creature card: the first run answers yes and casts it with no mana
+# in play, the second answers no and takes the next found card into the hand.
+scenario discover-casts-or-keeps-the-found-card
+cites 701.57a
+source cr-rule 701.57a
+seats 4
+format commander
+tag multiplayer zone decision
+def "Seek Call" sorcery cost {0} filter "creature in-library" does "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #17; REVEAL r1, #255; SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; MOVE r1, #5, #0; SET_ADD s0, r1, #0; CHOOSE_MAY r3, ctx.controller; JUMP_IF_NOT r3, #16; CAST s0, #1, #5; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET"
+def "Moss Plot" land
+def "Quick Fox" creature 2/1 cost {2}
+def "Hill Wolf" creature 2/2 cost {1}
+
+[setup]
+card p1 hand "Seek Call" as @c1
+card p1 hand "Seek Call" as @c2
+card p1 library "Moss Plot" as @l1
+card p1 library "Moss Plot" as @l2
+card p1 library "Quick Fox" as @fox
+card p1 library "Moss Plot" as @r1
+card p1 library "Hill Wolf" as @wolf
+card p1 library "Moss Plot" as @l3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @fox stack
+count p1 stack 1
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fox battlefield
+decision p1 priority main1
+library p1 @r1 @wolf @l3 @l1 @l2
+count p1 library 5
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @wolf hand
+count p1 hand 1
+count p1 stack 0
+library p1 @l3 @l1 @l2 @r1
+count p1 library 4
+decision p1 priority main1
+tape-empty
