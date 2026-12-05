@@ -421,12 +421,15 @@ fn keep(
     let mut kept = [0u32; plan::MAX_PLANS];
     let (mut nk, mut merged) = (0usize, 0u8);
     for &(_, _, mask) in &ranked[..nr] {
-        if nk >= want {
-            break;
-        }
         let sig = signature(sigs, mask) as u16;
+        // A repeat of a kept plan's signature counts as merged even once the
+        // kept set is full (at two plans it holds one, so a repeat is the only
+        // thing left to count).
         if kept[..nk].iter().any(|&m| signature(sigs, m) as u16 == sig) {
             merged += 1;
+            continue;
+        }
+        if nk >= want {
             continue;
         }
         kept[nk] = mask;
