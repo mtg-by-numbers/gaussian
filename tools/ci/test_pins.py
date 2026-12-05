@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pins  # noqa: E402
+import test_diffbase as tdb  # noqa: E402
 
 CENSUS = "crates/gx-compile/tests/census.ids"
 BASELINE = "docs/hld/spec/bench-baseline.json"
@@ -133,6 +134,17 @@ class Cli(unittest.TestCase):
             self.assertIn(CENSUS, r.stdout)
             r = self.run_in(d, "--base", "HEAD")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class StaleMerge(unittest.TestCase):
+    def test_a_pin_main_gained_after_the_base_is_not_the_pull_requests(self):
+        with tdb.scratch() as repo:
+            tdb.git(repo, "init", "-q", "-b", "main")
+            newer, _, _ = tdb.stale_merge(repo)
+            r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pins.py"),
+                                "--base", newer], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn(tdb.PIN, r.stdout)
 
 
 if __name__ == "__main__":
