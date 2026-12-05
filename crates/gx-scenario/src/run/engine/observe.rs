@@ -393,9 +393,9 @@ impl<G: Layout> Game<G> {
         };
         let facts = self.g.facts();
         let got = if loyalty {
-            gx_view::chars::loyalty(&facts, &self.prog, si)
+            printed_or_counted(&facts, &self.prog, si, true)
         } else {
-            gx_view::chars::defense(&facts, &self.prog, si)
+            printed_or_counted(&facts, &self.prog, si, false)
         };
         let what = if loyalty { "loyalty" } else { "defense" };
         match got {
@@ -682,4 +682,31 @@ impl<G: Layout> Game<G> {
 /// never counted `dry`.
 fn broken(what: &str, e: crate::run::Refusal) -> Observed {
     Observed::Broken(format!("{what}: the engine failed while observing: {e}"))
+}
+
+/// The loyalty (`loyalty`) or defense of slot `slot` (CR 306.5, 310.4): its
+/// counters while it is on the battlefield (CR 306.5c, 310.4c; a phased-out
+/// permanent is still on it, CR 702.26b), and the number printed on its card
+/// in every other zone (CR 306.5a, 310.4a; `Program::printed_loyalty` and
+/// `printed_defense`). Only the `loyalty @h N` and `defense @h N` words ask.
+fn printed_or_counted(
+    f: &gx_view::derive::Facts<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    slot: usize,
+    loyalty: bool,
+) -> Option<i16> {
+    use gx_view::sba_cand::counter;
+    let s = f.slots.get(slot)?;
+    Some(if s.zone == zone::battlefield(f.n) {
+        let id = if loyalty {
+            counter::LOYALTY
+        } else {
+            counter::DEFENSE
+        };
+        counter::counters_of(f, s, id) as i16
+    } else if loyalty {
+        prog.printed_loyalty(s.card, s.face)
+    } else {
+        prog.printed_defense(s.card, s.face)
+    })
 }

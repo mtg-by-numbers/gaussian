@@ -59,14 +59,22 @@ pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 }
 
 /// Refuses unless `s0` holds the objects the last collected creation made:
-/// a `COLLECT_NEXT s0` was emitted, outside a union batch, and no later line
-/// names `s0`.
+/// a `COLLECT_NEXT s0` was emitted, outside a union batch, no later line
+/// names `s0`, and no creation of another token slot came after it.
 pub(crate) fn ready(t: &Text<'_>) -> Result<(), Refusal> {
     let at = t.lines.iter().rposition(|l| l == COLLECT).ok_or(AS_SET)?;
     let touched = t.lines[at + 1..]
         .iter()
         .any(|l| l.split([' ', ',']).any(|w| w == "s0"));
-    if t.batched || touched {
+    // Every `CREATE_TOKEN` after the collect names the same token slot: a
+    // second creation since then is what `s0` no longer holds (CR 608.2c).
+    let mut slots = t.lines[at + 1..]
+        .iter()
+        .filter_map(|l| l.strip_prefix("CREATE_TOKEN "))
+        .filter_map(|l| l.split(", ").nth(1));
+    let first = slots.next();
+    let again = slots.any(|k| Some(k) != first);
+    if t.batched || touched || again {
         return Err(AS_SET.into());
     }
     Ok(())

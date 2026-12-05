@@ -55,13 +55,27 @@ impl Marks {
     pub const EMPTY: Self = Self { ty: 0, col: None };
 }
 
+/// Link rows [`size_index`] has read (a test counts them).
+#[cfg(test)]
+pub(super) static LINK_READS: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+
+/// Whether any link row is live: one bitmap test.
+pub(super) fn any_live(facts: &Facts<'_>) -> bool {
+    has_live_links(facts.links_free, facts.links.len())
+}
+
 /// The chosen size index of the object `obj` (CR 208.2b, 614.12a), if it
 /// chose one as it entered: the mark's value, 0 for the first size. Cost: one
-/// bitmap test in a game with no live link, else one pass over the rows.
+/// bitmap test in a game with no live link, else one pass over the rows; the
+/// caller asks the program's entry first, so only an object whose entry lists
+/// sizes comes here (`base`).
 pub fn size_index(facts: &Facts<'_>, obj: u32) -> Option<u8> {
     if !has_live_links(facts.links_free, facts.links.len()) {
         return None;
     }
+    #[cfg(test)]
+    LINK_READS.fetch_add(facts.links.len(), core::sync::atomic::Ordering::Relaxed);
     let v = facts
         .links
         .iter()

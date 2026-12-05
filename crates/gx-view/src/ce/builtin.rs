@@ -51,7 +51,7 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             arg: 0,
             p: 1,
             t: 0,
-            from_regs: false,
+            from_regs: true,
             cda: false,
             filter: part::Filter::ATTACHED,
         });
@@ -64,7 +64,8 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
 pub const BUILTIN_MOD_PT_ROUTINE: u16 = 0xFFFD;
 
 /// Built-in layer-7c routine of the CR 122.1j hone counter: +1/+0 to the
-/// object the entry's source is attached to ([`part::Filter::ATTACHED`], so an
+/// object the entry's source is attached to, times the hone counters it carries
+/// (the entry's `value`, read as register 0 since `from_regs` is set) ([`part::Filter::ATTACHED`], so an
 /// Equipment with a hone counter pumps the creature it equips). Staged by
 /// [`super::hone`] once per Equipment carrying one; no compiled or scenario
 /// routine reaches `0xFFFC` (`0xFFFE` and `0xFFFD` are taken above).

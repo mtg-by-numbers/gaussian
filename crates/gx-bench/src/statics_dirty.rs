@@ -147,6 +147,19 @@ pub fn world() -> Result<StaticsBoard, Error> {
 /// attached pump and layer 7c's counters) instead of taking the status-only
 /// path (CR 613.4c, 122.1a).
 pub fn statics_dirty1_step(b: &mut StaticsBoard, i: u64) -> Result<(), Error> {
+    counter_step(b, b.host, i)
+}
+
+/// One measured step of `statics_dirty2`: [`statics_dirty1_step`] with the
+/// counter on the anthem's permanent, a static's source, so a counter event
+/// on a source decides whether `ce` rebuilds (CR 122.1a, 122.1j).
+pub fn statics_dirty2_step(b: &mut StaticsBoard, i: u64) -> Result<(), Error> {
+    counter_step(b, b.anthem, i)
+}
+
+/// Adds (`i` even) or removes (`i` odd) one +1/+1 counter on `target`, then
+/// pulls `chars`.
+fn counter_step(b: &mut StaticsBoard, target: ObjRef, i: u64) -> Result<(), Error> {
     let kind = if i.is_multiple_of(2) {
         K::AddCounters
     } else {
@@ -158,7 +171,7 @@ pub fn statics_dirty1_step(b: &mut StaticsBoard, i: u64) -> Result<(), Error> {
         &mut b.w.d,
         &mut (),
         &Event::new(kind, 0)
-            .with_a(b.host.to_u32())
+            .with_a(target.to_u32())
             .with_c(one_plus_one),
         &[],
     )
@@ -177,6 +190,20 @@ pub fn statics_dirty1(n: u64) -> Result<Run, Error> {
         let work = 0u64;
         for i in 0..n {
             statics_dirty1_step(&mut b, i)?;
+        }
+        Ok(work)
+    })
+}
+
+/// `statics_dirty2`: one +1/+1 counter on and off the anthem's permanent, a
+/// static's source, under the same board, then `chars` is pulled: the counter
+/// is no input of `ce`, so the effect list stays.
+pub fn statics_dirty2(n: u64) -> Result<Run, Error> {
+    let mut b = world()?;
+    armed(|| {
+        let work = 0u64;
+        for i in 0..n {
+            statics_dirty2_step(&mut b, i)?;
         }
         Ok(work)
     })

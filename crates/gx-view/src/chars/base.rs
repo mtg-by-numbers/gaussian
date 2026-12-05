@@ -68,8 +68,8 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     e.toughness = face.toughness;
     // CR 208.2b, 614.12a: the size its controller chose as it entered is its
     // base power and toughness (layer 7b), so an effect that reads the size
-    // after it enters reads the chosen one. One mark read per slot, and none
-    // in a game with no live link row.
+    // after it enters reads the chosen one. The mark is read only for an
+    // entry that lists sizes.
     if let Some(size) = chosen_size(f, prog, si) {
         (e.power, e.toughness) = size;
     }
@@ -79,35 +79,12 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     e
 }
 
-/// The loyalty of slot `slot` (CR 306.5): its loyalty counters while it is on
-/// the battlefield (CR 306.5c), and the number printed on its card in every
-/// other zone (CR 306.5a, [`Program::printed_loyalty`]). Counters stay with a
-/// phased-out permanent, which is still on the battlefield (CR 702.26b).
-pub fn loyalty(f: &Facts<'_>, prog: &dyn Program, slot: usize) -> Option<i16> {
-    let s = f.slots.get(slot)?;
-    Some(if s.zone == zone::battlefield(f.n) {
-        crate::sba_cand::counters_of(f, s, crate::sba_cand::counter::LOYALTY) as i16
-    } else {
-        prog.printed_loyalty(s.card, s.face)
-    })
-}
-
-/// The defense of slot `slot` (CR 310.4): its defense counters while it is on
-/// the battlefield (CR 310.4c), and the number printed on its card in every
-/// other zone (CR 310.4a, [`Program::printed_defense`]).
-pub fn defense(f: &Facts<'_>, prog: &dyn Program, slot: usize) -> Option<i16> {
-    let s = f.slots.get(slot)?;
-    Some(if s.zone == zone::battlefield(f.n) {
-        crate::sba_cand::counters_of(f, s, crate::sba_cand::counter::DEFENSE) as i16
-    } else {
-        prog.printed_defense(s.card, s.face)
-    })
-}
-
 /// The size the object in `si` chose as it entered (CR 208.2b, 614.12a), if
-/// its face lists sizes and its controller answered: the listed size at the
-/// index the entry mark holds. `None` for every other object, which pays only
-/// the link-pool bitmap test.
+/// its entry lists sizes and its controller answered: the listed size at the
+/// index the entry mark holds. Past the bitmap test for a live link row, the
+/// program's entry is asked before any row is read, so an
+/// object whose entry lists no sizes (every compiled card today) reads no
+/// link row.
 fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16)> {
     let slot = f.slots.get(si)?;
     let obj = gx_state::store::ObjRef {
@@ -115,13 +92,16 @@ fn chosen_size(f: &Facts<'_>, prog: &dyn Program, si: usize) -> Option<(i16, i16
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let i = chosen::size_index(f, obj)?;
+    if !chosen::any_live(f) || !prog.has_entries() {
+        return None;
+    }
     let face = super::printed_face(prog, slot.card, slot.face);
-    prog.entry(slot.card, face)
-        .sizes
-        .get(usize::from(i))
-        .copied()
-        .flatten()
+    let entry = prog.entry(slot.card, face);
+    if !entry.chooses_size() {
+        return None;
+    }
+    let i = chosen::size_index(f, obj)?;
+    entry.sizes.get(usize::from(i)).copied().flatten()
 }
 
 /// A spell's mana value: the face's, plus the X chosen for it while it is on
@@ -137,5 +117,29 @@ pub(super) fn stack_mana_value(
         face_value.saturating_add(u8::try_from(slot.cast_x).unwrap_or(u8::MAX))
     } else {
         face_value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ce::part::NoProgram;
+    use crate::derive::Source;
+    use core::sync::atomic::Ordering;
+    use gx_state::store::n4::Store;
+
+    /// One live link row of another kind and every slot's card without a size
+    /// entry: seeding reads no link row (#2150).
+    #[test]
+    fn a_slot_without_a_size_entry_reads_no_link_row() {
+        let mut g = Store::EMPTY;
+        g.links_free[0] &= !1;
+        g.links[0].link = chosen::CHOSEN_TYPE_LINK;
+        let f = g.facts();
+        chosen::LINK_READS.store(0, Ordering::Relaxed);
+        for si in 0..64 {
+            assert_eq!(chosen_size(&f, &NoProgram, si), None);
+        }
+        assert_eq!(chosen::LINK_READS.load(Ordering::Relaxed), 0);
     }
 }

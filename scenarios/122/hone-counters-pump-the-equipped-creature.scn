@@ -1,5 +1,5 @@
 # An Equipment with a hone counter on it gives the creature it is attached to
-# +1/+0 in layer 7c, whatever the number of hone counters (CR 122.1j); an
+# +1/+0 in layer 7c for each hone counter on it (CR 122.1j); an
 # Equipment with one attached to nothing pumps nothing.
 scenario hone-counters-pump-the-equipped-creature
 cites 122.1j
@@ -22,14 +22,14 @@ turn p1 main1
 priority p1
 
 [expect]
-power @hound 3
+power @hound 4
 toughness @hound 2
 power @spare 2
 attached @blade @hound
 unattached @loose
 counter @blade hone 2
 
-# The Equipment moved to the other creature: the pump follows it.
+# The Equipment moved to the other creature: both counters follow it (+2/+0).
 [actions]
 p1 activate @blade target @spare
 p1 pass
@@ -37,5 +37,5 @@ p2 pass
 
 [expect]
 power @hound 2
-power @spare 3
+power @spare 4
 toughness @spare 2

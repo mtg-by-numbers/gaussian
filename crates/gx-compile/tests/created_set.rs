@@ -100,3 +100,34 @@ fn a_reader_after_two_creations_refuses() {
         Some("compile:one object as a set".to_owned())
     );
 }
+
+/// A second creation after the first one's reader: the second reader would read
+/// `s0` of the first creation (CR 608.2c).
+#[test]
+fn a_second_creation_with_its_own_continuous_reader_refuses() {
+    assert_eq!(
+        codes(&sorcery(vec![
+            tokens(1),
+            haste_to_them(),
+            tokens(3),
+            haste_to_them()
+        ]))
+        .err(),
+        Some("compile:one object as a set".to_owned())
+    );
+}
+
+/// The same with a per-object reader as the second reader.
+#[test]
+fn a_second_creation_with_its_own_counters_reader_refuses() {
+    assert_eq!(
+        codes(&sorcery(vec![
+            tokens(1),
+            haste_to_them(),
+            tokens(3),
+            counters_on_it()
+        ]))
+        .err(),
+        Some("compile:one object as a set".to_owned())
+    );
+}
