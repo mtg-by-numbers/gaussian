@@ -149,6 +149,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if f.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fcx);
     }
+    // CR 608.2h: the values the routine computed before the choice.
+    let dest = cx.read(at as usize + DEST, 2) as u16;
+    crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
     let mut word = 0u64;
     for i in 0..s {
         // CR 508.1b: whom the creature attacks, read once per slot before

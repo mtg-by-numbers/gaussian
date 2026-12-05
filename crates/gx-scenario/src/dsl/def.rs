@@ -64,6 +64,18 @@ pub enum TargetKind {
     GraveyardCard,
 }
 
+/// The value a `power<=` word reads from the game (CR 107.1a, 113.7a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// The number of lands its controller controls (`power<=lands`).
+    Lands,
+    /// The source's power, now or as it last existed (`power<=source`).
+    SourcePower,
+    /// The number the routine computed into register `r`, before its op
+    /// (`power<=r1`, CR 608.2h).
+    Reg(u8),
+}
+
 /// One word of a target's `where` filter (02 "Filter form"): a context
 /// patch or a residual atom of the target's compiled filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +98,9 @@ pub enum Where {
     NotSubtype(String),
     /// The object the source is attached to now (CR 301.5f, 303.4m): the `ATTACHED` atom, `EQ`.
     Attached,
+    /// Not the object chosen for the earlier target N (CR 115.3, 601.2c): the
+    /// `TARGET_REF` atom, `NE`, read from the stack object's chosen targets.
+    AnotherTarget(u8),
     /// Not the object the source is attached to now: the `ATTACHED` atom, `NE`.
     NotAttached,
     /// Is a commander (CR 903.3d, 903.3a): the `COMMANDER` atom, `EQ`.
@@ -116,6 +131,10 @@ pub enum Where {
     /// Has mana value equal to the announced X (CR 107.3a, 202.3): the
     /// `MANA_VALUE` atom, `EQ`, flagged `cmp::X`.
     ManaValueIsX,
+    /// Has power compared (a [`cmp`](gx_prog::filter::cmp) code) with a value
+    /// read from the game when the filter is tested (CR 601.2c, 608.2b,
+    /// 509.1b): a `POWER` atom flagged for a stored operand.
+    PowerRead(u8, Read),
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
     /// Is controlled by the player who protects the filter's source

@@ -15,11 +15,14 @@ use gx_state::rng::ChanceSource;
 
 use crate::control::{Ctx, GameStore, StepError};
 
-mod joint;
-mod x;
+pub(crate) mod joint;
+pub(in crate::control) mod x;
 
 /// Whether target spec `t` of `spell` (the card in `slot`, cast by `seat`)
 /// has a legal candidate, for a spec whose filter needs X or earlier targets.
+/// Out of line: the plain spec's loop pays nothing for it.
+#[cold]
+#[inline(never)]
 pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,

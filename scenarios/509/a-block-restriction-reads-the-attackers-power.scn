@@ -1,0 +1,45 @@
+# "This creature can't be blocked by creatures with power greater than this
+# creature's" (CR 509.1b): the restriction compares each blocker with the
+# attacker's power, a value read as blockers are declared. A 3/3 attacker
+# cannot be blocked by a 4/4 and can be blocked by a 2/2 or a 3/3.
+scenario a-block-restriction-reads-the-attackers-power
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat filter
+def "Slippery Otter" creature 3/3 cant-be-blocked-by "creature power>source"
+def "Plain Bear" creature 2/2
+def "Peer Bear" creature 3/3
+def "Big Ox" creature 4/4
+
+[setup]
+card p2 battlefield "Slippery Otter" as @otter
+card p1 battlefield "Plain Bear" as @small
+card p1 battlefield "Peer Bear" as @peer
+card p1 battlefield "Big Ox" as @big
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @otter p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+offered block @small @otter
+offered block @peer @otter
+not-offered block @big @otter
+
+[actions]
+p1 block done

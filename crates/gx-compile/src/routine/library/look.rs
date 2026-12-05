@@ -31,7 +31,7 @@
 //! routine that runs the same reveal-until twice (a seat loop) would carry the
 //! first run's cards into the second.
 
-use super::super::{Compiled, Text, filter_ref};
+use super::super::{Compiled, Text, filter_ref_regs};
 use super::{put_found, searched};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
@@ -126,7 +126,7 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{k}"));
     each_in(1, r, "LOOK_AT {o}, ctx.controller", t);
     if *upto > 0 {
-        let f = filter_ref(c, pick, t.st)?;
+        let f = filter_ref_regs(c, pick, t)?;
         let n = t.reg()?;
         t.lines
             .push(format!("LOAD r{n}, #{}", u16::from(*upto) | LOOK));
@@ -165,7 +165,7 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         Dest::Zone(Destination::Graveyard) => "MOVE {o}, #3, #0".into(),
         Dest::Zone(_) => return Err("engine:put zone".into()),
     };
-    let f = filter_ref(c, filter, t.st)?;
+    let f = filter_ref_regs(c, filter, t)?;
     c.library = true;
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));

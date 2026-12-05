@@ -67,7 +67,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
 use gx_view::chars;
 
-use super::candidates::targets_feasible;
+use super::candidates::feasible::x;
 use super::{
     FLAGS, Listing, SEAT, SlotWalk, ask, costmods, flag, header_byte, locked_total, main_phase,
     operand, stack_empty,
@@ -321,7 +321,9 @@ fn printed_testable<
     {
         return Ok(false);
     }
-    if !targets_feasible(cx, spell, slot, seat)? {
+    // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
+    let spell = &mut { *spell };
+    if !super::candidates::feasible_priced(cx, spell, slot, seat)? {
         return Ok(false);
     }
     if MODS {
@@ -547,11 +549,19 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     o: ObjRef,
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
-    let _ = spell;
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    // CR 601.2b, 601.2c, 734: a cast whose every X leaves a target spec
+    // empty (a cast during a resolution, for free, which the listing did not
+    // price) cannot be completed and is reversed.
+    if x::reads(spell) {
+        let free = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0;
+        if !x::completable(cx, spell, (o.slot, seat, 0), free)? {
+            return super::abandon(cx, f).map(Some);
+        }
+    }
     if !alt_pending(cx, f, o) {
         return Ok(None);
     }
-    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     Ok(Some(ask(seat)))
 }
 

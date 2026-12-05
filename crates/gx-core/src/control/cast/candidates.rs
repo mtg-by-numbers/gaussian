@@ -15,8 +15,9 @@ use super::super::{Ctx, GameStore, StepError};
 use super::SLOT_BASE;
 use crate::exec::zone_code;
 
-mod feasible;
+pub(crate) mod feasible;
 use crate::target;
+pub(crate) use feasible::joint::listed;
 
 /// The single shared zone `spec.zones` names, if it names only one shared zone.
 fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
@@ -87,11 +88,27 @@ fn resolve_source_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// excludes the source too (CR 115.1 family), while protection (CR 702.16b)
 /// and hexproof-from (CR 702.11d) read the stack object's qualities when
 /// `me` holds an ability already on the stack.
+#[inline]
 pub fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     me: u16,
+    by_source: (u8, u32),
+    each: impl FnMut(u32) -> bool,
+) -> Result<(), StepError> {
+    candidates_with(cx, spec, me, by_source, None, each)
+}
+
+/// [`candidates`] with the earlier targets named: `chosen` (the `ObjRef`s the
+/// context reads, [`gx_prog::filter::FilterCx::targets`]) replaces what the
+/// stack object holds, for a castability search over targets not yet written
+/// (CR 601.2c).
+pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    me: u16,
     (by, source): (u8, u32),
+    chosen: Option<&[u32; gx_prog::filter::MAX_TARGET_REFS]>,
     mut each: impl FnMut(u32) -> bool,
 ) -> Result<(), StepError> {
     // `target::legal`'s seat test, with the live mask read once: a seat in
@@ -133,7 +150,10 @@ pub fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             None => {
                 cx.pull(ViewId::Chars)?;
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
-                let fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                if let Some(t) = chosen {
+                    fx.targets = *t;
+                }
                 let (_, colours, q, fx) = resolved.insert((src, colours, q, fx));
                 (*colours, *q, &*fx)
             }
@@ -238,8 +258,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the
-        // castability hook (it answers as `first_candidate` until those
-        // lanes fill it).
+        // castability hook (CR 601.2c, 115.3).
         let found = if t.filter.needs & (needs::X | needs::TARGETS) != 0 {
             feasible::spec(cx, spell, t, slot, seat)?
         } else {
@@ -248,6 +267,47 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         if !found {
             return Ok(false);
         }
+    }
+    Ok(true)
+}
+
+/// [`targets_feasible`] for a listing that goes on to price the spell (CR
+/// 601.2b, 601.2c, 601.2f, 734): on success `spell`'s generic cost is raised
+/// by the least X that leaves every X-reading target a legal candidate, so
+/// paying it is paying some X that completes the cast; false when no X does.
+#[inline]
+pub(crate) fn feasible_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &mut gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !targets_feasible(cx, spell, slot, seat)? {
+        return Ok(false);
+    }
+    // A spell with no {X} announces X = 0 (CR 107.3), which the castability
+    // hook already judged: only an {X} spell is priced, out of line.
+    Ok(!spell.x || priced_x(cx, spell, slot, seat)?)
+}
+
+/// The {X} arm of [`feasible_priced`], out of line: only a spell with `{X}`
+/// pays for it.
+#[cold]
+#[inline(never)]
+fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &mut gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+) -> Result<bool, StepError> {
+    if !feasible::x::reads(spell) {
+        return Ok(true);
+    }
+    let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0))? else {
+        return Ok(false);
+    };
+    if let Some(g) = spell.cost.get_mut(gx_prog::spell::GENERIC) {
+        *g = g.saturating_add(x);
     }
     Ok(true)
 }
