@@ -134,12 +134,12 @@ def derive_row(row, facts):
 
 
 def derive(data, facts, head=None):
-    """A copy of the roadmap data with each linked row's state and measure read from `facts`, the
-    unlinked rows marked, and `as_of` moved to `head` (the newest commit) when that is later.
+    """A copy of the roadmap data with each linked row's state and measure read from `facts`, the unlinked
+    rows marked, and `as_of` set to `head` (the newest commit) when there is one: never typed.
     `facts` None (GitHub could not be read) keeps every row as written and marks none."""
     out = copy.deepcopy(data)
-    if head and head > out["as_of"]:
-        out["as_of"] = head
+    if head:
+        out["as_of"], out["_head"] = head, True
     if facts is None:
         return out
     out["_live"] = True
@@ -174,11 +174,39 @@ def facts_for_build(offline):
         return None
 
 
-def main():
-    sys.path.insert(0, HERE)
+def build(offline=False, data_path=None):
+    """The live roadmap for a site build: the JSON's `from` counts filled from every source (the M1 file the
+    pages workflow wrote, GX_M1_FILE, and the GitHub facts), linked rows derived, `as_of` the newest
+    commit. Offline: the analytics counts only, nothing read from GitHub."""
     import roadmap
-    data = roadmap.measures(json.load(open(roadmap.DATA)))
-    live = derive(data, fetch(waves.token()), head_time())
+    import roadmap_sources
+    facts = facts_for_build(offline)
+    with open(data_path or roadmap.DATA, encoding="utf-8") as f:
+        data = json.load(f)
+    live = None if offline else {"m1": os.environ.get(roadmap_sources.M1_ENV), "facts": facts}
+    data = roadmap.measures(data, live)
+    return derive(data, facts, None if offline else head_time())
+
+
+def head_commit(root=ROOT):
+    """The newest commit's id, or None outside a git tree."""
+    try:
+        out = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (out.stdout.strip() or None) if out.returncode == 0 else None
+
+
+def published(live, commit=None):
+    """The live roadmap as the site publishes it beside the page (roadmap-live.json): what a staleness check
+    reads instead of the committed JSON."""
+    return {"commit": commit or head_commit(), "as_of": live["as_of"], "live": bool(live.get("_live")),
+            "rows": [{"id": r["id"], "section": s["name"], "state": r["state"], "measure": r["measure"]}
+                     for s in live["sections"] for r in s["rows"]]}
+
+
+def main():
+    live = build()
     print(f"as of {live['as_of']}")
     for s in live["sections"]:
         for r in s["rows"]:
