@@ -53,8 +53,7 @@ stale @self
 # the trigger has no legal target and is removed (CR 603.3d).
 [actions]
 p2 op DESTROY @self_b
-p1 pass
 
 [expect]
 zone @self_b graveyard
-decision p2 priority main1
+decision p1 priority main1

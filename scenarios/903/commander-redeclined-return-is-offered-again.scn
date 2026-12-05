@@ -1,0 +1,71 @@
+# Four seats: p3's commander dies and p3 declines the return (CR 903.9a). p3
+# casts it from the graveyard, it resolves and is destroyed. It is a new
+# object (CR 400.7) put into a graveyard since the last check, so p3 is
+# offered the return again (CR 903.9a: "If a commander is in a graveyard or in
+# exile and that card was put into that zone since the last time state-based
+# actions were checked, its owner may put it into the command zone."). The
+# earlier decline does not stick to the card.
+scenario commander-redeclined-return-is-offered-again
+cites 903.9a
+source cr-rule 903.9a
+seats 4
+format commander
+tag commander sba
+
+def "Ash Thane" legendary creature 2/2 cost {1} yard-cast-while "Zombie"
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+def "Old Zombie" creature 2/2 subtype Zombie
+
+[setup]
+commander p3 "Ash Thane" battlefield as @thane
+card p3 battlefield "Old Zombie" as @zombie
+card p1 hand "Shatter Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+mana p3 {2}
+
+[actions]
+p3 op DESTROY @thane
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p3 priority main1
+zone @thane graveyard
+
+[actions]
+p3 op GAIN_LIFE p3 1
+p3 cast @thane as yard
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @thane battlefield
+
+[actions]
+p3 pass
+p4 pass
+p1 cast @bolt target @thane
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+zone @thane command

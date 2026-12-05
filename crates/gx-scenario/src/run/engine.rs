@@ -537,7 +537,8 @@ impl<G: Layout> Game<G> {
             self.control(|g, d, log, env| {
                 let mut cx =
                     gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-                gx_core::control::game::settle(&mut cx)
+                gx_core::control::game::settle(&mut cx)?;
+                gx_core::control::priority::after_injected(&mut cx)
             })?;
         }
         Ok((r.map(|_| ()), regs))

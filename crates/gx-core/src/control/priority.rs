@@ -522,6 +522,32 @@ pub fn after_action<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// CR 117.5, 704.3 after an effect run outside any frame (a harness op): as
+/// a resolution does, the loop-done and quiet marks of a `Priority` frame on
+/// top clear and its pending priority decision is withdrawn, so state-based
+/// actions and triggers are checked before the next priority is posed. No
+/// `Priority` frame on top: nothing is written.
+pub fn after_injected<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Priority) else {
+        return Ok(());
+    };
+    let at = top.at as usize + FLAGS;
+    let fl = cx.read(at, 1) as u8;
+    let mark = flag::LOOP_DONE | super::sba::QUIET;
+    if fl & mark != 0 {
+        cx.set(at, 1, u64::from(fl & !mark))?;
+    }
+    if let Some(d) = cx.decision()?
+        && d.frame == top.at
+    {
+        cx.answer(d.frame, super::leave::WITHDRAWN)?;
+        crate::legal::clear_tag(cx.env.legal_tag);
+    }
+    Ok(())
+}
+
 /// Whether any spell on the stack has split second (CR 702.61, 702.61a):
 /// empty stack exits inline without pulling `chars`.
 #[inline]
