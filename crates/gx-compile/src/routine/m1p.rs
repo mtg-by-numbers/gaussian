@@ -80,6 +80,6 @@ pub(crate) fn change<T>(c: &gx_ir::change::Change) -> Result<T, crate::filter::R
     match c {
         Change::RetainMana(_) => mana::not_built(),
         Change::NoLifeGain => small::not_built(),
-        _ => permit::not_built(),
+        _ => permit::object_scope(),
     }
 }

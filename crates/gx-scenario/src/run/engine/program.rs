@@ -611,6 +611,9 @@ impl Program for ScenarioProgram {
             && self.mutation
                 != Mutation::Cr402Players(mutant::cr_402_players::M::PlayerRulesIgnored)
     }
+    fn has_play_permits(&self) -> bool {
+        self.has.play_permits && self.has_player_rules()
+    }
     fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule] {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())

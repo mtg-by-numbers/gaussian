@@ -1,10 +1,69 @@
-//! `gx-compile::routine::m1p_permit`: the M1P-4 lane's compile path. Seam stub
-//! (M1P-0a): the lane fills it; until then every IR shape it owns refuses
-//! by name.
+//! `gx-compile::routine::m1p_permit`: the M1P-4 lane's compile path (CR 601.3,
+//! 118.9, 305.2, 401.5, 609.4b).
+//!
+//! Three statics whose subject is a seat grant a permission to play cards from
+//! a zone other than the hand. Each is one player rule of the face
+//! ([`crate::player_rule`]), read by the engine through
+//! `control::player_rules`:
+//!
+//! | Change | Rule | CR | State |
+//! |---|---|---|---|
+//! | `PlayFromTop { filter, look, any_mana_type }` | [`kind::PLAY_FROM_TOP`], bits [`permit::LOOK`] and [`permit::ANY_MANA`] in `n`, the filter in `filter` | 601.3, 401.5, 609.4b | built |
+//! | `CastFromHandFree(filter)` | [`kind::CAST_FROM_HAND_FREE`], the filter in `filter` | 118.9, 601.3 | built |
+//! | `PlayFromGraveyardPerType` | [`kind::PLAY_FROM_GRAVE_PER_TYPE`] | 305.2, 601.3, 205.2a | built |
+//!
+//! As a resolving effect's change none of them is built
+//! ([`not_built`]: `engine:m1p permit not built`), and under an object
+//! scope they refuse as `engine:player rule scope` ([`object_scope`]).
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Site, Subtypes};
+use gx_ir::change::Change;
+use gx_prog::player_rule::{PlayerRule, kind, permit};
 
-/// The M1P-4 lane's compile path: not built.
+/// The M1P-4 lane's resolving-effect compile path: not built.
 pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p permit not built".into())
+}
+
+/// A permission under an object scope: a permission names its seat, so the
+/// layer walk has no home for it.
+pub(crate) fn object_scope<T>() -> Result<T, Refusal> {
+    Err("engine:player rule scope".into())
+}
+
+/// Whether `c` is one of the three play permissions.
+pub(crate) const fn is_permit(c: &Change) -> bool {
+    matches!(
+        c,
+        Change::PlayFromTop { .. }
+            | Change::CastFromHandFree(_)
+            | Change::PlayFromGraveyardPerType
+    )
+}
+
+/// The player rule a play permission compiles to (CR 601.3); the filter's own
+/// `engine:filter ...` reason passes through.
+pub(crate) fn rule(c: &Change, st: &Subtypes) -> Result<PlayerRule, Refusal> {
+    Ok(match c {
+        Change::PlayFromTop {
+            filter,
+            look,
+            any_mana_type,
+        } => PlayerRule {
+            kind: kind::PLAY_FROM_TOP,
+            n: if *look { permit::LOOK } else { 0 }
+                | if *any_mana_type { permit::ANY_MANA } else { 0 },
+            filter: crate::filter::compile(filter, Site::Other, st)?,
+        },
+        Change::CastFromHandFree(filter) => PlayerRule {
+            kind: kind::CAST_FROM_HAND_FREE,
+            n: 0,
+            filter: crate::filter::compile(filter, Site::Other, st)?,
+        },
+        Change::PlayFromGraveyardPerType => PlayerRule {
+            kind: kind::PLAY_FROM_GRAVE_PER_TYPE,
+            ..PlayerRule::NONE
+        },
+        _ => return not_built(),
+    })
 }
