@@ -17,6 +17,7 @@ use gx_prog::spell::{Leg, Target, leg};
 use gx_prog::spell_legs;
 use gx_view::ce::part::zone_bit;
 use std::collections::BTreeMap;
+mod read;
 
 pub(super) const CREATURE: u16 = 1 << 3;
 const BATTLE: u16 = 1 << 1;
@@ -247,6 +248,7 @@ fn apply_where(
             c.want |= bit;
         }
         Where::PowerAtMostX | Where::ManaValueIsX => x_where(w, f, m)?,
+        Where::PowerRead(..) | Where::AnotherTarget(_) => read::word(w, f, m)?,
         // CR 903.3: the object's commander marker, which the tester reads from
         // the slot.
         Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,

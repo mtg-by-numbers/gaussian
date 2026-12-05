@@ -91,6 +91,7 @@ mod cmdr;
 mod codec;
 mod colour;
 mod copy;
+pub mod count;
 mod dep;
 pub use copy::{ability_face, copies, face_of, printed_face};
 #[cfg(debug_assertions)]

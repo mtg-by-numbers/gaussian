@@ -1,0 +1,64 @@
+# An activated ability whose target reads its announced X ("destroy target
+# creature with mana value X"): X is announced as the activation begins
+# (CR 602.2b, 601.2b) before targets are chosen (CR 601.2c), so the ability is
+# listed only if some payable X leaves a creature to target, and the
+# announcement lists only those X. The only creature has mana value 2. With
+# four mana the {X}{B} ability can pay X = 2 and lists it alone (the X choice
+# is `mode N` here); the {B}{B}{B}{X} ability can pay X = 1 at most, so no X
+# leaves it a target and it is not listed.
+scenario an-x-target-ability-offers-only-x-with-a-target
+cites 602.2b 601.2c
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate x filter
+def "Seeker Idol" artifact activated {X}{B} "DESTROY r0; RET" cost sacrifice this target creature where mv=x
+def "Far Seeker Idol" artifact activated {B}{B}{B}{X} "DESTROY r0; RET" target creature where mv=x
+def "Pair Pup" creature 2/2 cost {2}
+def "Pair Pup Twin" creature 2/2 cost {2}
+
+[setup]
+card p1 battlefield "Seeker Idol" as @fit
+card p1 battlefield "Far Seeker Idol" as @miss
+card p2 battlefield "Pair Pup" as @pup
+card p2 battlefield "Pair Pup Twin" as @twin
+mana p1 {B}{B}{B}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @fit
+not-offered activate @miss
+
+[actions]
+p1 activate @fit
+
+[expect]
+decision p1 choose
+offered mode 2
+not-offered mode 0
+not-offered mode 1
+not-offered mode 3
+
+# The announced X is the one chosen, the target is the creature chosen among
+# several with mana value 2 (CR 601.2c), and the sacrifice leg of the cost is
+# paid as the ability is activated (CR 602.2b).
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered target @pup
+offered target @twin
+
+[actions]
+p1 choose target @twin
+p1 pass
+p2 pass
+
+[expect]
+zone @twin graveyard
+zone @pup battlefield
+zone @fit graveyard

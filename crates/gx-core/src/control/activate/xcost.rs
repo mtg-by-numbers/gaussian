@@ -13,7 +13,7 @@
 //!
 //! Cost: an ability without the leg pays one scan of its legs.
 
-use gx_prog::spell::{Ability, GENERIC, Pips, leg};
+use gx_prog::spell::{Ability, GENERIC, Pips, Spell, leg};
 use gx_state::event::Event;
 use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
@@ -21,6 +21,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::super::cast::candidates::feasible::x;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::afford::Afford;
 use super::{PLAN, X_AT, flex, targets};
@@ -98,6 +99,28 @@ fn max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(lo)
 }
 
+/// The X up to `hi` the ability's X-reading targets allow (CR 601.2b, 601.2c,
+/// 602.2b): each must keep a legal candidate; every X when none reads X.
+fn allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    hi: u8,
+) -> Result<x::XSet, StepError> {
+    let at = f.at as usize;
+    let seat = cx.read(at + super::SEAT, 1) as u8;
+    let src = cx.read(at + super::OBJ, 4) as u32;
+    let me = match targets::stack_obj(cx, f) {
+        ObjRef::NONE => u16::MAX,
+        o => o.slot,
+    };
+    let spell = Spell {
+        x: true,
+        ..ab.effect
+    };
+    x::allowed(cx, &spell, (me, seat, src), hi)
+}
+
 /// The announcement's list: X from 0 to [`max`], as `CHOOSE | X`.
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -106,7 +129,11 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let hi = max(cx, f, ab)?;
+    let xs = allowed(cx, f, ab, hi)?;
     for v in 0..=u32::from(hi).min(crate::legal::LIST as u32) {
+        if !xs.has(v) {
+            continue;
+        }
         if !sink.push(code(class::CHOOSE, v)) {
             break;
         }
@@ -122,7 +149,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let v = arg_of(action);
-    if class_of(action) != class::CHOOSE || v > u32::from(max(cx, f, ab)?) {
+    if class_of(action) != class::CHOOSE {
+        return Err(StepError::OutOfRange);
+    }
+    let hi = max(cx, f, ab)?;
+    if v > u32::from(hi) || !allowed(cx, f, ab, hi)?.has(v) {
         return Err(StepError::OutOfRange);
     }
     let at = f.at as usize;

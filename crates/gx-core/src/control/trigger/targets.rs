@@ -32,7 +32,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
 
-use super::super::cast::candidates::{candidates, first_candidate};
+use super::super::cast::candidates::feasible::joint;
+use super::super::cast::candidates::{first_candidate, listed};
 use super::super::cast::modes;
 use super::{Ctx, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -81,12 +82,8 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         return Ok(false);
     }
-    for spec in t.effect.targets {
-        if first_candidate(cx, spec, u16::MAX, by)?.is_none() {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    // CR 603.3d: a spec that reads an earlier target is judged over its choices.
+    joint::all(cx, t.effect.targets, u16::MAX, by)
 }
 
 /// The target indices of mode `m` of `t`'s effect among its one target list
@@ -281,13 +278,11 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((o, by, t)) = top(cx) else {
         return Ok(());
     };
-    if let Some(spec) = t.effect.targets.get(usize::from(i)) {
-        candidates(cx, spec, o.slot, by, |c| {
-            sink.push(code(class::CHOOSE, c));
-            true
-        })?;
-    }
-    Ok(())
+    let ts = (t.effect.targets, usize::from(i));
+    listed(cx, ts, (o.slot, t.effect.modes == 0), by, |c| {
+        sink.push(code(class::CHOOSE, c));
+        true
+    })
 }
 
 /// Answers the mode decision or a target decision (CR 603.3c, 700.2a). The

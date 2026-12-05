@@ -79,6 +79,10 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
     ("layout/nth.rs", include_str!("layout/nth.rs")),
     ("layout/pending.rs", include_str!("layout/pending.rs")),
     ("layout/parts.rs", include_str!("layout/parts.rs")),
+    (
+        "layout/parts/xtarget.rs",
+        include_str!("layout/parts/xtarget.rs"),
+    ),
     ("layout/paid.rs", include_str!("layout/paid.rs")),
     ("layout/split.rs", include_str!("layout/split.rs")),
     ("layout/types.rs", include_str!("layout/types.rs")),
@@ -104,6 +108,7 @@ pub const COMPILE_SOURCES: &[(&str, &str)] = &[
         include_str!("routine/flow/count.rs"),
     ),
     ("routine/guards.rs", include_str!("routine/guards.rs")),
+    ("routine/operand.rs", include_str!("routine/operand.rs")),
     ("routine/hidden.rs", include_str!("routine/hidden.rs")),
     ("routine/library.rs", include_str!("routine/library.rs")),
     ("routine/linked.rs", include_str!("routine/linked.rs")),

@@ -1,0 +1,190 @@
+//! `gx-view::chars::count`: the readers of a counted set over the committed
+//! `chars` (CR 107.1a, 604.3), for a filter that compares with "the number of
+//! ..." or "the greatest power among ..." (CR 601.2c, 608.2b).
+//!
+//! The packed `arg` is the one a counted P/T part carries
+//! (`gx_compile::count`), and the meaning is the layer walk's: the phased-in
+//! battlefield permanents, the cards in graveyards, or both, each matching
+//! the type mask, relation, subtype and the tests past them (an "other"
+//! object, untapped, a keyword, card types it must not have; CR 611.3a,
+//! 110.5, 702, 205.2); or the length of a hand (CR 402.1). The walk reads
+//! entries it is still building; these read the entries the view holds.
+//!
+//! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row
+//! in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::{ChEntry, Facts, field, has_subtype, keyword, sig, sig_of, types};
+use crate::ce::part::{
+    COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
+    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Program, zone_bit,
+};
+use crate::derive::{self, View};
+
+use gx_prog::filter::{atom, status};
+use gx_state::zone;
+use gx_state::zone::status as slot_status;
+
+/// A creature's card-type bit (02-signature bit order).
+const CREATURE: u16 = 1 << 3;
+
+/// Whom a count is for: the objects its relation and "other" bits name.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Whose {
+    /// The seat "you" is (CR 109.5).
+    pub ctl: u8,
+    /// The slot of the ability's source, skipped by a count of "other"
+    /// permanents ([`COUNT_OTHER_SOURCE`], CR 611.3a).
+    pub source: Option<usize>,
+    /// The slot of the object the source is attached to, skipped by
+    /// [`COUNT_OTHER_ATTACHED`] and whose controller's hand [`COUNT_HAND_HOST`]
+    /// counts (CR 301.5f, 303.4m).
+    pub attached: Option<usize>,
+}
+
+/// Characteristic `prop` (an `atom::POWER`, `TOUGHNESS` or `MANA_VALUE`) of
+/// `e`: 0 for the size of a noncreature object, which has none (CR 208.3).
+pub fn prop_of(e: &ChEntry, prop: u8) -> i32 {
+    match prop {
+        atom::POWER if types(e) & CREATURE != 0 => i32::from(e.power),
+        atom::TOUGHNESS if types(e) & CREATURE != 0 => i32::from(e.toughness),
+        atom::MANA_VALUE => i32::from(e.mana_value),
+        _ => 0,
+    }
+}
+
+/// The number of objects the packed set `arg` names (CR 107.1a, 604.3): the
+/// same objects the layer walk counts for a counted part, read from the
+/// committed entries.
+pub fn count(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
+    if arg & COUNT_HAND != 0 {
+        return hand(f, v, arg, who);
+    }
+    let mut n = 0;
+    each(prog, f, v, arg, who, |_, _| n += 1);
+    n
+}
+
+/// The greatest `prop` over the phased-in battlefield permanents the packed
+/// set `arg` names; 0 for none. Cards in a graveyard or a hand are not read.
+pub fn most(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    v: &View<'_>,
+    arg: u64,
+    prop: u8,
+    who: Whose,
+) -> i32 {
+    let mut best: Option<i32> = None;
+    let bf = arg & !(COUNT_YARDS | COUNT_HAND);
+    each(prog, f, v, bf, who, |_, e| {
+        let x = prop_of(e, prop);
+        best = Some(best.map_or(x, |b| b.max(x)));
+    });
+    best.unwrap_or(0)
+}
+
+/// CR 402.1: the length of the hand of seat `who.ctl`, or of the controller
+/// of the object the source is attached to.
+fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
+    let seat = if arg & COUNT_HAND_HOST == 0 {
+        Some(who.ctl)
+    } else {
+        who.attached
+            .and_then(|a| super::get(v, a))
+            .map(|e| e.controller())
+    };
+    let Some(seat) = seat else {
+        return 0;
+    };
+    zone::header_of(f.index, zone::hand(usize::from(seat)))
+        .and_then(|h| f.zones.get(h))
+        .map_or(0, |z| i32::from(z.len))
+}
+
+/// Calls `visit` with each slot and committed entry the set `arg` names.
+fn each(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    v: &View<'_>,
+    arg: u64,
+    who: Whose,
+    mut visit: impl FnMut(usize, &ChEntry),
+) {
+    let types_any = arg as u16;
+    let rel = ((arg >> 16) & 3) as u8;
+    let subtype = (arg >> 32) as u16;
+    let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
+    let keyword_at = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
+    let skip = if arg & COUNT_OTHER_SOURCE != 0 {
+        who.source
+    } else if arg & COUNT_OTHER_ATTACHED != 0 {
+        who.attached
+    } else {
+        None
+    };
+    // The tests past the type mask and relation, on a candidate's entry.
+    let passes = |si: usize, w: &ChEntry| {
+        let s = sig_of(w);
+        skip != Some(si)
+            && (subtype == 0 || has_subtype(prog, w, subtype))
+            && (not_types == 0 || field(s, sig::TYPES, 16) as u16 & not_types == 0)
+            // CR 110.5: the signature's status field, bit 0 a tapped permanent.
+            && (arg & COUNT_UNTAPPED == 0 || field(s, sig::STATUS, 16) & (1 << status::TAPPED) == 0)
+            && (keyword_at == 0 || keyword::has(w, 1u64 << (keyword_at - 1)))
+    };
+    let typed =
+        |w: &ChEntry| types_any == 0 || field(sig_of(w), sig::TYPES, 16) as u16 & types_any != 0;
+    if arg & COUNT_YARD == 0 {
+        let bf = zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n));
+        for &si in bf {
+            let si = usize::from(si);
+            let Some(slot) = f.slots.get(si) else {
+                continue;
+            };
+            if slot.status & slot_status::PHASED_OUT != 0 {
+                continue;
+            }
+            let Some(w) = super::get(v, si) else {
+                continue;
+            };
+            if field(sig_of(&w), sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD || !typed(&w) {
+                continue;
+            }
+            let ok = match rel {
+                1 => w.controller() == who.ctl,
+                2 => w.controller() != who.ctl,
+                _ => true,
+            };
+            if ok && passes(si, &w) {
+                visit(si, &w);
+            }
+        }
+    }
+    if arg & COUNT_YARDS == 0 {
+        return;
+    }
+    // CR 404.1, 800.4a: the cards in graveyards, whose owner is still in the game.
+    for seat in 0..f.n {
+        for &si in zone::segment(f.order, f.zones, f.index, zone::graveyard(seat)) {
+            let si = usize::from(si);
+            let Some(slot) = f.slots.get(si) else {
+                continue;
+            };
+            let owner = slot.owner();
+            let ok = match rel {
+                1 => owner == who.ctl,
+                2 => owner != who.ctl,
+                _ => true,
+            };
+            if !ok || f.left & derive::seat_bit(usize::from(owner)) != 0 {
+                continue;
+            }
+            let Some(w) = super::get(v, si) else {
+                continue;
+            };
+            if typed(&w) && passes(si, &w) {
+                visit(si, &w);
+            }
+        }
+    }
+}

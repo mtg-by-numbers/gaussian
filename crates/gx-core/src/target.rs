@@ -167,10 +167,24 @@ pub(crate) fn legal_pulled_prepared<
 fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
-    (v, si, z, ctl, n): (u32, usize, u8, u8, usize),
-    (by, colours, q): (u8, u8, u32),
+    at: (u32, usize, u8, u8, usize),
+    by: (u8, u8, u32),
     fx: &FilterCx,
 ) -> Result<bool, StepError> {
+    legal_bits::<false, J, L, G, C>(cx, spec, at, by, (fx, 0)).map(|b| b != 0)
+}
+
+/// [`legal_chars`], answering with the X values (0 to 63) that leave the
+/// candidate legal when `MASK` (the filter's [`filter::x_mask`], CR 107.3a),
+/// else all of them or none.
+#[inline]
+fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    (v, si, z, ctl, n): (u32, usize, u8, u8, usize),
+    (by, colours, q): (u8, u8, u32),
+    (fx, base): (&FilterCx, u16),
+) -> Result<u64, StepError> {
     let e = chars::get(&cx.d.view(), si);
     let (t, k, prot, lc) = e.map_or((0, 0, 0, ctl), |e| {
         (
@@ -186,51 +200,84 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if z == zone::battlefield(n) {
         // CR 702.16b, 702.16j: protection from a quality the source has, or from everything.
         if prot & ((colours & 0x1f) | chars::PROTECTION_EVERYTHING) != 0 {
-            return Ok(false);
+            return Ok(0);
         }
         // CR 702.16a: protection from a subtype, card type or mana value.
         if prot & chars::PROTECTION_FILTERED != 0
             && let Some(entry) = e
             && filter_protection_blocks(cx, &entry, lc, (si, q))?
         {
-            return Ok(false);
+            return Ok(0);
         }
         // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
             if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
-                return Ok(false);
+                return Ok(0);
             }
             if k & chars::kw::HEXPROOF_FROM != 0
                 && by != lc
                 && let Some(entry) = e
                 && hexproof_from_blocks(cx, &entry, q, colours)?
             {
-                return Ok(false);
+                return Ok(0);
             }
         }
     }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
     // layer-2 one (613.1b).
     if spec.zones & Target::YOURS != 0 && lc != by {
-        return Ok(false);
+        return Ok(0);
     }
     // CR 115.1: a typed target needs an object with one of the types.
     if spec.types != 0 && t & spec.types == 0 {
-        return Ok(false);
+        return Ok(0);
     }
     // CR 115.1, 109.2, 109.5: the rest of the target's description, a
     // compiled filter over the same `chars` entry (02 "filter test"). A
     // spec with no filter pays one compare.
     if spec.filter.is_any() {
-        return Ok(true);
+        return Ok(!0);
     }
     let prog = cx.env.derive.prog;
     let slot = cx.g.regions().slots.get(si);
     let c = e.map_or(Candidate::default(), |e| {
         chars::candidate(prog, &e, v, &spec.filter, slot)
     });
-    Ok(filter::test(&spec.filter, &c, fx))
+    Ok(if MASK {
+        filter::x_mask_from(&spec.filter, &c, fx, base)
+    } else if filter::test(&spec.filter, &c, fx) {
+        !0
+    } else {
+        0
+    })
+}
+
+/// The X values (0 to 63) for which the object or seat `v` is a legal target
+/// of `spec` (CR 107.3a, 115.1, 601.2c): [`legal_pulled_prepared`]'s checks,
+/// the filter's X atoms read as a mask. A seat does not read the filter.
+pub(crate) fn legal_x_mask_prepared<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    by: u8,
+    (colours, q): (u8, u32),
+    fx: &FilterCx,
+    base: u16,
+) -> Result<u64, StepError> {
+    if v < SEAT_LIMIT {
+        let ok = spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0;
+        return Ok(if ok { !0 } else { 0 });
+    }
+    let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
+        return Ok(0);
+    };
+    legal_bits::<true, J, L, G, C>(cx, spec, (v, si, z, ctl, n), (by, colours, q), (fx, base))
 }
 
 /// The X stack object `q` announced (CR 107.3a): a spell's or an activated

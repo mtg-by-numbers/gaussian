@@ -25,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, filter_ref, player, sacrifice};
+use super::{Compiled, Text, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, PlayerRef};
 
@@ -47,7 +47,7 @@ pub(super) fn line(
         return Err("engine:put from hand count".into());
     }
     let set_reg = sacrifice::free_set(t, "put from hand")?;
-    let f = filter_ref(c, filter, t.st)?;
+    let f = filter_ref_regs(c, filter, t)?;
     let seat = player(&PlayerRef::You, t)?;
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, {seat}"));
     t.lines.push("BATCH_OPEN".into());

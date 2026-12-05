@@ -137,7 +137,7 @@ pub use subs::MAX_SUBS;
 /// The "attacking a seat" codes and the flag that reads them (CR 508.1b).
 pub mod defender;
 mod x;
-pub use x::X_UNANNOUNCED;
+pub use x::{X_DEAD, X_UNANNOUNCED, x_mask, x_mask_from};
 
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
@@ -580,8 +580,34 @@ pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
 }
 
 fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    let Some((v, k)) = lhs(f, a, c, cx) else {
+        return false;
+    };
+    let Some((c, k)) = x::side(a.cmp, k, cx) else {
+        return true;
+    };
+    compare(c, v, k)
+}
+
+/// The compare `v code k` for a plain comparison `code`.
+fn compare(code: u8, v: i16, k: i16) -> bool {
+    match code {
+        cmp::EQ => v == k,
+        cmp::NE => v != k,
+        cmp::LT => v < k,
+        cmp::LE => v <= k,
+        cmp::GT => v > k,
+        cmp::GE => v >= k,
+        _ => false,
+    }
+}
+
+/// An atom's left value and its constant right side, `None` for a kind that
+/// matches nothing.
+#[inline]
+fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     // A membership atom compares "is a member" (1) with 1.
-    let (v, k) = match a.kind {
+    Some(match a.kind {
         atom::POWER => (c.power, a.value),
         atom::TOUGHNESS => (c.toughness, a.value),
         atom::MANA_VALUE => (c.mana_value as i16, a.value),
@@ -647,20 +673,8 @@ fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             ),
             1,
         ),
-        _ => return false,
-    };
-    let Some((c, k)) = x::side(a.cmp, k, cx) else {
-        return true;
-    };
-    match c {
-        cmp::EQ => v == k,
-        cmp::NE => v != k,
-        cmp::LT => v < k,
-        cmp::LE => v <= k,
-        cmp::GT => v > k,
-        cmp::GE => v >= k,
-        _ => false,
-    }
+        _ => return None,
+    })
 }
 
 /// Whether candidate `c` passes filter `f` in context `cx` (02 "filter
