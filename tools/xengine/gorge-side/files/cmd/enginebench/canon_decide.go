@@ -563,7 +563,9 @@ func (c *canonGame) triggerOrder(d *decision.Decision) {
 			occ[r] = n + 1
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActOrder, r, 0, n, c.ownerFlags(o.Obj)), idx: i})
 		}
+		c.orderPlaced = len(order)
 		ch, ok := c.pose(d, xcanon.KindOrder, 0, cands)
+		c.orderPlaced = 0
 		if !ok {
 			return
 		}

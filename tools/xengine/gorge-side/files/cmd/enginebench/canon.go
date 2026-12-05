@@ -174,10 +174,16 @@ type canonGame struct {
 	bfObjs      []bfObj
 
 	// Answer script and forced-minimum payment state (lockstep.go, paymin.go).
-	ls              *lsScript
-	payMin          bool // -pay-min: pay through the announce window to the canonical minimum
-	payCard         state.ObjID
-	payPlan         []payStep
+	ls      *lsScript
+	payMin  bool // -pay-min: pay through the announce window to the canonical minimum
+	payCard state.ObjID
+	payPlan []payStep
+	// orderPlaced is how many triggers of the trigger-order sequence being
+	// posed are already placed (canon_decide.go triggerOrder). gorge stacks
+	// them only after the last placement; the canonical view has each one on
+	// the stack as it is placed (CR 603.3b), so botView shows them.
+	orderPlaced     int
+	stackBuf        []uint16
 	payMinFallbacks int
 
 	// Payment recording (canon_pay.go). payTrace is -pay-trace; nothing is
