@@ -38,6 +38,12 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
     {
         return Err("compile:adventure inset".into());
     }
+    if layout == Layout::Adventure
+        && rows.len() > 1
+        && crate::toggle::on("adventure-inset-takes-main-types")
+    {
+        rows[1].types = rows[0].types;
+    }
     if let Some(first) = rows.first_mut() {
         first.identity = identity_of(faces);
     }

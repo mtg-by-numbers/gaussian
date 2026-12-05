@@ -2,7 +2,7 @@
 # values (CR 719.2a), so a token copy of a prototyped permanent takes the
 # prototype's power, toughness, mana value and colour rather than the normal card's.
 scenario a-copy-of-a-prototyped-permanent-has-the-prototype-values
-cites 719.2a
+cites 719.2a 719.3d
 source cr-rule 719.2a
 seats 2
 format duel
