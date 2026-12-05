@@ -66,7 +66,7 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // Only scan `before` when the slot ceased or a row in the batch was
         // kicked (a facts word rides beside the image, `facts_before`).
         if (s.zone == zone::NONE || before.0.any_kicks)
-            && let Some(b) = crate::act::lki::BeforeRow::find(&before.0.before, before.1, old)
+            && let Some(b) = crate::act::lki::BeforeRow::find(before.0.before(), before.1, old)
         {
             if s.zone == zone::NONE {
                 rec.bits_owner = b.owner();
@@ -125,7 +125,7 @@ pub(super) fn facts_before<G: EmitStore + ?Sized>(g: &mut G, old: u32, before: B
     if !before.0.any_facts {
         return 0;
     }
-    crate::act::lki::BeforeRow::find(&before.0.before, before.1, old).map_or(0, |b| b.facts())
+    crate::act::lki::BeforeRow::find(before.0.before(), before.1, old).map_or(0, |b| b.facts())
 }
 
 pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(

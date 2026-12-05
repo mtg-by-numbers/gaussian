@@ -282,7 +282,7 @@ static P4: [Bench; 8] = [
     },
 ];
 
-static STATICS4: [Bench; 2] = [
+static STATICS4: [Bench; 3] = [
     Bench {
         name: "statics_dirty1",
         seats: 4,
@@ -297,6 +297,14 @@ static STATICS4: [Bench; 2] = [
         per: 1,
         unit: "A +1/+1 counter on and off the anthem's permanent, a static's source, under the same board, pull chars",
         run: n4::statics_dirty2,
+        waiting: "",
+    },
+    Bench {
+        name: "repl_counter_source",
+        seats: 4,
+        per: 1,
+        unit: "A +1/+1 counter on and off a permanent holding a replacement entry, pull repl_index",
+        run: n4::repl_counter_source,
         waiting: "",
     },
 ];

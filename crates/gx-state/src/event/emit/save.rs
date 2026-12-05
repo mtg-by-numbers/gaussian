@@ -71,6 +71,15 @@ impl<B: MarkOps> Regions<'_, B> {
             let b = w.to_le_bytes();
             return self.save::<{ region::HEADER }>(0, off, &b, ev);
         }
+        // The seat fields are the image's first eight bytes: a range inside
+        // them is read alone too.
+        let seat_fields = self.header.seat_fields;
+        if let Some(b) = off
+            .checked_add(len)
+            .and_then(|end| seat_fields.get(off..end))
+        {
+            return self.save::<{ region::HEADER }>(0, off, b, ev);
+        }
         if (off, len) == (header_at::NEXT_TS, 4) {
             let b = self.header.next_ts.to_le_bytes();
             return self.save::<{ region::HEADER }>(0, off, &b, ev);

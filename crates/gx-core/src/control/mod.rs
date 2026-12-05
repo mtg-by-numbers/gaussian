@@ -361,9 +361,9 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 
     /// Emits `ev` with an explicit payload.
+    #[inline(always)]
     pub fn emit_with(&mut self, ev: &Event, payload: &[u16]) -> Result<ObjRef, StepError> {
-        // The six control kinds take `emit`'s control-only path (03
-        // "Control-only emit"); every other kind goes to `emit`.
+        // Control kinds take the control-only path (03 "Control-only emit").
         Ok(gx_state::event::emit_control::<J, L, G>(
             self.g, self.d, self.log, ev, payload,
         )?)

@@ -102,46 +102,8 @@ pub struct Match {
     pub subject: u32,
 }
 
-/// A fixed list of matches (D2: working memory; never crosses a decision).
-pub struct Matches {
-    n: usize,
-    /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
-    /// linear scan of `rows` inside `lki_image` on the common unkicked path).
-    any_kicks: bool,
-    /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
-    /// scan, for the word `lki_image` keeps; D-ARCH1).
-    any_facts: bool,
-    m: [Match; MAX_MATCHES],
-    /// Each batch row's pre-batch zone, owner byte and kick bits.
-    before: [crate::act::lki::BeforeRow; MAX_MATCHES],
-}
-
-impl Matches {
-    /// No matches.
-    pub const EMPTY: Self = Self {
-        n: 0,
-        any_kicks: false,
-        any_facts: false,
-        m: [Match {
-            entry: 0,
-            row: 0,
-            from: 0,
-            ctl: 0,
-            subject: 0,
-        }; MAX_MATCHES],
-        before: [crate::act::lki::BeforeRow::NONE; MAX_MATCHES],
-    };
-    /// The matches so far.
-    pub fn as_slice(&self) -> &[Match] {
-        self.m.get(..self.n).unwrap_or(&[])
-    }
-    fn push(&mut self, x: Match) -> Result<(), TrigError> {
-        let slot = self.m.get_mut(self.n).ok_or(TrigError::Full)?;
-        *slot = x;
-        self.n += 1;
-        Ok(())
-    }
-}
+mod matches;
+pub use matches::Matches;
 
 fn bits(b: &Bits) -> impl Iterator<Item = usize> + '_ {
     // Ascending, one step per set bit (not 64 tests per word).
@@ -345,7 +307,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     for (ri, ev) in rows.iter().enumerate() {
-        let from = out.before.get(ri).map_or(zone::NONE, |b| b.zone());
+        let from = out.before().get(ri).map_or(zone::NONE, |b| b.zone());
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
@@ -463,7 +425,7 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
-    for (b, ev) in out.before.iter_mut().zip(rows) {
+    for (b, ev) in out.before_for(rows.len()).iter_mut().zip(rows) {
         let (row, att) = crate::act::lki::BeforeRow::capture(g, ev);
         *b = row;
         any_kicks |= row.kicks() != 0;
@@ -474,6 +436,7 @@ where
     out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
+    out.fresh = gx_view::derive::fresh_by_mask(&*d, ViewId::TrigIndex);
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
     Ok(any_attached)
 }
@@ -668,7 +631,7 @@ where
     if gate.is_some_and(|f| state_seen::unchanged(&*d, f)) {
         return Ok(0);
     }
-    let mut m = Matches::EMPTY;
+    let mut m = Matches::new();
     {
         for i in bits(&idx.live()) {
             let e = idx.entry(i);

@@ -41,6 +41,17 @@ use super::{Def, Problem, Word};
 use crate::dsl::def::TYPES;
 use crate::dsl::{Cur, Tok, err, is_mana};
 
+/// One `kicker-sacrifice` word: a kicker whose cost sacrifices permanents.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KickSacWord {
+    /// The permanents the caster may sacrifice.
+    pub filter: FilterWords,
+    /// How many.
+    pub n: u16,
+    /// The mana part of the kicker cost, or empty for none.
+    pub mana: String,
+}
+
 /// One `cost-reduce`, `cost-increase`, or `reduce-per-counter` word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CostModWord {
@@ -77,6 +88,9 @@ pub struct Cr2CostsWords {
     pub yard_cast_while: Option<String>,
     /// `kicker "{1}{R}"`: optional additional kicker costs in card order (CR 702.33a-b).
     pub kickers: Vec<String>,
+    /// `kicker-sacrifice "FILTER" N ["{1}"]`: one more kicker, after the
+    /// mana ones, whose cost sacrifices `N` permanents (CR 702.33a, 118.3).
+    pub kicker_sac: Option<KickSacWord>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
     /// `gift`: the spell has gift (CR 702.174a).
@@ -152,6 +166,30 @@ fn kicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, "a def has at most 2 kicker costs");
     }
     d.cr2_costs.kickers.push(mana(c, "a kicker mana cost")?);
+    Ok(())
+}
+
+/// `FILTER N ["{1}"]` after `kicker-sacrifice`.
+fn kicker_sacrifice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_costs.kicker_sac.is_some() {
+        return err(line, "a def has at most one kicker-sacrifice");
+    }
+    let filter = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let n = c.uint("a count")?;
+    if n == 0 {
+        return err(line, "kicker-sacrifice: a count of at least 1");
+    }
+    let mana = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+        mana(c, "a kicker mana cost")?
+    } else {
+        String::new()
+    };
+    d.cr2_costs.kicker_sac = Some(KickSacWord {
+        filter,
+        n: n.try_into().unwrap_or(u16::MAX),
+        mana,
+    });
     Ok(())
 }
 
@@ -488,6 +526,11 @@ pub const WORDS: &[Word] = &[
         help: "kicker \"{1}{R}\": an optional additional kicker cost (CR 702.33a-b, 118.8b)",
     },
     Word {
+        name: "kicker-sacrifice",
+        parse: kicker_sacrifice,
+        help: "kicker-sacrifice \"FILTER\" N [\"{1}\"]: an optional additional kicker cost that sacrifices N permanents you control (and pays the mana), offered only while payable (CR 702.33a, 118.3, 601.2h)",
+    },
+    Word {
         name: "multikicker",
         parse: multikicker,
         help: "multikicker \"{1}\": an optional multikicker cost paid any number of times (CR 702.33c)",
@@ -581,13 +624,17 @@ pub const TRIGGERS: &[&str] = &[];
 /// The `costs` lane's check after the whole `def` line.
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let w = &d.cr2_costs;
-    if !w.kickers.is_empty() && w.multikicker.is_some() {
+    if (!w.kickers.is_empty() || w.kicker_sac.is_some()) && w.multikicker.is_some() {
         return err(line, "kicker and multikicker cannot both appear on one def");
+    }
+    if w.kickers.len() + usize::from(w.kicker_sac.is_some()) > 2 {
+        return err(line, "a def has at most 2 kicker costs");
     }
     let records = usize::from(w.self_reduce.is_some())
         + usize::from(w.alt.is_some())
         + usize::from(w.yard_cast_while.is_some())
         + w.kickers.len()
+        + usize::from(w.kicker_sac.is_some())
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
         + w.affinity_subtype.len()

@@ -21,6 +21,7 @@ use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 
 use super::super::{candidates, candidates_with, first_candidate};
 use crate::control::{Ctx, GameStore, StepError, cast};
@@ -127,6 +128,63 @@ fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// reading it with none is left out (CR 601.2c): `lookahead` is false for a
 /// modal spell, whose later specs may belong to a mode not chosen.
 pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i): (&[Target], usize),
+    (me, lookahead): (u16, bool),
+    by_source: (u8, u32),
+    mut each: impl FnMut(u32) -> bool,
+) -> Result<(), StepError> {
+    // CR 115.3: a divided spell's targets are one instance of the word
+    // "target", so an earlier one is not offered again.
+    let taken = if i > 0 && lookahead {
+        divided_taken(cx, me, i.min(MAX_TARGET_REFS))
+    } else {
+        None
+    };
+    if let Some(taken) = taken {
+        let again = |c: u32| {
+            taken
+                .iter()
+                .take(i)
+                .any(|&v| match c.checked_sub(OBJECT_BASE) {
+                    Some(slot) => v >= SEAT_LIMIT && v & 0xffff == slot,
+                    None => v == c,
+                })
+        };
+        return listed_inner(cx, (specs, i), (me, lookahead), by_source, |c| {
+            again(c) || each(c)
+        });
+    }
+    listed_inner(cx, (specs, i), (me, lookahead), by_source, each)
+}
+
+/// The first `n` targets the divided spell in slot `me` has chosen (`None`
+/// for anything else: an ability, a spell that does not divide).
+#[inline(never)]
+fn divided_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    n: usize,
+) -> Option<[u32; 8]> {
+    let s = cx.g.regions().slots.get(usize::from(me)).copied()?;
+    if zone::kind(s.zone, cx.layout_seats()) != zone::ZoneKind::Stack {
+        return None;
+    }
+    if cx.env.derive.prog.spell(s.card, s.face)?.divide == 0 {
+        return None;
+    }
+    if gx_state::mutant::on("divided-targets-may-repeat") {
+        return None;
+    }
+    let o = ObjRef {
+        slot: me,
+        incarnation: s.incarnation,
+    };
+    Some(cast::targets_of(cx.g, o, n))
+}
+
+/// [`listed`] once the spec is known.
+fn listed_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (specs, i): (&[Target], usize),
     (me, lookahead): (u16, bool),
