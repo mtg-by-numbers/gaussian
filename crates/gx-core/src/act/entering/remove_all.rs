@@ -252,6 +252,9 @@ fn part_filter_ok<B: ?Sized>(
         commander: f.reads_commander() && ent.commander,
         // A prospective permanent is not attacking (CR 508.1b).
         defender: pf::defender::NONE,
+        // CR 122.1: a site that compiles no counters atom (`filter::compile`
+        // refuses `engine:counter filter site`) reads no count.
+        counters: 0,
     };
     let attached = src_slot
         .filter(|_| f.reads_attached())

@@ -327,6 +327,19 @@ compare. Three readings of the design above:
   combat table; a creature attacking a planeswalker or battle the controller
   controls attacks no player (508.1b, the reason `TriggerEvent::AttacksDefender`
   carries its `walkers` word), so it answers `0` too.
+- **A count of counters** (`Filter::Counters`, `atom::COUNTERS`; CR 122.1):
+  `value` packs the counter-pool id in its low byte (`atom::ANY_COUNTER` counts
+  every kind, loyalty and defense included) and a constant threshold of 0 to
+  127 in its high byte. The count is slot state, so the candidate carries it in
+  `Candidate::counters`, filled only for a filter that holds the atom
+  (`Filter::reads_counters`) from the slot's cells (`gx_view::chars::fill_counters`).
+  Only a site whose engine fills it may compile the atom (`fills::TARGET`,
+  `fills::ROUTINE`); anywhere else, a static's scope included (the layer walk
+  does not re-test a member whose counters changed), compile refuses
+  `engine:counter filter site`. A filter that counts two kinds refuses
+  `engine:counter filter kinds`, and a routine that tests the count of an
+  object that may have left refuses `engine:counter test of a gone object`
+  (CR 122.2: the last-known information keeps no count).
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object

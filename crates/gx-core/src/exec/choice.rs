@@ -238,11 +238,11 @@ impl Exec<'_> {
             let prog = self.work.derive.prog;
             let v = d.view();
             return Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
-                pf::test(
-                    f,
-                    &gx_view::chars::candidate(prog, &e, o, f, g.regions().slots.get(si)),
-                    &cx,
-                )
+                let r = g.regions();
+                let mut c = gx_view::chars::candidate(prog, &e, o, f, r.slots.get(si));
+                // CR 122.1: the count of counters on the live object.
+                gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+                pf::test(f, &c, &cx)
             }));
         }
         let Some(e) = crate::act::held_lki(g, self.group, o) else {

@@ -255,7 +255,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
 /// Object counter kinds the checks read. The program owns counter kinds and
 /// has no table yet, so these ids are provisional (handoff, doc conflicts).
 pub mod counter;
-pub use counter::{counters_in, counters_of};
+pub use counter::{counters_in, counters_of, counters_total, filter_count};
 
 /// Card-type bits of `chars::types` (02-signature order).
 pub mod ty;
