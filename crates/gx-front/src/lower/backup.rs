@@ -1,0 +1,93 @@
+//! `gx-front::lower::backup`: Backup N (CR 702.165a-d, 611.2a, 611.2c).
+//!
+//! `Backup { amount: N, abilities }` is one triggered ability of its source:
+//! when it enters, put N +1/+1 counters on target creature; if that is
+//! another creature, it gains the abilities printed below the keyword until
+//! end of turn (CR 702.165a). The tail is one `Effect::Continuous` of
+//! `Change::GrantKeyword` (a keyword) and `Change::GrantAbility` (a triggered
+//! ability), in printed order; it fixes its one object when it is made
+//! (CR 611.2c). An activated or a static ability below refuses by name.
+//! The abilities below are also the card's own (CR 702.165d), lowered by the
+//! card's own ability list.
+
+use super::{Refusal, args, kind};
+use crate::json::{Value, parse};
+use gx_ir::ability::Ability;
+use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Effect, Recipient};
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+/// "When this enters, put N +1/+1 counters on target creature. If it is
+/// another creature, <then>": the grammar's own shape, so the event, the
+/// target and the counters lower as any ability's do. `then` is one
+/// placeholder instruction, replaced below.
+fn template(n: u64) -> String {
+    format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{"per_turn":null,"total":null}},
+        "event":{{"ZoneChange":{{"from":null,"objects":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"to":"Battlefield"}}}},
+        "announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],
+          "count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,
+          "filter":{{"args":"Creature","kind":"CardType"}},
+          "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}]}},
+        "body":{{"instructions":[
+          {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"PutCounters","args":{{"placements":[
+            {{"amount":{{"args":{n},"kind":"Constant"}},"kind":{{"PowerToughness":[1,1]}},
+              "recipients":{{"args":{{"args":{{"args":{{"index":0,"slot":0}},"kind":"Target"}},"kind":"One"}},"kind":"Objects"}},
+              "selection":null}}]}}}}}}}},
+          {{"kind":"If","args":{{"condition":{{"kind":"ObjectMatches","args":{{
+            "object":{{"args":{{"index":0,"slot":0}},"kind":"Target"}},
+            "filter":{{"kind":"Not","args":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}}}},
+            "otherwise":{{"instructions":[]}},
+            "then":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"GainLife","args":{{
+              "amount":{{"args":1,"kind":"Constant"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}}}}}}}}]}}}}}}
+        ]}}}}}}"#
+    )
+}
+
+/// The change one ability printed below the keyword gives (CR 702.165a).
+fn change(a: &Value) -> Result<Change, Refusal> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = field(args(a), "ability");
+    }
+    match kind(a) {
+        Some("Keyword") => match super::ability::ability(a)? {
+            Ability::Keyword(k) => super::statics::grantable(k).map(Change::GrantKeyword),
+            _ => Err("Backup::Keyword".into()),
+        },
+        Some("Triggered") => super::ability::ability(a).map(|x| Change::GrantAbility(Box::new(x))),
+        Some("Activated") => Err("engine:backup grants activated".into()),
+        Some("Static") => Err("engine:backup grants static".into()),
+        other => Err(format!("Backup::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// The `Backup` node's ability (`x` is its `args`).
+pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
+    let n = field(x, "amount").uint().ok_or("Backup::amount")?;
+    let changes = field(x, "abilities")
+        .arr()
+        .ok_or("Backup::abilities")?
+        .iter()
+        .map(change)
+        .collect::<Result<Vec<_>, _>>()?;
+    let t = parse(template(n).as_bytes()).map_err(|_| "Backup::template".to_owned())?;
+    let Ability::Triggered { event, mut body } = super::ability::ability(&t)? else {
+        return Err("Backup::template".into());
+    };
+    match body.effects.as_mut_slice() {
+        [_, Effect::If { then, .. }] => {
+            *then = vec![Effect::Continuous(Continuous {
+                duration: Duration::EndOfTurn,
+                changes,
+                on: Recipient::Target(0),
+            })];
+        }
+        _ => return Err("Backup::template".into()),
+    }
+    Ok(Ability::Triggered { event, body })
+}
