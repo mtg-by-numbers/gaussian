@@ -124,7 +124,11 @@ impl Cx<'_, '_> {
             incarnation: slot.incarnation,
         }
         .to_u32();
-        let c = super::candidate(self.prog, w, obj, f, Some(slot));
+        let mut c = super::candidate(self.prog, w, obj, f, Some(slot));
+        if f.reads_defender() && !gx_state::mutant::on("static-attacked-seat-unseen") {
+            // CR 508.1b: the seat the combat table says it attacks.
+            c.defender = super::attacked::code(facts, o, you);
+        }
         let mut cx = FilterCx {
             controller: you,
             source: e.src,

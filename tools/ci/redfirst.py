@@ -8,7 +8,7 @@ For a diff BASE..HEAD that adds or modifies scenarios under `scenarios/*.scn` an
 production code under `crates/*/src/**` (excluding `crates/gx-scenario/**`), builds a detached
 scratch worktree at HEAD under `target/redfirst/tree`, restores every changed production file to
 BASE (or deletes files BASE does not have), builds `gx-ledger` incrementally against the main
-checkout's `target/`, and runs `gx-ledger --files` on the new or changed scenarios.
+checkout's `target/redfirst/`, and runs `gx-ledger --files` on the new or changed scenarios.
 
 Each scenario is classified:
   red           outcome `fail` with cause `expectation` (the scenario tests the change)
@@ -371,7 +371,7 @@ def check_diff(base, head, root, keep=False, out=None):
         }
 
     tree_dir = os.path.join(root, SCRATCH_REL)
-    target_dir = os.path.join(root, "target")
+    target_dir = os.path.join(root, "target", "redfirst")
     remove_scratch(root, tree_dir)
     os.makedirs(os.path.dirname(tree_dir), exist_ok=True)
 
