@@ -55,6 +55,7 @@ pub mod upto;
 pub use keyword::keyword_bit;
 pub(crate) mod paid;
 mod split;
+mod targeting;
 pub use split::mana_split;
 pub(crate) mod parts;
 use parts::{leg, seat_of, spell_routine, step_id, step_seat_of, this_of, zone_change};
@@ -226,8 +227,7 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
-    /// Its replacement and prevention definitions (CR 614.1, 615.1;
-    /// [`crate::replace`]).
+    /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
     /// The shields its spell's resolution creates (CR 615.1, 615.3;
     /// [`crate::replace::created`]), served by its spell routine's id
@@ -239,8 +239,7 @@ pub struct Row {
     pub casting: crate::casting::Rows,
     /// Its synthetic cost entries (CR 118.1; [`crate::pay`]).
     pub cost_rows: crate::pay::Rows,
-    /// How many modes its spell chooses one of (CR 700.2a); 0 when it is
-    /// not modal.
+    /// How many modes its spell chooses one of (CR 700.2a); 0 when it is not modal.
     pub modes: u8,
     /// A modal spell's first target index of each mode, then the total
     /// (CR 700.2c, 601.2c); empty when it is not modal.
@@ -437,7 +436,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         this |= counters::this_bits(*counter, nth);
     }
     let got = atkwith::cond(ev, nth::cond(on, nth, once, counters, body, st)?, this, st)?;
-    let (cond, once) = blocked::cond(ev, got)?;
+    let (cond, once) = targeting::cond(ev, blocked::cond(ev, got)?, st)?;
     let this = manatrig::finish(this | once, cond, for_mana)?;
     Ok(TriggerRow {
         on,
@@ -500,6 +499,7 @@ fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         T::Blocks(f) => (On::Blocks, seat::ANY, f),
         // CR 509.3c: the declaration's `Act` per attacker; `blocked::cond`.
         T::BecomesBlocked(f) => (On::BlockersDeclared, seat::ANY, f),
+        T::CastTargeting { .. } | T::TurnedFaceUp(_) => targeting::parts(ev)?,
         T::BecomesTapped(f) => (On::Tapped, seat::ANY, f),
         T::Cast { players, spells } => (On::Cast, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.

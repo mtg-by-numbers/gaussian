@@ -87,6 +87,7 @@ pub mod m1p_subject;
 pub mod m1p_targets;
 pub mod m1p_yard;
 pub mod m1p_zonerepl;
+pub mod sb_trig;
 
 /// A lane's answer at one hook point: `None` keeps today's lowering.
 pub type Answer<T> = Option<Result<T, Refusal>>;
@@ -155,7 +156,7 @@ pub struct Lane {
 }
 
 /// Every M1 lane, one row each, in the order their hooks are asked.
-pub const ALL: [Lane; 65] = [
+pub const ALL: [Lane; 66] = [
     Lane {
         name: "m1_l17",
         kinds: m1_l17::KINDS,
@@ -480,6 +481,11 @@ pub const ALL: [Lane; 65] = [
         name: "m1p_yard",
         kinds: m1p_yard::KINDS,
         hooks: &m1p_yard::HOOKS,
+    },
+    Lane {
+        name: "sb_trig",
+        kinds: sb_trig::KINDS,
+        hooks: &sb_trig::HOOKS,
     },
 ];
 

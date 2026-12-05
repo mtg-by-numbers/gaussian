@@ -25,6 +25,7 @@
 //! observe step does before it tests a subject.
 
 mod compare;
+mod targets;
 
 use gx_prog::filter::{self as pf, FilterCx, cmp};
 use gx_prog::spell::{Cond, cond, tally};
@@ -411,6 +412,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             gx_state::mutant::on("active-cond-ignored")
                 || (g.regions().turn_plan.active == ctl) == (c.value != 0)
         }
+        // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
+        cond::SPELL_TARGETS => ev.is_some_and(|e| targets::any(g, &v, prog, &c.filter, &cx, e)),
         _ => false,
     }
 }
