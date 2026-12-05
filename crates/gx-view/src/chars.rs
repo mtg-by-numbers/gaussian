@@ -151,7 +151,7 @@ pub fn get(v: &View<'_>, slot: usize) -> Option<ChEntry> {
     (slot < v.s).then(|| entry_at(v.chars, slot))
 }
 
-/// The entry a 48-byte copy holds (an LKI record's `chars_copy`, D17).
+/// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
 pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
 }

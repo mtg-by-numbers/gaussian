@@ -225,7 +225,7 @@ impl<G: Layout> Game<G> {
         si: usize,
         name: &str,
         id: Option<u16>,
-    ) -> Option<(bool, gx_prog::filter::Subtypes)> {
+    ) -> Option<(bool, gx_prog::filter::ObjectSubtypes)> {
         use gx_prog::subtype_kinds::{kind_of, ty};
         use gx_view::derive::Buffer;
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;

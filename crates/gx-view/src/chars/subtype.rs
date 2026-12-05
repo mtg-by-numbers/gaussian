@@ -4,11 +4,11 @@
 //! A face's subtype ids are the program's own cells
 //! ([`Program::subtypes`]), read through the entry's copy value, so layer 1
 //! carries them with the rest of the copiable values (CR 707.2) and a
-//! face-down profile has none (708.2). The entry's own cells hold a set only
-//! once a layer-4 part has changed it, marked by [`ch_flag::SUBTYPES`].
+//! face-down profile has none (708.2). The entry's own eight cells hold a set
+//! only once a layer-4 part has changed it, marked by [`ch_flag::SUBTYPES`].
 //!
 //! Cost: a refresh writes nothing here unless a layer-4 subtype part
-//! applies to the slot (then one program lookup and at most four compares
+//! applies to the slot (then one program lookup and at most eight compares
 //! per id); a game with no such effect never reaches this module from the
 //! walk. A filter test fills the candidate's cells only when the filter has
 //! a subtype atom: one program lookup per candidate tested.
@@ -16,14 +16,17 @@
 use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
-use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{
+    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes,
+    object_subtypes,
+};
 use gx_prog::subtype_kinds::ty;
 
-const NONE: Subtypes = [0; SUBTYPE_CELLS];
+const NONE: ObjectSubtypes = [0; OBJECT_SUBTYPE_CELLS];
 
 /// The subtype ids of entry `e`: its own cells after a layer-4 change,
 /// else its face's through the copy value.
-pub fn of(prog: &dyn Program, e: &ChEntry) -> Subtypes {
+pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
     if e.flags & ch_flag::SUBTYPES != 0 {
         return e.subtypes;
     }
@@ -31,7 +34,7 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> Subtypes {
     if face & copy_val::PROFILE != 0 {
         return NONE;
     }
-    prog.subtypes(copy_val::card(e.copy), face)
+    object_subtypes(prog.subtypes(copy_val::card(e.copy), face))
 }
 
 /// Whether subtype id `id` is a creature type (CR 205.3m): a list names
@@ -71,10 +74,10 @@ pub fn has_subtype(prog: &dyn Program, e: &ChEntry, id: u16) -> bool {
 /// (changeling, CR 702.73a) is active; returns `base` unchanged otherwise.
 pub fn filter_subtypes(
     prog: &dyn Program,
-    base: Subtypes,
+    base: ObjectSubtypes,
     all_creature: bool,
     f: &pf::Filter,
-) -> Subtypes {
+) -> ObjectSubtypes {
     if !all_creature {
         return base;
     }
@@ -118,7 +121,7 @@ pub fn filter_subtypes(
 /// fall back to clearing every subtype and `ALL_CREATURE_TYPES`.
 fn clear_for_set(
     prog: &dyn Program,
-    cur: &mut Subtypes,
+    cur: &mut ObjectSubtypes,
     flags: &mut u8,
     ids: [u16; 4],
     all: bool,
@@ -153,7 +156,7 @@ fn clear_for_set(
 /// types; skips any added or set subtype id whose kind fits none of `x`'s
 /// current card types (an id no list names stays), and sets
 /// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
-/// hold is a capacity stall (the spill pool is not built; 02 "Limits").
+/// hold (eight, #1994) is a capacity stall (02 "Limits").
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
     let t = super::types(x);
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;

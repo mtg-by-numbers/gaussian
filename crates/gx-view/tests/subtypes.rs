@@ -66,6 +66,8 @@ const S23: [Static; 1] = [Static {
     zones: 0,
 }];
 const S24: [Static; 1] = st(26);
+/// Card 28: creatures you control gain four more ids (#1994).
+const S26: [Static; 1] = st(28);
 const S25: [Static; 1] = [Static {
     routine: 27,
     parts: 2,
@@ -175,6 +177,7 @@ impl Program for Prog {
             25 => &S23,
             26 => &S24,
             27 => &S25,
+            28 => &S26,
             _ => &[],
         }
     }
@@ -235,6 +238,11 @@ impl Program for Prog {
             23 => part(Op::SetSubtypes, pf::ALL_CREATURE_TYPES, Filter::SELF),
             24 => part(Op::SetSubtypes, u64::from(DESERT_SUB), Filter::SELF),
             26 => part(Op::SetSubtypes, u64::from(BEAST_SUB), Filter::SELF),
+            28 => part(
+                Op::AddSubtypes,
+                10 | 11 << 16 | 12 << 32 | 13 << 48,
+                creatures(Rel::You),
+            ),
             _ => return None,
         })
     }
@@ -254,9 +262,10 @@ fn game() -> (Box<St>, Box<Dv>, Box<Scratch>) {
     )
 }
 
-fn sorted(mut s: pf::Subtypes) -> pf::Subtypes {
+fn sorted(mut s: pf::ObjectSubtypes) -> pf::Subtypes {
     s.sort_unstable();
-    s
+    let [_, _, _, _, a, b, c, d] = s;
+    [a, b, c, d]
 }
 
 fn subtypes(d: &Dv, slot: usize) -> pf::Subtypes {
@@ -286,7 +295,7 @@ fn face_subtypes_reach_the_filter() {
     chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
     let e = chars::get(&d.view(), 0).expect("an entry");
     assert_eq!(
-        e.subtypes, [0; 4],
+        e.subtypes, [0; 8],
         "no layer-4 change: the store holds none"
     );
     let cx = FilterCx::default();
@@ -296,7 +305,7 @@ fn face_subtypes_reach_the_filter() {
     assert!(!test(&has(3, cmp::EQ)) && test(&has(3, cmp::NE)));
     // A filter with no subtype atom leaves the cells empty.
     let plain = chars::candidate(&Prog, &e, obj, &pf::Filter::ANY, None);
-    assert_eq!(plain.subtypes, [0; 4]);
+    assert_eq!(plain.subtypes, [0; 8]);
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -335,12 +344,42 @@ fn layer_four_adds_removes_and_sets() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// More subtypes than the cells hold stalls the walk (02 "Limits"; D6).
+/// #1994 (CR 205.3, 613.1d): a layer-4 add that gives a fifth subtype fits
+/// the entry's eight cells; every reader sees all five (the cells, the
+/// subtype test and a filter's candidate), and the incremental walk equals a
+/// fresh one.
 #[test]
-fn past_four_subtypes_is_a_capacity_stall() {
+fn a_fifth_subtype_fits_and_every_reader_sees_it() {
     let (mut g, mut d, mut x) = game();
     create(&mut g, &mut d, 0, 5, 0);
     create(&mut g, &mut d, 1, 2, 0);
+    let mut fresh = Box::new(Dv::ZERO);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("five subtypes fit");
+    let e = chars::get(&d.view(), 0).expect("an entry");
+    let mut all = chars::subtypes(&Prog, &e);
+    all.sort_unstable();
+    assert_eq!(all, [0, 0, 0, 3, 6, 7, 8, 9]);
+    for id in [3, 6, 9] {
+        assert!(chars::has_subtype(&Prog, &e, id), "has {id}");
+    }
+    let obj = g.obj(0).expect("live").to_u32();
+    let cx = FilterCx::default();
+    let test = |f: &pf::Filter| pf::test(f, &chars::candidate(&Prog, &e, obj, f, None), &cx);
+    assert!(test(&has(3, cmp::EQ)) && test(&has(9, cmp::EQ)) && !test(&has(9, cmp::NE)));
+    chars::pull(&*g, &mut *fresh, &Prog, &mut *x).expect("chars builds");
+    let f = chars::get(&fresh.view(), 0).expect("an entry");
+    assert_eq!(chars::subtypes(&Prog, &f), chars::subtypes(&Prog, &e));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// More subtypes than the eight cells hold stalls the walk (02 "Limits"; D6).
+#[test]
+fn past_eight_subtypes_is_a_capacity_stall() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 5, 0);
+    create(&mut g, &mut d, 1, 2, 0);
+    create(&mut g, &mut d, 2, 28, 0);
     let armed = gx_alloc::check::arm();
     let r = chars::pull(&*g, &mut *d, &Prog, &mut *x);
     assert!(matches!(r, Err(DeriveError::Capacity(_))), "{r:?}");

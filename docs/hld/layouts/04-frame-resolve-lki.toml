@@ -1,7 +1,7 @@
 [record]
 name = "04-frame-resolve-lki"
-title = "Resolve frame target LKI entry: 64 bytes, m of them after the set registers"
-size = 64
+title = "Resolve frame target LKI entry: 72 bytes, m of them after the set registers"
+size = 72
 fields = [
-  { name = "entry", bytes = 64, kind = "chars", note = "an `lki.toml` image of target i, written once by `TargetLki`; `refs` always 0; all zero until target i leaves; a nested record, so the generator types it as raw bytes" },
+  { name = "entry", bytes = 72, kind = "chars", note = "an `lki.toml` image of target i, written once by `TargetLki`; `refs` always 0; all zero until target i leaves; a nested record, so the generator types it as raw bytes" },
 ]

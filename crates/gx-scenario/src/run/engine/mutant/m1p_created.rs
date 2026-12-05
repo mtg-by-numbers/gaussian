@@ -7,7 +7,13 @@ use super::hooks::Hooks;
 
 group! {
     M1pCreated;
+    /// The cleanup does not end a body shield row a spell created: the
+    /// replacement it made outlives the turn (CR 514.2).
+    CreatedRowOutlivesTurn,
 }
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::CreatedRowOutlivesTurn, "created-row-outlives-turn")];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
@@ -15,10 +21,17 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::CreatedRowOutlivesTurn,
+    &["514.2"],
+    &["would-die-this-turn-exile-instead"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+pub const HOMES: &[(M, &str)] = &[(
+    M::CreatedRowOutlivesTurn,
+    "gx-core::control::leave::shields::shield_ends",
+)];
 
 /// The snapshot and hook plan of one of this group's wrong engines
 /// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
