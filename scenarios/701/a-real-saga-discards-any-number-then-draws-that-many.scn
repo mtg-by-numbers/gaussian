@@ -1,0 +1,108 @@
+# Four seats. A real Saga with read ahead (Oracle id
+# 4945f03b-ff99-4923-b62d-3cdb60275ef1); its chapter II reads "Discard any
+# number of cards, then draw that many cards." The discarding player chooses
+# the cards (CR 701.9b), here any number of them as the chapter resolves (CR
+# 608.2d): the controller answers once for each card in their hand, and every
+# card answered yes goes to the graveyard (CR 701.9a); the draw counts exactly
+# those discarded (CR 608.2c). The first Saga keeps the second in hand and
+# discards the other two, so two cards are drawn; the second Saga discards
+# none, so none is drawn (a zero count draws nothing, CR 121.1).
+scenario a-real-saga-discards-any-number-then-draws-that-many
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag saga oracle multiplayer
+def "Stand-in War" oracle 4945f03b-ff99-4923-b62d-3cdb60275ef1
+def "Spare Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in War" as @war
+card p1 hand "Stand-in War" as @war2
+card p1 hand "Spare Card" as @x
+card p1 hand "Spare Card" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{R}{4}
+turn p1 main1
+priority p1
+
+# Answer 1 is chapter II (the answers are chapters 1 to 3, index = chapter - 1).
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @war battlefield
+now-counter @war lore 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events Draw 0
+
+# The hand is the second Saga, then the two spare cards, in that order.
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @war2 hand
+zone @x graveyard
+zone @y graveyard
+count p1 hand 3
+count p1 graveyard 2
+count p1 library 6
+
+[actions]
+p1 cast @war2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @war2 battlefield
+count p1 hand 2
+count p1 graveyard 2
+count p1 library 6

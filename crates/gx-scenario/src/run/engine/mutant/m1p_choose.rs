@@ -1,30 +1,45 @@
-//! `gx-scenario::run::engine::mutant::m1p_choose`: the wrong engines of the
-//! M1P-19 lane. Seam stub (M1P-0a): the lane adds its variants, `ALL` and
-//! `SCOPED` rows, `HOMES` rows and [`Hooks`] methods here, and its
-//! snapshot needs in [`plan`]; no other file under `mutant/` changes.
+//! `gx-scenario::run::engine::mutant::m1p_choose`: the wrong compiles of the
+//! M1P-19 lane (choices on resolution, CR 608.2d). A variant is a one-line
+//! wrong branch in `gx-compile::routine::m1p_choose` behind
+//! `toggle::on("name")`, turned on while the scenario's `oracle` card table is
+//! built ([`toggle`], read by `cr_compile`'s `compile_toggle`).
 
 use super::hooks::Hooks;
 
 group! {
     M1pChoose;
+    /// "Discard any number of cards" puts the chosen cards into exile, not
+    /// their owner's graveyard (wrong, CR 701.9a).
+    DiscardAnyToExile,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
-/// fail on it.
+/// fail on it: none rule-wide.
 pub const ALL: &[(M, &[&str])] = &[];
 
-/// Claim-scoped wrong engines: CR ids and the scenario file stems each
-/// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+/// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::DiscardAnyToExile,
+    &["701.9a"],
+    &["a-real-saga-discards-any-number-then-draws-that-many"],
+)];
 
-/// The module (or mechanism) each wrong engine breaks.
-pub const HOMES: &[(M, &str)] = &[];
+/// The module each wrong compile breaks.
+pub const HOMES: &[(M, &str)] = &[(M::DiscardAnyToExile, "gx-compile::routine::m1p_choose")];
 
-/// The snapshot and hook plan of one of this group's wrong engines
-/// (`HookPlan::of`): every snapshot and both `ext` hooks until the lane
-/// narrows it.
+/// The toggle name a wrong compile turns on in `gx_front::toggle` and
+/// `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::DiscardAnyToExile => "discard-any-to-exile",
+    }
+}
+
+/// The snapshot and hook plan of one of this group's wrong compiles: a
+/// program-only group runs no engine hook.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::LANE
+    super::HookPlan::NONE
 }
 
 impl Hooks for M {}

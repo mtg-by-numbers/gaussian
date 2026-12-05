@@ -29,4 +29,10 @@ pub enum Discard {
         /// The cards are chosen at random, not by the discarding player.
         random: bool,
     },
+    // M1P-19 (IR 70)
+    /// The ability's controller discards any number of cards from their
+    /// hand, chosen as the instruction runs (CR 701.9b, 608.2d): none, some
+    /// or all. A later `ObjSet::Moved` of this instruction's index reads the
+    /// cards discarded ("then draw that many", CR 608.2c).
+    AnyNumber,
 }
