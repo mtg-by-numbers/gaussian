@@ -36,6 +36,7 @@ TITLES = {
     "coverage.md": "Line coverage",
     "policies.md": "Bots and policies",
     "bot-authors.md": "Writing a bot",
+    "bot-howto.md": "Registering a bot",
     "seeding.md": "Seeding",
     "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
@@ -282,6 +283,7 @@ def plan(exists, titles, reports):
     roadmap = [Group(None, [item(r) for r in take([
         "roadmap.md", "analytics.md", "coverage.md",
         "policies.md", "seeding.md", "state-encoding.md", "policy-cost.md", "bot-authors.md",
+        "bot-howto.md",
     ])])]
 
     blog = [r for r in pages if r.startswith("blog/")]
