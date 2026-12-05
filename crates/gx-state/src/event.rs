@@ -50,12 +50,13 @@ pub mod kinds {
     pub const K_LIFE: u128 = K::GainLife.mask() | K::LoseLife.mask();
     /// `AddCounters`, `RemoveCounters`.
     pub const K_COUNTERS: u128 = K::AddCounters.mask() | K::RemoveCounters.mask();
-    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`
-    /// (03 "Event groups"; F27).
+    /// `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap`,
+    /// `ReselectAttack` (03 "Event groups"; F27).
     pub const K_COMBAT: u128 = K::DeclareAttacker.mask()
         | K::DeclareBlocker.mask()
         | K::RemoveFromCombat.mask()
-        | K::CombatSnap.mask();
+        | K::CombatSnap.mask()
+        | K::ReselectAttack.mask();
     /// `TurnBegin`, `StepBegin`, `StepEnd`.
     pub const K_TURN: u128 = K::TurnBegin.mask() | K::StepBegin.mask() | K::StepEnd.mask();
     /// `CastCommitted`, `PushAbility`.
@@ -168,7 +169,7 @@ pub mod designation {
     /// `ZoneMove` (CR 400.7).
     pub const PROTECTOR: u8 = 11;
 
-    // Ids 12 to 44 belong to the facts registry (`crate::facts::id`): the
+    // Ids 12 to 45 belong to the facts registry (`crate::facts::id`): the
     // object designations of the facts word and the seat facts (D-ARCH1).
     pub use crate::facts::id::*;
 }

@@ -38,7 +38,7 @@ reserved = false
 note = "free; no kind assigned (the gap between `CopyStack` 76 and `ShieldEnd` 80)"
 
 [[free]]
-start = 94
+start = 95
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -786,3 +786,11 @@ group = "effect"
 writes = ["STACK", "LKI"]
 payload = [{ operand = "a", width = 32, means = "payload offset of the staged 32-word Lki image (old is the departing source's live ObjRef)" }, { operand = "b", width = 32, means = "the stack ability ObjRef" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1)" }]
 names = "113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's Lki row (shared by equal image, D17) and stores row + 1 in cast_flags bits 0 to 12; activated and triggered alike"
+
+[[kind]]
+ordinal = 94
+name = "ReselectAttack"
+group = "combat"
+writes = ["COMBAT"]
+payload = [{ operand = "a", width = 32, means = "attacker" }, { operand = "b", width = 32, means = "the new target (a seat index, or a planeswalker's or battle's ObjRef)" }, { operand = "c", width = 24, means = "a permanent target's layer-2 controller plus one (0: the store's)" }]
+names = "508.7a: rewrites one attacker row's `target` (what it attacks now); `declared_target`, the header's `attacked_seats` and every history tally stay, since the creature is not considered to have attacked again; `defending` gains the new defender (506.2), and an attacked planeswalker or battle gets its `ATTACKED` row"

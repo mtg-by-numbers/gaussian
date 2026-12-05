@@ -1,0 +1,35 @@
+# An ability that causes a player to pay a variable additional cost as the
+# object is cast and an ability that refers to the cost paid as it was cast are
+# linked (CR 607.2j): the second refers only to the value chosen for the cost
+# as the object was cast. A spell cast with the multikicker paid three times
+# reads three when it resolves.
+scenario a-multikicker-ability-reads-the-count-chosen-as-cast
+cites 607.2j
+source cr-rule 607.2j
+seats 2
+format duel
+tag cast kicker multikicker linked
+def "Surge Seed" instant cost {R} multikicker "{1}" target player does "GET r1, ctx.self, #7; LOSE_LIFE r0, r1; RET"
+
+[setup]
+card p1 hand "Surge Seed" as @seed
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed kick 3 target p2
+
+[expect]
+zone @seed stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @seed graveyard

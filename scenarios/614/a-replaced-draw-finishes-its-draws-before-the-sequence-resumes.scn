@@ -1,0 +1,26 @@
+# "If an effect replaces a draw within a sequence of card draws, all actions
+# required by the replacement are completed, if possible, before resuming the
+# sequence" (CR 614.11a). Two draws under "draw two instead": the first draw
+# is replaced by two whole draws, and only then does the sequence go on to its
+# second draw, which is replaced by two more, so four cards are drawn.
+scenario a-replaced-draw-finishes-its-draws-before-the-sequence-resumes
+cites 614.11a
+source cr-rule 614.11a
+seats 2
+format duel
+tag replace draw
+
+[setup]
+card p1 battlefield "Stub Draw Two"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 2
+
+[expect]
+count p1 hand 4
+count p1 library 2
+events Draw 4

@@ -431,3 +431,46 @@ fn the_option_off_is_main() {
         );
     }
 }
+
+/// (s) At `payment_plans: 2` (the pair example's `-pay2` arm) a position whose
+/// lead cast has plans lists one plan edge, the tree visits it, and
+/// `plan_merged` counts the repeats of the kept plan's signature (it read 0 at
+/// two plans because the kept set was full before a repeat was looked at).
+/// `plan_exact` counts the plans that pay exactly; `plan_short` and
+/// `plan_float` count only a shortfall or a surplus.
+#[test]
+fn two_plans_expand_an_edge_and_feed_the_counters() {
+    let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
+    let Some(fx) = roots::build() else {
+        return;
+    };
+    let cfg = Config {
+        sims: 24,
+        payment_plans: 2,
+        ..Config::DEFAULT
+    };
+    let mut s = Searcher::new(fx.program());
+    let built = played_on(&fx);
+    let (mut edges, mut visited, mut merged, mut played) = (0, 0, 0, 0);
+    for r in fx.all().chain(built.iter()) {
+        let o = outcome(&mut s, r, fx.program(), SEED, &cfg);
+        let e = plan_edges(&o);
+        assert!(
+            e.len() <= 1,
+            "{}: {} plan edges at two plans",
+            r.label,
+            e.len()
+        );
+        edges += e.len();
+        visited += e.iter().filter(|&&(k, _)| o.root_visits[k] > 0).count();
+        merged += o.plan_merged;
+        played += o.plan_short + o.plan_float + o.plan_exact;
+    }
+    assert!(edges > 0, "no plan edge at payment_plans = 2");
+    assert!(visited > 0, "plan edges were listed but never visited");
+    assert!(merged > 0, "plan_merged read 0 at payment_plans = 2");
+    assert!(
+        played > 0,
+        "no played plan edge reached plan_short/float/exact"
+    );
+}

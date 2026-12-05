@@ -54,6 +54,7 @@ fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
     for a in arms {
         let one = match a {
             Effect::Destroy(ObjSet::One(o))
+            | Effect::DestroyNoRegen(ObjSet::One(o))
             | Effect::Counter(ObjSet::One(o))
             | Effect::Tap(ObjSet::One(o))
             | Effect::Untap(ObjSet::One(o))
@@ -454,6 +455,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         }
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
+        // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
+        C::DuringStep(_) => return Err("engine:condition not built".into()),
     })
 }
 
@@ -549,6 +552,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
         C::EventSubjectIs(_) => "EventSubjectIs",
+        C::DuringStep(_) => "DuringStep",
     };
     Err(format!("engine:intervening if {name}"))
 }

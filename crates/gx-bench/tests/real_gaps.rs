@@ -425,8 +425,9 @@ fn a_spell_destroys_each_creature() {
         return;
     };
     let creature = pinned_vanilla(&pool);
+    // "They can't be regenerated" is carried (CR 701.19c, #2146).
     let wrath = pinned(&pool, "34515b16-c9a4-4f98-8c77-416a7a523407", |l, _| {
-        let all = Effect::Destroy(ObjSet::Zone {
+        let all = Effect::DestroyNoRegen(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),

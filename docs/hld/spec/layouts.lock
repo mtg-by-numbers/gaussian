@@ -1013,3 +1013,4 @@ F 05-seat-supply multi_alt_key off=1872 bits=512 kind=index
 F 05-seat-supply multi_alt_amt off=2384 bits=256 kind=index
 F 05-seat-supply multi_alt_mask off=2640 bits=256 kind=index
 F 05-seat-supply reserve off=2896 bits=48 kind=reserve
+E event_kind ReselectAttack 94

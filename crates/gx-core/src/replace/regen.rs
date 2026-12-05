@@ -4,11 +4,23 @@
 //! or blocking creature in combat that the batch has not already removed), and
 //! `ShieldUse`.
 
-use super::{Event, K, ReplEntry, ReplError, Rows, result, slot_of};
+use super::{Event, K, ReplEntry, ReplError, Rows, result, routine, slot_of};
 use gx_state::event::EmitStore;
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{NO_REGEN, combat_role};
 use gx_state::store::ObjRef;
+use gx_state::zone::Cause;
 use gx_view::derive::Source;
+
+/// Whether entry `e` may apply to `ev` as far as regeneration goes: false
+/// only for a regeneration shield and a destruction marked "can't be
+/// regenerated" (`ZoneMove` cause `Destroy` with [`NO_REGEN`]), which no
+/// shield replaces (CR 701.19c).
+pub(super) fn shield_may_apply(e: &ReplEntry, ev: &Event) -> bool {
+    routine::form(e.routine) != routine::REGENERATE
+        || ev.event_kind() != Some(K::ZoneMove)
+        || ev.cause != Cause::Destroy as u8
+        || ev.flags() & NO_REGEN == 0
+}
 
 /// Whether `obj` is an attacking or blocking combatant in the combat table that
 /// this batch has not removed yet (CR 701.19a; `RemoveFromCombat` rejects a

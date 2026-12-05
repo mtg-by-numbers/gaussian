@@ -673,7 +673,8 @@ fn a_dies_trigger_from_card_text_looks_back() {
             && matches!(b.targets[0].kind, TargetKind::Object(Zone::Battlefield))
             && matches!(
                 b.effects.as_slice(),
-                [Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]
+                // "It can't be regenerated" is carried (CR 701.19c, #2146).
+                [Effect::DestroyNoRegen(ObjSet::One(ObjRef::Target(0)))]
             )
     });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, spell])).unwrap());

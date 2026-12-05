@@ -39,7 +39,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.6a | Enters-the-battlefield triggers | `gx-view::trig_index` to-battlefield bucket, after write | `index` | partial: event batch entries timing |
 | 603.6b | Characteristic effects apply as it enters | `gx-view::chars` refreshed before the after-write probe | `view` | follows |
 | 603.6c | Leaves-the-battlefield triggers | `gx-view::trig_index` look-back flag | `index` | follows |
-| 603.6d | "Enters with" and "as enters" are static, not triggers | `gx-compile::keyword` to replacement entries | `compile` | follows |
+| 603.6d | "Enters with" and "as enters" are static, not triggers | `gx-front::lower::enter` (`EventChange::SetTapped`, `EventChange::AddCounters`) to `gx-compile::keyword` replacement entries, applied in the entering move by `gx-core::act::entering` | `compile` | follows; gx follows: `gx-front::lower::enter` entry rows applied by `gx-core::act::entering`; scenarios enters-tapped-with-counters-is-static-text-not-a-trigger |
 | 603.6e | Aura triggers on the enchanted permanent leaving | `gx-view::trig_index` look-back entry with the attached-to filter | `index` | unknown; gx follows: scenario `attached-to-trigger-subject-filter` (Aura dies-from-attached) via `gx-view::trig_index` attached filter |
 | 603.7 | Delayed triggered abilities | `gx-core::exec` `DELAY` op | `op` | follows |
 | 603.7a | Created during resolution only | `gx-core::exec` `DELAY` op legal only in routines that resolve | `op` | follows |

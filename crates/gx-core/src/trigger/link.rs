@@ -120,7 +120,9 @@ pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
     let named = d.map_or(0, |d| d.named);
     if named != 0 {
         p.subject = named;
-        // CR 610.3: an "until" return is a one-shot effect, done at once.
+        // CR 610.3, 610.3d: an "until" return is a one-shot effect, never a
+        // stack object: `control::trigger::until` runs it with the event's
+        // other returns, in one batch.
         if d.is_some_and(|d| d.flags & UNTIL != 0) {
             p.flags |= pflag::ONE_SHOT;
         }

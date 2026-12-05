@@ -145,9 +145,10 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
             super::super::effects::effects_of(a).map(batch)
         }
         Some("Destroy") if is_union(field(a, "objects")) => {
+            let destroy = super::destroy(a)?;
             let mut sets = Vec::new();
             super::super::filter::set_list(field(a, "objects"), &mut sets)?;
-            Ok(batch(sets.into_iter().map(Effect::Destroy).collect()))
+            Ok(batch(sets.into_iter().map(destroy).collect()))
         }
         Some("SetTapped") if is_union(field(a, "objects")) => {
             let tapped = match a.get("tapped") {

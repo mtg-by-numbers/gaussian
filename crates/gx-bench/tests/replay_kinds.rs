@@ -403,6 +403,7 @@ const COVERED_HERE: &[&str] = &[
     "SkipNext",
     "DropTurn",
     "DeclareBlocker",
+    "ReselectAttack",
     "CeAdd",
     "CeEnd",
     "ShieldAdd",

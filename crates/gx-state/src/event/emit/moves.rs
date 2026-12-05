@@ -562,6 +562,10 @@ pub const CREATE_COPY: u8 = 2;
 /// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
 /// cycle" and "whenever you cycle or discard" tell it from any discard.
 pub const CYCLED: u8 = 4;
+/// `ZoneMove` cause `Destroy`, `flags` bit 2: the permanent can't be
+/// regenerated, so no regeneration shield applies to this destruction (CR
+/// 701.19c).
+pub const NO_REGEN: u8 = 4;
 
 /// A slot whose u16 incarnation would wrap: a counted capacity stall (01
 /// "Failure modes"), so an old ObjRef never resolves again (CR 400.7).

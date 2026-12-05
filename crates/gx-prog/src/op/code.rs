@@ -217,8 +217,9 @@ impl OpGroup {
 
 /// Opcodes free for ordinary growth once a group's own range is full
 /// (inclusive): the overflow range past its built and planned rows (02
-/// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2 and `REGENERATE` 0xA4 are taken).
-pub const FREE: (u8, u8) = (0xA5, 0xBF);
+/// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
+/// `DESTROY_NO_REGEN` 0xA5 are taken).
+pub const FREE: (u8, u8) = (0xA6, 0xBF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each.
 pub const DEFERRED: [(u8, &str); 8] = [
@@ -505,12 +506,16 @@ ops! {
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
     EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
+    Reselect = 0x9C "RESELECT" Turn [Obj None None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
+        emits [ReselectAttack ChoiceMade];
 
     InSet = 0xA0 "IN_SET" Overflow [Dst Set Obj] reads [] chars [] emits [];
     TargetShare = 0xA1 "TARGET_SHARE" Overflow [Dst Index None] reads [STACK] chars [] emits [];
     CopyValue = 0xA3 "COPY_VALUE" Overflow [Dst Obj None] reads [LKI CHARS_BASE] chars [CHARS_COPY] emits [];
     Regenerate = 0xA4 "REGENERATE" Overflow [Obj Index None] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
+    DestroyNoRegen = 0xA5 "DESTROY_NO_REGEN" Overflow [Obj None None] reads [ZONE] chars [CHARS_ABILITIES]
+        emits [ZoneMove];
 }
 
 const NO_ROW: u8 = 0xFF;

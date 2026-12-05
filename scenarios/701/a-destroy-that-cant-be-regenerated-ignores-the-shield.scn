@@ -1,0 +1,27 @@
+# "Destroy target creature. It can't be regenerated.": a creature with a
+# regeneration shield is destroyed anyway. The shield is not applied: the
+# creature goes to its owner's graveyard and the shield is never used
+# (CR 701.19c, 701.8a).
+scenario a-destroy-that-cant-be-regenerated-ignores-the-shield
+cites 701.19c 701.8a
+source cr-rule 701.19c
+seats 2
+format duel
+tag replace zone
+def "Moss Cub" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Cub" as @bear
+regen @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY_NO_REGEN @bear
+
+[expect]
+zone @bear graveyard
+events ShieldUse 0
+events ZoneMove 1

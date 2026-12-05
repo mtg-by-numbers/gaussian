@@ -83,7 +83,7 @@ pub use marks::{
     Guard, close_mark, close_mark_logged, commit_guard, guard, keep, mark_state, open_mark,
     open_mark_logged, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, NO_REGEN, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{
     CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
@@ -455,6 +455,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::DeclareBlocker => self.fold_declare_blocker(ev),
             K::RemoveFromCombat => self.fold_remove_from_combat(ev),
             K::CombatSnap => self.fold_combat_snap(ev),
+            K::ReselectAttack => self.fold_reselect_attack(ev),
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),
@@ -549,6 +550,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::DeclareBlocker.mask()
     | K::RemoveFromCombat.mask()
     | K::CombatSnap.mask()
+    | K::ReselectAttack.mask()
     | K::Attach.mask()
     | K::Unattach.mask()
     | K::ControlChange.mask();
