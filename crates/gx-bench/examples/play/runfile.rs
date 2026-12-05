@@ -238,6 +238,11 @@ pub struct Run {
     pub seeds: (u64, u64),
     /// Decisions per game before a game counts as a loop.
     pub cap: u64,
+    /// The turn cap per game (`max_turns`, default `game::TURNS`).
+    pub max_turns: u32,
+    /// `seat_swap = true`: every deal is played twice, the policies of seat
+    /// positions 0 and 1 swapped in the second game (`spec::SWAP_MARK`).
+    pub swap: bool,
     /// Print the per-seat metrics tables (`metrics.rs`) on stderr.
     pub metrics: bool,
     /// Record each game (the `Full` journal and the reach counts); `false`
@@ -466,6 +471,8 @@ impl RunFile {
                 orders,
                 seeds,
                 cap: matched.cap.or(r.cap).unwrap_or(spec::DEFAULT_CAP),
+                max_turns: matched.max_turns.unwrap_or(super::game::TURNS),
+                swap: matched.swap,
                 metrics: r.metrics,
                 record: r.record,
                 game: doc.game,
@@ -636,6 +643,8 @@ fn continuous(
             orders: Orders::Cyclic,
             seeds: (1, batch),
             cap: r.cap.unwrap_or(spec::DEFAULT_CAP),
+            max_turns: super::game::TURNS,
+            swap: false,
             metrics: false,
             record: r.record,
             game: Game::default(),

@@ -42,6 +42,8 @@ pub struct Setup {
     pub seats: usize,
     /// `[run] record`: play with the `Full` journal and reach counts.
     pub record: bool,
+    /// `[run] max_turns`: a game past this turn ends as `turncap`.
+    pub max_turns: u32,
 }
 
 impl Default for Setup {
@@ -53,6 +55,7 @@ impl Default for Setup {
             bots: [None; 4],
             seats: 4,
             record: true,
+            max_turns: TURNS,
         }
     }
 }
@@ -74,8 +77,18 @@ impl Setup {
             }),
             seats: usize::from(rf.run.game.seats),
             record: rf.run.record,
+            max_turns: rf.run.max_turns,
             ..Setup::default()
         }
+    }
+
+    /// The same setup with the policies of seat positions 0 and 1 exchanged:
+    /// the second game of a `seat_swap` pair, on the same deal.
+    pub fn swapped(&self) -> Self {
+        let mut s = *self;
+        s.search.swap(0, 1);
+        s.bots.swap(0, 1);
+        s
     }
 }
 
@@ -222,7 +235,7 @@ fn drive(
     st: &mut Drive,
     facts: Option<&CardFacts>,
 ) {
-    while w.stats.turns <= TURNS {
+    while w.stats.turns <= st.setup.max_turns {
         if w.stats.decisions >= cap {
             st.outcome = "deccap";
             break;

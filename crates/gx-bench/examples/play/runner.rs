@@ -28,6 +28,21 @@ pub struct Item {
     pub seed: u64,
 }
 
+/// A `seat_swap` run: which orders are the second game of a pair (the same
+/// deal, the policies of seat positions 0 and 1 exchanged), and their row label.
+pub struct Swap<'a> {
+    /// Per order: whether its games are the swapped ones.
+    pub legs: &'a [bool],
+    /// The row `seats` label of a swapped game.
+    pub seats: &'a str,
+}
+
+impl Swap<'_> {
+    fn is(&self, order: usize) -> bool {
+        self.legs.get(order).copied().unwrap_or(false)
+    }
+}
+
 /// What every worker shares, read-only.
 pub struct Shared<'a> {
     pub prep: &'a Prepared,
@@ -40,6 +55,8 @@ pub struct Shared<'a> {
     pub policies: &'a Policies,
     pub commit: &'a str,
     pub seats: &'a str,
+    /// `seat_swap`: the orders that play the policies swapped.
+    pub swap: Option<Swap<'a>>,
     /// Set to stop taking games: each worker finishes the one it plays.
     pub stop: Option<&'a AtomicBool>,
     /// Tests only: panic at this decision of every game.
@@ -72,6 +89,14 @@ fn link_order(sh: &Shared, order: usize) -> Result<Linked, String> {
         table,
         book: Some(book),
     })
+}
+
+/// The setup `order`'s games play: the run's, or with the two policies swapped.
+fn setup_of(sh: &Shared, order: usize) -> Setup {
+    match &sh.swap {
+        Some(s) if s.is(order) => sh.setup.swapped(),
+        _ => sh.setup,
+    }
 }
 
 fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
@@ -113,11 +138,12 @@ pub fn one_game_x(sh: &Shared, cache: &mut Cache, it: &Item, x: &mut Extras) -> 
     let Some(book) = l.book.take() else {
         return Played::error("no program".into());
     };
-    for (k, name) in sh.setup.bots.iter().enumerate() {
+    let setup = setup_of(sh, it.order);
+    for (k, name) in setup.bots.iter().enumerate() {
         x.bots[k] = name.and_then(|n| PolicySeat::new(sh.policies, n));
     }
     match catch_unwind(AssertUnwindSafe(|| {
-        l.table.play_ex(book, it.seed, sh.cap, &sh.setup, x)
+        l.table.play_ex(book, it.seed, sh.cap, &setup, x)
     })) {
         Ok((played, back)) => {
             l.book = back;
@@ -132,7 +158,11 @@ fn row_of(sh: &Shared, it: &Item, p: Played) -> Row {
         commit: sh.commit.to_owned(),
         order: sh.order_names[it.order].clone(),
         seed: it.seed,
-        seats: sh.seats.to_owned(),
+        seats: match &sh.swap {
+            Some(s) if s.is(it.order) => s.seats,
+            _ => sh.seats,
+        }
+        .to_owned(),
         outcome: p.outcome.to_owned(),
         winners: (0..4u8).filter(|k| p.winners & (1 << k) != 0).collect(),
         turns: p.turns,

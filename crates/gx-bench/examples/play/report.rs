@@ -28,7 +28,15 @@ pub fn share(rows: &[Row], seeds: (u64, u64), positions: &[u8]) -> Share {
     let mut per = vec![(0u64, 0u64); blocks];
     for r in rows.iter().filter(|r| r.outcome == "ended") {
         let b = ((r.seed - seeds.0) * blocks as u64 / n_seeds) as usize;
-        let wins = r.winners.iter().filter(|w| positions.contains(w)).count() as u64;
+        // A swapped game (`seat_swap`) plays the policies of positions 0 and 1
+        // exchanged: a win at position 0 is the win of the policy of seat 1.
+        let swapped = super::spec::is_swapped(&r.order);
+        let at = |w: u8| if swapped && w < 2 { 1 - w } else { w };
+        let wins = r
+            .winners
+            .iter()
+            .filter(|&&w| positions.contains(&at(w)))
+            .count() as u64;
         per[b].0 += wins;
         per[b].1 += positions.len() as u64;
     }
