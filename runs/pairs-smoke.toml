@@ -1,0 +1,24 @@
+# The common match vocabulary: a flat search seat (`pimc`) against the uniform
+# baseline (`random`), two decks, two pairs, each pair played with the decks in
+# both seats. The test plays it (well under a minute) to show the keys reach a
+# real two-seat game.
+[run]
+name = "pairs-smoke"
+decks = ["001", "002", "004", "005"]
+lists = "ids"
+standins = true
+pairs = 2
+seat_swap = true
+a = "pimc:sims=8:depth=32:closedlist"
+b = "random"
+max_decisions = 20000
+out = "out/pairs-smoke.jsonl"
+
+[game]
+seats = 2
+
+[expect]
+loops = 0
+panics = 0
+errors = 0
+same_at_workers = [1, 2]
