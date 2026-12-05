@@ -42,7 +42,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FuseFromAnyZone,
-        &["702.102a"],
+        &["702.102", "702.102a"],
         &["fuse-is-not-offered-from-a-graveyard"],
     ),
     (

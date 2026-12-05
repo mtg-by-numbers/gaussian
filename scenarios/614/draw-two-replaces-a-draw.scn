@@ -1,7 +1,8 @@
-# One applicable replacement on a draw is applied with no choice posed:
-# the draw becomes two draws, each drawn in turn.
+# A draw replaced by two draws (CR 121.6, 121.7): one applicable replacement
+# on a draw is applied with no choice posed: the draw becomes two draws, each
+# drawn in turn.
 scenario draw-two-replaces-a-draw
-cites 614.1a
+cites 614.1a 121.6 121.7
 source cr-rule 614.1a
 seats 2
 format duel

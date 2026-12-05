@@ -21,7 +21,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 112.2 | Spell owner and controller; a copy's owner is the player who put it on the stack | `gx-state::store` owner in `CHARS_BASE`, `CONTROLLER` set by the `Cast` frame or the copy op | `event` | follows: copy owner per OPS.md |
 | 112.2a | A created copy a player may cast is owned by that player | `gx-core::exec` copy op sets the owner in `CHARS_BASE` | `op` | follows |
 | 112.3 | A noncopy spell's characteristics are its card's, modified by continuous effects | `gx-view::chars` from the face table | `view` | follows |
-| 112.4 | Effects that change a permanent spell keep applying to the permanent | `gx-view::ce` effect record keeps its affected ObjRef across the stack-to-battlefield move (CR 400.7 exception) | `view` | follows |
+| 112.4 | Effects that change a permanent spell keep applying to the permanent | `gx-state::event::emit` `ZoneMove` fold re-keys the effect records scoped to the spell to the permanent's `ObjRef` across the stack-to-battlefield move (CR 400.7 exception); scenario `an-effect-on-a-creature-spell-carries-to-the-permanent` | `event` | follows |
 
 ## How the reference engines do it
 

@@ -6,10 +6,13 @@ use gx_bench::real_cmdr::{self, link};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
+use gx_encode::facts::CardFacts;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
+use gx_view::ce::part::Program;
+use gx_view::derive::{Buffer, View};
 
 pub(super) type St = n4::Store;
 type Dv = n4::Derived;
@@ -23,6 +26,8 @@ pub(super) struct Fixed {
     book: RealBook,
     decks: [Vec<u16>; N],
     commanders: [u16; N],
+    /// The printed card facts of every card of `book`, built once.
+    pub(super) facts: CardFacts,
 }
 
 /// The decks, or why they cannot be had: a kit run without card data is a
@@ -53,8 +58,11 @@ pub(super) fn load() -> Result<Fixed, String> {
             return Err(format!("deck {k}: want {want} cards"));
         }
     }
+    let cards = u16::try_from(l.book.len()).unwrap_or(u16::MAX);
+    let facts = CardFacts::build(&l.book, cards);
     Ok(Fixed {
         book: l.book,
+        facts,
         decks,
         commanders,
     })
@@ -168,6 +176,25 @@ impl<'c> Game<'c> {
         let mut env = Env::new(&mut src, &self.c.book, &mut *self.x);
         apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
             .map_err(|e| format!("apply: {e:?}"))
+    }
+
+    /// The printed card facts of the program.
+    pub(super) fn facts(&self) -> &'c CardFacts {
+        &self.c.facts
+    }
+
+    /// The card-name shortlist of the program (`Program::choosable_names`).
+    pub(super) fn names(&self) -> &'c [u32] {
+        self.c.book.choosable_names()
+    }
+
+    /// The store and, when `chars` is asked, the derived `chars` view pulled
+    /// current for it (`None` when the pull fails), as a driver hands them
+    /// to `gx_policy::answer_with_facts`.
+    pub(super) fn seen(&mut self, chars: bool) -> (&mut St, Option<View<'_>>) {
+        let ok = chars
+            && gx_view::chars::pull(&*self.g, &mut *self.d, &self.c.book, &mut *self.x).is_ok();
+        (&mut *self.g, if ok { Some(self.d.view()) } else { None })
     }
 
     /// The turn number.
