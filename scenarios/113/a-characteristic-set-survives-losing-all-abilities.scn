@@ -1,0 +1,28 @@
+# "Enchanted creature loses all abilities and is a blue Frog creature with base
+# power and toughness 1/1": the colour and the size are set, not
+# granted abilities, so losing all abilities takes the keyword and leaves them
+# (CR 113.12, 613.1d, 613.1e, 613.1f).
+scenario a-characteristic-set-survives-losing-all-abilities
+cites 113.12
+source cr-rule 113.12
+seats 4
+format commander
+tag layer oracle
+def "Flier" oracle 15cc068c-f424-433e-b165-8457c62a4b35
+def "Frog Wrap" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+card p2 battlefield "Flier" as @flier
+card p2 battlefield "Frog Wrap" attached @flier as @wrap
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @wrap @flier
+not-keyword @flier flying
+colour @flier U
+stats @flier 1 1

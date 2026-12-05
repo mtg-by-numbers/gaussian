@@ -59,6 +59,10 @@ impl Exec<'_> {
         if zn != zone::stack(n) {
             return Ok(());
         }
+        // CR 113.9: an effect that counters abilities counters the ability.
+        if ability && gx_state::mutant::on("counter-ignores-abilities") {
+            return Ok(());
+        }
         let obj = ObjRef {
             slot: si as u16,
             incarnation: inc,

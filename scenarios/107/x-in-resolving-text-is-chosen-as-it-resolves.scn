@@ -1,0 +1,52 @@
+# "You may tap X untapped Myr you control. If you do, this creature gets +X/+0
+# and deals X damage": X appears in the text, not in a cost, and is not defined,
+# so its controller chooses it as the ability resolves (CR 107.3f). The real
+# card's controller taps one of two Myr, so X is 1 for the pump and the damage
+# alike (CR 107.3i): power 4 becomes 5, and the defending seat loses 1.
+scenario x-in-resolving-text-is-chosen-as-it-resolves
+cites 107.3f
+source cr-rule 107.3f
+seats 4
+format commander
+tag trigger oracle
+def "Big Myr" oracle c53ba31a-ba27-4e17-9a92-311acb1cab29
+def "Small Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Big Myr" as @big
+card p1 battlefield "Small Myr" as @s1
+card p1 battlefield "Small Myr" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big p2
+p1 attack done
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose no
+
+[expect]
+power @big 5
+life p2 39
