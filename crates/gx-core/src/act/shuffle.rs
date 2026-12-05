@@ -1,0 +1,165 @@
+//! `gx-core::act::shuffle`: the shuffle a library-joining replacement owes
+//! (CR 401.3, 701.24a), drawn at phase 3 from whichever chance source the
+//! caller holds.
+//!
+//! `replace::zone_redirect` stages a [`marker`] row after the move it sends to
+//! a library: a `Shuffle` of that library carrying the moved card's reference
+//! in `b`, with no order. The marker is not a row to emit. Phase 3
+//! ([`super::quiet::emit_rows`]) reads it once the rows before it are
+//! written: when the batch's final row for that card still moves it into that
+//! library (a later replacement, CR 616.1, may have sent it elsewhere, CR
+//! 903.9b) the library is shuffled, once per library per batch, with an
+//! order drawn here against the library as it then is. A source that
+//! draws from the store's own generator ([`SourceFlag::Rng`]) emits the bare
+//! `Rng` row the fold draws itself. Any other source draws the order through
+//! [`ShuffleSource`] and the row carries it, so a tape- or search-driven game
+//! replays the same order. A caller with no source on a store with no
+//! generator gets the fold's `Unseeded` refusal. Nothing here allocates; a
+//! game with no such card never reaches it.
+
+use core::cell::RefCell;
+
+use gx_state::event::{EmitStore, Event, EventKind as K, SourceFlag, emit};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
+use gx_state::zone::{self, Pos, pack_dest};
+
+use super::{ActError, Acted, Proposal};
+use gx_view::derive::{Buffer, PullCx, Source};
+
+/// The `c` of a `Shuffle` row with no staged order.
+const NO_ORDER: u32 = 0x00ff_ffff;
+/// The `cause` byte of a marker row (a real `Shuffle` carries none).
+const MARK: u8 = 0xa5;
+
+/// The chance source a batch may draw a shuffle order from.
+pub trait ShuffleSource {
+    /// The `flags` its `Shuffle` rows carry; [`SourceFlag::Rng`] means the
+    /// fold draws from the store's own generator and no order is staged.
+    fn flag(&self) -> SourceFlag;
+    /// Writes a shuffled order of `order.len()` cards of `seat`'s library; false when the source
+    /// could not give one.
+    fn shuffle(&self, seat: u8, order: &mut [u16]) -> bool;
+}
+
+/// A batch's payload staging and the chance source its shuffles draw from.
+#[derive(Clone, Copy)]
+pub struct Pay<'a> {
+    /// The staging that `Shuffle` rows index.
+    pub words: &'a [u16],
+    /// The source, when the caller holds one.
+    pub shuf: Option<&'a dyn ShuffleSource>,
+}
+
+/// A [`ChanceSource`] lent to one batch as a [`ShuffleSource`].
+pub struct Via<'a, C: ChanceSource>(RefCell<&'a mut C>);
+
+impl<'a, C: ChanceSource> Via<'a, C> {
+    /// Lends `src`.
+    pub fn new(src: &'a mut C) -> Self {
+        Self(RefCell::new(src))
+    }
+}
+
+impl<C: ChanceSource> ShuffleSource for Via<'_, C> {
+    fn flag(&self) -> SourceFlag {
+        C::FLAG
+    }
+    fn shuffle(&self, seat: u8, order: &mut [u16]) -> bool {
+        self.0.borrow_mut().shuffle_for(seat, order).is_ok()
+    }
+}
+
+/// The marker for `card`'s move into `seat`'s library (see the module doc).
+pub(crate) const fn marker(batch: u16, seat: u8, card: u32) -> Event {
+    Event::shuffle(batch, seat, NO_ORDER, SourceFlag::Rng)
+        .with_cause(MARK)
+        .with_b(card)
+}
+
+/// The `(seat, card)` of a marker row.
+pub(super) fn read(ev: &Event) -> Option<(u8, u32)> {
+    (ev.kind == K::Shuffle as u8 && ev.cause == MARK).then(|| (ev.seat(), ev.b))
+}
+
+/// Whether an earlier row of the batch still moves `card` to the top of
+/// `seat`'s library.
+fn joined(before: &[Event], seat: u8, card: u32) -> bool {
+    let to = pack_dest(zone::library(usize::from(seat)), Pos::Top);
+    before
+        .iter()
+        .any(|r| r.event_kind() == Some(K::ZoneMove) && r.a == card && r.c() == to)
+}
+
+/// Emits the shuffle marker row `i` of `rows` owes, if any: nothing when its
+/// card went elsewhere, its owner left (CR 800.4a), or its library was
+/// already shuffled in this batch (`done` is the seats shuffled so far).
+pub(super) fn settle<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    (rows, i, batch): (&[Event], usize, u16),
+    (seat, card): (u8, u32),
+    (done, shuf): (&mut u16, Option<&dyn ShuffleSource>),
+) -> Result<(), ActError> {
+    let Some(before) = rows.get(..i) else {
+        return Ok(());
+    };
+    if gx_state::mutant::on("zonerepl-no-shuffle-row") {
+        return Ok(());
+    }
+    if *done & (1 << seat) != 0 || !joined(before, seat, card) || crate::exec::each::left(g, seat) {
+        return Ok(());
+    }
+    *done |= 1 << seat;
+    let at = |err| ActError::Emit { row: i as u16, err };
+    match shuf.filter(|s| s.flag() != SourceFlag::Rng) {
+        None => {
+            let row = Event::shuffle(batch, seat, NO_ORDER, SourceFlag::Rng);
+            emit::<J, L, G>(g, d, log, &row, &[]).map_err(at)?;
+        }
+        Some(s) => {
+            let len = {
+                let r = g.regions();
+                zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))).len()
+            };
+            let mut order = [0u16; MAX_SHUFFLE];
+            let order = order.get_mut(..len).ok_or(ActError::Emit {
+                row: i as u16,
+                err: gx_state::event::EmitError::BadOperand(K::Shuffle),
+            })?;
+            if !s.shuffle(seat, order) {
+                return Err(at(gx_state::event::EmitError::BadOperand(K::Shuffle)));
+            }
+            let row = Event::shuffle(batch, seat, 0, s.flag());
+            emit::<J, L, G>(g, d, log, &row, order).map_err(at)?;
+        }
+    }
+    Ok(())
+}
+
+/// [`super::act`] of `events` with `chance` as the source a library-joining
+/// replacement draws its shuffle from.
+pub fn act_via<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (events, chance): (&[Event], &mut C),
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+{
+    let p = Proposal {
+        events,
+        own: &[],
+        payload: &[],
+    };
+    let via = Via::new(chance);
+    super::act_shuffled::<J, L, G, _>(
+        g,
+        d,
+        log,
+        pcx,
+        (p, Some(&via)),
+        &mut super::observe::NoObserve,
+    )
+}

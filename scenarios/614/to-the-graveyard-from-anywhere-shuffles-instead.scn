@@ -1,12 +1,15 @@
 # A creature says: if this would be put into a graveyard from anywhere, reveal
 # it and shuffle it into its owner's library instead. The same card is
 # discarded from a hand, milled from a library, countered on the stack and
-# destroyed on the battlefield: each time it is put into its owner's
+# destroyed on the battlefield (first, so a card that shuffles only from the
+# battlefield reads the right tape record and fails on an expectation): each
+# time it is put into its owner's
 # library, and never reaches a graveyard. It
 # functions in every zone it can be put into a graveyard from (CR 113.6,
-# 614.1a). The scenario's tape source has no order for the shuffle, so only
-# where the card ends is checked here; the reveal, the move and the shuffle row
-# are the gx-core test's (`zone_replacements`).
+# 614.1a). Each time the library it joined is shuffled (CR 701.24a), through the
+# scenario's tape: four orders are on the tape and all four are read, and four
+# Shuffle events are logged. The reveal and the row order are the gx-core test's
+# (`zone_replacements`).
 scenario to-the-graveyard-from-anywhere-shuffles-instead
 cites 614.1a 113.6
 source cr-rule 614.1a
@@ -29,10 +32,14 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 op DISCARD p1 1 0
-p2 op MILL p2 1
-p3 op COUNTER @spell
+tape shuffle p4 6 5 4 3 2 1
 p4 op DESTROY @field
+tape shuffle p1 6 5 4 3 2 1
+p1 op DISCARD p1 1 0
+tape shuffle p2 6 5 4 3 2 1
+p2 op MILL p2 1
+tape shuffle p3 6 5 4 3 2 1
+p3 op COUNTER @spell
 
 [expect]
 stale @hand
@@ -49,3 +56,5 @@ count p2 library 6
 count p3 library 6
 count p4 library 6
 count p4 battlefield 0
+events Shuffle 4
+tape-empty
