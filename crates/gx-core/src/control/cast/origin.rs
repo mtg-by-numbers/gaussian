@@ -219,8 +219,8 @@ fn others<
 /// The next slot of four ascending walks (casting records, this turn's marks,
 /// impulse permits and the static permissions' offers), taken from each that
 /// holds it.
-fn next_slot(walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
-    let least = walks.iter().filter_map(|w| w.peek()).min()?;
+fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
+    let least = walks.iter_mut().filter_map(|w| w.peek()).min()?;
     let mut hit = [false; 4];
     for (h, w) in hit.iter_mut().zip(walks) {
         if w.peek() == Some(least) {
