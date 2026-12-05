@@ -282,14 +282,24 @@ static P4: [Bench; 8] = [
     },
 ];
 
-static STATICS4: [Bench; 1] = [Bench {
-    name: "statics_dirty1",
-    seats: 4,
-    per: 1,
-    unit: "Tap one of 10 creatures per seat under an anthem, a lord and an attached pump, pull chars",
-    run: n4::statics_dirty1,
-    waiting: "",
-}];
+static STATICS4: [Bench; 2] = [
+    Bench {
+        name: "statics_dirty1",
+        seats: 4,
+        per: 1,
+        unit: "Tap one of 10 creatures per seat under an anthem, a lord and an attached pump, pull chars",
+        run: n4::statics_dirty1,
+        waiting: "",
+    },
+    Bench {
+        name: "statics_dirty2",
+        seats: 4,
+        per: 1,
+        unit: "A +1/+1 counter on and off the anthem's permanent, a static's source, under the same board, pull chars",
+        run: n4::statics_dirty2,
+        waiting: "",
+    },
+];
 
 // The Commander-rooted search sim at four seats: `search_sim.rs`'s definition
 // over roots of the four-seat Commander game (`crates/gx-bench/src/search_sim_cmdr.rs`),

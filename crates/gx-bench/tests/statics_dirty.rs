@@ -115,3 +115,27 @@ fn statics_dirty1_step_recomputes_the_layer_walk() {
         "step 1 removes the counter: base 2/2 + anthem 1/1 + lord 1/0 + pump 2/2"
     );
 }
+
+/// `statics_dirty2@4`: registered once at four seats, allocation-free, and its
+/// step puts the counter on the anthem's permanent (a static's source), not on
+/// a creature the anthem pumps.
+#[test]
+fn statics_dirty2_counters_the_anthem_source() {
+    let b = suite::find("statics_dirty2", 4).expect("statics_dirty2@4 must be registered");
+    assert!(suite::find("statics_dirty2", 8).is_none());
+    let r = (b.run)(3).unwrap_or_else(|e| panic!("statics_dirty2@4 failed: {e:?}"));
+    assert_eq!(
+        r.allocs, 0,
+        "statics_dirty2@4 allocated during measured body"
+    );
+    let mut w = n4::world().expect("build statics_dirty world");
+    let slot = usize::from(w.anthem.slot);
+    n4::statics_dirty2_step(&mut w, 0).expect("step 0");
+    assert_ne!(
+        w.w.g.slots[slot].counters_0, 0,
+        "the anthem's permanent holds the counter"
+    );
+    assert_eq!(w.w.g.slots[usize::from(w.host.slot)].counters_0, 0);
+    n4::statics_dirty2_step(&mut w, 1).expect("step 1");
+    assert_eq!(w.w.g.slots[slot].counters_0, 0, "step 1 removes it");
+}
