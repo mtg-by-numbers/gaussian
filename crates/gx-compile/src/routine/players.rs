@@ -335,6 +335,8 @@ pub(super) fn row(k: &Cond, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refus
         Cond::OpponentHasMore(Measure::Life) => (cond::OPP_MORE_LIFE, None, 0),
         Cond::OpponentHasMore(Measure::Count(f)) => (cond::OPP_MORE_COUNT, Some(f), 0),
         Cond::HighestAmong(p, f) => (cond::HIGHEST_OF, Some(f), i16::from(code(*p))),
+        // CR 603.4, 500.4: a this-turn tally (the history lane).
+        Cond::Compare(..) | Cond::OpponentHistory(..) => return super::m1p::history::row(k),
         _ => return Err("engine:intervening if".into()),
     };
     let filter = match f {

@@ -1,0 +1,61 @@
+# Morbid: "at the beginning of your end step, if a creature died this turn,
+# put a +1/+1 counter on this creature" (Oracle id 898da62e), an intervening
+# "if" tested when the step begins (CR 603.4). The first seat's first turn
+# has no death, so its end step puts no trigger on the stack. In its next
+# turn a token another seat owns is destroyed in the main phase: any
+# creature's death counts, a token's too, so the ability triggers and
+# resolves with its condition still true, and the creature grows.
+scenario morbid-reads-a-death-earlier-this-turn
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger history multiplayer oracle
+def "Grove Prowler" oracle 898da62e-d29a-4ddc-be69-2ddec54614f5
+
+[setup]
+card p1 battlefield "Grove Prowler" as @prowler sick
+card p2 battlefield "Grove Prowler" token as @tok sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+# No creature died this turn: no trigger.
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 op DESTROY @tok
+p1 pass-to p1 end
+
+# The second seat's token died this turn: the trigger is put on the stack.
+[expect]
+events TriggerPend 1
+power @prowler 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @prowler 5

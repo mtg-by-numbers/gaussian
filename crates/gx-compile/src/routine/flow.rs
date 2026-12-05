@@ -546,6 +546,8 @@ fn measure(v: &Value, op: Cmp, n: i32) -> Option<Fold> {
         Expr::Life(PlayerRef::EventSubject) => Fold::Life(true, op, n),
         Expr::Sum(Prop::Power, s) => Fold::Power(s.clone(), op, n),
         Expr::Players(PlayerSet::Opponents(PlayerRef::You)) => Fold::Opponents(op, n),
+        // CR 603.4, 500.4: a this-turn tally, the history lane's row.
+        Expr::TurnHistory(..) => Fold::Versus(C::Compare(v.clone(), op, Value::Fixed(n))),
         _ => return None,
     })
 }
@@ -576,6 +578,8 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         C::GiftPromised => Fold::Gift,
         C::OpponentHasMore(_) | C::HighestAmong(..) => Fold::Versus(k.clone()),
         C::SubjectHadCounters => Fold::HadCounters,
+        // CR 102.2, 603.4: some opponent's tally, the history lane's row.
+        C::OpponentHistory(..) => Fold::Versus(k.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Opponents(op, n) => Fold::Opponents(negate(op), n),

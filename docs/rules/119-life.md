@@ -54,7 +54,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 119.1d | Brawl starting life | `gx-prog::format` format table (Brawl row); `gx-core::control::game` `start_inner` | `table` | follows |
 | 119.1e | Archenemy starting life | `gx-core::control::game` start: archenemy life; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.2 | Damage to a player normally causes life loss | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3a) | `op` | follows |
-| 119.3 | Gaining or losing life adjusts the total | `gx-state::event` `GainLife`, `LoseLife` | `event` | follows |
+| 119.3 | Gaining or losing life adjusts the total | `gx-state::event` `GainLife`, `LoseLife`; the life-lost tally answers "an opponent lost life this turn" (scenario `an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if`, mutant `OpponentHistoryReadsController`) | `event` | follows |
 | 119.4 | Paying life needs a total at least that large | `gx-core::cost` life-payment check | `check` | follows |
 | 119.4a | Two-Headed Giant team life payment | `gx-core::cost` team life payment; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.4b | Paying 0 life is always possible | `gx-core::cost` life-payment check, zero branch | `check` | follows: an activation's 0-life cost leg pays at any life and emits no `LoseLife` (`scenarios/119/paying-zero-life-at-negative-life.scn`, `scenarios/119/paying-zero-life-emits-no-lose-life.scn`) |
