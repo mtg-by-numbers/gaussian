@@ -1,0 +1,31 @@
+# "You can spend mana of any type to cast creature spells from the top of your
+# library" (CR 609.4b): the cast is paid for with mana of the wrong type. Red
+# mana pays a green creature spell cast from the top, so it is offered and
+# casts, and the pool is spent.
+scenario spend-mana-of-any-type-on-spells-cast-from-the-top
+cites 609.4b
+source cr-rule 609.4b
+seats 2
+format duel
+tag cast mana
+def "Lens of Spectrum" enchantment player-rule play-from-top "creature" any-mana
+def "Topmost Bear" creature 2/2 colour G cost {G}{G}
+
+[setup]
+card p1 battlefield "Lens of Spectrum" as @lens
+card p1 library "Topmost Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @bear top
+
+[actions]
+p1 cast @bear as top
+
+[expect]
+zone @bear stack
+pool p1 0
