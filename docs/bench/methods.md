@@ -93,13 +93,13 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `transition` | Every seat keeps its hand and passes; the game walks to the next point where someone must decide. | one posed decision: `apply` plus `step` to the next decision; stands for play and training throughput: one move of a self-play game | 7,130 | 5,996 |
-| `cast_resolve` | A player casts a spell at another player, everyone passes, and it resolves. | one cast-to-resolve cycle, including one restore copy of the position; stands for play: the smallest real action | 197,894 | 355,076 |
-| `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy; stands for play: a large trigger batch | 644,206 | 1,500,097 |
-| `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,354,420 | 6,699,937 |
+| `transition` | Every seat keeps its hand and passes; the game walks to the next point where someone must decide. | one posed decision: `apply` plus `step` to the next decision; stands for play and training throughput: one move of a self-play game | 7,132 | 5,996 |
+| `cast_resolve` | A player casts a spell at another player, everyone passes, and it resolves. | one cast-to-resolve cycle, including one restore copy of the position; stands for play: the smallest real action | 198,217 | 355,245 |
+| `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy; stands for play: a large trigger batch | 645,258 | 1,504,326 |
+| `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,360,192 | 6,718,986 |
 | `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 8,861 | 11,077 |
 | `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 17,450 | waiting |
-| `real_cmdr_game` | Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 23,534 | waiting |
+| `real_cmdr_game` | Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 23,791 | waiting |
 
 </details>
 
@@ -124,9 +124,9 @@ flowchart LR
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
 | `fork` | Nothing visible: a mid-game position is copied to a second buffer. | one copy of the store and `derived`; stands for search: every branch that starts from a copy | 52,332 | 123,913 |
-| `search_mark` | A search tries one legal action at a main-phase priority, then takes it back. | one action tried: mark, `apply` to the next decision, roll back, re-pose; stands for search with undo: the inner loop of tree search | 16,601 | 18,674 |
-| `search_fork` | The same try, made on a copy that is then thrown away. | one action tried: fork, `apply` to the next decision, drop the copy; stands for search without undo: the loop the reference engines run | 60,155 | 132,553 |
-| `legal` | The engine lists every legal action at a main-phase priority, casts included. | one listing of the legal list; stands for play and search: every posed decision lists its options | 2,302 | 2,293 |
+| `search_mark` | A search tries one legal action at a main-phase priority, then takes it back. | one action tried: mark, `apply` to the next decision, roll back, re-pose; stands for search with undo: the inner loop of tree search | 16,760 | 18,736 |
+| `search_fork` | The same try, made on a copy that is then thrown away. | one action tried: fork, `apply` to the next decision, drop the copy; stands for search without undo: the loop the reference engines run | 60,350 | 132,600 |
+| `legal` | The engine lists every legal action at a main-phase priority, casts included. | one listing of the legal list; stands for play and search: every posed decision lists its options | 2,309 | 2,300 |
 
 </details>
 
@@ -151,8 +151,8 @@ flowchart LR
 | `undo_1` | Nothing visible: a permanent taps once, then the engine rewinds. | one event under a mark (k = 1: mark, one event, roll back); stands for search: the fixed cost of a mark | 1,071 | 1,072 |
 | `undo_16` | The same with 16 taps and untaps before the rewind. | one event under a mark (k = 16); stands for search: undo per event in a typical move | 538 | 539 |
 | `undo_256` | The same with 256 taps and untaps before the rewind. | one event under a mark (k = 256); stands for search: undo per event in a long move | 602 | 603 |
-| `derive_dirty1` | One of 10 creatures per seat taps, and the engine refreshes what every object currently is. | one change plus the `chars` pull; stands for play: `derived` after one change, the common case | 1,046 | 1,066 |
-| `derive_full` | The same board's `chars` (and `ce`) rebuilt from nothing. | one full rebuild of `derived`; stands for replication: the first pull after a load | 148,522 | 294,721 |
+| `derive_dirty1` | One of 10 creatures per seat taps, and the engine refreshes what every object currently is. | one change plus the `chars` pull; stands for play: `derived` after one change, the common case | 1,052 | 1,072 |
+| `derive_full` | The same board's `chars` (and `ce`) rebuilt from nothing. | one full rebuild of `derived`; stands for replication: the first pull after a load | 148,528 | 294,724 |
 
 </details>
 
@@ -171,7 +171,7 @@ flowchart LR
 
 | Bench | What a player would see | One unit, and what it stands for | 4 seats | 8 seats |
 |---|---|---|---:|---:|
-| `blob` | Nothing visible: a mid-game store is written to its blob and read back into a second store. | one encode plus one decode; stands for replication: saving, sending and replaying a game | 2,273,528 | 4,519,222 |
+| `blob` | Nothing visible: a mid-game store is written to its blob and read back into a second store. | one encode plus one decode; stands for replication: saving, sending and replaying a game | 2,273,526 | 4,519,222 |
 
 </details>
 
@@ -212,7 +212,7 @@ card-data release (see [comparison](README.md#not-like-for-like)).
 
 ## Bench results
 
-Numbers from: commit `63b9f664e6`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
+Numbers from: commit `448e20c08b`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
 
 ### Instructions per unit
 
@@ -223,23 +223,23 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 
 | Bench | Unit | 4 seats | 8 seats | Spread (4 / 8) | D1 misses (4) | LL misses (4) | Allocations |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `transition` | apply + step to the next decision, all seats pass | 7,130 | 5,996 | 0.000% / 0.000% | - | - | 0 |
-| `cast_resolve` | cast with a target, all pass, resolved (incl. one restore copy) | 197,894 | 355,076 | 0.000% / 0.000% | - | - | 0 |
-| `trigger_wipe` | 10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy) | 644,206 | 1,500,097 | 0.000% / 0.000% | - | - | 0 |
-| `trigger_wipe4` | the same wipe with 4 watchers per seat (36 triggers per seat) | 2,354,420 | 6,699,937 | 0.000% / 0.000% | - | - | 0 |
+| `transition` | apply + step to the next decision, all seats pass | 7,132 | 5,996 | 0.000% / 0.000% | - | - | 0 |
+| `cast_resolve` | cast with a target, all pass, resolved (incl. one restore copy) | 198,217 | 355,245 | 0.000% / 0.000% | - | - | 0 |
+| `trigger_wipe` | 10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy) | 645,258 | 1,504,326 | 0.000% / 0.000% | - | - | 0 |
+| `trigger_wipe4` | the same wipe with 4 watchers per seat (36 triggers per seat) | 2,360,192 | 6,718,986 | 0.000% / 0.000% | - | - | 0 |
 | `replace_choice` | a draw meeting two replacements and a choice | 8,861 | 11,077 | 0.000% / 0.000% | - | - | 0 |
 | `fork` | copy store + derived to a second buffer | 52,332 | 123,913 | 0.000% / 0.000% | - | - | 0 |
-| `search_mark` | action tried: mark, apply to the next decision, rollback | 16,601 | 18,674 | 0.000% / 0.000% | - | - | 0 |
-| `search_fork` | action tried: fork, apply to the next decision, discard | 60,155 | 132,553 | 0.000% / 0.000% | - | - | 0 |
+| `search_mark` | action tried: mark, apply to the next decision, rollback | 16,760 | 18,736 | 0.000% / 0.000% | - | - | 0 |
+| `search_fork` | action tried: fork, apply to the next decision, discard | 60,350 | 132,600 | 0.000% / 0.000% | - | - | 0 |
 | `undo_1` | event under a mark, k = 1 (mark + emit + rollback) | 1,071 | 1,072 | 0.000% / 0.000% | - | - | 0 |
 | `undo_16` | event under a mark, k = 16 | 538 | 539 | 0.000% / 0.000% | - | - | 0 |
 | `undo_256` | event under a mark, k = 256 | 602 | 603 | 0.000% / 0.000% | - | - | 0 |
-| `derive_dirty1` | Tap one of 10 creatures per seat, pull chars | 1,046 | 1,066 | 0.000% / 0.000% | - | - | 0 |
-| `derive_full` | derived zeroed, full pull of chars (and ce) | 148,522 | 294,721 | 0.000% / 0.000% | - | - | 0 |
-| `legal` | enumerate the legal list at a main-phase priority | 2,302 | 2,293 | 0.000% / 0.000% | - | - | 0 |
-| `blob` | encode + decode the state blob | 2,273,528 | 4,519,222 | 0.000% / 0.000% | - | - | 0 |
+| `derive_dirty1` | Tap one of 10 creatures per seat, pull chars | 1,052 | 1,072 | 0.000% / 0.000% | - | - | 0 |
+| `derive_full` | derived zeroed, full pull of chars (and ce) | 148,528 | 294,724 | 0.000% / 0.000% | - | - | 0 |
+| `legal` | enumerate the legal list at a main-phase priority | 2,309 | 2,300 | 0.000% / 0.000% | - | - | 0 |
+| `blob` | encode + decode the state blob | 2,273,526 | 4,519,222 | 0.000% / 0.000% | - | - | 0 |
 | `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 17,450 | waiting | 0.000% / - | - | - | 0 |
-| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list (policy, apply, step; recorded); skips with no release | 23,534 | waiting | 0.000% / - | - | - | 0 |
+| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list (policy, apply, step; recorded); skips with no release | 23,791 | waiting | 0.000% / - | - | - | 0 |
 
 </details>
 
@@ -331,7 +331,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 
 Callgrind counts every iteration of a `rep movs` or `rep stos` copy as an instruction, while the hardware counter counts the instruction about once, so copy-heavy benches (`fork`, `search_fork`, each restore copy) read far higher under Callgrind. Cheaper probe at four seats: mark and rollback under Callgrind, fork and discard under the hardware counter. Neither backend is wall time.
 
-![Four seats: Callgrind Ir and perf instructions:u: fork Ir 52,332; fork perf 7,254; search_mark Ir 16,601; search_mark perf 23,405; search_fork Ir 60,155; search_fork perf 16,900](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
+![Four seats: Callgrind Ir and perf instructions:u: fork Ir 52,332; fork perf 7,254; search_mark Ir 16,760; search_mark perf 23,405; search_fork Ir 60,350; search_fork perf 16,900](img/four-seats-callgrind-ir-and-perf-instructions-u.svg)
 
 ### What a fork copies
 
@@ -346,7 +346,7 @@ A fork copies the store and `derived` and never `Scratch` ([14](../hld/14-speed-
 
 One action tried at a main-phase priority decision: open an undo mark, `apply` to the next decision, roll back and re-pose; against copying the game to a second buffer, `apply` there, and dropping it.
 
-![Instructions per action tried: mark 4 seats 16,601; fork 4 seats 60,155; mark 8 seats 18,674; fork 8 seats 132,553](img/instructions-per-action-tried.svg)
+![Instructions per action tried: mark 4 seats 16,760; fork 4 seats 60,350; mark 8 seats 18,736; fork 8 seats 132,600](img/instructions-per-action-tried.svg)
 
 ### Undo per event
 
@@ -356,7 +356,7 @@ Open a mark, emit k events, roll back; per event, four seats.
 
 ### Four seats against eight
 
-![Instructions per unit by seat count: transition 4 seats 7,130; transition 8 seats 5,996; legal 4 seats 2,302; legal 8 seats 2,293](img/instructions-per-unit-by-seat-count.svg)
+![Instructions per unit by seat count: transition 4 seats 7,132; transition 8 seats 5,996; legal 4 seats 2,309; legal 8 seats 2,300](img/instructions-per-unit-by-seat-count.svg)
 
 ### Where `search_mark` spends its instructions (4 seats)
 
@@ -367,16 +367,16 @@ Self instructions per unit by symbol, differenced like the totals (`callgrind_an
 
 | Symbol | Instructions per unit | Share |
 |---|---:|---:|
-| `gx_view::derive::refresh_closure` | 1,464 | 8.8% |
+| `gx_view::derive::refresh_closure` | 1,464 | 8.7% |
 | `gx_view::sba_cand::refresh` | 999 | 6.0% |
 | `gx_core::control::cast::list_help::list_with` | 969 | 5.8% |
 | `gx_state::event::emit::control::emit_fast::emit_control_body` | 700 | 4.2% |
-| `gx_core::legal::try_enumerate` | 558 | 3.4% |
-| `gx_core::act::listen::unlistened` | 547 | 3.3% |
+| `gx_core::act::listen::unlistened` | 556 | 3.3% |
 | `Restore::restore` | 484 | 2.9% |
 | `MarkBuffer::rollback_kept` | 447 | 2.7% |
 | `gx_core::control::run_step` | 446 | 2.7% |
 | `gx_view::chars::members::seed_walk` | 399 | 2.4% |
+| `gx_core::control::dispatch` | 382 | 2.3% |
 
 </details>
 
@@ -404,27 +404,27 @@ Self instructions per unit by symbol, differenced like the totals (`callgrind_an
 
 ## Reference engines
 
-Numbers from: gaussian commit `63b9f664e6`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
+Numbers from: gaussian commit `448e20c08b`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
 
 ### Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `63b9f664e6`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind. The driver copies are untracked, so every reference number below is not reproducible from this repository, except the two gate rows whose benchmark source is public at the pin; each table says which.
+Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `448e20c08b`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind. The driver copies are untracked, so every reference number below is not reproducible from this repository, except the two gate rows whose benchmark source is public at the pin; each table says which.
 
 ### Pass-only transition
 
 One posed decision of a pass-only four-seat game, Callgrind `Ir`. dirac runs with `NoElide`, so it poses every decision as gaussian and gorge do. The references still generate legal options over real compiled cards; gaussian does not.
 
-![Pass-only, per posed decision: dirac 17,823; gaussian 7,130; gorge 149,243](img/pass-only-per-posed-decision.svg)
+![Pass-only, per posed decision: dirac 17,823; gaussian 7,132; gorge 149,243](img/pass-only-per-posed-decision.svg)
 
 | Engine | Workload | Ir per decision | Decisions per turn | Ir per turn | Allocations per transition |
 |---|---|---:|---:|---:|---:|
 | dirac | pass-only game, NoElide: every decision posed (one posed decision); not reproducible from this repository | 17,823 | 32.9 | 586,377 | 0 |
-| gaussian | `transition`: pass-only game, stub cards | 7,130 | 32.9 (carried) | 234,590 | 0 |
+| gaussian | `transition`: pass-only game, stub cards | 7,132 | 32.9 (carried) | 234,640 | 0 |
 | gorge | pass-only Commander pod (one Submit); not reproducible from this repository | 149,243 | 32.8 | 4,895,170 | 11.5 |
 
 Per turn, four seats:
 
-![Pass-only, per turn: dirac 586,377; gaussian 234,590; gorge 4,895,170](img/pass-only-per-turn.svg)
+![Pass-only, per turn: dirac 586,377; gaussian 234,640; gorge 4,895,170](img/pass-only-per-turn.svg)
 
 ### Fork
 
@@ -445,14 +445,14 @@ State bytes: dirac's state is 42,576 B; gaussian's four-seat store is 129,728 B 
 
 One action tried at a priority root, no policy. Neither reference engine has undo, so theirs is fork, apply to the next posed decision, discard; gaussian runs both its mark-and-rollback and its fork-and-discard loops. Callgrind `Ir`, four seats.
 
-![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 16,601; gaussian fork 60,155; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 16,760; gaussian fork 60,350; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 | Engine | Workload | Ir per action | Allocations |
 |---|---|---:|---:|
 | dirac | fork + apply + step to the next posed decision, priority root (3 options), every decision posed (NoElide); not reproducible from this repository | 804,365 | 0 |
 | gorge | CloneInto + Submit(option) + Release (3 options); not reproducible from this repository | 1,849,108 | 236 |
-| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 16,601 | 0 |
-| gaussian | `search_fork`: fork, apply to the next decision, discard | 60,155 | 0 |
+| gaussian | `search_mark`: mark, apply to the next decision, rollback, re-pose | 16,760 | 0 |
+| gaussian | `search_fork`: fork, apply to the next decision, discard | 60,350 | 0 |
 
 ### Cast and resolve (upper references only)
 
@@ -462,7 +462,7 @@ Different spells on each engine; the references run real card text. Not comparab
 |---|---|---:|---:|
 | dirac | restore + cast a targeted spell + resolve (real card text, 3 decisions); not reproducible from this repository | 284,028 | 0 |
 | gorge | restore + cast a targeted spell + resolve (real card text, 17 decisions, board-wide effect); not reproducible from this repository | 17,765,907 | 2216 |
-| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 197,894 | 0 |
+| gaussian | `cast_resolve`: restore + cast a stub spell + target + resolve | 198,217 | 0 |
 
 ### Open question M8: dirac's rules-only transition
 
@@ -1190,7 +1190,7 @@ Generated by `tools/bench/page.py` from [`bench-scaling.json`](../hld/spec/bench
 
 ## Number audit
 
-*Number audit at the baseline measured at `63b9f664e6`.*
+*Number audit at the baseline measured at `448e20c08b`.*
 
 Every published gaussian number is generated from the committed JSON at one baseline and listed in
 [`bench-manifest.json`](../hld/spec/bench-manifest.json) with its source file, row, counter, commit and
@@ -1231,13 +1231,13 @@ Each committed baseline, the change that moved it (its pull request subject, kep
 | #276 | perf: views refresh only changed slots; transition 26% down | default settings (before #283) | 15,982 | 37,641 | 395,610 |
 | #283 | build: a release profile (fat LTO, one codegen unit); the bench baseline re-measured | release profile | 14,756 | 39,493 | 393,574 |
 | #327 | bench: the baseline re-measured at cc0b55dbb8 (optimised build); every page re-audited against it | release profile | 11,630 | 34,501 | 312,429 |
-| `63b9f664e6` | this baseline (not yet in the history) | release profile | 7,130 | 16,601 | 197,894 |
+| `448e20c08b` | this baseline (not yet in the history) | release profile | 7,132 | 16,760 | 198,217 |
 
 </details>
 
 The same on the release profile only, as a share of its first baseline (#283 = 100); lines in table order: `transition`, `search_mark`, `cast_resolve`.
 
-![Instructions per unit, first release-profile baseline = 100: transition now 48.3; search_mark now 42.0; cast_resolve now 50.3](img/instructions-per-unit-first-release-profile-baseline-100.svg)
+![Instructions per unit, first release-profile baseline = 100: transition now 48.3; search_mark now 42.4; cast_resolve now 50.4](img/instructions-per-unit-first-release-profile-baseline-100.svg)
 
 ## Moved since the previous baseline
 
@@ -1250,45 +1250,45 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 |---|---:|---:|---:|
 | `replace_choice@8` | 62,988 | 11,077 | -82.4% |
 | `replace_choice@4` | 50,078 | 8,861 | -82.3% |
-| `derive_dirty1@8` | 4,468 | 1,066 | -76.1% |
-| `derive_dirty1@4` | 3,300 | 1,046 | -68.3% |
-| `search_mark@8` | 43,664 | 18,674 | -57.2% |
-| `search_mark@4` | 34,501 | 16,601 | -51.9% |
+| `derive_dirty1@8` | 4,468 | 1,072 | -76.0% |
+| `derive_dirty1@4` | 3,300 | 1,052 | -68.1% |
+| `search_mark@8` | 43,664 | 18,736 | -57.1% |
+| `search_mark@4` | 34,501 | 16,760 | -51.4% |
 | `undo_16@4` | 923 | 538 | -41.7% |
 | `undo_16@8` | 923 | 539 | -41.6% |
 | `undo_256@4` | 989 | 602 | -39.1% |
 | `undo_256@8` | 989 | 603 | -39.0% |
-| `transition@4` | 11,630 | 7,130 | -38.7% |
-| `search_fork@8` | 215,076 | 132,553 | -38.4% |
-| `cast_resolve@8` | 570,793 | 355,076 | -37.8% |
-| `cast_resolve@4` | 312,429 | 197,894 | -36.7% |
+| `transition@4` | 11,630 | 7,132 | -38.7% |
+| `search_fork@8` | 215,076 | 132,600 | -38.3% |
+| `cast_resolve@8` | 570,793 | 355,245 | -37.8% |
 | `fork@8` | 195,313 | 123,913 | -36.6% |
-| `search_fork@4` | 90,459 | 60,155 | -33.5% |
+| `cast_resolve@4` | 312,429 | 198,217 | -36.6% |
+| `search_fork@4` | 90,459 | 60,350 | -33.3% |
 | `transition@8` | 8,719 | 5,996 | -31.2% |
-| `search_sim_d0_mark_autopay@4` | 69,345 | 48,038 | -30.7% |
-| `search_sim_d0_mark@4` | 68,930 | 47,857 | -30.6% |
+| `search_sim_d0_mark_autopay@4` | 69,345 | 48,013 | -30.8% |
+| `search_sim_d0_mark@4` | 68,930 | 47,829 | -30.6% |
 | `fork@4` | 73,989 | 52,332 | -29.3% |
-| `legal@4` | 3,129 | 2,302 | -26.4% |
-| `legal@8` | 3,108 | 2,293 | -26.2% |
+| `legal@4` | 3,129 | 2,309 | -26.2% |
+| `legal@8` | 3,108 | 2,300 | -26.0% |
 | `undo_1@4` | 1,421 | 1,071 | -24.6% |
+| `search_sim_d0_fork_autopay@4` | 121,525 | 91,674 | -24.6% |
 | `undo_1@8` | 1,421 | 1,072 | -24.6% |
-| `search_sim_d0_fork_autopay@4` | 121,525 | 91,826 | -24.4% |
-| `search_sim_d0_fork@4` | 120,856 | 91,586 | -24.2% |
+| `search_sim_d0_fork@4` | 120,856 | 91,420 | -24.4% |
 | `blob@8` | 5,889,235 | 4,519,222 | -23.3% |
-| `blob@4` | 2,959,177 | 2,273,528 | -23.2% |
-| `trigger_wipe@4` | 829,233 | 644,206 | -22.3% |
-| `trigger_wipe@8` | 1,910,572 | 1,500,097 | -21.5% |
-| `search_sim_d32_mark_autopay@4` | 859,130 | 755,572 | -12.1% |
-| `search_sim_d32_mark@4` | 856,835 | 754,472 | -11.9% |
-| `search_sim_d32_fork_autopay@4` | 710,657 | 648,971 | -8.7% |
-| `search_sim_d32_fork@4` | 707,259 | 647,293 | -8.5% |
-| `trigger_wipe4@4` | 2,422,281 | 2,354,420 | -2.8% |
-| `derive_full@4` | 136,922 | 148,522 | +8.5% |
-| `search_sim_d8_fork_autopay@4` | 237,847 | 258,104 | +8.5% |
-| `derive_full@8` | 270,971 | 294,721 | +8.8% |
-| `search_sim_d8_fork@4` | 237,018 | 257,869 | +8.8% |
-| `search_sim_d8_mark_autopay@4` | 216,414 | 260,603 | +20.4% |
-| `search_sim_d8_mark@4` | 215,912 | 260,528 | +20.7% |
+| `blob@4` | 2,959,177 | 2,273,526 | -23.2% |
+| `trigger_wipe@4` | 829,233 | 645,258 | -22.2% |
+| `trigger_wipe@8` | 1,910,572 | 1,504,326 | -21.3% |
+| `search_sim_d32_mark_autopay@4` | 859,130 | 755,690 | -12.0% |
+| `search_sim_d32_mark@4` | 856,835 | 754,612 | -11.9% |
+| `search_sim_d32_fork_autopay@4` | 710,657 | 648,912 | -8.7% |
+| `search_sim_d32_fork@4` | 707,259 | 647,203 | -8.5% |
+| `trigger_wipe4@4` | 2,422,281 | 2,360,192 | -2.6% |
+| `search_sim_d8_fork_autopay@4` | 237,847 | 257,988 | +8.5% |
+| `derive_full@4` | 136,922 | 148,528 | +8.5% |
+| `search_sim_d8_fork@4` | 237,018 | 257,733 | +8.7% |
+| `derive_full@8` | 270,971 | 294,724 | +8.8% |
+| `search_sim_d8_mark_autopay@4` | 216,414 | 260,616 | +20.4% |
+| `search_sim_d8_mark@4` | 215,912 | 260,545 | +20.7% |
 
 </details>
 
@@ -1358,4 +1358,4 @@ against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
 
 ---
 
-*Provenance.* Measured at `63b9f664e6` on 2026-12-05 16:50 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `c4a8d7445ae34ea9`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `448e20c08b` on 2026-12-05 20:02 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `29268fb8adaf9d18`. Counters and tools: Callgrind from valgrind-3.22.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.39; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
