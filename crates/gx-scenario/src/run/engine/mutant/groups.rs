@@ -156,6 +156,7 @@ groups! {
     eng_zone::EngZone + HOMES + SCOPED + POINTS,
     eng_trig::EngTrig + HOMES + SCOPED + POINTS,
     eng_keyword::EngKeyword + HOMES + SCOPED + POINTS,
+    eng_act_b::EngActB + HOMES + SCOPED + POINTS,
     cr_compile::CrCompile + HOMES + SCOPED,
     cr_compile_a::CrCompileA + HOMES + SCOPED,
     cr_compile_b::CrCompileB + HOMES + SCOPED,
