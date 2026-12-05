@@ -434,6 +434,43 @@ fn search_prior_widening_is_labelled() {
     assert!(RunFile::parse(Path::new("f.toml"), &bad, WITH_SEARCH).is_err());
 }
 
+/// LEAF-1: `leaf_weights` is a built key: five integers reach `Config::leaf`
+/// as a weight row, the default row is unlabelled, and a wrong shape or range
+/// is refused.
+#[test]
+fn search_leaf_weights_reach_the_leaf() {
+    use gx_search::sim::leaf::Weights;
+    let cfg = |t: &str| {
+        let rf = RunFile::parse(Path::new("f.toml"), &search_file(t), WITH_SEARCH).unwrap();
+        (rf.seats[0].search.unwrap().config, rf.seats[0].label())
+    };
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 0, 3, 1, -2]\n");
+    let want = Weights {
+        hand: 0,
+        ..Weights::PLAYED
+    };
+    assert_eq!(c.leaf.weights(), want);
+    assert_eq!(l, "search[leaf_weights=1.0.3.1.-2]");
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 3, 1, -2]\n");
+    assert_eq!(c.leaf.weights(), Weights::PLAYED);
+    assert_eq!(l, "search", "the default row is not a label");
+    let (c, l) = cfg("\n[seat.search]\nleaf_weights = [1, 2, 1, 1, -2]\n");
+    assert_eq!(c.leaf.weights(), Weights::PLAIN);
+    assert_eq!(l, "search[leaf_weights=1.2.1.1.-2]");
+    for bad in [
+        "leaf_weights = [1, 2, 3, 1]",
+        "leaf_weights = [1, 2, 3, 1, -2, 0]",
+        "leaf_weights = [1, 2, 100, 1, -2]",
+        "leaf_weights = 3",
+    ] {
+        let text = search_file(&format!("\n[seat.search]\n{bad}\n"));
+        assert!(
+            RunFile::parse(Path::new("f.toml"), &text, WITH_SEARCH).is_err(),
+            "{bad}"
+        );
+    }
+}
+
 #[test]
 fn search_edge_state_and_tt_are_real_keys() {
     use gx_search::sim::Config;

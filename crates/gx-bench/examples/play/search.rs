@@ -6,7 +6,8 @@
 //! default is refused, so a run file never asks for something it does not
 //! get. A feature that lands flips its key to built here and in the table.
 
-use gx_search::sim::{Config, MAX_CANDIDATES, Settle};
+use gx_search::sim::leaf::Weights;
+use gx_search::sim::{Config, Leaf, MAX_CANDIDATES, Settle};
 use gx_search::tree::node::ONE;
 use serde::Deserialize;
 
@@ -65,6 +66,7 @@ pub struct RawSearch {
     opponent_nodes: Option<bool>,
     opponent_limit: Option<u8>,
     skip_pass: Option<bool>,
+    leaf_weights: Option<Vec<i64>>,
     // Reserved: read, refused unless at the default.
     fpu: Option<f64>,
     payment_plans: Option<u32>,
@@ -168,6 +170,33 @@ impl RawSearch {
             let m = format!("`opponent_limit` is 1..={MAX_CANDIDATES}");
             return Err(("opponent_limit", m));
         }
+        let leaf = match self.leaf_weights.as_deref() {
+            None => d.leaf,
+            Some(&[life, hand, permanents, stats, commander]) => {
+                let w = |v: i64| i16::try_from(v).ok().filter(|v| (-99..=99).contains(v));
+                match (w(life), w(hand), w(permanents), w(stats), w(commander)) {
+                    (Some(life), Some(hand), Some(permanents), Some(stats), Some(commander)) => {
+                        Leaf::Weighted(Weights {
+                            life,
+                            hand,
+                            permanents,
+                            stats,
+                            commander,
+                        })
+                    }
+                    _ => {
+                        return Err((
+                            "leaf_weights",
+                            "each `leaf_weights` entry is -99..=99".into(),
+                        ));
+                    }
+                }
+            }
+            Some(_) => {
+                let m = "`leaf_weights` is five integers: life, hand, permanents, stats, commander";
+                return Err(("leaf_weights", m.into()));
+            }
+        };
         Ok(Search {
             strategy: self.strategy.unwrap_or_default(),
             config: Config {
@@ -189,7 +218,7 @@ impl RawSearch {
                 opponent_nodes: self.opponent_nodes.unwrap_or(d.opponent_nodes),
                 opponent_limit,
                 skip_pass: self.skip_pass.unwrap_or(d.skip_pass),
-                leaf: d.leaf,
+                leaf,
             },
         })
     }
@@ -257,6 +286,13 @@ pub fn label(policy: &str, s: &Search) -> String {
             Settle::Turn => "turn",
         };
         parts.push(format!("leaf_settle={mode}"));
+    }
+    if c.leaf.weights() != dc.leaf.weights() {
+        let w = c.leaf.weights();
+        parts.push(format!(
+            "leaf_weights={}.{}.{}.{}.{}",
+            w.life, w.hand, w.permanents, w.stats, w.commander
+        ));
     }
     if parts.is_empty() {
         policy.to_owned()

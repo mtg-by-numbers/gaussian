@@ -13,10 +13,16 @@
 //!               is `s`, of 1 + max(power, 0) + max(toughness, 0)
 //! ```
 //!
-//! [`Leaf::Played`] (an arm, `Config::leaf`) counts each battlefield object at
+//! [`Leaf::Played`] (`Config::leaf`) counts each battlefield object at
 //! [`PLAYED_W`] instead of `1`, so a card on the battlefield is never worth
 //! less than the card in hand it came from: playing it never lowers its
 //! seat's score. [`Leaf::Plain`] is the formula above, bit for bit.
+//!
+//! The score is written as five per-seat [`Signals`] (life, cards in hand,
+//! permanents, their power and toughness, commander damage) and a row of
+//! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
+//! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
+//! row, for an experiment arm (LEAF-1).
 //!
 //! The scores become shares of [`POT`] with an integer softmax in base 2 at
 //! temperature [`TEMP`]: `w = TABLE[r] >> k` for a score `k * TEMP + r` below
@@ -68,14 +74,91 @@ pub const TABLE: [i64; TEMP as usize] = [
     38_968, 37_316, 35_734, 34_219,
 ];
 
-/// Which formula scores the battlefield.
+/// The weight of each of the leaf's five per-seat signals (LEAF-1): a seat's
+/// score is their weighted sum ([`mix`]). [`Weights::PLAIN`] and
+/// [`Weights::PLAYED`] are the two formulas above, bit for bit; any other row
+/// is an arm ([`Leaf::Weighted`]), never a default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Weights {
+    /// Life, never below 0.
+    pub life: i16,
+    /// Cards in hand.
+    pub hand: i16,
+    /// Battlefield objects the seat controls, a count.
+    pub permanents: i16,
+    /// The sum of `max(P, 0) + max(T, 0)` over those objects.
+    pub stats: i16,
+    /// The largest commander damage from any one commander (CR 903.10a).
+    pub commander: i16,
+}
+
+impl Weights {
+    /// [`Leaf::Plain`]: a permanent counts 1.
+    pub const PLAIN: Weights = Weights {
+        life: 1,
+        hand: 2,
+        permanents: 1,
+        stats: 1,
+        commander: -2,
+    };
+    /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`].
+    pub const PLAYED: Weights = Weights {
+        permanents: 3,
+        ..Weights::PLAIN
+    };
+}
+
+/// Which weights score a seat.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Leaf {
-    /// Each battlefield object counts `1 + max(P, 0) + max(T, 0)` (today).
+    /// Each battlefield object counts `1 + max(P, 0) + max(T, 0)` (the
+    /// earlier formula): [`Weights::PLAIN`].
     #[default]
     Plain,
-    /// Each battlefield object counts `PLAYED_W + max(P, 0) + max(T, 0)`.
+    /// Each battlefield object counts `PLAYED_W + max(P, 0) + max(T, 0)`:
+    /// [`Weights::PLAYED`].
     Played,
+    /// Any other row: an experiment arm.
+    Weighted(Weights),
+}
+
+impl Leaf {
+    /// The weights this leaf mixes by.
+    pub const fn weights(self) -> Weights {
+        match self {
+            Leaf::Plain => Weights::PLAIN,
+            Leaf::Played => Weights::PLAYED,
+            Leaf::Weighted(w) => w,
+        }
+    }
+}
+
+/// The leaf's five signals, one value per absolute seat each: what [`mix`]
+/// weighs. A signal is a plain count read off the position; it knows nothing
+/// of the weights or of the other seats.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Signals {
+    /// `max(life, 0)`.
+    pub life: [i64; SEATS],
+    /// Cards in hand.
+    pub hand: [i64; SEATS],
+    /// Battlefield objects whose `chars` controller is the seat.
+    pub permanents: [i64; SEATS],
+    /// The sum of `max(P, 0) + max(T, 0)` over those objects.
+    pub stats: [i64; SEATS],
+    /// The largest commander damage from any one commander.
+    pub commander: [i64; SEATS],
+}
+
+/// Each seat's score: the signals' weighted sum.
+pub fn mix(s: &Signals, w: Weights) -> [i64; SEATS] {
+    core::array::from_fn(|i| {
+        i64::from(w.life) * s.life[i]
+            + i64::from(w.hand) * s.hand[i]
+            + i64::from(w.permanents) * s.permanents[i]
+            + i64::from(w.stats) * s.stats[i]
+            + i64::from(w.commander) * s.commander[i]
+    })
 }
 
 /// Every seat of this layout as a bit mask.
@@ -142,20 +225,25 @@ pub fn value_with(
     x: &mut Scratch,
     leaf: Leaf,
 ) -> [i64; SEATS] {
-    let object_w = match leaf {
-        Leaf::Plain => 1,
-        Leaf::Played => PLAYED_W,
-    };
     let at = |o: usize| g.header.seat_fields.get(o).copied().unwrap_or(0);
     let left = at(offset_of!(SeatHeader, left));
     let live = ALL & !left;
     if over(g) {
         return won(at(offset_of!(SeatHeader, winners)), live);
     }
+    shares(mix(&signals(g, d, program, x), leaf.weights()), live)
+}
+
+/// The five signals of the position (`g`, `d`), in one pass over the
+/// battlefield and one read per seat.
+///
+/// A pull error counts no permanent for any seat (see [`value`]): the two
+/// battlefield signals are then 0 for every seat alike.
+pub fn signals(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> Signals {
+    let mut out = Signals::default();
     let pulled = chars::pull(g, d, &program, x).is_ok();
     let view = gx_view::derive::Buffer::view(&*d);
     let bf = zone::battlefield(SEATS);
-    let mut material = [0i64; SEATS];
     if pulled {
         for &slot in g.zone_slots(bf) {
             let Some(e) = chars::get(&view, usize::from(slot)) else {
@@ -165,20 +253,20 @@ pub fn value_with(
             if s >= SEATS {
                 continue;
             }
-            material[s] += object_w + i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
+            out.permanents[s] += 1;
+            out.stats[s] += i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
         }
     }
-    let mut score = [0i64; SEATS];
-    for (s, sc) in score.iter_mut().enumerate() {
-        let hand = g.zone_slots(zone::hand(s)).len() as i64;
-        let hurt = g
+    for s in 0..SEATS {
+        out.life[s] = i64::from(g.seats[s].life).max(0);
+        out.hand[s] = g.zone_slots(zone::hand(s)).len() as i64;
+        out.commander[s] = g
             .cmd_damage
             .get(s)
             .and_then(|cells| cells.iter().copied().max())
             .map_or(0, i64::from);
-        *sc = i64::from(g.seats[s].life).max(0) + HAND_W * hand + material[s] - CMD_W * hurt;
     }
-    shares(score, live)
+    out
 }
 
 /// The seats still in the game, as a mask (CR 800.4a): the header's `left`
