@@ -13,7 +13,6 @@ the overlay in deploy/client/ that tools/web/client.sh also applies. A failure
 names the file and line.
 """
 
-import fnmatch
 import os
 import re
 import unittest
@@ -125,6 +124,35 @@ def path_filters(rel=WORKFLOW):
     return out
 
 
+def gh_glob(pat):
+    """Regex for a GitHub `paths:` glob: `**` crosses `/`; `*` and `?` do not; `[...]` is a class."""
+    out, i = [], 0
+    while i < len(pat):
+        c = pat[i]
+        if pat.startswith("**", i):
+            out.append(".*")
+            i += 2
+            if pat.startswith("/", i) and out[-1] == ".*":
+                out[-1] = "(?:.*/)?"
+                i += 1
+            continue
+        if c == "*":
+            out.append("[^/]*")
+        elif c == "?":
+            out.append("[^/]")
+        elif c == "[" and "]" in pat[i + 1 :]:
+            j = pat.index("]", i + 1)
+            body = pat[i + 1 : j]
+            if body.startswith("!"):
+                body = "^" + body[1:]
+            out.append("[" + body + "]")
+            i = j
+        else:
+            out.append(re.escape(c))
+        i += 1
+    return "".join(out)
+
+
 def covered(src, patterns):
     """True when a workflow `paths:` pattern matches COPY source `src`."""
     src = src.rstrip("/")
@@ -136,7 +164,7 @@ def covered(src, patterns):
             if src == prefix or src.startswith(prefix + "/"):
                 return True
         elif any(ch in pat for ch in "*?["):
-            if fnmatch.fnmatchcase(src, pat):
+            if re.fullmatch(gh_glob(pat), src):
                 return True
     return False
 
@@ -220,6 +248,16 @@ class ImageFiles(unittest.TestCase):
         self.assertTrue(covered("alloc", ["alloc/**"]))
         self.assertFalse(covered("alloc-extra", ["alloc/**"]))
         self.assertTrue(covered("deploy/docker/Dockerfile", ["deploy/*/Dockerfile"]))
+
+    def test_star_does_not_cross_a_slash(self):
+        self.assertFalse(covered("deploy/a/b/Dockerfile", ["deploy/*/Dockerfile"]))
+        self.assertFalse(covered("tools/web/x/app.js", ["tools/web/*.js"]))
+        self.assertTrue(covered("tools/web/app.js", ["tools/web/*.js"]))
+        self.assertTrue(covered("tools/web/x/app.js", ["tools/**/*.js"]))
+        self.assertFalse(covered("a/b", ["a?b"]))
+        self.assertTrue(covered("axb", ["a?b"]))
+        self.assertTrue(covered("ab1", ["ab[0-9]"]))
+        self.assertFalse(covered("abc", ["ab[0-9]"]))
 
     def test_base_images_are_pinned_by_digest(self):
         for n, t in lines(DOCKERFILE):
