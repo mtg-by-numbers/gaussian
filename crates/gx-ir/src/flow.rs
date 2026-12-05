@@ -86,7 +86,7 @@ pub enum Cond {
     /// 603.10a, 603.4, 122.1): "if it had no +1/+1 counters on it" is
     /// `(PlusOne, Eq, 0)`. Tested when the event occurs.
     SubjectCounters(Counter, Cmp, u8),
-    // CEN-5b (rules sub-orch run 24, IR_VERSION 105)
+    // CEN-5b (rules sub-orch run 24, IR_VERSION 153)
     /// This permanent came under its controller's control since the
     /// beginning of that player's last upkeep, and its echo has not been asked
     /// for since (CR 702.30a). Only as a triggered ability's leading
