@@ -107,7 +107,7 @@ groups! {
     core_copy::CoreCopy + HOMES + SCOPED + PLAN,
     core_trig::CoreTrig + HOMES + SCOPED + PLAN + POINTS,
     core_value::CoreValue + HOMES + SCOPED + PLAN,
-    m1p_impulse::M1pImpulse + HOMES + SCOPED + PLAN,
+    m1p_impulse::M1pImpulse + HOMES + SCOPED + PLAN + POINTS,
     m1p_look::M1pLook + HOMES + SCOPED + PLAN,
     m1p_reveal::M1pReveal + HOMES + SCOPED + PLAN,
     m1p_permit::M1pPermit + HOMES + SCOPED + PLAN,

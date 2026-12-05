@@ -4,7 +4,7 @@
 # offered once the play is used, and the permission ends with the turn, so it
 # is not offered on the next turn although a land play is left again (CR 611.2a).
 scenario a-land-exiled-this-way-is-played-as-the-land-drop
-cites 305.2 611.2a
+cites 305.2
 source cr-rule 305.2
 seats 2
 format duel

@@ -82,9 +82,12 @@ pub const fn window(until: u8, seat: u8, turn: u32, active: u8, cursor: u8) -> u
 
 /// Whether a row's value `v` is a permission for `seat` now, in turn `turn`
 /// at step `cursor`.
-const fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
+fn valid(v: u16, seat: u8, turn: u32, cursor: u8) -> bool {
     if (v & 7) as u8 != seat {
         return false;
+    }
+    if gx_state::mutant::on("impulse-window-outlives") {
+        return true;
     }
     let (mode, t) = parts(v);
     match mode {
@@ -237,7 +240,11 @@ fn due<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mode, t) = parts(rec.value);
         let seat = (rec.value & 7) as u8;
         match mode {
-            THIS_TURN | TURN_END if t != turn & 0x7FF => return Some((i, None)),
+            THIS_TURN | TURN_END
+                if t != turn & 0x7FF && !gx_state::mutant::on("impulse-window-outlives") =>
+            {
+                return Some((i, None));
+            }
             NEXT_TURN | NEXT_END if seat == active && t != turn & 0x7FF => {
                 let to = if mode == NEXT_TURN {
                     THIS_TURN

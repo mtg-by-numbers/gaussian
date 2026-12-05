@@ -1,12 +1,12 @@
 # A resolving ability that exiles the top card of its controller's library and
 # lets them play it for a time leaves a permission that names that card (CR 406.1,
-# 601.3, 611.2a, 513.1): the card is offered as a cast at its own mana cost while
-# the window is open and not once it has ended. "This turn" ends with the turn;
-# "until the end of your next turn" holds through the controller's next turn;
-# "until your next end step" made in the controller's main phase ends as that
-# turn's end step begins.
+# 601.3, 513.1): the card is offered as a cast at its own mana cost, with its
+# own timing, while the window is open and not once it has ended. "This turn"
+# ends with the turn; "until the end of your next turn" holds through the
+# controller's next turn; "until your next end step" made in the controller's
+# main phase ends as that turn's end step begins.
 scenario exiled-cards-playable-until-a-window-ends
-cites 601.3 611.2a 513.1
+cites 601.3 513.1
 source cr-rule 601.3
 seats 2
 format duel
@@ -15,12 +15,13 @@ def "Brazier Alpha" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #0
 def "Brazier Beta" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #2; RET"
 def "Brazier Gamma" artifact activated {0} "IMPULSE_EXILE ctx.controller, #1, #4; RET"
 def "Quick Scout" creature 2/1 cost {0} keywords flash
+def "Plain Scout" creature 2/1 cost {0}
 
 [setup]
 card p1 battlefield "Brazier Alpha" as @alpha
 card p1 battlefield "Brazier Beta" as @beta
 card p1 battlefield "Brazier Gamma" as @gamma
-card p1 library "Quick Scout" as @this_turn
+card p1 library "Plain Scout" as @this_turn
 card p1 library "Filler Card" x 1
 card p1 library "Quick Scout" as @next_turn
 card p1 library "Filler Card" x 1
@@ -46,9 +47,11 @@ castable-impulse @this_turn
 [actions]
 p1 pass-to p1 end
 
+# The permission changes no timing: a creature card without flash is not
+# offered in the end step (CR 601.3).
 [expect]
 decision p1 priority end
-castable-impulse @this_turn
+not-castable-impulse @this_turn
 
 [actions]
 p1 pass-to p2 main1
