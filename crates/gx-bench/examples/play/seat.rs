@@ -5,7 +5,9 @@
 //! the other seats play, `commander` when every seat searches), as is the
 //! base macro of a declaration.
 //!
-//! The search's own simulations walk with `gx_policy::Heuristic` (D-SR4). The
+//! The tree's simulations walk with `hbot` and the run's card facts (`walk`,
+//! D26), or with `gx_policy::Heuristic` (`walk = "heuristic"`, D-SR4); the flat
+//! strategy always walks with the heuristic. The
 //! tree keeps the macro variant it chose at a declaration's first decision
 //! and plays the declaration's later decisions with `macro_step`, as the
 //! paired harness's search arm does (`gx-run/src/pair/search_arm.rs`).
@@ -20,7 +22,9 @@ use gx_bench::transition::n4::RealWorld;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gx_core::control::{Decision, Outcome};
+use gx_encode::facts::CardFacts;
 use gx_policy::seed::decision_seed;
+use gx_policy::{Hbot, WithFacts};
 use gx_search::determinise::St;
 use gx_search::sim::walk::searched;
 use gx_search::sim::{Never, Root, SearchCtx, flat};
@@ -29,7 +33,7 @@ use gx_search::tree::follow::{Follow, Live};
 use gx_search::tree::macros::{NO_STEP, Variant, declaration, macro_step};
 use gx_state::journal::{Full, NoJournal};
 
-use super::search::{Search, Strategy};
+use super::search::{Search, Strategy, Walk};
 
 /// What a search seat keeps over one game.
 #[derive(Clone, Copy, Debug)]
@@ -99,7 +103,14 @@ fn continues(d: &Decision, prev: Option<&Decision>) -> bool {
 }
 
 /// The code index the seat plays at `d`, or `None` for the engine policy's.
-fn choose(w: &mut RealWorld, d: &Decision, s: &Search, m: &mut Memory, seed: u64) -> Option<u16> {
+fn choose(
+    w: &mut RealWorld,
+    d: &Decision,
+    s: &Search,
+    m: &mut Memory,
+    seed: u64,
+    facts: Option<&CardFacts>,
+) -> Option<u16> {
     let mut codes = [0u32; 512];
     let (g, dv, program, n) = w.posed(d, &mut codes);
     let codes = &codes[..n];
@@ -130,7 +141,15 @@ fn choose(w: &mut RealWorld, d: &Decision, s: &Search, m: &mut Memory, seed: u64
         }
         Strategy::Tree => {
             let root = root.after(m.prev.as_ref());
-            let o = tree::Searcher::new(program).run(&root, &cx, &s.config, &mut Never);
+            let o = match (s.walk, facts) {
+                (Walk::Hbot, Some(f)) => {
+                    // Boxed: it carries five copies of the walk policy.
+                    let pol = WithFacts::new(Hbot::new(), f);
+                    let mut t = Box::new(tree::Searcher::with_policy(program, pol));
+                    t.run(&root, &cx, &s.config, &mut Never)
+                }
+                _ => tree::Searcher::new(program).run(&root, &cx, &s.config, &mut Never),
+            };
             if declaration(d) && o.searched {
                 m.decl = o.variant;
             }
@@ -157,8 +176,12 @@ pub fn play(
     s: &Search,
     m: &mut Memory,
     seed: u64,
+    facts: Option<&CardFacts>,
 ) -> Result<Outcome, String> {
-    let i = choose(w, d, s, m, seed);
+    if s.strategy == Strategy::Tree && s.walk == Walk::Hbot && facts.is_none() {
+        return Err("a search seat that walks with hbot has no card facts".into());
+    }
+    let i = choose(w, d, s, m, seed, facts);
     m.prev = Some(*d);
     m.ord += 1;
     let recorded = w.reach.is_some();

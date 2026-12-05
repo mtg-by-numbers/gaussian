@@ -22,6 +22,17 @@ pub enum Strategy {
     Flat,
 }
 
+/// `walk`, as written: the policy the tree's simulations walk with.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Walk {
+    /// `gx_policy::Heuristic`: the walk before SRCH-FLIP2 (`walk = "heuristic"`).
+    Heuristic,
+    /// `hbot` with the run's card facts attached: the measured default (D26).
+    #[default]
+    Hbot,
+}
+
 /// `leaf_settle`, as written: where a leaf's stack has to be before the leaf
 /// is scored.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -51,6 +62,7 @@ impl SettleMode {
 #[serde(deny_unknown_fields)]
 pub struct RawSearch {
     strategy: Option<Strategy>,
+    walk: Option<Walk>,
     sims: Option<u32>,
     worlds: Option<u32>,
     max_steps: Option<u32>,
@@ -85,6 +97,8 @@ pub struct RawSearch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Search {
     pub strategy: Strategy,
+    /// The tree's walk policy; the flat strategy always walks `heuristic`.
+    pub walk: Walk,
     pub config: Config,
 }
 
@@ -92,6 +106,7 @@ impl Default for Search {
     fn default() -> Self {
         Search {
             strategy: Strategy::Tree,
+            walk: Walk::default(),
             config: Config::DEFAULT,
         }
     }
@@ -208,6 +223,7 @@ impl RawSearch {
         };
         Ok(Search {
             strategy: self.strategy.unwrap_or_default(),
+            walk: self.walk.unwrap_or_default(),
             config: Config {
                 sims,
                 worlds: self.worlds.unwrap_or(d.worlds),
@@ -241,6 +257,16 @@ pub fn label(policy: &str, s: &Search) -> String {
     let mut parts: Vec<String> = Vec::new();
     if s.strategy != d.strategy {
         parts.push("strategy=flat".into());
+    }
+    if s.walk != d.walk {
+        parts.push(format!(
+            "walk={}",
+            if s.walk == Walk::Hbot {
+                "hbot"
+            } else {
+                "heuristic"
+            }
+        ));
     }
     let (c, dc) = (s.config, d.config);
     for (k, v, dv) in [
