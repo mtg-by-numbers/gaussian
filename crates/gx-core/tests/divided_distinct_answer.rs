@@ -253,18 +253,6 @@ fn resume_refuses_a_repeated_target() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// The engine point `divided-answer-may-repeat` lets the repeat through (debug builds).
-#[test]
-fn the_engine_point_lets_a_repeat_through() {
-    if !gx_state::mutant::LIVE {
-        return;
-    }
-    let (mut w, t2) = at_second_target();
-    let first = class_choose(OBJECT_BASE + FIRST);
-    let r = gx_state::mutant::with(Some("divided-answer-may-repeat"), || w.resume(&t2, first));
-    assert!(r.is_ok(), "the repeat is accepted with the point on");
-}
-
 fn class_choose(v: u32) -> u32 {
     code(class::CHOOSE, v)
 }

@@ -231,7 +231,7 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     v: u32,
     i: u8,
 ) -> bool {
-    if i == 0 || gx_state::mutant::on("divided-answer-may-repeat") {
+    if i == 0 {
         return false;
     }
     divided_taken(cx, o.slot, usize::from(i).min(MAX_TARGET_REFS))
