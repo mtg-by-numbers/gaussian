@@ -243,6 +243,13 @@ yours, and hand the value to the paired harness. The same `main` runs the confor
 `gx_run::botkit::check`, which plays real four-seat games with the bot in every seat and
 fails on an allocation inside `choose`, an index past the legal list, a game that differs
 when played alone and as one of a series, and a game that differs when played again.
+The kit asks the bot as the paired harness does: when the bot's `Info` sets `needs_chars` it
+gets the derived characteristics view (types, power, toughness), and every decision carries
+the card-name shortlist and the printed card facts, so a bot that reads them is checked on
+the game it plays. The kit calls `choose` itself, so an answer past the list is reported,
+not clamped; the allocation arm covers `choose` only, and the characteristics pull before it
+runs unarmed, as a driver's does.
+
 
 ```rust
 //! `my-bot kit` holds the bot to the rules; any other arguments are the paired harness's.
