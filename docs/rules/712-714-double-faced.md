@@ -28,9 +28,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.3, 712.3a-712.3c | Modal double-faced cards and their symbols and hint bars | `gx-compile::layout` mdfc layout; symbols are print only | `definition` | n/a: definitional |
 | 712.4 | Anyone allowed to look at the card may see both faces | `gx-view::seat_view` | `view` | n/a: physical |
 | 712.5 | Double-faced cards in hidden zones must look like other cards | `gx-view::seat_view` hidden objects carry no face data | `view` | n/a: physical |
-| 712.6 | Each face has its own characteristics | `gx-front::lower::faces::judge_card` lowers both faces of a real transform or modal card; `gx-compile::layout::compile_card` one row per face; `gx-bench::real::faces` serves each face's row | `compile` | follows |
+| 712.6 | Each face has its own characteristics | `gx-front::lower::faces::judge_card` lowers both faces of a real transform or modal card; `gx-compile::layout::compile_card` one row per face; `gx-bench::real::faces` serves each face's row | `compile` | follows; gx follows: `a-transformed-permanent-shows-its-back-face`, killed by `FacesIgnored` |
 | 712.6a | Outside the battlefield and stack: front face only | `gx-state::zone` `ZoneMove` resets the face index | `event` | partial: back-face spell leaving the stack keeps its face |
-| 712.6b | A nonmodal spell is front face up on the stack unless cast transformed or converted | `gx-view::chars` `CHARS_BASE` read reads the face index | `view` | follows |
+| 712.6b | A nonmodal spell is front face up on the stack unless cast transformed or converted | `gx-view::chars` `CHARS_BASE` read reads the face index | `view` | follows; gx follows: `a-card-cast-transformed-has-its-back-face-on-the-stack`, killed by `TransformedCastShowsFront` (back face only); the mana-value sentence is checked by the scenario but not claimed by a mutant |
 | 712.6c | A permanent front face up has only front characteristics | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 712.6d | Back face up: back characteristics; mana value from the front | `gx-view::chars` `CHARS_BASE` read back row with the front's cost for mana value | `view` | follows |
 | 712.6e | A modal spell or permanent has the chosen face only | `gx-view::chars` `CHARS_BASE` read | `view` | follows |

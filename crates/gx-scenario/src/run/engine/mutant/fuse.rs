@@ -37,7 +37,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FusedOneHalfChars,
-        &["709.4d", "202.3d"],
+        &["702.102b", "709.4d", "202.3d"],
         &["fuse-the-fused-spell-has-the-combined-mana-value"],
     ),
     (
