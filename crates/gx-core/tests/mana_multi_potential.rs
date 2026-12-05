@@ -51,6 +51,8 @@ const BASIC_B: u16 = 6;
 const SAC_GG_OR_RR: u16 = 8;
 /// Five multi-unit alternatives (`ALTS + 1`): `{W}{W}`..`{G}{G}`.
 const FIVE_ALTS: u16 = 9;
+/// Five alternatives past `ALTS` of two amounts: `{W}{W}`..`{R}{R}`, `{G}`.
+const FIVE_MIXED: u16 = 12;
 /// Multi-op ability: ab 0 adds `{R}` then `{G}` (two `ADD_MANA` ops), ab 1 `{W}{W}`.
 const TWO_OPS_OR_WW: u16 = 10;
 /// Nine distinct multi-unit shapes: `SHAPE_BASE + 0..9`.
@@ -220,6 +222,8 @@ impl Book {
             (SAC_GG_OR_RR, 0) => self.mana(r, &TWO[4], &SELF),
             (SAC_GG_OR_RR, 1) => self.mana(r, &TWO[3], &SELF),
             (FIVE_ALTS, 0..5) => self.mana(r, &TWO[usize::from(i)], &[]),
+            (FIVE_MIXED, 0..4) => self.mana(r, &TWO[usize::from(i)], &[]),
+            (FIVE_MIXED, 4) => self.mana(r, &ONE[4], &[]),
             (TWO_OPS_OR_WW, 0) => self.mana_two_ops(r, &TWO_RG),
             (TWO_OPS_OR_WW, 1) => self.mana(r, &TWO[0], &[]),
             _ => None,
@@ -566,8 +570,9 @@ fn spending_a_multi_source_removes_it() {
 }
 
 /// CR 601.2g: declared capacity limits (`MULTI = 8` distinct buckets,
-/// `ALTS = 4` alternatives per source, and non-single-word abilities) fall back
-/// to the first ability and increment `env.mana_approx`.
+/// `ALTS = 4` alternatives per source unless all add one amount of one key but
+/// the type, and non-single-word abilities) fall back to the first ability and
+/// increment `env.mana_approx`.
 #[test]
 fn past_eight_buckets_is_counted() {
     let cards: [u16; MULTI + 1] = core::array::from_fn(|i| SHAPE_BASE + i as u16);
@@ -587,19 +592,39 @@ fn past_eight_buckets_is_counted() {
         "9th shape's first ability ({{C}}{{C}}) is merged into cells"
     );
 
-    // Past ALTS (5 multi-unit alternatives) -> first ability ({W}{W}) + approx 1.
+    // Past ALTS (5 alternatives of two units, keys differing only in type):
+    // one exact alternative of two units of any one type (CR 106.1).
     let mut w_alts = World::new(&[FIVE_ALTS], [0; 8]);
     let armed = gx_alloc::check::arm();
     let (pot_alts, approx_alts) = w_alts.potential(0);
     assert_eq!(armed.disarm(), 0);
-    assert_eq!(pot_alts.multi.len, 0);
     assert_eq!(
         approx_alts,
-        1,
-        "source with {} > ALTS ({ALTS}) alts is approximated",
+        0,
+        "{} two-unit alts of one key are exact",
         ALTS + 1
     );
-    assert_eq!(fixed_of(&pot_alts, 0), 2);
+    assert_eq!(pot_alts.multi.len, 1);
+    assert_eq!(pot_alts.multi.alt_amt[0][0], 2);
+    assert_eq!(
+        pot_alts.multi.alt_mask[0][0],
+        0b1_1111 | gx_core::mana::multi::ONE_TYPE
+    );
+    assert_eq!(fixed_of(&pot_alts, 0), 0);
+
+    // Past ALTS with two amounts -> first ability ({W}{W}) + approx 1.
+    let mut w_mixed = World::new(&[FIVE_MIXED], [0; 8]);
+    let armed = gx_alloc::check::arm();
+    let (pot_mixed, approx_mixed) = w_mixed.potential(0);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(pot_mixed.multi.len, 0);
+    assert_eq!(
+        approx_mixed,
+        1,
+        "source with {} > ALTS ({ALTS}) mixed alts is approximated",
+        ALTS + 1
+    );
+    assert_eq!(fixed_of(&pot_mixed, 0), 2);
 
     // Two ADD_MANA ops in one ability -> exact = false -> first ability ({R}{G}) + approx 1.
     let mut w_ops = World::new(&[TWO_OPS_OR_WW], [0; 8]);

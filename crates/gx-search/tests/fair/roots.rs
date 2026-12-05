@@ -69,7 +69,7 @@ fn choose_in_resolution(g: &mut St, dec: &Decision) -> bool {
     false
 }
 
-fn list_codes(
+pub fn list_codes(
     x: &mut Scratch,
     g: &mut St,
     d: &mut Dv,
@@ -214,6 +214,63 @@ pub fn build() -> Option<Fixture> {
         "the game posed no decision with two or more options"
     );
     Some(Fixture { cmdr, roots, x })
+}
+
+/// Plays up to `max` decisions of (`g`, `d`) with `Heuristic` at every seat
+/// and returns the answers; stops early when the game ends. The first step
+/// poses the root's own decision again. Returns the answers and the seat of
+/// the first decision.
+pub fn play<P: Program>(
+    book: &P,
+    x: &mut Scratch,
+    g: &mut St,
+    d: &mut Dv,
+    max: usize,
+) -> (Vec<u16>, Option<u8>) {
+    let mut pols = [Heuristic::new(); N];
+    let mut ords = [0u32; N];
+    let mut codes = [0u32; 1024];
+    let (mut answers, mut first) = (Vec::new(), None);
+    for _ in 0..max {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, book, &mut *x);
+        let Ok(Outcome::Decision(dec)) =
+            step::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env)
+        else {
+            break;
+        };
+        first.get_or_insert(dec.answerer);
+        let n = list_codes(x, g, d, book, &dec, &mut codes);
+        let s = usize::from(dec.answerer);
+        let turn = EmitStore::regions(&mut *g).turn_plan.turn_no;
+        let cx = PolCtx {
+            seed: SEED,
+            seat: dec.answerer,
+            ordinal: ords[s],
+            turn,
+        };
+        ords[s] = ords[s].saturating_add(1);
+        let chars = match gx_view::chars::pull(&*g, &mut *d, book, &mut *x) {
+            Ok(_) => Some(gx_view::derive::Buffer::view(&*d)),
+            Err(_) => None,
+        };
+        let ans = answer_with_names(
+            &mut pols[s],
+            &mut *g,
+            chars,
+            &dec,
+            &codes[..n],
+            &cx,
+            book.choosable_names(),
+        );
+        answers.push(ans);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, book, &mut *x);
+        if apply::<NoJournal, (), St, StoreRng>(g, d, &mut (), &mut env, dec.tag, ans).is_err() {
+            break;
+        }
+    }
+    (answers, first)
 }
 
 fn obj(g: &St, slot: u16) -> u32 {

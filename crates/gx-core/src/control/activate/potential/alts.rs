@@ -34,6 +34,11 @@ pub(super) struct Alts {
     m_amts: [u8; ALTS],
     m_n: u8,
     pub(super) exact: bool,
+    /// Past [`ALTS`] keys: `(key, type bits, amount)` while every alternative
+    /// is one amount of one restriction key and attributes, one type each
+    /// (`mask` 0 otherwise), so the source adds that amount of any one type
+    /// among the bits (CR 106.1, "two mana of any one colour").
+    one: (u16, u8, u8),
 }
 
 impl Alts {
@@ -47,6 +52,7 @@ impl Alts {
             m_amts: [0; ALTS],
             m_n: 0,
             exact: true,
+            one: (0, 0, 0),
         }
     }
 
@@ -86,6 +92,7 @@ impl Alts {
         }
         if n >= ALTS {
             self.exact = false;
+            self.one = self.one_of(key, amt);
             return;
         }
         for i in (pos..n).rev() {
@@ -106,6 +113,44 @@ impl Alts {
         }
     }
 
+    /// The one-type alternative the [`ALTS`] recorded keys and `(key, amt)`
+    /// make together, when all share `amt` and their key past the type.
+    fn one_of(&self, key: u16, amt: u8) -> (u16, u8, u8) {
+        // The engine point drops the alternative: the source then counts its
+        // first ability's yield alone (one colour).
+        if gx_state::mutant::on("one-type-arm-unread") {
+            return (0, 0, 0);
+        }
+        let mut mask = 1u8 << unit::ty(key);
+        for (&k, &a) in self.m_keys.iter().zip(&self.m_amts) {
+            if a != amt || k & REST != key & REST {
+                return (0, 0, 0);
+            }
+            mask |= 1 << unit::ty(k);
+        }
+        (key, mask, amt)
+    }
+
+    /// Adds `(key, amt)` to the one-type alternative, or clears it when the
+    /// ability's yield is another shape.
+    fn widen_one(&mut self, key: u16, amt: u8) {
+        let (k, mask, a) = self.one;
+        self.one = if mask != 0 && a == amt && k & REST == key & REST {
+            (k, mask | 1 << unit::ty(key), a)
+        } else {
+            (0, 0, 0)
+        };
+    }
+
+    /// `(key, type bits, amount)` of a source with more than [`ALTS`]
+    /// alternatives that each add `amount` of one type and share the rest of
+    /// their key: the source adds `amount` of any one of those types (CR
+    /// 106.1, 605.3a).
+    pub(super) fn one_type(&self) -> Option<(u16, u8, u8)> {
+        let (k, mask, a) = self.one;
+        (mask != 0 && !self.units).then_some((k, mask, a))
+    }
+
     /// Reads one ready mana ability into both single-unit and multi-unit
     /// trackers in a single op pass.
     pub(super) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -124,6 +169,8 @@ impl Alts {
                 }
                 if self.exact {
                     self.record_multi(k, amt);
+                } else {
+                    self.widen_one(k, amt);
                 }
             }
             SingleAdd::Branched => {
@@ -137,10 +184,13 @@ impl Alts {
                     }
                     if self.exact {
                         self.record_multi(k, amt);
+                    } else {
+                        self.widen_one(k, amt);
                     }
                     return;
                 }
                 self.exact = false;
+                self.one = (0, 0, 0);
                 if self.units {
                     match one_unit_branched(cx, ab, seat, chosen) {
                         Some(k) => self.record_unit(k),
@@ -151,6 +201,7 @@ impl Alts {
             SingleAdd::Other => {
                 self.units = false;
                 self.exact = false;
+                self.one = (0, 0, 0);
             }
         }
     }
