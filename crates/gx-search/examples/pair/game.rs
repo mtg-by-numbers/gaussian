@@ -20,6 +20,7 @@ use gx_bench::real_cmdr::{self};
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
+use gx_encode::facts::CardFacts;
 use gx_policy::Ctx as PolCtx;
 use gx_policy::seed::decision_seed;
 use gx_prog::format::{FORMATS, FormatId};
@@ -63,6 +64,15 @@ pub struct Tables {
     pub commanders: [u16; N],
     /// Where the lists came from, for the output header.
     pub source: Source,
+    /// The printed card facts of every card of `book`, built once per run
+    /// (SRCH-WALK1) and borrowed by every seat of every game.
+    pub facts: CardFacts,
+}
+
+/// The facts table of `book`, one allocation pair for the run.
+fn facts_of(book: &RealBook) -> CardFacts {
+    let cards = u16::try_from(book.len()).unwrap_or(u16::MAX);
+    CardFacts::build(book, cards)
 }
 
 /// What a played game left behind, in the form the scoring reads it.
@@ -97,6 +107,7 @@ fn missing(m: &Missing) -> String {
 pub fn fixed() -> Result<Tables, String> {
     let c = real_cmdr::load_fixed().map_err(|m| missing(&m))?;
     Ok(Tables {
+        facts: facts_of(&c.book),
         book: c.book,
         decks: c.decks,
         commanders: c.commanders,
@@ -153,6 +164,7 @@ pub fn lists(dir: &Path) -> Result<Tables, String> {
     let decks: [Vec<u16>; N] = core::array::from_fn(|k| linked.decks[k].clone());
     let commanders: [u16; N] = core::array::from_fn(|k| linked.commanders[k][0]);
     Ok(Tables {
+        facts: facts_of(&linked.book),
         book: linked.book,
         decks,
         commanders,
@@ -308,6 +320,7 @@ pub fn play(
                 d: &mut d,
                 x: &mut x,
                 program,
+                facts: Some(&t.facts),
             };
             arms[seat].answer(&mut pos, &dec, &codes, &cx)
         };

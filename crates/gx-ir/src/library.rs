@@ -40,6 +40,38 @@ pub enum Dest {
     Zone(Destination),
 }
 
+/// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,
+/// 305.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayUntil {
+    /// Until the end of this turn.
+    ThisTurn,
+    /// Until the end of its controller's next turn.
+    EndOfYourNextTurn,
+    /// Until the end step of its controller's next turn.
+    YourNextEndStep,
+}
+
+/// How many cards [`Library::LookArrange`] takes (CR 701.20).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Take {
+    /// Up to this many.
+    UpTo(u8),
+    /// Any number.
+    Any,
+}
+
+/// Where the cards not taken go (CR 401.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Rest {
+    /// The bottom of the library, in a random order (CR 401.4).
+    Bottom,
+    /// The top of the library, in any order (CR 401.4).
+    Top,
+    /// The graveyard.
+    Graveyard,
+}
+
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Library {
@@ -126,4 +158,61 @@ pub enum Library {
         /// Which link the exiled card is under.
         link: u8,
     },
+    // M1P-0b (seam M1P)
+    /// `player` exiles the top `n` cards of their library (all of them, or
+    /// when `choose_one` one of them they choose); they may play the exiled
+    /// cards until `until` (CR 601.2, 305.1).
+    ExilePlayable {
+        /// Whose library, and who may play.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// Only one of the exiled cards may be played.
+        choose_one: bool,
+        /// How long they may be played.
+        until: PlayUntil,
+    },
+    /// `player` looks at the top `n` cards and takes `take` of them passing
+    /// `pick` to `to`, each revealed when `reveal` (CR 701.20); `rest` go
+    /// where it says (CR 401.4).
+    LookArrange {
+        /// Who looks, and whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// How many are taken.
+        take: Take,
+        /// A taken card is revealed first.
+        reveal: bool,
+        /// Where a taken card goes.
+        to: Dest,
+        /// It enters tapped (only onto the battlefield).
+        tapped: bool,
+        /// Where the others go.
+        rest: Rest,
+    },
+    /// `player` reveals cards from the top until one passes `filter`
+    /// (CR 701.20a); it goes to `to`, or is cast free when `cast_free` holds
+    /// a mana value limit (CR 701.57a); the rest go to `rest`; the found
+    /// card is kept in result register `into`.
+    RevealUntilRest {
+        /// Who reveals, and whose library.
+        player: PlayerRef,
+        /// What the card searched for is.
+        filter: Filter,
+        /// Where it goes.
+        to: Dest,
+        /// Where the others go.
+        rest: Rest,
+        /// The card may be cast without paying its mana cost when its mana
+        /// value is at most this.
+        cast_free: Option<Value>,
+        /// The result register the found card is kept in.
+        into: u8,
+    },
+    /// Put the cards a search or look kept in result register `n` on top of
+    /// their owner's library (CR 701.23).
+    PutFoundOnTop(u8),
 }

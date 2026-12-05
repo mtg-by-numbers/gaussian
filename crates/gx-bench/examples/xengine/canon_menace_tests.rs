@@ -1,0 +1,159 @@
+//! `XE-B1`: the canonical blocker walk offers `BLOCK` on a menace attacker
+//! with no blocker yet only while a creature not yet asked can be its second
+//! blocker (CR 509.1b, 702.111b). A `NO_BLOCK` pick is final, so a first
+//! blocker whose partner already declined leads to no legal declaration.
+//!
+//! The board is the stand-in book of `self_check.rs` plus one invented
+//! 2/2 menace creature.
+
+use gx_bench::transition::n4::{Dv, St};
+use gx_core::control::{DecisionKind, Outcome};
+use gx_oracle::canon::kind;
+use gx_prog::format::FormatId;
+use gx_prog::spell::Spell;
+use gx_state::event::EmitStore;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::{Face, Program};
+use gx_view::chars::kw;
+
+use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
+use super::super::test_session;
+use super::{advance_to, create_permanent, decisions_of};
+use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
+use crate::self_check::{StandInBook, standin_decks};
+
+/// Invented 2/2 with menace; the stand-in deck's card 2 is a plain 2/2.
+const CARD_MENACE: u16 = 27;
+const CARD_PLAIN: u16 = 2;
+
+struct MenaceBook(StandInBook);
+
+impl Program for MenaceBook {
+    fn face(&self, card: u16, face: u8) -> Face {
+        if card != CARD_MENACE {
+            return self.0.face(card, face);
+        }
+        Face {
+            types: gx_compile::layout::types::CREATURE,
+            power: 2,
+            toughness: 2,
+            keywords: kw::MENACE,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        self.0.spell(card, face)
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.0.spell_by_routine(routine)
+    }
+
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        self.0.ability(card, face, i)
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        self.0.ability_by_routine(routine)
+    }
+
+    fn identity(&self, card: u16) -> u8 {
+        self.0.identity(card)
+    }
+}
+
+/// One menace attacker against defenders that each have exactly two plain
+/// creatures (the attacker's seat has none). The fixed policy declines every
+/// block it is offered. The first creature asked can still block (the
+/// second is unasked); once it declines, the second has no partner left, so
+/// its only option is `NO_BLOCK` and the pick is elided (grain rule 3):
+/// exactly one `BLOCK` decision is posed.
+#[test]
+fn a_menace_attacker_is_not_offered_to_the_last_creature_after_a_decline() {
+    let book = MenaceBook(StandInBook::new());
+    let (cmd, main, expanded) = standin_decks();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&file_name| SeatDeck {
+            file_name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        pay_trace: false,
+        pay_follow: None,
+        ls: None,
+        lslog: false,
+        verbose: false,
+        max_turns: 2,
+        max_decisions: 10_000,
+        seats: &seats,
+        facts: None,
+    };
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        true,
+        None,
+        sg,
+        refs,
+    );
+    let o = sess.keep_all_mulligans(o).expect("mulligans");
+    let first = EmitStore::regions(sess.g).header.seat_fields[1];
+
+    create_permanent(&mut sess, CARD_MENACE, first, 300);
+    let mut at = 310;
+    for seat in (0..4u8).filter(|&s| s != first) {
+        create_permanent(&mut sess, CARD_PLAIN, seat, at);
+        create_permanent(&mut sess, CARD_PLAIN, seat, at + 1);
+        at += 2;
+    }
+    sess.refs.sync_created(sess.g);
+
+    let dec = advance_to(&mut sess, o, |_, d| {
+        d.kind == DecisionKind::DeclareAttackers
+    });
+    let o = sess.handle_attackers(dec).expect("handle attackers");
+    let dec = advance_to(&mut sess, o, |_, d| d.kind == DecisionKind::DeclareBlockers);
+    let before = decisions_of(&sess.out.trace, kind::BLOCK).len();
+    let out = sess.handle_blockers(dec).expect("handle blockers");
+
+    assert!(
+        !sess.stopped,
+        "the walk stopped, trace:\n{}",
+        sess.out.trace
+    );
+    assert!(
+        !matches!(out, Outcome::Decision(nd) if nd.kind == DecisionKind::DeclareBlockers),
+        "the declaration must end"
+    );
+    let posed = decisions_of(&sess.out.trace, kind::BLOCK).len() - before;
+    assert_eq!(
+        posed, 1,
+        "the last creature must not be offered BLOCK on a menace attacker whose partner declined"
+    );
+}

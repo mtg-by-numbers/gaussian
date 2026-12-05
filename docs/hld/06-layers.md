@@ -784,6 +784,24 @@ A commit that flips an entry's `LOST_ALL` flag (a removal of abilities, CR
 `repl_index`: they read that one bit of `chars`, so a refresh that moved other
 fields does not rebuild them.
 
+**Rows that move with their cards.** A search redeal may move a hidden library
+or hand slot's committed row to the slot that received its card, instead of
+re-deriving it, when a guard holds ([`chars::adopt`](../../crates/gx-view/src/chars/adopt.rs)):
+both slots are live and in one library or one hand, agree in every field
+`chars` reads besides the card's identity (owner, controller, status, counters,
+attachments, face state), owe nothing to any view (no dirty bit a built view
+reads, no owed-set bit), hold no granted abilities, and are not pinned (`pinned`
+folds the owed and granted tests into the same pass as the pins, so `row_moves`
+reads no `derived`), that is
+not the source of a `ce` entry or record, not a locked member (CR 611.2c) and
+not named by a trigger or replacement index (CR 604.3). The adopted row keeps
+the slot's `gen` and `changed` bookkeeping as a commit does (`gen` up by one, a
+wrap bumps the epoch) but sets neither the `chars` moves nor an owed set, since
+the guard proved no dependent view holds anything for either slot; `adopted`
+then bumps the `chars` output generation and clears its dependents from the
+fresh mask. The row equals what a rebuild writes (invariant 8 is unchanged);
+`tests/adopt_rows.rs` checks it against a rebuild.
+
 Keyword counters (CR 613.7c) apply in layer 6 at their own timestamps: before
 each non-CDA layer-6 entry, those stamped since the previous one; a CDA, which
 sorts first whatever its timestamp (CR 613.3), moves no window; the last window
