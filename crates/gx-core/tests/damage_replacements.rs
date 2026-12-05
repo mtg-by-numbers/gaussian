@@ -1,0 +1,412 @@
+//! The static damage replacements and preventions of M1P-8a (CR 614.1a,
+//! 615.1a, 616.1), run as the real compiled definitions: the doublers of
+//! Oracle ids 321b5cc6 (a source you control onto an opponent or their
+//! permanents) and 7c340a39 (a creature you control onto anything), the "to and
+//! by this" combat prevention of 3a2bb47d and the noncombat prevention of
+//! other creatures you control of 291c7abf. Each `Repl` below is exactly what
+//! `gx-front`'s `damage_replacements` test lowers that card to, compiled by
+//! `gx-compile`; the program serves those rows.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{self, types};
+use gx_compile::replace as c;
+use gx_core::replace::{self, Chosen, Phase1, Rows, result};
+use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::card::Card;
+use gx_ir::filter::{CardType, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
+use gx_state::event::emit::DEALT_COMBAT;
+use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::derive::PullCx;
+use gx_view::repl_index::{self, ReplDef};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+type J = NoJournal;
+
+/// The cards the program serves; `UNIT` is a vanilla creature.
+const OPP_DOUBLER: u16 = 1;
+const BIG_DOUBLER: u16 = 2;
+const TO_AND_BY: u16 = 3;
+const NONCOMBAT: u16 = 4;
+const UNIT: u16 = 5;
+
+/// The compiled code tables agree with the view's, for the codes this lane
+/// adds (the bench's own equality asserts are protected).
+const _: () = {
+    assert!(c::filter::CREATURE_YOU == repl_index::filter::CREATURE_YOU);
+    assert!(c::filter::OTHER_CREATURE_YOU == repl_index::filter::OTHER_CREATURE_YOU);
+    assert!(c::qual::NONCOMBAT == repl_index::qual::NONCOMBAT);
+    assert!(c::routine::MULTIPLY == repl_index::routine::MULTIPLY);
+    assert!(c::routine::PREVENT == repl_index::routine::PREVENT);
+};
+
+/// The rows a static `Repl` compiles to, as the view reads them.
+fn defs_of(r: Repl) -> Vec<ReplDef> {
+    let card = Card {
+        types: vec![CardType::Creature],
+        abilities: vec![Ability::Replacement(r)],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    row.repl
+        .iter()
+        .map(|d| ReplDef {
+            kind: match d.kind {
+                c::kind::DAMAGE_DEALT => K::DamageDealt,
+                k => panic!("kind {k}"),
+            },
+            zq: d.zq,
+            qualifier: d.qualifier,
+            class: d.class,
+            flags: d.flags,
+            routine: d.routine,
+            affected: d.affected,
+            source: d.source,
+        })
+        .collect()
+}
+
+fn me() -> Filter {
+    Filter::SameObject(IrRef::Source)
+}
+
+fn creature() -> Filter {
+    Filter::Type(CardType::Creature)
+}
+
+fn you() -> Filter {
+    Filter::Controller(Relation::You)
+}
+
+struct Prog {
+    opp: Vec<ReplDef>,
+    creature: Vec<ReplDef>,
+    to_and_by: Vec<ReplDef>,
+    noncombat: Vec<ReplDef>,
+}
+
+impl Prog {
+    fn new() -> Prog {
+        Prog {
+            opp: defs_of(Repl::DamageMultiply {
+                sources: you(),
+                objects: Filter::Controller(Relation::Opponent),
+                players: PlayerSet::Opponents(PlayerRef::You),
+                factor: 2,
+            }),
+            creature: defs_of(Repl::DamageMultiply {
+                sources: Filter::AllOf(vec![creature(), you()]),
+                objects: Filter::Any,
+                players: PlayerSet::All,
+                factor: 2,
+            }),
+            to_and_by: defs_of(Repl::PreventDamage {
+                sources: me(),
+                objects: me(),
+                players: Some(PlayerSet::All),
+                kind: DamageClass::Combat,
+            }),
+            noncombat: defs_of(Repl::PreventDamage {
+                sources: Filter::Any,
+                objects: Filter::AllOf(vec![creature(), you(), Filter::Not(Box::new(me()))]),
+                players: None,
+                kind: DamageClass::Noncombat,
+            }),
+        }
+    }
+}
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            types: types::CREATURE,
+            power: 2,
+            toughness: 3,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn has_repl_defs(&self) -> bool {
+        true
+    }
+    fn repl_defs(&self, card: u16, _: u8) -> &[ReplDef] {
+        match card {
+            OPP_DOUBLER => &self.opp,
+            BIG_DOUBLER => &self.creature,
+            TO_AND_BY => &self.to_and_by,
+            NONCOMBAT => &self.noncombat,
+            _ => &[],
+        }
+    }
+}
+
+struct World {
+    prog: Prog,
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    next_slot: u32,
+}
+
+/// What phase 1 left of one damage event.
+#[derive(Debug, PartialEq, Eq)]
+struct Left {
+    /// The amount left, `None` when the event is gone.
+    amount: Option<u32>,
+    /// Whom the event asked to order the replacements, once per choice.
+    asked: Vec<u8>,
+    /// The result bits.
+    result: u8,
+}
+
+impl World {
+    fn new() -> Self {
+        Self {
+            prog: Prog::new(),
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            next_slot: 0,
+        }
+    }
+
+    /// `card` on the battlefield under `seat`.
+    fn create(&mut self, seat: u8, card: u16) -> ObjRef {
+        let slot = self.next_slot;
+        self.next_slot += 1;
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let b = u32::from(card) | u32::from(seat) << 24;
+        let ev = Event::zone_move(0, slot, to, Cause::Create).with_b(b);
+        let r = emit::<J, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).expect("emit");
+        self.g.slots[usize::from(r.slot)].set_controller(seat);
+        r
+    }
+
+    /// Runs phase 1 over one `DamageDealt` of `n` from `src` to `to` (an
+    /// object or a seat number), taking the `pick`th candidate at each
+    /// choice (the lowest entry index first when `pick` is 0).
+    fn deal(&mut self, src: ObjRef, to: u32, n: u32, combat: bool, pick: usize) -> Left {
+        let mut repl_ev = [Event::ZERO; replace::MAX_ROWS];
+        let mut repl_app = [repl_index::EMPTY; replace::MAX_ROWS];
+        let mut rows = Rows {
+            ev: &mut repl_ev,
+            applied: &mut repl_app,
+            n: 0,
+            result: 0,
+        };
+        let mut ev = Event::new(K::DamageDealt, 0)
+            .with_a(src.to_u32())
+            .with_b(to)
+            .with_c(n);
+        if combat {
+            ev = ev.with_flags(DEALT_COMBAT);
+        }
+        rows.push(ev).expect("push");
+        let mut asked = Vec::new();
+        let mut chosen = None;
+        for _ in 0..8 {
+            let mut pcx = PullCx::new(&self.prog, &mut *self.x);
+            match replace::phase1(&mut *self.g, &mut *self.d, &mut pcx, &mut rows, 0, chosen)
+                .expect("phase1")
+            {
+                Phase1::Done => break,
+                Phase1::Choose { cand, decider, .. } => {
+                    asked.push(decider);
+                    let mut left = cand;
+                    let mut entries = Vec::new();
+                    while let Some(i) = repl_index::first(&left) {
+                        repl_index::remove(&mut left, i);
+                        entries.push(i);
+                    }
+                    let entry = *entries.get(pick).expect("a candidate to pick");
+                    chosen = Some(Chosen {
+                        entry: u16::try_from(entry).expect("entry id"),
+                        amount: 0,
+                    });
+                }
+            }
+        }
+        Left {
+            amount: (rows.n > 0).then(|| rows.ev[0].c()),
+            asked,
+            result: rows.result,
+        }
+    }
+
+    fn seat(s: u8) -> u32 {
+        u32::from(s)
+    }
+}
+
+/// CR 614.1a: a source you control deals double damage to an opponent, and to
+/// a permanent an opponent controls.
+#[test]
+fn the_source_doubler_doubles_onto_opponents() {
+    let mut w = World::new();
+    w.create(0, OPP_DOUBLER);
+    let mine = w.create(0, UNIT);
+    let theirs = w.create(1, UNIT);
+    let to_player = w.deal(mine, World::seat(1), 3, true, 0);
+    assert_eq!(to_player.amount, Some(6));
+    assert_eq!(to_player.result & result::MODIFIED, result::MODIFIED);
+    assert_eq!(w.deal(mine, theirs.to_u32(), 3, false, 0).amount, Some(6));
+}
+
+/// The scoped bug: the doubler is for opponents only, so damage to its own
+/// controller or their permanents, and damage from an opponent's source, is
+/// dealt as it was.
+#[test]
+fn the_source_doubler_leaves_your_own_and_their_sources() {
+    let mut w = World::new();
+    w.create(0, OPP_DOUBLER);
+    let mine = w.create(0, UNIT);
+    let other_mine = w.create(0, UNIT);
+    let theirs = w.create(1, UNIT);
+    assert_eq!(w.deal(mine, World::seat(0), 3, true, 0).amount, Some(3));
+    assert_eq!(
+        w.deal(mine, other_mine.to_u32(), 3, false, 0).amount,
+        Some(3)
+    );
+    assert_eq!(w.deal(theirs, World::seat(0), 3, true, 0).amount, Some(3));
+    assert_eq!(
+        w.deal(theirs, mine.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "an opponent's source is not yours"
+    );
+}
+
+/// CR 614.1a: a creature you control deals double damage to anyone, its
+/// controller included; an opponent's creature does not, nor does a source
+/// that is not a creature.
+#[test]
+fn the_creature_doubler_doubles_creature_damage() {
+    let mut w = World::new();
+    w.create(0, BIG_DOUBLER);
+    let mine = w.create(0, UNIT);
+    let theirs = w.create(1, UNIT);
+    assert_eq!(w.deal(mine, World::seat(1), 2, true, 0).amount, Some(4));
+    assert_eq!(w.deal(mine, World::seat(0), 2, false, 0).amount, Some(4));
+    assert_eq!(w.deal(mine, theirs.to_u32(), 2, true, 0).amount, Some(4));
+    assert_eq!(w.deal(theirs, World::seat(0), 2, true, 0).amount, Some(2));
+}
+
+/// CR 616.1, 614.1a: two doublers on one event multiply to x4; the
+/// replacements are ordered by the affected player, who is asked once.
+#[test]
+fn two_doublers_give_four_ordered_by_the_affected_player() {
+    let mut w = World::new();
+    w.create(0, OPP_DOUBLER);
+    w.create(0, BIG_DOUBLER);
+    let mine = w.create(0, UNIT);
+    for pick in [0, 1] {
+        let got = w.deal(mine, World::seat(2), 3, true, pick);
+        assert_eq!(got.amount, Some(12), "pick {pick}");
+        assert_eq!(got.asked, [2], "the damaged player orders them");
+    }
+    // Damage to an opponent's permanent is ordered by its controller.
+    let theirs = w.create(3, UNIT);
+    let got = w.deal(mine, theirs.to_u32(), 1, false, 0);
+    assert_eq!((got.amount, got.asked), (Some(4), vec![3]));
+}
+
+/// One doubler alone applies without a question.
+#[test]
+fn one_doubler_asks_nothing() {
+    let mut w = World::new();
+    w.create(0, BIG_DOUBLER);
+    let mine = w.create(0, UNIT);
+    let got = w.deal(mine, World::seat(1), 3, true, 0);
+    assert_eq!((got.amount, got.asked), (Some(6), vec![]));
+}
+
+/// CR 615.1a, 120.2: noncombat damage to other creatures you control is
+/// prevented; combat damage to them, damage to the source itself, to your
+/// player, and to an opponent's creature is not.
+#[test]
+fn the_noncombat_prevention_stops_noncombat_damage_to_others() {
+    let mut w = World::new();
+    let shield = w.create(0, NONCOMBAT);
+    let mine = w.create(0, UNIT);
+    let theirs = w.create(1, UNIT);
+    let hit = w.create(1, UNIT);
+    let stopped = w.deal(hit, mine.to_u32(), 3, false, 0);
+    assert_eq!(stopped.amount, None);
+    assert_eq!(stopped.result & result::PREVENTED, result::PREVENTED);
+    assert_eq!(
+        w.deal(hit, mine.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "combat damage is not stopped"
+    );
+    assert_eq!(
+        w.deal(hit, shield.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "other creatures only"
+    );
+    assert_eq!(w.deal(hit, World::seat(0), 3, false, 0).amount, Some(3));
+    assert_eq!(
+        w.deal(mine, theirs.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "an opponent's creature is not covered"
+    );
+}
+
+/// CR 615.1a, 510.2: "to and by this" prevents combat damage dealt to it and
+/// combat damage it deals, to a creature or a player, and nothing else.
+#[test]
+fn to_and_by_this_prevents_both_directions_of_combat_damage_only() {
+    let mut w = World::new();
+    let fog = w.create(0, TO_AND_BY);
+    let other = w.create(1, UNIT);
+    let third = w.create(1, UNIT);
+    assert_eq!(w.deal(other, fog.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(fog, other.to_u32(), 3, true, 0).amount, None);
+    assert_eq!(w.deal(fog, World::seat(1), 3, true, 0).amount, None);
+    assert_eq!(
+        w.deal(other, fog.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage to it is dealt"
+    );
+    assert_eq!(
+        w.deal(fog, other.to_u32(), 3, false, 0).amount,
+        Some(3),
+        "noncombat damage by it is dealt"
+    );
+    assert_eq!(
+        w.deal(other, third.to_u32(), 3, true, 0).amount,
+        Some(3),
+        "damage between others is dealt"
+    );
+}
+
+/// CR 616.1: a doubler and a prevention on one event are ordered by the
+/// affected object's controller, who is asked; either order ends with the
+/// damage prevented (a prevented amount doubled or not is none).
+#[test]
+fn a_doubler_and_a_prevention_are_ordered_by_the_affected_player() {
+    let mut w = World::new();
+    w.create(0, OPP_DOUBLER);
+    w.create(1, NONCOMBAT);
+    let mine = w.create(0, UNIT);
+    let theirs = w.create(1, UNIT);
+    for pick in [0, 1] {
+        let got = w.deal(mine, theirs.to_u32(), 3, false, pick);
+        assert_eq!(got.asked, [1], "its controller orders them (pick {pick})");
+        assert_eq!(got.amount, None, "prevented (pick {pick})");
+    }
+    // Combat damage: the prevention does not apply, so only the doubler does.
+    let got = w.deal(mine, theirs.to_u32(), 3, true, 0);
+    assert_eq!((got.amount, got.asked), (Some(6), vec![]));
+}

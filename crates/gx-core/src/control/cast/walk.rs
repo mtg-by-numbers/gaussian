@@ -25,11 +25,17 @@ impl SlotWalk {
     /// `seat`'s hand, in one pass over its segment.
     pub(in crate::control) fn hand<G: EmitStore>(g: &mut G, seat: u8) -> Self {
         let mut w = Self::empty();
+        w.add_hand(g, seat);
+        w
+    }
+
+    /// Adds `seat`'s hand, in one pass over its segment: [`hand`](Self::hand)
+    /// for a walk already in place, so no copy of it is made.
+    pub(in crate::control) fn add_hand<G: EmitStore>(&mut self, g: &mut G, seat: u8) {
         let r = g.regions();
         for &s in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
-            w.insert(s);
+            self.insert(s);
         }
-        w
     }
 
     /// Adds `slot`.
