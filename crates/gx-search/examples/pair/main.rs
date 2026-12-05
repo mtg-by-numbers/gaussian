@@ -58,7 +58,7 @@ const ROTATIONS: usize = N;
 
 const USAGE: &str = "\
 usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
-            [--cap N] [--out PATH] [--lists DIR] [--seq DELTA] [--tried K]
+            [--cap N] [--out PATH] [--lists DIR] [--standins true] [--seq DELTA] [--tried K]
        pair --self-check NAME --seeds A..B --commit SHA
             [--cap N] [--out PATH] [--lists DIR]
 
@@ -69,6 +69,7 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
   --cap N           decisions after which a game counts as capped (20000)
   --out PATH        the result file (target/pair/<candidate>-vs-<field>-<A>-<B>.json)
   --lists DIR       four `.ids.tsv` deck lists, instead of the fixed decks
+  --standins true   with --lists: stand in for cards that do not compile
   --seq DELTA       read the win share sequentially for a gain of DELTA over
                     0.25 and stop at the first verdict (report only)
   --tried K         the arms tried in this family; tightens --seq's accept bound
@@ -84,6 +85,8 @@ struct Args {
     commit: String,
     lists: Option<PathBuf>,
     self_check: Option<String>,
+    /// `--standins true`: stand in for a listed card that does not compile.
+    standins: bool,
     /// `--seq DELTA`: the gain a sequential read tests for.
     seq: Option<f64>,
     /// `--tried K`: the arms tried in this family.
@@ -144,6 +147,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut self_check = None;
     let mut seq = None;
     let mut tried = 1u32;
+    let mut standins = false;
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
@@ -163,6 +167,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(value)),
             "--lists" => lists = Some(PathBuf::from(value)),
             "--self-check" => self_check = Some(value.clone()),
+            "--standins" => {
+                standins = match value.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err(format!("--standins {value}: true or false")),
+                }
+            }
             "--seq" => {
                 let d: f64 = value
                     .parse()
@@ -200,6 +211,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             commit,
             lists,
             self_check: Some(name),
+            standins,
             seq: None,
             tried: 1,
         });
@@ -215,6 +227,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         commit,
         lists,
         self_check: None,
+        standins,
         seq,
         tried,
     })
@@ -315,7 +328,7 @@ fn by_seat(rows: &[Row]) -> Vec<SeatRow> {
 
 fn table(a: &Args) -> Result<game::Tables, String> {
     match &a.lists {
-        Some(dir) => game::lists(Path::new(dir)),
+        Some(dir) => game::lists(Path::new(dir), a.standins),
         None => game::fixed(),
     }
 }
