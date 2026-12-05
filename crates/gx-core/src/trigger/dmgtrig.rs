@@ -65,7 +65,7 @@ pub(super) fn continues(
 ) -> bool {
     e.subject_filter & filter::PROGRAM != 0
         && prog
-            .trigger_by_routine(e.ability)
+            .trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD)
             .is_some_and(|t| t.this & PER_RECIPIENT != 0)
         && m.as_slice().iter().any(|x| {
             x.entry == i

@@ -500,6 +500,10 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::PlayCards(p) => obj_set(&p.set, seen),
         Effect::MayCastThisTurn(o) => obj_ref(*o, seen),
+        Effect::DelayedTrigger(d) => d
+            .subject
+            .into_iter()
+            .for_each(|i| obj_ref(ObjRef::Target(i), seen)),
         Effect::CreateShield(x) => filter(&x.sources, seen),
         Effect::PlayHidden { .. } => {}
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),

@@ -221,6 +221,17 @@ struct Seen<'a> {
     subject: u32,
 }
 
+/// Whether delayed entry `e`'s event names the object its record follows,
+/// when it follows one (CR 603.7c; `link::NAMED`).
+fn named_ok<G: Source + ?Sized>(g: &G, e: &TrigEntry, at: &Seen<'_>) -> bool {
+    g.facts().delayed.get(e.row as usize).is_none_or(|r| {
+        r.flags & link::NAMED == 0
+                || r.named == at.subject
+                // Engine point (CR 603.7c): any object's event triggers it.
+                || gx_state::mutant::on("delayed-named-ignored")
+    })
+}
+
 /// The subject filter (08 "Observe": `sig_test` and the residual ops).
 fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -233,7 +244,12 @@ fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let ev = at.ev;
     let f = e.subject_filter;
     if f & filter::PROGRAM != 0 {
-        return program::subject_ok(g, d, prog, e, at, ctl);
+        // A delayed record's entry names its row's routine past `ABILITY_RECORD`.
+        let row = TrigEntry {
+            ability: e.ability & !ABILITY_RECORD,
+            ..*e
+        };
+        return program::subject_ok(g, d, prog, &row, at, ctl);
     }
     if f & filter::YOUR_SEAT != 0 && event_seat(g, ev) != ctl {
         return false;
@@ -379,6 +395,9 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         if turn != 0 && last_turn(g, e.source, e.ability) == Some(turn) {
             return EntryMatch::None;
         }
+    }
+    if e.flags & flags::DELAYED != 0 && !named_ok(g, e, at) {
+        return EntryMatch::None;
     }
     let ctl = controller_of(g, d, e);
     if !subject_ok(g, d, prog, e, at, ctl) {

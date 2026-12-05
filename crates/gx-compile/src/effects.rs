@@ -138,6 +138,21 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
     })
 }
 
+/// The first part of the routine's next table entry: one entry per
+/// `ADD_EFFECT` and per `DELAY` (a delayed trigger's row, `routine::delayed_trigger`)
+/// emitted so far, in [`crate::walk::all`] order.
+pub(crate) fn next_part(t: &Text<'_>) -> Result<usize, Refusal> {
+    let k = t
+        .lines
+        .iter()
+        .filter(|l| l.starts_with("ADD_EFFECT") || l.starts_with("DELAY"))
+        .count();
+    if k >= MAX_EFFECTS {
+        return Err("engine:effect count".into());
+    }
+    Ok(k * SLOT)
+}
+
 /// The registers an X pump reads, or the fixed number's immediate.
 fn operand(a: Amount) -> String {
     match a {
@@ -385,16 +400,30 @@ pub(crate) fn table_with(
 ) -> Result<Table, Refusal> {
     let mut t = Table::new();
     for e in crate::walk::all(&b.effects) {
+        if t.len() == MAX_EFFECTS && matches!(e, Effect::Continuous(_) | Effect::DelayedTrigger(_))
+        {
+            return Err("engine:effect count".into());
+        }
         if let Effect::Continuous(x) = e {
-            if t.len() == MAX_EFFECTS {
-                return Err("engine:effect count".into());
-            }
             let doubles = has_double(x);
             if doubles && x_pump(x)?.is_some() {
                 return Err("engine:effect two X pumps".into());
             }
             let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
             t.push(parts(x, regs, st, granted)?);
+        }
+        // CR 603.7a: a delayed trigger's row, compiled onto the card's list of
+        // unprinted rows; the part names it for `DELAY` (never applied).
+        if let Effect::DelayedTrigger(d) = e {
+            let a = Ability::Triggered {
+                event: d.event.clone(),
+                body: d.body.clone(),
+            };
+            let k = crate::layout::granted::compile(&a, st, granted)?;
+            t.push(vec![EffectPart {
+                op: Op::GrantTrigger(k),
+                from_regs: false,
+            }]);
         }
     }
     Ok(t)
@@ -510,15 +539,7 @@ fn double_each(
 /// registers (if any), and `ADD_EFFECT`. `k` is the effect's index in its
 /// routine (count of earlier ones).
 pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let k = t
-        .lines
-        .iter()
-        .filter(|l| l.starts_with("ADD_EFFECT"))
-        .count();
-    if k >= MAX_EFFECTS {
-        return Err("engine:effect count".into());
-    }
-    let part = k * SLOT;
+    let part = next_part(t)?;
     let dur = match x.duration {
         gx_ir::continuous::Duration::EndOfTurn => END_OF_TURN,
         gx_ir::continuous::Duration::Indefinite => INDEFINITE,

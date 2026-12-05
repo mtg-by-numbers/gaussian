@@ -7,6 +7,14 @@
 //!   bits); `key` packs the event kind in bits 0 to 6, "once" in bit 7 (a
 //!   delayed trigger fires once, CR 603.7b) and the qualifier in bits 8 to 15
 //!   (a step's number plus one). A record with no turn limit lasts until it fires.
+//!   A compiled card's trigger has filter `gx_prog::delayed::PROGRAM`: its
+//!   `routine` is the running routine's effect part that grants the card's
+//!   unprinted trigger row (the row's routine id is the program's), the event
+//!   kind and qualifier come from that row, and `key` is
+//!   `gx_prog::delayed`'s: "this turn" sets `expires` to this turn (CR 603.7b),
+//!   and "named" takes the object `LINK` wrote under the key's link id, so
+//!   only an event naming it triggers the record (CR 603.7c); with no such
+//!   link (an illegal target, CR 608.2b) no record is made.
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!
@@ -18,6 +26,7 @@
 //!
 //! Cost: one record emit per op; none when absent.
 
+use gx_prog::delayed;
 use gx_prog::op::Ctx;
 use gx_state::event::emit::NO_LKI;
 use gx_state::event::{EmitStore, next_batch};
@@ -45,6 +54,35 @@ fn refused(pc: u16, e: TrigError) -> ExecError {
 }
 
 impl Exec<'_> {
+    /// The trigger row a compiled card's `DELAY` names (`gx_prog::delayed`):
+    /// the routine id the running routine's effect part `part` grants, and
+    /// that row's event kind and qualifier (as `trig_index` keys a printed
+    /// row of the same shape).
+    fn program_row<G: EmitStore + Source>(
+        &self,
+        g: &mut G,
+        part: u16,
+        source: u32,
+        pc: u16,
+    ) -> Result<(u16, u8, u8), ExecError> {
+        let bad = ExecError::Operand {
+            pc,
+            op: gx_prog::op::Opcode::Delay,
+        };
+        let prog = self.work.derive.prog;
+        let rid = self.routine_id(g);
+        let routine = u8::try_from(part)
+            .ok()
+            .and_then(|k| prog.part(rid, k))
+            .filter(|p| p.op == gx_view::ce::part::Op::GrantTrigger)
+            .and_then(|p| u16::try_from(p.arg).ok())
+            .filter(|&r| r & !ROUTINE == 0)
+            .ok_or(bad)?;
+        let t = prog.trigger_by_routine(routine).ok_or(bad)?;
+        let e = gx_view::trig_index::program_entry(&t, source).0;
+        Ok((routine, e.kind, e.qualifier))
+    }
+
     /// Runs one of DELAY, REFLEX (CR 603.7, 603.12).
     pub(super) fn delay_step<
         J: Journal,
@@ -83,9 +121,23 @@ impl Exec<'_> {
         let Some(key) = self.val(at.routine, c, pc, op)? else {
             return Ok(());
         };
+        let program = filter == u32::from(delayed::PROGRAM);
+        let (routine, kind, qualifier) = if program {
+            self.program_row(g, routine, source, pc)?
+        } else {
+            (routine, (key & 0x7F) as u8, ((key >> 8) & 0xFF) as u8)
+        };
+        let named_key = program && key & u32::from(delayed::NAMED) != 0;
+        let link_key = if named_key {
+            delayed::link_of(key as u16)
+        } else {
+            routine
+        };
         let (link_row, named, phase_until) = {
             let r = g.regions();
-            let found = if crate::control::step::none_used(r.links_free, r.links.len()) {
+            let found = if crate::control::step::none_used(r.links_free, r.links.len())
+                || (program && !named_key)
+            {
                 None
             } else {
                 link::find_for_delay(
@@ -93,7 +145,7 @@ impl Exec<'_> {
                     r.links_free,
                     r.delayed,
                     r.delayed_free,
-                    routine,
+                    link_key,
                     link::tag(source),
                 )
             };
@@ -106,22 +158,39 @@ impl Exec<'_> {
                     });
             (found.map(|(row, _)| row), named, phased)
         };
+        // CR 608.2b: the object the trigger follows is an illegal target now,
+        // so no link names it and no trigger is made for it.
+        if named_key && named == 0 {
+            return Ok(());
+        }
         let mut flags = ((key >> 7) & 1) as u8;
-        if named != 0 {
+        if named_key {
+            flags |= link::NAMED;
+        } else if named != 0 {
             flags |= link::UNTIL;
         }
         if phase_until {
             flags |= link::PHASE_UNTIL;
         }
+        // CR 603.7b, 514.2: "this turn" ends at this turn's cleanup.
+        // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
+        let expires = if program
+            && key & u32::from(delayed::THIS_TURN) != 0
+            && !gx_state::mutant::on("delayed-this-turn-lasts")
+        {
+            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 1)
+        } else {
+            u16::MAX
+        };
         let rec = Delayed {
             source,
             named,
             routine,
             subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
             named_lki: NO_LKI,
-            expires: u16::MAX,
-            kind: (key & 0x7F) as u8,
-            qualifier: ((key >> 8) & 0xFF) as u8,
+            expires,
+            kind,
+            qualifier,
             controller,
             flags,
             reserve: 0,

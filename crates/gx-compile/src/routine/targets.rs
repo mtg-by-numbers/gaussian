@@ -709,7 +709,8 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             | Effect::SkipNextUntap(_) => m1p_effect(e, seen),
             Effect::SacrificeAny { .. }
             | Effect::PutFromHand { .. }
-            | Effect::ChooseMove { .. } => planned(e, seen),
+            | Effect::ChooseMove { .. }
+            | Effect::DelayedTrigger(_) => planned(e, seen),
         }
     }
 }

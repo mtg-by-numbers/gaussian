@@ -31,6 +31,9 @@ use super::{Before, TrigError, stage};
 pub const PHASE_UNTIL: u8 = 2;
 /// The record is an "until" return, made by `DELAY` from a link row (CR 610.3).
 pub const UNTIL: u8 = 4;
+/// Only an event whose object is the record's `named` triggers it: a compiled
+/// card's "when that creature dies this turn" (CR 603.7c; `gx_prog::delayed::NAMED`).
+pub const NAMED: u8 = 8;
 
 /// Packs a source `ObjRef` into the 16-bit `value` field of a link record:
 /// all 12 bits of the slot (up to 4,095; eight-seat S is 1,280) and the low 4

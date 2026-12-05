@@ -573,6 +573,12 @@ pub enum Effect {
     /// untap step (CR 502.3, 611.2a): the controller each has as this
     /// resolves (CR 608.2h), once.
     SkipNextUntap(ObjSet),
+    // Cards chunk 11 (IR 147, D-LABEL)
+    /// Create a delayed triggered ability that lasts until end of turn (CR
+    /// 603.7a, 603.7b; `crate::ability::DelayedTrigger`): "when that creature
+    /// dies this turn, ...", "until end of turn, whenever a creature you
+    /// control dies, ...".
+    DelayedTrigger(Box<crate::ability::DelayedTrigger>),
 }
 
 /// An ability's announced targets and its effects in order.

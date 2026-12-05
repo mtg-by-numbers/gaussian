@@ -472,3 +472,23 @@ pub struct CounterBand {
     /// The abilities the object has while in the band.
     pub abilities: Vec<Ability>,
 }
+
+/// A delayed triggered ability an effect creates as it resolves, lasting
+/// until end of turn (CR 603.7a, 603.7b: it has a stated duration, so it
+/// triggers each time its event occurs this turn unless `once`). Its source
+/// is the creating ability's source and its controller that ability's
+/// controller (CR 603.7d, 603.7e). Used only by
+/// [`Effect::DelayedTrigger`](crate::effect::Effect::DelayedTrigger).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DelayedTrigger {
+    /// The event it waits for.
+    pub event: TriggerEvent,
+    /// Its own targets and effects (CR 603.7c).
+    pub body: crate::effect::Body,
+    /// The creating ability's target the event must name ("when that
+    /// creature dies this turn", CR 603.7c), as its target index; the
+    /// object, not its characteristics, so a later change does not matter.
+    pub subject: Option<u8>,
+    /// It triggers only the first time its event occurs (CR 603.7b).
+    pub once: bool,
+}

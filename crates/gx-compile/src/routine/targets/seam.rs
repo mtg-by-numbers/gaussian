@@ -12,7 +12,8 @@ pub(super) fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
     obj_ref(until, seen);
 }
 
-/// The planned effects (seams M1T-IR, SK-CHOOSE) that read players or sets.
+/// The planned effects (seams M1T-IR, SK-CHOOSE) that read players or sets,
+/// and a delayed trigger's followed target.
 pub(super) fn planned(e: &Effect, seen: &mut Seen) {
     match e {
         Effect::SacrificeAny { players, set } => {
@@ -23,6 +24,13 @@ pub(super) fn planned(e: &Effect, seen: &mut Seen) {
         Effect::ChooseMove { player, set, .. } => {
             player_ref(*player, seen);
             obj_set(set, seen);
+        }
+        // CR 603.7c: the target a delayed trigger's event follows; its body is
+        // its own routine's (`routine::delayed_trigger`).
+        Effect::DelayedTrigger(d) => {
+            if let Some(i) = d.subject {
+                obj_ref(ObjRef::Target(i), seen);
+            }
         }
         _ => {}
     }
