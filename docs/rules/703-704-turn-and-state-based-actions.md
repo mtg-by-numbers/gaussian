@@ -29,7 +29,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4c | Untap the active player's permanents | `gx-core::control::step` untap entry op, through `repl_index` | `frame` | follows; gx follows (1 scn) |
 | 703.4d | Draw in the draw step | `gx-core::control::step` draw entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4e | Archenemy: set a scheme in motion | `gx-core::control::step` precombat main entry op on the reserved scheme deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
-| 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step::lore` precombat main entry action; scenario: `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers` | `frame` | partial |
+| 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step::lore` precombat main entry action; scenario: `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers` | `frame` | partial: precombat main-phase Saga lore-counter turn-based action incomplete |
 | 703.4g | Roll to visit Attractions | `gx-core::control::step` precombat main entry op | `frame` | not-impl: no Attraction deck; gx unbuilt |
 | 703.4h | Choose the player to attack in some multiplayer games | `gx-core::control::combat` beginning of combat op | `frame` | n/a: every attacker picks |
 | 703.4i | Declare attackers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
