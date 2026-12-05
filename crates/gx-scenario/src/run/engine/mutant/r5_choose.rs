@@ -8,7 +8,7 @@ group! {
     R5Choose;
     /// Every attacking creature reads the attack target of the first attacker
     /// row as the player it attacks, so "the defending player" is one player
-    /// for all of them (CR 508.5a).
+    /// for all of them (CR 508.5, 508.5a).
     AttackedIsFirstAttackersTarget,
 }
 
@@ -25,7 +25,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::AttackedIsFirstAttackersTarget,
-    &["508.5a"],
+    &["508.5", "508.5a"],
     &["each-attacker-has-its-own-defending-player"],
 )];
 

@@ -7,8 +7,8 @@
 
 use super::super::{Game, Layout};
 use super::Mutation;
-use gx_prog::card::{CardId, DeckFacts, Identity, Kinds, LandTypes};
-use gx_prog::format::Format;
+use gx_prog::card::{CardId, CommanderBuild, CopyLimit, DeckFacts, Identity, Kinds, LandTypes};
+use gx_prog::format::{Entry, Format};
 
 group! {
     Cr8903;
@@ -52,6 +52,16 @@ group! {
     /// Two partner commanders' deck takes the first commander's colour
     /// identity alone, not the union of both (CR 702.124c).
     PartnerIdentityFirstOnly,
+    /// A card's own text that changes how many copies of it a deck may hold
+    /// is not read before the game: the format row's limit applies (CR 113.6n).
+    OwnCopyLimitIgnored,
+    /// A commander's own deck-construction ability never applies, even while
+    /// it is the deck's commander (CR 903.5e).
+    CommanderLimitIgnored,
+    /// A commander's deck-construction ability applies from any card in the
+    /// deck, not only from the deck's commander (CR 903.5e: "apply only if
+    /// that card is designated as a deck's commander").
+    CommanderLimitFromTheDeck,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -73,6 +83,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
     (M::ChoiceStaysWithLeaver, &["800.4h"]),
     (M::ChosenColourIgnored, &["903.4b"]),
+    (M::OwnCopyLimitIgnored, &["113.6n"]),
+    (M::CommanderLimitIgnored, &["903.5e"]),
+    (M::CommanderLimitFromTheDeck, &["903.5e"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -102,20 +115,47 @@ pub(in crate::run::engine) fn chosen(m: Mutation, c: u8) -> u8 {
 
 /// The facts one deck is checked over, when the mutation reads them
 /// differently for that deck: with two commanders, the second adds no colour
-/// to the deck's identity (CR 702.124c broken). `None`: the shared facts.
+/// to the deck's identity (CR 702.124c broken); or a deck-construction ability
+/// of a card in the deck's `main` lines is read as its commanders' (CR 903.5e
+/// broken). `None`: the shared facts.
 pub(in crate::run::engine) fn deck_pool(
     m: Mutation,
     pool: &[DeckFacts],
     commanders: &[CardId],
+    main: &[Entry],
 ) -> Option<Vec<DeckFacts>> {
-    let (Mutation::PartnerIdentityFirstOnly, [_, second]) = (m, commanders) else {
-        return None;
-    };
-    let mut own = pool.to_vec();
-    if let Some(f) = own.get_mut(usize::from(second.0)) {
-        f.identity = Identity::NONE;
+    match (m, commanders) {
+        (Mutation::PartnerIdentityFirstOnly, [_, second]) => {
+            let mut own = pool.to_vec();
+            if let Some(f) = own.get_mut(usize::from(second.0)) {
+                f.identity = Identity::NONE;
+            }
+            Some(own)
+        }
+        (Mutation::CommanderLimitFromTheDeck, [first, ..]) => {
+            let build = main
+                .iter()
+                .filter_map(|e| pool.get(usize::from(e.card.0)))
+                .map(|f| f.as_commander)
+                .find(|b| *b != CommanderBuild::None)?;
+            let mut own = pool.to_vec();
+            if let Some(f) = own.get_mut(usize::from(first.0)) {
+                f.as_commander = build;
+            }
+            Some(own)
+        }
+        _ => None,
     }
-    Some(own)
+}
+
+/// A card's deck-construction facts as the deck check reads them, after the
+/// scenario's `copy-limit` or `commander-copy-limit` fact set them.
+pub(in crate::run::engine) fn deck_rule(m: Mutation, f: &mut DeckFacts) {
+    match m {
+        Mutation::OwnCopyLimitIgnored => f.copy_limit = CopyLimit::Row,
+        Mutation::CommanderLimitIgnored => f.as_commander = CommanderBuild::None,
+        _ => {}
+    }
 }
 
 /// The Commander row of `gx_prog::format::FORMATS`.
