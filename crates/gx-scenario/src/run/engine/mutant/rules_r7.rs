@@ -1,8 +1,10 @@
 //! `gx-scenario::run::engine::mutant::rules_r7`: engine points for the
-//! multiplayer and zones rules chunk (CR 303.4e, 800.1, 802.3a): who
-//! controls an Aura when its host changes control, what makes a game
-//! multiplayer, and a requirement that names no player in a game of several
-//! defending players. A variant is a one-line wrong branch behind
+//! multiplayer and zones rules chunks (CR 303.4e, 303.4g, 701.19b, 800.1,
+//! 800.4c, 802.3a): who controls an Aura when its host changes control, an
+//! Aura put onto the battlefield with nothing to enchant, a static ability
+//! that regenerates, what makes a game multiplayer, the exile of an object whose control would revert to a
+//! departed seat, and a requirement that names no player in a game of
+//! several defending players. A variant is a one-line wrong branch behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on
 //! for each engine call (docs/hld/16-scenarios.md, "Engine points").
 //! Compiled in a debug build only.
@@ -20,6 +22,16 @@ group! {
     /// A requirement that names no player is read as naming the next
     /// opponent in turn order, so only that opponent obeys it (CR 802.3a).
     RequirementNamesNextOpponent,
+    /// The CR 800.4c exile of an object whose control would revert to a
+    /// departed seat is written straight into the log, past every
+    /// replacement effect (CR 614.1a).
+    DepartedExileSkipsReplacements,
+    /// An Aura card put onto the battlefield, not cast, enters even when
+    /// nothing is a legal object for it to enchant (CR 303.4g).
+    AuraEntersWithNothingToEnchant,
+    /// Only a shield regenerates: a static ability that regenerates its
+    /// permanent replaces no destruction (CR 701.19b).
+    StaticRegenerationIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +42,15 @@ pub const POINTS: &[(M, &str)] = &[
         M::RequirementNamesNextOpponent,
         "requirement-names-next-opponent",
     ),
+    (
+        M::DepartedExileSkipsReplacements,
+        "departed-exile-skips-replacements",
+    ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        "aura-enters-with-nothing-to-enchant",
+    ),
+    (M::StaticRegenerationIgnored, "static-regeneration-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -53,6 +74,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["802.3a"],
         &["a-requirement-naming-no-player-is-met-at-any-defender"],
     ),
+    (
+        M::DepartedExileSkipsReplacements,
+        &["800.4c"],
+        &[
+            "a-departed-controllers-exile-goes-through-replacement-effects",
+            "a-departed-controllers-exile-waits-on-a-replacement-choice",
+        ],
+    ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        &["303.4g"],
+        &["an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is"],
+    ),
+    (
+        M::StaticRegenerationIgnored,
+        &["701.19b"],
+        &["a-static-regeneration-replaces-every-destruction"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -63,4 +102,13 @@ pub const HOMES: &[(M, &str)] = &[
         M::RequirementNamesNextOpponent,
         "gx-core::control::combat::require",
     ),
+    (
+        M::DepartedExileSkipsReplacements,
+        "gx-core::control::follow",
+    ),
+    (
+        M::AuraEntersWithNothingToEnchant,
+        "gx-core::act::entering::aura",
+    ),
+    (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
 ];

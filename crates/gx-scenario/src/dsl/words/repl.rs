@@ -127,6 +127,22 @@ pub const NAMES: &[Name] = &[
             source: filter::ANY,
         },
     },
+    // "If this would be destroyed, regenerate it" (CR 701.19b, 614.8): a
+    // static ability that regenerates replaces each destruction of its
+    // permanent, never used up the way a shield is.
+    Name {
+        name: "regenerate-self",
+        def: ReplDef {
+            kind: EventKind::ZoneMove,
+            zq: 1 << ZoneClass::Die as u16,
+            qualifier: qual::DESTROYED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REGENERATE, 0),
+            affected: filter::SELF,
+            source: filter::ANY,
+        },
+    },
     // "Creatures your opponents control enter tapped" (CR 614.1c, 614.12).
     Name {
         name: "opponents-creatures-enter-tapped",
@@ -306,7 +322,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "replacement",
         parse: replacement,
-        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
+        help: "replacement prevent-combat-damage-to-self | gain-life-plus-one | regenerate-self | reveal-and-shuffle-self-instead | spell-cards-to-exile-instead | opponents-creatures-enter-tapped | dies-exile-instead \"TOKEN\" | KIND ROUTINE ARG affected=WORD [combat]",
     },
     Word {
         name: "replacement-routine",
