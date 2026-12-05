@@ -460,8 +460,12 @@ where
     if pcx.prog.has_ascend() {
         crate::control::ascend::grant_before_triggers::<J, L, G>(g, d, log, pcx, batch)?;
     }
-    pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
-        .map_err(TrigError::Derive)?;
+    // CR 603.6b: the probe reads the characteristics the entered permanent has
+    // on the battlefield, so the view is refreshed first.
+    if !gx_state::mutant::on("after-write-stale-view") {
+        pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
+            .map_err(TrigError::Derive)?;
+    }
     m.n = 0;
     collect(g, &*d, pcx.prog, rows, batch, false, m)?;
     pend::<J, L, G>(g, d, log, (rows, hosts), batch, m)
