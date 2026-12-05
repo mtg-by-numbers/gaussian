@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::eng_keyword`: engine points for keyword
-//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a). A variant is
+//! rules whose behaviour sits in `gx-core` (CR 702.33g, 701.19c, 702.100a, 702.93a, 702.79a). A variant is
 //! a one-line wrong branch behind `gx_state::mutant::on("name")`; `CoreEngine`
 //! turns the `POINTS` name on for each engine call (docs/hld/16-scenarios.md,
 //! "Engine points"). Compiled in a debug build only. To add one: a variant, a
@@ -22,6 +22,13 @@ group! {
     /// "greater than this creature's power" compares with 0 (CR 702.100a,
     /// 603.2).
     TriggerOperandUnread,
+    /// A trigger's count of one kind of counter on its subject as it last
+    /// existed reads none, so a creature that had one returns again (CR
+    /// 603.10a, 702.93a, 702.79a).
+    SubjectCountersReadNone,
+    /// A card put onto the battlefield "with a counter on it" enters with
+    /// none (CR 122.6, 702.93a, 702.79a).
+    PutCounterDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +38,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::ReselectOffersAttackingSeat, "reselect-offers-attacking-seat"),
     (M::TriggerOperandUnread, "trigger-operand-unread"),
+    (M::SubjectCountersReadNone, "subject-counters-read-none"),
+    (M::PutCounterDropped, "put-counter-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -67,6 +76,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.100a"],
         &["a-real-evolve-creature-grows-on-greater-power-or-toughness"],
     ),
+    (
+        M::SubjectCountersReadNone,
+        &["702.93a", "702.79a"],
+        &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
+    ),
+    (
+        M::PutCounterDropped,
+        &["702.93a", "702.79a"],
+        &["a-real-undying-creature-returns-once-with-a-counter", "a-real-persist-creature-returns-once-with-a-counter"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -76,4 +95,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::ReselectOffersAttackingSeat, "gx-core::control::combat::reselect"),
     (M::TriggerOperandUnread, "gx-core::trigger::operand"),
+    (M::SubjectCountersReadNone, "gx-core::trigger::cond"),
+    (M::PutCounterDropped, "gx-core::exec::library"),
 ];

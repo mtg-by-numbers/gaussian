@@ -1,0 +1,68 @@
+# CR 702.93a: "Undying" means "When this permanent is put into a graveyard
+# from the battlefield, if it had no +1/+1 counters on it, return it to the
+# battlefield under its owner's control with a +1/+1 counter on it." The real
+# creature (Oracle id 8b492764-10b6-4506-be11-22daa9220a91, a 1/1 with
+# undying) is owned by p1 but controlled by p2, who destroys it: it had no
+# +1/+1 counter, so it returns with one, a 2/2, under its owner's control
+# (CR 110.2a), not that of p2, who controlled it and its trigger. Destroyed again, it had a +1/+1 counter as it last
+# existed (CR 603.10a), so the trigger's intervening "if" fails and it stays
+# in the graveyard (CR 603.4). Four seats.
+scenario a-real-undying-creature-returns-once-with-a-counter
+cites 702.93a
+source cr-rule 702.93a
+seats 4
+format commander
+tag keyword trigger counter oracle multiplayer
+def "Twice Wolf" oracle 8b492764-10b6-4506-be11-22daa9220a91
+def "Dark Verdict" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Twice Wolf" as @wolf controller p2
+card p2 hand "Dark Verdict" as @first
+card p2 hand "Dark Verdict" as @second
+mana p2 {2}{2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @first target @wolf
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 graveyard 1
+events TriggerPend 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+count p1 graveyard 0
+count p1 battlefield 1
+count p2 battlefield 0
+zone @wolf battlefield
+stats @wolf 2 2
+
+[actions]
+p2 cast @second target @wolf
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 graveyard 1
+count p1 battlefield 0
+events TriggerPend 1
+count p2 stack 0

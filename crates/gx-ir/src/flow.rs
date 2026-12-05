@@ -13,6 +13,7 @@
 
 use crate::ability::Step;
 use crate::arith::History;
+use crate::effect::Counter;
 use crate::filter::{Filter, ObjRef, PlayerRef, Prop};
 use crate::value::{Cmp, Value};
 
@@ -79,6 +80,12 @@ pub enum Cond {
     /// this turn" (CR 102.2, 120.3a, 500.4). The number is read once, for the
     /// controller.
     OpponentHistory(History, Cmp, Value),
+    // rules r22 (IR 93)
+    /// The trigger's event subject, as it last existed, had a number of
+    /// counters of one kind that compares as stated with the number (CR
+    /// 603.10a, 603.4, 122.1): "if it had no +1/+1 counters on it" is
+    /// `(PlusOne, Eq, 0)`. Tested when the event occurs.
+    SubjectCounters(Counter, Cmp, u8),
 }
 
 /// What a player has more of than another (CR 603.4): their life total, or

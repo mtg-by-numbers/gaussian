@@ -509,6 +509,16 @@ triggers once per combat however many creatures block it. An intervening "if"
 or a turn limit beside it refuses by name. Bushido N lowers to a `Blocks` and a
 `BecomesBlocked` trigger with one pump body (`gx-front::lower::mech::kw3::bushido`).
 
+**Return with a counter** (rules chunk r22; CR 702.93a, 702.79a, 603.10a,
+122.6). `Cond::SubjectCounters(kind, cmp, n)` (IR 93) is "if it had N counters
+of a kind on it", read from the dying object as it last existed; only a
+look-back trigger of the subject's own move takes it, as the row's
+`cond::SUBJECT_COUNTERS`, and it is not tested again on resolution.
+`Effect::PutWithCounter { set, counter }` puts a card onto the battlefield under
+its owner's control with one +1/+1 or -1/-1 counter, staged in the move's own
+batch (`gx-compile::routine::put_counter`). Undying and persist lower to the two
+(`gx-front::lower::mech::kw3::kw4::returns`).
+
 **The M1+ seam** (IR 44; per #2249). One append-only IR bump gives the M1+ lanes
 their shapes: new `Expr::TurnHistory`, `Cond::ActivePlayerIs`, effects such as
 `AddCombatAfterThis`, `PutAttacking`, `Fight` and `CreateEmblem`, further

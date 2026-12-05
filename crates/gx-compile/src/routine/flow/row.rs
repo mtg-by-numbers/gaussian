@@ -2,7 +2,7 @@
 //! the folded condition ([`Fold`]) and [`cond`], the row `Cond` of a triggered ability's body.
 
 use super::super::set_filter;
-use super::cmps::{code, monarch, negate, refuse, swap};
+use super::cmps::{code, early, negate, refuse, swap};
 use super::count::count_set;
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
@@ -168,7 +168,7 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
     if crate::toggle::on("intervening-on-resolve-only") {
         return Ok(Cond::NONE);
     }
-    if let Some(row) = monarch(k)? {
+    if let Some(row) = early(k, on)? {
         return Ok(row);
     }
     Ok(match fold(k)? {

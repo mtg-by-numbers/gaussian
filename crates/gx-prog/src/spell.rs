@@ -487,6 +487,13 @@ pub mod cond {
     /// (CR 603.10a, 603.4): tested when the event occurs, on a
     /// look-back event ([`On::moves_subject`]).
     pub const SUBJECT_HAD_COUNTERS: u8 = 13;
+    /// The number of counters of one kind on the object the event names, as
+    /// it last existed, compares by `cmp` with a threshold (CR 603.10a,
+    /// 603.4, 122.1): `value` packs the counter-pool id in its high byte and
+    /// the threshold in its low byte. Tested when the event occurs, on a
+    /// look-back event ([`On::moves_subject`]); last-known information never
+    /// changes, so it is not tested again on resolution.
+    pub const SUBJECT_COUNTERS: u8 = 26;
     /// The controller's life total compares by `cmp` with `value` (CR 119.1, 603.4).
     pub const LIFE: u8 = 14;
     /// The life total of the seat the event names ("that player") compares by

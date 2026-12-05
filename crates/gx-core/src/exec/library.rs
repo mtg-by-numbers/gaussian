@@ -21,7 +21,10 @@
 //!   battlefield by an effect (CR 400.6, cause `Effect`) under `seat`'s
 //!   control (CR 110.2a). Flag bit 0: it enters tapped (CR 614.1d: the
 //!   move's `b` carries `enter_face::TAPPED`, so it never "becomes
-//!   tapped"). It goes through `act` like every move, so the entering
+//!   tapped"); bit 3 or 4: it enters with one +1/+1 or -1/-1 counter (CR
+//!   122.6: an `AddCounters` row naming the object the move makes, staged
+//!   after the move in its batch); bit 5: under its owner's control, whatever
+//!   `seat` says (CR 110.2a). It goes through `act` like every move, so the entering
 //!   object's own entry and any replacement see it. A card enters under its
 //!   owner's control: a `seat` that is not the owner is not built
 //!   (`Unsupported`; the lowering never emits one). A dead or stale object,
@@ -63,6 +66,52 @@ pub mod put_flag {
     pub const TRANSFORMED: u16 = 2;
     /// It enters converted: back face up (CR 712.11a, 701.28h).
     pub const CONVERTED: u16 = 4;
+    /// It enters with one +1/+1 counter (CR 122.6, 702.93a).
+    pub const PLUS_ONE: u16 = 8;
+    /// It enters with one -1/-1 counter (CR 122.6, 702.79a).
+    pub const MINUS_ONE: u16 = 16;
+    /// It enters under its owner's control, whatever the seat operand
+    /// (CR 110.2a).
+    pub const OWNER: u16 = 32;
+}
+
+/// Every `PUT_ONTO_BATTLEFIELD` flag bit.
+const KNOWN_FLAGS: u16 = put_flag::TAPPED
+    | put_flag::TRANSFORMED
+    | put_flag::CONVERTED
+    | put_flag::PLUS_ONE
+    | put_flag::MINUS_ONE
+    | put_flag::OWNER;
+
+/// The `AddCounters` row of the one counter a put object enters with (CR
+/// 122.6, 614.1c): it names the object the move makes (CR 400.7) and follows
+/// the move in its batch, so the permanent enters with it, put by the seat it
+/// enters under (CR 122.6a).
+/// `None` when the put names no counter.
+#[inline]
+fn entering_counter(o: ObjRef, flags: u16, seat: u8) -> Option<Event> {
+    use gx_view::sba_cand::counter::{MINUS_ONE, PLUS_ONE};
+    // Engine point: the counter is dropped, so it enters with none.
+    if flags & (put_flag::PLUS_ONE | put_flag::MINUS_ONE) == 0
+        || gx_state::mutant::on("put-counter-dropped")
+    {
+        return None;
+    }
+    let made = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    let id = if flags & put_flag::PLUS_ONE != 0 {
+        PLUS_ONE
+    } else {
+        MINUS_ONE
+    };
+    Some(
+        Event::new(gx_state::event::EventKind::AddCounters, 0)
+            .with_a(made.to_u32())
+            .with_c(u32::from(id) | 1 << 8)
+            .with_seat(seat),
+    )
 }
 
 impl Exec<'_> {
@@ -89,6 +138,21 @@ impl Exec<'_> {
             }
             other => Err(ExecError::Unsupported(other)),
         }
+    }
+
+    /// The seat a `PUT_ONTO_BATTLEFIELD` puts under: the card's `owner` with
+    /// [`put_flag::OWNER`] (CR 110.2a), else the seat operand `s`.
+    fn put_seat<G: EmitStore>(
+        g: &mut G,
+        s: u32,
+        owner: u8,
+        flags: u16,
+        pc: u16,
+    ) -> Result<u8, ExecError> {
+        if flags & put_flag::OWNER != 0 {
+            return Ok(owner);
+        }
+        Self::seat(g, s, pc, Opcode::PutOntoBattlefield)
     }
 
     /// `SEARCH`: stops the run with the `LIBRARY` choice.
@@ -157,14 +221,14 @@ impl Exec<'_> {
         let Some(s) = self.val(routine, b, pc, op)? else {
             return Ok(());
         };
-        let seat = Self::seat(g, s, pc, op)?;
         let flags = Self::imm(c);
         let back = flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0;
-        if flags & !(put_flag::TAPPED | put_flag::TRANSFORMED | put_flag::CONVERTED) != 0 {
+        if flags & !KNOWN_FLAGS != 0 {
             return Err(bad);
         }
         let n = g.regions().n;
         let sl = g.regions().slots.get(si).copied().ok_or(bad)?;
+        let seat = Self::put_seat(g, s, sl.owner(), flags, pc)?;
         let departed = super::each::left(g, seat);
         // A card enters under its owner's control (CR 110.2a); the control
         // of another live seat is a continuous effect, not built. A departed
@@ -227,18 +291,34 @@ impl Exec<'_> {
         if departed {
             return Ok(());
         }
-        // CR 310.9a, 310.12a: a battle put onto the battlefield enters with its
-        // protector designated (controller for non-Siege; sole live opponent for
-        // Siege; 2+ opponents are chosen by SBA 704.5x before priority).
+        if let Some(ev) = entering_counter(o, flags, seat) {
+            self.stage(ev, pc)?;
+        }
+        self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        self.moved::<J, L, G>(g, d, log, a, o, pc)
+    }
+
+    /// CR 310.9a, 310.12a: a battle put onto the battlefield enters with its
+    /// protector designated (controller for non-Siege; sole live opponent for
+    /// Siege; 2+ opponents are chosen by SBA 704.5x before priority).
+    fn battle_protector<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        card: u16,
+        back: bool,
+        o: ObjRef,
+        seat: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
         let face_idx = u8::from(back);
-        if self.prog_face(sl.card, face_idx).types & gx_view::sba_cand::ty::BATTLE != 0 {
+        if self.prog_face(card, face_idx).types & gx_view::sba_cand::ty::BATTLE != 0 {
             let siege_id = self.work.derive.prog.siege_subtype();
             let siege = siege_id != 0
                 && self
                     .work
                     .derive
                     .prog
-                    .subtypes(sl.card, face_idx)
+                    .subtypes(card, face_idx)
                     .contains(&siege_id);
             let prot = if !siege {
                 Some(seat)
@@ -256,6 +336,6 @@ impl Exec<'_> {
                 )?;
             }
         }
-        self.moved::<J, L, G>(g, d, log, a, o, pc)
+        Ok(())
     }
 }

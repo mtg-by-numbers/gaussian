@@ -556,6 +556,17 @@ pub enum Effect {
     /// choice" is five lists, one per colour in W U B R G order (CR 105.1),
     /// each naming its colour where the text says "the chosen colour".
     ChooseAmong(Vec<Vec<Effect>>),
+    // rules r22 (IR 93)
+    /// Put the objects of `set` onto the battlefield under their owners'
+    /// control, each entering with one counter of `counter` (CR 400.6,
+    /// 110.2a, 122.6): the counter is placed as it enters, in the same
+    /// event, so it never "has a counter put on it" afterwards.
+    PutWithCounter {
+        /// What is put onto the battlefield.
+        set: ObjSet,
+        /// The kind of the one counter each enters with.
+        counter: Counter,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

@@ -48,12 +48,19 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Monarch(_) => "Monarch",
         C::HighestAmong(..) => "HighestAmong",
         C::SubjectHadCounters => "SubjectHadCounters",
+        C::SubjectCounters(..) => "SubjectCounters",
         C::EventSubjectIs(_) => "EventSubjectIs",
         C::DuringStep(_) => "DuringStep",
         C::ActivePlayerIs(_) => "ActivePlayerIs",
         C::OpponentHistory(..) => "OpponentHistory",
     };
     Err(format!("engine:intervening if {name}"))
+}
+
+/// The refusal of a condition no routine op reads yet (the subject's counters
+/// as it last existed: only the trigger row tests them).
+pub(super) fn not_built<T>() -> Result<T, Refusal> {
+    Err("engine:condition not built".into())
 }
 
 /// The `gx_prog::filter::cmp` code of `c`.
@@ -85,6 +92,31 @@ pub(super) fn monarch(k: &C) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
     }
 }
 
+/// The row tests built before the fold: the monarch's ([`monarch`]) and the
+/// count of one kind of counter on the subject as it last existed
+/// (`cond::SUBJECT_COUNTERS`, CR 603.10a, 603.4, 122.1), which only a
+/// look-back event of the subject's own move may carry
+/// (`engine:intervening if SubjectCounters`); `None` for any other condition.
+pub(super) fn early(
+    k: &C,
+    on: Option<gx_prog::spell::On>,
+) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
+    let C::SubjectCounters(kind, op, n) = k else {
+        return monarch(k);
+    };
+    if !on.is_some_and(gx_prog::spell::On::moves_subject) {
+        return refuse(k);
+    }
+    let id = crate::routine::counter::of(*kind)?;
+    let n = i16::from(*n).min(i16::from(u8::MAX));
+    Ok(Some(gx_prog::spell::Cond {
+        kind: gx_prog::spell::cond::SUBJECT_COUNTERS,
+        cmp: code(*op),
+        value: i16::from(id) << 8 | n,
+        ..gx_prog::spell::Cond::NONE
+    }))
+}
+
 /// The resolution re-test of an intervening "if" `k` at the head of the
 /// routine (CR 603.4, 608.2a): false, the routine returns at once. A wrong
 /// compile (test-only toggle) leaves out the monarch's, or every one.
@@ -93,6 +125,10 @@ pub(super) fn retest(
     c: &mut super::Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 603.10a: the subject as it last existed never changes; the row's test holds.
+    if matches!(k, C::SubjectCounters(..)) && t.trigger {
+        return Ok(());
+    }
     if (matches!(k, C::Monarch(_)) && crate::toggle::on("monarch-resolve-check-skipped"))
         || crate::toggle::on("intervening-on-event-only")
     {

@@ -1,5 +1,6 @@
 //! More keyword mechanics that expand into a triggered ability the compiler
-//! already takes (02 "Keyword expansion"): evolve (CR 702.100a). Each
+//! already takes (02 "Keyword expansion"): evolve (CR 702.100a), and in
+//! [`returns`] undying (CR 702.93a) and persist (CR 702.79a). Each
 //! wrong-compile branch sits behind `gx_front::toggle` for the scenario
 //! mutants (`cr_compile_kw2a`).
 
@@ -13,8 +14,10 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
+pub mod returns;
+
 /// The `Ability::Mechanic` names this module lowers.
-pub const MECHANICS: [&str; 1] = ["Evolve"];
+pub const MECHANICS: [&str; 3] = ["Evolve", "Undying", "Persist"];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
 /// when this module does not lower it.
@@ -23,7 +26,9 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
     let unit = ["cost", "filter", "amount"].iter().all(|k| null(x.get(k)));
     Some(match name {
         "Evolve" if unit => Ok(evolve()),
-        "Evolve" => Err(refused()),
+        "Undying" if unit => Ok(returns::undying()),
+        "Persist" if unit => Ok(returns::persist()),
+        "Evolve" | "Undying" | "Persist" => Err(refused()),
         _ => return None,
     })
 }
