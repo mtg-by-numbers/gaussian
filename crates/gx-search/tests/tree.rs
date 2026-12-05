@@ -63,6 +63,8 @@ mod hand;
 mod held;
 #[path = "tree/key_state.rs"]
 mod key_state;
+#[path = "tree/leaf_played.rs"]
+mod leaf_played;
 #[path = "tree/macro_root.rs"]
 mod macro_root;
 #[path = "tree/mana.rs"]
