@@ -41,6 +41,7 @@ const UNLS: u16 = 6;
 const RETN: u16 = 7;
 const EXLE: u16 = 8;
 const TAPS: u16 = 9;
+const OFFS: u16 = 10;
 const ROUTINES: u16 = 100;
 const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const DISCARD: [Leg; 1] = [Leg {
@@ -81,6 +82,7 @@ struct Book {
     tomb: [Op; 8],
     levy: [Op; 8],
     unls: [Op; 8],
+    offs: [Op; 8],
     ret: [Op; 2],
 }
 
@@ -117,6 +119,12 @@ impl Book {
                 "PAY_COST r0, #64, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
                  DRAW ctx.controller, #2\nRET",
             ),
+            // The cost entry at offset 1 (third operand `#1`): an ordinary
+            // payment, never the ward routine's marker.
+            offs: text(
+                "PAY_COST r0, #0, #1\nPAY_COST r0, #16, #1\nJUMP_IF_NOT r0, #4\n\
+                 DRAW ctx.controller, #2\nRET",
+            ),
             ret,
         }
     }
@@ -136,7 +144,7 @@ impl Book {
                 identity: 0,
                 zone: 0,
             }),
-            (TOLL | TOMB | LEVY | UNLS | RETN | EXLE | TAPS, 0) => Some(Ability {
+            (TOLL | TOMB | LEVY | UNLS | OFFS | RETN | EXLE | TAPS, 0) => Some(Ability {
                 cost: [0; 8],
                 tap: false,
                 mana: false,
@@ -144,6 +152,7 @@ impl Book {
                     ops: match card {
                         TOLL => &self.toll,
                         UNLS => &self.unls,
+                        OFFS => &self.offs,
                         TOMB | RETN | EXLE | TAPS => &self.tomb,
                         _ => &self.levy,
                     },
@@ -181,7 +190,7 @@ impl Program for Book {
     /// The payment of each routine: key = routine | j << 15 (`exec::pay`).
     fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
         let (cost, costs): (Pips, &'static [Leg]) = match key {
-            k if k == routine(TOLL) => (generic(2), &[]),
+            k if k == routine(TOLL) || k == routine(OFFS) => (generic(2), &[]),
             k if k == routine(LEVY) || k == routine(UNLS) => (generic(2), &[]),
             k if k == routine(TOMB) => ([0; 8], &DISCARD),
             k if k == routine(RETN) => ([0; 8], &RETURN),
@@ -680,4 +689,21 @@ fn a_tap_cost_taps_the_chosen_permanent() {
     assert_eq!(after, before);
     assert_eq!(w.hand(seat), hand + 1);
     assert!(w.tapped(at(seat, 1)) && !w.tapped(at(seat, 0)));
+}
+
+/// CR 118.12, 702.21a: a payment whose cost entry sits at offset 1 (third
+/// operand `#1`) is an ordinary payment by the ability's controller, not Ward:
+/// the ask is posed and "yes" pays and draws.
+#[test]
+fn a_payment_whose_entry_is_at_offset_one_is_not_ward() {
+    let mut w = World::new(&[OFFS, FIELD, FIELD]);
+    let d = w.priority();
+    let seat = d.seat;
+    let hand = w.hand(seat);
+    let q = w.activate_and_pass(&d, 0);
+    assert_eq!((q.kind, q.seat), (DecisionKind::Choose, seat));
+    assert_eq!(q.topic, Topic::YesNo, "the payment is asked");
+    let end = pay_through(&mut w, q);
+    assert_eq!(end.kind, DecisionKind::Priority);
+    assert_eq!(w.hand(seat), hand + 2, "yes pays and draws");
 }

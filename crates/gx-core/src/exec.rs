@@ -48,7 +48,7 @@ mod follow;
 mod library;
 mod mana;
 mod obj_ops;
-mod pay;
+pub(crate) mod pay;
 mod route;
 mod seat_ops;
 mod sets;
