@@ -18,8 +18,9 @@
 //! less than the card in hand it came from: playing it never lowers its
 //! seat's score. [`Leaf::Plain`] is the formula above, bit for bit.
 //!
-//! The score is written as five per-seat [`Signals`] (life, cards in hand,
-//! permanents, their power and toughness, commander damage) and a row of
+//! The score is written as six per-seat [`Signals`] (life, cards in hand,
+//! permanents, their power and toughness, commander damage, and spell cards
+//! on the stack, which both named leaves weigh 0) and a row of
 //! [`Weights`] ([`mix`]), so a formula is a weight row: [`Weights::PLAIN`] and
 //! [`Weights::PLAYED`] are the two above, and [`Leaf::Weighted`] is any other
 //! row, for an experiment arm (LEAF-1).
@@ -90,6 +91,9 @@ pub struct Weights {
     pub stats: i16,
     /// The largest commander damage from any one commander (CR 903.10a).
     pub commander: i16,
+    /// Spell cards on the stack the seat controls (CR 601.2a): a card that
+    /// left its hand and has not resolved. 0 in both named leaves (LEAF-3).
+    pub stack: i16,
 }
 
 impl Weights {
@@ -100,11 +104,20 @@ impl Weights {
         permanents: 1,
         stats: 1,
         commander: -2,
+        stack: 0,
     };
     /// [`Leaf::Played`]: a permanent counts [`PLAYED_W`].
     pub const PLAYED: Weights = Weights {
         permanents: 3,
         ..Weights::PLAIN
+    };
+    /// [`Weights::PLAYED`] with a spell on the stack counted as the card in
+    /// hand it was ([`HAND_W`]), so casting a spell lowers its seat's score
+    /// only once the spell is gone with nothing to show for it. An arm, never
+    /// a default (LEAF-3).
+    pub const COUNTED: Weights = Weights {
+        stack: 2,
+        ..Weights::PLAYED
     };
 }
 
@@ -148,6 +161,8 @@ pub struct Signals {
     pub stats: [i64; SEATS],
     /// The largest commander damage from any one commander.
     pub commander: [i64; SEATS],
+    /// Spell cards on the stack whose `chars` controller is the seat.
+    pub stack: [i64; SEATS],
 }
 
 /// Each seat's score: the signals' weighted sum.
@@ -158,8 +173,12 @@ pub fn mix(s: &Signals, w: Weights) -> [i64; SEATS] {
             + i64::from(w.permanents) * s.permanents[i]
             + i64::from(w.stats) * s.stats[i]
             + i64::from(w.commander) * s.commander[i]
+            + i64::from(w.stack) * s.stack[i]
     })
 }
+
+/// The `chars` signature's status bit of a card (02-signature `status`).
+const CARD_BIT: u16 = 1 << 13;
 
 /// Every seat of this layout as a bit mask.
 const ALL: u8 = ((1u16 << SEATS) - 1) as u8;
@@ -237,8 +256,9 @@ pub fn value_with(
 /// The five signals of the position (`g`, `d`), in one pass over the
 /// battlefield and one read per seat.
 ///
-/// A pull error counts no permanent for any seat (see [`value`]): the two
-/// battlefield signals are then 0 for every seat alike.
+/// A pull error counts no permanent and no spell for any seat (see
+/// [`value`]): the battlefield and stack signals are then 0 for every seat
+/// alike.
 pub fn signals(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> Signals {
     let mut out = Signals::default();
     let pulled = chars::pull(g, d, &program, x).is_ok();
@@ -255,6 +275,17 @@ pub fn signals(g: &St, d: &mut Dv, program: &dyn Program, x: &mut Scratch) -> Si
             }
             out.permanents[s] += 1;
             out.stats[s] += i64::from(e.power).max(0) + i64::from(e.toughness).max(0);
+        }
+        // A spell card on the stack (the signature's card bit): not an
+        // ability, which was never a card in a hand.
+        for &slot in g.zone_slots(zone::stack(SEATS)) {
+            let Some(e) = chars::get(&view, usize::from(slot)) else {
+                continue;
+            };
+            let s = usize::from(e.controller());
+            if s < SEATS && chars::status(&e) & CARD_BIT != 0 {
+                out.stack[s] += 1;
+            }
         }
     }
     for s in 0..SEATS {

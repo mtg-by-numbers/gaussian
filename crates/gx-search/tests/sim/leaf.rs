@@ -247,6 +247,7 @@ fn mix_is_the_weighted_sum() {
         permanents: [2, 5, 0, 1],
         stats: [4, 11, 0, 9],
         commander: [0, 6, 21, 0],
+        stack: [1, 0, 2, 0],
     };
     // life + 2 hand + permanents + stats - 2 commander, the plain formula.
     assert_eq!(mix(&s, Weights::PLAIN), [60, 34, -16, 12]);
@@ -256,6 +257,11 @@ fn mix_is_the_weighted_sum() {
         ..Weights::PLAIN
     };
     assert_eq!(mix(&s, no_hand), [46, 34, -22, 10]);
+    // LEAF-3: both named rows weigh the stack 0; the counted row weighs a
+    // spell there as the card in hand it was.
+    assert_eq!(Weights::PLAYED.stack, 0);
+    assert_eq!(i64::from(Weights::COUNTED.stack), HAND_W);
+    assert_eq!(mix(&s, Weights::COUNTED), [66, 44, -12, 14]);
     assert_eq!(mix(&Signals::default(), Weights::PLAYED), [0; SEATS]);
 }
 
