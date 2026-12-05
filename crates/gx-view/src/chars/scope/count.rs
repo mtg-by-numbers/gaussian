@@ -255,12 +255,21 @@ impl Walk<'_, '_> {
         self.walk.get(host).map(ChEntry::controller)
     }
 
-    /// The greatest mana value among `ctl`'s commanders in the command zone
-    /// or on the battlefield (CR 202.3, 613.4c, 903.3), or the total under
-    /// `sum` (the [`COUNT_CMDR_MV_SUM`] mutation only). The seat record's
-    /// `cmd_card` ids name the cards, and each is matched to its slot by
-    /// owner, commander marker and card id, so the walk reads no battlefield
-    /// slot's committed entry (CR 903.3e).
+    /// The greatest mana value among `ctl`'s commanders, wherever they are
+    /// (CR 202.3, 613.4c, 903.3, 903.3e: an effect that reads a characteristic
+    /// of "your commander" finds the card in every zone, the stack, hand and
+    /// library included), or the total under `sum` (the [`COUNT_CMDR_MV_SUM`]
+    /// mutation only). The seat record's `cmd_card` ids name the cards, and
+    /// each is matched to its slot by owner, commander marker and card id, so
+    /// the walk reads no battlefield slot's committed entry. The value is the
+    /// face's printed one: an announced X of a commander spell on the stack
+    /// (CR 202.3e) is not added.
+    ///
+    /// The zone is not read on purpose. A commander being cast is on the
+    /// stack when its cost is fixed (CR 601.2a, 601.2f); were it uncounted
+    /// there, a pump of this amount would shrink for the length of the cast
+    /// and a cost that reads the pumped creature would rise between the
+    /// priority list and the payment.
     fn commander_mv(&self, ctl: u8, sum: bool) -> i32 {
         use core::mem::offset_of;
         use gx_state::store::d13_multiplayer::SeatCmdr;
@@ -285,7 +294,6 @@ impl Walk<'_, '_> {
                 s.owner() == ctl
                     && s.card == id
                     && gx_state::event::emit::commander::index_of(s.cmdr) == Some(k)
-                    && (s.zone == zone::command(self.f.n) || s.zone == zone::battlefield(self.f.n))
                     && s.status & (status::PHASED_OUT | status::TOKEN | status::COPY) == 0
             });
             let Some(slot) = found else {

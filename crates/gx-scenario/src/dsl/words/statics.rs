@@ -143,8 +143,8 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 /// (the source is not counted), `other-attached` (its host is not), `untapped`,
 /// `with KEYWORD` (CR 702) and `without TYPE` (CR 205.2, a type it must not
 /// have). The `arg` `gx_view::ce::part` reads. `commanders` is the greatest
-/// mana value among the controller's commanders in the command zone and on
-/// the battlefield (CR 202.3, 903.3) and takes no relation or graveyard word.
+/// mana value among the controller's commanders in whatever zone they are
+/// (CR 202.3, 903.3, 903.3e) and takes no relation or graveyard word.
 pub(super) fn count_arg(c: &mut Cur<'_>, commanders: bool) -> Result<u64, Problem> {
     let line = c.line;
     let w = c.word(if commanders {
