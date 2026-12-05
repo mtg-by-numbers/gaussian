@@ -58,7 +58,9 @@ pub mod flag {
     /// With [`PER_TYPE`]: a condition, not a count (CR 601.2f, 118.7): the
     /// reduction [`super::Casting::pips`] applies once while the count is at
     /// least [`super::Casting::at_least`] ("costs {1} less if you control a
-    /// Wizard").
+    /// Wizard"). With [`ALTERNATIVE`] instead: the alternative cost may be paid
+    /// only while that count reaches `at_least` (CR 118.9: "if there are
+    /// thirteen or more creatures on the battlefield").
     pub const AT_LEAST: u16 = 4096;
     /// A required additional cost the caster pays one way of two, chosen as
     /// the spell is announced (CR 601.2b, 118.8): the

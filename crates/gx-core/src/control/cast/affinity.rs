@@ -10,7 +10,9 @@
 //! `per_power()`. Clamps each record's total to `0..=255` and sums
 //! `pips * total` (saturating) across active records; a conditional record
 //! (`flag::AT_LEAST`, "costs {1} less if you control a Wizard", CR 601.2f)
-//! takes `pips` once when its total reaches `at_least`, else none.
+//! takes `pips` once when its total reaches `at_least`, else none. The same
+//! walk reads an alternative cost's battlefield-count condition ([`holds`],
+//! CR 118.9: "if there are thirteen or more creatures on the battlefield").
 //!
 //! Cost: zero reads past one flag test when the face has no `counted()` record;
 //! otherwise one `Chars` pull and one battlefield walk.
@@ -61,11 +63,47 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             n += 1;
         }
     }
+    let mut totals = [0i32; MAX_PER_FACE];
+    count(cx, seat, slot, records.get(..n).unwrap_or(&[]), &mut totals)?;
+    Ok(pips_of(&records, &totals))
+}
+
+/// Whether the battlefield-count condition of an alternative cost `rec`
+/// (`flag::ALTERNATIVE | flag::AT_LEAST`: "if there are thirteen or more
+/// creatures on the battlefield") holds for `seat` casting the card in
+/// `slot` (CR 118.9, 601.2b): the count of [`reduction`]'s walk reaches
+/// `rec.at_least`. A record with no condition holds with no walk.
+pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    rec: &Casting,
+) -> Result<bool, StepError> {
+    if !rec.at_least() || gx_state::mutant::on("alt-cost-condition-ignored") {
+        return Ok(true);
+    }
+    let mut total = [0i32; 1];
+    count(cx, seat, slot, core::slice::from_ref(rec), &mut total)?;
+    Ok(total[0] >= i32::from(rec.at_least))
+}
+
+/// Adds to `totals[i]` the count of `records[i]` (CR 601.2f, 118.7a): its
+/// matching phased-in permanents (the caster's, or every controller's), one
+/// each or their power, or its matching cards in the caster's graveyard,
+/// never the card in `slot`. Pulls `Chars` once and walks the battlefield
+/// once.
+fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    records: &[Casting],
+    totals: &mut [i32],
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
     let v = cx.d.view();
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
-    let mut totals = [0i32; MAX_PER_FACE];
     for &si in zone::segment(r.order, r.zones, r.index, bf) {
         let Some(s) = r.slots.get(usize::from(si)) else {
             continue;
@@ -77,7 +115,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             continue;
         };
         let types = chars::types(&e);
-        for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
+        for (rec, total) in records.iter().zip(totals.iter_mut()) {
             // A graveyard count reads the caster's graveyard below (CR 601.2f).
             if rec.from_yard() || (e.controller() != seat && !rec.any_controller()) {
                 continue;
@@ -103,7 +141,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // CR 601.2f, 118.7a: "for each card of a type in your graveyard"; the card
     // being cast is on the stack by then (CR 601.2a), so it is not counted,
     // even when the listing tests it where it lies in that graveyard.
-    if records.iter().take(n).any(|r| r.from_yard()) {
+    if records.iter().any(|r| r.from_yard()) {
         let ys = zone::segment(
             r.order,
             r.zones,
@@ -115,10 +153,9 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             .iter()
             .filter(|&&si| si != slot || counts_self)
             .filter_map(|&si| chars::get(&v, usize::from(si)).map(|e| chars::types(&e)));
-        // Records past `n` are `Casting::NONE` with a zero total: they add nothing.
-        add_yard(yard, &records, &mut totals);
+        add_yard(yard, records, totals);
     }
-    Ok(pips_of(&records, &totals))
+    Ok(())
 }
 
 /// Adds one to each graveyard-counting record's total per card of its types.

@@ -69,8 +69,8 @@ use gx_view::chars;
 
 use super::candidates::feasible::x;
 use super::{
-    FLAGS, Listing, SEAT, SlotWalk, ask, costmods, flag, header_byte, locked_total, main_phase,
-    operand, stack_empty,
+    FLAGS, Listing, SEAT, SlotWalk, costmods, flag, header_byte, locked_total, main_phase, operand,
+    stack_empty,
 };
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -118,6 +118,7 @@ pub const FREE_HAND: u8 = 14;
 pub const GRAVE_TYPE: u8 = 15;
 
 mod aftermath;
+pub(super) mod alt_cast;
 pub(crate) mod exile_permit;
 pub(in crate::control) mod top_permit;
 mod turn_permit;
@@ -569,7 +570,7 @@ fn alt_offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ) {
         return false;
     }
-    face_of(cx.g, o).is_some_and(|(card, face)| alt_record(prog, card, face).is_some())
+    alt_cast::offered(cx, f, o)
 }
 
 /// Whether the cast of `o` has an alternative cost, or a way to pay a
@@ -616,7 +617,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         // CR 601.2b, 118.8: then a required cost paid one way of two.
         return super::required_cost::announce(cx, f, (o, seat), spell);
     }
-    Ok(Some(ask(seat)))
+    alt_cast::announce(cx, f, o, seat, spell)
 }
 
 /// Lists the two ways to pay when the announce stage asks the
