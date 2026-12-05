@@ -289,6 +289,18 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    // CR 702.155b, 614.12: a read-ahead Saga's chosen number is made before
+    // the replacements of the counters it enters with modify it, so the
+    // question comes before phase 1 runs on the batch.
+    if choosing
+        && !gx_state::mutant::on("read-ahead-asked-after-replacements")
+        && rows.rows().iter().any(entering::chosen::ahead_pending)
+    {
+        take_batch(g, batch)?;
+        let frame = control::replace::suspend_ahead::<J, L, G>(g, d, log, rows, batch, run.payload)
+            .map_err(ActError::Frame)?;
+        return Ok(Acted::Suspended { frame, batch });
+    }
     match replace::phase1(g, d, pcx, rows, 0, None)? {
         Phase1::Choose {
             cursor,
