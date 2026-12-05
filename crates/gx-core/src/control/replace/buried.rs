@@ -106,7 +106,7 @@ pub(in crate::control) fn translate_buried<
     f: FrameRef,
     keys: &Keys,
 ) -> Result<(), StepError> {
-    if f.pc == super::ENTRY || repl_index::is_empty(&keys.applied_union) {
+    if matches!(f.pc, super::ENTRY | super::AHEAD) || repl_index::is_empty(&keys.applied_union) {
         return Ok(());
     }
     let to = build_translation(cx, &keys.entries)?;

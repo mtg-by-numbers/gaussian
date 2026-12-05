@@ -38,6 +38,10 @@ group! {
     /// damage past its blockers is always its loyalty, whatever the seat
     /// chose (CR 702.19c).
     TrampleWalkerShareIgnoresChoice,
+    /// A read-ahead Saga's number is asked after the replacements of its
+    /// entering counters ran, so a doubler modifies a placeholder of one and
+    /// the answer adds the rest: 2 + 2, not twice 3 (CR 702.155b, 614.12).
+    ReadAheadAskedAfterReplacements,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -51,6 +55,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommanderReturnNotRecorded, "commander-return-not-recorded"),
     (M::HoneCountForcedToOne, "hone-count-forced-to-one"),
     (M::TrampleWalkerShareIgnoresChoice, "trample-walker-share-ignores-choice"),
+    (M::ReadAheadAskedAfterReplacements, "read-ahead-asked-after-replacements"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -110,6 +115,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "trample-over-planeswalkers-seat-divides-what-the-blocker-leaves",
         ],
     ),
+    (
+        M::ReadAheadAskedAfterReplacements,
+        &["702.155b", "614.12"],
+        &["read-ahead-a-counter-doubler-doubles-the-chosen-number"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -123,4 +133,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CommanderReturnNotRecorded, "gx-state::event::emit::commander"),
     (M::HoneCountForcedToOne, "gx-view::chars"),
     (M::TrampleWalkerShareIgnoresChoice, "gx-core::control::combat"),
+    (M::ReadAheadAskedAfterReplacements, "gx-core::act"),
 ];

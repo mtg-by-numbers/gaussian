@@ -197,6 +197,8 @@ fn class(e: &TriggerEvent) -> Class {
         T::Transforms(_) => Class::Other(14),
         T::UnlocksThisDoor | T::FullyUnlocks(_) => Class::Other(15),
         T::Mutates(_) => Class::Other(16),
+        // CR 701.6a: a countered spell is its own occurrence (CORE-5).
+        T::Countered { .. } => Class::Other(17),
         // CR 603.2: "the Nth time each turn" hears its inner event, so it is
         // never provably disjoint from another alternative on that event.
         T::NthEachTurn(inner, _) | T::OnceEachTurn(inner) => class(inner),
